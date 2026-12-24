@@ -88,6 +88,7 @@ class JoinOrderGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compressio
         self._manifest_row_counts: dict[str, int] = {}
 
     def generate_data(self) -> list[Path]:
+        self.refuse_legacy_organization()
         table_paths = self._handle_cloud_or_local_generation(
             self.output_dir,
             self._generate_data_local,
@@ -109,7 +110,7 @@ class JoinOrderGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compressio
                 )
         return rows
 
-    def _generate_native(self, output_dir: Path) -> dict[str, Path]:
+    def _generate_native(self, output_dir: Path) -> dict[str, Path | list[Path]]:
         return generate_native_benchmark_tables(
             self,
             "joinorder_synthetic",
@@ -120,7 +121,7 @@ class JoinOrderGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compressio
             entry_metadata=native_entry_metadata("joinorder_synthetic", 1),
         )
 
-    def _generate_data_local(self, output_dir: Path) -> dict[str, Path]:
+    def _generate_data_local(self, output_dir: Path) -> dict[str, Path | list[Path]]:
         if self.uses_native_datagen:
             output_dir.mkdir(parents=True, exist_ok=True)
             return self._generate_native(output_dir)

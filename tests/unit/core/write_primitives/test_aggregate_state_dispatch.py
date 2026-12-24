@@ -256,9 +256,16 @@ def test_resolve_aggregate_source_path_short_circuits_on_cached_dir(
     wp_benchmark: WritePrimitivesBenchmark,
     tmp_path: Path,
 ) -> None:
-    cache_dir = tmp_path / "_aggregate_state_sources" / "lineitem"
-    cache_dir.mkdir(parents=True)
-    (cache_dir / "data.parquet").write_bytes(b"PAR1\x00\x00")
+    row = "1|2|3|4|5.00|6.00|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|"
+    (tmp_path / "lineitem.tbl").write_text(row + "\n", encoding="utf-8")
+
+    first = wp_benchmark._resolve_aggregate_source_path(
+        source_table="lineitem",
+        adapter=SimpleNamespace(),
+        output_dir=tmp_path,
+        spark=SimpleNamespace(),
+    )
+    (first / "data.parquet").write_bytes(b"PAR1\x00\x00")
 
     resolved = wp_benchmark._resolve_aggregate_source_path(
         source_table="lineitem",
@@ -267,6 +274,5 @@ def test_resolve_aggregate_source_path_short_circuits_on_cached_dir(
         spark=SimpleNamespace(),
     )
 
-    assert resolved == cache_dir
-
-    assert (cache_dir / "data.parquet").read_bytes() == b"PAR1\x00\x00"
+    assert resolved == first
+    assert (first / "data.parquet").read_bytes() == b"PAR1\x00\x00"

@@ -4,7 +4,7 @@
 
 ## Status
 
-Accepted (2026-11-24); revised 2026-11-26, 2026-11-29, 2026-12-01, 2026-12-04, 2026-12-08 and 2026-12-17. Extends
+Accepted (2026-11-24); revised 2026-11-26, 2026-11-29, 2026-12-01, 2026-12-04, 2026-12-08, 2026-12-17 and 2026-12-22. Extends
 `docs/internal/adr/adr-python-core-runtime.md` to cover TPC data and query
 generation, streaming format conversion, provenance versioning, and the
 BenchBox-owned Rust library (`benchbox-datagen`) that replaces every bundled
@@ -406,6 +406,45 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      written without the trailing `|`, so no post-processing strip is needed.
      The Python streaming converter (decision 2) stays for legacy-backend data
      and `benchbox convert`.
+   - **Plain native Parquet is written once, directly (2026-12-22).** This
+     supersedes keeping delimited files for plain native Parquet. The target
+     format and codec flow into generation, so `benchbox run --table-format
+     parquet[:codec]` and `benchbox datagen --format parquet` call
+     `benchbox-datagen` once per format group with `format="parquet"` and write
+     no `.tbl`, `.dat` or `.csv` file. This covers `tpch`, `tpcds`, `ssb`,
+     `tpch_skew`, `h2odb`, `vector_search`, `coffeeshop`, `clickbench`,
+     `joinorder_synthetic`, `amplab`, `tsbs_devops`, the native synthetic
+     `nyctaxi` and `flightdata`, and the TPC-H passthrough consumers
+     `read_primitives`, `tpchavoc` and `ai_primitives`. `write_primitives`,
+     `transaction_primitives` and `datavault` keep generating delimited files
+     and converting them; `tpcdi`, `tpcds_obt`, `semi_structured`, real
+     `joinorder` data and real TLC or BTS downloads are unchanged.
+   - **Identity and provenance for direct Parquet.** The manifest records
+     `parquet_writer`, `parquet_row_group_size`, the codec as
+     `parquet_compression`, and the SHA-256 of every file, all taken from the
+     per-file statistics the library reports while it writes; BenchBox never
+     reopens or rereads a Parquet file it generated. `data_generation_identity_hash`
+     stays the source-level identity shared with delimited output; the writer
+     and layout identity live only in `parquet_data_generation_identity_hash`.
+     `vector_search` also records `parquet_table_layouts` for byte-capped row
+     groups, derived from the reported row and row-group counts.
+   - **Codec and refusals.** The Parquet codec is `snappy` by default;
+     `--table-format parquet:<codec>` or an explicit `--compression <codec>`
+     (`snappy`, `gzip`, `zstd`, `none`) selects another one. Delimited-file
+     compression defaults from configuration never change it. Conflicting
+     explicit codecs, `bzip2`, `xz`, partition columns, a row-group size other
+     than 122,880 without a layout, a data page version, unmerged shards and the
+     DuckDB writer requirement are refused before the output directory is
+     touched.
+   - **Reuse and format switches.** A cache is reused only when its recorded
+     format and codec match the request, so a warm rerun makes no generator
+     call and a codec change regenerates. A Parquet-only cache is also reused
+     for a run without `--table-format` on a platform that supports Parquet; a
+     platform that supports only delimited files regenerates delimited files.
+     Switching format in an output directory regenerates in place and removes
+     only the opposite-format files of the tables the generator owns.
+   - `FormatConversionOrchestrator` skips native Parquet that is already
+     current and stamps the SHA-256 on the files it does convert.
 4. **Backend selection: no `auto` mode, no silent fallback, per-benchmark
    cutover.**
    - `--datagen-backend legacy|native` on `benchbox datagen` and `benchbox run`
@@ -437,10 +476,14 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      option: BenchBox 0.5.1 was the last release with the NumPy generator,
      and widths above 65,536 dimensions fail by name until the library lifts
      its cap. Every other
-     native benchmark applies data organization itself: it writes the library's
-     delimited tables, then re-reads each organized table with the declared
-     column types and nulls (the manifest's recorded delimiter, header and null
-     marker) and writes the sorted, partitioned or clustered table beside them.
+     native benchmark applies data organization directly inside
+     `benchbox-datagen` without generating or re-reading intermediate delimited
+     files; legacy generators refuse data organization with a named error.
+     The library also writes and commits Delta Lake and Iceberg tables from
+     the metadata it holds when each file closes, so generation never opens a
+     Parquet file it wrote. BenchBox supplies the configuration and records
+     the result. A Python conversion step was rejected because it rereads
+     whole tables and needs memory in proportion to their size.
      The manifest records the layout and the identity hash covers it. Explicit `native` where the platform has no wheel fails
      loudly. `--official` is not a condition: official runs resolve the same
      default as every other run. Owner decision 2026-12-01: the Linux wall-time-only misses on the
@@ -468,9 +511,11 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      spatial key when requested, then the specified sort columns in their
      respective directions. Use source position as the final tie breaker,
      independent of worker scheduling. Place nulls last; NaNs follow finite
-     values in either direction and precede nulls. Spatial keys use the
-     documented integer or boolean coordinates (null maps to zero); reject
-     unsupported dimensions and out-of-domain values rather than truncating.
+     values in either direction and precede nulls. Spatial keys accept
+     integers, booleans, decimals, dates, timestamps, and strings (8-byte
+     prefix), with 1-16 columns for Z-order and 2-16 columns for Hilbert, and
+     place nulls last via an explicit flag; reject unsupported dimensions and
+     types before writing.
      Independent `--datagen-part` slices cannot promise global order.
    - A tuning partition key is an order prefix, not permission to create
      directories. Only an explicit physical partition request selects Hive
@@ -482,6 +527,27 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      fixed layout and writer contract across worker counts and batch sizes.
      Repair may recompute ordering, but matching files keep their timestamps.
      Transaction logs are not byte-reproducible output.
+   - **Organized Parquet publication.** Write organized files to a staging
+     directory inside the dataset, then publish under the dataset lock with the
+     manifest last. A target file that already has the expected SHA-256 stays in
+     place, a file listed in the previous manifest may be replaced, and any
+     other file in a table directory stops publication before a change. The
+     same rule resumes an interrupted publication, because generation is
+     deterministic. Reuse checks every recorded digest and regenerates only
+     tables with a missing or changed file.
+   - **Organized Delta and Iceberg repair.** The manifest records the table
+     version and each live file's size and SHA-256 as the writer computed them.
+     Reuse checks the data files, all table metadata and, for Iceberg, that the
+     recorded location is the current directory, because a copied table would
+     read the original's files. A damaged file is regenerated and committed as a
+     new version of the same table, and healthy files keep their paths and
+     timestamps. Changed metadata, layout, options or library version starts a
+     new table directory instead. Nothing deletes the old one.
+   - **Hive readers.** Partition columns exist only in directory names, so a
+     loader must supply their declared types and column order. DuckDB, Polars
+     and pandas do this. Other platforms refuse the files instead of loading a
+     table without its keys. Physical partitioning stops at `max_partitions`
+     (1,024 by default), which is not part of the dataset identity.
    - **SF 10 parity (2026-12-02):** the SHA-256 of every delimited table
      (8 TPC-H tables, 24 TPC-DS tables, `dbgen_version` excluded) from the
      native backend equals the bundled `dbgen` and `dsdgen` output at SF 10, so
@@ -797,6 +863,17 @@ non-quiesced development host; cutover enforcement requires 3-run medians
        row counts and the boundary case matches, writes the full manifest, and
        the load path refuses a directory whose stamps have no matching verified
        manifest.
+     - **Delta and Iceberg part sets.** Workers stage Parquet files and receipts
+       and never commit. `--verify-parts` is the only finalizer: it verifies the
+       stamps and digests, records the intended version and files for each table
+       in `_datagen_table_commits.json`, commits through the library, and writes
+       the manifest last. Recording the intent first lets a retry repeat the same
+       request instead of creating another version. A repair replaces only the
+       changed file ordinals. The commit reads no data files; the digest check
+       before it does. Atomicity is per table, on a local or shared POSIX
+       filesystem, with no catalog. Tables record absolute locations, so a
+       published set cannot be moved. Nothing removes replaced files or old
+       snapshots, because earlier versions still need them.
    - **BenchBox registry.** BenchBox keeps a checked-in registry that maps each
      benchmark and purpose (reference, cache freshness, verified scale, query
      generation, corpus and integrity) to exact library case names and

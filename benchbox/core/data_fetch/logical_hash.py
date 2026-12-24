@@ -90,7 +90,7 @@ def logical_table_hash_from_parquet(
     update_sized_hash_part(hasher, "T", table.encode("utf-8"))
     select_list = ", ".join(quote_ident(column.name) for column in columns)
     cursor = con.execute(
-        f"SELECT {select_list} FROM read_parquet({duckdb_literal(parquet_path)}) ORDER BY {quote_ident('id')}"
+        f"SELECT {select_list} FROM read_parquet({duckdb_literal(parquet_path)}, hive_partitioning=false) ORDER BY {quote_ident('id')}"
     )
     row_count = 0
     while True:

@@ -23,7 +23,7 @@ from measure_datagen_and_parquet import (
 
 from benchbox.core.native_parts import generate_part_slice, parse_part_spec, verify_part_set
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.native_datagen import load_benchbox_datagen, write_native_tables
+from benchbox.utils.native_datagen import NativeLibraryRequest, load_benchbox_datagen, write_native_tables
 from benchbox.utils.process_group import kill_process_group
 
 PARTS = 4
@@ -94,7 +94,7 @@ def _stamp_files(directory: Path) -> list[dict[str, Any]]:
 
 def _worker_local(benchmark: str, scale: float, output: Path, threads: int | None) -> dict[str, Any]:
     start = mono_time()
-    generation = write_native_tables(benchmark, scale, output, parts=PARTS, threads=threads)
+    generation = write_native_tables(NativeLibraryRequest(benchmark, scale), output, parts=PARTS, threads=threads)
     wall = elapsed_seconds(start)
     rows = {table: file.rows for table, file in generation.files.items()}
     return {"generate_s": round(wall, 4), "reported_rows": rows, "library_version": generation.version}

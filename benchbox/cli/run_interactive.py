@@ -149,7 +149,7 @@ def _resolve_quick_restart_atomically(
         explicit_fields=_explicit_run_fields(s),
         resolve=lambda state: _resolve_run_request(
             state,
-            apply_default_scale=False,
+            from_command_line=False,
             tuning_non_interactive=True,
         ),
         data_organization_environment=DATA_ORGANIZATION_ENV,
@@ -651,6 +651,8 @@ def _interactive_preflight_and_execute(s: types.SimpleNamespace, system_profile:
         s.benchmark_config.link_probe = not getattr(s, "no_link_probe", False)
         if getattr(s, "concurrency", None) is not None:
             s.benchmark_config.concurrency = s.concurrency
+    if getattr(s, "file_layout", None) is not None:
+        s.benchmark_config.options["file_layout"] = s.file_layout
     if _run_stages_through_cloud_storage(s) and not s.output:
         console.print()
         console.print("[red]❌ Error: Cloud platform requires --output parameter[/red]")

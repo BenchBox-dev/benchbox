@@ -24,7 +24,7 @@ class CompressionConfig:
         parts = value.split(":")
         comp_type = parts[0].lower()
 
-        if comp_type not in ("zstd", "gzip", "none"):
+        if comp_type not in ("zstd", "gzip", "none", "snappy", "bzip2", "xz"):
             raise click.BadParameter(f"Invalid compression type '{comp_type}'. Valid types: zstd, gzip, none")
 
         level = None
@@ -118,6 +118,7 @@ class PlanCaptureConfig:
 class TableFormatConfig:
     format: str = "parquet"
     compression: str = "snappy"
+    compression_explicit: bool = False
     partition_cols: list[str] = field(default_factory=list)
 
     @classmethod
@@ -134,6 +135,7 @@ class TableFormatConfig:
             fmt, comp = format_part.split(":", 1)
             config.format = fmt.lower()
             config.compression = comp.lower()
+            config.compression_explicit = True
         else:
             config.format = format_part.lower()
 

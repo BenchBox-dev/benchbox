@@ -39,7 +39,7 @@ def duckdb_insert_from_csv(
     sql = (
         f"INSERT INTO {table_name} SELECT {select} FROM read_csv('{path}', delim='{delim}', "
         f"header={str(skip_header).lower()}, columns={{{columns}}}, auto_detect=false, "
-        f"nullstr='{_NO_NULL_SENTINEL}', quote='\"', escape='\"', "
+        f"nullstr='{_NO_NULL_SENTINEL}', quote='\"', escape='\"', hive_partitioning=false, "
         f"null_padding={str(trailing_delimiter).lower()}, ignore_errors={str(skip_malformed).lower()})"
     )
     row = connection.execute(sql).fetchone()

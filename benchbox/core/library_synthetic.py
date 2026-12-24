@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Collection, Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +12,7 @@ from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     BoundDatagenBackend,
+    resolve_bound_backend,
     resolve_installed_package_version,
 )
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
@@ -17,9 +20,12 @@ from benchbox.utils.datagen_version import manifest_datagen_is_current
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
+    data_organization_in_effect,
     generate_native_benchmark_tables,
     load_benchbox_datagen,
+    paths_exist,
 )
+from benchbox.utils.organized_publication import owned_table_paths, record_replaceable_files
 
 
 def library_synthetic_provenance() -> dict[str, Any]:
@@ -33,12 +39,28 @@ def library_synthetic_provenance() -> dict[str, Any]:
     }
 
 
-def settle_source_binding(benchmark: Any, *, synthetic: bool) -> None:
-    benchmark.datagen_binding = (
-        BoundDatagenBackend(NATIVE_BACKEND_NAME, resolve_installed_package_version(NATIVE_BACKEND_NAME))
-        if synthetic
-        else BoundDatagenBackend("legacy")
+logger = logging.getLogger(__name__)
+
+
+def file_names(directory: Path) -> frozenset[str]:
+    return frozenset(path.name for path in directory.iterdir()) if directory.is_dir() else frozenset()
+
+
+def synthetic_binding(benchmark: Any) -> BoundDatagenBackend:
+    return replace(
+        resolve_bound_backend(benchmark),
+        name=NATIVE_BACKEND_NAME,
+        version=resolve_installed_package_version(NATIVE_BACKEND_NAME),
     )
+
+
+def settle_source_binding(benchmark: Any, *, synthetic: bool) -> None:
+    if not synthetic and (benchmark._data_organization is not None or data_organization_in_effect(benchmark)):
+        logger.warning(
+            "Downloaded source data is not sorted, clustered or partitioned; the requested file layout applies only "
+            "to synthetic data"
+        )
+    benchmark.datagen_binding = synthetic_binding(benchmark) if synthetic else BoundDatagenBackend("legacy")
 
 
 class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin):
@@ -53,9 +75,11 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
         schemas: Mapping[str, Mapping[str, Any]],
         *,
         seed: int | None = None,
+        binding: BoundDatagenBackend | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
+        self.datagen_binding = binding
         self.benchmark = benchmark
         self.label = label
         self.scale_factor = scale_factor
@@ -68,8 +92,11 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
         tables: Collection[str],
         *,
         extra_metadata: Mapping[str, Any] | None = None,
-    ) -> dict[str, Path]:
+        names_before_download: Collection[str] | None = None,
+    ) -> dict[str, Path | list[Path]]:
         output_dir.mkdir(parents=True, exist_ok=True)
+        if names_before_download is not None:
+            self._own_files_of_the_failed_download(output_dir, tables, names_before_download)
         self.extra_manifest_metadata = dict(extra_metadata or {})
         expected_rows = load_benchbox_datagen().row_counts(self.benchmark, float(self.scale_factor))
         paths = generate_native_benchmark_tables(
@@ -85,12 +112,21 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
         )
         return {table: paths[table] for table in self.schemas if table in paths}
 
+    def _own_files_of_the_failed_download(
+        self, output_dir: Path, tables: Collection[str], names_before_download: Collection[str]
+    ) -> None:
+        owned = owned_table_paths(output_dir, None)
+        downloaded = {
+            table: {self.get_compressed_filename(f"{table}.csv")}.difference(names_before_download) for table in tables
+        }
+        record_replaceable_files(output_dir, {**owned, **{t: owned.get(t, set()) | downloaded[t] for t in downloaded}})
+
     def reusable_tables(
         self,
         output_dir: Path,
         tables: Collection[str],
         manifest_matches: Callable[[dict[str, Any]], bool],
-    ) -> dict[str, Path] | None:
+    ) -> dict[str, Path | list[Path]] | None:
         if generation_in_progress(output_dir):
             return None
         try:
@@ -111,9 +147,9 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
             )
         ):
             return None
-        paths = self._native_table_paths_from_manifest(output_dir) or {
+        paths: dict[str, Path | list[Path]] = self._native_table_paths_from_manifest(output_dir) or {
             table: output_dir / self.get_compressed_filename(f"{table}.csv")
             for table in self.schemas
             if table in tables
         }
-        return paths if set(paths) == set(tables) and all(path.exists() for path in paths.values()) else None
+        return paths if set(paths) == set(tables) and all(paths_exist(path) for path in paths.values()) else None

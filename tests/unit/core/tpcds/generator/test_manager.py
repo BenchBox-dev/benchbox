@@ -321,33 +321,14 @@ def test_generate_local_no_sample_data_raises(tmp_gen, tmp_path):
 
 
 def test_generate_local_with_data_organization(tmp_gen, tmp_path):
+    from benchbox.utils.datagen_backend import DatagenBackendError
+
     tmp_gen.dsdgen_available = True
     tmp_gen.output_dir = tmp_path
+    tmp_gen._data_organization_config = object()
 
-    from types import SimpleNamespace
-
-    tmp_gen._data_organization_config = SimpleNamespace(
-        get_sort_columns_for_table=lambda _: [],
-        get_partition_columns_for_table=lambda _: [],
-        get_cluster_columns_for_table=lambda _: [],
-    )
-
-    fake_paths = {"customer": [tmp_path / "customer.dat"]}
-    tmp_gen.should_use_compression = MagicMock(return_value=False)
-    tmp_gen.validator = MagicMock()
-    tmp_gen.validator.should_regenerate_data.return_value = (True, None)
-    tmp_gen._log_regeneration_reason = MagicMock()
-    tmp_gen._prune_stale_table_artifacts = MagicMock(return_value=[])
-    tmp_gen._get_sample_data_dir = MagicMock(return_value=None)
-    tmp_gen._generate_from_sample = MagicMock(return_value=None)
-    tmp_gen._run_dsdgen_native = MagicMock()
-    tmp_gen._gather_existing_table_files = MagicMock(return_value=fake_paths)
-    tmp_gen._apply_data_organization = MagicMock(return_value=fake_paths)
-    tmp_gen._write_manifest = MagicMock()
-
-    result = tmp_gen._generate_local(tmp_path)
-    assert result == fake_paths
-    tmp_gen._apply_data_organization.assert_called_once()
+    with pytest.raises(DatagenBackendError, match="legacy generators do not support organized output"):
+        tmp_gen._generate_local(tmp_path)
 
 
 def test_compress_raw_dat_files_no_compression(tmp_gen, tmp_path):
@@ -471,38 +452,14 @@ def _item_tbl_rows(gen):
 
 
 def test_generate_local_tuned_with_compression_from_empty_dir(tmp_tuned_gen, tmp_path, monkeypatch):
-    rows = _item_tbl_rows(tmp_tuned_gen)
+    from benchbox.utils.datagen_backend import DatagenBackendError
 
-    def fake_dsdgen(output_dir):
-        _write_compressed_tbl(output_dir / "item.dat.zst", rows)
-        _write_compressed_tbl(output_dir / "customer.dat.zst", ["a|b"])
-
-    monkeypatch.setattr(tmp_tuned_gen, "_run_dsdgen_native", fake_dsdgen)
-    monkeypatch.setattr(
-        tmp_tuned_gen.validator, "should_regenerate_data", lambda target_dir, force, **kwargs: (True, None)
-    )
-
-    result = tmp_tuned_gen._generate_local()
-
-    assert set(result) == {"item", "customer"}
-    assert result["item"][0].suffix == ".parquet"
-    assert result["item"][0].exists()
-    assert result["customer"][0].suffix == ".zst"
-    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text())
-    assert manifest["tables"]["item"][0]["path"].endswith(".parquet")
-    assert manifest["tables"]["customer"][0]["path"].endswith(".zst")
+    with pytest.raises(DatagenBackendError, match="legacy generators do not support organized output"):
+        tmp_tuned_gen._generate_local()
 
 
 def test_generate_local_tuned_reuse_applies_sorting(tmp_tuned_gen, tmp_path, monkeypatch):
-    _write_compressed_tbl(tmp_path / "item.dat.zst", _item_tbl_rows(tmp_tuned_gen))
-    _write_compressed_tbl(tmp_path / "customer.dat.zst", ["a|b"])
-    monkeypatch.setattr(
-        tmp_tuned_gen.validator, "should_regenerate_data", lambda target_dir, force, **kwargs: (False, None)
-    )
+    from benchbox.utils.datagen_backend import DatagenBackendError
 
-    result = tmp_tuned_gen._generate_local()
-
-    assert result["item"][0].suffix == ".parquet"
-    assert (tmp_path / "item.parquet").exists()
-    manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text())
-    assert manifest["tables"]["item"][0]["path"].endswith(".parquet")
+    with pytest.raises(DatagenBackendError, match="legacy generators do not support organized output"):
+        tmp_tuned_gen._generate_local()

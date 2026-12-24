@@ -165,7 +165,9 @@ trailing zeros on ClickHouse.
 4. Run SF3 once on the reviewed code through `make heavy-run`, and accept the
    new digests (see [Accepted digests](#accepted-digests)).
 5. Run the audit-modification proof.
-6. Merge, then publish the engine's results and enable its seed cells.
+6. Merge, then publish the engine's results. The engine's `ENGINE_SETTINGS`
+   entry in `benchbox/core/tpcdi/ci_cells.py`, part of the pull request, puts it
+   in the seed matrix.
 
 Engines are delivered in ordinary pull requests of one engine each. When an
 engine gets stuck, try existing approved mechanisms first: registered rewrites,

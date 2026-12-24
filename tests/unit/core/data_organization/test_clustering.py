@@ -1,130 +1,67 @@
 from __future__ import annotations
 
-import pyarrow as pa
+from pathlib import Path
+
+import pyarrow.parquet as pq
 import pytest
 
-from benchbox.core.data_organization.clustering import (
-    HilbertClusterer,
-    ZOrderClusterer,
-    hilbert_index_2d,
-    z_order_key,
-)
+from benchbox.core.data_organization.config import DataOrganizationConfig
+from benchbox.core.data_organization.validation import resolve_data_organization
+from benchbox.utils.native_datagen import NativeLibraryRequest, write_native_organized_tables
 
-pytestmark = [
-    pytest.mark.unit,
-    pytest.mark.fast,
-]
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
-class TestZOrderKey:
-    def test_interleaves_two_dimensions(self):
-        assert z_order_key([0, 0], bits=2) == 0
-        assert z_order_key([1, 0], bits=2) == 1
-        assert z_order_key([0, 1], bits=2) == 2
-        assert z_order_key([1, 1], bits=2) == 3
-
-    def test_rejects_invalid_bits(self):
-        with pytest.raises(ValueError, match="bits must be positive"):
-            z_order_key([1, 2], bits=0)
-
-    @pytest.mark.parametrize("values", [[-1, 0], [0, 4], [4, 1]])
-    def test_rejects_out_of_range_coordinate(self, values):
-        with pytest.raises(ValueError, match="must be in"):
-            z_order_key(values, bits=2)
+_WIDENED_SCHEMA = {
+    "events": {
+        "columns": [
+            {"name": "id", "type": "BIGINT"},
+            {"name": "flag", "type": "BOOLEAN"},
+            {"name": "amount", "type": "DECIMAL(12, 2)"},
+            {"name": "day", "type": "DATE"},
+            {"name": "ts", "type": "TIMESTAMP"},
+            {"name": "region", "type": "VARCHAR(16)"},
+            {"name": "score", "type": "DOUBLE"},
+        ]
+    }
+}
 
 
-class TestZOrderClusterer:
-    def test_clusters_table_by_z_order_key(self):
-        table = pa.table(
-            {
-                "x": pa.array([1, 0, 1, 0], type=pa.int32()),
-                "y": pa.array([1, 1, 0, 0], type=pa.int32()),
-                "payload": pa.array(["d", "c", "b", "a"]),
-            }
-        )
-        clusterer = ZOrderClusterer(bits=2)
-
-        clustered = clusterer.cluster_table(table, ["x", "y"])
-
-        assert clustered["x"].to_pylist() == [0, 1, 0, 1]
-        assert clustered["y"].to_pylist() == [0, 0, 1, 1]
-        assert clustered["payload"].to_pylist() == ["a", "b", "c", "d"]
-
-    def test_missing_cluster_column_raises(self):
-        table = pa.table({"x": pa.array([1], type=pa.int32())})
-        clusterer = ZOrderClusterer(bits=2)
-
-        with pytest.raises(ValueError, match="Cluster columns not found"):
-            clusterer.cluster_table(table, ["x", "y"])
-
-    def test_non_integer_column_raises(self):
-        table = pa.table({"x": pa.array(["a", "b"])})
-        clusterer = ZOrderClusterer(bits=2)
-
-        with pytest.raises(TypeError, match="integer/boolean columns only"):
-            clusterer.cluster_table(table, ["x"])
-
-    @pytest.mark.parametrize("bad_value", [-1, 4])
-    def test_out_of_range_coordinate_raises_instead_of_truncating(self, bad_value):
-        table = pa.table({"x": pa.array([0, bad_value], type=pa.int64()), "y": pa.array([0, 1], type=pa.int64())})
-        clusterer = ZOrderClusterer(bits=2)
-
-        with pytest.raises(ValueError, match="must be in"):
-            clusterer.cluster_table(table, ["x", "y"])
-
-    def test_width_exceeding_64_bits_raises(self):
-        table = pa.table(
-            {
-                "a": pa.array([0], type=pa.int64()),
-                "b": pa.array([0], type=pa.int64()),
-                "c": pa.array([0], type=pa.int64()),
-            }
-        )
-        clusterer = ZOrderClusterer(bits=32)
-
-        with pytest.raises(ValueError, match="at most 2 columns"):
-            clusterer.cluster_table(table, ["a", "b", "c"])
+@pytest.mark.parametrize("method", ["z_order", "hilbert"])
+def test_validation_accepts_widened_clustering_types(method: str):
+    config = DataOrganizationConfig(
+        table_cluster_configs={"events": ["id", "flag", "amount", "day", "ts", "region"]},
+        clustering_method=method,
+    )
+    resolved = resolve_data_organization(config, _WIDENED_SCHEMA)
+    assert resolved.table_cluster_configs["events"] == ["id", "flag", "amount", "day", "ts", "region"]
 
 
-class TestHilbertIndex2D:
-    def test_known_2x2_order(self):
-        assert hilbert_index_2d(0, 0, bits=1) == 0
-        assert hilbert_index_2d(0, 1, bits=1) == 1
-        assert hilbert_index_2d(1, 1, bits=1) == 2
-        assert hilbert_index_2d(1, 0, bits=1) == 3
+def test_validation_accepts_single_column_zorder_and_rejects_single_column_hilbert():
+    z_cfg = DataOrganizationConfig(table_cluster_configs={"events": ["id"]}, clustering_method="z_order")
+    assert resolve_data_organization(z_cfg, _WIDENED_SCHEMA).table_cluster_configs["events"] == ["id"]
 
-    def test_rejects_out_of_range_coordinate(self):
-        with pytest.raises(ValueError, match="must be in"):
-            hilbert_index_2d(4, 0, bits=2)
+    h_cfg = DataOrganizationConfig(table_cluster_configs={"events": ["id"]}, clustering_method="hilbert")
+    with pytest.raises(ValueError, match="at least 2 columns"):
+        resolve_data_organization(h_cfg, _WIDENED_SCHEMA)
 
 
-class TestHilbertClusterer:
-    def test_clusters_table_by_hilbert_key(self):
-        table = pa.table(
-            {
-                "x": pa.array([1, 0, 1, 0], type=pa.int32()),
-                "y": pa.array([0, 1, 1, 0], type=pa.int32()),
-                "payload": pa.array(["d", "b", "c", "a"]),
-            }
-        )
-        clusterer = HilbertClusterer(bits=1)
+@pytest.mark.parametrize("method", ["z_order", "hilbert"])
+def test_validation_rejects_float_cluster_column(method: str):
+    config = DataOrganizationConfig(
+        table_cluster_configs={"events": ["id", "score"]},
+        clustering_method=method,
+    )
+    with pytest.raises(ValueError, match="unsupported:"):
+        resolve_data_organization(config, _WIDENED_SCHEMA)
 
-        clustered = clusterer.cluster_table(table, ["x", "y"])
 
-        assert clustered["x"].to_pylist() == [0, 0, 1, 1]
-        assert clustered["y"].to_pylist() == [0, 1, 1, 0]
-        assert clustered["payload"].to_pylist() == ["a", "b", "c", "d"]
-
-    def test_requires_exactly_two_cluster_columns(self):
-        table = pa.table({"x": pa.array([1], type=pa.int32())})
-        clusterer = HilbertClusterer(bits=4)
-        with pytest.raises(ValueError, match="exactly 2 cluster columns"):
-            clusterer.cluster_table(table, ["x"])
-
-    @pytest.mark.parametrize("bad_value", [-1, 16])
-    def test_out_of_range_coordinate_raises_instead_of_clamping(self, bad_value):
-        table = pa.table({"x": pa.array([0, bad_value], type=pa.int64()), "y": pa.array([0, 1], type=pa.int64())})
-        clusterer = HilbertClusterer(bits=4)
-
-        with pytest.raises(ValueError, match="must be in"):
-            clusterer.cluster_table(table, ["x", "y"])
+@pytest.mark.parametrize("method", ["z_order", "hilbert"])
+def test_validation_rejects_more_than_16_cluster_columns(method: str):
+    schema = {"wide": {"columns": [{"name": f"c{i}", "type": "INTEGER"} for i in range(17)]}}
+    config = DataOrganizationConfig(
+        table_cluster_configs={"wide": [f"c{i}" for i in range(17)]},
+        clustering_method=method,
+    )
+    with pytest.raises(ValueError, match="at most 16 columns"):
+        resolve_data_organization(config, schema)

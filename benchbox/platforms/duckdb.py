@@ -1149,7 +1149,7 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
         statement = (
             f"INSERT INTO {table_name} ({column_names}) SELECT {column_names} FROM read_csv('{literal_path}', "
             f"delim='|', header=false, quote='\"', escape='\"', nullstr='{literal_null}', "
-            f"auto_detect=false, columns={{{', '.join(typed_columns)}}})"
+            f"auto_detect=false, hive_partitioning=false, columns={{{', '.join(typed_columns)}}})"
         )
         row = connection.execute(statement).fetchone()
         if row is None:

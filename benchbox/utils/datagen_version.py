@@ -503,6 +503,46 @@ def _native_cache_staleness(
     )
 
 
+def native_parquet_identity(
+    manifest: Mapping[str, Any],
+    *,
+    parquet_writer: str,
+    parquet_row_group_size: int | None,
+    table_layouts: Mapping[str, Any] | None,
+) -> str:
+    configuration: dict[str, Any] | None = None
+    raw_skew = manifest.get("skew_configuration")
+    native_seed = manifest.get("native_seed")
+    native_configuration = manifest.get("data_generation_configuration")
+    if isinstance(raw_skew, Mapping):
+        configuration = dict(raw_skew)
+    elif isinstance(native_configuration, Mapping):
+        configuration = dict(native_configuration)
+    elif native_seed is not None:
+        configuration = {"seed": native_seed}
+    layout = manifest.get("data_organization")
+    if layout or table_layouts:
+        native_options = manifest.get("native_options")
+        configuration = {
+            **(configuration or {}),
+            **({"options": native_options} if native_options else {}),
+            **({"data_organization": layout} if layout else {}),
+            "parquet_table_layouts": table_layouts,
+        }
+    backend = manifest.get("generator_backend")
+    backend_version = manifest.get("generator_backend_version")
+    return compute_datagen_identity_hash(
+        manifest.get("benchmark"),
+        configuration,
+        backend=str(backend) if backend is not None else None,
+        backend_version=str(backend_version) if backend_version is not None else None,
+        parquet_writer=parquet_writer,
+        parquet_row_group_size=parquet_row_group_size,
+        scale_factor=manifest.get("scale_factor"),
+        output_stamp=recorded_output_stamp(manifest),
+    )
+
+
 def native_source_staleness(manifest: Mapping[str, Any]) -> str | None:
     scale_raw = manifest.get("scale_factor")
     scale_factor = float(scale_raw) if isinstance(scale_raw, (int, float)) and not isinstance(scale_raw, bool) else None
