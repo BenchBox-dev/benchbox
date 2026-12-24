@@ -43193,6 +43193,13 @@
       "status": "done",
       "title": "Owner decision: failed official runs write no result file, so the qualification receipt that explains the failure is lost"
     },
+    "failed-run-artifact-traceback-20261224": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Save the full traceback in failed-run result files"
+    },
     "fast-baseline-4381-keep-or-refresh-owner-decision-20261120": {
       "claim": null,
       "needs": [],

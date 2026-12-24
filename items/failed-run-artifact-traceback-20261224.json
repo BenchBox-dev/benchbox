@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "An unexpected exception during a run writes its type, message and traceback to the failed-run file; a test raises one inside a phase and reads the file back.",
+    "Expected refusals (scale, platform, memory) keep their short message and carry no traceback.",
+    "Connection strings, passwords and tokens in the traceback are redacted; a test covers one of each.",
+    "No change to published bundles, their schema validation or ranking; the merged PR has required CI and hosted review."
+  ],
+  "context": "Found while diagnosing run 51571919557. Not a TPC-DI qualification gate.",
+  "description": "A failed run writes *.failed.json with only the exception message. For TPC-DI on ClickHouse server that was \"too many values to unpack (expected 2)\", with no file or line, so the fault had to be located by reading the code. Record the traceback for unexpected exceptions, with secrets redacted by the existing log redaction.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-24T13:47:31Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "22bdfc5821de46d6b33e2ba7c2e67810",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    }
+  ]
+}
