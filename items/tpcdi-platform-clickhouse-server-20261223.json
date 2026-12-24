@@ -8,7 +8,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
-  "context": "State 2026-12-23: ClickHouse Local profile; historical ingest failed because Date.txt is not inside user_files on the server. Needs client-side ingest. Check table exchange and the visibility lock against a server with separate sessions. Discovery rounds: 51350685321 and https://github.com/BenchBox-dev/benchbox/actions/runs/51368928051 . Discovery code: branch chore/tpcdi-remaining-engines and the discovery branches named in the tracker history.\n\n2026-12-24: PostgreSQL code is on develop (d4eca2e39f), so discovery can start. The support PR lands after PySpark SQL, one engine at a time.",
+  "context": "State 2026-12-23: ClickHouse Local profile; historical ingest failed because Date.txt is not inside user_files on the server. Needs client-side ingest. Check table exchange and the visibility lock against a server with separate sessions. Discovery rounds: 51350685321 and https://github.com/BenchBox-dev/benchbox/actions/runs/51368928051 . Discovery code: branch chore/tpcdi-remaining-engines and the discovery branches named in the tracker history.\n\n2026-12-24: PostgreSQL code is on develop (d4eca2e39f), so discovery can start. The support PR lands after PySpark SQL, one engine at a time.\n\nRoot cause 2026-12-24. Attempt 1 (51563118905): our server connection had no close(). Attempt 2 (51569308876): server 26.8 rejects the decorrelated audit join, Code 403; 26.11 accepts it. Attempt 3 (51571919557, 26.11): both increments, the audit and 2 reader tests completed; http_select_arrow sent the query as a list, which requests reads as key/value pairs, so the export failed. Reproduced without a server. The audit score was not saved.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -44,6 +44,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "217ab33064ca49c0adb26acbaadb24c8",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-24T13:47:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9a38ea4ddca847bbb76c3949a68dcd12",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
