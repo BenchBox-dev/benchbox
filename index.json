@@ -27485,6 +27485,15 @@
       "status": "open",
       "title": "Move BenchBox to the new Theseus release and make it the shared review-setting source"
     },
+    "adopt-theseus-0-3-14-20261224": {
+      "claim": null,
+      "needs": [
+        "adopt-shared-review-config-20261223"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Move BenchBox to Theseus 0.3.14"
+    },
     "adopt-todo-db-standalone-cli-for-amendable-items": {
       "claim": null,
       "needs": [],

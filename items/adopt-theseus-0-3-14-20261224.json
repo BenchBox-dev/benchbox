@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Decision gate: Theseus release-0-3-14-20261224 is done and BenchBox PR 5298 is merged.",
+    "Verify: the lock, both workflow pins and theseus_ref name one 0.3.14 commit, and Theseus's own lock check passes against the published hashes.",
+    "Verify: consumer.verify_invisible_claims is true in .github/review.yml, the policy loads, and replaying the PR 5272 finding against its real file gives SHIP.",
+    "Verify: docs/internal/review-v2.md says what the check withholds and that a dispute may contain @.",
+    "Verify: after the merge, one gate sweep and one review sweep pass, and one ordinary review runs 0.3.14 and returns a valid verdict.",
+    "Guardrail: change only the lock, its pins, and the tests and documents that state them, plus the one setting named above."
+  ],
+  "context": "Guardrails: merge only with a hosted SHIP on the exact head and green required checks (Theseus, datagen, sqlglot: --match-head-commit; BenchBox: make pr-preflight, pr-open, pr-arm from a worktree). Never bypass a gate, admin-merge, edit a ruleset, weaken a check, use a stand-in approval or reset a backoff. Commit as Joe Harris with no agent trailers. Put no credentials or raw logs in trackers or PRs. If a review keeps a finding after one evidenced dispute, an unexpected model answers, or a check fails twice for the same cause, stop and ask the owner. Do not roll back without an answer.",
+  "description": "Adopt the released fix in BenchBox in one small pull request, the way BenchBox PR 5283 did. Turn on verify_invisible_claims here.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5283"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-24T16:10:24Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d3eae8e4974f4133879b07c671978e7c",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    }
+  ]
+}
