@@ -5,6 +5,7 @@
     "The result records the input layout and preparation time, and ranking and publication refuse it as an official result (tests).",
     "Ordinary TPC-DI output, manifest and results are unchanged."
   ],
+  "context": "2026-12-24: feat/tpcdi-input-layouts c7612af5f0 (sort, cluster, parts through --file-layout) is reviewed and ready, stacked on fix/tpcdi-duckdb-shared-xml-reader 16a9b2dbc1. Merge order agreed with the TPC-DI platform session: #5302, reader fix, layouts, then Parquet and Zstandard inputs. Each needs green scale 3 evidence. Laid-out runs cannot be published, ranked or qualified (tests).",
   "decisions": [
     {
       "actor": "native-organized-delivery-20261223",
@@ -74,6 +75,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b75c4d1b234048389be42b99cba77bbb",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T23:55:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0c02ec87b16746bcb8fe134cea25f3ec",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
