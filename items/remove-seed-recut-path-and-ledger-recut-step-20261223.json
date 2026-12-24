@@ -9,6 +9,7 @@
     "Merged with no seed run or seed PR open; merge SHA recorded.",
     "The next seed run after the merge opens its PR normally; run and PR recorded."
   ],
+  "closing_note": "The cleanup merged as #5269 (062aad238c, 2026-12-24T03:00:14Z). The next seed run, 51535260106 (number 3126, dispatched 2026-12-24T07:22:46Z on 9831f23493, which contains the cleanup), succeeded and opened #5297 normally. Seed intake, results-data and the hosted review (SHIP, no open findings, no stand-in) passed, and it merged as c06b6002cc.",
   "context": "2026-12-23: branch chore/remove-seed-recut-path at 6241f1030c: 20 lines added, 963 removed. The workflow now differs from its pre-#5182 form only by the DuckDB SF 3 cell and the CedarDB image. Kept: the verify_seed_intake.py soundness entry, and make ledger-seed-recut, which maintainer data PRs use before opening. 4,261 tests in 43 related files, actionlint, ruff, comment policy and docs inventory pass. Cloud preflight started. Do not arm until the PR from seed run 3125 has merged or closed.\n\n2026-12-24: #5269 merged as 062aad238c 2026-12-24T03:00:14Z with no seed run or seed PR open; hosted review and required checks passed. No re-cut reference remains on develop. Held until the 2027-01-01T07:00Z scheduled seed shows a normal PR; any earlier dispatched seed also counts, so clear the hold then.",
   "decisions": [
     {
@@ -78,6 +79,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4d89583a2fce4a4388fc342c94e8ca73",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T14:49:49Z",
+      "client": "omp-coding-agent",
+      "generation": "8028a8d636e2472ca94450c5ca774fc4",
+      "op": "finish",
+      "op_id": "b1c0607dc7694ba2ba5d22e21b6da78a",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
