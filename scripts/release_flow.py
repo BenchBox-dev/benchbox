@@ -478,6 +478,7 @@ def select_candidate(root: Path, base_sha: str) -> tuple[bool, str, bool, bool]:
         "scripts/generate_changelog_entry.py",
         "scripts/changelog_fragments.py",
         "scripts/check_dependency_bounds.py",
+        "scripts/check_tpcdi_digest_acceptance.py",
         "scripts/check_sqlglot_upstream_freshness.py",
         "scripts/check_sqlglot_advisories.py",
         "scripts/sqlglot_refresh_waiver.json",
