@@ -7,9 +7,13 @@
     "Guardrail: never print a client ID with a private key; review callers change only through lock promotion, never by hand-editing pinned workflows."
   ],
   "acceptance_met": [
-    "Decision gate: the owner chooses secret or variable for each App's client ID and performs any console step needed to read it, before workflows change."
+    "Decision gate: the owner chooses secret or variable for each App's client ID and performs any console step needed to read it, before workflows change.",
+    "Verify: no create-github-app-token step in site-inputs.yml or sqlglot-delivery.yml uses app-id; a dispatched run of each succeeds without the deprecation warning.",
+    "Verify: after a Theseus release containing github-app-token-client-id-migration-20261120 is promoted, a BenchBox review-gate and review-verdict run succeed with the review App client ID, and 'theseus infra setup' plans nothing on a second run.",
+    "Negative check: a run missing the client-ID value fails at token mint rather than skipping the step.",
+    "Guardrail: never print a client ID with a private key; review callers change only through lock promotion, never by hand-editing pinned workflows."
   ],
-  "context": "Condensed 2026-12-23; earlier wording is in the state-branch history.\n\nScope: Theseus's own app-id uses are tracked in joeharris76/theseus as github-app-token-client-id-migration-20261120. BenchBox pins Theseus v0.3.8; on 2026-12-22 the latest tag v0.3.9 and the default branch still used app-id. The review callers change only through a lock promotion of a release that uses client-id. BenchBox-dev/benchbox-sqlglot also pins Theseus and delivers REVIEW_APP_ID through its own .github/review.yml; its item fork-theseus-pin-client-id-migration-20261203 waits on this one. The site is tracked in site-bridge-client-id-migration-20261220.\n\nDone: PR https://github.com/BenchBox-dev/BenchBox/pull/5211 merged to develop as aaa3f3bc (2026-12-23T09:34:37Z). site-inputs.yml (1 step) and sqlglot-delivery.yml (3 steps: reconcile, publish, arm) use client-id; no app-id input remains in either.\n- SQLGLOT_DELIVERY_APP_ID stays: the readiness probe compares the numeric ID with the installation.\n- The readiness job requires App ID, client ID and key before any token is minted. The publish check was unreachable and is removed. Arming does not wait for readiness, so it runs the same probe as its first step.\n- The pinned action exits 1 on an empty client-id (run locally with dummy values).\n\nEvidence: site-inputs run https://github.com/BenchBox-dev/BenchBox/actions/runs/51299903948 (aaa3f3bc, started by Trunk) minted the bridge token and sent the core-bundle dispatch with no app-id annotation. Control run 51293415603, before the merge, had two.\n\nOpen:\n1. sqlglot-delivery.yml has no hosted token mint on the merged code yet. Dry run 51309591486 is waiting in its concurrency queue. An earlier dry run, 51299266760, was rejected because the queue held 100 runs, GitHub's limit; rejections began before the merge.\n2. Review App: Theseus release, then lock promotion.\n\nRollback: revert #5211. Keep SITE_BRIDGE_APP_ID until the site's main has migrated too.\n\n2026-12-23: Theseus v0.3.11 is released with client-id. REVIEW_CLIENT_ID is seeded in the infra store and delivered to the review environment; a second setup plan reported nothing to do. BenchBox branch chore/theseus-0.3.11 (4f27ae8f) moves the lock and both callers. Remaining: merge it, then check one review-gate and one review-verdict run on 0.3.11 for the app-id warning, and the first sqlglot-delivery token steps.\n\n2026-12-23: sqlglot-delivery run https://github.com/BenchBox-dev/BenchBox/actions/runs/51306986435 on aaa3f3bc passed the readiness probe and minted the reconcile token with the client ID, without an app-id annotation. The publish and arm token steps use the same input and run only when there is an adoption.",
+  "context": "Condensed 2026-12-24; earlier wording is in the state-branch history. The closing note lists the PRs and evidence.\n\n- Delivery design: the readiness job requires App ID, client ID and key before any token is minted. Arming does not wait for readiness, so it runs the same probe as its first step.\n- Theseus 0.3.11 accepts REVIEW_APP_ID for one release; Theseus item remove-review-app-id-fallback-20261224 removes that.\n- BenchBox-dev/benchbox-sqlglot pins its own Theseus version. Its item fork-theseus-pin-client-id-migration-20261203 waited on this one.\n- Rollback: revert #5283 for the review App and #5211 for the bridge and delivery Apps. The numeric App ID secrets are still configured.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2c63adfbc4649e2c91a150e1",
@@ -215,6 +219,14 @@
       "op": "update",
       "op_id": "94bbdf04f3b4f0c5f93c21cbbe0882c4",
       "session_id": "581ea67dc00d4972baf07f62e3a7c6d3"
+    },
+    {
+      "actor": "omp-app-client-id-migration",
+      "at": "2026-12-24T02:02:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8e678db5e00a86053bd2f87edcddf31f",
+      "session_id": "5a9bc1872e064446b15d0163323a5582"
     }
   ]
 }
