@@ -59005,17 +59005,12 @@
       "title": "Close the empty-salt confirmation oracle on retained published identifiers"
     },
     "retire-claude-5-5-grants-20261222": {
-      "claim": {
-        "expires_at": "2026-12-25T09:10:15Z",
-        "generation": "e65efcc2e7574220ac976a0ba155844d",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204"
-      },
+      "claim": null,
       "needs": [
         "hosted-routes-20261220"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Remove the retained Claude 5.5 and Fable chain keys and their gateway grants"
     },
     "retire-comment-cleanup-scope-ledger": {

@@ -5,6 +5,7 @@
     "Verify: after the merge the gateway step and host check exit 0, and every client lists exactly the approved models.",
     "Guardrail: change only the overlay and the tests or documents that assert those keys; leave recorded captures and history alone."
   ],
+  "closing_note": "Merged as #5295 (60e86843a1) with a hosted SHIP. The four overlays are byte-identical and name no old model. After the gateway step reloaded, the host check exited 0 and all six clients list exactly the five approved models; Opus 5.6, Sonnet 5.6 and GPT-6.3 Astra answer, and claude-opus-5-5 is refused. The step's own check first failed because it ran a moment before the reload.",
   "context": "Plan: replace Opus 5.5 and Sonnet 5.5 with 5.6 in every chain, and pin hosted reviews to omp 19.8.9 or later in Theseus, BenchBox, benchbox-datagen and benchbox-sqlglot. Guardrails: merge only with a hosted SHIP on the exact head and green required checks, using --match-head-commit (BenchBox: make pr-arm). Never bypass a gate, edit a ruleset, admin-merge or post an owner ruling. Contest a finding once with evidence; if it is maintained, make the smallest real fix and ask the owner only if there is none. Commit as Joe Harris with no agent trailers. No secrets, raw logs or host configuration in the tracker or PRs.\n\n23 Dec 2026: run before adopt-shared-review-config-20261223. Guardrails: merge only with a hosted SHIP on the exact head and green required checks (Theseus, datagen, sqlglot: --match-head-commit; BenchBox: make pr-arm). Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Post an owner ruling only where a finding disputes a choice the owner already made and brings no new evidence; fix or dispute everything else. On an empty model list, an unexpected answering model or an invalid verdict, stop and ask the owner; do not roll back without an answer. Commit as Joe Harris with no agent trailers. No credentials, account names or raw logs in trackers or PRs.\n\n24 Dec 2026: gate corrected. benchbox-datagen had no open PR, so waiting for an ordinary review there before the release would have blocked the release adoption PR that provides that review. The change is prepared as local commit 7c9faeb3ce on chore/retire-claude-5-5; its overlay is byte-identical to the other three.",
   "description": "Remove the unused claude-opus-5-5, claude-sonnet-5-5 and claude-fable-5-2 chain keys from the BenchBox overlay in one PR, then refresh the gateway grants.",
   "sessions": [
@@ -64,6 +65,15 @@
       "generation": "e65efcc2e7574220ac976a0ba155844d",
       "op": "take",
       "op_id": "575bf98ebce14d3593f8747e18ead6fe",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-24T09:10:19Z",
+      "client": "omp-coding-agent",
+      "generation": "e65efcc2e7574220ac976a0ba155844d",
+      "op": "finish",
+      "op_id": "59fb515e6f7e479d9b562e23dfd23c13",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
