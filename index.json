@@ -49342,18 +49342,13 @@
       "title": "Support Parquet-only sources in format converters, platform capabilities, and derived benchmarks"
     },
     "native-direct-parquet-single-pass": {
-      "claim": {
-        "expires_at": "2026-12-25T16:15:02Z",
-        "generation": "8f33e7b48f124bc5ac6951014cee18ae",
-        "renewals": 0,
-        "worker": "native-organized-delivery-20261223"
-      },
+      "claim": null,
       "needs": [
         "native-organized-bounded-defaults",
         "native-organized-feature-delivery"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Generate plain native Parquet directly in one pass without delimited intermediates"
     },
     "native-dynamic-query-inventory": {

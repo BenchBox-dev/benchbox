@@ -11,6 +11,7 @@
     "Warm reruns with matching format and compression reuse Parquet with zero generator calls and unchanged mtimes; changing Parquet compression regenerates; switching --table-format parquet <-> delimited in the same output_dir regenerates in-place and prunes opposite-format stale files; Parquet-capable platforms reuse Parquet-only caches while delimited-only platforms regenerate delimited.",
     "FormatConversionOrchestrator skips unchanged native Parquet on warm caches, excludes tpcds_obt from _convert_native_parquet, and stamps SHA-256 on converted files; runner.py refreshes benchmark.tables after any conversion that does run. docs/internal/adr/adr-benchbox-datagen.md supersedes delimited-file retention for plain native Parquet; changelog.d/ fragment added; make pr-preflight passes."
   ],
+  "closing_note": "Merged in #5271 (186277c3ab). All criteria met; evidence is on native-organized-feature-delivery.",
   "context": "Supersedes the two-pass delimited-then-Parquet conversion flow introduced in #4559 for native benchbox-datagen runs. Extends write_native_organized_tables / NativeDatagenMixin single-pass Parquet pattern from native-organized-bounded-defaults. Keep DataFrame default Float64 -> decimal128 cutover scoped to dataframe-loads-native-parquet-decimal-20261212 (do not alter default DataFrame result series here). Key identity invariant: keep data_generation_identity_hash as source-level identity in DataGenerationManifest._datagen_stamp so _pre_run_data_stamp, tpch_skew, and vector_search stay consistent, while parquet_data_generation_identity_hash carries Parquet layout identity.\n\n\nKeep this prerequisite after native-organized-bounded-defaults. Native data generation and transactional registration never reopen Parquet; stream digests at write. Independent integrity checks stay separate. No default K/N changes; opt-in open-table K/N belongs to native-registration-multipart.",
   "decisions": [
     {
@@ -97,6 +98,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "011d7d70d4674f009d3989abd837c6dc",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T16:15:22Z",
+      "client": "omp-coding-agent",
+      "generation": "8f33e7b48f124bc5ac6951014cee18ae",
+      "op": "finish",
+      "op_id": "d6b80f421f3d4dc1a9263aacf2789763",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
