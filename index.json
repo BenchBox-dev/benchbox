@@ -68301,7 +68301,7 @@
     "tpcdi-platform-hardcharger-20261223": {
       "claim": null,
       "needs": [
-        "tpcdi-21-platform-postgresql-20261120"
+        "tpcdi-sql-candidate-profiles-20261220"
       ],
       "priority": "medium",
       "status": "open",
