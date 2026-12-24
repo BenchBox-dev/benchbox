@@ -4,6 +4,7 @@
     "PR merged with the rubric tests; hosted review SHIP; merge SHA recorded.",
     "Real show-plan output with step timings recorded."
   ],
+  "context": "#5307 merged as 3032dd79e1 (2026-12-24): each step of an analyzed plan shows measured rows and time. Units: DuckDB timing is seconds, excludes child steps and is summed over threads, based on a DuckDB 2.0.1 run; PostgreSQL time is milliseconds per loop and includes child steps, from its documentation. Static plans are unchanged.\nStill open: PostgreSQL was tested with constructed JSON, and MotherDuck and GizmoSQL were not run. Also show-plan prints plan text as Rich markup, so anything in square brackets disappears (reproduced: aggs=[sum(x)] prints as aggs=). A follow-up PR fixes the brackets and uses real PostgreSQL output. Do not close before it merges.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
@@ -31,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "ce57d0c80835476cba6949113c41062e",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T18:13:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "46e2ead484cb4d518bb3f4f4a0842de6",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
