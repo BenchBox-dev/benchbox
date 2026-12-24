@@ -149,6 +149,13 @@ def cell(argv: list[str]) -> None:
                     "stack": [f"{Path(f.filename).name}:{f.lineno}:{f.name}" for f in frames],
                 }
             )
+            tracking = re.search(r"select tracking_log from \S+ where job_id=\d+", str(error))
+            if tracking:
+                try:
+                    rows = execute(self, connection, tracking[0]).fetchall()
+                    emit({"kind": "tracking_log", "number": number, "rows": [first_lines(row) for row in rows]})
+                except Exception as tracking_error:
+                    emit({"kind": "tracking_log", "number": number, "error": first_lines(tracking_error)})
             if os.environ.get("BENCHBOX_TPCDI_KEEP_GOING"):
                 return NoRows()
             raise

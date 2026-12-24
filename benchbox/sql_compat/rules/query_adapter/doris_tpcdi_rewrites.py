@@ -20,6 +20,16 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("ignore_nulls_to_running_group_max", {"dialect": "doris"}),
         ("filtered_aggregates_to_conditional", {"dialect": "doris"}),
         ("cast_time_to_text", {}),
+        (
+            "unfold_scaled_integer_casts",
+            {
+                "columns": {
+                    "DailyMarketRaw": {"dm_high": "DECIMAL(8,2)", "dm_low": "DECIMAL(8,2)"},
+                    "FactMarketHistory": {"DayHigh": "DECIMAL(8,2)", "DayLow": "DECIMAL(8,2)"},
+                },
+                "dialect": "doris",
+            },
+        ),
         ("expand_star_exclude", {"columns": staged_columns()}),
         ("update_alias_removal", {"dialect": "doris"}),
         ("update_to_rebuild", {"columns": table_column_types(), "dialect": "doris"}),
