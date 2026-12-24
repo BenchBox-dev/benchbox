@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Every hosted job that runs an admitted DataFrame TPC-DI cell from a checkout is listed, and accepts the digest first; the seed corpus and release qualification jobs still refuse an unaccepted digest.",
+    "Both cells pass in the UAT slice of the fixing PR, and a test fails if such a job lacks the step.",
+    "Merged PR with required CI and hosted review."
+  ],
+  "context": "Owner of the change: the author of #5292.",
+  "description": "Since #5292 (f51f61f5be) a DataFrame run whose ETL digest is not accepted reports not_validated. The UAT slice checks results for publication without first accepting the digest of its checkout, so polars-df and datafusion-df TPC-DI fail there with schema_violation on every PR, although both pass 258/258 (run 51625993067). The check is advisory, so it hides real failures instead of blocking.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-24T18:34:02Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "69a2a566179c4f3a8b65d302bdc2e981",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    }
+  ]
+}
