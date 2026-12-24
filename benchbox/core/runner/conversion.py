@@ -137,6 +137,7 @@ class FormatConversionOrchestrator:
         logger.info(f"Converting {total_tables} tables to {target_format}")
 
         base_options = options or ConversionOptions()
+        in_place = not _exports_elsewhere(base_options, output_dir)
 
         for idx, table_name in enumerate(tables_list, 1):
             logger.info(f"[{idx}/{total_tables}] Converting table: {table_name}")
@@ -200,25 +201,14 @@ class FormatConversionOrchestrator:
                 f"{idx}/{total_tables}",
                 (base_options.output_dir or output_dir) / table_name,
             )
-            if not _exports_elsewhere(base_options, output_dir):
-                self._record_converted_table(manifest, manifest_path, table_name, results, target_key, base_options)
+            if in_place:
+                self._add_converted_files(manifest, {table_name: results[table_name]}, target_key, manifest_path.parent)
+                write_manifest(manifest, manifest_path)
 
+        if in_place and (results or target_key not in manifest.format_preference):
+            self._stamp_converted_dataset(manifest, results, target_key, base_options)
+            write_manifest(manifest, manifest_path)
         return results
-
-    def _record_converted_table(
-        self,
-        manifest: ManifestV2,
-        manifest_path: Path,
-        table_name: str,
-        results: dict[str, ConversionResult],
-        target_format: str,
-        options: ConversionOptions,
-    ) -> None:
-        converted = {table_name: results[table_name]}
-        self._update_manifest_with_results(
-            manifest, converted, target_format, manifest_path.parent, options, stamped=results
-        )
-        write_manifest(manifest, manifest_path)
 
     def _write_native_parquet(
         self, manifest: ManifestV2, manifest_path: Path, output_dir: Path, options: ConversionOptions
@@ -541,8 +531,16 @@ class FormatConversionOrchestrator:
         target_format: str,
         output_dir: Path,
         effective_options: ConversionOptions | None = None,
-        *,
-        stamped: dict[str, ConversionResult] | None = None,
+    ) -> None:
+        self._add_converted_files(manifest, results, target_format, output_dir)
+        self._stamp_converted_dataset(manifest, results, target_format, effective_options)
+
+    def _add_converted_files(
+        self,
+        manifest: ManifestV2,
+        results: dict[str, ConversionResult],
+        target_format: str,
+        output_dir: Path,
     ) -> None:
         for table_name, result in results.items():
             table_formats = manifest.tables.get(table_name)
@@ -589,6 +587,13 @@ class FormatConversionOrchestrator:
 
             table_formats.formats[target_format] = converted_files
 
+    def _stamp_converted_dataset(
+        self,
+        manifest: ManifestV2,
+        results: dict[str, ConversionResult],
+        target_format: str,
+        effective_options: ConversionOptions | None,
+    ) -> None:
         if target_format in manifest.format_preference:
             manifest.format_preference.remove(target_format)
         manifest.format_preference.insert(0, target_format)
@@ -598,7 +603,7 @@ class FormatConversionOrchestrator:
             manifest.extra_fields["formats"] = [*formats_list, target_format]
 
         if target_format.lower() == "parquet":
-            self._stamp_parquet_provenance(manifest, stamped or results, effective_options)
+            self._stamp_parquet_provenance(manifest, results, effective_options)
 
     def _stamp_parquet_provenance(
         self,

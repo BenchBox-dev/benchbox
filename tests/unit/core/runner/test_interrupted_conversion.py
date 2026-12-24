@@ -8,6 +8,7 @@ import pytest
 
 from benchbox.core.benchmark_loader import get_benchmark_instance, get_core_benchmark_class
 from benchbox.core.runner import runner
+from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.format_converters import DeltaConverter, IcebergConverter
@@ -45,8 +46,12 @@ def _run(config: BenchmarkConfig, directory: Path):
     return benchmark
 
 
+def _manifest(directory: Path) -> dict:
+    return json.loads((directory / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+
+
 def _tables(directory: Path) -> dict:
-    return json.loads((directory / MANIFEST_FILENAME).read_text(encoding="utf-8"))["tables"]
+    return _manifest(directory)["tables"]
 
 
 def _stop_at_third_table(monkeypatch: pytest.MonkeyPatch, table_format: str, failure: type[BaseException]) -> list[str]:
@@ -78,12 +83,31 @@ def test_the_next_run_recovers_from_a_stopped_conversion(
 
     converted = [table for table, data in _tables(tmp_path).items() if table_format in data["formats"]]
     assert sorted(converted) == sorted(started[:2])
+    assert table_format not in _manifest(tmp_path)["format_preference"]
     monkeypatch.undo()
 
     benchmark = _run(config, tmp_path)
 
     assert all(table_format in data["formats"] for data in _tables(tmp_path).values())
+    assert _manifest(tmp_path)["format_preference"][0] == table_format
     assert len(benchmark.tables) == 8
+
+
+def test_a_conversion_stopped_before_its_last_write_is_completed_by_the_next_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config("delta")
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            FormatConversionOrchestrator, "_stamp_converted_dataset", Mock(side_effect=KeyboardInterrupt("stopped"))
+        )
+        with pytest.raises(KeyboardInterrupt):
+            _run(config, tmp_path)
+    assert "delta" not in _manifest(tmp_path)["format_preference"]
+
+    _run(config, tmp_path)
+
+    assert _manifest(tmp_path)["format_preference"][0] == "delta"
 
 
 def _fail_writing(monkeypatch: pytest.MonkeyPatch, table_format: str) -> None:

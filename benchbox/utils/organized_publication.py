@@ -39,9 +39,10 @@ def staged_output(output_dir: Path) -> Iterator[Path]:
     try:
         yield Path(work.name)
     finally:
-        unlock(owner.fileno())
-        owner.close()
-        work.cleanup()
+        with publication_lock(output_dir, wait=True):
+            unlock(owner.fileno())
+            owner.close()
+            work.cleanup()
 
 
 def _remove_abandoned_staging(output_dir: Path) -> None:
