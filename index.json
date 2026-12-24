@@ -54469,6 +54469,13 @@
       "status": "dropped",
       "title": "Decouple site publication from the develop merge queue and trigger it on release"
     },
+    "publication-checks-do-not-detect-ip-addresses-20261224": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Publication privacy checks accept a result that contains a bare IP address"
+    },
     "publication-contract-names-develop-as-accepted-corpus-20261211": {
       "claim": null,
       "needs": [],
