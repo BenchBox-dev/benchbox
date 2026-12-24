@@ -373,7 +373,7 @@ class BaseFormatConverter(FormatConverter):
             return arrow_schema
         stored = pq.read_schema(source_files[0])
         lists = {
-            field.name: field.type
+            field.name: pa.list_(field.type.value_field) if pa.types.is_fixed_size_list(field.type) else field.type
             for field in stored
             if pa.types.is_list(field.type)
             or pa.types.is_large_list(field.type)
