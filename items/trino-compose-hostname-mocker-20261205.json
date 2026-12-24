@@ -3,6 +3,10 @@
     "docker/trino sets HOSTNAME and a test covers both Trino and Presto stacks.",
     "A local mocker Trino bring-up stays up and answers queries."
   ],
+  "acceptance_met": [
+    "docker/trino sets HOSTNAME and a test covers both Trino and Presto stacks.",
+    "A local mocker Trino bring-up stays up and answers queries."
+  ],
   "description": "## Problem\nUnder mocker (Apple container runtime) the pinned Trino 484 coordinator exits at startup with `Configuration is invalid: Environment variable is not set: HOSTNAME`: Docker sets HOSTNAME in every container, the Apple runtime does not, and the image node configuration reads it. docker/presto already sets HOSTNAME: presto; docker/trino did not. Every local Trino run reached a dead coordinator (local replay 2026-12-05, ~/Developer/benchmark_runs/tp-replay-20261205/diag-trino.log).\n\n## Change\nSet environment HOSTNAME: trino in docker/trino/docker-compose.yml (branch fix/trino-compose-hostname, 75db0626d9) with a test that both stacks declare it.\n\n## Verification rubric\nPass: docker asset tests pass and a local mocker bring-up of Trino stays up and answers SELECT 1 for at least 60 s. Fail: any change to the image pin or memory limits.\n\n## Guardrails\nLinked worktree; heavy work via make heavy-run; no agent attribution; close out with make pr-open, exact-head benchbox-review SHIP, make pr-arm.",
   "links": [
     "docker/trino/docker-compose.yml"
@@ -23,6 +27,14 @@
       "generation": "9b635bdbb6044130a2afaa5005e1f1b7",
       "op": "take",
       "op_id": "6fd028dfcf474d9485fc9e2645723841",
+      "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
+    },
+    {
+      "actor": "vector-search-completion",
+      "at": "2026-12-24T00:47:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1ad3164606c3494fbc97633c36dc46f3",
       "session_id": "b372e9fa1a08401fac18ea1bc77e5093"
     }
   ]
