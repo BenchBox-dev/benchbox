@@ -68160,7 +68160,7 @@
       ],
       "priority": "high",
       "status": "open",
-      "title": "Apply native organization to eligible audited TPC-DI tables"
+      "title": "Refuse organized TPC-DI output everywhere and record that no table is eligible"
     },
     "tpcdi-nonwhole-scale-wording-20261204": {
       "claim": null,

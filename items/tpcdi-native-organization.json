@@ -1,7 +1,9 @@
 {
   "acceptance": [
-    "Inventory eligible schemas and rejection paths; prove unchanged ordinary manifests and real audit before and after. No implicit conversion of audit inputs or unsupported tuning.",
-    "Exercise actual typed generation and load, explicit unsupported requests, row equivalence, ordering, deterministic retries and applicable resource limits. Report any missing source contract rather than declaring unsupported work done."
+    "The inventory of all generated TPC-DI files, with the reason each is not eligible, is recorded here.",
+    "Sort, cluster and partition requests for TPC-DI fail before any file is written, through the command line and through the Python API, naming plain generation as the alternative (tests).",
+    "Ordinary TPC-DI output and manifest are byte-identical before and after at SF 3.",
+    "Pull request merged with required CI and hosted review."
   ],
   "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n2026-12-21 gates: the owner decided on 2026-12-20 to organize only eligible typed generated TPC-DI tables with explicit keys, separately from the eleven-case certification. No library item yet gives the DIGen write path a layout (layout-sorted-output covers TPC-H, TPC-DS, SSB and the synthetics). Before any BenchBox work: list the eligible tables and keys here, and file a library item for layout on those tables; if none is eligible, keep the named refusal and close with that finding.",
   "decisions": [
@@ -42,7 +44,7 @@
       "text": "'Add the refusal, but keep a separate item open for a later port. It would no longer hold up the guide or closing #5037.'"
     }
   ],
-  "description": "Separate adoption, not prerequisite for eleven-benchmark certification. Identify typed generated tables with explicit supported keys. Preserve original audit sources, batch sequence and companions.",
+  "description": "Problem: no TPC-DI table qualifies for organized output (inventory and independent review, 2026-12-24), but only the command line refuses the request; direct Python use ignores it. Outcome: both refuse with the same named error and this item closes as 'no eligible table'. A later port has its own item, tpcdi-organized-output-port.\nDecision gate: if a typed, generated, non-audit table with an explicit supported key is found, stop and record it on the port item instead of building it here.\nGuardrails: ordinary TPC-DI generation, manifests, audit files, batch order and companions are unchanged.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -122,6 +124,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "08576ac6bd994dd694863eabd45d8ed4",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T13:54:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0770333f2d404122ab6049b9f68edf50",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
