@@ -140,19 +140,15 @@ DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
     }
 )
 
-_NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS = frozenset({"tpcdi"})
-
-
-def _organization_error(benchmark: str) -> DatagenBackendError:
-    return DatagenBackendError(
-        f"benchbox-datagen does not support data organization for {benchmark} (sorting, partitioning, "
-        f"clustering); remove the organization options to generate plain {benchmark} data."
-    )
+TPCDI_NO_TABLE_TUNING_MESSAGE = (
+    "TPC-DI has no table tuning: its tables cannot be sorted, partitioned or clustered. "
+    "Remove those settings from the tuning or layout options."
+)
 
 
 def require_native_organization_support(benchmark: str) -> None:
-    if benchmark in _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS:
-        raise _organization_error(benchmark)
+    if benchmark == "tpcdi":
+        raise DatagenBackendError(TPCDI_NO_TABLE_TUNING_MESSAGE)
 
 
 def require_native_benchmark_options(benchmark: str, options: Mapping[str, Any] | None) -> None:

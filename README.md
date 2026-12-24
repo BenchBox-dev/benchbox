@@ -279,6 +279,8 @@ result; not comparable to TPC Benchmark Results."
   warehouse to Delta Lake at each commit point inside the timed phases, and runs
   the unmodified audit in DuckDB over the Delta tables (audit engine
   `duckdb-export`, untimed). It needs the `deltalake` and `duckdb` packages.
+  Each phase's validation query also runs in DuckDB, inside the timed phase, so
+  a DataFrame run's times include that DuckDB work.
 - **Tested versions and scale.** The largest scale factor at which each mode
   passed all 258 audit checks with all 20 warehouse tables equal to DuckDB's, on
   a 16 GB Linux host. BenchBox warns, and still runs, above that scale. No
@@ -305,8 +307,8 @@ result; not comparable to TPC Benchmark Results."
   refused for TPC-DI. Stored
   results that name the `digen` provider keep their provider, tools hash and
   report evidence.
-- **Data organization.** TPC-DI data cannot be sorted, partitioned or clustered;
-  remove the organization options to generate plain TPC-DI data.
+- **No table tuning.** TPC-DI tables and source data cannot be sorted,
+  partitioned or clustered; remove those settings to run plain TPC-DI.
 - **Scale factors.** 3, 5, 10 and 100 are the standard scale factors; 5 is the
   default. 0.01, 0.1 and 1 are test scales: BenchBox derives them from the
   native scale factor 3 output by a seeded, deterministic downsample. For each
