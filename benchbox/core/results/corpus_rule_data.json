@@ -379,6 +379,9 @@
       "duckdb:sql": [
         []
       ],
+      "ducklake:sql": [
+        []
+      ],
       "polars:dataframe": [
         []
       ],
@@ -421,6 +424,7 @@
         "decorrelate_aggregate_scalar_subqueries"
       ],
       "duckdb:sql": [],
+      "ducklake:sql": [],
       "polars:dataframe": [],
       "postgresql:sql": [
         "flag_comparisons_to_boolean",
@@ -447,6 +451,9 @@
         "a4f3860dfcd16d1e5b78dbd1108871b3edf5df92ded8ddf841327787a65a97ac"
       ],
       "duckdb:sql": [
+        "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
+      ],
+      "ducklake:sql": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ],
       "polars:dataframe": [
@@ -1088,6 +1095,9 @@
         "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9",
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
+      "ducklake:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
       "polars:dataframe": [
         "4f94fd19701fd260f671c5c16940dd8811b1d3431fda8f660a4d8b421d5dc452",
         "89c103970bb93d873471c290d0c9f9901a29bb14b982d63f35626710f1dad14c",
@@ -1144,6 +1154,12 @@
         "xml": "client_python"
       },
       "duckdb:sql": {
+        "apply": "update_insert_transaction",
+        "boolean": "schema_emit",
+        "ingest": "read_csv",
+        "xml": "webbed"
+      },
+      "ducklake:sql": {
         "apply": "update_insert_transaction",
         "boolean": "schema_emit",
         "ingest": "read_csv",

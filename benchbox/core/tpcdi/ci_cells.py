@@ -32,6 +32,7 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
     "duckdb": EngineSettings(("duckdb",), (_THIRD_PARTY,)),
     "datafusion": EngineSettings(("datafusion",), seed_options=(_THIRD_PARTY,)),
     "clickhouse-local": EngineSettings(("clickhouse-local",)),
+    "ducklake": EngineSettings(("ducklake", "duckdb"), (_THIRD_PARTY,)),
     "datafusion-df": EngineSettings(("datafusion", "duckdb", "table-formats")),
     "polars-df": EngineSettings(("polars", "duckdb", "table-formats"), seed_ignore_memory_warnings=True),
     "clickhouse-server": _server("clickhouse-server", "clickhouse-server:26.11", "password=benchbox"),

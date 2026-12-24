@@ -49,7 +49,7 @@ class TestGate:
     def test_every_admitted_platform_is_accepted(self, platform: str, mode: str) -> None:
         assert tpcdi_refusal(platform=platform, phases="generate,load,power", mode=mode) is None
 
-    @pytest.mark.parametrize("platform", ["ducklake", "sqlite", "snowflake", "pandas-df"])
+    @pytest.mark.parametrize("platform", ["motherduck", "sqlite", "snowflake", "pandas-df"])
     def test_every_other_platform_is_refused(self, platform: str) -> None:
         assert tpcdi_refusal(platform=platform) == PLATFORM_REFUSAL
 
@@ -152,7 +152,7 @@ class TestCli:
         assert result.exit_code == 2
         assert message in " ".join(result.output.split())
 
-    @pytest.mark.parametrize("platform", ["snowflake", "ducklake"])
+    @pytest.mark.parametrize("platform", ["snowflake", "motherduck"])
     def test_other_platforms_exit_2_with_the_platform_reason(self, platform: str) -> None:
         result = CliRunner().invoke(
             cli, ["run", "--benchmark", "tpcdi", "--platform", platform, "--scale", "3", "--phases", "generate"]

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "TPC-DI now runs on DuckLake with `--platform ducklake`. DuckDB runs the SQL and DuckLake stores and commits the tables; the run output and result say so."
+    }
+  ]
+}

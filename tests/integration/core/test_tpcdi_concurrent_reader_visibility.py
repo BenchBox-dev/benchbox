@@ -303,6 +303,18 @@ def duckdb_engine(tmp_path: Path) -> tuple[TPCDIHooks, Any]:
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 
+def ducklake_engine(tmp_path: Path) -> tuple[TPCDIHooks, Any]:
+    pytest.importorskip("duckdb")
+    from benchbox.platforms.ducklake import DuckLakeAdapter
+
+    adapter = DuckLakeAdapter(
+        metadata_path=str(tmp_path / "lake.ducklake"),
+        data_path=str(tmp_path / "lake_data"),
+        allow_third_party_extensions=True,
+    )
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
 def server_engine(platform: str) -> tuple[TPCDIHooks, Any]:
     psycopg = pytest.importorskip("psycopg")
     from benchbox.core.platform_registry import PlatformRegistry
@@ -810,14 +822,15 @@ def test_server_reader_without_the_harness_lock_follows_the_specification_across
     assert inside
 
 
-ADMITTED_SERVER_ENGINES: dict[str, tuple[Callable[[Path], tuple[TPCDIHooks, Any]], bool]] = {
+ADMITTED_ENGINES: dict[str, tuple[Callable[[Path], tuple[TPCDIHooks, Any]], bool]] = {
     "clickhouse-server": (lambda tmp_path: clickhouse_server_engine("clickhouse-server"), False),
+    "ducklake": (ducklake_engine, True),
 }
 
 
-@pytest.mark.parametrize("platform", sorted(ADMITTED_SERVER_ENGINES))
+@pytest.mark.parametrize("platform", sorted(ADMITTED_ENGINES))
 def test_admitted_engine_mid_batch_failure_keeps_the_committed_steps(platform, staging, tmp_path, monkeypatch):
-    factory, extensions = ADMITTED_SERVER_ENGINES[platform]
+    factory, extensions = ADMITTED_ENGINES[platform]
     hooks, connection = factory(tmp_path)
     try:
         with loaded_warehouse(hooks, connection, staging, extensions=extensions) as warehouse:
@@ -844,3 +857,15 @@ def test_server_failed_exchange_leaves_the_state_unchanged(platform, staging, mo
             assert_a_failed_publication_changes_nothing(warehouse, staging)
     finally:
         connection.close()
+
+
+def test_ducklake_reader_sees_each_step_only_before_or_after_a_transaction(staging, tmp_path, monkeypatch, capsys):
+    hooks, connection = ducklake_engine(tmp_path)
+    park = Park()
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=True) as warehouse:
+            park_before_commit(hooks, park, monkeypatch)
+            observation = observe(warehouse.write(staging), warehouse.read, park)
+    finally:
+        connection.close()
+    report(capsys, "ducklake", observation, assert_each_step_is_seen_only_before_or_after(observation))
