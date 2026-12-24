@@ -57379,10 +57379,15 @@
       "title": "Remove maintainer-only release tooling from the default install surface"
     },
     "remove-seed-recut-path-and-ledger-recut-step-20261223": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-25T14:49:40Z",
+        "generation": "8028a8d636e2472ca94450c5ca774fc4",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Remove the seed re-cut path and the ledger-recut step, and add two lines of guidance"
     },
     "remove-sql-coupling-from-tpcdi-dataframe-mode": {
