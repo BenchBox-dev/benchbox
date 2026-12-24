@@ -11,7 +11,7 @@
     "The pull request is merged with CI passed and hosted review SHIP on that head; both are cited.",
     "No document that describes the current process restates the grouping rule; each links to the decision record. Dated studies and the one-line test description in dev-loop-property-ledger.md are exempt."
   ],
-  "context": "Release-line behaviour (release/** pushes keep one run each) is proven by the unit test only; no release push is made to test it. If no burst of three develop pushes during one Trunk run has happened by 2027-01-06, bring the owner whatever live evidence exists and ask whether to close. Review evidence: an independent adversarial review on 2026-12-23 returned adopt with changes, and its High findings are reflected in the change and the decision record.\n\n2026-12-23: preflight review found that a re-run of an older develop push could replace the newest waiting push. Runs 41239086046 and 42390745012 lost their result that way. Only first attempts now join the shared group. If a develop run is re-run while others wait, record that it did not displace them; do not re-run one only to test this.\n\n2026-12-24: #5272 merged 11:37:40Z as 54c83c468d; hosted review SHIP on 58c154a76d (run 51539483363), CI run 51561369745. First run under the rule: 51576953034. Runs created before it used the old per-commit groups and are not evidence.\n\n2026-12-24 checks on merged develop. Test criterion: test_trunk_workflow.py 20 passed; with the per-commit rule, with a rule that also groups release pushes, and with one that lets re-runs join, 5 fail each time. Wording criterion: the process pages link to the decision record; merge-and-trunk-governance.md also says in passing that trunk.yml runs on every push not replaced while waiting. Live proof still open: merges since 11:37Z have been too far apart for a run to be replaced. If the watching session has ended, list trunk.yml push runs on develop created after 2026-12-24T11:37:43Z and look for a cancelled run with no job started; then apply the gates.",
+  "context": "Release-line behaviour (release/** pushes keep one run each) is proven by the unit test only; no release push is made to test it. If no burst of three develop pushes during one Trunk run has happened by 2027-01-06, bring the owner whatever live evidence exists and ask whether to close. Review evidence: an independent adversarial review on 2026-12-23 returned adopt with changes, and its High findings are reflected in the change and the decision record.\n\n2026-12-23: preflight review found that a re-run of an older develop push could replace the newest waiting push. Runs 41239086046 and 42390745012 lost their result that way. Only first attempts now join the shared group. If a develop run is re-run while others wait, record that it did not displace them; do not re-run one only to test this.\n\n2026-12-24: #5272 merged 11:37:40Z as 54c83c468d; hosted review SHIP on 58c154a76d (run 51539483363), CI run 51561369745. First run under the rule: 51576953034. Runs created before it used the old per-commit groups and are not evidence.\n\n2026-12-24 checks on merged develop. Test criterion: test_trunk_workflow.py 20 passed; with the per-commit rule, with a rule that also groups release pushes, and with one that lets re-runs join, 5 fail each time. Wording criterion: the process pages link to the decision record; merge-and-trunk-governance.md also says in passing that trunk.yml runs on every push not replaced while waiting. Live proof still open: merges since 11:37Z have been too far apart for a run to be replaced. If the watching session has ended, list trunk.yml push runs on develop created after 2026-12-24T11:37:43Z and look for a cancelled run with no job started; then apply the gates.\n\n2026-12-24, about 16:05Z: the first session stopped watching and released the item. The first four develop runs under the rule (51576953034, 51579477991, 51594913865, 51604331188) each passed; none was replaced, because each merge came after the last run had started or finished. No revert condition was seen. Continue from runs created after 51604331188.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222",
@@ -103,6 +103,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9b8741068cc27f35065d30d07d92d51b",
+      "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe:fast-tier-and-fork-tools-20261222",
+      "at": "2026-12-24T16:04:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0032150423adbf29ee04f4bd316975b1",
       "session_id": "1c65e01b02494af4b65f6d4cb6d90e83"
     }
   ]
