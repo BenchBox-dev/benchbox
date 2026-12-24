@@ -114,8 +114,10 @@ A0 deletion restriction for these 12 Trino and DataFusion plan files, on develop
 published-results?" and chose "Yes, release it for these 12 plan files on both branches
 (recommended: the plans are wrong and can't be repaired)". The results and their timings stay;
 only these companions, their manifest entries and the regenerated indexes change. Nine of the
-twelve are on `published-results`; the three 17 December companions are only on `develop`. The
-paths:
+twelve are on `published-results` and are removed from both branches. The three 17 December
+companions (`40093193`, `680c7bdb`, `96acf4b3`) are only on `develop` and are not yet removed:
+their manifests record producer `ci`, and the seed addition guard refuses an edit to such a
+manifest outside a verified seed branch. The paths:
 
 - `results-data/bundles/ssb/datafusion/sf0.01/ssb_sf001_datafusion_sql_20261206_070712_19926ade.plans.json`
 - `results-data/bundles/ssb/datafusion/sf0.1/ssb_sf01_datafusion_sql_20261206_064515_65ff8cdc.plans.json`
