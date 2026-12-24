@@ -1,7 +1,7 @@
 {
   "acceptance": [
     "One Parquet reader in the shared converter base serves Delta, Iceberg, Vortex and DuckLake: rows, values and schema casts equal the delimited source, and benchbox convert works from a Parquet-only dataset. No per-converter copy.",
-    "Native Delta and Iceberg requests without a layout are written directly by the library: no delimited or intermediate Parquet file appears, rows and values equal the previous route, a second run reuses the data, cached data from the old route regenerates once, and peak RSS is lower than the old route at SF 1.",
+    "Native Delta and Iceberg requests without a layout are written directly by the library: no delimited or intermediate Parquet file appears, rows and values equal the previous route, a second run reuses the data, cached data from the old route regenerates once, and peak RSS is lower than the old route at SF 1. Each platform that lists Delta or Iceberg and can run locally or in CI loads a directly written table with equal rows (tests). The others are named as untested.",
     "format_capabilities.py lists Parquet for Dask and for each of doris, starrocks, singlestore, questdb (not ILP), gizmosql, motherduck, timescaledb, paradedb and citus whose loader is proven to read Parquet by a test of that loader; Polars, pandas and PySpark only if query results pass the value checks on decimal Parquet. CedarDB only after a local server run; cuDF stays out. Every platform left out is named with its reason.",
     "The source resolver and DataFrame loader use the requested Parquet over stale table paths when benchmark.tables is set (tests).",
     "Under --table-format parquet, write_primitives and transaction_primitives write their staging tables, and datavault its 21 tables, as Parquet with no delimited file on disk; Data Vault hash parity holds.",
@@ -102,6 +102,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "80a06dc49f7d4f9293e8c461b5c8d685",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T14:13:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "aea75d014cb94e6a953df0ec965f2181",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
