@@ -1,0 +1,133 @@
+name: TPC-DI next engines
+
+on:
+  push:
+    branches: [chore/tpcdi-next-engines]
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    name: ${{ matrix.engine }} at SF0.01
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {engine: ducklake, platform: ducklake, compose: '', options: 'allow_third_party_extensions=true', reader: ducklake, probe: ''}
+          - {engine: clickhouse-server, platform: 'clickhouse:server', compose: docker/clickhouse/docker-compose.yml, options: 'password=benchbox', reader: clickhouse_server, probe: ''}
+          - {engine: firebolt, platform: firebolt, compose: docker/firebolt/docker-compose.yml, options: 'url=http://localhost:3473', reader: firebolt_engine, probe: firebolt}
+          - {engine: databend, platform: databend, compose: docker/databend/docker-compose.yml, options: 'host=localhost port=8000 username=benchbox password=benchbox ssl=false', reader: databend_engine, probe: databend}
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PLATFORM: ${{ matrix.platform }}
+      COMPOSE: ${{ matrix.compose }}
+      OPTIONS: ${{ matrix.options }}
+      CLICKHOUSE_MEMORY_LIMIT: 12g
+      BENCHBOX_ACKNOWLEDGE_BILLABLE_PLATFORM: '1'
+      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+      BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
+      EVIDENCE: ${{ github.workspace }}/evidence
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: Install
+        run: |
+          set -euo pipefail
+          uv sync --extra duckdb --extra ducklake --extra clickhouse-server --extra firebolt --extra databend
+          mkdir -p "$EVIDENCE"
+          git rev-parse HEAD > "$EVIDENCE/commit.txt"
+          echo "cloud variables set:"; compgen -v | grep -i -E '^(FIREBOLT|DATABEND)' || echo none
+
+      - name: Start the engine container
+        if: matrix.compose != ''
+        run: |
+          set -euo pipefail
+          docker compose -f "$COMPOSE" up -d --wait --wait-timeout 600
+          docker compose -f "$COMPOSE" config --images | tee "$EVIDENCE/image.txt"
+          docker ps --format '{{.Names}} {{.Image}} {{.Ports}}'
+
+      - name: Run DuckDB and the engine from one generated source
+        run: |
+          set -uo pipefail
+          samples="$RUNNER_TEMP/memory-samples"
+          : > "$samples"
+          if [ -n "$COMPOSE" ]; then
+            (
+              while true; do
+                ids="$(docker compose -f "$COMPOSE" ps -q)"
+                docker stats --no-stream --format '{{.MemUsage}}' $ids | awk '{ print $1 }' >> "$samples"
+                sleep 2
+              done
+            ) &
+            sampler=$!
+          fi
+          run() {
+            local name="$1" platform="$2" options="$3" option=()
+            for pair in $options; do option+=(--platform-option "$pair"); done
+            mkdir -p "$EVIDENCE/$name"
+            BENCHBOX_RESULTS_DIR="$EVIDENCE/$name/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$name/export" \
+              /usr/bin/time -v -o "$EVIDENCE/$name/time.txt" \
+              uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale 0.01 \
+              --phases generate,load,power "${option[@]}" --non-interactive --timeout 1200 < /dev/null \
+              2>&1 | tee "$EVIDENCE/$name/run.log"
+            echo "exit ${PIPESTATUS[0]}" | tee "$EVIDENCE/$name/exit.txt"
+          }
+          run duckdb duckdb allow_third_party_extensions=true
+          run "$ENGINE" "$PLATFORM" "$OPTIONS"
+          if [ -n "$COMPOSE" ]; then kill "$sampler"; fi
+          awk '{ value = $1 + 0; unit = $1; sub(/^[0-9.]+/, "", unit);
+                 scale = (unit == "GiB") ? 1024 : (unit == "KiB" ? 1 / 1024 : (unit == "B" ? 1 / 1048576 : 1));
+                 if (value * scale > max) max = value * scale }
+               END { printf "server container peak MiB %.0f\n", max }' "$samples" | tee "$EVIDENCE/memory.txt"
+          grep 'Maximum resident' "$EVIDENCE"/*/time.txt | tee -a "$EVIDENCE/memory.txt"
+
+      - name: Audit and compare all twenty warehouse tables with DuckDB
+        if: ${{ !cancelled() }}
+        run: |
+          set -uo pipefail
+          uv run --no-sync python scripts/tpcdi/show_audit.py "$EVIDENCE/duckdb/results" "$EVIDENCE/$ENGINE/results" 2>&1 | tee "$EVIDENCE/audit.log"
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "$EVIDENCE/duckdb/export" "$EVIDENCE/$ENGINE/export" 2>&1 | tee "$EVIDENCE/comparison.log"
+          echo "comparison exit ${PIPESTATUS[0]}" | tee -a "$EVIDENCE/comparison.log"
+
+      - name: Reader tests
+        if: ${{ !cancelled() }}
+        run: |
+          set -uo pipefail
+          uv run --no-sync python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py \
+            -k "${{ matrix.reader }}" -m "" -n 0 -rA --timeout 900 2>&1 | tail -150 | tee "$EVIDENCE/reader.log"
+
+      - name: Probe statement support
+        if: ${{ !cancelled() && matrix.probe != '' }}
+        run: |
+          uv run --no-sync python scripts/tpcdi/engine_probe.py "${{ matrix.probe }}" 2>&1 | tee "$EVIDENCE/probe.log"
+
+      - name: Server logs
+        if: ${{ !cancelled() && matrix.compose != '' }}
+        run: docker compose -f "$COMPOSE" logs --tail 200 > "$EVIDENCE/server.log" 2>&1
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: tpcdi-next-${{ matrix.engine }}
+          path: |
+            evidence/*.txt
+            evidence/*.log
+            evidence/*/*.log
+            evidence/*/*.txt
+            evidence/*/results
+            evidence/*/export/manifest.json
+          retention-days: 14
+          if-no-files-found: warn

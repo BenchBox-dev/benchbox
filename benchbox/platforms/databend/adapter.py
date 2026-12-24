@@ -227,6 +227,13 @@ class DatabendAdapter(PlatformAdapter):
             return f"{dsn}{separator}sslmode=disable"
         return dsn
 
+    def open_session(self) -> Any:
+        from databend_driver import BlockingDatabendClient
+
+        connection = self._get_blocking_connection(BlockingDatabendClient(self._build_dsn(self.admin_database)))
+        connection.exec(f"USE {self._quote_identifier(self.database)}")
+        return connection
+
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("Databend connection")
 
@@ -259,6 +266,11 @@ class DatabendAdapter(PlatformAdapter):
                 connection.close()
             self.logger.error(f"Failed to connect to Databend: {e}")
             raise
+
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.databend_tpcdi import DatabendTPCDIHooks
+
+        return DatabendTPCDIHooks(self)
 
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
@@ -864,7 +876,7 @@ class DatabendAdapter(PlatformAdapter):
             self.get_target_dialect(),
             strip_primary_keys=True,
             strip_foreign_keys=True,
-            type_map={"CHAR": "VARCHAR"},
+            type_map={"CHAR": "VARCHAR", "TIME": "VARCHAR"},
         )
 
     def _extract_table_name(self, statement: str) -> str | None:

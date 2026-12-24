@@ -1,0 +1,33 @@
+from __future__ import annotations
+
+from benchbox.core.tpcdi.platform_profile import APPLY_TRANSACTION, XML_CLIENT, TPCDIPlatformProfile
+from benchbox.core.tpcdi.profile_columns import staged_columns
+
+TPCDI_PROFILE = TPCDIPlatformProfile(
+    platform="databend",
+    dialect="snowflake",
+    admitted=True,
+    engine_package="databend-driver",
+    qualified_version="0.33.6",
+    server_engine=True,
+    companion_packages={"databend-driver": "0.33.6"},
+    strategies={
+        "ingest": "stage_load",
+        "xml": XML_CLIENT,
+        "apply": APPLY_TRANSACTION,
+        "boolean": "boolean",
+    },
+    etl_rewrites=(
+        ("range_windows_to_self_join", {"partition_null_safe": False}),
+        ("cast_time_to_text", {}),
+        ("expand_star_exclude", {"columns": staged_columns()}),
+    ),
+    appendix_modifications=(
+        "flag_comparisons_to_boolean",
+        "cast_message_data_to_bigint",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries",
+    ),
+    type_map={"TIME": "VARCHAR"},
+    flag_type_map={"BOOLEAN": "BOOLEAN"},
+)

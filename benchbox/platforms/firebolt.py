@@ -705,6 +705,14 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             self.logger.error(f"Failed to connect to Firebolt: {e}")
             raise
 
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.firebolt_tpcdi import FireboltTPCDIHooks
+
+        return FireboltTPCDIHooks(self)
+
+    def open_session(self, database: str) -> Any:
+        return firebolt_connect(**{**self._get_connection_params(), "database": database})
+
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
 
@@ -1272,7 +1280,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             self.get_target_dialect(),
             strip_primary_keys=True,
             strip_foreign_keys=True,
-            type_map={"VARCHAR": "TEXT", "CHAR": "TEXT", "DECIMAL": "NUMERIC"},
+            type_map={"VARCHAR": "TEXT", "CHAR": "TEXT", "DECIMAL": "NUMERIC", "SMALLINT": "INTEGER", "TIME": "TEXT"},
             drop_type_parameters=["TEXT"],
             table_case="lower",
         )

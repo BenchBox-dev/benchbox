@@ -187,6 +187,11 @@ class DuckLakeAdapter(DuckDBAdapter):
     def get_tuning_introspector(self) -> None:
         return None
 
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.ducklake_tpcdi import DuckLakeTPCDIHooks
+
+        return DuckLakeTPCDIHooks(self)
+
     @staticmethod
     def add_cli_arguments(parser) -> None:
         if not hasattr(parser, "add_argument_group"):

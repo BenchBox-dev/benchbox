@@ -10,7 +10,7 @@ from dataclasses import replace
 
 import pyarrow as pa
 
-from .http_insert import HttpEndpoint, http_insert
+from .http_insert import HttpEndpoint, http_insert, http_select_arrow
 from .statements import (
     CREATE_READY,
     DROP,
@@ -127,11 +127,19 @@ class ClickHouseServerConnection:
         self._lightweight_update_tables: set[str] = set()
         self._database: str | None = None
 
-    def insert_stream(self, table: str, insert_format: str, chunks, settings, columns=None) -> int:
+    def insert_stream(self, table: str, insert_format: str, chunks, settings, columns=None, source: str = "") -> int:
+        return http_insert(self._http_endpoint(), table, insert_format, chunks, settings, columns, source)
+
+    def execute_arrow(self, query: str):
+        return http_select_arrow(self._http_endpoint(), query, {"output_format_arrow_string_as_string": 1})
+
+    def current_database(self) -> str:
+        return self._current_database()
+
+    def _http_endpoint(self) -> HttpEndpoint:
         if self._http is None:
-            raise RuntimeError("ClickHouse server connection has no HTTP endpoint for bulk inserts")
-        endpoint = replace(self._http, database=self._database) if self._database else self._http
-        return http_insert(endpoint, table, insert_format, chunks, settings, columns)
+            raise RuntimeError("ClickHouse server connection has no HTTP endpoint")
+        return replace(self._http, database=self._database) if self._database else self._http
 
     def execute(self, query, *args, **kwargs):
         if args or not isinstance(query, str):
