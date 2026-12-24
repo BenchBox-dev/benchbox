@@ -1,6 +1,9 @@
 {
   "acceptance": [
-    "A named eligible table is written sorted or partitioned with row equivalence and verified order, and the TPC-DI audit passes before and after."
+    "A measured comparison of the candidate layouts on at least two SQL engines and one DataFrame engine is recorded, with ETL step times and preparation cost.",
+    "Each offered layout gives the same 20 warehouse tables and passes the 258-row audit on every engine that supports it (tests at the smallest scale).",
+    "The result records the input layout and preparation time, and ranking and publication refuse it as an official result (tests).",
+    "Ordinary TPC-DI output, manifest and results are unchanged."
   ],
   "decisions": [
     {
@@ -13,7 +16,7 @@
       "text": "Verbatim: 'whether the sorting or clustering of TPC-DI inputs is allowed by the spec is irrelevant. this is an additional tuning option for users to evaluate how it impacts etl - not an official version'"
     }
   ],
-  "description": "Kept by owner decision of 2026-12-24. It holds up neither the guide nor closing #5037. No generated TPC-DI table qualifies today: the files are audit inputs in their source formats.\nDecision gate: start only when a typed, generated, non-audit table with an explicit supported key exists; list it here first.\nGuardrails: audit inputs, batch sequence and companions stay unchanged.",
+  "description": "Problem: users cannot test how sorting, clustering, partitioning, splitting, compressing or converting the TPC-DI source files affects ETL time. Outcome: an opt-in option that prepares a separate copy of the generated files in a chosen layout and runs the same ETL on it. It is for evaluation, not an official TPC-DI run, so what the specification allows for source files does not decide what is offered.\nDecision gates: design and measurements come first (which layouts, which engines, how the user asks for it), then owner approval of the design, then code. A layout that changes the final warehouse tables is not offered.\nGuardrails: the generated source tree and ordinary runs stay byte-identical; preparation time is recorded outside the timed load; such results are labelled non-standard, never ranked and never published as official; reuse existing options before adding one.",
   "sessions": [
     {
       "actor": "native-organized-delivery-20261223",
@@ -29,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "df332dd99e144533b328410d4baf428a",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T16:57:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a0aa96747df943bf9b9e67356c3cde5b",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]

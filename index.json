@@ -68345,9 +68345,9 @@
     "tpcdi-organized-output-port": {
       "claim": null,
       "needs": [],
-      "priority": "low",
+      "priority": "high",
       "status": "open",
-      "title": "Port organized output to TPC-DI when a table qualifies"
+      "title": "Offer organized TPC-DI inputs as an opt-in tuning option"
     },
     "tpcdi-owner-action-ask-author-for-licence-file-20261121": {
       "claim": null,
