@@ -173,6 +173,7 @@ def _parity_path_pattern() -> re.Pattern[str]:
         "benchbox/platforms/dataframe/polars_tpcdi.py",
         "benchbox/platforms/dataframe/shared_loading.py",
         "benchbox/platforms/polars_platform.py",
+        "benchbox/platforms/cedardb.py",
         "benchbox/platforms/doris.py",
         "benchbox/platforms/starrocks/adapter.py",
         "tests/integration/core/test_tpcdi_dataframe_family_scale.py",
