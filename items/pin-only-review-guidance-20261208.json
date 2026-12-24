@@ -9,6 +9,7 @@
     "Guidance merged via make pr-open/pr-arm.",
     "Bump to current omp merged; gateway host serves it; omp-pin-watch does not revert."
   ],
+  "closing_note": "PR 4774 (restore 18.20.0) is closed. The pin-only section is in .github/review-guidance.md on develop. The pin moved to omp 19.4.8 (PR 4785) and then 19.8.9 (PR 5243); the gateway host runs 19.8.9 and no revert pull request has opened since. The newer proposal, PR 5300 for 19.8.14, is tracked in omp-pin-19-8-14-decision-20261224.",
   "description": "Close bot revert #4774 (restore 18.20.0) as superseded. #4785 (pin 19.4.8) is blocked by process findings. Add BenchBox reviewer guidance: a pin-only diff is judged on the diff plus the owner-posted Omp candidate check result. Then re-run omp-pin-bump to current omp and move the gateway host. Guardrails: no weakening or bypass of status/review/hold rules; no new secrets; no stand-in or adjudication by an agent; commit as Joe Harris <joeharris76@gmail.com> with no agent trailers; explicit-path staging; never use Google/Antigravity/Gemini in any form.",
   "sessions": [
     {
@@ -34,6 +35,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f4478d2b19724784b664e0933ca44434",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-24T19:15:57Z",
+      "client": "omp-coding-agent",
+      "generation": "5469339d27194b28b16fa60f278f8143",
+      "op": "finish",
+      "op_id": "ed4c00c8740343a3969f79e8a37d59af",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
