@@ -8,7 +8,7 @@ TPCDI_PROFILE = replace(
     DUCKDB_PROFILE,
     platform="gizmosql",
     engine_package="adbc-driver-gizmosql",
-    qualified_version="1.42.5",
+    qualified_version="1.39.0",
     server_engine=True,
     companion_packages={"adbc-driver-gizmosql": "2.0.15"},
 )
