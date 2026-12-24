@@ -4,6 +4,7 @@
     "Aggregate SYS external detail by verified original statement across children and segments without join multiplication. Distinguish S3 scan bytes/rows, files, partitions, relations, listing/partition units and warnings from client and federated returns. Prove missing, partial, measured zero, positive, cached and denied cases.",
     "Read back enabled and disabled cache settings per measurement session. Default off. Missing readback is unverified. Unexpected hits fail baseline certification; diagnostics remain distinct. Preserve ordinary results with unavailable evidence and test end-to-end deferred propagation."
   ],
+  "closing_note": "Delivered by PR 5245 (c6bde9792d) and PR 5280 (d9561137f1). Redshift timing, cache and external scan figures come from one SYS lookup. Missing, partial or denied figures are reported as unavailable, not zero. Validation refuses results in which a measured query was served from the result cache.\nLeft out: cache source and listing units are not captured, and no test covers child queries.\nNot proven: never run on live Redshift. The small live check is tracked in redshift-trust-certification.",
   "context": "Serial Redshift remediation 2/8, after identity. Recheck origin/develop before work. One isolated feature PR with regression tests, changelog for public changes, targeted checks, review, gated CI and merge before finish. No cloud access. No change to default WLM, timeout, refresh eligibility, support tier or live publication. Decisions apply as recorded below.\n\nImplemented on feat/redshift-scan-metrics (worktree BenchBox.wt-feat-redshift-scan-metrics), stacked on fix/redshift-sys-query-identity 031282ea51. 2,148 affected offline tests passed, 2 skipped. Design choices, smaller and safer option each time: scan figures go in the existing per-request platform_timing fields, so no schema change; null means unknown or partial; looked up only in external table mode for uncached statements; text values (file format, location, warnings, compute type, version) are not added per query because that record holds numbers only. Requested cache-on that reads back off is recorded, not fatal; cache-off that cannot be confirmed still fails under strict validation. Next: rebase onto develop after the identity PR merges, preflight, PR, merge.\n\n2026-12-22: Branch feat/redshift-scan-metrics at a6fd15b610, merged with the PR #5214 head. PR waits for #5214 to merge.",
   "decisions": [
     {
@@ -131,6 +132,15 @@
       "generation": "ded0e78dd8e2454eaa9b8afbb745afc5",
       "op": "take",
       "op_id": "4144b981f3504c4994671ec63fb57429",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-24T00:18:15Z",
+      "client": "omp-coding-agent",
+      "generation": "ded0e78dd8e2454eaa9b8afbb745afc5",
+      "op": "finish",
+      "op_id": "25247fcd971c4e36b67fb72cc5264fc8",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]

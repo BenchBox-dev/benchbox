@@ -56378,18 +56378,13 @@
       "title": "Query, attach and create Redshift external tables in the right schema"
     },
     "redshift-trust-metrics": {
-      "claim": {
-        "expires_at": "2026-12-25T00:18:10Z",
-        "generation": "ded0e78dd8e2454eaa9b8afbb745afc5",
-        "renewals": 0,
-        "worker": "redshift-remediation"
-      },
+      "claim": null,
       "needs": [
         "redshift-trust-identity",
         "external-tables-combined-delivery"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Measure Redshift timing, cache and external scans without fabricated statistics"
     },
     "redshift-trust-regression": {
