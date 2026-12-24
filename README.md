@@ -339,12 +339,11 @@ result; not comparable to TPC Benchmark Results."
   another invocation. Run the phases together:
 
   ```bash
-  benchbox run --platform duckdb --benchmark tpcdi --scale 0.01 --phases generate,load,power --platform-option allow_third_party_extensions=true
+  benchbox run --platform duckdb --benchmark tpcdi --scale 0.01 --phases generate,load,power
   ```
 
   For DataFusion or ClickHouse Local, replace `--platform duckdb` with
-  `--platform datafusion` or `--platform clickhouse-local` and omit the
-  `--platform-option` flag. For PostgreSQL, use `--platform postgresql` with its
+  `--platform datafusion` or `--platform clickhouse-local`. For PostgreSQL, use `--platform postgresql` with its
   connection options, for example `--platform-option username=benchbox
   --platform-option password=benchbox`. It is tested on PostgreSQL 18.
   At scale 3 and above PostgreSQL needs more shared memory than Docker's 64 MB
@@ -355,10 +354,8 @@ result; not comparable to TPC Benchmark Results."
 
   TPC-DI runs once per invocation. `--iterations` above 1, warm-up runs, other
   phases and `--official` are refused.
-- **XML input.** During the timed historical load, DuckDB reads `CustomerMgmt.xml`
-  with the `webbed` community extension. You must explicitly allow third-party
-  extensions as shown above. DataFusion, ClickHouse Local, PostgreSQL and CedarDB
-  use BenchBox's XML reader instead.
+- **XML input.** During the timed historical load, every engine reads
+  `CustomerMgmt.xml` with BenchBox's XML reader. A run needs no DuckDB extension.
 - **Result.** A TPC-DI run writes result schema 2.14 or later. The `benchmark.tpcdi` block
   records the source, timing, audit, visibility and validity evidence, including
   separate hashes for the original audit SQL and the statements the engine ran.

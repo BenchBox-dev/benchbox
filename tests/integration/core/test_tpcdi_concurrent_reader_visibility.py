@@ -242,14 +242,12 @@ class Warehouse:
 
 
 @contextmanager
-def loaded_warehouse(hooks: TPCDIHooks, connection: Any, staging: Path, *, extensions: bool) -> Iterator[Warehouse]:
+def loaded_warehouse(hooks: TPCDIHooks, connection: Any, staging: Path) -> Iterator[Warehouse]:
     profile = profile_for(hooks.platform)
     assert profile is not None
     runtime = TPCDIRuntime(profile, hooks)
     phases.run_initialization(connection, runtime=runtime)
-    phases.run_historical_load(
-        hooks.writer_session(connection), staging, allow_third_party_extensions=extensions, runtime=runtime
-    )
+    phases.run_historical_load(hooks.writer_session(connection), staging, runtime=runtime)
     session = hooks.visibility_session(connection)
     try:
         yield Warehouse(hooks, connection, runtime, session)
@@ -299,7 +297,7 @@ def duckdb_engine(tmp_path: Path) -> tuple[TPCDIHooks, Any]:
     pytest.importorskip("duckdb")
     from benchbox.platforms.duckdb import DuckDBAdapter
 
-    adapter = DuckDBAdapter(database_path=str(tmp_path / "tpcdi.duckdb"), allow_third_party_extensions=True)
+    adapter = DuckDBAdapter(database_path=str(tmp_path / "tpcdi.duckdb"))
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 
@@ -435,7 +433,7 @@ def test_datafusion_reader_without_the_harness_lock_follows_the_specification(st
     hooks, connection = datafusion()
     from datafusion.catalog import Catalog, Schema
 
-    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
         recorder = Recorder(warehouse.unlocked_query, lambda: warehouse.session.execute(MARKER_INSERT))
         record_between_steps(recorder, monkeypatch)
         targets = [
@@ -453,7 +451,7 @@ def test_datafusion_reader_without_the_harness_lock_follows_the_specification(st
 def test_clickhouse_local_reader_without_the_harness_lock_follows_the_specification(staging, tmp_path, monkeypatch):
     hooks, connection = clickhouse_local(tmp_path)
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             recorder = Recorder(warehouse.unlocked_query, lambda: warehouse.session.client.execute(MARKER_INSERT))
             record_between_steps(recorder, monkeypatch)
             inside = record_inside_publication(hooks, recorder, [(connection, "execute")], monkeypatch)
@@ -466,7 +464,7 @@ def test_clickhouse_local_reader_without_the_harness_lock_follows_the_specificat
 def test_duckdb_reader_inside_each_transaction_follows_the_specification(staging, tmp_path, monkeypatch):
     hooks, connection = duckdb_engine(tmp_path)
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=True) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             recorder = Recorder(warehouse.unlocked_query, lambda: warehouse.session.execute(MARKER_INSERT))
             record_between_steps(recorder, monkeypatch)
             execute = hooks.execute
@@ -487,7 +485,7 @@ def test_duckdb_reader_inside_each_transaction_follows_the_specification(staging
 def test_server_reader_inside_each_transaction_follows_the_specification(platform, staging, monkeypatch):
     hooks, connection = server_engine(platform)
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             recorder = Recorder(warehouse.unlocked_query, lambda: warehouse.session.execute(MARKER_INSERT))
             record_between_steps(recorder, monkeypatch)
             execute = hooks.execute
@@ -559,7 +557,7 @@ def test_delta_reader_between_table_commits_follows_the_specification(engine, st
 def test_datafusion_reader_sees_each_step_only_before_or_after_a_shadow_swap(staging, monkeypatch, capsys):
     hooks, connection = datafusion()
     park = Park()
-    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
         park_before_publication(hooks, park, monkeypatch)
         observation = observe(warehouse.write(staging), warehouse.read, park)
     report(capsys, "datafusion", observation, assert_each_step_is_seen_only_before_or_after(observation))
@@ -571,7 +569,7 @@ def test_clickhouse_local_reader_sees_each_step_only_before_or_after_a_shadow_sw
     hooks, connection = clickhouse_local(tmp_path)
     park = Park()
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             park_before_publication(hooks, park, monkeypatch)
             observation = observe(warehouse.write(staging), warehouse.read, park)
     finally:
@@ -583,7 +581,7 @@ def test_duckdb_reader_sees_each_step_only_before_or_after_a_transaction(staging
     hooks, connection = duckdb_engine(tmp_path)
     park = Park()
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=True) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             park_before_commit(hooks, park, monkeypatch)
             observation = observe(warehouse.write(staging), warehouse.read, park)
     finally:
@@ -596,7 +594,7 @@ def test_server_reader_sees_each_step_only_before_or_after_a_transaction(platfor
     hooks, connection = server_engine(platform)
     park = Park()
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             park_before_commit(hooks, park, monkeypatch)
             observation = observe(warehouse.write(staging), warehouse.read, park)
     finally:
@@ -637,7 +635,7 @@ def test_datafusion_failed_publication_leaves_the_state_unchanged(staging, monke
     hooks, connection = datafusion()
     from datafusion.catalog import Catalog
 
-    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
 
         def fail(*args: Any) -> None:
             raise RuntimeError("injected publication failure")
@@ -649,7 +647,7 @@ def test_datafusion_failed_publication_leaves_the_state_unchanged(staging, monke
 def test_clickhouse_local_failed_publication_leaves_the_state_unchanged(staging, tmp_path, monkeypatch):
     hooks, connection = clickhouse_local(tmp_path)
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             execute = connection.execute
             failed: list[str] = []
 
@@ -699,14 +697,14 @@ def fail_mid_batch(warehouse: Warehouse, staging: Path, monkeypatch: pytest.Monk
 
 def test_datafusion_mid_batch_failure_keeps_the_committed_steps(staging, monkeypatch):
     hooks, connection = datafusion()
-    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
         fail_mid_batch(warehouse, staging, monkeypatch)
 
 
 def test_clickhouse_local_mid_batch_failure_keeps_the_committed_steps(staging, tmp_path, monkeypatch):
     hooks, connection = clickhouse_local(tmp_path)
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             fail_mid_batch(warehouse, staging, monkeypatch)
     finally:
         connection.close()
@@ -715,7 +713,7 @@ def test_clickhouse_local_mid_batch_failure_keeps_the_committed_steps(staging, t
 def test_duckdb_mid_batch_failure_keeps_the_committed_steps(staging, tmp_path, monkeypatch):
     hooks, connection = duckdb_engine(tmp_path)
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=True) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             fail_mid_batch(warehouse, staging, monkeypatch)
     finally:
         connection.close()
@@ -725,7 +723,7 @@ def test_duckdb_mid_batch_failure_keeps_the_committed_steps(staging, tmp_path, m
 def test_server_mid_batch_failure_keeps_the_committed_steps(platform, staging, monkeypatch):
     hooks, connection = server_engine(platform)
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             fail_mid_batch(warehouse, staging, monkeypatch)
     finally:
         connection.close()

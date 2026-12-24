@@ -143,7 +143,7 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "uv run -- python scripts/tpcdi/compare_cross_engine.py --cells runs benchbox run --platform <engine> "
         "--benchmark tpcdi "
         "--scale 0.01 "
-        "--phases generate,load,power (with --platform-option allow_third_party_extensions=true on duckdb) with "
+        "--phases generate,load,power with "
         "BENCHBOX_TPCDI_WAREHOUSE_EXPORT set, then "
         "uv run -- python scripts/tpcdi/check_subscale_result.py <output dir> and "
         "uv run -- python scripts/tpcdi/compare_cross_engine.py on the exports>'."

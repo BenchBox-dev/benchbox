@@ -55,8 +55,9 @@ departures:
     kind: kept
     clause: "2.2.2.5, 7.2.4.3"
     project_behaviour: "CustomerMgmt.xml is parsed by the engine inside the load, with its own XML reader."
-    benchbox_behaviour: "CustomerMgmt.xml is parsed inside the load by the community extension webbed, which BenchBox installs only when the setting allow_third_party_extensions is on and otherwise refuses with the owner's message."
+    benchbox_behaviour: "CustomerMgmt.xml is parsed inside the load, by BenchBox's XML reader on every engine."
     files:
+      - benchbox/core/tpcdi/xml_client.py
       - benchbox/core/tpcdi/etl/ingest/customer_mgmt.sql
     status: implemented
     approval: approved

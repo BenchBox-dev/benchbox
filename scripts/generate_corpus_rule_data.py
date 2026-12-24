@@ -64,7 +64,8 @@ def _previous(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
-def _shipped_etl_evidence(history: Any, accept: bool) -> dict[str, object]:
+def _shipped_etl_evidence(previous: dict[str, Any], accept: bool) -> dict[str, object]:
+    history, labels = previous.get("accepted_sql_sha256"), previous.get("accepted_strategies")
     modes = {tpcdi_evidence_key(*key): key[1] for key in admitted_keys()}
     evidence = {tpcdi_evidence_key(*key): _etl_evidence(profile_for(*key)) for key in admitted_keys()}
     first = next(iter(evidence.values()))
@@ -79,7 +80,9 @@ def _shipped_etl_evidence(history: Any, accept: bool) -> dict[str, object]:
             else _history(history, platform)
             for platform, row in evidence.items()
         },
-        "strategies": {platform: row["strategies"] for platform, row in evidence.items()},
+        "accepted_strategies": {
+            platform: _accepted(labels, platform, row["strategies"]) for platform, row in evidence.items()
+        },
     }
 
 
@@ -159,7 +162,7 @@ def build_data(previous_path: Path = DATA_PATH, *, accept: bool = False) -> dict
             "substitutions": [asdict(step) for step in audit_appendix.pre_steps],
             "tests": audit_inventory(),
         },
-        "tpcdi_etl": _shipped_etl_evidence(previous.get("tpcdi_etl", {}).get("accepted_sql_sha256"), accept),
+        "tpcdi_etl": _shipped_etl_evidence(previous.get("tpcdi_etl", {}), accept),
         "tpcdi_source": {
             "providers": [HISTORICAL_TPCDI_PROVIDER, NATIVE_PROVIDER, NATIVE_DOWNSAMPLED_PROVIDER],
             "downsample": {

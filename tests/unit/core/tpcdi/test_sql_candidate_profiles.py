@@ -42,11 +42,10 @@ def renderers(platform: str) -> dict[str, Callable[[], str]]:
             prepare_step(step, runtime, step.path.read_text(encoding="utf-8"), parameters).statements
         )
     for name, sql in PHASE_STATEMENTS.items():
-        if name != "webbed_loaded":
-            before = [("replace_table_function", {"function": "read_csv", "table": "tpcdi_src_audit"})]
-            found[f"phase:{name}"] = lambda sql=sql, before=before: ";\n".join(
-                render_sql(sql, profile, before=before if "read_csv" in sql.lower() else [])
-            )
+        before = [("replace_table_function", {"function": "read_csv", "table": "tpcdi_src_audit"})]
+        found[f"phase:{name}"] = lambda sql=sql, before=before: ";\n".join(
+            render_sql(sql, profile, before=before if "read_csv" in sql.lower() else [])
+        )
     for name in APPENDIX_NAMES:
         found[f"appendix:{name}"] = render_appendix(name, platform)
     return found

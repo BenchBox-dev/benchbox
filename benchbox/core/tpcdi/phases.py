@@ -129,7 +129,6 @@ def run_historical_load(
     connection: Any,
     staging_dir: Path | str,
     *,
-    allow_third_party_extensions: bool,
     runtime: TPCDIRuntime | None = None,
 ) -> PhaseRecord:
     runtime = runtime or default_runtime()
@@ -140,7 +139,6 @@ def run_historical_load(
             staging_dir,
             HISTORICAL_BATCH,
             steps=INGEST_STEPS,
-            allow_third_party_extensions=allow_third_party_extensions,
             runtime=runtime,
         ),
         *load_historical(connection, runtime=runtime),
@@ -172,7 +170,6 @@ def run_incremental_update(
             staging_dir,
             batch_id,
             steps=ingest_steps,
-            allow_third_party_extensions=False,
             runtime=runtime,
         ),
         *load_incremental(connection, batch_id, runtime=runtime, steps=steps),

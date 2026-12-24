@@ -26,7 +26,6 @@ from benchbox.core.results.status import (
 from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLE_SUT
 from benchbox.core.tpcdi.audit import FAILED_STATUS, AuditOutcome, run_audit
 from benchbox.core.tpcdi.config import TPCDIConfig
-from benchbox.core.tpcdi.etl.staging import prepare_xml_reader
 from benchbox.core.tpcdi.export import export_warehouse
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import PhaseRecord, check_staging, run_initialization, staging_is_unchanged
@@ -132,11 +131,6 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self._power_evidence = None
         self._table_statistics = {}
         self._staging_manifest = check_staging(self.source_staging_dir, scale_factor=self.scale_factor)
-        prepare_xml_reader(
-            connection,
-            allow_third_party_extensions=bool(getattr(adapter, "allow_third_party_extensions", False)),
-            runtime=runtime,
-        )
         self._initialization = run_initialization(connection, runtime=runtime)
         return {}
 

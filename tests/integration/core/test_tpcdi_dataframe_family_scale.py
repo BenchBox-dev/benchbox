@@ -46,7 +46,7 @@ def staging_dir(tmp_path_factory) -> Path:
 def canonical(staging_dir) -> tuple[dict[int, dict[str, pa.Table]], list[tuple]]:
     connection = duckdb.connect()
     run_initialization(connection)
-    run_historical_load(connection, staging_dir, allow_third_party_extensions=True)
+    run_historical_load(connection, staging_dir)
     phases = {1: snapshot(connection, DELTA_TABLES)}
     for batch in BATCHES[1:]:
         run_incremental_update(connection, staging_dir, batch)
