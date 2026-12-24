@@ -56,7 +56,7 @@ def test_cell_lines_carry_platform_compose_file_and_option(monkeypatch: pytest.M
         *sorted(
             (
                 "datafusion - -",
-                f"{engine} docker/{engine}/docker-compose.yml {','.join(ci_cells.CI_PLATFORM_OPTIONS[engine])}",
+                f"{engine} {':'.join(ci_cells.compose_files(engine))} {','.join(ci_cells.CI_PLATFORM_OPTIONS[engine])}",
             ),
             key=lambda line: line.split()[0],
         ),
@@ -89,7 +89,7 @@ def test_ci_step_derives_its_engines_from_the_cells() -> None:
 
 @pytest.mark.parametrize("engine", ci_cells.CI_COMPOSE_ENGINES)
 def test_compose_cell_engines_have_a_healthcheck(engine: str) -> None:
-    compose = (REPO_ROOT / ci_cells.COMPOSE_TEMPLATE.format(platform=engine)).read_text(encoding="utf-8")
+    compose = (REPO_ROOT / ci_cells.compose_files(engine)[0]).read_text(encoding="utf-8")
     assert "healthcheck:" in compose
 
 
@@ -142,8 +142,10 @@ def test_every_mirrored_image_has_a_mirror_case_a_seeding_job_and_the_compose_di
 
     for platform, variable in zip(sorted(ci_cells.MIRRORED_IMAGES), variables, strict=True):
         name = "postgres" if platform == "postgresql" else platform
-        compose = (REPO_ROOT / ci_cells.COMPOSE_TEMPLATE.format(platform=platform)).read_text(encoding="utf-8")
-        assert f"compose=docker/{platform}/docker-compose.yml" in mirror
+        files = ci_cells.compose_files(platform)
+        compose = (REPO_ROOT / files[-1]).read_text(encoding="utf-8")
+        assert f"compose={files[0]}" in mirror
+        assert all(extra in mirror for extra in files[1:])
         assert name in seeded
         assert variable.partition("@")[2] in compose
 
@@ -204,7 +206,7 @@ def _parity_path_pattern() -> re.Pattern[str]:
         "tests/integration/core/test_tpcdi_dataframe_family_scale.py",
         "tests/unit/sql_compat/golden_corpus/frozen/area_tpcdi_etl.json",
         "scripts/tpcdi/compare_cross_engine.py",
-        *(f"docker/{engine}/docker-compose.yml" for engine in ci_cells.CI_COMPOSE_ENGINES),
+        *(path for engine in ci_cells.CI_COMPOSE_ENGINES for path in ci_cells.compose_files(engine)),
     ],
 )
 def test_ci_step_runs_when_an_input_of_an_admitted_cell_changes(path: str) -> None:
