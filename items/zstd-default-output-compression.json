@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Default output of native Parquet, converters, exports and DataFrame writes is Zstandard; tests read the codec from the written files.",
+    "An explicit codec and an existing engine configuration are kept (tests).",
+    "Results record the codec of the data that was loaded, including reused data (tests).",
+    "Full local gate, required CI and hosted review pass; pull request merged and linked."
+  ],
+  "description": "Problem: BenchBox defaults differ by path (Snappy for plain Parquet). Owner, 2026-12-23: 'all compressed outputs should default to Zstd'. Outcome: branch feat/zstd-default-compression merged after the fault fixes it is stacked on.\nDecision gates: an explicit codec always wins. Existing Spark sessions and DuckLake catalogs keep their configured codec.\nGuardrails: record the codec really used; no re-compression of cached data; changelog entry for the changed default; no TPC-DI digest registration in this pull request.",
+  "sessions": [
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T13:53:59Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c1ab2040079f4e048b83055c8875f4e9",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    }
+  ]
+}
