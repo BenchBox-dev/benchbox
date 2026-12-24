@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "PR merged with real-output fixtures and the per-engine test; hosted review SHIP; merge SHA recorded.",
+    "Old-against-new comparison reports not comparable; output recorded.",
+    "Live check on fresh plans from each of the three engines recorded."
+  ],
+  "description": "## Problem (measured on published plans, develop 190f33a0ad)\n- Trino (presto_trino.py:159) expands fragments only under RemoteSource, not RemoteMerge: 13 of 22 TPC-H and 10 of 13 SSB queries are two-node stubs that share one fingerprint.\n- DataFusion: 0 table names, 0 aggregate functions, and almost every join labelled left. DataFusion and Trino guess join type from keywords; \"anti\" matches inside l_quantity.\n- DuckDB: 0 scan filters stored, so SSB Q1.1, Q1.2 and Q1.3 share a fingerprint.\n- comparison.py _compare_join and _compare_scan ignore conditions and filters that the fingerprint includes, so a change shows as 100% similar.\n- Full table names include the database, which encodes scale: SF0.01 against SF0.1 is 0 of 22 identical.\n\n## Change\nExpand RemoteMerge and raise a parse error for a fragment that is referenced but never expanded. Read DataFusion join_type= and store its aggregates; classify Trino joins from the node name. Store DuckDB scan Filters and Projections. Compare those fields. Keep only the last part of table names. Bump FINGERPRINT_VERSION once.\n\n## Decision gates\n1. If DataFusion in-memory scans print no table name, document the gap; do not infer names.\n2. Old plans hold no raw text and cannot be re-parsed: old against new must say not comparable, never changed.\n\n## Verification rubric\n- Fixtures from real engine output: Trino distributed ORDER BY, a join on l_quantity, DataFusion CollectLeft Inner and LeftSemi, DuckDB pushed-down filter.\n- For DuckDB, DataFusion and Trino on TPC-H SF0.01: every query has a scan, and the 22 fingerprints are distinct.\n- Same query twice: identical. Different filter, aggregate or join type: not identical.\n\n## Guardrails\nNo new framework or review process. No new engines until this merges. Do not edit published files.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T15:00:27Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6715c76ebaf2495e9881dac0618d484a",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    }
+  ]
+}

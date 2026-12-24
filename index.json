@@ -52442,6 +52442,13 @@
       "status": "done",
       "title": "benchbox run --plan-config queries:<id> does not limit plan capture or analysis on SQL platforms"
     },
+    "plan-parsers-drop-or-mislabel-published-plan-content-20261224": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Plan parsers drop or mislabel content, so different plans look identical"
+    },
     "plan-path-detector-root-and-drive-coverage-20261108": {
       "claim": null,
       "needs": [],
