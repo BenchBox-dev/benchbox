@@ -117,6 +117,34 @@ def test_in_memory_scans_of_different_columns_have_different_fingerprints(first,
     assert _parse(first.explain()).plan_fingerprint != _parse(second.explain()).plan_fingerprint
 
 
+def test_normalized_fingerprint_masks_literals_but_not_column_names_or_counts(tables):
+    orders, region = tables
+
+    def normalized(query: pl.LazyFrame) -> str:
+        return _parse(query.explain()).normalized_fingerprint
+
+    assert normalized(region.filter(pl.col("n") == "a")) == normalized(region.filter(pl.col("n") == "b"))
+    assert normalized(region.filter(pl.col("n") == "a")) != normalized(region.filter(pl.col("k") == "a"))
+    wide = pl.LazyFrame({"a": [1], "b": [2], "c": [3]})
+    assert normalized(wide.select("a")) != normalized(pl.LazyFrame({"a": [1], "b": [2]}).select("a"))
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda frame, keep: frame.group_by("k", maintain_order=keep).agg(pl.col("v").sum()),
+        lambda frame, keep: frame.unique(maintain_order=keep),
+        lambda frame, keep: frame.sort("v", maintain_order=keep),
+    ],
+)
+def test_an_ordering_guarantee_changes_the_fingerprint(tables, build):
+    orders, _ = tables
+
+    assert _parse(build(orders, True).explain()).plan_fingerprint != (
+        _parse(build(orders, False).explain()).plan_fingerprint
+    )
+
+
 def test_nulls_last_sort_is_distinct_and_accepted_by_seed_intake(tables):
     orders, _ = tables
     plan = _parse(orders.sort("v", nulls_last=True).explain())

@@ -17,14 +17,24 @@ _TAIL_SLICE_RE = re.compile(r"^SLICE: Negative \{ offset_from_end: (\d+), len: (
 _SLICE_NODE_RE = re.compile(r"^SLICE\[offset: (-?\d+), len: (\d+)\]$")
 _SIMPLE_RE = re.compile(r"^simple π \d+/\d+ (\[.*\])$")
 _UNIQUE_RE = re.compile(
-    r"^UNIQUE\[maintain_order: (?:true|false), keep_strategy: (First|Last|Any|None)\] BY (None|Some\((\[.*\])\))$"
+    r"^UNIQUE\[maintain_order: (true|false), keep_strategy: (First|Last|Any|None)\] BY (None|Some\((\[.*\])\))$"
 )
 _CACHE_RE = re.compile(r"^CACHE\[id: (.+)\]$")
+_AGGREGATE_RE = re.compile(r"^AGGREGATE\[maintain_order: (true|false)\]$")
+_QUOTED_RE = re.compile(r'''((?:\bcol|\.alias|\.field)\(\[?(?:"(?:[^"\\]|\\.)*"(?:, )?)+)|"((?:[^"\\]|\\.)*)"''')
 _JOIN_RE = re.compile(r"^(INNER|LEFT|RIGHT|FULL|SEMI|ANTI|CROSS) JOIN:$")
-_UNION_RE = re.compile(r"^(SLICED )?UNION\[maintain_order: (?:true|false)\](?:: \((-?\d+), (\d+)\))?$")
+_UNION_RE = re.compile(r"^(SLICED )?UNION\[maintain_order: (true|false)\](?:: \((-?\d+), (\d+)\))?$")
 
 _OPENERS = {"[": "]", "(": ")", "{": "}"}
 _CLOSERS = frozenset(_OPENERS.values())
+
+
+def _quote_literals(expression: str) -> str:
+    return _QUOTED_RE.sub(lambda match: match[1] or "'" + match[2].replace("'", "''") + "'", expression)
+
+
+def _ordering(maintain_order: str) -> list[str] | None:
+    return ["maintain_order"] if maintain_order == "true" else None
 
 
 class PolarsQueryPlanParser(QueryPlanParser):
@@ -104,7 +114,10 @@ class PolarsQueryPlanParser(QueryPlanParser):
 
     def _expression(self, text: str) -> str:
         self._list(f"[{text}]")
-        return text
+        return _quote_literals(text)
+
+    def _expressions(self, text: str) -> list[str]:
+        return [_quote_literals(item) for item in self._list(text)]
 
     def _node(
         self, operator_type: LogicalOperatorType, children: list[LogicalOperator], **fields: Any
@@ -130,28 +143,29 @@ class PolarsQueryPlanParser(QueryPlanParser):
             self._expect("FROM")
             return self._node(LogicalOperatorType.FILTER, [self._parse_node()], filter_expressions=[predicate])
         if line.startswith("SELECT "):
-            expressions = self._list(line[len("SELECT ") :])
+            expressions = self._expressions(line[len("SELECT ") :])
             return self._node(LogicalOperatorType.PROJECT, [self._parse_node()], projection_expressions=expressions)
         if match := _SIMPLE_RE.match(line):
             columns = self._list(match.group(1))
             return self._node(LogicalOperatorType.PROJECT, [self._parse_node()], projection_expressions=columns)
         if line == "WITH_COLUMNS:":
-            expressions = ["*", *self._list(self._next())]
+            expressions = ["*", *self._expressions(self._next())]
             return self._node(LogicalOperatorType.PROJECT, [self._parse_node()], projection_expressions=expressions)
-        if line.startswith("AGGREGATE["):
-            return self._parse_aggregate()
+        if match := _AGGREGATE_RE.match(line):
+            return self._parse_aggregate(match.group(1))
         if line.startswith("SORT BY "):
             return self._parse_sort(line[len("SORT BY ") :])
         if match := _SLICE_NODE_RE.match(line):
             return self._limit(self._parse_node(), int(match.group(1)), int(match.group(2)))
         if match := _UNIQUE_RE.match(line):
-            keep, subset, columns = match.groups()
+            order, keep, subset, columns = match.groups()
             keys = None if subset == "None" else self._list(columns)
             return self._node(
                 LogicalOperatorType.AGGREGATE,
                 [self._parse_node()],
                 group_by_keys=keys or ["*"],
                 aggregation_functions=[f"unique(keep={keep})"],
+                projection_expressions=_ordering(order),
             )
         if match := _CACHE_RE.match(line):
             return self._parse_cache(match.group(1), indent)
@@ -166,7 +180,7 @@ class PolarsQueryPlanParser(QueryPlanParser):
         if chosen is not None:
             columns = self._list(chosen)
         return self._node(
-            LogicalOperatorType.SCAN, [], projection_expressions=[*columns, f"{selected}/{total} columns"]
+            LogicalOperatorType.SCAN, [], projection_expressions=[*columns, f"#{selected} of #{total} columns"]
         )
 
     def _parse_scan(self, sources: str) -> LogicalOperator:
@@ -193,7 +207,7 @@ class PolarsQueryPlanParser(QueryPlanParser):
             [],
             table_name=None if table.startswith("<") else table,
             filter_expressions=filters or None,
-            projection_expressions=None if selected == "*" else [f"{selected}/{total} columns"],
+            projection_expressions=None if selected == "*" else [f"#{selected} of #{total} columns"],
         )
         return scan if window is None else self._limit(scan, *window)
 
@@ -225,7 +239,7 @@ class PolarsQueryPlanParser(QueryPlanParser):
         return self._list(line[len(header) :]), self._parse_node()
 
     def _parse_union(self, header: str, match: re.Match[str]) -> LogicalOperator:
-        sliced, offset, length = match.groups()
+        sliced, order, offset, length = match.groups()
         if bool(sliced) != (length is not None):
             self._fail(f"unrecognised union header: {header!r}")
         inputs: list[LogicalOperator] = []
@@ -235,10 +249,10 @@ class PolarsQueryPlanParser(QueryPlanParser):
         self._expect(f"END {header}")
         if not inputs:
             self._fail("union without inputs")
-        union = self._node(LogicalOperatorType.UNION, inputs)
+        union = self._node(LogicalOperatorType.UNION, inputs, projection_expressions=_ordering(order))
         return union if length is None else self._limit(union, int(offset), int(length))
 
-    def _parse_aggregate(self) -> LogicalOperator:
+    def _parse_aggregate(self, order: str) -> LogicalOperator:
         functions, rest = self._split(self._next())
         if not rest.startswith(" BY "):
             self._fail(f"aggregate without a BY list: {rest!r}")
@@ -247,8 +261,9 @@ class PolarsQueryPlanParser(QueryPlanParser):
         return self._node(
             LogicalOperatorType.AGGREGATE,
             [self._parse_node()],
-            aggregation_functions=functions or None,
-            group_by_keys=keys or None,
+            aggregation_functions=[_quote_literals(item) for item in functions] or None,
+            group_by_keys=[_quote_literals(item) for item in keys] or None,
+            projection_expressions=_ordering(order),
         )
 
     def _parse_sort(self, text: str) -> LogicalOperator:
@@ -265,10 +280,16 @@ class PolarsQueryPlanParser(QueryPlanParser):
         nulls_last = self._sort_flags(options.get("nulls_last"), len(items))
         sort_keys = []
         for expression, reverse, last in zip(items, descending, nulls_last):
+            expression = _quote_literals(expression)
             sort_keys.append(
                 {"expr": f"{expression} NULLS LAST" if last else expression, "direction": "DESC" if reverse else "ASC"}
             )
-        node = self._node(LogicalOperatorType.SORT, [self._parse_node()], sort_keys=sort_keys)
+        node = self._node(
+            LogicalOperatorType.SORT,
+            [self._parse_node()],
+            sort_keys=sort_keys,
+            projection_expressions=_ordering(options.get("maintain_order", "false")),
+        )
         if window := options.get("slice"):
             match = re.match(r"^\((-?\d+), (\d+)(?:, dynamic_pred: [^,()]+)?\)$", window)
             if match is None:
