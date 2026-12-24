@@ -35579,6 +35579,13 @@
       "status": "done",
       "title": "Throughput decision record misstates the p50 interarrival in its own evidence file"
     },
+    "correct-query-plans-post-and-polars-docs-20261224": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Correct misleading wording in the live query plans post and stale Polars fingerprint docs"
+    },
     "correctness-gate-approx-quantile-nondeterministic-20261111": {
       "claim": null,
       "needs": [],

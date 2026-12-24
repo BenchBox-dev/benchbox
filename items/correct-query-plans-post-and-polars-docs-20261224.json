@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Draft PR open in benchbox-site with all six post edits and the docs edits, or a reason for each one skipped.",
+    "Owner merged it; merge SHA recorded.",
+    "Live post and docs pages checked after deploy; URLs recorded."
+  ],
+  "description": "## Problem\nThe post live since 2026-12-23 (benchbox-site blog/2026-12-23-reading-query-plans-alongside-benchmark-results.md) has wording that misleads readers. All evidence was checked on BenchBox v0.6.0.\n1. It says to use --analyze-plans to compare steps. That is a benchbox run option (cli/commands/run.py:1853); compare ignores step timings.\n2. Its chart uses the median of three runs, but benchbox compare on the two linked results shows query 14 at +4.0% (chart -2.9%), query 2 at -2.7% (+8.7%) and query 20 at +0.3% (+6.5%).\n3. It gives median capture cost (1.6% and 2.1%) without the spread: 14.75/1.62/0.86% for TPC-H and 13.35/0.17/2.06% for TPC-DS, three pairs each.\n4. Polars: accurate, but does not say the no-plans message appears even when plans were saved.\n5. \"Compares the main steps and their order\" leaves out tables, join conditions, filter steps, grouping, sorting and limits.\n6. The BEFORE/AFTER commands fail if a folder holds two runs.\nThree docs pages say Polars plans have no fingerprint; since v0.6.0 they have a text fingerprint: docs/reference/cli/query-plans.md:55, docs/features/query-plan-analysis.md:229, docs/performance/dataframe-benchmarks.md:138.\n\n## Decision gates\n1. The post describes v0.6.0. The fixes to compare ship in a later release, so describe v0.6.0 behaviour, and name the later release only once it is published.\n2. The owner merges the PR; changes to a live post are not armed by an agent.\n\n## Verification rubric\n- Each edit quotes its evidence in the PR body; an edit whose evidence no longer holds is skipped with a reason.\n- Before advising show-plan for step timings, run it on a plan captured with --analyze-plans and confirm it shows them.\n- npm run lint:blog, lint:docs and lint:guard pass.\n- After deploy, the live page and the three docs pages show the new text.\n\n## Guardrails\nDo not change the chart, its numbers, the title, date or URL. Do not reverse the Polars statement. No benchmark runs. No BenchBox core changes here.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T14:50:02Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "94d33094cbe241e99e0d2d7bba8507f0",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    }
+  ]
+}
