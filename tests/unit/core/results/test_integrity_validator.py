@@ -1187,6 +1187,13 @@ def test_adopted_releases_have_scale_evidence(release: str) -> None:
     assert set(UNCHANGED_SOURCE_EVIDENCE[("vector_search", release)]) == {None}
 
 
+def test_unchanged_generator_source_carries_evidence_to_0_4_10() -> None:
+    from benchbox.utils.datagen_scale_evidence import UNCHANGED_SOURCE_EVIDENCE
+
+    assert set(UNCHANGED_SOURCE_EVIDENCE[("tpcds_obt", "0.4.10")]) == {1.0, 10.0}
+    assert set(UNCHANGED_SOURCE_EVIDENCE[("vector_search", "0.4.10")]) == {None}
+
+
 def test_a_release_that_was_never_adopted_has_no_scale_evidence() -> None:
     from benchbox.utils.datagen_scale_evidence import RELEASE_SCALE_EVIDENCE, UNCHANGED_SOURCE_EVIDENCE
 
@@ -1209,6 +1216,7 @@ def test_a_release_that_was_never_adopted_has_no_scale_evidence() -> None:
         ("0.4.7", 1.0, "covered", False),
         ("0.4.8", 1.0, "unchanged_source", False),
         ("0.4.9", 1.0, "unchanged_source", True),
+        ("0.4.10", 1.0, "unchanged_source", True),
     ],
 )
 def test_native_vector_bundle_evidence_class_must_match_its_scale_and_release(
