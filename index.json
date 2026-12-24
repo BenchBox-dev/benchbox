@@ -56365,7 +56365,12 @@
       "title": "Correlate Redshift user statements with SYS history across deployments"
     },
     "redshift-trust-lifecycle": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-25T00:18:27Z",
+        "generation": "26f4ac237f144c05b3c1965fe23a2652",
+        "renewals": 0,
+        "worker": "redshift-remediation"
+      },
       "needs": [
         "external-no-implicit-database-drop",
         "external-dataset-identity",
@@ -56374,7 +56379,7 @@
         "external-tables-combined-delivery"
       ],
       "priority": "critical",
-      "status": "open",
+      "status": "active",
       "title": "Query, attach and create Redshift external tables in the right schema"
     },
     "redshift-trust-metrics": {
