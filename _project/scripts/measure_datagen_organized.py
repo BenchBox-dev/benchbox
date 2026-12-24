@@ -62,7 +62,7 @@ from benchbox.utils.native_datagen import (
 from benchbox.utils.process_group import kill_process_group
 
 ARMS = ("plain", "organized")
-ACCEPTED_WRITERS = frozenset({b"benchbox-datagen-0", b"benchbox-datagen-0+pyarrow-time32"})
+NATIVE_WRITER = b"benchbox-datagen-0"
 LAYOUT_SPEC_KEY = b"benchbox.layout_spec"
 THREAD_ENV = ("RAYON_NUM_THREADS", "RAYON_RS_NUM_CPUS", "OMP_NUM_THREADS", "OMP_THREAD_LIMIT", "ARROW_IO_THREADS")
 RSS_INTERVAL_S = 0.02
@@ -239,7 +239,7 @@ def _output_files(data: Path) -> tuple[ManifestV2, dict[str, list[tuple[Path, di
 def _check_footer(path: Path, entry: Mapping[str, Any], spec: Mapping[str, Any] | None) -> None:
     metadata = pq.read_metadata(path)
     stamps = metadata.metadata or {}
-    if stamps.get(PARQUET_WRITER_METADATA_KEY) not in ACCEPTED_WRITERS:
+    if stamps.get(PARQUET_WRITER_METADATA_KEY) != NATIVE_WRITER:
         raise InvalidLayout(f"missing native writer stamp: {path.name}")
     recorded = stamps.get(LAYOUT_SPEC_KEY)
     if spec is None:
