@@ -832,6 +832,7 @@ class AzureSynapseAdapter(PlatformAdapter):
 
         try:
             data_source = self._resolve_data_files(benchmark, data_dir)
+            self.refuse_to_replace_real_tables(connection, data_source.tables)
             self._refuse_foreign_external_sources(cursor, {name.lower() for name in data_source.tables})
             data_source_name, file_format_name = self._setup_external_table_primitives(cursor)
             files: dict[str, list[tuple[Path, str]]] = {}

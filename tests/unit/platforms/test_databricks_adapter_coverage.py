@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
@@ -2398,6 +2399,35 @@ class TestUploadToUcVolumeMainBody:
 
         assert "orders" in result
         assert result["orders"] == "dbfs:/Volumes/cat/sch/vol/orders.parquet"
+
+    @pytest.mark.parametrize("interrupted", [False, True])
+    def test_manifest_is_uploaded_only_after_all_data(self, tmp_path, interrupted):
+        adapter = _make_adapter()
+        steps = []
+        data_files = {}
+        for name in ("orders", "lineitem"):
+            data_files[name] = tmp_path / f"{name}.parquet"
+            data_files[name].write_bytes(b"PAR1")
+        manifest = tmp_path / "manifest.json"
+        manifest.write_text("{}", encoding="utf-8")
+
+        def upload(table_name, *_args, **_kwargs):
+            if interrupted and steps:
+                raise ConnectionError("upload stopped")
+            steps.append(table_name)
+            return f"dbfs:/Volumes/cat/sch/vol/{table_name}.parquet"
+
+        with (
+            patch.dict("sys.modules", {"databricks.sdk": MagicMock()}),
+            patch.object(adapter, "_try_reuse_uc_volume_data", return_value=None),
+            patch.object(adapter, "_resolve_uc_manifest_path", return_value=manifest),
+            patch.object(adapter, "_upload_table_to_uc", side_effect=upload),
+            patch.object(adapter, "_upload_manifest_to_uc_volume", side_effect=lambda *_args: steps.append("manifest")),
+            pytest.raises(ConnectionError) if interrupted else contextlib.nullcontext(),
+        ):
+            adapter._upload_to_uc_volume(data_files, "dbfs:/Volumes/cat/sch/vol", tmp_path)
+
+        assert steps == (["orders"] if interrupted else ["orders", "lineitem", "manifest"])
 
     def test_skips_missing_files_with_warning(self, tmp_path):
         adapter = _make_adapter()

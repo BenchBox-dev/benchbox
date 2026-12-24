@@ -471,9 +471,6 @@ def generate_native_benchmark_tables(
     entry_metadata: Mapping[str, Any] | None = None,
     seed: int | None = None,
 ) -> dict[str, Path]:
-    check_options = getattr(generator, "require_native_compatible_options", None)
-    if callable(check_options):
-        check_options()
     selected = None
     if tables is not None:
         requested = set(tables)
@@ -597,10 +594,6 @@ def bind_datagen_backend(benchmark: Any, backend: str, version: str | None) -> N
             benchmark_name = getattr(target, "_get_benchmark_name", None)
             if callable(benchmark_name) and data_organization_in_effect(target):
                 require_native_organization_support(benchmark_name())
-            generator = _instance_component(target, "data_generator")
-            check_options = getattr(generator, "require_native_compatible_options", None)
-            if callable(check_options):
-                check_options()
     bound = BoundDatagenBackend(backend, version)
     seen: set[int] = set()
     for target in (benchmark, implementation):

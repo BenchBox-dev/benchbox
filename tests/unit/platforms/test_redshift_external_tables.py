@@ -11,6 +11,7 @@ import pytest
 
 from benchbox.core.benchmark_result_validation import BenchmarkResultValidationMixin
 from benchbox.core.exceptions import ConfigurationError
+from benchbox.core.results.fetch_mode import ConversionClock
 from benchbox.core.runner.runner import LifecyclePhases, ValidationOptions, run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.platforms.redshift import RedshiftAdapter
@@ -198,8 +199,8 @@ def _parquet(directory: Path, value: int) -> Path:
     return path
 
 
-def _attached(*tables: str) -> FakeRedshift:
-    session = FakeRedshift()
+def _attached(*tables: str, session: FakeRedshift | None = None) -> FakeRedshift:
+    session = session or FakeRedshift()
     session.db.execute("CREATE TABLE orders AS SELECT 99 AS o_orderkey")
     for table in tables:
         session.register("lake", table, f"s3://owner/{table}", PARQUET_INPUT, {}, "SELECT 17 AS o_orderkey")
@@ -577,3 +578,120 @@ def test_tpcds_queries_keep_cte_names_and_read_external_tables(make_adapter):
 def test_native_queries_are_sent_unchanged(make_adapter):
     sql = "select  O_ORDERKEY   from orders"
     assert make_adapter(table_mode="native").bind_external_query(sql) is sql
+
+
+class ExplainingRedshift(FakeRedshift):
+    def execute(self, sql, args: tuple = ()):
+        if sql.startswith("EXPLAIN "):
+            self.rows = [(f"reads {self.db.execute(sql.removeprefix('EXPLAIN ')).fetchone()[0]}",)]
+        else:
+            super().execute(sql, args)
+
+
+def test_plan_capture_explains_the_external_table(make_adapter):
+    session = _attached("orders", session=ExplainingRedshift())
+    assert make_adapter().get_query_plan(session, "SELECT max(o_orderkey) FROM orders") == "reads 17"
+
+
+def test_dry_run_previews_queries_on_the_external_schema(make_adapter, tmp_path):
+    from benchbox.core.config import DatabaseConfig
+    from benchbox.core.dryrun import DryRunExecutor
+    from benchbox.utils.dialect_utils import unqualified_table_names
+
+    executor = DryRunExecutor(tmp_path)
+    with patch.object(executor, "_build_platform_adapter", return_value=make_adapter()):
+        result = executor.execute_dry_run(
+            BenchmarkConfig(
+                name="tpch",
+                display_name="TPC-H",
+                scale_factor=0.01,
+                test_execution_type="power",
+                options={"enable_preflight_validation": False, "table_mode": "external"},
+            ),
+            SimpleNamespace(cpu_cores_physical=1, cpu_cores_logical=1, memory_total_gb=1.0),
+            DatabaseConfig(type="redshift", name="redshift", options={"table_mode": "external"}),
+        )
+
+    assert result.queries
+    for name, sql in result.queries.items():
+        assert unqualified_table_names(sql, "redshift") == [] and '"lake".' in sql, name
+
+
+def test_binding_time_is_not_counted_as_query_time(make_adapter, monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr("benchbox.utils.clock.perf_counter", lambda: now[0])
+    adapter, session = make_adapter(), _attached("orders")
+    bind, execute = adapter.bind_external_query, session.execute
+
+    def slow_bind(sql):
+        now[0] += 5.0
+        return bind(sql)
+
+    def timed_execute(sql, args=()):
+        now[0] += 0.25
+        execute(sql, args)
+
+    adapter.bind_external_query, session.execute = slow_bind, timed_execute
+    clock = ConversionClock().start()
+    try:
+        result = _run(adapter, session, "SELECT o_orderkey FROM orders")
+    finally:
+        excluded = clock.finish()
+
+    assert result["execution_time_seconds"] == pytest.approx(0.25)
+    assert excluded == pytest.approx(5.0)
+
+
+def test_external_schema_defaults_to_the_schema_with_external_suffix(make_adapter, tmp_path):
+    adapter = make_adapter(external_schema=None, schema="sales")
+    session = _attached()
+    session.register("sales_external", "orders", "s3://owner/orders", PARQUET_INPUT, {}, "SELECT 23 AS o_orderkey")
+
+    assert adapter.create_external_tables(Orders(), session, tmp_path)[0] == {"orders": 1}
+    assert _run(adapter, session, "SELECT o_orderkey FROM orders")["first_row"] == (23,)
+
+
+def test_operation_benchmarks_are_refused(make_adapter):
+    from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
+
+    with pytest.raises(ConfigurationError, match="read-only"):
+        make_adapter().run_enhanced_benchmark(WritePrimitivesBenchmark(scale_factor=0.01))
+
+
+def test_a_statistics_request_is_refused(make_adapter):
+    session = _attached("orders")
+    with pytest.raises(ConfigurationError, match="read-only"):
+        make_adapter().gather_statistics(session, ["orders"])
+    assert session.writes == []
+
+
+def test_attach_records_mixed_formats(make_adapter, tmp_path):
+    session = _attached("orders")
+    session.register("lake", "lineitem", "s3://owner/lineitem", "", {"table_type": "DELTA"}, "SELECT 1")
+    benchmark = Orders()
+    benchmark.get_schema = lambda: {"orders": {}, "lineitem": {}}
+    adapter = make_adapter()
+
+    adapter.create_external_tables(benchmark, session, tmp_path)
+
+    assert adapter.external_format == "mixed"
+
+
+def test_create_refuses_sources_of_mixed_formats_before_uploading(creating, tmp_path):
+    _make_real_iceberg_table(tmp_path / "lineitem")
+    benchmark = Orders({"orders": [_parquet(tmp_path / "a", 17)], "lineitem": [tmp_path / "lineitem"]})
+    benchmark.get_schema = lambda: {"orders": {}, "lineitem": {}}
+
+    with pytest.raises(ValueError, match="must all use one format"):
+        creating.adapter.create_external_tables(benchmark, creating.session, tmp_path)
+    assert creating.s3.uploaded == [] and creating.session.catalog == {}
+
+
+def test_a_cte_named_after_a_table_stays_unqualified(make_adapter):
+    result = _run(
+        make_adapter(),
+        _attached("orders"),
+        "WITH orders AS (SELECT o_orderkey + 1 AS o_orderkey FROM orders) SELECT max(o_orderkey) FROM orders",
+    )
+    assert result["status"] == "SUCCESS", result
+    assert result["first_row"] == (18,)

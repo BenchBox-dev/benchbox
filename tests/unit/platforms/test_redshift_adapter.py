@@ -275,7 +275,7 @@ class TestRedshiftAdapter:
 
                 redshift_module.psycopg.connect.assert_called_once()
                 call_kwargs = redshift_module.psycopg.connect.call_args[1]
-                assert call_kwargs["database"] == "admin_db"
+                assert call_kwargs["dbname"] == "admin_db"
                 assert call_kwargs["host"] == "test-cluster.redshift.amazonaws.com"
                 assert call_kwargs["user"] == "test_user"
         else:

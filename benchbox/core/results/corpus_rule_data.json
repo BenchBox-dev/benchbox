@@ -349,6 +349,9 @@
           "statement_timestamp_microseconds"
         ]
       ],
+      "datafusion:dataframe": [
+        []
+      ],
       "datafusion:sql": [
         [
           "flag_comparisons_to_boolean",
@@ -381,6 +384,7 @@
         "lowercase_identifiers",
         "statement_timestamp_microseconds"
       ],
+      "datafusion:dataframe": [],
       "datafusion:sql": [
         "flag_comparisons_to_boolean",
         "aggregate_correlated_scalar_subqueries",
@@ -399,6 +403,9 @@
     "executed_sql_sha256_by_platform": {
       "clickhouse-local:sql": [
         "84d20aec80f2429dfb4ba45926f49fbbbcfdf2bbfbc37f746cfb9a9797eb2628"
+      ],
+      "datafusion:dataframe": [
+        "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ],
       "datafusion:sql": [
         "a4f3860dfcd16d1e5b78dbd1108871b3edf5df92ded8ddf841327787a65a97ac"
@@ -1029,6 +1036,9 @@
       "clickhouse-local:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
+      "datafusion:dataframe": [
+        "9d14b93a4898dd7fa41a842389970d4b9e7f51971856399108ddb568dd48367a"
+      ],
       "datafusion:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
@@ -1065,6 +1075,12 @@
         "apply": "shadow_swap",
         "boolean": "boolean",
         "ingest": "chdb_csv",
+        "xml": "client_python"
+      },
+      "datafusion:dataframe": {
+        "apply": "delta_commit",
+        "boolean": "boolean",
+        "ingest": "arrow_csv",
         "xml": "client_python"
       },
       "datafusion:sql": {

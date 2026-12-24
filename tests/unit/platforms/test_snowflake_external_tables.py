@@ -61,6 +61,7 @@ def register():
             }
         )
         cursor = cursor or _Cursor()
+        run.adapter = adapter
         stats, _, _ = adapter.create_external_tables(benchmark, SimpleNamespace(cursor=lambda: cursor), None)
         return stats, cursor.statements
 
@@ -151,6 +152,22 @@ def test_each_staging_location_has_its_own_stage(register, tmp_path):
     assert stages[ROOT] == stages[ROOT + "/"]
     assert stages[ROOT][0] != stages["s3://bucket/it's"][0]
     assert stages["s3://bucket/it's"][1] == "s3://bucket/it''s"
+
+
+def test_a_requested_format_that_does_not_match_the_files_is_refused(register, tmp_path):
+    tables = {"orders": [_parquet(tmp_path / "orders.parquet", ORDER_COLUMNS)]}
+    cursor = _Cursor()
+
+    with pytest.raises(ValueError, match="source files are parquet"):
+        register(tables, ORDERS, cursor=cursor, requested_table_format="delta")
+
+    assert not any("EXTERNAL TABLE" in sql for sql in cursor.statements)
+
+
+def test_the_found_format_is_recorded(register, tmp_path):
+    register({"orders": [_parquet(tmp_path / "orders.parquet", ORDER_COLUMNS)]}, ORDERS)
+
+    assert register.adapter.external_format == "parquet"
 
 
 def _iceberg(tmp_path, location):

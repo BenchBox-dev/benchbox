@@ -368,7 +368,7 @@ def _discover_result_files_with_metadata(
 @click.option(
     "--allow-heterogeneous-comparison",
     is_flag=True,
-    help="Allow comparing runs with different execution variants (deployment, engine, gateway)",
+    help="Allow comparing runs with different execution variants (deployment, engine, gateway, table mode)",
 )
 @click.option(
     "--fetch-mode",
