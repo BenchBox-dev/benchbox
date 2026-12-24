@@ -23,6 +23,7 @@ from benchbox.platforms.gizmosql import (
     GizmoSQLReadOnlyError,
     GizmoSQLSettingScopeError,
     GizmoSQLUnsupportedServerError,
+    bind_by_position,
     parse_server_version,
     parse_session_settings,
     setting_literal,
@@ -1282,3 +1283,17 @@ class TestHealthAndCapabilities:
         receipt = make_adapter().resolve_execution_engine("default")
 
         assert receipt.requested == "default"
+
+
+def test_named_parameters_are_bound_by_position_outside_quoted_text():
+    sql, values = bind_by_position(
+        "SELECT $batch, '$batch', \"$batch\", regexp_matches(f, '\\d+$') FROM read_csv($paths) WHERE b = $batch",
+        {"batch": 2, "paths": ["a.csv", "b.csv"]},
+    )
+
+    assert sql == "SELECT ?, '$batch', \"$batch\", regexp_matches(f, '\\d+$') FROM read_csv([?, ?]) WHERE b = ?"
+    assert values == [2, "a.csv", "b.csv", 2]
+
+
+def test_a_statement_without_parameters_binds_nothing():
+    assert bind_by_position("SELECT 1", {}) == ("SELECT 1", None)

@@ -36,6 +36,18 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
     "datafusion-df": EngineSettings(("datafusion", "duckdb", "table-formats")),
     "polars-df": EngineSettings(("polars", "duckdb", "table-formats"), seed_ignore_memory_warnings=True),
     "clickhouse-server": _server("clickhouse-server", "clickhouse-server:26.11", "password=benchbox"),
+    "gizmosql": EngineSettings(
+        ("gizmosql", "duckdb"),
+        (
+            "host=127.0.0.1",
+            "port=31338",
+            "username=benchbox",
+            "password=benchbox-tpcdi",
+            "tls=false",
+            "allow_insecure_connection=true",
+            _THIRD_PARTY,
+        ),
+    ),
     "hardcharger": EngineSettings(
         ("hardcharger", "duckdb"),
         (

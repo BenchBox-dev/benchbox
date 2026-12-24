@@ -273,7 +273,7 @@ Every TPC-DI result carries this label: "Derived from TPC-DI. Not an audited TPC
 result; not comparable to TPC Benchmark Results."
 
 - **Platform and status.** TPC-DI is in beta. It runs in SQL mode on DuckDB,
-  DataFusion, ClickHouse Local (chDB), ClickHouse server, PostgreSQL, CedarDB, DuckLake and Hardcharger, and in DataFrame mode on Polars
+  DataFusion, ClickHouse Local (chDB), ClickHouse server, PostgreSQL, CedarDB, DuckLake, Hardcharger and GizmoSQL, and in DataFrame mode on Polars
   (`--platform polars-df`) and DataFusion 55.0.0 (`--platform datafusion-df`). A
   DataFrame run implements the ETL in the engine's DataFrame API, writes the
   warehouse to Delta Lake at each commit point inside the timed phases, and runs
@@ -293,6 +293,7 @@ result; not comparable to TPC Benchmark Results."
   | ClickHouse server, SQL | `clickhouse-server` | 26.11 | 5 |
   | DuckLake, SQL (DuckDB runs the SQL) | `ducklake` | 2.0.1 | 5 |
   | Hardcharger, SQL (DuckDB runs the SQL) | `hardcharger` | 2.15.1 | 5 |
+  | GizmoSQL, SQL (DuckDB runs the SQL) | `gizmosql` | 1.42.5 | 5 |
   | Polars, DataFrame | `polars-df` | 2.1.0 | 10 |
   | DataFusion, DataFrame | `datafusion-df` | 55.0.0 | 5 |
   | PostgreSQL, SQL | `postgresql` | 18.6 | 3 |
@@ -369,6 +370,9 @@ result; not comparable to TPC Benchmark Results."
   a second SQL engine. The server reads the generated source files by path and
   installs `webbed`, so it must see the benchmark's data directory, and you must
   pass `allow_third_party_extensions=true`.
+  GizmoSQL (`--platform gizmosql`) is DuckDB served over Arrow Flight SQL, with
+  the same requirements: DuckDB runs the SQL, the server must see the data
+  directory, and `webbed` must be allowed.
 
   TPC-DI runs once per invocation. `--iterations` above 1, warm-up runs, other
   phases and `--official` are refused.

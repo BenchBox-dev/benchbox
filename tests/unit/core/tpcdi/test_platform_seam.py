@@ -460,6 +460,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "clickhouse-server": "26.11",
         "datafusion": "55.0.0",
         "duckdb": locked["duckdb"],
+        "gizmosql": locked["gizmosql"],
         "ducklake": locked["duckdb"],
         "hardcharger": locked["hardcharger"],
         "polars": locked["polars"],

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from benchbox.core.tpcdi.ci_cells import CI_PLATFORM_OPTIONS
 
-LOCAL_SERVERS = ("hardcharger",)
+LOCAL_SERVERS = ("gizmosql", "hardcharger")
 
 
 def server_options(engine: str) -> dict[str, str]:
@@ -21,8 +21,13 @@ def server_options(engine: str) -> dict[str, str]:
 def serve(engine: str, log: str) -> int:
     options = server_options(engine)
     module = importlib.import_module(engine)
-    server = module.Server(port=int(options["port"]), password=options["password"], log_file=log)
-    server.start()
+    settings: dict[str, object] = {"port": int(options["port"]), "password": options["password"]}
+    if engine == "hardcharger":
+        settings["log_file"] = log
+    else:
+        output = Path(log).open("wb")
+        settings |= {"username": options["username"], "startup_timeout": 120, "stdout": output, "stderr": output}
+    module.Server(**settings).start()
     threading.Event().wait()
     return 0
 

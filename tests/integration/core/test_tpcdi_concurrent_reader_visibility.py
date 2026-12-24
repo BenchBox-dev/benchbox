@@ -330,6 +330,21 @@ def hardcharger_engine() -> tuple[TPCDIHooks, Any]:
     return adapter.tpcdi_hooks(), connection
 
 
+def gizmosql_engine() -> tuple[TPCDIHooks, Any]:
+    from benchbox.core.tpcdi.ci_cells import CI_PLATFORM_OPTIONS
+    from benchbox.platforms.gizmosql import GizmoSQLAdapter
+
+    options = dict(option.split("=", 1) for option in CI_PLATFORM_OPTIONS["gizmosql"])
+    adapter = GizmoSQLAdapter(**options)
+    try:
+        connection = adapter.create_connection()
+    except Exception as error:
+        if os.environ.get("BENCHBOX_REQUIRE_GIZMOSQL"):
+            raise
+        pytest.skip(f"no GizmoSQL server: {error}")
+    return adapter.tpcdi_hooks(), connection
+
+
 def server_engine(platform: str) -> tuple[TPCDIHooks, Any]:
     psycopg = pytest.importorskip("psycopg")
     from benchbox.core.platform_registry import PlatformRegistry
@@ -840,6 +855,7 @@ def test_server_reader_without_the_harness_lock_follows_the_specification_across
 ADMITTED_ENGINES: dict[str, tuple[Callable[[Path], tuple[TPCDIHooks, Any]], bool]] = {
     "clickhouse-server": (lambda tmp_path: clickhouse_server_engine("clickhouse-server"), False),
     "ducklake": (ducklake_engine, True),
+    "gizmosql": (lambda tmp_path: gizmosql_engine(), True),
     "hardcharger": (lambda tmp_path: hardcharger_engine(), True),
 }
 
@@ -887,7 +903,7 @@ def test_ducklake_reader_sees_each_step_only_before_or_after_a_transaction(stagi
     report(capsys, "ducklake", observation, assert_each_step_is_seen_only_before_or_after(observation))
 
 
-@pytest.mark.parametrize("platform", ["hardcharger"])
+@pytest.mark.parametrize("platform", ["gizmosql", "hardcharger"])
 def test_admitted_server_reader_sees_each_step_only_before_or_after_a_transaction(
     platform, staging, tmp_path, monkeypatch, capsys
 ):

@@ -382,6 +382,9 @@
       "ducklake:sql": [
         []
       ],
+      "gizmosql:sql": [
+        []
+      ],
       "hardcharger:sql": [
         []
       ],
@@ -428,6 +431,7 @@
       ],
       "duckdb:sql": [],
       "ducklake:sql": [],
+      "gizmosql:sql": [],
       "hardcharger:sql": [],
       "polars:dataframe": [],
       "postgresql:sql": [
@@ -458,6 +462,9 @@
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ],
       "ducklake:sql": [
+        "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
+      ],
+      "gizmosql:sql": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ],
       "hardcharger:sql": [
@@ -1105,6 +1112,9 @@
       "ducklake:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
+      "gizmosql:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
       "hardcharger:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
@@ -1170,6 +1180,12 @@
         "xml": "webbed"
       },
       "ducklake:sql": {
+        "apply": "update_insert_transaction",
+        "boolean": "schema_emit",
+        "ingest": "read_csv",
+        "xml": "webbed"
+      },
+      "gizmosql:sql": {
         "apply": "update_insert_transaction",
         "boolean": "schema_emit",
         "ingest": "read_csv",
