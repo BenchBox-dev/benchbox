@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from benchbox.cli.commands.compare import _compare_plans
 from benchbox.core.query_plans.comparison import compare_query_plans, generate_plan_comparison_summary
 from benchbox.core.query_plans.parsers.databend import DatabendQueryPlanParser
 from benchbox.core.query_plans.parsers.datafusion import DataFusionQueryPlanParser
@@ -175,6 +176,43 @@ def test_plans_from_different_fingerprint_versions_are_not_comparable():
     assert comparison.comparable is False
     assert comparison.operator_diffs == []
     assert "not comparable" in comparison.summary
+
+
+def test_compare_cli_counts_older_plans_as_not_comparable_and_not_regressed(capsys):
+    older, current = _older_and_current()
+
+    report = _compare_plans(_results(older, 10.0), _results(current, 100.0), 0.0)
+
+    assert (report["plans_not_comparable"], report["plans_compared"], report["regressions"]) == (1, 0, [])
+    assert "cannot be compared" in capsys.readouterr().err
+
+
+def test_datafusion_right_semi_join_differs_from_left_semi():
+    text = _load("datafusion_collectleft_leftsemi.txt")
+    parser = DataFusionQueryPlanParser()
+
+    left = _parse(parser, text)
+    right = _parse(parser, text.replace("join_type=LeftSemi", "join_type=RightSemi"))
+
+    assert left.plan_fingerprint != right.plan_fingerprint
+
+
+def test_datafusion_nested_loop_projection_is_not_read_as_join_keys():
+    plan = _parse(
+        DataFusionQueryPlanParser(),
+        "physical_plan | NestedLoopJoinExec: join_type=Inner, filter=a@0 < b@1, projection=[a@0, b@1]",
+    )
+
+    assert plan.logical_root.join_conditions == ["a@0 < b@1"]
+
+
+def test_presto_aggregate_functions_drop_source_positions():
+    text = _load("presto_captured_aggregate.json")
+    parser = PrestoTrinoQueryPlanParser()
+    moved = text.replace("(1:38)", "(4:12)")
+
+    assert moved != text
+    assert _parse(parser, moved).plan_fingerprint == _parse(parser, text).plan_fingerprint
 
 
 def test_slower_run_with_older_plans_is_neither_changed_nor_regressed():

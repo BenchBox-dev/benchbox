@@ -296,7 +296,8 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
         if not isinstance(lines, list):
             return []
         assigned = (str(line).split(":=", 1) for line in lines)
-        return [parts[1].strip() for parts in assigned if len(parts) == 2 and "(" in parts[1]]
+        expressions = (re.sub(r"\s*\(\d+:\d+\)\s*$", "", parts[1]).strip() for parts in assigned if len(parts) == 2)
+        return [expression for expression in expressions if "(" in expression]
 
     def _extract_join_condition(self, node: dict[str, Any], details: str) -> str | None:
         criteria = self._extract_descriptor_field(node, ("criteria", "on", "condition"))

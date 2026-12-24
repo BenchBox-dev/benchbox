@@ -30,10 +30,10 @@ _DECLARED_JOIN_TYPES: dict[str, JoinType] = {
 
 
 def _bracketed(details: str, key: str) -> str | None:
-    start = details.find(f"{key}=[")
-    if start < 0:
+    opening = re.search(rf"(?<![A-Za-z0-9_]){key}=\[", details)
+    if opening is None:
         return None
-    start += len(key) + 2
+    start = opening.end()
     depth = 1
     for index in range(start, len(details)):
         if details[index] == "[":
@@ -325,13 +325,18 @@ class DataFusionQueryPlanParser(QueryPlanParser):
     def _extract_join_info(cls, node: dict[str, Any], operator: str, details: str) -> None:
         node["join_type"] = cls._classify_join_type(operator, details)
         conditions = []
+        right_sided = re.search(r"\bjoin_type=(Right(?:Semi|Anti|Mark))\b", details) or re.match(
+            r"right(?:semi|anti|mark)\b", operator
+        )
+        if right_sided:
+            conditions.append(right_sided.group(right_sided.lastindex or 0))
         keys = _bracketed(details, "on")
         if keys:
             conditions.append(keys)
         residual = re.search(r"\bfilter=(.+?)(?=,\s*projection=|$)", details, re.IGNORECASE)
         if residual:
             conditions.append(residual.group(1).strip())
-        if not conditions and operator.endswith(" join") and details:
+        if operator.endswith(" join") and details and "join_type=" not in details:
             conditions.append(details.strip())
         if conditions:
             node["join_conditions"] = conditions

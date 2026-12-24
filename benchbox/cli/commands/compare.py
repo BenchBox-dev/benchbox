@@ -1436,7 +1436,14 @@ def _compare_plans(
         console.print(f"[yellow]Warning: Plan comparison failed: {e}[/yellow]")
         return None
 
-    if summary.plans_compared == 0:
+    if summary.plans_not_comparable:
+        click.echo(
+            f"Note: {summary.plans_not_comparable} query plan pairs were saved with different BenchBox "
+            "versions and cannot be compared.",
+            err=True,
+        )
+
+    if summary.plans_compared == 0 and summary.plans_not_comparable == 0:
         return None
 
     plan_comparisons = []
@@ -1458,6 +1465,8 @@ def _compare_plans(
             continue
 
         comparison = comparator.compare_plans(baseline_plan, current_plan)
+        if not comparison.comparable:
+            continue
         similarity = comparison.similarity.overall_similarity
 
         if plan_threshold > 0 and similarity >= plan_threshold:
@@ -1491,6 +1500,7 @@ def _compare_plans(
         "plans_compared": summary.plans_compared,
         "plans_unchanged": summary.plans_unchanged,
         "plans_changed": summary.plans_changed,
+        "plans_not_comparable": summary.plans_not_comparable,
         "regressions_detected": len(regressions),
         "threshold_applied": plan_threshold,
         "query_plans": plan_comparisons,
