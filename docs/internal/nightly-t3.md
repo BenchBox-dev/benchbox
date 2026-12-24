@@ -228,7 +228,7 @@ when an earlier refresh pull request was still open at its start, even one held
 on purpose. For each pull request:
 
 1. Create a worktree at its head:
-   `make worktree-create BRANCH=land/<name> BASE=origin/<pr-branch>`.
+   `make worktree-create BRANCH=chore/land-<name> BASE=origin/<pr-branch>`.
 2. From that worktree, run `make pr-arm PR=<n> WAIT=50`, then
    `make pr-status FOR=merged PR=<n>`. If the review marks the pull request too
    large, ask the owner for a stand-in review.
