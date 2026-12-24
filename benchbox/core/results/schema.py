@@ -1502,6 +1502,9 @@ def _capture_identity(qr: dict[str, Any]) -> tuple[str, str, str, str]:
     )
 
 
+_NOT_CAPTURED_ERROR = {"reason": "not_captured", "error": "no query plan was captured for this execution"}
+
+
 def compute_plan_capture_stats(
     query_results: list[dict[str, Any]],
     capture_plans: bool,
@@ -1551,8 +1554,9 @@ def compute_plan_capture_stats(
                 )
                 if cause is not None:
                     matched = [{"query_id": qid, "error": str(cause)}]
-                elif unrecorded_error is not None:
-                    matched = [{"query_id": qid, **unrecorded_error(qid)}]
+                else:
+                    record = unrecorded_error(qid) if unrecorded_error else dict(_NOT_CAPTURED_ERROR)
+                    matched = [{"query_id": qid, **record}]
             capture_errors.extend(matched)
     else:
         capture_errors = [
