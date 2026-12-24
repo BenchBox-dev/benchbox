@@ -18,6 +18,11 @@ SCRIPTS = ROOT / "scripts" / "tpcdi"
 EVIDENCE_ENV = "BENCHBOX_TPCDI_DISCOVERY_EVIDENCE"
 CELL_TIMEOUT_SECONDS = 1500
 STATEMENT_TIMEOUT_SECONDS = 300
+PROBE_ENV = "BENCHBOX_TPCDI_PROBE"
+PROBE_LOAD_LIMIT_SECONDS = 3600
+PROBE_AUDIT_LIMIT_SECONDS = 1800
+PROBE_CELL_TIMEOUT_SECONDS = 7200
+PROBE_CLIENT_TIMEOUT_SECONDS = 7200
 
 ENGINES: dict[str, tuple[str, tuple[tuple[str, tuple[str, ...]], ...]]] = {
     "doris": (
@@ -95,6 +100,114 @@ def statement_timed_out(number: int, sql: str) -> None:
     os._exit(124)
 
 
+def probe_limit(stage: str, seconds: int) -> threading.Timer:
+    def expire() -> None:
+        emit({"kind": "limit_reached", "stage": stage, "seconds": seconds})
+        os._exit(124)
+
+    timer = threading.Timer(seconds, expire)
+    timer.daemon = True
+    timer.start()
+    return timer
+
+
+def patch_for_probe() -> None:
+    import pymysql
+
+    from benchbox.core.tpcdi import platform_power
+    from benchbox.core.tpcdi.audit import run_audit
+
+    connect = pymysql.connect
+    historical = platform_power.run_historical_load
+
+    def patient_connect(*args, **kwargs):
+        for name in ("read_timeout", "write_timeout"):
+            if kwargs.get(name):
+                emit({"kind": "client_timeout_raised", "setting": name, "from": kwargs[name]})
+                kwargs[name] = PROBE_CLIENT_TIMEOUT_SECONDS
+        return connect(*args, **kwargs)
+
+    def historical_only(connection, staging_dir, *, allow_third_party_extensions, runtime=None):
+        emit({"kind": "stage_start", "stage": "historical_load", "at": time.time()})
+        limit = probe_limit("historical_load", PROBE_LOAD_LIMIT_SECONDS)
+        started = time.monotonic()
+        historical(connection, staging_dir, allow_third_party_extensions=allow_third_party_extensions, runtime=runtime)
+        limit.cancel()
+        emit({"kind": "stage_done", "stage": "historical_load", "seconds": time.monotonic() - started})
+        emit({"kind": "stage_start", "stage": "audit", "at": time.time()})
+        limit = probe_limit("audit", PROBE_AUDIT_LIMIT_SECONDS)
+        started = time.monotonic()
+        outcome = run_audit(connection, staging_dir, latest_batch=1, runtime=runtime)
+        limit.cancel()
+        emit(
+            {
+                "kind": "stage_done",
+                "stage": "audit",
+                "seconds": time.monotonic() - started,
+                "checks": len(outcome.results),
+                "not_ok": sum(r.result != "OK" for r in outcome.results),
+            }
+        )
+        os._exit(0)
+
+    pymysql.connect = patient_connect
+    platform_power.run_historical_load = historical_only
+
+
+def atomic_probe(execute, hooks, connection: object) -> None:
+    for statement in ATOMIC_PROBES.get(hooks.platform, ()):
+        try:
+            rows = execute(hooks, connection, statement).fetchall()
+            emit({"kind": "probe", "statement": statement, "ok": True, "rows": rows})
+        except Exception as error:
+            emit({"kind": "probe", "statement": statement, "ok": False, "error": first_lines(error)})
+    for name in ("tpcdi_probe_a", "tpcdi_probe_b", "tpcdi_probe_min"):
+        try:
+            execute(hooks, connection, f"DROP TABLE IF EXISTS {name}").fetchall()
+        except Exception:
+            pass
+
+
+def observing_audit(run_audit, export_warehouse):
+    def observed_audit(connection, staging_dir, *, latest_batch, runtime=None):
+        started = time.monotonic()
+        try:
+            outcome = run_audit(connection, staging_dir, latest_batch=latest_batch, runtime=runtime)
+        except Exception as error:
+            emit({"kind": "audit_error", "seconds": time.monotonic() - started, "error": first_lines(error)})
+            try:
+                export_warehouse(runtime, connection)
+                emit({"kind": "export_after_audit_error", "ok": True})
+            except Exception as export_error:
+                emit({"kind": "export_after_audit_error", "ok": False, "error": first_lines(export_error)})
+            raise
+        emit(
+            {
+                "kind": "audit",
+                "seconds": time.monotonic() - started,
+                "total": len(outcome.results),
+                "not_ok": [
+                    {"test": r.test, "batch": r.batch, "result": r.result, "evaluable": r.evaluable}
+                    for r in outcome.results
+                    if r.result != "OK"
+                ],
+            }
+        )
+        return outcome
+
+    return observed_audit
+
+
+def record_file_load(relation: str, spec, paths, seconds: float) -> None:
+    lines = 0
+    for path in paths:
+        with open(path, "rb") as source:
+            lines += sum(1 for _ in source) - bool(spec.header)
+    size = sum(os.path.getsize(path) for path in paths)
+    record = {"kind": "file_load", "relation": relation, "files": len(paths), "bytes": size, "lines": lines}
+    emit({**record, "ended": time.time(), "seconds": round(seconds, 3)})
+
+
 def cell(argv: list[str]) -> None:
     from benchbox.core.tpcdi import benchmark as tpcdi_benchmark
     from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks
@@ -104,20 +217,10 @@ def cell(argv: list[str]) -> None:
     execute = MySqlWireTPCDIHooks.execute
     load_files = DatabaseAPIHooks.load_files
     run_audit = tpcdi_benchmark.run_audit
-    state = {"probed": False, "count": 0}
-
-    def probe(hooks: MySqlWireTPCDIHooks, connection: object) -> None:
-        for statement in ATOMIC_PROBES.get(hooks.platform, ()):
-            try:
-                rows = execute(hooks, connection, statement).fetchall()
-                emit({"kind": "probe", "statement": statement, "ok": True, "rows": rows})
-            except Exception as error:
-                emit({"kind": "probe", "statement": statement, "ok": False, "error": first_lines(error)})
-        for name in ("tpcdi_probe_a", "tpcdi_probe_b", "tpcdi_probe_min"):
-            try:
-                execute(hooks, connection, f"DROP TABLE IF EXISTS {name}").fetchall()
-            except Exception:
-                pass
+    probing = bool(os.environ.get(PROBE_ENV))
+    state = {"probed": probing, "count": 0}
+    if probing:
+        patch_for_probe()
 
     def observed_execute(self, connection, sql, parameters=None):
         state["count"] += 1
@@ -128,12 +231,24 @@ def cell(argv: list[str]) -> None:
         )
         watchdog = threading.Timer(STATEMENT_TIMEOUT_SECONDS, statement_timed_out, (number, sql))
         watchdog.daemon = True
-        watchdog.start()
+        if not probing:
+            watchdog.start()
         started = time.monotonic()
         try:
             result = execute(self, connection, sql, parameters)
             elapsed = time.monotonic() - started
-            if elapsed > 20:
+            if probing:
+                emit(
+                    {
+                        "kind": "statement",
+                        "number": number,
+                        "ended": time.time(),
+                        "seconds": round(elapsed, 3),
+                        "rows": getattr(result, "rowcount", None),
+                        "statement": sql[:300],
+                    }
+                )
+            elif elapsed > 20:
                 emit({"kind": "slow_statement", "number": number, "seconds": elapsed, "statement": sql[:600]})
             inflight.unlink()
             return result
@@ -163,44 +278,22 @@ def cell(argv: list[str]) -> None:
             watchdog.cancel()
             if not state["probed"]:
                 state["probed"] = True
-                probe(self, connection)
+                atomic_probe(execute, self, connection)
 
     def observed_load(self, connection, relation, spec, paths):
+        started = time.monotonic()
         try:
-            return load_files(self, connection, relation, spec, paths)
+            result = load_files(self, connection, relation, spec, paths)
+            if probing:
+                record_file_load(relation, spec, paths, time.monotonic() - started)
+            return result
         except Exception as error:
             emit({"kind": "ingest_error", "relation": relation, "error": first_lines(error)})
             raise
 
-    def observed_audit(connection, staging_dir, *, latest_batch, runtime=None):
-        started = time.monotonic()
-        try:
-            outcome = run_audit(connection, staging_dir, latest_batch=latest_batch, runtime=runtime)
-        except Exception as error:
-            emit({"kind": "audit_error", "seconds": time.monotonic() - started, "error": first_lines(error)})
-            try:
-                export_warehouse(runtime, connection)
-                emit({"kind": "export_after_audit_error", "ok": True})
-            except Exception as export_error:
-                emit({"kind": "export_after_audit_error", "ok": False, "error": first_lines(export_error)})
-            raise
-        emit(
-            {
-                "kind": "audit",
-                "seconds": time.monotonic() - started,
-                "total": len(outcome.results),
-                "not_ok": [
-                    {"test": r.test, "batch": r.batch, "result": r.result, "evaluable": r.evaluable}
-                    for r in outcome.results
-                    if r.result != "OK"
-                ],
-            }
-        )
-        return outcome
-
     MySqlWireTPCDIHooks.execute = observed_execute
     DatabaseAPIHooks.load_files = observed_load
-    tpcdi_benchmark.run_audit = observed_audit
+    tpcdi_benchmark.run_audit = observing_audit(run_audit, export_warehouse)
 
     from benchbox.cli.app import main
 
@@ -230,12 +323,17 @@ def compose(service: str, *args: str) -> subprocess.CompletedProcess[str]:
     return shell(["docker", "compose", "-f", str(ROOT / "docker" / service / "docker-compose.yml"), *args])
 
 
-def sample_container_memory(service: str, stop: threading.Event, seen: dict[str, int]) -> None:
+def sample_container_memory(
+    service: str, stop: threading.Event, seen: dict[str, int], series: Path | None = None
+) -> None:
     while not stop.wait(3):
         for identifier in compose(service, "ps", "-q").stdout.split():
             shown = shell(["docker", "exec", identifier, "cat", "/sys/fs/cgroup/memory.current"])
             if shown.returncode == 0:
                 seen["max_current_bytes"] = max(seen.get("max_current_bytes", 0), int(shown.stdout))
+                if series is not None:
+                    with series.open("a", encoding="utf-8") as stream:
+                        stream.write(f"{time.time():.0f} {int(shown.stdout)}\n")
             events = shell(["docker", "exec", identifier, "cat", "/sys/fs/cgroup/memory.events"])
             for line in events.stdout.splitlines():
                 name, _, value = line.partition(" ")
@@ -289,7 +387,13 @@ def container_evidence(service: str) -> list[dict[str, object]]:
 
 
 def run_cell(
-    out: Path, platform: str, options: tuple[str, ...], candidate: bool, keep_going: bool = False
+    out: Path,
+    platform: str,
+    options: tuple[str, ...],
+    candidate: bool,
+    keep_going: bool = False,
+    scale: str = "0.01",
+    timeout: int = CELL_TIMEOUT_SECONDS,
 ) -> dict[str, object]:
     out.mkdir(parents=True)
     evidence = out / "evidence.jsonl"
@@ -312,7 +416,7 @@ def run_cell(
         "--benchmark",
         "tpcdi",
         "--scale",
-        "0.01",
+        scale,
         "--phases",
         "generate,load,power",
         "--non-interactive",
@@ -327,7 +431,7 @@ def run_cell(
             command, cwd=scratch, env=environment, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT
         )
         try:
-            status: int | str = process.wait(timeout=CELL_TIMEOUT_SECONDS)
+            status: int | str = process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
@@ -422,6 +526,48 @@ def versions() -> dict[str, str]:
     return found
 
 
+def probe_sf3(platform: str, out: Path) -> None:
+    service, variants = ENGINES[platform]
+    options = variants[0][1]
+    out.mkdir(parents=True, exist_ok=True)
+    report: dict[str, object] = {
+        "platform": platform,
+        "commit": shell(["git", "rev-parse", "HEAD"], cwd=ROOT).stdout.strip(),
+        "versions": versions(),
+        "host": shell(["sh", "-c", "nproc; free -b; df -h ."]).stdout.splitlines(),
+    }
+    up = compose(service, "up", "-d", "--wait", "--wait-timeout", "600")
+    report["compose_exit"] = up.returncode
+    if up.returncode:
+        report["compose_error"] = up.stderr.splitlines()[-30:]
+    else:
+        stop = threading.Event()
+        memory: dict[str, int] = {}
+        sampler = threading.Thread(
+            target=sample_container_memory, args=(service, stop, memory, out / "memory.log"), daemon=True
+        )
+        sampler.start()
+        since = int(time.time())
+        os.environ[PROBE_ENV] = "1"
+        report["cell"] = run_cell(
+            out / "sf3",
+            platform,
+            options,
+            candidate=True,
+            scale="3",
+            timeout=PROBE_CELL_TIMEOUT_SECONDS,
+        )
+        stop.set()
+        sampler.join()
+        report["sampled_memory"] = memory
+        report["failure"] = failure_evidence(service, since, out / "sf3")
+    report["containers"] = container_evidence(service)
+    logs = compose(service, "logs", "--no-color", "--tail", "5000").stdout
+    (out / "server.log").write_text(logs, encoding="utf-8")
+    compose(service, "down", "-v")
+    (out / "report.json").write_text(json.dumps(report, indent=1, default=str) + "\n", encoding="utf-8")
+
+
 def run(platform: str, out: Path) -> None:
     service, variants = ENGINES[platform]
     out.mkdir(parents=True, exist_ok=True)
@@ -479,5 +625,7 @@ def run(platform: str, out: Path) -> None:
 if __name__ == "__main__":
     if sys.argv[1] == "cell":
         cell(sys.argv[2:])
+    elif sys.argv[1] == "probe":
+        probe_sf3(sys.argv[2], Path(sys.argv[3]).resolve())
     else:
         run(sys.argv[2], Path(sys.argv[3]).resolve())

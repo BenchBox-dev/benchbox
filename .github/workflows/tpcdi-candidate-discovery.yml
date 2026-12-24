@@ -19,7 +19,7 @@ jobs:
   discover:
     name: discover ${{ matrix.engine }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -46,40 +46,21 @@ jobs:
       - name: Install
         run: uv sync --frozen --extra "$ENGINE" --extra dev
 
-      - name: Run discovery
-        if: ${{ always() }}
+      - name: Time the SF3 historical load and audit
         run: |
           export BENCHBOX_DATA_DIR="$GITHUB_WORKSPACE/benchmark_runs"
           mkdir -p "$BENCHBOX_DATA_DIR"
-          uv run --no-sync -- python scripts/tpcdi/discovery.py run "$ENGINE" "$RUNNER_TEMP/discovery"
-
-      - name: Run the concurrent reader tests
-        if: ${{ always() }}
-        run: |
-          docker compose -f "docker/$ENGINE/docker-compose.yml" up -d --wait --wait-timeout 600
-          status=0
-          uv run --no-sync -- python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py \
-            -k "$ENGINE" -m "" -n0 -v -s -rs 2>&1 | tee "$RUNNER_TEMP/discovery/reader-tests.log" || status=$?
-          echo "reader tests exit status: ${status}"
-          docker compose -f "docker/$ENGINE/docker-compose.yml" logs --no-color \
-            > "$RUNNER_TEMP/discovery/reader-server.log"
-          exit "${status}"
-        shell: bash -o pipefail {0}
+          uv run --no-sync -- python scripts/tpcdi/discovery.py probe "$ENGINE" "$RUNNER_TEMP/probe"
 
       - name: Upload evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: discovery-${{ matrix.engine }}
-          retention-days: 7
+          name: probe-${{ matrix.engine }}
+          retention-days: 14
           path: |
-            ${{ runner.temp }}/discovery/report.json
-            ${{ runner.temp }}/discovery/matrix.json
-            ${{ runner.temp }}/discovery/*.log
-            ${{ runner.temp }}/discovery/*/cell.log
-            ${{ runner.temp }}/discovery/*/evidence.jsonl
-            ${{ runner.temp }}/discovery/*/diff.json
-            ${{ runner.temp }}/discovery/*/server.log
-            ${{ runner.temp }}/discovery/*/be.out
-            ${{ runner.temp }}/discovery/*/results/**/*.json
-            ${{ runner.temp }}/discovery/*/export/*.parquet
+            ${{ runner.temp }}/probe/*.json
+            ${{ runner.temp }}/probe/*.log
+            ${{ runner.temp }}/probe/sf3/cell.log
+            ${{ runner.temp }}/probe/sf3/evidence.jsonl
+            ${{ runner.temp }}/probe/sf3/inflight-*.json
