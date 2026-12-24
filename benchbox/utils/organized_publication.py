@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
@@ -18,17 +19,40 @@ from benchbox.utils.datagen_manifest import (
     forget_replaced_files,
     recorded_entry_files,
 )
+from benchbox.utils.host_lock import try_lock, unlock
 from benchbox.utils.part_publication import publication_lock, publish_json
 
 STAGING_PREFIX = ".organized-"
+_STAGING_OWNER = ".owner"
 _WHOLE_TABLE = "/**"
 
 
 @contextmanager
 def staged_output(output_dir: Path) -> Iterator[Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=output_dir, prefix=STAGING_PREFIX) as work:
-        yield Path(work)
+    with publication_lock(output_dir, wait=True):
+        _remove_abandoned_staging(output_dir)
+        work = TemporaryDirectory(dir=output_dir, prefix=STAGING_PREFIX)
+        owner = (Path(work.name) / _STAGING_OWNER).open("a+b")
+        try_lock(owner.fileno())
+    try:
+        yield Path(work.name)
+    finally:
+        unlock(owner.fileno())
+        owner.close()
+        work.cleanup()
+
+
+def _remove_abandoned_staging(output_dir: Path) -> None:
+    for staging in output_dir.glob(f"{STAGING_PREFIX}*"):
+        marker = staging / _STAGING_OWNER
+        if staging.is_symlink() or marker.is_symlink() or not marker.is_file():
+            continue
+        with marker.open("a+b") as owner:
+            if not try_lock(owner.fileno()):
+                continue
+            unlock(owner.fileno())
+        shutil.rmtree(staging)
 
 
 @contextmanager
