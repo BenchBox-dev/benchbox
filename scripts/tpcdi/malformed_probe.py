@@ -6,16 +6,26 @@ from pathlib import Path
 
 from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
 
-COLUMNS = (("id", "INTEGER"), ("n", "INTEGER"), ("d", "DATE"), ("m", "DECIMAL(10,2)"))
-GOOD = "1|5|2020-01-01|1.25"
+COLUMNS = (
+    ("id", "INTEGER"),
+    ("n", "INTEGER"),
+    ("d", "DATE"),
+    ("m", "DECIMAL(10,2)"),
+    ("ts", "TIMESTAMP"),
+    ("b", "BOOLEAN"),
+    ("s", "SMALLINT"),
+)
+GOOD = "1|5|2020-01-01|1.25|2020-01-01 10:11:12|true|3"
 CASES = {
     "control": [GOOD],
-    "empty_fields": ["1|||"],
-    "bad_integer": [GOOD, "2|abc|2020-01-01|1.25"],
-    "overflow_integer": [GOOD, "2|99999999999|2020-01-01|1.25"],
-    "bad_date": [GOOD, "2|5|2020-13-45|1.25"],
-    "over_long_decimal": [GOOD, "2|5|2020-01-01|123456789012.25"],
-    "over_scale_decimal": [GOOD, "2|5|2020-01-01|1.23456"],
+    "empty_fields": ["1||||||"],
+    "bad_integer": [GOOD, "2|abc|2020-01-01|1.25|2020-01-01 10:11:12|true|3"],
+    "overflow_integer": [GOOD, "2|99999999999|2020-01-01|1.25|2020-01-01 10:11:12|true|3"],
+    "bad_date": [GOOD, "2|5|2020-13-45|1.25|2020-01-01 10:11:12|true|3"],
+    "over_long_decimal": [GOOD, "2|5|2020-01-01|123456789012.25|2020-01-01 10:11:12|true|3"],
+    "over_scale_decimal": [GOOD, "2|5|2020-01-01|1.23456|2020-01-01 10:11:12|true|3"],
+    "bad_timestamp": [GOOD, "2|5|2020-01-01|1.25|2020-13-45 99:00:00|true|3"],
+    "bad_boolean": [GOOD, "2|5|2020-01-01|1.25|2020-01-01 10:11:12|maybe|3"],
 }
 
 
@@ -45,9 +55,9 @@ def main(engine: str) -> None:
             except Exception as error:
                 print(f"RESULT {engine} {name}: load failed: {type(error).__name__}: {error}", flush=True)
                 continue
-            loaded = hooks.execute(connection, f"SELECT id, n, d, m FROM {relation} ORDER BY id").fetchall()
+            loaded = hooks.execute(connection, f"SELECT id, n, d, m, ts, b, s FROM {relation} ORDER BY id").fetchall()
             print(f"RESULT {engine} {name}: loaded {[tuple(map(str, row)) for row in loaded]}", flush=True)
-    version = hooks.execute(connection, "SELECT current_version()").fetchall()
+    version = hooks.execute(connection, "SELECT version()").fetchall()
     print(f"RESULT {engine} version: {version}", flush=True)
     connection.close()
     adapter.drop_database()
