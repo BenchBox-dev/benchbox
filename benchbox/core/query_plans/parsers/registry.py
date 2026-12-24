@@ -122,6 +122,7 @@ def get_parser_registry() -> ParserRegistry:
 def _create_default_registry() -> ParserRegistry:
     from benchbox.core.query_plans.parsers.azure_synapse import AzureSynapseQueryPlanParser
     from benchbox.core.query_plans.parsers.bigquery import BigQueryQueryPlanParser
+    from benchbox.core.query_plans.parsers.cedardb import CedarDBQueryPlanParser
     from benchbox.core.query_plans.parsers.clickhouse import ClickHouseQueryPlanParser
     from benchbox.core.query_plans.parsers.databend import DatabendQueryPlanParser
     from benchbox.core.query_plans.parsers.datafusion import DataFusionQueryPlanParser
@@ -151,6 +152,7 @@ def _create_default_registry() -> ParserRegistry:
 
     registry.register("postgresql", "0.0.0", PostgreSQLQueryPlanParser)
     registry.register("postgres", "0.0.0", PostgreSQLQueryPlanParser)
+    registry.register("cedardb", "0.0.0", CedarDBQueryPlanParser)
 
     registry.register("redshift", "0.0.0", RedshiftQueryPlanParser)
 

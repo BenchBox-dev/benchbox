@@ -183,13 +183,5 @@
    }
   }
  },
- "known_gaps": {
-  "change.inner_to_left": "LEFT-JOIN is not recorded",
-  "inner.join_condition": "index lookup constraints are printed but not recorded",
-  "left.join_condition": "index lookup constraints are printed but not recorded",
-  "left.join_type": "LEFT-JOIN and EXISTS are printed but not recorded",
-  "semi.join_condition": "index lookup constraints are printed but not recorded",
-  "semi.join_type": "LEFT-JOIN and EXISTS are printed but not recorded",
-  "two_column_join.join_condition": "index lookup constraints are printed but not recorded"
- }
+ "known_gaps": {}
 }

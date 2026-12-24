@@ -4,6 +4,7 @@ import logging
 import re
 from typing import Any
 
+from benchbox.core.query_plans.parsers._fields import bracket_content, sort_key, split_list
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
 from benchbox.core.results.query_plan_models import (
     JoinType,
@@ -56,7 +57,8 @@ class DorisQueryPlanParser(QueryPlanParser):
         ("sink", LogicalOperatorType.OTHER),
     )
 
-    _HASH_CONDITION_RE = re.compile(r"hashCondition=\((\(.*?\))\)(?=\s+otherCondition|\s*$)")
+    FIELDS_NOT_PRINTED: tuple[str, ...] = ("group_keys", "aggregates", "sort_keys", "limit")
+
     _LINE_RE = re.compile(r"^(?P<dashes>-*)(?P<content>.*)$")
     _FRAGMENT_RE = re.compile(r"^PLAN FRAGMENT (\d+)\s*$", re.MULTILINE)
     _FRAGMENT_NODE_RE = re.compile(r"^(?P<prefix>[ |\-]*?)(?P<id>\d+):(?P<label>[A-Za-z].*)$")
@@ -161,6 +163,10 @@ class DorisQueryPlanParser(QueryPlanParser):
                     kwargs["table_name"] = table.group(1)
                 elif line.startswith("PREDICATES:"):
                     kwargs["filter_expressions"] = [line.removeprefix("PREDICATES:").strip()]
+        elif logical_type == LogicalOperatorType.SORT:
+            for line in lines:
+                if line.startswith("order by:"):
+                    kwargs["sort_keys"] = [sort_key(key) for key in split_list(line.removeprefix("order by:"))]
         elif logical_type == LogicalOperatorType.JOIN:
             for line in lines:
                 join_op = self._VERBOSE_JOIN_RE.match(line)
@@ -168,13 +174,16 @@ class DorisQueryPlanParser(QueryPlanParser):
                     kwargs["join_type"] = self._classify_join_type(join_op.group(1))
                 elif line.startswith("equal join conjunct:"):
                     kwargs.setdefault("join_conditions", []).append(line.removeprefix("equal join conjunct:").strip())
-            kwargs.setdefault("join_type", JoinType.INNER)
         elif logical_type == LogicalOperatorType.AGGREGATE:
             for line in lines:
                 if line.startswith("group by:"):
-                    kwargs["group_by_keys"] = [
-                        k.strip() for k in line.removeprefix("group by:").split(",") if k.strip()
-                    ]
+                    kwargs["group_by_keys"] = split_list(line.removeprefix("group by:"))
+                elif line.startswith("output:"):
+                    kwargs["aggregation_functions"] = split_list(line.removeprefix("output:"))
+        for line in lines:
+            bound = re.fullmatch(r"(limit|offset): (\d+)", line)
+            if bound and (bound.group(1) == "limit" or int(bound.group(2))):
+                kwargs[f"{bound.group(1)}_count"] = int(bound.group(2))
         physical_op = self._create_physical_operator(
             name_text,
             properties={},
@@ -229,11 +238,20 @@ class DorisQueryPlanParser(QueryPlanParser):
         kwargs: dict[str, Any] = {}
         if logical_type == LogicalOperatorType.SCAN and qualifier:
             kwargs["table_name"] = qualifier
-        elif logical_type == LogicalOperatorType.JOIN:
-            kwargs["join_type"] = self._classify_join_type(qualifier)
-            condition = self._HASH_CONDITION_RE.search(content)
+        elif logical_type == LogicalOperatorType.FILTER:
+            condition = bracket_content(content)
             if condition:
-                kwargs["join_conditions"] = [condition.group(1)]
+                kwargs["filter_expressions"] = [condition]
+        elif logical_type == LogicalOperatorType.JOIN:
+            if join_type := self._classify_join_type(qualifier):
+                kwargs["join_type"] = join_type
+            conditions = [
+                condition
+                for label in ("hashCondition=", "otherCondition=")
+                if (start := content.find(label)) >= 0 and (condition := bracket_content(content, start))
+            ]
+            if conditions:
+                kwargs["join_conditions"] = conditions
 
         physical_op = self._create_physical_operator(
             name,
@@ -260,15 +278,14 @@ class DorisQueryPlanParser(QueryPlanParser):
                 return logical_type
         return LogicalOperatorType.OTHER
 
-    def _classify_join_type(self, qualifier: str | None) -> JoinType | None:
+    def _classify_join_type(self, qualifier: str | None) -> JoinType | str | None:
         if not qualifier:
-            return JoinType.INNER
+            return None
         lowered = qualifier.lower()
-        if "semi" in lowered:
-            return JoinType.SEMI
-        if "anti" in lowered:
-            return JoinType.ANTI
-        return self._harmonize_join_type(qualifier)
+        for word in ("semi", "anti", "inner", "left", "right", "full", "cross"):
+            if word in lowered:
+                return JoinType(word)
+        return lowered.split()[0]
 
 
 __all__ = ["DorisQueryPlanParser"]

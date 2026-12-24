@@ -153,6 +153,7 @@ _FILE_FIXTURES: dict[str, str] = {
     "azure_synapse": "azure_synapse_explain_sample.xml",
     "fabric_warehouse": "fabric_warehouse_showplan_sample.txt",
     "bigquery": "bigquery_query_plan_sample.json",
+    "cedardb": "cedardb_captured_tpch13.txt",
 }
 
 _INLINE_FIXTURES: dict[str, str] = {

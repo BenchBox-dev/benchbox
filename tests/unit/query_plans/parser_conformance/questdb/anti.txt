@@ -1,0 +1,11 @@
+SelectedRecord
+    Filter filter: c.c_id=null
+        Hash Left Outer Join Light
+          condition: c.c_id=o.o_cust
+            PageFrame
+                Row forward scan
+                Frame forward scan on: orders
+            Hash
+                PageFrame
+                    Row forward scan
+                    Frame forward scan on: customers

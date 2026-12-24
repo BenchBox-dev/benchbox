@@ -1,4 +1,5 @@
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.cedardb import CedarDBQueryPlanParser
 from benchbox.core.query_plans.parsers.datafusion import DataFusionQueryPlanParser
 from benchbox.core.query_plans.parsers.duckdb import DuckDBQueryPlanParser
 from benchbox.core.query_plans.parsers.polars import PolarsQueryPlanParser
@@ -13,6 +14,7 @@ from benchbox.core.query_plans.parsers.registry import (
 from benchbox.core.query_plans.parsers.sqlite import SQLiteQueryPlanParser
 
 __all__ = [
+    "CedarDBQueryPlanParser",
     "QueryPlanParser",
     "DataFusionQueryPlanParser",
     "DuckDBQueryPlanParser",

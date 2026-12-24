@@ -45,6 +45,7 @@ class CedarDBAdapter(PostgreSQLAdapter):
     supports_refresh_functions = True
     supports_extensions = False
     plan_capture_phase_eligible = True
+    explain_analyze_options = ("ANALYZE",)
 
     def tpcdi_hooks(self) -> Any:
         if type(self) is not CedarDBAdapter:
@@ -56,6 +57,11 @@ class CedarDBAdapter(PostgreSQLAdapter):
     @property
     def platform_name(self) -> str:
         return "CedarDB"
+
+    def get_query_plan_parser(self):
+        from benchbox.core.query_plans.parsers.cedardb import CedarDBQueryPlanParser
+
+        return CedarDBQueryPlanParser()
 
     def get_target_dialect(self) -> str:
         return POSTGRES_DIALECT
