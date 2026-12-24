@@ -376,7 +376,6 @@
       ],
       "starrocks:sql": [
         [
-          "alias_derived_tables",
           "flag_comparisons_to_boolean",
           "aggregate_correlated_scalar_subqueries",
           "decorrelate_aggregate_scalar_subqueries"
@@ -408,7 +407,6 @@
         "type_union_null_batch_column"
       ],
       "starrocks:sql": [
-        "alias_derived_tables",
         "flag_comparisons_to_boolean",
         "aggregate_correlated_scalar_subqueries",
         "decorrelate_aggregate_scalar_subqueries"

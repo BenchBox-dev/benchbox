@@ -14,7 +14,7 @@ CI_PLATFORM_OPTIONS: dict[str, tuple[str, ...]] = {
 }
 COMPOSE_TEMPLATE = "docker/{platform}/docker-compose.yml"
 IMAGE_MIRROR = "ghcr.io/benchbox-dev"
-MIRRORED_IMAGES: Mapping[str, str] = {"postgresql": "postgres:18"}
+MIRRORED_IMAGES: Mapping[str, str] = {"postgresql": "postgres:18", "starrocks": "starrocks:4.1.8"}
 _PINNED_IMAGE = re.compile(r"^\s*image:\s*\$\{([A-Z_]+):-[^@}\s]+@(sha256:[0-9a-f]{64})\}\s*$", re.MULTILINE)
 
 
