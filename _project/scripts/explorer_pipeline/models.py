@@ -90,16 +90,17 @@ def variant_label(
 ) -> str:
     variant_base, execution_class = _split_execution_class(variant_id)
     stem = re.split(r"[~+@]", variant_base, maxsplit=1)[0]
+    platform_id = _platform_id(platform)
     for mode, suffix in MODE_VARIANT_SUFFIXES.items():
-        if stem == f"{_platform_id(platform)}-{suffix}":
-            variant_base = _platform_id(platform) + variant_base[len(stem) :]
+        if stem == f"{platform_id}-{suffix}":
+            variant_base = platform_id + variant_base[len(stem) :]
             platform = f"{platform} ({MODE_LABELS[mode]})"
             break
     if gateway_routed and gateway_name:
         label = f"{platform} via {str(gateway_name).capitalize()}"
     elif requested_execution_engine and requested_execution_engine != "default":
         label = f"{platform} ({requested_execution_engine})"
-    elif variant_base and variant_base != _platform_id(platform.partition(" (")[0]):
+    elif variant_base and variant_base != platform_id:
         label = f"{platform} ({variant_base})"
     else:
         label = platform
