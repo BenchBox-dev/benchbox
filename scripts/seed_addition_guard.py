@@ -188,9 +188,17 @@ def _name(path: str) -> str:
     return path.rpartition("/")[2]
 
 
+def bundle_paths(repo: Path, commit: str) -> set[str]:
+    listed = subprocess.run(
+        ["git", "-C", str(repo), "ls-tree", "-r", "-z", "--name-only", commit, "--", BUNDLES_PREFIX],
+        check=True,
+        capture_output=True,
+    ).stdout.decode()
+    return set(listed.split("\0"))
+
+
 def withdraws_only_its_plans(
-    repo: Path,
-    head: str,
+    present: set[str],
     change: Change,
     statuses: Mapping[str, str],
     records: Mapping[str, Mapping[str, Any]],
@@ -199,7 +207,7 @@ def withdraws_only_its_plans(
         return False
     stem = change.path.removesuffix(MANIFEST_SUFFIX)
     plans, primary = stem + PLANS_SUFFIX, stem + ".json"
-    if statuses.get(plans) != "D" or primary in statuses or not _in_commit(repo, head, primary):
+    if statuses.get(plans) != "D" or primary in statuses or primary not in present:
         return False
     before = records[change.old_blob]
     hashes = before.get("companion_hashes")
@@ -210,13 +218,13 @@ def withdraws_only_its_plans(
     return json.dumps(records[change.new_blob], sort_keys=True) == json.dumps(expected, sort_keys=True)
 
 
-def stale_plan_claims(repo: Path, head: str, diff: Iterable[Change]) -> list[str]:
+def stale_plan_claims(repo: Path, head: str, present: set[str], diff: Iterable[Change]) -> list[str]:
     stale = []
     for change in diff:
         if change.status != "D" or not change.path.endswith(PLANS_SUFFIX):
             continue
         manifest = change.path.removesuffix(PLANS_SUFFIX) + MANIFEST_SUFFIX
-        if not _in_commit(repo, head, manifest):
+        if manifest not in present:
             continue
         spec = f"{head}:{manifest}"
         record = blob_records(repo, [spec])[spec]
@@ -227,16 +235,17 @@ def stale_plan_claims(repo: Path, head: str, diff: Iterable[Change]) -> list[str
     return stale
 
 
-def dropped_claims(repo: Path, head: str, diff: Iterable[Change]) -> list[str]:
-    deleted = [
-        change
-        for change in diff
-        if change.status == "D"
-        and change.path.endswith(MANIFEST_SUFFIX)
-        and _in_commit(repo, head, change.path.removesuffix(MANIFEST_SUFFIX) + ".json")
-    ]
-    records = blob_records(repo, [change.old_blob for change in deleted])
-    return [change.path for change in deleted if recorded_field(records[change.old_blob], "producer") == CI_PRODUCER]
+def dropped_claims(repo: Path, present: set[str], diff: Iterable[Change], moved: set[str]) -> list[str]:
+    removed = {change.path: change.old_blob for change in diff if change.status == "D"}
+    arrived = {change.new_blob for change in diff if change.status == "A" and is_primary_bundle(change.path)}
+    deleted = {}
+    for path, blob in removed.items():
+        primary = path.removesuffix(MANIFEST_SUFFIX) + ".json"
+        if path.endswith(MANIFEST_SUFFIX) and path not in moved:
+            if primary in present or removed.get(primary) in arrived:
+                deleted[path] = blob
+    records = blob_records(repo, deleted.values())
+    return [path for path, blob in deleted.items() if recorded_field(records[blob], "producer") == CI_PRODUCER]
 
 
 def producer_findings(repo: Path, base: str, head: str) -> Findings:
@@ -304,18 +313,19 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
     )
     producers = {blob: recorded_field(record, "producer") for blob, record in records.items()}
     statuses = {change.path: change.status for change in diff}
+    present = bundle_paths(repo, head)
 
     def needs_proof(change: Change) -> bool:
         claimed = producers[change.new_blob] == CI_PRODUCER
         had_claim = change.status != "A" and producers[change.old_blob] == CI_PRODUCER
         if not (claimed or had_claim) or relocated(change):
             return False
-        return not withdraws_only_its_plans(repo, head, change, statuses, records)
+        return not withdraws_only_its_plans(present, change, statuses, records)
 
     claims_ci = sorted(
         {path for path, change in manifests.items() if needs_proof(change)}
-        | set(stale_plan_claims(repo, head, diff))
-        | set(dropped_claims(repo, head, diff))
+        | set(stale_plan_claims(repo, head, present, diff))
+        | set(dropped_claims(repo, present, diff, spent))
     )
     unrecorded = sorted(
         path

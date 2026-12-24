@@ -687,3 +687,14 @@ def test_deleting_a_ci_manifest_while_its_bundle_stays_needs_proof(tmp_path: Pat
 
 def test_withdrawing_a_whole_ci_result_needs_no_proof(tmp_path: Path) -> None:
     assert _claims_after(tmp_path, None, deleted=(f"{BUNDLE}.json", PLANS, TUNING, SIBLING)) == []
+
+
+def test_moving_a_ci_bundle_without_its_manifest_needs_proof(tmp_path: Path) -> None:
+    old = "results-data/bundles/tpch_sf1_duckdb_sql_20261206_064641_a110d817"
+    repo, base = _repo(tmp_path, {f"{old}.json": '{"run": 1}\n', f"{old}.manifest.json": _manifest("ci")})
+    (repo / BUNDLE).parent.mkdir(parents=True, exist_ok=True)
+    (repo / f"{old}.json").rename(repo / f"{BUNDLE}.json")
+    (repo / f"{old}.manifest.json").unlink()
+    head = _seed(repo, {SIBLING: _manifest("manual", 2)})
+
+    assert guard.producer_findings(repo, base, head).claims_ci == [f"{old}.manifest.json"]
