@@ -1031,10 +1031,6 @@ effort. A key that names an effort, such as `anthropic/claude-opus-5-6:max` for
 `@slow`, wins over the key for the bare model, both in OMP and in Theseus's
 provider-loss selection. An empty `effort` takes the role's thinking level.
 
-The Claude 5.5 and Fable 5.2 chain keys are not reachable from any role. They
-keep those models in the gateway's grants while Theseus, benchbox-datagen and
-benchbox-sqlglot still route to them; remove them once all three have moved.
-
 `@smol` maps to `openai-codex/gpt-6-luna:xhigh`, first usage-limit fallback
 `anthropic/claude-sonnet-5-6:medium`. `trivial` and `small` are in the `codex`
 pool, all other reviewers in `claude`, so a quota absence on one provider leaves
