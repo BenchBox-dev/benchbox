@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Withdrew the query plans of twelve published Trino and DataFusion results because they were wrong: most Trino plans showed no table scan and DataFusion joins had the wrong type. The results and their timings stay published."
+    }
+  ]
+}

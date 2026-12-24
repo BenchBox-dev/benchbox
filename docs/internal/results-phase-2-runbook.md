@@ -108,6 +108,30 @@ the runbook in the same PR, and open the deletion-only published-results PR." Fo
 companion, as a deletion-only change under the same release." This release covers only those
 paths.
 
+On 2026-12-24 the owner released the A0 deletion restriction for twelve plan companions of
+published Trino and DataFusion results, whose plans were wrong. The owner was asked "Release the
+A0 deletion restriction for these 12 Trino and DataFusion plan files, on develop and
+published-results?" and chose "Yes, release it for these 12 plan files on both branches
+(recommended: the plans are wrong and can't be repaired)". The results and their timings stay;
+only these companions, their manifest entries and the regenerated indexes change. Nine of the
+twelve are on `published-results`; the three 17 December companions are only on `develop`. The
+paths:
+
+- `results-data/bundles/ssb/datafusion/sf0.01/ssb_sf001_datafusion_sql_20261206_070712_19926ade.plans.json`
+- `results-data/bundles/ssb/datafusion/sf0.1/ssb_sf01_datafusion_sql_20261206_064515_65ff8cdc.plans.json`
+- `results-data/bundles/ssb/trino/sf0.01/ssb_sf001_trino_sql_20261206_071144_0d7f8ae7.plans.json`
+- `results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261202_042121_bf29d14c.plans.json`
+- `results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261206_064245_2f5029cd.plans.json`
+- `results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261207_195620_ca86d5fd.plans.json`
+- `results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261217_210957_40093193.plans.json`
+- `results-data/bundles/tpch/datafusion/sf0.1/tpch_sf01_datafusion_sql_20261202_041356_35023301.plans.json`
+- `results-data/bundles/tpch/datafusion/sf0.1/tpch_sf01_datafusion_sql_20261206_070906_48ce74b3.plans.json`
+- `results-data/bundles/tpch/datafusion/sf0.1/tpch_sf01_datafusion_sql_20261217_211552_680c7bdb.plans.json`
+- `results-data/bundles/tpch/trino/sf0.01/tpch_sf001_trino_sql_20261206_071102_c37840ec.plans.json`
+- `results-data/bundles/tpch/trino/sf0.01/tpch_sf001_trino_sql_20261217_204009_96acf4b3.plans.json`
+
+This release covers only those paths.
+
 Fork submissions are validated by `Validate Submission`: a manifest is required, the
 query list must be non-empty, and `summary.validation` must be `passed` with no failed
 measurement evidence. Same-repository PRs run the `ci.yml` corpus checks described in
