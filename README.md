@@ -273,7 +273,7 @@ Every TPC-DI result carries this label: "Derived from TPC-DI. Not an audited TPC
 result; not comparable to TPC Benchmark Results."
 
 - **Platform and status.** TPC-DI is in beta. It runs in SQL mode on DuckDB,
-  DataFusion and ClickHouse Local (chDB), and in DataFrame mode on Polars
+  DataFusion, ClickHouse Local (chDB) and PySpark SQL, and in DataFrame mode on Polars
   (`--platform polars-df`) and DataFusion 55.0.0 (`--platform datafusion-df`). A
   DataFrame run implements the ETL in the engine's DataFrame API, writes the
   warehouse to Delta Lake at each commit point inside the timed phases, and runs
@@ -325,14 +325,19 @@ result; not comparable to TPC Benchmark Results."
 
   For DataFusion or ClickHouse Local, replace `--platform duckdb` with
   `--platform datafusion` or `--platform clickhouse-local` and omit the
-  `--platform-option` flag.
+  `--platform-option` flag. For PySpark SQL, use `--platform pyspark --mode sql
+  --platform-option table_format=delta` and put the Delta Lake jar on Spark's
+  classpath, for example `PYSPARK_SUBMIT_ARGS="--packages
+  io.delta:delta-spark_4.2_2.13:4.5.0 pyspark-shell"`. It is tested on PySpark
+  4.2.0 with Delta Lake 4.5.0 on Java 17. Other table formats cannot replace a
+  table in one statement and are refused.
 
   TPC-DI runs once per invocation. `--iterations` above 1, warm-up runs, other
   phases and `--official` are refused.
 - **XML input.** During the timed historical load, DuckDB reads `CustomerMgmt.xml`
   with the `webbed` community extension. You must explicitly allow third-party
-  extensions as shown above. DataFusion and ClickHouse Local use BenchBox's XML
-  reader instead.
+  extensions as shown above. DataFusion, ClickHouse Local and PySpark use
+  BenchBox's XML reader instead.
 - **Result.** A TPC-DI run writes result schema 2.14 or later. The `benchmark.tpcdi` block
   records the source, timing, audit, visibility and validity evidence, including
   separate hashes for the original audit SQL and the statements the engine ran.

@@ -46,15 +46,15 @@ def test_cells_require_the_reference_engine() -> None:
         ci_cells.ci_cells((("duckdb", "dataframe"),))
 
 
-def test_cell_lines_carry_platform_compose_file_and_option(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cell_lines_carry_platform_mode_runtime_compose_file_and_option(monkeypatch: pytest.MonkeyPatch) -> None:
     engine = ci_cells.CI_COMPOSE_ENGINES[0]
     monkeypatch.setattr(
         compare_cross_engine, "admitted_ci_cells", lambda: ci_cells.ci_cells(sql_keys("datafusion", "duckdb", engine))
     )
     assert compare_cross_engine.cell_lines() == [
-        "duckdb - allow_third_party_extensions=true",
-        "datafusion - -",
-        f"{engine} docker/{engine}/docker-compose.yml {','.join(ci_cells.CI_PLATFORM_OPTIONS[engine])}",
+        "duckdb - - - allow_third_party_extensions=true",
+        "datafusion - - - -",
+        f"{engine} - - docker/{engine}/docker-compose.yml {','.join(ci_cells.CI_PLATFORM_OPTIONS[engine])}",
     ]
 
 
@@ -70,6 +70,24 @@ def test_ci_step_derives_its_engines_from_the_cells() -> None:
     assert not [platform for platform in ci_cells.CI_COMPOSE_ENGINES + admitted if platform in step["run"]]
 
 
+def test_each_jvm_engine_has_its_own_required_job() -> None:
+    workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    owned = {job["env"]["ENGINE"]: name for name, job in workflow["jobs"].items() if "ENGINE" in job.get("env", {})}
+    assert set(ci_cells.CI_JVM_ENGINES) <= set(owned)
+    assert {owned[engine] for engine in ci_cells.CI_JVM_ENGINES} <= set(workflow["jobs"]["core"]["needs"])
+
+
+def test_cells_for_one_engine_keep_the_reference(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        compare_cross_engine,
+        "admitted_ci_cells",
+        lambda: ci_cells.ci_cells(sql_keys("duckdb", "datafusion", "pyspark")),
+    )
+    assert [cell.run_platform for cell in compare_cross_engine.cells_for("pyspark")] == ["duckdb", "pyspark"]
+    with pytest.raises(ValueError, match="not an admitted TPC-DI engine"):
+        compare_cross_engine.cells_for("newengine")
+
+
 @pytest.mark.parametrize("engine", ci_cells.CI_COMPOSE_ENGINES)
 def test_compose_cell_engines_have_a_healthcheck_and_a_smoke_job(engine: str) -> None:
     compose = (REPO_ROOT / ci_cells.COMPOSE_TEMPLATE.format(platform=engine)).read_text(encoding="utf-8")
@@ -79,12 +97,13 @@ def test_compose_cell_engines_have_a_healthcheck_and_a_smoke_job(engine: str) ->
 
 
 def test_dataframe_profile_runs_under_its_dataframe_alias() -> None:
-    assert ci_cells.cli_platform("polars", "dataframe") == "polars-df"
-    assert ci_cells.cli_platform("duckdb", "sql") == "duckdb"
-    assert ci_cells.cli_platform("datafusion", "sql") == "datafusion"
-    assert ci_cells.cli_platform("datafusion", "dataframe") == "datafusion-df"
+    assert ci_cells.cli_platform("polars", "dataframe") == ("polars-df", None)
+    assert ci_cells.cli_platform("duckdb", "sql") == ("duckdb", None)
+    assert ci_cells.cli_platform("datafusion", "sql") == ("datafusion", None)
+    assert ci_cells.cli_platform("datafusion", "dataframe") == ("datafusion-df", None)
+    assert ci_cells.cli_platform("pyspark", "sql") == ("pyspark", "sql")
     with pytest.raises(ValueError, match="no --platform selector"):
-        ci_cells.cli_platform("pyspark", "sql")
+        ci_cells.cli_platform("postgresql", "dataframe")
 
 
 def test_cell_platform_options_are_accepted_by_their_platform() -> None:
@@ -118,6 +137,9 @@ def _parity_path_pattern() -> re.Pattern[str]:
         "benchbox/platforms/dataframe/shared_loading.py",
         "benchbox/platforms/polars_platform.py",
         "benchbox/platforms/doris.py",
+        "benchbox/platforms/pyspark_tpcdi.py",
+        "benchbox/platforms/spark_sql_tpcdi.py",
+        "benchbox/platforms/spark.py",
         "benchbox/platforms/starrocks/adapter.py",
         "tests/integration/core/test_tpcdi_dataframe_family_scale.py",
         "tests/unit/sql_compat/golden_corpus/frozen/area_tpcdi_etl.json",

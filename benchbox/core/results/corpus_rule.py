@@ -1126,7 +1126,7 @@ def _tpcdi_answer_key_rows(
 
 
 def _platform_key(name: Any) -> str:
-    return re.sub(r"[^a-z0-9]", "", name.lower()) if isinstance(name, str) else ""
+    return re.sub(r"[^a-z0-9]", "", name.lower().removesuffix(" sql")) if isinstance(name, str) else ""
 
 
 def tpcdi_evidence_key(platform: str, execution_mode: str) -> str:

@@ -8,7 +8,7 @@ import tempfile
 from importlib import metadata
 from pathlib import Path
 
-from benchbox.core.tpcdi.ci_cells import admitted_ci_cells
+from benchbox.core.tpcdi.ci_cells import REFERENCE_PLATFORM, CiCell, admitted_ci_cells
 from benchbox.core.tpcdi.platform_profile import tpcdi_profiles
 
 COMPARE = Path(__file__).with_name("compare_warehouses.py")
@@ -25,10 +25,20 @@ def qualified_requirements() -> list[str]:
     )
 
 
-def cell_lines() -> list[str]:
+def cells_for(engine: str | None = None) -> list[CiCell]:
+    cells = admitted_ci_cells()
+    if engine is None:
+        return cells
+    if engine not in {cell.run_platform for cell in cells}:
+        raise ValueError(f"{engine!r} is not an admitted TPC-DI engine")
+    return [cell for cell in cells if cell.run_platform in (REFERENCE_PLATFORM, engine)]
+
+
+def cell_lines(engine: str | None = None) -> list[str]:
     return [
-        f"{cell.run_platform} {cell.compose_file or '-'} {','.join(cell.platform_options) or '-'}"
-        for cell in admitted_ci_cells()
+        f"{cell.run_platform} {cell.run_mode or '-'} {'jvm' if cell.needs_jvm else '-'} "
+        f"{cell.compose_file or '-'} {','.join(cell.platform_options) or '-'}"
+        for cell in cells_for(engine)
     ]
 
 
@@ -82,8 +92,8 @@ def main(argv: list[str]) -> int:
     if argv == ["--requirements"]:
         print("\n".join(qualified_requirements()))
         return 0
-    if argv == ["--cells"]:
-        print("\n".join(cell_lines()))
+    if argv[:1] == ["--cells"] and len(argv) <= 2:
+        print("\n".join(cell_lines(*argv[1:])))
         return 0
     if len(argv) < 2:
         print("usage: compare_cross_engine.py REFERENCE_EXPORT OTHER_EXPORT...", file=sys.stderr)
