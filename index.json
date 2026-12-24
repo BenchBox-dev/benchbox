@@ -49348,7 +49348,9 @@
       "claim": null,
       "needs": [
         "native-organized-certified-evidence",
-        "tpcdi-native-organization"
+        "tpcdi-native-organization",
+        "native-result-fault-fixes",
+        "native-direct-parquet-converters-and-derived"
       ],
       "priority": "high",
       "status": "open",
