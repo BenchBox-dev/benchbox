@@ -27,6 +27,7 @@ on:
       - 'benchbox/sql_compat/rules/query_adapter/*_tpcdi_rewrites.py'
       - 'docker/postgresql/**'
       - 'docker/starrocks/**'
+      - 'docker/doris/**'
       - 'benchbox/_vendor/sqlglot.json'
 
 concurrency:
@@ -96,12 +97,12 @@ jobs:
       - name: Install the qualified engine versions
         run: |
           set -euo pipefail
-          uv sync --extra duckdb --extra datafusion --extra clickhouse-local --extra polars --extra table-formats --extra postgresql --extra starrocks
+          uv sync --extra duckdb --extra datafusion --extra clickhouse-local --extra polars --extra table-formats --extra postgresql --extra starrocks --extra doris
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
 
-      - name: Raise vm.max_map_count for the StarRocks container
-        if: matrix.engine == 'starrocks'
+      - name: Raise vm.max_map_count for the StarRocks or Doris container
+        if: matrix.engine == 'starrocks' || matrix.engine == 'doris'
         run: sudo sysctl -w vm.max_map_count=2000000
 
       - name: Authenticate to GHCR and point the compose images at it

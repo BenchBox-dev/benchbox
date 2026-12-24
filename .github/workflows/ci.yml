@@ -1787,13 +1787,17 @@ jobs:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
           BENCHBOX_REQUIRE_POSTGRESQL: '1'
           BENCHBOX_REQUIRE_STARROCKS: '1'
+          BENCHBOX_REQUIRE_DORIS: '1'
         run: |
-          uv sync --group dev --extra duckdb --extra datafusion --extra clickhouse-local --extra table-formats --extra polars --extra postgresql --extra starrocks
+          uv sync --group dev --extra duckdb --extra datafusion --extra clickhouse-local --extra table-formats --extra polars --extra postgresql --extra starrocks --extra doris
           sudo sysctl -w vm.max_map_count=2000000
           docker compose -f docker/postgresql/docker-compose.yml up -d --wait
           docker compose -f docker/starrocks/docker-compose.yml up -d --wait --wait-timeout 600
-          uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v -s tests/integration/core/test_tpcdi_concurrent_reader_visibility.py
+          uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v -s -k "not doris" tests/integration/core/test_tpcdi_concurrent_reader_visibility.py
           docker compose -f docker/starrocks/docker-compose.yml down -v
+          docker compose -f docker/doris/docker-compose.yml up -d --wait --wait-timeout 600
+          uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v -s -k doris tests/integration/core/test_tpcdi_concurrent_reader_visibility.py
+          docker compose -f docker/doris/docker-compose.yml down -v
           docker compose -f docker/postgresql/docker-compose.yml down -v
 
 

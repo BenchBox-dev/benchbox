@@ -458,12 +458,14 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
     assert qualified == {
         "clickhouse-local": "4.5.0",
         "datafusion": "55.0.0",
+        "doris": "4.0.3",
         "duckdb": locked["duckdb"],
         "polars": locked["polars"],
         "postgresql": "18.6",
         "starrocks": "4.1.8",
     }
-    assert tpcdi_profiles()["starrocks", "sql"].qualified_requirements == (f"pymysql=={locked['pymysql']}",)
+    for server in ("doris", "starrocks"):
+        assert tpcdi_profiles()[server, "sql"].qualified_requirements == (f"pymysql=={locked['pymysql']}",)
     postgresql = tpcdi_profiles()["postgresql", "sql"]
     assert postgresql.qualified_requirements == (
         f"psycopg=={locked['psycopg']}",

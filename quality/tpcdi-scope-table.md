@@ -29,7 +29,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `dataproc` | SQL | SQL, DataFrame | blocked | cloud spend |
 | `dataproc-serverless` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `dataproc-serverless` | SQL | SQL, DataFrame | blocked | cloud spend |
-| `doris` | SQL | SQL | planned | tpcdi-22-platform-doris-20261120 |
+| `doris` | SQL | SQL | supported | admitted profile, SQL mode, server 4.0.3 |
 | `duckdb` | SQL | SQL | supported | admitted profile, SQL mode, duckdb 2.0.1 |
 | `ducklake` | SQL | SQL | family | reuses the duckdb profile; tpcdi-local-family-coverage-20261220 |
 | `emr-serverless` | DataFrame | SQL, DataFrame | blocked | cloud spend |
