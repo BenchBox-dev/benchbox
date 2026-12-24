@@ -43,6 +43,7 @@ jobs:
           repository=$IMAGE
           case "$IMAGE" in
             clickhouse) compose=docker/clickhouse/docker-compose.yml; service=clickhouse ;;
+            clickhouse-server) compose=docker/clickhouse-server/docker-compose.yml; service=clickhouse-server ;;
             trino) compose=docker/trino/docker-compose.yml; service=trino ;;
             presto) compose=docker/presto/docker-compose.yml; service=presto ;;
             cedardb) compose=docker/cedardb/docker-compose.yml; service=cedardb ;;

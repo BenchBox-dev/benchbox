@@ -356,6 +356,16 @@
           "statement_timestamp_microseconds"
         ]
       ],
+      "clickhouse-server:sql": [
+        [
+          "cast_message_data_to_bigint",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries",
+          "alias_qualified_projections",
+          "lowercase_identifiers",
+          "statement_timestamp_microseconds"
+        ]
+      ],
       "datafusion:dataframe": [
         []
       ],
@@ -396,6 +406,14 @@
         "lowercase_identifiers",
         "statement_timestamp_microseconds"
       ],
+      "clickhouse-server:sql": [
+        "cast_message_data_to_bigint",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries",
+        "alias_qualified_projections",
+        "lowercase_identifiers",
+        "statement_timestamp_microseconds"
+      ],
       "datafusion:dataframe": [],
       "datafusion:sql": [
         "flag_comparisons_to_boolean",
@@ -417,6 +435,9 @@
         "206e71bb3e558f9ada6cd2b8b206592a347520aeaddb5f07023129025e0fea2d"
       ],
       "clickhouse-local:sql": [
+        "84d20aec80f2429dfb4ba45926f49fbbbcfdf2bbfbc37f746cfb9a9797eb2628"
+      ],
+      "clickhouse-server:sql": [
         "84d20aec80f2429dfb4ba45926f49fbbbcfdf2bbfbc37f746cfb9a9797eb2628"
       ],
       "datafusion:dataframe": [
@@ -1054,6 +1075,9 @@
       "clickhouse-local:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
+      "clickhouse-server:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
       "datafusion:dataframe": [
         "9d14b93a4898dd7fa41a842389970d4b9e7f51971856399108ddb568dd48367a"
       ],
@@ -1099,6 +1123,12 @@
         "apply": "shadow_swap",
         "boolean": "boolean",
         "ingest": "chdb_csv",
+        "xml": "client_python"
+      },
+      "clickhouse-server:sql": {
+        "apply": "shadow_swap",
+        "boolean": "boolean",
+        "ingest": "http_insert",
         "xml": "client_python"
       },
       "datafusion:dataframe": {

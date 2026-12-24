@@ -15,7 +15,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `clickhouse` | SQL | SQL | family | reuses the clickhouse-local profile; tpcdi-local-family-coverage-20261220 |
 | `clickhouse-cloud` | SQL | SQL | blocked | cloud spend |
 | `clickhouse-local` | SQL | SQL | supported | admitted profile, SQL mode, chdb 4.5.0 |
-| `clickhouse-server` | SQL | SQL | family | reuses the clickhouse-local profile; tpcdi-local-family-coverage-20261220 |
+| `clickhouse-server` | SQL | SQL | supported | admitted profile, SQL mode, server 26.11 |
 | `cudf` | DataFrame | DataFrame | blocked | hardware |
 | `dask` | DataFrame | DataFrame | planned | tpcdi-dataframe-dask-20261220 |
 | `databend` | SQL | SQL | planned | tpcdi-local-family-coverage-20261220 |

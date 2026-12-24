@@ -457,6 +457,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
     assert qualified == {
         "cedardb": "v2026-12-02",
         "clickhouse-local": "4.5.0",
+        "clickhouse-server": "26.11",
         "datafusion": "55.0.0",
         "duckdb": locked["duckdb"],
         "polars": locked["polars"],

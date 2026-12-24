@@ -53,8 +53,13 @@ def test_cell_lines_carry_platform_compose_file_and_option(monkeypatch: pytest.M
     )
     assert compare_cross_engine.cell_lines() == [
         "duckdb - allow_third_party_extensions=true",
-        "datafusion - -",
-        f"{engine} docker/{engine}/docker-compose.yml {','.join(ci_cells.CI_PLATFORM_OPTIONS[engine])}",
+        *sorted(
+            (
+                "datafusion - -",
+                f"{engine} docker/{engine}/docker-compose.yml {','.join(ci_cells.CI_PLATFORM_OPTIONS[engine])}",
+            ),
+            key=lambda line: line.split()[0],
+        ),
     ]
 
 
@@ -64,7 +69,7 @@ def test_one_engine_cells_keep_the_reference_beside_it(monkeypatch: pytest.Monke
         compare_cross_engine, "admitted_ci_cells", lambda: ci_cells.ci_cells(sql_keys("datafusion", "duckdb", engine))
     )
 
-    assert compare_cross_engine.compared_engines() == ["datafusion", engine]
+    assert compare_cross_engine.compared_engines() == sorted(["datafusion", engine])
     assert [cell.run_platform for cell in compare_cross_engine.cells_for(engine)] == ["duckdb", engine]
     with pytest.raises(ValueError, match="not an admitted TPC-DI engine"):
         compare_cross_engine.cells_for("trino")

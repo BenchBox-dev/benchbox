@@ -768,3 +768,43 @@ def test_delta_mid_batch_failure_keeps_the_committed_tables(engine, staging, tmp
             run.incremental(BATCH)
         recorder("after the failure")
     assert_only_the_first_steps_remain(recorder, 1)
+
+
+def clickhouse_server_engine(platform: str) -> tuple[TPCDIHooks, Any]:
+    from benchbox.platforms.clickhouse_server import ClickHouseServerAdapter
+
+    adapter = ClickHouseServerAdapter(password="benchbox", database=SERVER_DATABASE)
+    try:
+        connection = adapter.create_connection()
+    except Exception as error:
+        if os.environ.get("BENCHBOX_REQUIRE_CLICKHOUSE_SERVER"):
+            raise
+        pytest.skip(f"no {platform} server: {error}")
+    return adapter.tpcdi_hooks(), connection
+
+
+@pytest.mark.parametrize("platform", ["clickhouse-server"])
+def test_server_reader_sees_each_step_only_before_or_after_a_shadow_swap(platform, staging, monkeypatch, capsys):
+    hooks, connection = clickhouse_server_engine(platform)
+    park = Park()
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+            park_before_publication(hooks, park, monkeypatch)
+            observation = observe(warehouse.write(staging), warehouse.read, park)
+    finally:
+        connection.close()
+    report(capsys, platform, observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+@pytest.mark.parametrize("platform", ["clickhouse-server"])
+def test_server_reader_without_the_harness_lock_follows_the_specification_across_swaps(platform, staging, monkeypatch):
+    hooks, connection = clickhouse_server_engine(platform)
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+            recorder = Recorder(warehouse.unlocked_query, lambda: warehouse.session.client.execute(MARKER_INSERT))
+            record_between_steps(recorder, monkeypatch)
+            inside = record_inside_publication(hooks, recorder, [(connection, "execute")], monkeypatch)
+            record_batch(warehouse, staging, recorder)
+    finally:
+        connection.close()
+    assert inside

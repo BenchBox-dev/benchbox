@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "TPC-DI now runs on a ClickHouse server, version 26.11 or newer, with `--platform clickhouse:server`; an older server is refused before anything is loaded."
+    }
+  ]
+}

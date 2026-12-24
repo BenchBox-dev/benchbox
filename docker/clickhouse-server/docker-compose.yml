@@ -1,0 +1,21 @@
+services:
+  clickhouse-server:
+    image: ${CLICKHOUSE_TPCDI_IMAGE:-clickhouse/clickhouse-server:26.11@sha256:b295a48bac96ccc69b798f63ccf16851a8bed1dfefa10039d3629fa2b1922c26}
+    environment:
+      CLICKHOUSE_PASSWORD: benchbox
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    ports:
+      - "${CLICKHOUSE_HOST_PORT:-9000}:9000"
+      - "${CLICKHOUSE_HTTP_HOST_PORT:-8123}:8123"
+    volumes:
+      - clickhouse-server-data:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--password", "benchbox", "--query", "SELECT 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+volumes:
+  clickhouse-server-data:
+    driver: local

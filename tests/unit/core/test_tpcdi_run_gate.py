@@ -184,18 +184,19 @@ class TestCli:
         assert PHASES_REFUSAL not in result.output
 
 
-SERVER_REFUSAL = "TPC-DI does not support ClickHouse server mode. Use --platform clickhouse-local (embedded chDB)."
 LOCAL_SELECTORS = ["clickhouse", "clickhouse:local", "clickhouse-local"]
 SERVER_SELECTORS = ["clickhouse:server", "clickhouse-server"]
 
 
 class TestClickHouseSelectors:
     @pytest.mark.parametrize("platform", SERVER_SELECTORS)
-    def test_cli_refuses_server_mode(self, platform: str) -> None:
-        result = CliRunner().invoke(cli, ["run", "--benchmark", "tpcdi", "--platform", platform, "--scale", "3"])
+    def test_cli_admits_server_mode_and_applies_the_tpcdi_gate(self, platform: str) -> None:
+        result = CliRunner().invoke(
+            cli, ["run", "--benchmark", "tpcdi", "--platform", platform, "--phases", "throughput"]
+        )
 
         assert result.exit_code == 2
-        assert SERVER_REFUSAL in " ".join(result.output.split())
+        assert PHASES_REFUSAL in " ".join(result.output.split())
 
     def test_cli_accepts_bare_clickhouse_and_applies_the_tpcdi_gate(self) -> None:
         result = CliRunner().invoke(
@@ -233,13 +234,6 @@ class TestClickHouseSelectors:
 
         assert response["status"] == "dry_run"
         assert response["platform"] == "clickhouse-local"
-
-    @pytest.mark.parametrize("platform", SERVER_SELECTORS)
-    def test_mcp_refuses_server_mode(self, tools, platform: str) -> None:
-        response = tools["run_benchmark"](platform=platform, benchmark="tpcdi", scale_factor=3)
-
-        assert response["status"] == "failed"
-        assert SERVER_REFUSAL in json.dumps(response)
 
     def test_bare_clickhouse_results_carry_the_clickhouse_local_identity(self, monkeypatch) -> None:
         pytest.importorskip("chdb", reason="ClickHouse Local needs chDB")
