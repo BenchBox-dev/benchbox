@@ -523,7 +523,7 @@ class DuckDBQueryPlanParser(QueryPlanParser):
     def _harmonize_duckdb_operator(self, duckdb_operator: str) -> LogicalOperatorType:
         normalized = duckdb_operator.upper().strip()
 
-        if normalized in ["SEQ_SCAN", "INDEX_SCAN", "TABLE_SCAN"]:
+        if normalized in ["SEQ_SCAN", "INDEX_SCAN", "TABLE_SCAN", "PARQUET_SCAN"] or normalized.startswith("READ_"):
             return LogicalOperatorType.SCAN
 
         if normalized == "FILTER":

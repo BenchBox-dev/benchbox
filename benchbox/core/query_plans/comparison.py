@@ -155,6 +155,7 @@ def _compare_join(left: LogicalOperator, right: LogicalOperator, diffs: dict[str
             "right": get_join_type_str(right.join_type),
         }
     _compare_set_diff(left, right, diffs, "join_conditions")
+    _compare_project(left, right, diffs)
 
 
 def _compare_set_diff(left: LogicalOperator, right: LogicalOperator, diffs: dict[str, Any], attr: str) -> None:

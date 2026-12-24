@@ -168,6 +168,29 @@ def test_trino_and_presto_limit_and_sort_keys_change_the_fingerprint(name, key, 
     assert _parse(parser, _trino_top_n(name, **{key: other})).plan_fingerprint != first
 
 
+@pytest.mark.parametrize("reader", ["read_parquet", "read_csv"])
+def test_duckdb_file_function_scans_keep_their_filters(reader, tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    path = tmp_path / f"t.{reader.removeprefix('read_')}"
+    with duckdb.connect() as connection:
+        connection.execute(f"copy (select range as a, range as b from range(100)) to '{path}'")
+        planner = _duckdb_planner(connection)
+        first = planner(f"select a from {reader}('{path}') where b < 5")
+        other = planner(f"select a from {reader}('{path}') where b < 6")
+
+    assert len(_of_type(first, LogicalOperatorType.SCAN)) == 1
+    assert first.plan_fingerprint != other.plan_fingerprint
+
+
+def test_presto_join_keeps_every_equality():
+    text = json.dumps({"name": "InnerJoin", "identifier": '[("a" = "b") AND ("c" = "d")][$hashvalue]', "children": []})
+    parser = PrestoTrinoQueryPlanParser()
+
+    (join,) = _of_type(_parse(parser, text), LogicalOperatorType.JOIN)
+
+    assert '"c" = "d"' in join.join_conditions[0]
+
+
 def _join_plan(condition: str) -> QueryPlanDAG:
     root = LogicalOperator(
         operator_type=LogicalOperatorType.JOIN,
@@ -251,14 +274,20 @@ def test_plan_summary_does_not_pass_regressions_it_could_not_check(render, capsy
     assert "not checked for 1" in report
 
 
-def test_datafusion_right_semi_join_differs_from_left_semi():
+@pytest.mark.parametrize(("join_type", "expected"), [("Semi", JoinType.SEMI), ("Anti", JoinType.ANTI)])
+def test_datafusion_join_side_changes_the_fingerprint_but_not_the_type_or_conditions(join_type, expected):
     text = _load("datafusion_collectleft_leftsemi.txt")
     parser = DataFusionQueryPlanParser()
 
-    left = _parse(parser, text)
-    right = _parse(parser, text.replace("join_type=LeftSemi", "join_type=RightSemi"))
+    left = _parse(parser, text.replace("join_type=LeftSemi", f"join_type=Left{join_type}"))
+    right = _parse(parser, text.replace("join_type=LeftSemi", f"join_type=Right{join_type}"))
 
+    (left_join,) = _of_type(left, LogicalOperatorType.JOIN)
+    (right_join,) = _of_type(right, LogicalOperatorType.JOIN)
+    assert (left_join.join_type, right_join.join_type) == (expected, expected)
+    assert left_join.join_conditions == right_join.join_conditions == ["(c_custkey@0, o_custkey@0)"]
     assert left.plan_fingerprint != right.plan_fingerprint
+    assert compare_query_plans(left, right).similarity.property_mismatches == 1
 
 
 _LOGICAL_PLAN = "Sort: t.a ASC NULLS LAST, fetch=5\n  Aggregate: groupBy=[[t.a]], aggr=[[sum(t.v)]]\n    TableScan: t projection=[a, v]"

@@ -325,11 +325,10 @@ class DataFusionQueryPlanParser(QueryPlanParser):
     def _extract_join_info(cls, node: dict[str, Any], operator: str, details: str) -> None:
         node["join_type"] = cls._classify_join_type(operator, details)
         conditions = []
-        right_sided = re.search(r"\bjoin_type=(Right(?:Semi|Anti|Mark))\b", details) or re.match(
+        if re.search(r"\bjoin_type=Right(?:Semi|Anti|Mark)\b", details) or re.match(
             r"right(?:semi|anti|mark)\b", operator
-        )
-        if right_sided:
-            conditions.append(right_sided.group(right_sided.lastindex or 0))
+        ):
+            node["projection_expressions"] = ["right side"]
         keys = _bracketed(details, "on")
         if keys:
             conditions.append(keys)
@@ -412,8 +411,6 @@ class DataFusionQueryPlanParser(QueryPlanParser):
 
         elif logical_type == LogicalOperatorType.JOIN:
             kwargs["join_type"] = node.get("join_type", JoinType.INNER)
-            if node.get("join_conditions"):
-                kwargs["join_conditions"] = node["join_conditions"]
 
         elif logical_type == LogicalOperatorType.AGGREGATE:
             if node.get("group_by"):
@@ -440,7 +437,7 @@ class DataFusionQueryPlanParser(QueryPlanParser):
             if node.get("projection_exprs"):
                 kwargs["projection_expressions"] = [node["projection_exprs"]]
 
-        for key in ("limit_count", "offset_count"):
+        for key in ("join_conditions", "projection_expressions", "limit_count", "offset_count"):
             if node.get(key) is not None:
                 kwargs[key] = node[key]
 

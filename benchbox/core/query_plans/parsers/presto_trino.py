@@ -339,6 +339,9 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             return match.group(1).strip()
         identifier = node.get("identifier")
         if isinstance(identifier, str):
+            criteria_list = re.match(r"\[(\(.*=.*\))\](?:\[|$)", identifier.strip())
+            if criteria_list and " AND " in criteria_list.group(1):
+                return criteria_list.group(1)
             eq = re.search(r"\(([^)]*=[^)]*)\)", identifier)
             if eq:
                 return eq.group(1).strip()
