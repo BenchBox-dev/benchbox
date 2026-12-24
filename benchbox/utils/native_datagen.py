@@ -261,7 +261,7 @@ def write_native_tables(
         threads=threads,
         **({"parts": parts} if (table_format == "tbl" or layout) and parts > 1 else {}),
         **({"part": list(selected_parts)} if selected_parts is not None else {}),
-        **({"digests": True} if table_format == "parquet" else {}),
+        digests=True,
         **library_options,
     )
     extension = DELIMITED_EXTENSIONS[benchmark_key] if table_format == "tbl" else None
@@ -548,6 +548,9 @@ def _write_open_table(
         layout={table: dict(layout)},
     )
     committed = json.loads(module.commit_table(root, [receipt], expected_version=expected_version, replace=replaced))
+    staged = set((root / json.loads(receipt)["directory"]).glob("*.parquet"))
+    for unused in staged - {root / file["path"] for file in committed["files"]}:
+        unused.unlink()
     return NativeTableFile(
         path,
         sum(file["rows"] for file in committed["files"]),
@@ -1230,6 +1233,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
                     part.path,
                     row_count=part.rows,
                     size_bytes=part.size_bytes,
+                    sha256=part.sha256,
                     metadata=dict(source_metadata) if source_metadata else None,
                 )
             return
