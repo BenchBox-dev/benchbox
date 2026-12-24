@@ -215,6 +215,8 @@ class ParquetConverter(BaseFormatConverter):
         progress_callback: Callable[[str, float], None] | None,
     ) -> ConversionResult:
         output_path = output_dir / f"{table_name}.parquet"
+        if output_path.resolve() in {source.resolve() for source in source_files}:
+            raise ConversionError(f"Refusing to overwrite the source file {output_path}")
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
         source_line_counter = [0] if (opts.validate_row_count and opts.expected_row_count is None) else None

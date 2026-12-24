@@ -669,11 +669,8 @@ def _cached_format_unusable(
 ) -> str | None:
     if "parquet_compression" not in manifest:
         return None
-    requested = str(config_options.get("table_format") or "").strip().lower()
-    if requested == "parquet":
+    if str(config_options.get("table_format") or "").strip():
         return None
-    if requested:
-        return f"cached Parquet data cannot be converted to {requested}; regenerating delimited files"
     if compressed_delimited:
         return "cached Parquet data does not use the requested file compression; regenerating delimited files"
     if not platform_name or str(platform_name).strip().lower() in {"", "data_only"}:

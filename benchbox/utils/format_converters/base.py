@@ -17,6 +17,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.csv as csv
+import pyarrow.parquet as pq
 
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.file_format import (
@@ -25,6 +26,7 @@ from benchbox.utils.file_format import (
     get_column_names_with_trailing,
     get_delimiter_for_file,
     has_trailing_delimiter,
+    is_parquet_format,
 )
 
 DEFAULT_ROW_GROUP_SIZE = 122_880
@@ -464,7 +466,7 @@ class BaseFormatConverter(FormatConverter):
             thread = threading.Thread(
                 target=self._produce_file_batches,
                 args=(file_path, arrow_schema, options, block_size, line_count, out, stop),
-                name=f"benchbox-csv-reader-{file_path.name}",
+                name=f"benchbox-source-reader-{file_path.name}",
                 daemon=True,
             )
             thread.start()
@@ -496,7 +498,7 @@ class BaseFormatConverter(FormatConverter):
                 if next_index < total_files:
                     start_next()
         except Exception as e:
-            raise ConversionError(f"Failed to read TBL files: {e}") from e
+            raise ConversionError(f"Failed to read source files: {e}") from e
         finally:
             stop.set()
             for _, _, thread, _ in pending:
@@ -539,6 +541,9 @@ class BaseFormatConverter(FormatConverter):
         line_count: list[int] | None,
     ) -> Iterator[pa.RecordBatch]:
         column_names = [field.name for field in arrow_schema]
+        if is_parquet_format(file_path):
+            yield from self._iter_parquet_batches(file_path, arrow_schema, line_count)
+            return
         delimiter, has_header, has_trailing, is_empty = self._resolve_file_csv_settings(
             file_path, column_names, options
         )
@@ -590,6 +595,20 @@ class BaseFormatConverter(FormatConverter):
             source_lines = counter.submit(_count_source_lines, file_path)
             yield from read_batches()
             line_count[0] = max(0, source_lines.result() - (1 if has_header else 0))
+
+    @staticmethod
+    def _iter_parquet_batches(
+        file_path: Path, arrow_schema: pa.Schema, line_count: list[int] | None
+    ) -> Iterator[pa.RecordBatch]:
+        with pq.ParquetFile(file_path) as source:
+            if missing := [name for name in arrow_schema.names if name not in source.schema_arrow.names]:
+                raise ConversionError(f"{file_path.name} has no columns {missing}")
+            for batch in source.iter_batches(columns=arrow_schema.names):
+                yield pa.RecordBatch.from_arrays(
+                    [batch.column(field.name).cast(field.type) for field in arrow_schema], schema=arrow_schema
+                )
+            if line_count is not None:
+                line_count[0] = source.metadata.num_rows
 
     def read_tbl_files(
         self,

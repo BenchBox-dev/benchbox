@@ -159,16 +159,6 @@ class FormatConversionOrchestrator:
                 logger.warning(f"No source files found for table: {table_name}")
                 continue
 
-            if (
-                source_format == "parquet"
-                and target_key != "parquet"
-                and manifest.extra_fields.get("generator_backend") == NATIVE_BACKEND_NAME
-            ):
-                raise RuntimeError(
-                    f"Cannot convert {table_name} from parquet to {target_format} without delimited source files; "
-                    "regenerate the data without --format parquet"
-                )
-
             if source_format == target_key:
                 if not base_options.partition_cols and all(f.exists() for f in source_files):
                     if base_options.validate_row_count:
