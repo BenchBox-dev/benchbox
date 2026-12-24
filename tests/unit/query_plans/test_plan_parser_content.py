@@ -70,6 +70,7 @@ class TestTrinoDistributedPlans:
             ("sum(l_extendedprice)", "max(l_extendedprice)"),
             ("(l_quantity < double '24.0')", "(l_quantity < double '25.0')"),
             ('"InnerJoin"', '"LeftJoin"'),
+            ('"distribution": "PARTITIONED"', '"distribution": "PARTITIONED", "filter": "(a < b)"'),
         ],
     )
     def test_changed_aggregate_filter_or_join_type_changes_fingerprint(self, old, new):
@@ -155,6 +156,7 @@ def _trino_top_n(name: str, **fields: object) -> str:
         ("Limit", "descriptor", {"count": "5"}, {"count": "6"}),
         ("DistinctLimit", "descriptor", {"limit": "5"}, {"limit": "6"}),
         ("TopN", "identifier", "[10 by (total DESC_NULLS_LAST)]", "[11 by (total DESC_NULLS_LAST)]"),
+        ("DistinctLimit", "identifier", "[10][$hashvalue]", "[11][$hashvalue]"),
     ],
 )
 def test_trino_and_presto_limit_and_sort_keys_change_the_fingerprint(name, key, base, changed):

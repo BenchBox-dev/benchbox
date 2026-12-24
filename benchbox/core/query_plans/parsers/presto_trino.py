@@ -142,9 +142,16 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
                 kwargs["filter_expressions"] = [predicate.strip()]
         elif logical_type == LogicalOperatorType.JOIN:
             kwargs["join_type"] = self._classify_join_type(name)
-            condition = self._extract_join_condition(node, details)
-            if condition:
-                kwargs["join_conditions"] = [condition]
+            conditions = [
+                condition
+                for condition in (
+                    self._extract_join_condition(node, details),
+                    self._extract_descriptor_field(node, ("filter",)),
+                )
+                if condition
+            ]
+            if conditions:
+                kwargs["join_conditions"] = conditions
         elif logical_type == LogicalOperatorType.AGGREGATE:
             functions = self._extract_aggregate_functions(node)
             if functions:
@@ -178,7 +185,7 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
     def _extract_ordering(self, node: dict[str, Any], name: str, logical_type: LogicalOperatorType) -> dict[str, Any]:
         identifier = node.get("identifier")
         body = identifier.strip().removeprefix("[").removesuffix("]") if isinstance(identifier, str) else ""
-        compact = re.match(r"(\d+)(?: by \((.*)\))?$", body)
+        compact = re.match(r"(\d+)(?: by \((.*)\))?(?:\]\[[^\]]*)*$", body)
         count = self._extract_descriptor_field(node, ("count", "limit")) or (compact.group(1) if compact else None)
         order = self._extract_descriptor_field(node, ("orderBy",)) or (compact.group(2) if compact else None)
         if order is None and compact is None and logical_type == LogicalOperatorType.SORT:
