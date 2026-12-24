@@ -2180,6 +2180,9 @@ jobs:
       - name: Install dependencies
         run: uv sync --group dev --extra clickhouse-local
 
+      - name: Accept this checkout's TPC-DI DataFrame ETL digest
+        run: uv run --no-sync -- python scripts/generate_corpus_rule_data.py --accept
+
       - name: Run stage 1 of the release gate for seven local engines at scale 0.01
         env:
           UV_NO_SYNC: '1'
