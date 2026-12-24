@@ -45502,15 +45502,10 @@
       "title": "make heavy-run can report a watchdog kill (exit 79) after the guarded command already finished successfully"
     },
     "heavy-run-wait-for-admission-20261112": {
-      "claim": {
-        "expires_at": "2026-12-25T00:47:36Z",
-        "generation": "00dc29828e6440cb9ca88c9fe3d70df0",
-        "renewals": 0,
-        "worker": "vector-search-completion"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "`make heavy-run` refuses at once when the host is under pressure; give it a bounded wait mode"
     },
     "heavy-sentinel-cpu-bound-orphans-20261115": {
