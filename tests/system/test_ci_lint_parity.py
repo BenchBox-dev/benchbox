@@ -120,6 +120,10 @@ MERGE_GATE_LOCAL_EQUIVALENTS: dict[tuple[str, str, str], str] = {
 }
 
 MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
+    ("ci.yml", "pr-uat-slice", "Accept this checkout's TPC-DI DataFrame ETL digest"): (
+        "Rewrites corpus_rule_data.json in the hosted checkout so the sweep can validate its own ETL code; it checks "
+        "nothing, and running it locally would record an acceptance that needs scale factor 3 evidence."
+    ),
     ("ci.yml", "snowflake-connector5", "Run Snowflake unit tests on snowflake-connector-python 5.x"): (
         "The Snowflake unit tests that make test-fast and pr-preflight already run, repeated against "
         "snowflake-connector-python 5.x while the lock stays on 4.x; run the step's command locally to reproduce."
