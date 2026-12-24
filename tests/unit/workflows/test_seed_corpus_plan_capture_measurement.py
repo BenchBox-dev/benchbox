@@ -37,7 +37,7 @@ def test_scheduled_jobs_are_skipped_only_in_measurement_mode() -> None:
     jobs = _workflow()["jobs"]
     assert jobs["generate-seed-corpus"]["if"] == f"{MEASURE_EXPR} != 'true'"
     assert jobs["create-pr"]["if"] == f"always() && {MEASURE_EXPR} != 'true'"
-    assert jobs["create-pr"]["needs"] == "generate-seed-corpus"
+    assert jobs["create-pr"]["needs"] == ["generate-seed-corpus", "seed-tpcdi"]
 
 
 def test_scheduled_matrix_and_selection_are_unchanged() -> None:

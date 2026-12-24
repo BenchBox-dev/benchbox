@@ -15,6 +15,7 @@ import yaml
 
 import scripts.check_make_targets as make_targets
 from benchbox.core.results.anonymization import public_pseudonym_salt_path
+from benchbox.core.tpcdi.ci_cells import admitted_ci_cells, seed_matrix
 from benchbox.validation.bundle import _manifest_declares_internal_source
 
 pytestmark = [
@@ -48,6 +49,11 @@ def _workflow() -> dict[str, Any]:
     return yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
 
 
+def _seed_entries() -> list[dict[str, Any]]:
+    static = _workflow()["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
+    return static + seed_matrix(admitted_ci_cells())
+
+
 def _triggers(workflow: dict[str, Any]) -> dict[str, Any]:
     on = workflow.get("on", workflow.get(True))
     assert on is not None, "seed-corpus.yml has no `on:` block"
@@ -67,7 +73,7 @@ def test_schedule_runs_the_full_matrix() -> None:
 
 
 def test_supported_matrix_has_at_least_three_local_identities_per_ranked_cohort() -> None:
-    entries = _workflow()["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
+    entries = _seed_entries()
     cohorts: dict[tuple[str, str], set[str]] = {}
     cells = set()
     for entry in entries:
@@ -92,32 +98,32 @@ def test_supported_matrix_has_at_least_three_local_identities_per_ranked_cohort(
         ("ssb", "0.01"): {"duckdb", "datafusion", "polars-df", "trino"},
         ("ssb", "0.1"): {"duckdb", "datafusion", "polars-df"},
         ("tpcdi", "5"): {"duckdb"},
-        ("tpcdi", "3"): {"duckdb", "datafusion", "datafusion-df", "clickhouse-local", "polars-df"},
+        ("tpcdi", "3"): {"duckdb", "datafusion", "datafusion-df", "clickhouse-local", "polars-df", "postgresql"},
     }
     assert all(len(platforms) >= 3 for key, platforms in cohorts.items() if key[0] != "tpcdi")
-    assert len(entries) == len(cells) == 26
+    assert len(entries) == len(cells) == 27
 
 
 def test_tpcdi_cells_run_the_gated_workload_without_java() -> None:
+    from benchbox.cli.platform_hooks import PlatformHookRegistry
     from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 
-    job = _workflow()["jobs"]["generate-seed-corpus"]
-    cells = [entry for entry in job["strategy"]["matrix"]["include"] if entry["benchmark"] == "tpcdi"]
-    assert len(cells) == 6
-    for cell in cells:
-        phases = cell.get("phases", "generate,load,power")
-        assert tpcdi_refusal(platform=cell["platform"], phases=phases, official=cell["official"]) is None
+    jobs = _workflow()["jobs"]
+    static = jobs["generate-seed-corpus"]["strategy"]["matrix"]["include"]
+    assert not [entry for entry in static if entry["benchmark"] == "tpcdi"]
+    job = jobs["seed-tpcdi"]
+    assert job["strategy"]["matrix"]["include"] == "${{ fromJSON(needs.tpcdi-cells.outputs.matrix) }}"
+    assert job["timeout-minutes"] == "${{ matrix.timeout_minutes }}"
+    assert jobs["create-pr"]["needs"] == ["generate-seed-corpus", "seed-tpcdi"]
     assert not [step for step in job["steps"] if "setup-java" in step.get("uses", "")]
     (run,) = [step for step in job["steps"] if step.get("name") == "Run benchmark"]
-    assert '"${{ matrix.benchmark }}" = "tpcdi"' in run["run"]
-    assert "allow_third_party_extensions=true" in run["run"]
-    assert 'matrix.third_party_extensions }}" != "false"' in run["run"]
+    assert "--phases generate,load,power" in run["run"]
     assert "--ignore-memory-warnings" in run["run"]
-    from benchbox.cli.platform_hooks import PlatformHookRegistry
-
-    for cell in cells:
-        options = [] if cell.get("third_party_extensions") is False else [("allow_third_party_extensions", "true")]
-        PlatformHookRegistry.parse_options(cell["platform"], options)
+    for cell in seed_matrix(admitted_ci_cells()):
+        assert tpcdi_refusal(platform=cell["platform"], phases=["generate", "load", "power"], official=False) is None
+        PlatformHookRegistry.parse_options(
+            cell["platform"], [tuple(option.split("=", 1)) for option in cell["platform_options"].split()]
+        )
 
 
 def _stage_bundle(
@@ -867,7 +873,7 @@ def test_a_run_with_no_status_artifact_is_not_verified(tmp_path: Path) -> None:
 
 def test_only_cells_without_plannable_queries_skip_plan_capture() -> None:
     workflow = _workflow()
-    entries = workflow["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
+    entries = _seed_entries()
     run_step = next(
         step["run"] for step in workflow["jobs"]["generate-seed-corpus"]["steps"] if step.get("name") == "Run benchmark"
     )
@@ -879,4 +885,5 @@ def test_only_cells_without_plannable_queries_skip_plan_capture() -> None:
         ("tpcdi", "datafusion-df"),
         ("tpcdi", "clickhouse-local"),
         ("tpcdi", "polars-df"),
+        ("tpcdi", "postgresql"),
     }

@@ -87,17 +87,37 @@ def test_compose_cell_engines_have_a_healthcheck(engine: str) -> None:
     assert "healthcheck:" in compose
 
 
-@pytest.mark.parametrize(
-    ("workflow", "job"),
-    [("ci.yml", "native-datagen-parity"), ("tpcdi-sf3-evidence.yml", "sf3-evidence")],
-)
-def test_container_cells_take_their_images_from_the_mirror_step(workflow: str, job: str) -> None:
+def _steps(workflow: str, job: str) -> list[dict]:
     jobs = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8"))["jobs"]
-    scripts = [step.get("run", "") for step in jobs[job]["steps"]]
+    return jobs[job]["steps"]
+
+
+def _assert_mirrors_before_starting(steps: list[dict]) -> None:
+    scripts = [step.get("run", "") for step in steps]
     mirrored = next(index for index, script in enumerate(scripts) if "--mirror-env" in script)
     started = next(index for index, script in enumerate(scripts) if "docker compose" in script)
 
     assert mirrored < started
+
+
+def test_ci_container_cells_take_their_images_from_the_mirror_step() -> None:
+    _assert_mirrors_before_starting(_steps("ci.yml", "native-datagen-parity"))
+
+
+def test_engine_action_takes_its_images_from_the_mirror_step() -> None:
+    action = REPO_ROOT / ".github" / "actions" / "tpcdi-engine" / "action.yml"
+    _assert_mirrors_before_starting(yaml.safe_load(action.read_text(encoding="utf-8"))["runs"]["steps"])
+
+
+@pytest.mark.parametrize(
+    ("workflow", "job"),
+    [("tpcdi-sf3-evidence.yml", "sf3-evidence"), ("seed-corpus.yml", "seed-tpcdi")],
+)
+def test_cell_jobs_start_servers_only_through_the_engine_action(workflow: str, job: str) -> None:
+    steps = _steps(workflow, job)
+
+    assert [step for step in steps if step.get("uses") == "./.github/actions/tpcdi-engine"]
+    assert not [step for step in steps if "docker compose" in step.get("run", "") and " up " in step.get("run", "")]
 
 
 def test_dataframe_profile_runs_under_its_dataframe_alias() -> None:
@@ -158,3 +178,25 @@ def test_ci_step_skips_unrelated_paths() -> None:
 def test_cell_key_pairs_platform_with_execution_mode() -> None:
     keys = {cell.key for cell in ci_cells.ci_cells((*sql_keys("duckdb", "datafusion"), ("datafusion", "dataframe")))}
     assert keys == {("duckdb", "sql"), ("datafusion", "sql"), ("datafusion", "dataframe")}
+
+
+def test_generated_seed_matrix_covers_the_published_rows_and_postgresql() -> None:
+    rows = ci_cells.seed_matrix(ci_cells.admitted_ci_cells())
+
+    assert {(row["platform"], row["scale_factor"]) for row in rows} == {
+        ("duckdb", "5"),
+        ("duckdb", "3"),
+        ("datafusion", "3"),
+        ("datafusion-df", "3"),
+        ("clickhouse-local", "3"),
+        ("polars-df", "3"),
+        ("postgresql", "3"),
+    }
+    assert len(rows) == 7
+    assert {row["platform"] for row in rows if row["timeout_minutes"] > 60} == {"postgresql"}
+    from benchbox.cli.platform_hooks import PlatformHookRegistry
+
+    for row in rows:
+        PlatformHookRegistry.parse_options(
+            row["platform"], [tuple(option.split("=", 1)) for option in row["platform_options"].split()]
+        )

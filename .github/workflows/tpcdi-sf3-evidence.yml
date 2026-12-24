@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/tpcdi-sf3-evidence.yml'
+      - '.github/actions/tpcdi-engine/**'
       - 'scripts/tpcdi/check_sf3_evidence.py'
       - 'scripts/tpcdi/check_subscale_result.py'
       - 'benchbox/core/tpcdi/etl/**'
@@ -99,12 +100,11 @@ jobs:
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
 
-      - name: Authenticate to GHCR and point the compose images at it
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
-          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --mirror-env >> "$GITHUB_ENV"
+      - name: Start the engine's server
+        uses: ./.github/actions/tpcdi-engine
+        with:
+          engine: ${{ matrix.engine }}
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run generate, load and power on each engine from one generated source
         run: |
@@ -118,7 +118,6 @@ jobs:
               for pair in "${pairs[@]}"; do option+=(--platform-option "$pair"); done
             fi
             if [ "$compose" != - ]; then
-              docker compose -f "$compose" up -d --wait < /dev/null
               mkdir -p "$EVIDENCE/$platform"
               docker compose -f "$compose" config --images > "$EVIDENCE/$platform/image.txt"
             fi

@@ -12,9 +12,29 @@ CI_PLATFORM_OPTIONS: dict[str, tuple[str, ...]] = {
     "postgresql": ("username=benchbox", "password=benchbox"),
 }
 COMPOSE_TEMPLATE = "docker/{platform}/docker-compose.yml"
+SEED_SCALES: Mapping[str, tuple[str, ...]] = {REFERENCE_PLATFORM: ("5", "3")}
+SEED_DEFAULT_SCALES: tuple[str, ...] = ("3",)
 IMAGE_MIRROR = "ghcr.io/benchbox-dev"
 MIRRORED_IMAGES: Mapping[str, str] = {"postgresql": "postgres:18"}
 _PINNED_IMAGE = re.compile(r"^\s*image:\s*\$\{([A-Z_]+):-[^@}\s]+@(sha256:[0-9a-f]{64})\}\s*$", re.MULTILINE)
+
+
+@dataclass(frozen=True)
+class SeedSettings:
+    extras: str
+    timeout_minutes: int = 60
+    third_party_extensions: bool = False
+    ignore_memory_warnings: bool = False
+
+
+SEED_SETTINGS: Mapping[str, SeedSettings] = {
+    "duckdb": SeedSettings("duckdb", third_party_extensions=True),
+    "datafusion": SeedSettings("datafusion", third_party_extensions=True),
+    "clickhouse-local": SeedSettings("clickhouse-local"),
+    "datafusion-df": SeedSettings("datafusion --extra duckdb --extra table-formats"),
+    "polars-df": SeedSettings("polars --extra duckdb --extra table-formats", ignore_memory_warnings=True),
+    "postgresql": SeedSettings("postgresql --extra duckdb", timeout_minutes=120),
+}
 
 
 @dataclass(frozen=True)
@@ -61,6 +81,30 @@ def admitted_ci_cells() -> list[CiCell]:
     from benchbox.core.tpcdi.platform_profile import admitted_keys
 
     return ci_cells(admitted_keys())
+
+
+def seed_matrix(cells: Iterable[CiCell]) -> list[dict[str, object]]:
+    rows = []
+    for cell in cells:
+        settings = SEED_SETTINGS[cell.run_platform]
+        options = dict.fromkeys(cell.platform_options)
+        if settings.third_party_extensions:
+            options["allow_third_party_extensions=true"] = None
+        for scale in SEED_SCALES.get(cell.run_platform, SEED_DEFAULT_SCALES):
+            rows.append(
+                {
+                    "benchmark": "tpcdi",
+                    "platform": cell.run_platform,
+                    "scale_factor": scale,
+                    "extras": settings.extras,
+                    "official": False,
+                    "capture_plans": False,
+                    "platform_options": " ".join(options),
+                    "ignore_memory_warnings": settings.ignore_memory_warnings,
+                    "timeout_minutes": settings.timeout_minutes,
+                }
+            )
+    return rows
 
 
 def mirrored_image_variables(root: Path) -> list[str]:

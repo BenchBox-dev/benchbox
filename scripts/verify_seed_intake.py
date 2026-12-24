@@ -40,6 +40,7 @@ from benchbox.core.results.query_execution import query_execution_from_compact_v
 from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.query_plan_models import FINGERPRINT_VERSION, FingerprintIntegrity
 from benchbox.core.results.schema_policy import LOADER_SCHEMA_POLICY, result_schema_version_value
+from benchbox.core.tpcdi.ci_cells import admitted_ci_cells, seed_matrix
 from benchbox.validation.bundle import (
     TranslatorVersionError,
     ValidationResult,
@@ -692,6 +693,7 @@ def _uncaptured_cells(workflow: bytes) -> set[tuple[str, str, str]]:
     if workflow != trusted.read_bytes():
         raise Refusal("cannot establish plan capture requirements for the producer workflow")
     matrix = yaml.safe_load(workflow)["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
+    matrix = matrix + seed_matrix(admitted_ci_cells())
     return {
         (item["benchmark"], item["platform"], str(item["scale_factor"]))
         for item in matrix
