@@ -33,6 +33,15 @@
       "session": "4b35640ebe3b4e25947b9c6de56bfa89",
       "source": "Owner choice dialog, 2026-12-24 (performance plan, eight questions)",
       "text": "Approved: 'Yes, including publishing 0.4.11 to PyPI once its checks and review pass'. Plan: one parallel Parquet writer for plain files, parts, Delta and Iceberg staging; native Delta and Iceberg without a layout written directly instead of through text (cached Delta and Iceberg data regenerates once); certification checks each output's content once; repair deletes the unused files it leaves; text files hashed while written; writer work ships as library 0.4.11; the 44 cases are certified on 0.4.10."
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-24T13:52:15Z",
+      "session": "4b35640ebe3b4e25947b9c6de56bfa89",
+      "source": "Owner choice dialog, 2026-12-24 (performance plan, eight questions)",
+      "text": "'Yes, both: the guide to next and the blog sentence to the live site', once their checks and review pass."
     }
   ],
   "description": "Problem: once plain native --table-format parquet stops writing delimited files, downstream consumers break or still emit delimited intermediates: BaseFormatConverter.iter_record_batches calls pyarrow.csv.open_csv on .parquet files (crashing Parquet-only -> Delta/Iceberg/Vortex/DuckLake), format_capabilities.py omits polars, DataFrame platforms, and Parquet-capable SQL adapters, DataFrameDataLoader passes Parquet into CSV conversion when sort_by is set, and derived benchmarks (write_primitives, transaction_primitives, datavault) still emit .tbl intermediates. Outcome: every format converter, Parquet-capable platform, and derived benchmark works directly on Parquet-only sources with zero intermediate .tbl files, and the benchbox-site launch blog removes the delimited-retention caveat.\nDecision gates: start only after native-direct-parquet-single-pass merges. Never mark a platform Parquet-capable unless its loader reads Parquet. Keep DataFrame default Float64 -> decimal128 series change on dataframe-loads-native-parquet-decimal-20261212.\nGuardrails: preserve legacy delimited paths and DataVault hash parity; zero regressions on non-Parquet platforms; site blog update goes via PR on BenchBox-dev/benchbox-site.",
@@ -75,6 +84,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "09e58525b2dc416482912945baadddf1",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T13:52:15Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "aa9ad4c402ac4b24bbf31dfc15c4651f",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
