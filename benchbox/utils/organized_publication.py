@@ -19,7 +19,6 @@ from benchbox.utils.datagen_manifest import (
     forget_replaced_files,
     recorded_entry_files,
 )
-from benchbox.utils.host_lock import try_lock, unlock
 from benchbox.utils.part_publication import publication_lock, publish_json
 
 STAGING_PREFIX = ".organized-"
@@ -29,6 +28,8 @@ _WHOLE_TABLE = "/**"
 
 @contextmanager
 def staged_output(output_dir: Path) -> Iterator[Path]:
+    from benchbox.utils.host_lock import try_lock, unlock
+
     output_dir.mkdir(parents=True, exist_ok=True)
     with publication_lock(output_dir, wait=True):
         _remove_abandoned_staging(output_dir)
@@ -44,6 +45,8 @@ def staged_output(output_dir: Path) -> Iterator[Path]:
 
 
 def _remove_abandoned_staging(output_dir: Path) -> None:
+    from benchbox.utils.host_lock import try_lock, unlock
+
     for staging in output_dir.glob(f"{STAGING_PREFIX}*"):
         marker = staging / _STAGING_OWNER
         if staging.is_symlink() or marker.is_symlink() or not marker.is_file():

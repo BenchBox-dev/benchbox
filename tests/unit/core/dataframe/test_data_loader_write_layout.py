@@ -204,6 +204,29 @@ def test_an_unreadable_source_fails_instead_of_loading_unsorted(tmp_path, suffix
     assert loader.applied_write_layout is None
 
 
+def test_parquet_tables_beside_text_tables_are_used_without_a_text_conversion(tmp_path, caplog):
+    (tmp_path / "region.tbl").write_text("0|AFRICA|\n", encoding="utf-8")
+    parquet = tmp_path / "nation.parquet"
+    pq.write_table(pa.table({"n_nationkey": [0, 1]}), parquet)
+
+    class MixedBenchmark:
+        def get_schema(self):
+            return {
+                "region": {"columns": [{"name": "r_regionkey", "type": "INTEGER"}, {"name": "r_name", "type": "TEXT"}]},
+                "nation": {"columns": [{"name": "n_nationkey", "type": "INTEGER"}]},
+            }
+
+        tables = {"region": tmp_path / "region.tbl", "nation": parquet}
+
+    loader = DataFrameDataLoader(platform="polars", cache_dir=tmp_path / "cache")
+    with caplog.at_level("ERROR"):
+        files = loader.prepare_benchmark_data(MixedBenchmark(), 0.01, tmp_path)
+
+    assert not caplog.records
+    assert Path(files["nation"]) == parquet
+    assert pq.read_table(files["region"]).num_rows == 1
+
+
 def test_settings_the_conversion_cannot_apply_are_not_recorded(caplog: pytest.LogCaptureFixture) -> None:
     requested = DataFrameWriteConfiguration(
         partition_by=[PartitionColumn(name="k")], repartition_count=4, target_file_size_mb=64, row_group_size=1000
