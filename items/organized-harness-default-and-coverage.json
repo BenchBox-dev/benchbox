@@ -42,6 +42,15 @@
       "session": "4b35640ebe3b4e25947b9c6de56bfa89",
       "source": "Owner choice dialog, 2026-12-23 (finishing native generation delivery)",
       "text": "Verbatim answer on the compression both arms use: 'all compressed outputs should default to Zstd'. Both arms therefore use Zstandard, and BenchBox's plain Parquet default changes from Snappy to Zstandard. The plain budgets were measured with Snappy and are unchanged; reports say so."
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-24T13:52:00Z",
+      "session": "4b35640ebe3b4e25947b9c6de56bfa89",
+      "source": "Owner choice dialog, 2026-12-24 (performance plan, eight questions)",
+      "text": "Approved: 'Yes, including publishing 0.4.11 to PyPI once its checks and review pass'. Plan: one parallel Parquet writer for plain files, parts, Delta and Iceberg staging; native Delta and Iceberg without a layout written directly instead of through text (cached Delta and Iceberg data regenerates once); certification checks each output's content once; repair deletes the unused files it leaves; text files hashed while written; writer work ships as library 0.4.11; the 44 cases are certified on 0.4.10."
     }
   ],
   "description": "Problem: _project/scripts/measure_datagen_organized.py and its workflow compare against the legacy generator, supply their own row-group size and require a second delimited copy, so they cannot certify native organized output. Outcome: one workflow gives a pass or fail per cell (benchmark, scale, host) for native plain versus native organized.\nMatrix: tpch, tpcds, ssb, tpch_skew, h2odb, vector_search, coffeeshop, clickbench, joinorder_synthetic, amplab, tsbs_devops at SF 1 and 10.\nDecision gates: budgets are the owner's rule of 2026-12-20, twice the existing tabled per-case plain wall and RSS budgets; measured plain-to-organized ratios are reported only. A cell with no tabled plain budget goes to the owner before it is measured. Do not change a budget to pass.\nGuardrails: heavy runs under make heavy-run only; no legacy leg, SSB rebaseline, hidden override or mandatory companion file.",
@@ -148,6 +157,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "de790bdcf92f4525a697691b042239ac",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-24T13:52:00Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e2e3fbc7e7e24bdc8f529871e6c7826c",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
