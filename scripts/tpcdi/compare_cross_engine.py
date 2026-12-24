@@ -27,7 +27,8 @@ def qualified_requirements() -> list[str]:
 
 def cell_lines() -> list[str]:
     return [
-        f"{cell.run_platform} {cell.compose_file or '-'} {','.join(cell.platform_options) or '-'}"
+        f"{cell.run_platform} {cell.run_mode or '-'} {'jvm' if cell.needs_jvm else '-'} "
+        f"{cell.compose_file or '-'} {','.join(cell.platform_options) or '-'}"
         for cell in admitted_ci_cells()
     ]
 

@@ -437,7 +437,7 @@ jobs:
           if grep -qE '^(benchbox/core/(vector_search/(generator\.py|generator_specs\.yaml|benchmark\.py)|(amplab|h2odb|coffeeshop|tsbs_devops|joinorder_synthetic|write_primitives|transaction_primitives)/generator(\.py|_specs\.yaml)|tsbs_devops/schema\.py|joinorder/schema\.py|primitives/generator_base\.py)|benchbox/data/coffeeshop/.*|benchbox/utils/coffeeshop_seed_loader\.py|tests/unit/generators/sf1_size_baseline\.json)$' .ci-paths/trunk-lane-changed.txt; then generator_volume=true; fi
           echo "generator-volume-needed=$generator_volume" >> "$GITHUB_OUTPUT"
           native_datagen_parity=false
-          if grep -qE '^(benchbox/_vendor/sqlglot\.json|benchbox/core/(ssb|tpch|tpcds|tpcdi|tpchavoc|read_primitives|write_primitives|transaction_primitives|primitives|datavault|tpcds_obt|ai_primitives|tpch_skew|h2odb|vector_search|coffeeshop|clickbench|joinorder_synthetic|amplab|tsbs_devops|flightdata|nyctaxi)/|benchbox/core/library_synthetic\.py|docker/(postgresql|doris|starrocks)/|tests/unit/sql_compat/golden_corpus/(frozen|recorded)/area_tpcdi_|benchbox/sql_compat/rules/query_adapter/[a-z_]+_tpcdi_rewrites\.py|benchbox/platforms/dataframe/|benchbox/platforms/(duckdb|datafusion|clickhouse_local|polars|postgresql|doris|starrocks)(/|[a-z_]*\.py)|scripts/tpcdi/(no_java_shim/java|check_subscale_result\.py|compare_warehouses\.py|compare_cross_engine\.py|EXPECTED_DIFFERENCES_NONE\.yaml)|benchbox/platforms/clickhouse/|benchbox/(tpch_skew|h2odb|vector_search|coffeeshop|clickbench|amplab|tsbs_devops)\.py|benchbox/core/validation/|benchbox/core/dataframe/(query_resolution|window_spec)\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|_project/scripts/capture_tpc_query_(corpus|replay)\.py$|tests/integration/test_native_(datagen_backend|ssb_backend|tpch_skew_backend|h2odb_vector_search_backend|synthetic_backend|query_generation|derived_consumers)\.py|tests/fixtures/golden/native_synthetic_hashes\.json|benchbox/data/coffeeshop/|benchbox/utils/coffeeshop_seed_loader\.py|benchbox/core/joinorder/schema(_specs)?\.(py|yaml)|tests/integration/test_tpch_skew_duckdb\.py|tests/integration/core/(test_tpcdi_native_staging_parity\.py|test_tpcdi_dataframe_family_scale\.py|test_tpcdi_concurrent_reader_visibility\.py|tpcdi_digen_file_sha256\.json)|tests/native_parity_scales\.py|tests/fixtures/tpc_query_(corpus|replay)/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
+          if grep -qE '^(benchbox/_vendor/sqlglot\.json|benchbox/core/(ssb|tpch|tpcds|tpcdi|tpchavoc|read_primitives|write_primitives|transaction_primitives|primitives|datavault|tpcds_obt|ai_primitives|tpch_skew|h2odb|vector_search|coffeeshop|clickbench|joinorder_synthetic|amplab|tsbs_devops|flightdata|nyctaxi)/|benchbox/core/library_synthetic\.py|docker/(postgresql|doris|starrocks)/|tests/unit/sql_compat/golden_corpus/(frozen|recorded)/area_tpcdi_|benchbox/sql_compat/rules/query_adapter/[a-z_]+_tpcdi_rewrites\.py|benchbox/platforms/dataframe/|benchbox/platforms/(duckdb|datafusion|clickhouse_local|polars|postgresql|doris|starrocks|spark|pyspark)(/|[a-z_]*\.py)|scripts/tpcdi/(no_java_shim/java|check_subscale_result\.py|compare_warehouses\.py|compare_cross_engine\.py|EXPECTED_DIFFERENCES_NONE\.yaml)|benchbox/platforms/clickhouse/|benchbox/(tpch_skew|h2odb|vector_search|coffeeshop|clickbench|amplab|tsbs_devops)\.py|benchbox/core/validation/|benchbox/core/dataframe/(query_resolution|window_spec)\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|_project/scripts/capture_tpc_query_(corpus|replay)\.py$|tests/integration/test_native_(datagen_backend|ssb_backend|tpch_skew_backend|h2odb_vector_search_backend|synthetic_backend|query_generation|derived_consumers)\.py|tests/fixtures/golden/native_synthetic_hashes\.json|benchbox/data/coffeeshop/|benchbox/utils/coffeeshop_seed_loader\.py|benchbox/core/joinorder/schema(_specs)?\.(py|yaml)|tests/integration/test_tpch_skew_duckdb\.py|tests/integration/core/(test_tpcdi_native_staging_parity\.py|test_tpcdi_dataframe_family_scale\.py|test_tpcdi_concurrent_reader_visibility\.py|tpcdi_digen_file_sha256\.json)|tests/native_parity_scales\.py|tests/fixtures/tpc_query_(corpus|replay)/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
           echo "native-datagen-parity-needed=$native_datagen_parity" >> "$GITHUB_OUTPUT"
           native_datagen_pin=false
           if grep -qxE 'pyproject\.toml|uv\.lock' .ci-paths/changed.txt; then
@@ -1737,7 +1737,7 @@ jobs:
     needs: ci-paths
     if: ${{ needs.ci-paths.outputs.native-datagen-parity-needed == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -1775,8 +1775,10 @@ jobs:
       - name: Prove a TPC-DI reader sees each step only before or after it during an incremental update
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+          BENCHBOX_REQUIRE_PYSPARK: '1'
+          PYSPARK_SUBMIT_ARGS: --packages io.delta:delta-spark_4.2_2.13:4.5.0 pyspark-shell
         run: |
-          uv sync --group dev --extra duckdb --extra datafusion --extra clickhouse-local --extra table-formats --extra polars
+          uv sync --group dev --extra duckdb --extra datafusion --extra clickhouse-local --extra table-formats --extra polars --extra pyspark
           uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v -s tests/integration/core/test_tpcdi_concurrent_reader_visibility.py
 
 
@@ -1790,6 +1792,7 @@ jobs:
       - name: Run TPC-DI at scale 0.01 on every admitted engine from the built wheel, prove Java is never invoked and compare the warehouses
         env:
           BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+          PYSPARK_SUBMIT_ARGS: --packages io.delta:delta-spark_4.2_2.13:4.5.0 pyspark-shell
         run: |
           set -euo pipefail
           uv build --wheel --out-dir "$RUNNER_TEMP/di-wheel"
@@ -1800,6 +1803,8 @@ jobs:
           marker="$RUNNER_TEMP/java-invoked"
           exports="$RUNNER_TEMP/di-exports"
           mkdir -p "$exports"
+          jvm_home="$JAVA_HOME_17_X64"
+          jvm_path="$RUNNER_TEMP/di-venv/bin:$PATH"
           unset JAVA_HOME BENCHBOX_JAVA_HOME JAVA_HOME_8_X64 JAVA_HOME_11_X64 JAVA_HOME_17_X64 JAVA_HOME_21_X64
           export BENCHBOX_JAVA_MARKER="$marker"
           export PATH="$shim:$RUNNER_TEMP/di-venv/bin:$PATH"
@@ -1807,17 +1812,22 @@ jobs:
           echo "Cross-engine cells (reference first):"
           echo "$cells"
           compared=()
-          while read -r platform compose platform_options; do
+          while read -r platform mode runtime compose platform_options; do
             out="$RUNNER_TEMP/di-out-$platform"
             mkdir -p "$out"
             option=()
+            if [ "$mode" != - ]; then option+=(--mode "$mode"); fi
             if [ "$platform_options" != - ]; then
               IFS=, read -r -a pairs <<< "$platform_options"
               for pair in "${pairs[@]}"; do option+=(--platform-option "$pair"); done
             fi
             if [ "$compose" != - ]; then docker compose -f "$compose" up -d --wait < /dev/null; fi
+            run=(env)
+            if [ "$runtime" = jvm ]; then
+              run+=("JAVA_HOME=$jvm_home" "PATH=$jvm_path")
+            fi
             BENCHBOX_OUTPUT_DIR="$out" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$exports/$platform" \
-              benchbox run --platform "$platform" --benchmark tpcdi --scale 0.01 --phases generate,load,power "${option[@]}" --non-interactive < /dev/null
+              "${run[@]}" benchbox run --platform "$platform" --benchmark tpcdi --scale 0.01 --phases generate,load,power "${option[@]}" --non-interactive < /dev/null
             if [ "$compose" != - ]; then docker compose -f "$compose" down -v < /dev/null; fi
             if [ -e "$marker" ]; then echo "Java was invoked"; exit 1; fi
             "$RUNNER_TEMP/di-venv/bin/python" scripts/tpcdi/check_subscale_result.py "$out"

@@ -34,6 +34,7 @@ jobs:
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
       BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
       EVIDENCE: ${{ github.workspace }}/evidence
+      PYSPARK_SUBMIT_ARGS: --packages io.delta:delta-spark_4.2_2.13:4.5.0 pyspark-shell
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -49,7 +50,7 @@ jobs:
       - name: Install the qualified engine versions
         run: |
           set -euo pipefail
-          uv sync --extra duckdb --extra datafusion --extra clickhouse-local --extra polars --extra table-formats
+          uv sync --extra duckdb --extra datafusion --extra clickhouse-local --extra polars --extra table-formats --extra pyspark
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
 
@@ -58,8 +59,9 @@ jobs:
           set -euo pipefail
           cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells)"
           echo "$cells"
-          while read -r platform compose platform_options; do
+          while read -r platform mode _ compose platform_options; do
             option=()
+            if [ "$mode" != - ]; then option+=(--mode "$mode"); fi
             if [ "$platform_options" != - ]; then
               IFS=, read -r -a pairs <<< "$platform_options"
               for pair in "${pairs[@]}"; do option+=(--platform-option "$pair"); done

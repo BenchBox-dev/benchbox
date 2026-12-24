@@ -5,7 +5,14 @@ from typing import Any
 
 from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
 from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile, profile_for
-from benchbox.utils.dialect_utils import placeholder_names, split_sql_statements, translate_sql_query
+from benchbox.utils.dialect_utils import (
+    parse_sql_statements,
+    placeholder_names,
+    split_sql_statements,
+    sql_expressions,
+    translate_ddl,
+    translate_sql_query,
+)
 
 SOURCE_DIALECT = "duckdb"
 
@@ -32,7 +39,25 @@ def render_sql(
         strict="raise_unsupported",
         rewrites=[*before, *profile.etl_rewrites, *after],
     )
-    return split_sql_statements(translated, profile.dialect)
+    statements = split_sql_statements(translated, profile.dialect)
+    if not profile.table_format:
+        return statements
+    return [_name_table_format(statement, profile) for statement in statements]
+
+
+def _name_table_format(statement: str, profile: TPCDIPlatformProfile) -> str:
+    exp = sql_expressions()
+    (parsed,) = parse_sql_statements(statement, profile.dialect)
+    if not isinstance(parsed, exp.Create) or parsed.kind != "TABLE" or parsed.expression is None:
+        return statement
+    (named,) = translate_ddl(
+        statement,
+        profile.dialect,
+        profile.dialect,
+        identify=False,
+        default_layout={"format": profile.table_format},
+    )
+    return named
 
 
 def execute_sql(

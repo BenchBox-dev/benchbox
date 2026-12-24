@@ -459,7 +459,9 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "datafusion": "55.0.0",
         "duckdb": locked["duckdb"],
         "polars": locked["polars"],
+        "pyspark": locked["pyspark"],
     }
+    assert tpcdi_profiles()["pyspark", "sql"].companion_packages == {"delta-spark": locked["delta-spark"]}
     assert all(tpcdi_profiles()[key].engine_package for key in admitted_keys())
     polars = tpcdi_profiles()["polars", "dataframe"]
     assert polars.companion_packages == {"deltalake": locked["deltalake"], "duckdb": locked["duckdb"]}
