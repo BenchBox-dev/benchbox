@@ -14,6 +14,15 @@
       "session": "b3e3e680ae3f4e5bac3b315c8fa18930",
       "source": "Owner choice dialog in the agent session, 2026-12-24",
       "text": "A query time in compare is the median of all successful power measurement runs, or of the other timed runs if there are none."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-24T15:06:35Z",
+      "session": "b3e3e680ae3f4e5bac3b315c8fa18930",
+      "source": "Owner choice dialog in the agent session, 2026-12-24",
+      "text": "Plans from two different engines: keep the similarity table, add a warning that plans always differ between engines, and never call a difference a regression."
     }
   ],
   "description": "## Problem\nConsumers pick different single rows for a query's time. exporter._extract_query_map (main table, --fail-on-regression, MCP compare) keeps the last row; analytics._extract_keyed_timings keeps the last measurement row; comparison.build_execution_map (plan table) keeps the first row with a plan. Shown on published results: DuckDB TPC-H SF1 Q14 uses 42.4 ms from a throughput stream, not 22.2/22.5 ms from the power runs; SF0.1 Q14 reports +4.0% where medians give -2.9%; Trino SSB Q1.1 uses the 335 ms warmup.\nAlso: text (Polars) plans are reported as not captured (compare.py:1352); that note goes to stdout and breaks --format json; comparing two engines labels every query a plan regression; _compare_plans repeats the summary loop and disagrees with it on truncated plans.\n\n## Change\nOne helper for the time of a query, used by _extract_query_map and _extract_keyed_timings; the plan table reads those times. Delete the second loop in _compare_plans. Say that text plans are saved but cannot be compared. Send notes to stderr. Handle plans from different engines as the owner decides.\n\n## Decision gates\n1. Owner: which rows count when a result has two power runs.\n2. Owner: refuse, or keep, plan comparison across engines.\n3. If any committed baseline or CI gate changes outcome, list it before merging.\n\n## Verification rubric\n- Q14: SF0.1 pair gives -2.9% in both tables; SF1 uses a power time.\n- Tests: warmup and throughput rows never win over power rows; throughput-only results still compare; failed runs keep the query failed; --fail-on-regression changes exit code on the median.\n- compare --format json parses for Polars.\n- Truncated plan compared with itself: no regression.\n\n## Guardrails\nOne helper, not one per caller. Do not change published bundles or the score rule. Changelog fragment must say that compare results and gates can change.",
@@ -40,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "3bd4f013038046139f84d9d5907aba79",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-24T15:06:35Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "daecab863efc4eafa399f7afdc93f384",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
