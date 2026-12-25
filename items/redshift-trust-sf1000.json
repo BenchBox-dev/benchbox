@@ -1,8 +1,8 @@
 {
   "acceptance": [
-    "Get fresh command, budget, maximum runtime, target, private artifact and stop-condition approval. Check measured cost, engine, capacity, schema, every snapshot and scale, full query correctness and SYS coverage. Decide SF100 rehearsal from measured cost and risk; record evidence.",
-    "Separate deterministic cache-disabled baseline and cache-enabled diagnostics. No cold-storage claims. Stop on mutation, stale/missing attribution or required scans, snapshot/format/placement drift, unexpected baseline hits, incorrect answers or budget risk.",
-    "Retain redacted reproducible bundles and failed evidence, independent history/scan reconciliation, engine and capacity, actual cost bounds and verdict. No public submission or override of validation failures."
+    "Owner approval, including the answer check, is recorded before connecting.",
+    "The rubric verdict is recorded with cost, build, node type or RPU, and the snapshots before and after.",
+    "Failed evidence is kept, and nothing is published without a separate owner decision."
   ],
   "blocked_reason": "Waits for certification, then needs separate owner approval of command, runtime and spending limit.",
   "context": "No live Redshift run has been made and none is approved. Existing owner decisions apply. 2026-12-25: gates and rubric rewritten; scope is unchanged.",
@@ -35,7 +35,7 @@
       "text": "Needs separate approval after the small check, with its measured cost. The small-check answer does not approve SF1000."
     }
   ],
-  "description": "## Problem\nThe original request was an SF1000 Redshift Iceberg retest whose cache, planning, scan and query ID figures can be trusted.\n\n## Change\nAfter certification on the same endpoint, run the approved SF1000 Iceberg benchmark on existing, unchanged data. Keep the cache-disabled baseline separate from any cache-enabled diagnostic run.\n\n## Decision gates (owner)\n1. redshift-trust-certification has passed on this same endpoint. A different endpoint or node type needs certifying first.\n2. Whether to rehearse at SF100 first. Decide from the measured cost and risk, and record why.\n3. The exact command, target, maximum runtime, spending limit and private output location. Not approved.\n4. Whether anything is published. The default is no.\n\n## Verification rubric\nPass: all queries succeed with correct answers; the baseline has no cache hits; every query has a trusted ID, planning time and scan figures or a stated reason; figures reconcile with Redshift history; source snapshots are the same before and after.\nFail: any wrong answer, unexplained gap, cache hit in the baseline, or changed snapshot. Keep a failed run's evidence; never override validation.\n\n## Guardrails\n- Approval is for one named run. Never infer it from another item, an earlier approval or \"proceed\".\n- Never print or record credentials, account names or endpoint addresses. This tracker is public.\n- Keep raw output in a private log; record only the verdict, build, node type or RPU, and cost here.\n- Do not edit product code during the run. A mismatch becomes its own item, and the run stops.\n- Do not publish any figure from this item.\n- Stop on changed data, a missing required figure, or a projected cost above the limit. Check projected cost before starting and after the first queries.\n- Make no claim about cold storage performance.",
+  "description": "## Problem\nThe original request was an SF1000 Redshift Iceberg retest whose cache, planning, scan and query ID figures can be trusted.\n\n## Change\nAfter certification on the same endpoint, run the approved SF1000 Iceberg benchmark on existing, unchanged data. Keep the cache-disabled baseline separate from any cache-enabled diagnostic run.\n\n## Decision gates (owner)\n1. redshift-trust-certification has passed on this same endpoint. A different endpoint or node type needs certifying first.\n2. Whether to rehearse at SF100 first. Decide from the measured cost and risk, and record why.\n3. The exact command, target, maximum runtime, spending limit, private output location, and how answers will be checked. BenchBox has no TPC-H reference above SF10. Not approved.\n4. Whether anything is published. The default is no.\n\n## Verification rubric\nPass: all queries succeed and answers match the check the owner approved beforehand; the baseline has no cache hits; every query has a trusted ID, planning time and scan figures or a stated reason; figures reconcile with Redshift history; source snapshots are the same before and after.\nFail: any wrong answer, unexplained gap, cache hit in the baseline, or changed snapshot. Keep a failed run's evidence; never override validation.\n\n## Guardrails\n- Approval is for one named run. Never infer it from another item, an earlier approval or \"proceed\".\n- Never print or record credentials, account names or endpoint addresses. This tracker is public.\n- Keep raw output in a private log; record only the verdict, build, node type or RPU, and cost here.\n- Do not edit product code during the run. A mismatch becomes its own item, and the run stops.\n- Do not publish any figure from this item.\n- Stop on changed data, a missing figure without a stated reason, or a projected cost above the limit. Check projected cost before starting and after the first queries.\n- Make no claim about cold storage performance.",
   "links": [
     "redshift-trust-certification",
     "live-cloud-corpus-redshift-tpch-first-20261006"
@@ -87,6 +87,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5b4326cd2d1d4d04bd5c4e943fb32f28",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-25T18:55:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cf8c022998bb46c09f65f13b34d97697",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
