@@ -7,6 +7,17 @@
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
   "context": "Code on develop 2026-12-25: benchbox/utils/native_datagen.py:1241-1248; utils/organized_publication.py:275 (skips tables with a requested layout), :299, _remove_recorded_tables, _only_library_files; core/runner/runner.py:2421, :2472, :2494. Cases 1-3 were found in independent review; the code agrees. Rename a table before deleting it, so an interrupted deletion can be recognized. Estimated size: 35 to 45 lines plus tests.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-25T20:53:25Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialog, 2026-12-25 (native data follow-ups, seven questions)",
+      "text": "Remove the replaced sorted or clustered Delta and Iceberg copy, using the existing check that BenchBox wrote it."
+    }
+  ],
   "description": "Problem: native Delta and Iceberg generation leaves old data on disk that nothing removes. (1) A run killed before the new manifest leaves its whole organized/<format>/tmp folder, up to a full copy of the dataset. (2) A run killed while deleting a replaced table leaves the rest of it. (3) Two runs that switch format at once leave one unused generation. (4) Direct generate_data() calls never clean up. (5) Each change of sort, cluster or codec leaves the replaced table. No result is wrong and no user file is lost. Outcome: after the next successful run, one generation remains and every file BenchBox did not write is kept.\nDecision gates: recording the folder alone is unsafe, because a second run could delete one still being written. Record it before writing and hold a lock for that generation; reuse the lock agreed for native-datagen-multipart-output-20261212-deferral-1 rather than adding another. If ownership of a file cannot be shown, keep it and report it.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
     {
@@ -23,6 +34,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "330aa22fa137480db0945cdeea8b2d27",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:53:25Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a88f384189274279b90b54b50b90a90a",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
