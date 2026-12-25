@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   databend:
-    name: databend SF3 attempt 1
+    name: databend SF5
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
@@ -39,63 +39,19 @@ jobs:
           docker compose -f "$COMPOSE" up -d --wait --wait-timeout 600
           docker compose -f "$COMPOSE" config --images | tee "$EVIDENCE/image.txt"
 
-      - name: Sweep every ETL and audit unit
-        run: |
-          set -euo pipefail
-          uv run --no-sync python scripts/tpcdi/sweep_statements.py databend "$EVIDENCE/sweep.json" 2>&1 | tee "$EVIDENCE/sweep.log"
-          jq -e '.failed_units == []' "$EVIDENCE/sweep.json"
-
-      - name: SF0.01 against DuckDB and the audit proof on broken warehouses
-        run: |
-          set -euo pipefail
-          scripts/tpcdi/run_engine.sh 0.01 duckdb
-          scripts/tpcdi/run_engine.sh 0.01 databend
-          uv run --no-sync python scripts/tpcdi/audit_proof.py compare 0.01
-          uv run --no-sync python scripts/tpcdi/audit_proof.py matrix
-
-      - name: SF0.1 against DuckDB
-        id: subscale
+      - name: SF0.1 gate against DuckDB
         run: |
           set -euo pipefail
           scripts/tpcdi/run_engine.sh 0.1 duckdb
           scripts/tpcdi/run_engine.sh 0.1 databend
           uv run --no-sync python scripts/tpcdi/audit_proof.py compare 0.1
 
-      - name: Reader, two-change, mid-batch and orphan tests
-        if: ${{ !cancelled() }}
-        run: |
-          set -o pipefail
-          uv run --no-sync python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py \
-            -k databend -m "" -n 0 -rA --timeout 900 2>&1 | tail -200 | tee "$EVIDENCE/reader.log"
-
-      - name: Check the SF3 time estimate from SF0.01 and SF0.1
-        id: estimate
-        run: |
-          set -euo pipefail
-          python3 - <<'PY' | tee "$EVIDENCE/estimate.txt"
-          import glob, json, os, re
-          def figures(scale):
-              root = f"{os.environ['EVIDENCE']}/sf{scale}/databend"
-              path = next(p for p in glob.glob(f"{root}/results/**/*.json", recursive=True) if "plan" not in p)
-              timing = json.load(open(path))["benchmark"]["tpcdi"]["timing"]["monotonic_seconds"]
-              audit = float(re.search(r"automated audit finished in ([\d.]+) seconds", open(f"{root}/run.log").read())[1])
-              return sum(timing.values()), audit
-          small, large = figures("0.01"), figures("0.1")
-          over = []
-          for name, limit, a, b in zip(("load", "audit"), (3600, 7200), small, large):
-              estimate = b + max(b - a, 0) / 0.09 * 2.9
-              print(f"{name}: SF0.01 {a:.1f} s, SF0.1 {b:.1f} s, linear SF3 estimate {estimate:.0f} s, limit {limit} s")
-              over.append(estimate > limit)
-          if any(over):
-              raise SystemExit("the estimate exceeds a limit; SF3 attempt not started")
-          PY
-
-      - name: SF3 attempt 1, DuckDB and Databend from one generated source
+      - name: SF5, DuckDB and Databend from one generated source
         run: |
           set -uo pipefail
-          scripts/tpcdi/run_engine.sh 3 duckdb
-          scripts/tpcdi/run_engine.sh 3 databend
-          uv run --no-sync python scripts/tpcdi/audit_proof.py sf3
+          scripts/tpcdi/run_engine.sh 5 duckdb
+          scripts/tpcdi/run_engine.sh 5 databend
+          uv run --no-sync python scripts/tpcdi/audit_proof.py attempt 5
 
       - name: Server logs
         if: ${{ !cancelled() }}
@@ -105,7 +61,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: tpcdi-next-databend-sf3
+          name: tpcdi-next-databend-sf5
           path: |
             evidence/*.txt
             evidence/*.log

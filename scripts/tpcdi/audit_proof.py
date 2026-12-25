@@ -59,8 +59,8 @@ def compare(evidence: Path, scale: str) -> int:
     return 0 if exited and rows and not wrong and comparison == 0 else 1
 
 
-def attempt(evidence: Path) -> int:
-    sf = evidence / "sf3"
+def attempt(evidence: Path, scale: str) -> int:
+    sf = evidence / f"sf{scale}"
     container = subprocess.check_output(
         ["docker", "compose", "-f", os.environ["COMPOSE"], "ps", "-q"], text=True
     ).strip()
@@ -90,7 +90,7 @@ def attempt(evidence: Path) -> int:
         "--json",
         str(sf / "audit-proof.json"),
     )
-    return compare(evidence, "3") or proof
+    return compare(evidence, scale) or proof
 
 
 def main(argv: list[str]) -> int:
@@ -99,7 +99,7 @@ def main(argv: list[str]) -> int:
         return matrix(evidence)
     if argv[0] == "compare":
         return compare(evidence, argv[1])
-    return attempt(evidence)
+    return attempt(evidence, argv[1])
 
 
 if __name__ == "__main__":
