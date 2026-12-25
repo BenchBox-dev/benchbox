@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpcdi_sf3_doris_sql_20261225_222011_470655a0.json",
+  "bundle_hash": "c9bd107e7b75cd234221f855741d3f99dbd3eff818f6e383896694f39f9d2766",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}
