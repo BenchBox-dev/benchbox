@@ -24,6 +24,7 @@ from benchbox.utils.datagen_backend import (
     resolve_bound_backend,
 )
 from benchbox.utils.datagen_contract import recorded_output_stamp
+from benchbox.utils.datagen_manifest import layout_requested
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
@@ -169,7 +170,7 @@ class VectorSearchDataGenerator(
             return False
         if not super().manifest_matches_datagen_identity(manifest):
             return False
-        if layout := manifest.get("data_organization"):
+        if layout_requested(layout := manifest.get("data_organization")):
             configuration["data_organization"] = layout
         backend = NATIVE_BACKEND_NAME
         version = manifest.get("generator_backend_version")

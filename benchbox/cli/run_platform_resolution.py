@@ -30,7 +30,7 @@ from benchbox.platforms import is_dataframe_platform, list_available_dataframe_p
 from benchbox.platforms.adapter_factory import _reject_removed_platform
 from benchbox.utils.datagen_backend import DEFAULT_PARQUET_CODEC, PARQUET_CODECS
 from benchbox.utils.hive_paths import HIVE_PARQUET_PLATFORMS, supports_hive_parquet
-from benchbox.utils.native_datagen import native_parquet_request
+from benchbox.utils.native_datagen import native_output_request
 
 BENCHMARK_ALIASES: dict[str, str] = {
     "tpc-h": "tpch",
@@ -592,7 +592,7 @@ def _writes_native_parquet(s: types.SimpleNamespace) -> bool:
     options = {"table_format": "parquet", "datagen_backend": s.datagen_backend}
     if s.benchmark is None:
         return True
-    return native_parquet_request(normalize_benchmark_name(s.benchmark), options, scale_factor=s.scale) is not None
+    return native_output_request(normalize_benchmark_name(s.benchmark), options, scale_factor=s.scale) is not None
 
 
 def _resolve_table_format_compression(s: types.SimpleNamespace) -> str:

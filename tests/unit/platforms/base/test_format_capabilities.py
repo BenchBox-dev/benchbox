@@ -801,7 +801,49 @@ def test_delimited_only_platforms_do_not_claim_parquet_for_native_loads(platform
 def test_questdb_needs_delimited_files_only_when_it_loads_line_by_line():
     assert get_supported_formats("questdb", platform_config={"loading_method": "ilp"}) == ["tbl", "csv"]
     assert "parquet" not in get_supported_formats("QuestDB", platform_config={"loading_method": "ilp"})
-    assert get_supported_formats("questdb", platform_config={"loading_method": "rest"}) == []
+    assert get_supported_formats("questdb", platform_config={"loading_method": "rest"}) == ["tbl", "parquet", "csv"]
+
+
+@pytest.mark.parametrize(
+    "name, key",
+    [
+        ("Apache Doris", "doris"),
+        ("doris", "doris"),
+        ("StarRocks", "starrocks"),
+        ("SingleStore", "singlestore"),
+        ("QuestDB", "questdb"),
+        ("GizmoSQL", "gizmosql"),
+        ("MotherDuck", "motherduck"),
+        ("TimescaleDB", "timescaledb"),
+        ("paradedb", "paradedb"),
+        ("citus", "citus"),
+        ("Dask", "dask"),
+        ("dask-df", "dask"),
+        ("datafusion-df", "datafusion"),
+        ("polars-df", "polars"),
+        ("pandas-df", "pandas"),
+        ("PySpark-df", "pyspark"),
+    ],
+)
+def test_display_and_dataframe_names_resolve_to_their_platform_key(name, key):
+    assert normalize_platform_key(name) == key
+
+
+@pytest.mark.parametrize(
+    "platform", ["Apache Doris", "starrocks", "SingleStore", "QuestDB", "GizmoSQL", "TimescaleDB", "citus", "dask-df"]
+)
+def test_proven_platforms_prefer_delimited_files_and_accept_parquet(platform):
+    assert get_supported_formats(platform) == ["tbl", "parquet", "csv"]
+    assert get_preferred_format(platform, ["parquet", "tbl"]) == "tbl"
+
+
+def test_motherduck_takes_only_parquet():
+    assert get_supported_formats("MotherDuck") == ["parquet"]
+
+
+@pytest.mark.parametrize("platform", ["CedarDB", "cudf-df", "polars-df", "Pandas", "PySpark"])
+def test_platforms_without_proof_claim_no_table_format(platform):
+    assert get_supported_formats(platform) == []
 
 
 def test_synapse_external_mode_selects_parquet():

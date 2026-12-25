@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 from collections.abc import Callable, Iterable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,7 @@ from tests.uat.phases import (
     report as report_phase,
 )
 from tests.uat.runner import CellResult, SubmitTerminalState
+from tests.uat.timeouts import handling_stop_signals
 
 
 @dataclass(frozen=True)
@@ -63,11 +65,7 @@ class SweepCancelled(KeyboardInterrupt):
         self.signal_name = signal_name
 
 
-_SHIM_NOT_INSTALLED = object()
-
-
-def _install_sweep_sigterm_shim(log_dir: Path, phase_holder: list[str | None]) -> object | None:
-
+def _cancelling_on_stop_signals(log_dir: Path, phase_holder: list[str | None]) -> AbstractContextManager[None]:
     def _raise_cancelled(signum: int, _frame: object) -> None:
         signal_name = signal.Signals(signum).name
         exec_phase.append_lifecycle_log(
@@ -77,20 +75,7 @@ def _install_sweep_sigterm_shim(log_dir: Path, phase_holder: list[str | None]) -
         )
         raise SweepCancelled(signal_name)
 
-    try:
-        return signal.signal(signal.SIGTERM, _raise_cancelled)
-    except (ValueError, OSError):
-        return _SHIM_NOT_INSTALLED
-
-
-def _restore_sweep_sigterm_shim(previous: object | None) -> None:
-    if previous is _SHIM_NOT_INSTALLED:
-        return
-    restore_to = signal.SIG_DFL if previous is None else previous
-    try:
-        signal.signal(signal.SIGTERM, restore_to)
-    except (ValueError, OSError, TypeError):
-        pass
+    return handling_stop_signals(_raise_cancelled)
 
 
 def capture_run_source_info(repo_root: Path | None = None) -> RunSourceInfo:
@@ -263,8 +248,7 @@ def run_sweep(
 
     source_info = capture_run_source_info()
     phase_holder: list[str | None] = [None]
-    sigterm_prev = _install_sweep_sigterm_shim(log_dir, phase_holder)
-    try:
+    with _cancelling_on_stop_signals(log_dir, phase_holder):
         return _run_sweep_phases(
             config,
             now=now,
@@ -276,8 +260,6 @@ def run_sweep(
             phase_holder=phase_holder,
             shard_platforms=shard_platforms,
         )
-    finally:
-        _restore_sweep_sigterm_shim(sigterm_prev)
 
 
 def _print_disabled_gate_warnings(config: UATConfig) -> None:
