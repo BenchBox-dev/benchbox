@@ -311,12 +311,14 @@ class TestGeneratorExtended:
         generator = TPCDSDataGenerator(scale_factor=1.0, output_dir=temp_dir, parallel=2, compress_data=False)
 
         test_tables = ["customer", "item", "store_sales"]
-        for table in test_tables:
-            for chunk_id in range(1, 3):
-                dat_file = temp_dir / f"{table}_{chunk_id}_2.dat"
-                dat_file.write_text(f"1|sample {table} data chunk {chunk_id}|test\n")
 
-        with patch.object(generator, "_run_parallel_file_based_dsdgen", return_value=None):
+        def write_chunks(*_args, **_kwargs):
+            for table in test_tables:
+                for chunk_id in range(1, 3):
+                    dat_file = temp_dir / f"{table}_{chunk_id}_2.dat"
+                    dat_file.write_text(f"1|sample {table} data chunk {chunk_id}|test\n")
+
+        with patch.object(generator, "_run_parallel_file_based_dsdgen", side_effect=write_chunks):
             generator._generate_local(temp_dir)
 
             all_files = list(temp_dir.glob("*"))

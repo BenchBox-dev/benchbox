@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed uncompressed TPC-H and TPC-DS data from the older generators keeping files of an earlier run after regeneration with fewer workers, which loaded rows twice."
+    }
+  ]
+}

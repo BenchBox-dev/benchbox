@@ -34,3 +34,29 @@ def test_prune_stale_table_artifacts_escapes_glob_meta_in_table_name(tmp_path: P
 
     assert literal_file in removed
     assert neighbor_file.exists()
+
+
+@pytest.mark.parametrize(("workers", "names"), [(2, ["orders_1_2.dat", "orders_2_2.dat"]), (1, ["orders.dat"])])
+def test_uncompressed_regeneration_removes_shards_of_another_worker_count(
+    tmp_path: Path, workers: int, names: list[str]
+) -> None:
+    for index in range(1, 5):
+        (tmp_path / f"orders_{index}_4.dat").write_text("old", encoding="utf-8")
+
+    prune_stale_table_artifacts(
+        target_dir=tmp_path,
+        table_names=["orders"],
+        pattern=TableArtifactPattern(
+            single_suffix=".dat",
+            raw_shard_glob_template="{table}_*.dat",
+            compressed_shard_glob_template="{table}_*.dat{ext}",
+            shard_regex_template=r"^{table}_\d+_\d+\.dat(?:\.[a-z0-9]+)?$",
+        ),
+        compression_extensions=[".zst"],
+        use_compression=False,
+        expect_sharded=workers > 1,
+    )
+    for name in names:
+        (tmp_path / name).write_text("new", encoding="utf-8")
+
+    assert sorted(path.name for path in tmp_path.iterdir()) == names
