@@ -27450,7 +27450,7 @@
         "organized-harness-default-and-coverage"
       ],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Adopt benchbox-datagen 0.4.11 and raise two plain memory limits"
     },
     "adopt-locked-todo-db-runtime-for-secondary-consumers": {
