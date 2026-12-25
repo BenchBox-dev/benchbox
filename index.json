@@ -69371,6 +69371,13 @@
       "status": "open",
       "title": "StarRocks: a reader briefly saw no table during a TPC-DI table exchange"
     },
+    "tpcdi-starrocks-swap-hides-table-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "TPC-DI on StarRocks: ALTER TABLE SWAP WITH hides a table from another session for a moment"
+    },
     "tpcdi-stream-load-malformed-values-20261224": {
       "claim": null,
       "needs": [],
