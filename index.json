@@ -49532,6 +49532,15 @@
       "status": "open",
       "title": "Concurrent-writer safety for native datagen output: threat model, then lock or immutable generations"
     },
+    "native-datagen-worktrees-cleanup-20261225": {
+      "claim": null,
+      "needs": [
+        "native-organized-delivery"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Remove the worktrees and branches left by the native data work"
+    },
     "native-direct-parquet-converters-and-derived": {
       "claim": null,
       "needs": [
