@@ -70,7 +70,9 @@
       "from_item": "native-direct-parquet-converters-and-derived",
       "id": 3,
       "reason": "Found in independent review on 2026-12-24; present on develop or too large for the converter pull requests, and no result or user file is lost.",
-      "resolution": "open",
+      "resolution": "dismissed",
+      "resolved_at": "2026-12-25T16:00:14Z",
+      "resolved_reason": "Fixed by #5354 (80e6572626): the Spark session is configured for Delta when the generated data is Delta. Iceberg needs no session setting; it loads on Spark 4.1 and has no published runtime for Spark 4.2.",
       "summary": "Spark with Delta or Iceberg data fails with DATA_SOURCE_NOT_FOUND: the session sets the classes but no packages"
     },
     {
@@ -276,6 +278,14 @@
       "client": "omp-coding-agent",
       "op": "dismiss",
       "op_id": "b72bfd8853e341fca01933423301962c",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T16:00:14Z",
+      "client": "omp-coding-agent",
+      "op": "dismiss",
+      "op_id": "038d4134e0714720b4544c996efdde36",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
