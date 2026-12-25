@@ -53798,10 +53798,15 @@
       "title": "Exercise make pr-rerun against live GitHub"
     },
     "pr-rerun-one-timed-out-job-reruns-all-20261224": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-26T18:47:20Z",
+        "generation": "4a7a0584fefa4782b840a68720b771ab",
+        "renewals": 0,
+        "worker": "release-simplification-20261222"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Let make pr-rerun repeat only the affected jobs when one job timed out"
     },
     "pr-rerun-oracle-gate-coverage": {
