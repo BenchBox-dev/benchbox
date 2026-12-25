@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -312,3 +313,20 @@ class TestPySparkCoverageMocked:
         with patch("polars.from_pandas", return_value=MagicMock()) as mock_fp:
             adapter.to_polars(df)
             mock_fp.assert_called_once()
+
+
+def test_native_to_arrow_realigns_decimal_buffers_delta_cannot_import():
+    pa = pytest.importorskip("pyarrow")
+    decimal = pa.decimal128(8, 2)
+    source = pa.array([Decimal("1.25"), None, Decimal("-3.50")], decimal)
+    validity, values = source.buffers()
+    shifted = pa.py_buffer(bytes(8) + values.to_pybytes()).slice(8)
+    misaligned = pa.table({"amount": pa.Array.from_buffers(decimal, 3, [validity, shifted]), "id": [1, 2, 3]})
+    assert misaligned["amount"].chunk(0).buffers()[1].address % 16
+    frame = MagicMock()
+    frame.toArrow.return_value = misaligned
+
+    result = _mod.PySparkDataFrameAdapter.native_to_arrow(MagicMock(), frame)
+
+    assert result["amount"].chunk(0).buffers()[1].address % 16 == 0
+    assert result.equals(misaligned)

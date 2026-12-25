@@ -60,6 +60,19 @@ else:
     PySparkExpr = Any
 
 
+def _with_aligned_decimals(table: Any) -> Any:
+    import pyarrow as pa
+
+    for index, field in enumerate(table.schema):
+        if not pa.types.is_decimal(field.type):
+            continue
+        column = table.column(index)
+        buffers = (chunk.buffers()[1] for chunk in column.chunks)
+        if any(buffer is not None and buffer.address % field.type.byte_width for buffer in buffers):
+            table = table.set_column(index, field, column.take(pa.array(range(len(column)), pa.int64())))
+    return table
+
+
 class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, PySparkExpr]):
     timing_method = TIMING_METHOD_LEGACY
 
@@ -468,7 +481,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
 
     def native_to_arrow(self, df: PySparkLazyDF) -> Any:
         if hasattr(df, "toArrow"):
-            return df.toArrow()
+            return _with_aligned_decimals(df.toArrow())
 
         import pyarrow as pa
         from pyspark.sql.pandas.types import to_arrow_schema
