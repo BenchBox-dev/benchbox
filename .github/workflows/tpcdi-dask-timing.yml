@@ -59,33 +59,39 @@ jobs:
           from benchbox.core.tpcdi.dataframe.family.runner import FamilyRun
           from benchbox.utils.clock import elapsed_seconds, mono_time
 
-          label, engine, staging = sys.argv[1], sys.argv[2], Path(sys.argv[3])
-          started = mono_time()
-          if engine == "pandas":
-              from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 
-              context = PandasDataFrameAdapter().create_etl_context()
-          else:
-              from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+          def main():
+              label, engine, staging = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+              started = mono_time()
+              if engine == "pandas":
+                  from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 
-              context = DaskDataFrameAdapter(execution_engine=engine.removeprefix("dask-")).create_etl_context()
-          warehouse = Warehouse(sink=lambda table: None, tables={name: empty_table(name) for name in DELTA_TABLES})
-          run = FamilyRun(context, warehouse, staging, lambda tables, pending: None)
-          setup = elapsed_seconds(started)
-          steps = []
-          for batch in (1, 2, 3):
-              results = run.historical() if batch == 1 else run.incremental(batch)
-              steps += [[batch, str(result.step), result.rows, round(result.seconds, 3)] for result in results]
-          record = {
-              "label": label,
-              "engine": engine,
-              "source": benchbox.__file__,
-              "setup_seconds": round(setup, 3),
-              "total_seconds": round(elapsed_seconds(started), 3),
-              "rows": {name: warehouse.rows(name) for name in DELTA_TABLES},
-              "steps": steps,
-          }
-          print("TIMING " + json.dumps(record), flush=True)
+                  context = PandasDataFrameAdapter().create_etl_context()
+              else:
+                  from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+
+                  context = DaskDataFrameAdapter(execution_engine=engine.removeprefix("dask-")).create_etl_context()
+              warehouse = Warehouse(sink=lambda table: None, tables={name: empty_table(name) for name in DELTA_TABLES})
+              run = FamilyRun(context, warehouse, staging, lambda tables, pending: None)
+              setup = elapsed_seconds(started)
+              steps = []
+              for batch in (1, 2, 3):
+                  results = run.historical() if batch == 1 else run.incremental(batch)
+                  steps += [[batch, str(result.step), result.rows, round(result.seconds, 3)] for result in results]
+              record = {
+                  "label": label,
+                  "engine": engine,
+                  "source": benchbox.__file__,
+                  "setup_seconds": round(setup, 3),
+                  "total_seconds": round(elapsed_seconds(started), 3),
+                  "rows": {name: warehouse.rows(name) for name in DELTA_TABLES},
+                  "steps": steps,
+              }
+              print("TIMING " + json.dumps(record), flush=True)
+
+
+          if __name__ == "__main__":
+              main()
           PY
           staging="$(uv run --no-sync python "$RUNNER_TEMP/generate.py" "$RUNNER_TEMP/sf001" | tail -1)"
           python="$PWD/.venv/bin/python"
@@ -96,7 +102,7 @@ jobs:
               root="$GITHUB_WORKSPACE"
               if [ "$tree" = before ]; then root="$RUNNER_TEMP/before"; fi
               (cd "$root" && PYTHONPATH="$root" "$python" "$RUNNER_TEMP/time.py" "$tree-$round" "$engine" "$staging") \
-                | tee -a "$RUNNER_TEMP/timing.log"
+                | tee -a "$RUNNER_TEMP/timing.log" || echo "FAILED $tree-$round $engine"
             done
           done
           cat > "$RUNNER_TEMP/summary.py" <<'PY'
@@ -124,6 +130,6 @@ jobs:
               print("TOTAL", *cell, totals[cell], "median", statistics.median(totals[cell]))
           print("STEP".ljust(44), *["/".join(cell).rjust(22) for cell in cells])
           for step, values in steps.items():
-              print(step.ljust(44), *[f"{statistics.median(values[cell]):22.3f}" for cell in cells])
+              print(step.ljust(44), *[f"{statistics.median(values[cell] or [float(\"nan\")]):22.3f}" for cell in cells])
           PY
           "$python" "$RUNNER_TEMP/summary.py" "$RUNNER_TEMP/timing.log"
