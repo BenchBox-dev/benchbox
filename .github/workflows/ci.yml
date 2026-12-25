@@ -1947,7 +1947,7 @@ jobs:
             tests/integration/core/test_tpcdi_concurrent_reader_visibility.py -k "$platform"
 
       - name: Check that values that cannot be converted fail the Stream Load
-        if: ${{ matrix.engine == 'starrocks' }}
+        if: ${{ matrix.engine == 'starrocks' || matrix.engine == 'doris' }}
         run: |
           set -euo pipefail
           export "BENCHBOX_REQUIRE_${ENGINE^^}=1"
