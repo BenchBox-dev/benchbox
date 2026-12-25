@@ -142,6 +142,7 @@ def test_a_failed_publication_rolls_the_replaced_tables_back_in_reverse_order():
     ]
 
 
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="the platform cannot change the process time zone")
 def test_a_spring_gap_wall_time_is_staged_unchanged_because_trino_timestamps_have_no_zone(monkeypatch):
     monkeypatch.setenv("TZ", "America/New_York")
     time.tzset()
