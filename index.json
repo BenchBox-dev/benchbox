@@ -41299,6 +41299,13 @@
       "status": "done",
       "title": "Harden DuckDB MERGE INTO token gate and reconcile its dead REGISTRY/comments"
     },
+    "duckdb-parallel-csv-scan-internal-error-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "DuckDB 2.0.1 crashed once on a parallel scan of uncompressed CSV files under a low memory limit"
+    },
     "duckdb-plan-parser-join-type-and-sort-direction-20261111": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,29 @@
+{
+  "acceptance": [
+    "Decision gate 1: try to reproduce with a standalone script, up to 200 runs on Linux with DuckDB 2.0.1, the test's data, 10 threads and 512 MB. Record the failure count. Repeat with parallel=false, and with the newest DuckDB release if there is one.",
+    "Decision gate 2: change a product loader only if the crash is reproduced with settings BenchBox can really use. If that needs parallel scans turned off, measure the load time before and after and ask the owner before accepting a slowdown.",
+    "Pass: the reference value in the test no longer comes from the scan that crashed, for example by computing it from the generated rows, and the test still fails if the loader drops, repeats or alters a row (shown by breaking it once).",
+    "Pass: record whether any case returned wrong rows without an error. If one did, raise this item to high and tell the owner at once.",
+    "Fail: the test is skipped, retried or given more memory, or the crash is called fixed without a reproduction or an upstream fix.",
+    "Guardrails: no change to published results, supported DuckDB versions or load settings without the owner's approval. Post an upstream DuckDB issue only with the owner's approval, using synthetic data.",
+    "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
+    "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off. Close with a merged PR, required CI and hosted review."
+  ],
+  "context": "One occurrence is known. A search of DuckDB issues for TryMoveToNextBuffer found none on 2026-12-25. The runner had about 8.8 GB of memory free at the time.",
+  "description": "Problem: on 2026-12-25 CI job 159867264265 (run 51707079787, PR #5333, commit 218b91edfb) failed test_compressed_shards_under_memory_pressure with `INTERNAL Error: Attempting to dereference an optional pointer that is not set`. The trace runs through StringValueScanner::TryMoveToNextBuffer. The next CI runs passed, so it is intermittent.\n\nThe failing statement is the test's own reference query (line 21): read_csv over two UNCOMPRESSED files, 10 threads, 512 MB limit. It is not the BenchBox Data Vault loader. PR #2480 turned off parallel scans for compressed files in that loader only. Other BenchBox code also calls read_csv on plain files (benchbox/platforms/base/data_loading.py, base/external_scan.py, duckdb.py), so a user's load could in principle hit the same error. That has not been observed.\n\nOutcome: a known scope for the crash, a test that does not depend on it, and a decision about the loaders.",
+  "links": [
+    "tests/unit/core/datavault/test_compressed_source_buffers.py",
+    "benchbox/platforms/base/data_loading.py",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/51707079787/job/159867264265"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T18:42:43Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "30573325dce8eb5b9e4bddb1991a6b58",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
