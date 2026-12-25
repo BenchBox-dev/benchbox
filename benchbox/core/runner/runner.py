@@ -85,7 +85,7 @@ from benchbox.platforms.dataframe.benchmark_mixin import (
 from benchbox.utils.cloud_storage import CloudStagingPath, create_path_handler, is_cloud_path
 from benchbox.utils.datagen_backend import NATIVE_SYNTHETIC_BENCHMARKS, resolve_bound_backend
 from benchbox.utils.datagen_contract import bundle_contract_record
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, layout_requested, load_manifest
 from benchbox.utils.dialect_utils import (
     SqlTranslationOutcome,
     sql_translation_context,
@@ -738,7 +738,7 @@ def _attach_datagen_version(
         )
         if getattr(result, "benchmark_id", None) == "vector_search":
             result.vector_dimensions = manifest["data_generation_configuration"]["options"]["dimensions"]
-            fields = ["data_organization"]
+            fields = ["data_organization"] if layout_requested(manifest.get("data_organization")) else []
             if result.data_generation_hash == manifest.get("parquet_data_generation_identity_hash"):
                 fields.extend(("parquet_writer", "parquet_row_group_size", "parquet_table_layouts"))
             result.vector_layout = {key: manifest[key] for key in fields if key in manifest} or None

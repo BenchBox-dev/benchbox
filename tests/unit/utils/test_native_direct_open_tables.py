@@ -13,14 +13,18 @@ from click.testing import CliRunner
 
 from benchbox.cli.main import cli
 from benchbox.core.benchmark_loader import get_benchmark_instance, get_core_benchmark_class
+from benchbox.core.nyctaxi.downloader import _TripDataDownloader
+from benchbox.core.results.integrity_validator import CheckStatus, ResultIntegrityValidator
+from benchbox.core.results.schema import build_result_payload
 from benchbox.core.runner import runner
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
-from benchbox.core.runner.runner import _ensure_data_generated
+from benchbox.core.runner.runner import _attach_datagen_version, _ensure_data_generated
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, SUPERSEDED_TABLES_FILENAME
 from benchbox.utils.datagen_version import resolve_manifest_datagen_hash
 from benchbox.utils.format_converters import ConversionOptions, DeltaConverter
+from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
 wheel = pytest.importorskip("benchbox_datagen")
 deltalake = pytest.importorskip("deltalake")
@@ -250,6 +254,44 @@ def test_flightdata_reuses_only_the_requested_format_and_codec(tmp_path: Path) -
         if "zstd" in request_:
             assert manifest["data_organization"]["compression"] == "zstd"
         assert not _generate(config, tmp_path)[0], request_
+
+
+def test_nyctaxi_accepts_only_synthetic_data_of_the_requested_format_and_codec(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unreachable(*args: Any) -> Any:
+        raise OSError("connection reset")
+
+    monkeypatch.setattr(_TripDataDownloader, "_fetch_month_frame", unreachable)
+    requests = [(), ("parquet",), ("parquet", "zstd"), ("delta",), ("delta", "zstd"), ("iceberg",)]
+    benchmarks = {}
+    for request_ in requests:
+        config = _config("nyctaxi", *request_)
+        config.options["benchmark_options"] = {"allow_synthetic_fallback": True}
+        benchmarks[request_] = _benchmark(config, tmp_path / "-".join(("data", *request_)))
+        benchmarks[request_].generate_data()
+
+    for cached in requests:
+        manifest = _manifest(benchmarks[cached].output_dir)
+        accepted = [name for name, item in benchmarks.items() if item.manifest_matches_datagen_identity(manifest)]
+        assert accepted == [cached]
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_a_vector_result_from_a_direct_table_has_a_valid_identity(tmp_path: Path, table_format: str) -> None:
+    config = _config("vector_search", table_format)
+    benchmark = _benchmark(config, tmp_path)
+    _ensure_data_generated(benchmark, config)
+    result = make_benchmark_results(
+        benchmark_id="vector_search", benchmark_name="Vector Search", platform="DuckDB", scale_factor=0.01
+    )
+
+    result = _attach_datagen_version(result, benchmark, config=config)
+
+    report = ResultIntegrityValidator().validate(build_result_payload(result))
+    assert not [
+        check for check in report.checks if check.name == "vector_dimensions" and check.status == CheckStatus.FAIL
+    ]
 
 
 def _generations(directory: Path) -> set[Path]:
