@@ -4,8 +4,13 @@
     "Fix merged; merge SHA recorded.",
     "UAT slice green on develop; run ID recorded."
   ],
+  "acceptance_met": [
+    "Cause and first failing commit recorded.",
+    "Fix merged; merge SHA recorded.",
+    "UAT slice green on develop; run ID recorded."
+  ],
   "closing_note": "Same defect as tpcdi-uat-slice-digest-acceptance-20261224, fixed by PR #5327 (267676f05b, merged 2026-12-25 05:16Z).\n\nCause: from PR #5292 (f51f61f5be, 2026-12-24 11:53Z) a DataFrame run with an unaccepted ETL digest was reported as schema_violation instead of unofficial. That is the first failing commit named on this item; it was not bisected.\nDecision gate: nothing became publishable that was not before, so what TPC-DI accepts as a valid run did not change.\nGreen evidence: the slice runs on pull requests, not on develop pushes, so the evidence is PR runs that include the fix: #5327 run 51713124096 and #5354 run 51802630242, job 160151574167. Red slices shown on PRs that merged later, such as #5323 and #5317, were run before the fix merged.",
-  "context": "2026-12-24 22:30Z: likely duplicate of tpcdi-uat-slice-digest-acceptance-20261224, which names the cause: since #5292 (f51f61f5be, merged 11:53Z) a DataFrame run whose ETL digest is not accepted is not_validated, and the slice does not accept the digest first. The cell error is terminal_state=failed:schema_violation for both cells; seen on docs-only #5314 (run 51652966666, job 159686320380, artifact uat-slice-5314). Slices on heads tested against an older develop still pass, for example 51613842173 at 19:31Z. Suggest keeping one item. No change made here.\n\nCorrection to the closing note, 2026-12-25: two red slices, #5323 (job 159928354349) and #5317 (job 159930615295), started after PR #5327 merged at 05:16Z. Both reused merge commits built on develop from before the fix (24742bb23a and 4ff1c89cff) and failed on the same two cells. They are not evidence of a remaining fault.",
+  "context": "2026-12-24 22:30Z: likely duplicate of tpcdi-uat-slice-digest-acceptance-20261224, which names the cause: since #5292 (f51f61f5be, merged 11:53Z) a DataFrame run whose ETL digest is not accepted is not_validated, and the slice does not accept the digest first. The cell error is terminal_state=failed:schema_violation for both cells; seen on docs-only #5314 (run 51652966666, job 159686320380, artifact uat-slice-5314). Slices on heads tested against an older develop still pass, for example 51613842173 at 19:31Z. Suggest keeping one item. No change made here.\n\nCorrection to the closing note, 2026-12-25: two red slices, #5323 (job 159928354349) and #5317 (job 159930615295), started after PR #5327 merged at 05:16Z. Both reused merge commits built on develop from before the fix (24742bb23a and 4ff1c89cff) and failed on the same two cells. They are not evidence of a remaining fault.\n\n2026-12-25: resolved; duplicate of tpcdi-uat-slice-digest-acceptance-20261224.\nCell error: terminal_state=failed:schema_violation, because the run's ETL digest was not accepted. First develop commit with the fault: f51f61f5be (#5292). Fixed by #5327, merge commit 267676f05b.\nThe slice job runs only on pull requests, so no run on develop itself can exist. It tests the merge of the pull request into develop. Run 51800935601 (job 160148476818) passed for #5326, which only changes plan comparison, merged into develop 54537664f8, a commit after the fix. Both cells ran there and finished as unofficial. The slice also passed for #5327 (job 159882540262) and #5342 (job 160109334177).",
   "description": "## Problem\nThe advisory check \"UAT slice\" fails on unrelated pull requests with the same two cells: polars-df/tpcdi@0.01 and datafusion-df/tpcdi@0.01, both exit 1. Seen on 2026-12-24 on #5318, #5321 and #5324 (jobs 159657062687, 159651866521, 159674675058). #5321 only changes how show-plan prints text, so the likely cause is on develop. The job log does not print the cell's own error; it is in the uploaded or runner-local cell log.\n\n## Change\nFind why the two cells exit 1 at scale 0.01 and fix it, or remove the cells from the slice if that scale is not supported for TPC-DI in DataFrame mode.\n\n## Decision gate\nIf the fix changes what TPC-DI accepts as a valid run, the TPC-DI owner decides.\n\n## Verification rubric\n- The cell's real error is recorded here, with the first develop commit that shows it.\n- The UAT slice passes on develop and on one unrelated pull request; run IDs recorded.\n\n## Guardrails\nDo not make the check pass by ignoring failures. Advisory means it does not block merging, not that it may stay red.",
   "sessions": [
     {
@@ -48,6 +53,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8cf8cb698b99ccd5e234576f1d89b5a2",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T18:58:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e1a02b45ea3b45cbbe210494ece0020c",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
