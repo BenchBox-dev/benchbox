@@ -126,8 +126,8 @@ The net budget blocks: added normalized seconds minus the baseline time of
 removed tests, plus the growth of paired moved tests over their old baseline
 time, over 5.0 s fails the job. When the committed baseline manifest carries
 `ceiling_state.over: true` the budget is 0 s, so any positive net blocks; when
-`ceiling_state` is absent the 5.0 s budget applies. The duration refresh does not
-write `ceiling_state` yet, so the 0 s budget takes effect only once it does.
+`ceiling_state` is absent the 5.0 s budget applies. Every duration refresh
+records `ceiling_state`.
 The per-test bucket (an added fast test over 3.0 normalized seconds; over 1.0 s
 warns), the marker-credit flag, the shared-growth flag and the 1.10 ratio rule
 are report-only and never change the job outcome. The marker-credit flag fires
@@ -212,6 +212,36 @@ fail the repository's ceiling reconciliation test, which compares the two files
 only while they name the same source runs and always requires the same anchor
 model and units. Moving the ceiling to a newer baseline is a separate by-hand edit
 that updates the formula inputs and the baseline commit together.
+
+The ceiling is in seconds on one CPU model, the `anchor` in
+`quality/fast-duration-ceiling.json`. A refresh needs at least two source runs on
+that model. With fewer, the ceiling check stops the refresh with "the baseline is
+anchored on median" and opens no baseline pull request. Dispatch the refresh again
+once newer merged pull requests have run on that model. Do not edit the ceiling
+or its units to get past the error.
+
+### Landing a refresh
+
+One run can open two pull requests, `chore/fast-baseline-*` and
+`chore/medium-durations-*`. Nothing merges them automatically. Just before it
+opens its own pull request, each job looks for earlier ones of the same kind and
+ends red if any is open, even one held on purpose. A new `chore/medium-durations-*`
+pull request also closes the earlier ones. For each pull request:
+
+1. Create a worktree at its head:
+   `make worktree-create BRANCH=chore/land-<name> BASE=origin/<pr-branch>`.
+2. From that worktree, run `make pr-arm PR=<n> WAIT=50`, then
+   `make pr-status FOR=merged PR=<n>`. If the review marks the pull request too
+   large, ask the owner for a stand-in review.
+3. Remove the worktree with
+   `make worktree-finish WORKTREE_PATH=<path> EXPECTED_HEAD_OID=<head> PR=<n> APPLY=1`.
+   `PR=<n>` is needed because the local branch name differs from the pull request's.
+
+If the "Fast-tier duration is over its ceiling" issue is open, close it by hand
+once `ceiling_state.over` is `false` in
+`tests/fixtures/fast_tier_baseline/manifest.json` on `develop`, and cite the
+merged pull request. The workflow does not close it, because it ends before its
+pull request merges.
 
 Each refresh summary (job summary and pull-request body, produced by
 `scripts/duration_refresh_report.py`) reports the `Run fast tests` step median

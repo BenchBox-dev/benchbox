@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "TPC-DI runs in DataFrame mode on pandas 3.0.5 (--platform pandas-df)."
+    }
+  ]
+}

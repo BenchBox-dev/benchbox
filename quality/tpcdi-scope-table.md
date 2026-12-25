@@ -47,7 +47,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `lakesail` | DataFrame | SQL, DataFrame | planned | tpcdi-dataframe-lakesail-20261220 |
 | `lakesail` | SQL | SQL, DataFrame | planned | tpcdi-27-platform-lakesail-20261120 |
 | `motherduck` | SQL | SQL | blocked | cloud spend |
-| `pandas` | DataFrame | DataFrame | planned | tpcdi-dataframe-pandas-20261121 |
+| `pandas` | DataFrame | DataFrame | supported | admitted profile, DataFrame mode, pandas 3.0.5 |
 | `paradedb` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
 | `pg-duckdb` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
 | `pg-mooncake` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
