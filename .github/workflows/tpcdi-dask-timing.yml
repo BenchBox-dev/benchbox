@@ -1,0 +1,129 @@
+name: TPC-DI Dask timing (do not merge)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tpcdi-dask-timing.yml'
+
+concurrency:
+  group: tpcdi-dask-timing-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  timing:
+    name: SF0.01 pandas and Dask timing
+    if: github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: Install the engines
+        run: uv sync --extra duckdb --extra datafusion --extra polars --extra table-formats --extra dask
+
+      - name: Time three interleaved runs
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/before" 630b09e4ab
+          cat > "$RUNNER_TEMP/generate.py" <<'PY'
+          import sys
+
+          from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+
+          print(TPCDIBenchmark(scale_factor=0.01, output_dir=sys.argv[1]).generate_source_data().output_dir)
+          PY
+          cat > "$RUNNER_TEMP/time.py" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          import benchbox
+          from benchbox.core.tpcdi.dataframe.common import Warehouse, empty_table
+          from benchbox.core.tpcdi.dataframe.delta_warehouse import DELTA_TABLES
+          from benchbox.core.tpcdi.dataframe.family.runner import FamilyRun
+          from benchbox.utils.clock import elapsed_seconds, mono_time
+
+          label, engine, staging = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+          started = mono_time()
+          if engine == "pandas":
+              from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+              context = PandasDataFrameAdapter().create_etl_context()
+          else:
+              from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+
+              context = DaskDataFrameAdapter(execution_engine=engine.removeprefix("dask-")).create_etl_context()
+          warehouse = Warehouse(sink=lambda table: None, tables={name: empty_table(name) for name in DELTA_TABLES})
+          run = FamilyRun(context, warehouse, staging, lambda tables, pending: None)
+          setup = elapsed_seconds(started)
+          steps = []
+          for batch in (1, 2, 3):
+              results = run.historical() if batch == 1 else run.incremental(batch)
+              steps += [[batch, str(result.step), result.rows, round(result.seconds, 3)] for result in results]
+          record = {
+              "label": label,
+              "engine": engine,
+              "source": benchbox.__file__,
+              "setup_seconds": round(setup, 3),
+              "total_seconds": round(elapsed_seconds(started), 3),
+              "rows": {name: warehouse.rows(name) for name in DELTA_TABLES},
+              "steps": steps,
+          }
+          print("TIMING " + json.dumps(record), flush=True)
+          PY
+          staging="$(uv run --no-sync python "$RUNNER_TEMP/generate.py" "$RUNNER_TEMP/sf001" | tail -1)"
+          python="$PWD/.venv/bin/python"
+          for round in 1 2 3; do
+            for cell in head:pandas head:dask-threaded before:dask-threaded head:dask-distributed before:pandas before:dask-distributed; do
+              tree="${cell%%:*}"
+              engine="${cell#*:}"
+              root="$GITHUB_WORKSPACE"
+              if [ "$tree" = before ]; then root="$RUNNER_TEMP/before"; fi
+              (cd "$root" && PYTHONPATH="$root" "$python" "$RUNNER_TEMP/time.py" "$tree-$round" "$engine" "$staging") \
+                | tee -a "$RUNNER_TEMP/timing.log"
+            done
+          done
+          cat > "$RUNNER_TEMP/summary.py" <<'PY'
+          import json
+          import statistics
+          import sys
+          from collections import defaultdict
+
+          totals = defaultdict(list)
+          steps = defaultdict(lambda: defaultdict(list))
+          rows = {}
+          for line in open(sys.argv[1]):
+              if not line.startswith("TIMING "):
+                  continue
+              record = json.loads(line[7:])
+              cell = (record["label"].split("-")[0], record["engine"])
+              totals[cell].append(record["total_seconds"])
+              rows.setdefault(json.dumps(record["rows"], sort_keys=True), set()).add(cell)
+              for batch, step, _, seconds in record["steps"]:
+                  steps[f"{batch} {step}"][cell].append(seconds)
+              print(cell, record["source"])
+          cells = sorted(totals)
+          print("distinct row-count sets", len(rows))
+          for cell in cells:
+              print("TOTAL", *cell, totals[cell], "median", statistics.median(totals[cell]))
+          print("STEP".ljust(44), *["/".join(cell).rjust(22) for cell in cells])
+          for step, values in steps.items():
+              print(step.ljust(44), *[f"{statistics.median(values[cell]):22.3f}" for cell in cells])
+          PY
+          "$python" "$RUNNER_TEMP/summary.py" "$RUNNER_TEMP/timing.log"
