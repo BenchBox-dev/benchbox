@@ -73,6 +73,11 @@ State = tuple[tuple[Any, ...], ...]
 Query = Callable[[str], tuple[Any, ...]]
 
 
+@pytest.fixture(autouse=True)
+def own_spark_environment(spark_runtime_environment):
+    return None
+
+
 def read_state(query: Query) -> State:
     states = {table: query(f"SELECT {', '.join(FINGERPRINTS[table])} FROM {table}") for table in reversed(FINGERPRINTS)}
     return tuple(states[table] for table in FINGERPRINTS)
