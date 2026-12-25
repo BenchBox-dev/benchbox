@@ -106,13 +106,19 @@ def _count(connection: Any, table: str) -> int:
     return int(connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0])
 
 
+def _names_parquet(parameters: Mapping[str, Any]) -> bool:
+    return any(
+        str(path).endswith(".parquet")
+        for value in parameters.values()
+        for path in (value if isinstance(value, list) else [value])
+    )
+
+
 def _prepare_files(runtime: TPCDIRuntime, relation: str, sql: str, parameters: Mapping[str, Any]) -> PreparedSql | None:
     spec = parse_ingest_spec(sql)
     if spec is None:
         return None
     paths = resolve_paths(parameters[spec.parameter])
-    if runtime.profile.native_ingest and not any(path.endswith(".parquet") for path in paths):
-        return None
     hooks = runtime.hooks
     return PreparedSql(
         render_sql(
@@ -146,7 +152,8 @@ def prepare_sql(
     profile = runtime.profile
     if xml_parameter is not None:
         return _prepare_xml(runtime, relation, sql, parameters, xml_parameter)
-    prepared = _prepare_files(runtime, relation, sql, parameters)
+    native = profile.native_ingest and not _names_parquet(parameters)
+    prepared = None if native else _prepare_files(runtime, relation, sql, parameters)
     if prepared is not None:
         return prepared
     return PreparedSql(render_sql(sql, profile))

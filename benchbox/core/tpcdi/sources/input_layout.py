@@ -92,8 +92,8 @@ def refuse_unused_settings(*, compression: bool, table_format: str | None) -> No
         names.append(f"--table-format {str(table_format).lower()}")
     if names:
         raise ValueError(
-            f"TPC-DI does not take {' or '.join(names)}: it loads the text files the source generator wrote. "
-            "Remove the setting."
+            f"TPC-DI does not take {' or '.join(names)} here. Ask for Parquet or Zstandard inputs with "
+            "'benchbox run --table-format parquet' or '--compression zstd', or with data_organization= from Python."
         )
 
 
@@ -133,6 +133,8 @@ def cli_payload(
 
 
 def request_from(config: DataOrganizationConfig) -> LayoutRequest:
+    if not config.output_format_chosen:
+        raise ValueError(f'A TPC-DI DataOrganizationConfig needs output_format="text" or "parquet". {OFFERED}.')
     output_format = config.output_format if config.output_format in _CODECS else "text"
     codec = config.compression if config.compression in _CODECS.get(config.output_format, ()) else "none"
     offered = replace(

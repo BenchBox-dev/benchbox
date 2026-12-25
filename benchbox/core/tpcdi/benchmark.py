@@ -70,7 +70,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         **kwargs: Any,
     ):
         kwargs = dict(kwargs)
-        organization = pop_data_organization_config(kwargs, __name__, output_format="text", compression="none")
+        organization = pop_data_organization_config(kwargs, __name__, output_format="text")
         self._layout_request = None if organization is None else input_layout.request_from(organization)
         self._input_layout: Optional[input_layout.InputLayout] = None
         codec, level = kwargs.get("compression_type"), kwargs.get("compression_level")

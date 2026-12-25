@@ -334,12 +334,13 @@ result; not comparable to TPC Benchmark Results."
   are `--presort`, gzip, a compression level and a `--table-format` of `vortex`,
   `delta` or `iceberg`.
 - **Input formats.** `--table-format parquet` loads the six large pipe files as
-  Parquet (`snappy` by default; `parquet:zstd` or `parquet:none`), and
+  Parquet (`parquet:zstd`, `parquet:snappy` or `parquet:none` picks the codec), and
   `--compression zstd` loads them as Zstandard text. Both work with
   `--file-layout`, and both make the run non-standard. They are offered on
   DuckDB, DataFusion, ClickHouse Local and Polars, not on PostgreSQL or CedarDB.
-  From Python, pass `data_organization={"output_format": "parquet"}` or
-  `{"compression": "zstd"}`. The load phase converts the files, so `benchbox
+  From Python, pass `data_organization={"output_format": "parquet"}` (`zstd` unless
+  `compression` says otherwise) or `{"compression": "zstd"}`. A
+  `DataOrganizationConfig` object must name its `output_format`. The load phase converts the files, so `benchbox
   datagen` refuses both options for TPC-DI. Expect little change: at scale 0.1 the historical
   load took 1.17 s from text, 1.13 s from Parquet and 1.18 s from Zstandard on
   DuckDB, and 2.05, 1.97 and 2.03 s on ClickHouse Local (medians of three

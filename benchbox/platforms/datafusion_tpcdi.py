@@ -150,11 +150,11 @@ class DataFusionTPCDIHooks(TPCDIHooks):
             read = partial(connection.read_csv, options=options)
         if spec.filename:
             frames = (read(path).with_column("filename", lit(path)) for path in paths)
+            frame = next(frames)
+            for other in frames:
+                frame = frame.union(other)
         else:
-            frames = (read(path) for path in paths)
-        frame = next(frames)
-        for other in frames:
-            frame = frame.union(other)
+            frame = read(list(paths))
         for (name, sql_type), field in zip(spec.columns, schema):
             if sql_type == "BOOLEAN" or parquet:
                 column = name.lower()

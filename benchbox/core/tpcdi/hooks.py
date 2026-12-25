@@ -54,10 +54,8 @@ class TPCDIHooks:
 
 class DuckDBSessionHooks(TPCDIHooks):
     def load_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:
-        files = ", ".join("'" + path.replace("'", "''") + "'" for path in paths)
-        self.execute(
-            connection, f"CREATE TEMP VIEW {relation} AS SELECT * FROM read_parquet([{files}], filename = true)"
-        )
+        finish_unfinished_result(connection)
+        connection.register(relation, connection.read_parquet(list(paths), filename=True))
 
     def load_arrow(self, connection: Any, relation: str, table: Any) -> None:
         finish_unfinished_result(connection)
@@ -66,7 +64,6 @@ class DuckDBSessionHooks(TPCDIHooks):
     def drop_table(self, connection: Any, table: str) -> None:
         finish_unfinished_result(connection)
         connection.unregister(table)
-        connection.execute(f"DROP VIEW IF EXISTS {table}")
 
 
 @dataclass(frozen=True)

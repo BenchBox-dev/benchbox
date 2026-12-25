@@ -104,9 +104,9 @@ class DataOrganizationConfig:
     partition_by: list[str] = field(default_factory=list)
     cluster_by: list[str] = field(default_factory=list)
     clustering_method: str = "z_order"
-    output_format: str = "parquet"
+    output_format: str | None = None
     row_group_size: int = PARQUET_ROW_GROUP_ROWS
-    compression: str = "zstd"
+    compression: str | None = None
     physical_partitioning: bool = False
     parts: int = 1
     max_partitions: int = 1024
@@ -116,6 +116,10 @@ class DataOrganizationConfig:
     table_clustering_methods: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        self.output_format_chosen = self.output_format is not None
+        self.output_format = self.output_format or "parquet"
+        if self.compression is None:
+            self.compression = "none" if self.output_format == "text" else "zstd"
         if type(self.row_group_size) is not int or self.row_group_size <= 0:
             raise ValueError(f"row_group_size must be positive, got {self.row_group_size}")
         for name in ("parts", "max_partitions"):

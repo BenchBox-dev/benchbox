@@ -15,7 +15,7 @@ import yaml
 from click.testing import CliRunner
 
 from benchbox.cli.app import cli
-from benchbox.core.data_organization.config import DataOrganizationConfig, parse_file_layout
+from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, parse_file_layout
 from benchbox.core.runner.runner import run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpcdi import platform_power, xml_client
@@ -369,17 +369,36 @@ def test_the_command_line_accepts_compression_that_is_off(
 
 @pytest.mark.fast
 @pytest.mark.parametrize(
-    ("config", "record"),
+    ("settings", "record"),
     [
-        (DataOrganizationConfig(), "format=parquet,compression=zstd"),
-        (DataOrganizationConfig(output_format="text", parts=2), "parts=2,compression=zstd"),
+        ({"output_format": "text", "parts": 2}, "parts=2"),
+        ({"output_format": "text", "compression": "zstd"}, "compression=zstd"),
+        ({"output_format": "parquet"}, "format=parquet,compression=zstd"),
     ],
-    ids=["parquet-zstd-by-default", "text-zstd"],
+    ids=["text", "text-zstd", "parquet"],
 )
-def test_a_python_config_object_means_the_format_and_codec_it_holds(
-    config: DataOrganizationConfig, record: str
-) -> None:
-    assert str(input_layout.request_from(config)) == record
+def test_a_config_object_and_a_dict_ask_for_the_same_files(settings: dict, record: str, tmp_path: Path) -> None:
+    for organization in (settings, DataOrganizationConfig(**settings)):
+        run = TPCDIBenchmark(scale_factor=0.01, output_dir=tmp_path, data_organization=organization)
+        assert str(run._layout_request) == record
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize("config", [DataOrganizationConfig(), DataOrganizationConfig(parts=2)])
+def test_a_config_object_without_an_output_format_is_refused(config: DataOrganizationConfig) -> None:
+    with pytest.raises(ValueError, match='needs output_format="text" or "parquet"'):
+        input_layout.request_from(config)
+
+
+@pytest.mark.medium
+def test_a_text_config_object_writes_plain_text_on_an_engine_without_converted_inputs(staging: Path) -> None:
+    config = DataOrganizationConfig(table_configs={"Trade": [SortColumn(name="t_id")]}, output_format="text")
+    run = TPCDIBenchmark(scale_factor=0.01, output_dir=staging.parents[1], data_organization=config)
+
+    run.begin_dataframe_run(profile_for("postgresql", "sql"))
+
+    assert (run.etl_source_dir / "Batch1" / "Trade.txt").is_file()
+    run.release_input_layout()
 
 
 @pytest.mark.medium
