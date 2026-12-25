@@ -74,6 +74,8 @@ With ANSI mode off, casts of invalid values and division by zero return `NULL`, 
 
 The result records what ran in `platform.execution_engine.observed`: `velox`, `mixed` or `standard`. A run in which every observed query plan ran on vanilla Spark fails validation. Data loading (reading CSV and writing Parquet) still runs on vanilla Spark.
 
+Velox timings taken with BenchBox 0.6.0 or earlier on Spark 4 measured plain Spark. No Velox result was ever published.
+
 ## Memory Sizing
 
 Velox uses off-heap memory allocated independently of the JVM heap. Both must fit within the container memory limit (`docker run --memory`).
