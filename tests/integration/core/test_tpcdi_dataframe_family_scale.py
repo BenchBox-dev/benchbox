@@ -107,7 +107,7 @@ def datafusion_sql_calls(monkeypatch) -> list[str]:
 def this_tree_accepted(monkeypatch) -> None:
     rule = copy.deepcopy(corpus_rule.load_data())
     accepted = rule["tpcdi_etl"]["accepted_sql_sha256"]
-    for platform in ("datafusion", "pandas"):
+    for platform in ("datafusion", "pandas", "dask"):
         digest = _etl_evidence(profile_for(platform, "dataframe"))["sql_sha256"]
         accepted.setdefault(f"{platform}:dataframe", []).append(digest)
     monkeypatch.setattr(corpus_rule, "load_data", lambda *_: rule)
@@ -186,4 +186,33 @@ def test_the_pandas_dataframe_benchmark_passes_without_sql_or_another_engine(tmp
         refuse(adapter, "create_context")
 
     assert_the_dataframe_benchmark_passes("pandas-df", "pandas", tmp_path, monkeypatch)
+    assert calls == []
+
+
+def test_the_dask_dataframe_benchmark_passes_without_sql_or_another_engine(tmp_path, monkeypatch, this_tree_accepted):
+    import dask.dataframe as dd
+    import pandas as pd
+
+    from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
+    from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+
+    calls: list[str] = []
+
+    def refuse(owner: object, name: str) -> None:
+        def refused(*args, **kwargs):
+            calls.append(name)
+            raise AssertionError(f"Dask DataFrame mode called {name}")
+
+        monkeypatch.setattr(owner, name, refused)
+
+    for name in ("read_sql", "read_sql_query", "read_sql_table"):
+        refuse(pd, name)
+    for name in ("read_sql", "read_sql_query", "read_sql_table"):
+        refuse(dd, name)
+    for adapter in (PolarsDataFrameAdapter, DataFusionDataFrameAdapter):
+        refuse(adapter, "create_context")
+    refuse(PandasDataFrameAdapter, "create_etl_context")
+
+    assert_the_dataframe_benchmark_passes("dask-df", "dask", tmp_path, monkeypatch)
     assert calls == []
