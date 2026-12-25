@@ -59507,18 +59507,13 @@
       "title": "Check that BenchBox's theseus pin retries quota-failed reviews, and bump it if not"
     },
     "review-rollout-cleanup-20261223": {
-      "claim": {
-        "expires_at": "2026-12-26T13:59:01Z",
-        "generation": "db7ea685229e4dce88030515e1234b76",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204"
-      },
+      "claim": null,
       "needs": [
         "adopt-shared-review-config-20261223",
         "adopt-theseus-0-3-14-20261224"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Close replaced review drafts and remove rollout leftovers"
     },
     "review-soundness-merge-ceremony": {

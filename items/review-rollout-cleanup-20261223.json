@@ -11,6 +11,7 @@
     "Verify: each removed worktree belonged to this rollout and had no uncommitted, untracked or unpushed work; list any that were kept and why.",
     "Guardrail: never force-remove a worktree, delete a branch or touch another session's work."
   ],
+  "closing_note": "Five drafts closed with links to their replacements (Theseus 188 and 175, BenchBox 5202, benchbox-datagen 98, benchbox-sqlglot 263); their branches exist. 20 worktrees removed without force after checking each was clean, pushed and unused; every local branch was kept. Kept: theseus.wt-fit-fallbacks (unpushed commits from closed PR 189). Removed 22 loose files and gw-restart, all created during this rollout; 54 older loose files in that folder predate it and were left. The review gateway still answers.",
   "context": "Guardrails: merge only with a hosted SHIP on the exact head and green required checks (Theseus, datagen, sqlglot: --match-head-commit; BenchBox: make pr-arm). Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Post an owner ruling only where a finding disputes a choice the owner already made and brings no new evidence; fix or dispute everything else. On an empty model list, an unexpected answering model or an invalid verdict, stop and ask the owner; do not roll back without an answer. Commit as Joe Harris with no agent trailers. No credentials, account names or raw logs in trackers or PRs.\n\n24 Dec 2026: scope checked. Drafts still open: Theseus 188 and 175, BenchBox 5202, benchbox-datagen 98, benchbox-sqlglot 263. Worktrees from this rollout, all under ~/Developer/worktrees: BenchBox.wt-retire-claude-5-5, BenchBox.wt-theseus-0-3-13 and -14; benchbox-datagen.wt- and benchbox-sqlglot.wt- astra-reviewers, shared-settings, theseus-0-3-12 and -14; theseus.wt- astra-reviewers, shared-settings, fit-fallbacks, invisible-mention-marks, release-0-3-10, release-0-3-14, release-commit-0-3-13 and -14, theseus-0-3-12 and -14. Other worktrees there belong to other work: leave them. Keep every branch; fix/review-gateway-quota-health (closed PR 5203) holds one commit that was never pushed. Remove a worktree only when it is clean and unused, without --force. Scripts to remove: the .sh and .py files directly in that folder that this rollout made, and gw-restart; check each is unused by another session first.\n\n2026-12-25: hosted-routes-20261220 is done in all four trackers, so the five drafts were closed, each with a link to its replacement, and every branch still exists: Theseus 188 (replaced by 204) and 175 (by 190), BenchBox 5202 (by 5255 and 5295), benchbox-datagen 98 (by 118), benchbox-sqlglot 263 (by 278). Scripts and worktrees wait until adopt-theseus-0-3-14-20261224 is done in Theseus, benchbox-datagen and benchbox-sqlglot.",
   "decisions": [
     {
@@ -97,6 +98,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d677365361a146bcba728b9b95f98919",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-25T13:59:08Z",
+      "client": "omp-coding-agent",
+      "generation": "db7ea685229e4dce88030515e1234b76",
+      "op": "finish",
+      "op_id": "1933f3eb31a248c3ab1f819a41bbc1d8",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
