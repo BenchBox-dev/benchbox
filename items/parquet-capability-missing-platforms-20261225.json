@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "The real platform_name of every registered adapter resolves in format_capabilities.py, or is on a named list of exclusions (test).",
+    "A refused format writes no file (test; it generates first on develop).",
+    "Each newly accepted platform has a loader test with equal rows; ClickHouse Local, DuckLake and PySpark SQL also have a real SF 0.01 load.",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "Refusal reproduced 2026-12-25 for all eight adapters. Loader support was read by a subagent, not run. Code: benchbox/platforms/base/format_capabilities.py:198, :256; core/runner/runner.py:1906, :2051, :2172. Correctly refused and not in scope: Athena, Synapse, Firebolt, Databend (text loaders), QuestDB in ILP mode, InfluxDB (influxdb-general-loader-uat).",
+  "description": "Problem: ClickHouse Local, ClickHouse Server, Starburst, Velox, DuckLake, pg_mooncake, Snowpark Connect and PySpark SQL refuse --table-format parquet although their loaders have a Parquet path, and the refusal comes only after the data is generated. Outcome: each is accepted when proven, and an unsupported format is refused before generation.\nDecision gates: map the two ClickHouse display names to clickhouse. Register each other platform only with a test of its own loader; leave it refused, with the reason recorded here, if there is none. Snowpark Connect needs no live account: a loader test is enough for listing it, but its message must say it was not run live.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:51:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7b29a71418584bd4b5e3d059c2e5e1f0",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
