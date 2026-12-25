@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import signal
 import sys
 from pathlib import Path
 
@@ -14,6 +13,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from benchbox.utils import host_lock
 from tests.uat import docker_assets, managed_runtime, matrix, mocker_launch
+from tests.uat.timeouts import handling_stop_signals
 
 DOCUMENT_ONLY_PLATFORMS = frozenset()
 
@@ -322,7 +322,5 @@ def _stop_on_signal(signum: int, _frame: object) -> None:
 
 
 if __name__ == "__main__":
-    for name in ("SIGTERM", "SIGHUP"):
-        if hasattr(signal, name):
-            signal.signal(getattr(signal, name), _stop_on_signal)
-    raise SystemExit(main())
+    with handling_stop_signals(_stop_on_signal):
+        raise SystemExit(main())
