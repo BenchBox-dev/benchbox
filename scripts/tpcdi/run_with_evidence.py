@@ -6,12 +6,16 @@ import os
 import sys
 import traceback
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
 
 from benchbox.cli.app import main as benchbox_main
 from benchbox.core.tpcdi import benchmark as tpcdi_benchmark
+from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks
 from benchbox.core.tpcdi.export import export_directory
 from benchbox.core.tpcdi.schema import CORE_TABLES
+from benchbox.platforms.databend_tpcdi import DatabendTPCDIHooks
+from benchbox.utils.clock import mono_time
 
 AUDIT_ROWS_VARIABLE = "BENCHBOX_TPCDI_AUDIT_ROWS"
 FAULTS: list[str] = []
@@ -67,7 +71,33 @@ def report_power_faults(finish_power_test):
     return recorded
 
 
+STATEMENT_LOG_VARIABLE = "BENCHBOX_TPCDI_STATEMENT_LOG"
+
+
+def timed(call, log: Path):
+    def recorded(self, connection, sql, *args, **kwargs):
+        label = " ".join(str(sql).split())[:300]
+        with log.open("a", encoding="utf-8") as stream:
+            stream.write(f"start {datetime.now().isoformat()} {label}\n")
+        started = mono_time()
+        try:
+            return call(self, connection, sql, *args, **kwargs)
+        finally:
+            with log.open("a", encoding="utf-8") as stream:
+                stream.write(f"seconds {mono_time() - started:.3f} {label}\n")
+
+    return recorded
+
+
+def record_statement_times(log: Path) -> None:
+    DatabaseAPIHooks.execute = timed(DatabaseAPIHooks.execute, log)
+    DatabendTPCDIHooks._run = timed(DatabendTPCDIHooks._run, log)
+    DatabendTPCDIHooks.load_files = timed(DatabendTPCDIHooks.load_files, log)
+
+
 def main() -> int:
+    if log := os.environ.get(STATEMENT_LOG_VARIABLE):
+        record_statement_times(Path(log))
     tpcdi_benchmark.run_audit = keep_audit_rows(tpcdi_benchmark.run_audit)
     tpcdi_benchmark.export_warehouse = export_every_table(tpcdi_benchmark.export_warehouse)
     tpcdi_benchmark.TPCDIBenchmark.finish_power_test = report_power_faults(

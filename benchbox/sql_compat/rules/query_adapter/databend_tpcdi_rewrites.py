@@ -33,7 +33,6 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         "cast_message_data_to_bigint",
         "aggregate_correlated_scalar_subqueries",
         "decorrelate_aggregate_scalar_subqueries",
-        "databend_functions",
     ),
     type_map={"TIME": "VARCHAR"},
     flag_type_map={"BOOLEAN": "BOOLEAN"},

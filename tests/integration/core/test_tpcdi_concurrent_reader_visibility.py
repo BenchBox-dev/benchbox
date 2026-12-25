@@ -993,6 +993,24 @@ def test_databend_reader_sees_each_step_only_before_or_after_a_shadow_swap(stagi
     report(capsys, "databend", observation, assert_each_step_is_seen_only_before_or_after(observation))
 
 
+def test_databend_reader_without_the_harness_lock_sees_parents_before_their_children(staging, monkeypatch):
+    hooks, connection = databend_engine()
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+
+            def unlocked(sql: str) -> tuple[Any, ...]:
+                (row,) = hooks._run(warehouse.session.connection, sql, None)
+                return tuple(row)
+
+            recorder = Recorder(unlocked, lambda: hooks._run(warehouse.session.connection, MARKER_INSERT, None))
+            record_between_steps(recorder, monkeypatch)
+            inside = record_inside_publication(hooks, recorder, [(hooks, "execute")], monkeypatch)
+            record_batch(warehouse, staging, recorder)
+    finally:
+        connection.close()
+    assert inside
+
+
 @pytest.mark.parametrize("engine", [firebolt_engine])
 def test_local_server_reader_sees_each_step_only_before_or_after_a_transaction(engine, staging, monkeypatch, capsys):
     hooks, connection = engine()

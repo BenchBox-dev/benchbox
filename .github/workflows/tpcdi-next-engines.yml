@@ -9,9 +9,9 @@ permissions:
 
 jobs:
   databend:
-    name: databend sweep and SF0.01 attempt
+    name: databend SF3 attempt 1
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 300
     env:
       BENCHBOX_ACKNOWLEDGE_BILLABLE_PLATFORM: '1'
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
@@ -39,38 +39,45 @@ jobs:
           docker compose -f "$COMPOSE" up -d --wait --wait-timeout 600
           docker compose -f "$COMPOSE" config --images | tee "$EVIDENCE/image.txt"
 
-      - name: Sweep every ETL and audit unit
-        id: sweep
+      - name: Audit proof on broken warehouses
         run: |
           set -euo pipefail
-          uv run --no-sync python scripts/tpcdi/sweep_statements.py databend "$EVIDENCE/sweep.json" 2>&1 | tee "$EVIDENCE/sweep.log"
-          jq -e '.failed_units == []' "$EVIDENCE/sweep.json"
+          scripts/tpcdi/run_engine.sh 0.01 duckdb
+          uv run --no-sync python scripts/tpcdi/audit_proof.py matrix
 
-      - name: SF0.01 attempt 1, DuckDB and Databend from one generated source
+      - name: Check the SF3 time estimate from SF0.01 and SF0.1
+        id: estimate
         run: |
-          set +e -uo pipefail
-          run() {
-            local name="$1" platform="$2" options="$3" option=()
-            for pair in $options; do option+=(--platform-option "$pair"); done
-            mkdir -p "$EVIDENCE/$name"
-            BENCHBOX_RESULTS_DIR="$EVIDENCE/$name/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$name/export" \
-              BENCHBOX_TPCDI_AUDIT_ROWS="$EVIDENCE/$name/audit-rows.json" \
-              /usr/bin/time -v -o "$EVIDENCE/$name/time.txt" \
-              uv run --no-sync python scripts/tpcdi/run_with_evidence.py run -vv --platform "$platform" --benchmark tpcdi --scale 0.01 \
-              --phases generate,load,power "${option[@]}" --non-interactive --timeout 1200 < /dev/null \
-              2>&1 | tee "$EVIDENCE/$name/run.log"
-            echo "exit ${PIPESTATUS[0]}" | tee "$EVIDENCE/$name/exit.txt"
-          }
-          run duckdb duckdb allow_third_party_extensions=true
-          run databend databend 'host=localhost port=8000 username=benchbox password=benchbox ssl=false'
-          uv run --no-sync python scripts/tpcdi/show_audit.py "$EVIDENCE/duckdb" "$EVIDENCE/databend" 2>&1 | tee "$EVIDENCE/audit.log"
-          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "$EVIDENCE/duckdb/export" "$EVIDENCE/databend/export" 2>&1 | tee "$EVIDENCE/comparison.log"
-          code=${PIPESTATUS[0]}
-          echo "comparison exit $code" | tee -a "$EVIDENCE/comparison.log"
-          grep -qx 'exit 0' "$EVIDENCE/databend/exit.txt" && test "$code" -eq 0
+          set -euo pipefail
+          scripts/tpcdi/run_engine.sh 0.01 databend
+          scripts/tpcdi/run_engine.sh 0.1 databend
+          python3 - <<'PY' | tee "$EVIDENCE/estimate.txt"
+          import glob, json, os, re
+          def figures(scale):
+              root = f"{os.environ['EVIDENCE']}/sf{scale}/databend"
+              path = next(p for p in glob.glob(f"{root}/results/**/*.json", recursive=True) if "plan" not in p)
+              timing = json.load(open(path))["benchmark"]["tpcdi"]["timing"]["monotonic_seconds"]
+              audit = float(re.search(r"automated audit finished in ([\d.]+) seconds", open(f"{root}/run.log").read())[1])
+              return sum(timing.values()), audit
+          small, large = figures("0.01"), figures("0.1")
+          over = []
+          for name, limit, a, b in zip(("load", "audit"), (3600, 7200), small, large):
+              estimate = b + max(b - a, 0) / 0.09 * 2.9
+              print(f"{name}: SF0.01 {a:.1f} s, SF0.1 {b:.1f} s, linear SF3 estimate {estimate:.0f} s, limit {limit} s")
+              over.append(estimate > limit)
+          if any(over):
+              raise SystemExit("the estimate exceeds a limit; SF3 attempt not started")
+          PY
+
+      - name: SF3 attempt 1, DuckDB and Databend from one generated source
+        id: attempt
+        run: |
+          scripts/tpcdi/run_engine.sh 3 duckdb
+          scripts/tpcdi/run_engine.sh 3 databend
+          uv run --no-sync python scripts/tpcdi/audit_proof.py sf3
 
       - name: Reader, two-change and mid-batch tests
-        if: ${{ !cancelled() && steps.sweep.outcome != 'failure' }}
+        if: ${{ !cancelled() && steps.estimate.outcome == 'success' }}
         run: |
           set -o pipefail
           uv run --no-sync python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py \
@@ -84,15 +91,17 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: tpcdi-next-databend
+          name: tpcdi-next-databend-sf3
           path: |
             evidence/*.txt
             evidence/*.log
             evidence/*.json
-            evidence/*/*.log
-            evidence/*/*.txt
-            evidence/*/*.json
-            evidence/*/results
-            evidence/*/export
+            evidence/sf*/*.log
+            evidence/sf*/*.txt
+            evidence/sf*/*.json
+            evidence/sf*/*/*.log
+            evidence/sf*/*/*.txt
+            evidence/sf*/*/*.json
+            evidence/sf*/*/results
           retention-days: 14
           if-no-files-found: warn
