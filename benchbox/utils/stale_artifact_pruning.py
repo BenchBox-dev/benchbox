@@ -71,7 +71,7 @@ def prune_stale_table_artifacts(
                     to_remove.extend(compressed_shards)
         else:
             to_remove.extend((*compressed_single, *compressed_shards, *raw_shards))
-            if raw_shards and expect_sharded:
+            if expect_sharded:
                 to_remove.append(raw_single)
 
         for candidate in to_remove:
