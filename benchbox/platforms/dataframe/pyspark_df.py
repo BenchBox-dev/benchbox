@@ -9,9 +9,11 @@ import io
 import logging
 import os
 import sys
+import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 from benchbox.platforms.pyspark import (
     PYSPARK_AVAILABLE,
@@ -114,6 +116,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
 
         self._spark: SparkSession | None = None
         self._session_claimed = False
+        self._staged: tempfile.TemporaryDirectory[str] | None = None
 
         self._validate_and_apply_tuning()
 
@@ -166,6 +169,9 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         return self._get_or_create_session()
 
     def close(self) -> None:
+        if self._staged is not None:
+            self._staged.cleanup()
+            self._staged = None
         if self._session_claimed:
             SparkSessionManager.release()
             self._session_claimed = False
@@ -466,7 +472,8 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
                 text = pc.replace_substring_regex(text, r"\.0+$", "")
                 table = table.set_column(index, field.with_type(pa.string()), text)
 
-        if not (PYSPARK_VERSION or "").startswith("3."):
+        local = self._master.startswith("local")
+        if not local and not (PYSPARK_VERSION or "").startswith("3."):
             return self.spark.createDataFrame(table)
 
         from pyspark.sql.pandas.types import from_arrow_type
@@ -477,7 +484,18 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
                 for field in table.schema
             ]
         )
+        if local:
+            return self._read_from_disk(table, schema)
         return self.spark.createDataFrame(table.to_pylist(), schema=schema)
+
+    def _read_from_disk(self, table: Any, schema: StructType) -> PySparkLazyDF:
+        import pyarrow.parquet as pq
+
+        if self._staged is None:
+            self._staged = tempfile.TemporaryDirectory(prefix="benchbox-pyspark-")
+        path = Path(self._staged.name) / f"{uuid4().hex}.parquet"
+        pq.write_table(table, path)
+        return self.spark.read.schema(schema).parquet(str(path))
 
     def native_to_arrow(self, df: PySparkLazyDF) -> Any:
         if hasattr(df, "toArrow"):
