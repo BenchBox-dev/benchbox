@@ -4,6 +4,11 @@
     "Cover 0, 1 and at least 2 usable anchor observations: insufficient evidence fails clearly or selects additional eligible evidence within budget; sufficient evidence builds and reproduces in the declared anchor units.",
     "If already superseded, cite the replacement proof. Otherwise land the smallest reviewed change or record the unavailable evidence and the next valid recovery trigger."
   ],
+  "acceptance_met": [
+    "Record exact source ages/CPU counts, and the current selected-rule and schema-2 contract on the inspected revision.",
+    "Cover 0, 1 and at least 2 usable anchor observations: insufficient evidence fails clearly or selects additional eligible evidence within budget; sufficient evidence builds and reproduces in the declared anchor units.",
+    "If already superseded, cite the replacement proof. Otherwise land the smallest reviewed change or record the unavailable evidence and the next valid recovery trigger."
+  ],
   "context": "2026-12-24: refresh run 51469471210 (merged as #5288) kept 20 runs, of which only 2 were on the anchor model amd epyc 7763. The others: 9v74 5, xeon 6975p-c 5, 9v45 3, xeon 8573c 3, xeon 8370c 2. It built and reproduced, so 2 was enough this time, with no margin.\n\n2026-12-24, checked on develop. Contract: at least 2 usable runs on amd epyc 7763 give a model anchor; fewer give a median anchor. The ceiling file is in 7763 units.\nReproduced through build_speed_model and baseline_ceiling_seconds: 0 and 1 anchor runs are refused (\"anchored on median ... but the ceiling is in anchor model ... units\"); 2 are accepted. Existing tests cover 0, 2 and the unit refusal.\nAnchor runs of 20 per refresh, oldest first since CPU models were recorded: 9, 8, 5, 6, 7, 2. The latest two: 51296677165 and 51413636954. All 20 sources report cpu_count 4 where read; ages not yet tabulated.\nRemedy in progress: recovery steps in docs/internal/nightly-t3.md, same change as fast-baseline-refresh-closeout-gaps-20261224. No code or policy change proposed.\n\n2026-12-24, source ages for refresh 51469471210 (2026-12-24T00:04:37Z): the 20 source runs were created 2026-12-23T03:27:28Z (51237766493) to 2026-12-23T20:48:53Z (51434808231), so 3 to 21 hours old. All 20 report cpu_count 4. Recovery steps are in PR #5314; close this item when it merges.",
   "description": "## Problem\nThe fitted speed model falls back to a median anchor if it cannot fit the EPYC 7763 with at least two usable observations. The schema-2 ceiling correctly refuses that different unit. A refresh may therefore have ≥10 otherwise qualifying sources yet be unable to produce a ceiling-compatible baseline. This is a code-path risk, not an observed production failure.\n\n## Decision gates\nFirst inspect whether the normalizer selected by #4691 preserves or supersedes the same anchor contract. Measure anchor availability in recent retained eligible sources and reproduce zero, one and ≥2 usable anchor observations. If the live contract still needs a remedy, prefer deterministically selecting valid anchor evidence within the existing source/provenance rules, or a specific early failure with recovery instructions if valid evidence does not exist. Any anchor, unit, ceiling, minimum or API-budget policy change needs owner approval.\n\n## Guardrails\nDo not change the 2,221 s ceiling, silently convert units, allow a median baseline to satisfy an EPYC-model ceiling, relax source rules, change the active normalizer, or bypass reproduction. Use a linked worktree for any approved code change, focused verification and normal exact-head CI/review. Never bypass a soundness gate or broaden permissions. No source edits or hosted dispatches solely to manufacture measurement evidence.",
   "links": [
@@ -59,6 +64,14 @@
       "generation": "6a204376ebc6495ca8d3c04a2a6eb301",
       "op": "take",
       "op_id": "72e99d45abe10ba925f2ec9a3b82404a",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-25T01:28:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "65fa62803a2dd5efbea3cfdde68d6d28",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
