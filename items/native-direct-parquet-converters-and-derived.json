@@ -112,7 +112,9 @@
       "from_item": "native-direct-parquet-converters-and-derived",
       "id": 7,
       "reason": "Existing fault on develop: the default taxi_types selection is recorded as native_table_selection (rule from #5000), which the runner treats as an incomplete dataset, so freshly generated data is rejected and cached data never reused. Accept a selection that equals the benchmark's configured tables, and test it through the runner.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-25T20:53:13Z",
+      "resolved_item": "nyctaxi-native-synthetic-fallback-manifest-20261225",
       "summary": "nyctaxi with an explicit native backend and synthetic fallback always fails with 'missing or stale manifest'"
     }
   ],
@@ -326,6 +328,14 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "f15c253bebcc47f6aa1eb43a12becac2",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:53:14Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "f2370c20e5344162a2a4d46c0450d135",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
