@@ -56659,11 +56659,12 @@
     "redshift-trust-certification": {
       "claim": null,
       "needs": [
-        "redshift-trust-regression"
+        "redshift-trust-regression",
+        "redshift-live-cache-scan-check-20261225"
       ],
       "priority": "high",
       "status": "blocked",
-      "title": "Certify Redshift measurement separately on RG, RA3 and Serverless"
+      "title": "Certify Redshift benchmark results on the endpoint that will run SF1000"
     },
     "redshift-trust-identity": {
       "claim": null,

@@ -1,11 +1,13 @@
 {
   "acceptance": [
-    "Before any network operation obtain approval with deployment, credentials readiness, capacity, command, cost ceiling, runtime, stop conditions and private artifact location. Use heavy-work controls. Record build, driver, region, engine, actual capacity, snapshot and session.",
-    "Run OFF/OFF/ON/ON/ON/OFF on identical data-reading SQL. Independently reconcile distinct SYS IDs, flags, timing, stable results and same-ID S3 detail for a miss. Require a confirmed enabled hit; do not assume first ON misses. Stop on drift, unexpected hit, missing or ambiguous evidence or cost risk.",
-    "For each approved deployment: SF0.01 notuning native and Iceberg controls, all TPC-H queries, representative TPC-DS, then SF1/10. Record independent validated bundles, request/result bytes, timing, capacity, scan support and conformance. No refresh or publication. Do not close other platform/corpus tasks; untested targets stay unverified."
+    "Owner approval for the named runs is recorded as a decision before any connection.",
+    "Each run has a validated private bundle, and its verdict records build, node type or RPU, region, driver, Iceberg snapshot, runtime and actual cost.",
+    "Query IDs, cache flags, planning time and scanned bytes are checked against Redshift history for every query at SF0.01 and a stated sample at SF1.",
+    "On a provisioned cluster, scan figures for a filtered query such as TPC-H Q6 are compared with SVL_S3QUERY_SUMMARY. On Serverless this is recorded as not applicable.",
+    "Everything the runs created is deleted and checked, or listed for the owner."
   ],
-  "blocked_reason": "No live AWS calls or spend; block certification pending separate approval",
-  "context": "Serial Redshift remediation 7/8. Owner hold: no AWS calls or spend. Requires new explicit approval with target, budget, command, runtime, private log and stop rules. No trial, provisioning, catalog mutation or publication. Decisions apply as recorded below.\n\nLive check to add: on a provisioned cluster (RG and RA3), compare external_scan_bytes and external_scan_rows with s3_scanned_bytes and s3_scanned_rows in SVL_S3QUERY_SUMMARY for a filtered query such as TPC-H Q6. AWS documents SYS_EXTERNAL_QUERY_DETAIL returned_* as scanned volume for S3 rows; a hosted reviewer read them as volume after filtering, so confirm it with live data before publishing scan figures.\n\n2026-12-24: the small live check is ready in develop (PRs 5245, 5280, 5304) and has never been run. It sends six SUM queries on one Iceberg column and compares cache hits, query IDs, scanned bytes and planning time with the Redshift history. Planning time comes from the same view BenchBox reads, so a match proves the figure reaches the result, not that Redshift measured it correctly. Waiting for the owner: endpoint that will run SF1000, external_schema.table.numeric_column, confirmation that it is running at patch 208 or later and reachable, and approval of 10 minutes and US$5. The saved login is for a Serverless endpoint and dates from March 2026.",
+  "blocked_reason": "Waits for a passing live check, then needs separate owner approval of the runs and their cost.",
+  "context": "2026-12-25: rewritten to match owner decision 3, which replaced separate certification of RG, RA3 and Serverless. The six-query check moved to redshift-live-cache-scan-check-20261225.\nScan figures: AWS documents returned_* in SYS_EXTERNAL_QUERY_DETAIL as scanned volume for S3 rows. A hosted reviewer read them as volume after filtering, so confirm this with live data before publishing scan figures.\nAll engineering is merged: PRs 5214, 5229, 5230, 5231, 5245, 5280 and 5304. No live Redshift run has been made.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c2a839cda3dc93bdbf2f7a6f",
@@ -35,7 +37,7 @@
       "text": "Certify only the endpoint that will run SF1000, not RG, RA3 and Serverless. The six-query cache and scan check is its own first step with its own approval; it does not wait for work on other platforms. Not approved yet: finish the code first and ask again. No AWS calls."
     }
   ],
-  "description": "After engineering merges and fresh approval, start with a small read-only deterministic aggregate on an existing patch-208-or-later endpoint. Certify each deployment independently; no extrapolation to untested ones or public results.",
+  "description": "## Problem\nThe live check in redshift-live-cache-scan-check-20261225 covers one query on one table. Before SF1000, whole benchmark runs must also be shown to be right on the same endpoint: results load, answers are correct, and every figure is attributed.\n\n## Change\nOn the one endpoint that will run SF1000, run small TPC-H benchmarks, native and Iceberg, and check each result bundle against Redshift's own history. Owner decision 3 limits this to that endpoint; RG, RA3 and Serverless are not all needed. Untested deployment types stay unverified.\n\n## Decision gates (owner)\n1. The live check has passed. If it has not, do not start.\n2. Runs and scales. Proposed: TPC-H SF0.01, then SF1, without tuning, native and Iceberg. TPC-DS and SF10 only if the owner asks.\n3. Any step that creates tables, schemas or S3 data needs its own approval, with deletion steps.\n4. Time and spending limits, based on the cost measured in the live check. Not approved.\n\n## Verification rubric\nPass: every query succeeds; answers match the reference at that scale, and native and Iceberg answers agree; each measured query has a trusted query ID, no unexpected cache hit, and scan and planning figures or a stated reason; the bundle passes scripts/validate_submission.py.\nFail: any wrong answer, a missing figure without a reason, or a figure that differs from Redshift's history.\n\n## Guardrails\n- Approval is for one named run. Never infer it from another item, an earlier approval or \"proceed\".\n- Never print or record credentials, account names or endpoint addresses. This tracker is public.\n- Keep raw output in a private log; record only the verdict, build, node type or RPU, and cost here.\n- Do not edit product code during the run. A mismatch becomes its own item, and the run stops.\n- Do not publish any figure from this item.\n- Stop on the first wrong answer, on changed source data, or at either limit.",
   "links": [
     "schema-24-platform-timing-cloud-adapters-unverified-20261111",
     "new-platform-tpch-smoke-20261006",
@@ -98,6 +100,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2416b9e3a95e403887c2a7082802eae5",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-25T18:47:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "42eb65303d764397b02fd1f20937809b",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
