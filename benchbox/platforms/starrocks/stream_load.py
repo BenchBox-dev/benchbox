@@ -16,6 +16,16 @@ from benchbox.platforms.base.data_loading import (
     validate_sql_identifier,
 )
 from benchbox.platforms.starrocks import _dependencies
+from benchbox.platforms.stream_load_labels import (
+    ABORTED,
+    LABEL_EXISTS,
+    PUBLISH_TIMEOUT,
+    SUCCESS,
+    VISIBLE,
+    new_label,
+    sent_row_count,
+    wait_until_visible,
+)
 
 _CHUNK_BYTES = 8 * 1024 * 1024
 _NULL_MARKER = "\\N"
@@ -23,7 +33,7 @@ _NULL_TEXT_TOKENS = ("nan", "inf", "-inf", "+inf")
 _PARQUET_NULL_SENTINEL = "\x00benchbox-null\x00"
 _QUOTED_PARQUET_NULL = re.compile(rb'(?<![^,\n])"\x00benchbox-null\x00"(?=[,\n]|\Z)')
 _MAX_ATTEMPTS = 3
-_SUCCESS_STATUSES = frozenset(("Success", "Publish Timeout"))
+_UNKNOWN_STATE = "UNKNOWN"
 
 
 def treats_empty_as_null(delimiter: str, null_marker: str | None = None) -> bool:
@@ -90,6 +100,7 @@ class StreamLoadTarget:
     database: str
     username: str
     password: str
+    sql_port: int = 9030
 
 
 def stream_load(
@@ -111,47 +122,111 @@ def stream_load(
         "strict_mode": "false",
         **headers,
     }
+    label = request_headers.setdefault("label", new_label(table_name))
 
-    response: Any = None
-    for attempt in range(1, _MAX_ATTEMPTS + 1):
+    attempt = 1
+    while True:
+        delay = 5 * attempt
         try:
             response = requests.put(url, headers=request_headers, data=chunks(), timeout=7200)
-        except requests.ConnectionError as exc:
-            if attempt < _MAX_ATTEMPTS:
-                logger.warning(
-                    "STREAM LOAD connection error for %s (attempt %d/%d): %s; retrying",
-                    table_name,
-                    attempt,
-                    _MAX_ATTEMPTS,
-                    exc,
-                )
-                _sleep(5 * attempt)
-                continue
-            raise RuntimeError(f"STREAM LOAD connection error for {table_name}: {exc}") from exc
-        if response.status_code in (200, 307):
-            if attempt < _MAX_ATTEMPTS and _backend_unavailable(response):
-                logger.warning(
-                    "STREAM LOAD BE unavailable for %s (attempt %d/%d); retrying", table_name, attempt, _MAX_ATTEMPTS
-                )
-                _sleep(10 * attempt)
-                continue
-            break
-        if 500 <= response.status_code < 600 and attempt < _MAX_ATTEMPTS:
-            logger.warning(
-                "STREAM LOAD HTTP %s for %s (attempt %d/%d); retrying",
-                response.status_code,
-                table_name,
-                attempt,
-                _MAX_ATTEMPTS,
-            )
-            _sleep(5 * attempt)
-            continue
-        raise RuntimeError(f"STREAM LOAD HTTP {response.status_code} for {table_name}: {response.text[:500]}")
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            failure = f"STREAM LOAD connection error for {table_name}: {exc}"
+        else:
+            if response.status_code in (200, 307):
+                if attempt < _MAX_ATTEMPTS and _backend_unavailable(response):
+                    logger.warning(
+                        "STREAM LOAD BE unavailable for %s (attempt %d/%d); retrying",
+                        table_name,
+                        attempt,
+                        _MAX_ATTEMPTS,
+                    )
+                    _sleep(10 * attempt)
+                    attempt += 1
+                    continue
+                result = json.loads(response.text)
+                if result.get("Status") != LABEL_EXISTS:
+                    return _loaded_rows(target, table_name, result, logger)
+                failure = f"STREAM LOAD for {table_name}: label {label} exists but no record shows its load visible"
+            elif 500 <= response.status_code < 600:
+                failure = f"STREAM LOAD HTTP {response.status_code} for {table_name}: {response.text[:500]}"
+            else:
+                raise RuntimeError(f"STREAM LOAD HTTP {response.status_code} for {table_name}: {response.text[:500]}")
 
-    result = json.loads(response.text)
-    if result.get("Status", "") not in _SUCCESS_STATUSES:
+        rows = _earlier_load_rows(target, label, logger)
+        if rows is not None:
+            return rows if rows >= 0 else sent_row_count(chunks(), request_headers, label)
+        if attempt >= _MAX_ATTEMPTS:
+            raise RuntimeError(failure)
+        logger.warning("%s (attempt %d/%d); retrying", failure, attempt, _MAX_ATTEMPTS)
+        _sleep(delay)
+        attempt += 1
+
+
+def _loaded_rows(target: StreamLoadTarget, table_name: str, result: dict[str, Any], logger: Any) -> int:
+    status = result.get("Status")
+    if status == PUBLISH_TIMEOUT:
+        label, txn_id = result["Label"], int(result["TxnId"])
+        if not wait_until_visible(lambda: _transaction_state(target, txn_id, logger), label=label):
+            raise RuntimeError(f"STREAM LOAD for {table_name}: transaction {txn_id} was aborted after Publish Timeout")
+    elif status != SUCCESS:
         raise RuntimeError(f"STREAM LOAD failed for {table_name}: {result.get('Message', result)}")
     return int(result.get("NumberLoadedRows", 0))
+
+
+def _query(target: StreamLoadTarget, sql: str, parameters: tuple[Any, ...], logger: Any) -> list[dict[str, Any]] | None:
+    pymysql = _dependencies.pymysql
+    if pymysql is None:
+        raise ImportError("Confirming a StarRocks Stream Load requires the 'pymysql' package")
+    try:
+        connection = pymysql.connect(
+            host=target.host,
+            port=target.sql_port,
+            user=target.username,
+            password=target.password,
+            connect_timeout=30,
+            autocommit=True,
+        )
+        try:
+            cursor = connection.cursor()
+            try:
+                cursor.execute(sql, parameters)
+                names = [column[0] for column in cursor.description]
+                return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+            finally:
+                cursor.close()
+        finally:
+            connection.close()
+    except (pymysql.Error, OSError) as exc:
+        logger.warning("Could not read StarRocks load state: %s", exc)
+        return None
+
+
+def _transaction_state(target: StreamLoadTarget, txn_id: int, logger: Any) -> str:
+    database = validate_sql_identifier(target.database, "database name")
+    records = _query(target, f"SHOW TRANSACTION FROM `{database}` WHERE id = %s", (txn_id,), logger)
+    return records[0]["TransactionStatus"] if records else _UNKNOWN_STATE
+
+
+def _earlier_load_rows(target: StreamLoadTarget, label: str, logger: Any) -> int | None:
+    loaded: list[int] = []
+
+    def read_state() -> str:
+        records = _query(
+            target,
+            "SELECT STATE, SINK_ROWS FROM information_schema.loads WHERE DB_NAME = %s AND LABEL = %s",
+            (target.database, label),
+            logger,
+        )
+        if records is None:
+            return _UNKNOWN_STATE
+        for record in records:
+            if record["STATE"] == "FINISHED":
+                loaded.append(int(record["SINK_ROWS"]))
+                return VISIBLE
+        pending = [record["STATE"] for record in records if record["STATE"] != "CANCELLED"]
+        return pending[0] if pending else ABORTED
+
+    return loaded[0] if wait_until_visible(read_state, label=label) else None
 
 
 def _backend_unavailable(response: Any) -> bool:
