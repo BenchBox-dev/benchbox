@@ -422,7 +422,8 @@ def _validate_dask_options(normalized: dict[str, object]) -> None:
     memory_limit = normalized.get("memory_limit")
     if memory_limit is None:
         if _host_memory_bytes() > envelope.max_total_memory_bytes:
-            normalized["memory_limit"] = f"{int(envelope.max_total_memory_bytes // workers) >> 20}MB"
+            share = min(int(envelope.max_total_memory_bytes // workers), MAX_MEMORY_LIMIT_BYTES)
+            normalized["memory_limit"] = f"{share >> 30}GB" if share >= 1 << 30 else f"{share >> 20}MB"
         return
     per_worker_bytes = _memory_size_bytes(str(memory_limit))
     if per_worker_bytes is None:

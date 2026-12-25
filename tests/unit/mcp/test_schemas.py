@@ -407,7 +407,7 @@ class TestDaskResourceEnvelope:
         monkeypatch.setenv(MCP_DASK_MAX_TOTAL_MEMORY_ENV, "16TB")
         assert load_dask_resource_envelope().max_total_memory_bytes == float(16 << 40)
 
-    @pytest.mark.parametrize(("host_gib", "expected"), [(16, None), (256, "32768MB")])
+    @pytest.mark.parametrize(("host_gib", "expected"), [(16, None), (256, "32GB")])
     def test_an_omitted_memory_limit_is_bounded_only_on_a_host_above_the_budget(self, monkeypatch, host_gib, expected):
         monkeypatch.delenv(MCP_DASK_MAX_TOTAL_MEMORY_ENV, raising=False)
         monkeypatch.setattr("benchbox.mcp.schemas._host_memory_bytes", lambda: host_gib << 30)
@@ -415,6 +415,14 @@ class TestDaskResourceEnvelope:
         normalized = validate_platform_options("dask", {})
 
         assert normalized.get("memory_limit") == expected
+        assert validate_platform_options("dask", normalized) == normalized
+
+    def test_the_share_of_a_very_large_budget_still_revalidates(self, monkeypatch):
+        monkeypatch.setenv(MCP_DASK_MAX_TOTAL_MEMORY_ENV, "16TB")
+        monkeypatch.setattr("benchbox.mcp.schemas._host_memory_bytes", lambda: 32 << 40)
+
+        normalized = validate_platform_options("dask", {})
+
         assert validate_platform_options("dask", normalized) == normalized
 
     def test_an_omitted_request_is_held_to_the_same_envelope_as_an_empty_one(self, monkeypatch):
