@@ -24,7 +24,7 @@ pytestmark = [
     pytest.mark.tpcdi,
 ]
 
-DATAFRAME_ENGINES = ["polars", "datafusion"]
+DATAFRAME_ENGINES = ["polars", "datafusion", "pandas"]
 
 SCALE = 0.01
 BATCH = 2
@@ -508,6 +508,10 @@ def dataframe_context(engine: str) -> Any:
         from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 
         return PolarsDataFrameAdapter().create_context()
+    if engine == "pandas":
+        from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+        return PandasDataFrameAdapter().create_etl_context()
     from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 
     return DataFusionDataFrameAdapter().create_context()

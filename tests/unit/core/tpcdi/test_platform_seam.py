@@ -450,6 +450,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "clickhouse-local": "4.5.0",
         "datafusion": "55.0.0",
         "duckdb": locked["duckdb"],
+        "pandas": "3.0.5",
         "polars": locked["polars"],
         "postgresql": "18.6",
     }
@@ -461,6 +462,13 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
     assert all(tpcdi_profiles()[key].engine_package for key in admitted_keys())
     polars = tpcdi_profiles()["polars", "dataframe"]
     assert polars.companion_packages == {"deltalake": locked["deltalake"], "duckdb": locked["duckdb"]}
+    pandas = tpcdi_profiles()["pandas", "dataframe"]
+    assert pandas.companion_packages == {
+        "deltalake": locked["deltalake"],
+        "duckdb": locked["duckdb"],
+        "numpy": "2.4.4",
+        "pyarrow": locked["pyarrow"],
+    }
 
 
 def test_a_profile_naming_an_xml_reader_that_does_not_exist_is_refused():

@@ -301,7 +301,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         from benchbox.core.tpcdi.dataframe.power import execute_dataframe_power_test
 
         _ = (benchmark_config, query_filter, monitor, run_options)
-        return execute_dataframe_power_test(self, adapter, ctx)
+        create_etl_context = getattr(adapter, "create_etl_context", None)
+        return execute_dataframe_power_test(self, adapter, create_etl_context() if create_etl_context else ctx)
 
     def finalize_dataframe_result(self, result: BenchmarkResults) -> None:
         power_evidence, self._power_evidence = self._power_evidence, None

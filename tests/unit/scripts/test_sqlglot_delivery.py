@@ -1806,7 +1806,7 @@ def scripted_download(
     calls: list[list[str]] = []
     queue = list(replies)
 
-    def run(command: list[str]) -> tuple[int, bytes, str]:
+    def run(command: list[str], payload: str | None) -> tuple[int, bytes, str]:
         calls.append(command)
         code, stdout, stderr = queue.pop(0) if len(queue) > 1 else queue[0]
         return code, stdout, stderr.decode()
@@ -1854,3 +1854,55 @@ def test_a_rate_limited_download_waits_for_the_reset_reported_by_gh(monkeypatch:
     assert api.download("repos/o/r/actions/artifacts/7/zip") == b"zip-bytes"
     assert calls[1] == ["gh", "api", "rate_limit"]
     assert clock.sleeps == [31.0]
+
+
+BAD_GATEWAY = b"gh: Server Error (HTTP 502)"
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [("GET", "repos/o/r/pulls", None), ("POST", "graphql", {"query": delivery.EDIT_HISTORY_QUERY})],
+)
+def test_a_read_only_request_survives_one_bad_gateway(
+    monkeypatch: pytest.MonkeyPatch, method: str, path: str, body: dict | None
+) -> None:
+    api, clock, calls = scripted_download(monkeypatch, [(1, b"", BAD_GATEWAY), (0, b'{"ok": 1}', b"")])
+    assert api.request(method, path, body=body) == {"ok": 1}
+    assert len(calls) == 2 and clock.sleeps == [5.0]
+
+
+def test_a_read_that_keeps_failing_gives_up_after_four_attempts(monkeypatch: pytest.MonkeyPatch) -> None:
+    api, _, calls = scripted_download(monkeypatch, [(1, b"", BAD_GATEWAY)])
+    with pytest.raises(DeliveryError, match="HTTP 502"):
+        api.request("GET", "repos/o/r/pulls")
+    assert len(calls) == 4
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("POST", "repos/o/r/pulls", {"title": "t"}),
+        ("PATCH", "repos/o/r/pulls/1", {"state": "closed"}),
+        ("POST", "graphql", {"query": "mutation{x}"}),
+    ],
+)
+def test_a_write_is_never_retried(monkeypatch: pytest.MonkeyPatch, method: str, path: str, body: dict) -> None:
+    api, clock, calls = scripted_download(monkeypatch, [(1, b"", BAD_GATEWAY), (0, b"{}", b"")])
+    with pytest.raises(DeliveryError, match="HTTP 502"):
+        api.request(method, path, body=body)
+    assert len(calls) == 1 and clock.sleeps == []
+
+
+@pytest.mark.parametrize(
+    "stderr",
+    [
+        b"gh: Not Found (HTTP 404)",
+        b"gh: API rate limit exceeded (HTTP 403)",
+        b"gh: You have exceeded a secondary rate limit (HTTP 429)",
+    ],
+)
+def test_a_read_answered_with_a_4xx_is_not_retried(monkeypatch: pytest.MonkeyPatch, stderr: bytes) -> None:
+    api, clock, calls = scripted_download(monkeypatch, [(1, b"", stderr), (0, b"{}", b"")])
+    with pytest.raises(DeliveryError, match="HTTP 4"):
+        api.request("GET", "repos/o/r/pulls")
+    assert len(calls) == 1 and clock.sleeps == []
