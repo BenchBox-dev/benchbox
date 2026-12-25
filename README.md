@@ -297,14 +297,16 @@ result; not comparable to TPC Benchmark Results."
   | Polars, DataFrame | `polars-df` | 2.1.0 | 10 |
   | DataFusion, DataFrame | `datafusion-df` | 55.0.0 | 5 |
   | pandas, DataFrame | `pandas-df` | 3.0.5 | 5 |
-  | Dask, DataFrame | `dask-df` | 2026.8.0 | 3 |
+  | Dask, DataFrame | `dask-df` | 2026.8.0 | 5 |
   | PostgreSQL, SQL | `postgresql` | 18.6 | 3 |
   | CedarDB, SQL | `cedardb` | v2026-12-02 | 3 |
   | StarRocks, SQL | `starrocks` | 4.1.8 | 3 |
   | PySpark, DataFrame | `pyspark-df` | 4.2.0 | 3 |
 
   On Dask each step's output is collected into one frame for the Delta commit,
-  so the largest table must fit in memory on the client.
+  so the largest table must fit in memory on the client. Dask's incremental
+  updates are far slower than DuckDB's: about 136 s each at scale factor 3,
+  against about 1 s.
 
   At scale factor 5 the historical load runs out of CedarDB's working memory in the
   8 GiB container, and BenchBox's memory check refuses PySpark, which it

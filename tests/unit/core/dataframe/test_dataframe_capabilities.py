@@ -326,7 +326,8 @@ def _guarded_subset(benchmark, scale_factor, platform, queries, available):
 
 class TestTpcdiEstimate:
     @pytest.mark.parametrize(
-        ("platform", "scale_factor"), [("polars", 3.0), ("polars", 5.0), ("pandas", 3.0), ("pandas", 5.0)]
+        ("platform", "scale_factor"),
+        [("polars", 3.0), ("polars", 5.0), ("pandas", 3.0), ("pandas", 5.0), ("dask", 3.0), ("dask", 5.0)],
     )
     def test_estimate_stays_above_each_measured_peak_by_the_margin(self, platform, scale_factor):
         measured = MEASURED_PEAKS[(TPCDI_POWER, "tpcdi", platform, scale_factor)]
@@ -344,7 +345,7 @@ class TestTpcdiEstimate:
         assert not any("streaming" in suggestion for suggestion in refused.suggestions)
         assert not any("Dask" in suggestion for suggestion in refused.suggestions)
 
-    @pytest.mark.parametrize(("name", "platform"), [("tpch", "polars"), ("tpcds", "polars"), ("tpcdi", "dask")])
+    @pytest.mark.parametrize(("name", "platform"), [("tpch", "polars"), ("tpcds", "polars"), ("tpcdi", "pyspark")])
     def test_other_estimates_keep_the_overhead_factor_model(self, name, platform):
         estimate = estimate_memory_required(name, 10.0, platform)
 
