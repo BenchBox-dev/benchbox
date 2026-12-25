@@ -36647,6 +36647,13 @@
       "status": "done",
       "title": "Data lake query support (S3 Parquet/Iceberg reads via pg_duckdb)"
     },
+    "data-only-platform-message-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Correct the 'Platform parameter ignored' message on generate-only runs"
+    },
     "data-pr-metadata-only-review-all-producers-20261210": {
       "claim": null,
       "needs": [
