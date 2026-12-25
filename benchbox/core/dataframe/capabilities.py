@@ -216,6 +216,9 @@ MEASURED_PEAKS: dict[tuple[str, str, str, float], MeasuredPeak] = {
     (TPCDI_POWER, "tpcdi", "pandas", 3.0): MeasuredPeak(
         peak_bytes=2_293_714_944, run_id="51605269170", date="2026-12-24"
     ),
+    (TPCDI_POWER, "tpcdi", "pandas", 5.0): MeasuredPeak(
+        peak_bytes=3_303_202_816, run_id="51701319308", date="2026-12-24"
+    ),
     (TPCDI_POWER, "tpcdi", "polars", 3.0): MeasuredPeak(
         peak_bytes=2_360_418_304, run_id="51370262518", date="2026-12-23"
     ),

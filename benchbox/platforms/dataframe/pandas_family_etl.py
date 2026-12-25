@@ -36,11 +36,14 @@ class PandasFamilyFrame:
         if self.context.partitions is None:
             return PandasFamilyFrame(apply(self.native), self.context)
         placed = (
-            self.native.shuffle(on=list(keys), npartitions=self.context.partitions)
+            self._exchanged(self.native.shuffle(on=list(keys), npartitions=self.context.partitions))
             if keys
             else self.native.repartition(npartitions=1)
         )
         return PandasFamilyFrame(placed.map_partitions(apply, meta=apply(self.native._meta)), self.context)
+
+    def _exchanged(self, native: Any) -> Any:
+        return native if self.context.partitions is None else self.context.adapter.restore_declared_types(native)
 
     def _project(self, items: Sequence[Any], keep: bool) -> PandasFamilyFrame:
         exprs = [ex.column(item) if isinstance(item, str) else item for item in items]
@@ -97,7 +100,7 @@ class PandasFamilyFrame:
         return self._rowwise(apply)
 
     def distinct(self) -> PandasFamilyFrame:
-        return PandasFamilyFrame(self.native.drop_duplicates(), self.context)
+        return PandasFamilyFrame(self._exchanged(self.native.drop_duplicates()), self.context)
 
     unique = distinct
 
@@ -115,17 +118,17 @@ class PandasFamilyFrame:
             one = ex.literal(1).alias(MARKER)
             left, right = self.with_columns(one), other.with_columns(one)
             joined = left.native.merge(right.native, on=MARKER, **bounded)
-            return PandasFamilyFrame(joined, self.context)._drop([MARKER])
+            return PandasFamilyFrame(self._exchanged(joined), self.context)._drop([MARKER])
         left_keys = [on or left_on] if isinstance(on or left_on, str) else list(on or left_on)
         right_keys = left_keys if on else [right_on] if isinstance(right_on, str) else list(right_on)
         for key in right_keys:
             other = other.filter(ex.column(key).is_not_null())
         if how not in ("semi", "anti"):
-            joined = merge(other.native, left_on=left_keys, right_on=right_keys, how=how)
+            joined = self._exchanged(merge(other.native, left_on=left_keys, right_on=right_keys, how=how))
             return PandasFamilyFrame(joined, self.context)._drop([k for k in right_keys if k not in left_keys])
         matches = other.select(*[ex.column(r).alias(k) for r, k in zip(right_keys, left_keys, strict=True)])
         matches = matches.distinct().with_columns(ex.literal(True).alias(MARKER))
-        marked = merge(matches.native, on=left_keys, how="left")
+        marked = self._exchanged(merge(matches.native, on=left_keys, how="left"))
         found = ex.column(MARKER).is_not_null() if how == "semi" else ex.column(MARKER).is_null()
         return PandasFamilyFrame(marked, self.context).filter(found)._drop([MARKER])
 

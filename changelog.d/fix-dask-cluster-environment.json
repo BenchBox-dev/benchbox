@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Closing a Dask DataFrame run that started a local cluster now restores the thread-count and other environment variables the cluster changed, so later work in the same process is not limited by them."
+    }
+  ]
+}

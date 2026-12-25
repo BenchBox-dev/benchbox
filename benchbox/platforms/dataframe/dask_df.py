@@ -6,12 +6,14 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import shutil
 import tempfile
 from collections import Counter
 from dataclasses import asdict
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -28,10 +30,12 @@ except ImportError:
 
 try:
     import pandas as pd
+    import pyarrow as pa
 
     PANDAS_AVAILABLE = True
 except ImportError:
     pd = None
+    pa = None
     PANDAS_AVAILABLE = False
 
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
@@ -80,6 +84,18 @@ _COMPRESSED_INPUT_SUFFIXES = frozenset({".zst", ".gz", ".bz2", ".xz", ".lz4", ".
 def _estimated_in_memory_bytes(path: Path) -> int:
     size = Path(path).stat().st_size
     return size * _COMPRESSED_INPUT_EXPANSION if Path(path).suffix.lower() in _COMPRESSED_INPUT_SUFFIXES else size
+
+
+def _restore_partition_types(part: Any, declared: dict[str, Any]) -> Any:
+    changed = {name: dtype for name, dtype in declared.items() if part[name].dtype != dtype}
+    if not changed:
+        return part
+    restored = part.copy(deep=False)
+    for name, dtype in changed.items():
+        values = part[name].astype(object)
+        array = pa.array(values.where(values.notna(), None).tolist(), type=dtype.pyarrow_dtype)
+        restored[name] = pd.Series(pd.arrays.ArrowExtensionArray(array), index=part.index)
+    return restored
 
 
 class DaskResourceEnvelopeError(RuntimeError):
@@ -319,8 +335,14 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
                 if self._spill_directory is not None:
                     cluster_kwargs["local_directory"] = str(self._spill_directory)
 
-                self._cluster = LocalCluster(**cluster_kwargs)
-                self._client = Client(self._cluster)
+                before = dict(os.environ)
+                try:
+                    self._cluster = LocalCluster(**cluster_kwargs)
+                    self._client = Client(self._cluster)
+                finally:
+                    self._cluster_environment = {
+                        key: (before.get(key), value) for key, value in os.environ.items() if before.get(key) != value
+                    }
                 deadline = current_run_deadline()
                 if deadline is not None:
                     deadline.register_diagnostic(self, "dask cluster state", self._cluster_state)
@@ -382,7 +404,18 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
                 logger.debug(f"Failed to close Dask cluster: {e}")
             self._cluster = None
 
+        self._restore_cluster_environment()
         self._cleanup_owned_spill_directory()
+
+    def _restore_cluster_environment(self) -> None:
+        for key, (previous, value) in getattr(self, "_cluster_environment", {}).items():
+            if os.environ.get(key) != value:
+                continue
+            if previous is None:
+                del os.environ[key]
+            else:
+                os.environ[key] = previous
+        self._cluster_environment = {}
 
     def _cleanup_owned_spill_directory(self) -> None:
         if not getattr(self, "_owns_spill_directory", False):
@@ -407,6 +440,10 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
     @property
     def platform_name(self) -> str:
         return "Dask"
+
+    def restore_declared_types(self, df: DaskDF) -> DaskDF:
+        declared = {name: dtype for name, dtype in df._meta.dtypes.items() if isinstance(dtype, pd.ArrowDtype)}
+        return df.map_partitions(partial(_restore_partition_types, declared=declared), meta=df._meta)
 
     def create_etl_context(self, partitions: int = 4) -> Any:
         from benchbox.platforms.dataframe.pandas_family_etl import PandasEtlContext
