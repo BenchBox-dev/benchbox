@@ -11,6 +11,7 @@
     "Output hashes are identical before and after for the TPC-DI audit, validation and visibility scripts on every admitted platform, and for at least 4,000 generated queries that finish today.",
     "The fork release is adopted on develop with CI passed and hosted review SHIP; the release and pull request are cited."
   ],
+  "closing_note": "Fixed in benchbox-sqlglot 30.41.0.7 (fork PR #281, d4088e31a2ef8b733c1a78213dccac17ad5faa24; delivery run 51688767171; sha256 8486189dd53672e9be86e7cf384b2774e362acf6855c53662651b04684104526), adopted by BenchBox #5334 (c8278132b788d3fb4c2b34056d4f792f309b3480) with required CI green and hosted review SHIP. The cause was fast growth, not a cycle: key queries copied filters on other correlated subqueries, and every copy was rewritten again. A statement that outgrows the limits is now rewritten from the original without those copies. The owner accepted that statements whose rewrite passed 8,000 subqueries (over 1 MB of SQL) now give shorter, equivalent SQL.",
   "context": "2026-12-24: cause is fast growth, not a cycle. Key queries copied filters on other correlated subqueries, and every copy was rewritten again: 2, 3 and 4 sibling filters take 4, 29 and 1,248 rewrites; 5 do not finish in practice. Smallest case: SELECT o.k FROM o WHERE five filters of the form o.vN < (SELECT MAX(t.v) FROM t WHERE t.k = o.k AND t.f = N). The query above does finish, in about 40 s, mostly spent copying the whole statement for each hoist check. Fix: fork PR #281 (30.41.0.7).\n\n2026-12-24: fork PR #281 merged at 22:51 UTC as d4088e31a2ef8b733c1a78213dccac17ad5faa24 (30.41.0.7, also ships #279 and #280). Proof: 28 TPC-DI scripts on 7 admitted profiles and the same scripts on 5 upcoming engine branches are byte-identical; 7,995 generated queries that finished before are identical, 5 earlier timeouts counted separately; both new tests fail on 30.41.0.6; the #266 attempts test passes unchanged. Remaining: delivery and BenchBox adoption.",
   "decisions": [
     {
@@ -76,6 +77,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "81c49bebeeff457aa41bcb4ad97b5c70",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-25T04:35:44Z",
+      "client": "omp-coding-agent",
+      "generation": "0ed5a4dad2aa46bdb8617d9f2c2e0f8e",
+      "op": "finish",
+      "op_id": "c1029ee393424a209a998822cd8c77f5",
       "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
     }
   ]

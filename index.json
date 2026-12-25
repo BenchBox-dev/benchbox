@@ -63606,15 +63606,10 @@
       "title": "Bring the 2026-12-01 sqlglot decision-record section up to the merged state"
     },
     "sqlglot-decorrelation-nontermination-20261224": {
-      "claim": {
-        "expires_at": "2026-12-25T16:14:09Z",
-        "generation": "0ed5a4dad2aa46bdb8617d9f2c2e0f8e",
-        "renewals": 0,
-        "worker": "sqlglot-fork-maintenance"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "SQLGlot fork: make scalar-subquery decorrelation finish on every query"
     },
     "sqlglot-delivery-arm-waits-for-daily-run-20261107": {
