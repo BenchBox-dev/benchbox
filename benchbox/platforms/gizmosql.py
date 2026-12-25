@@ -1197,7 +1197,6 @@ class GizmoSQLAdapter(PlatformAdapter):
             except Exception as exc:
                 self.logger.debug("GizmoSQL server inspection failed: %s", type(exc).__name__)
         platform_info = super().get_platform_info(connection)
-        platform_info.setdefault("configuration", {})["sql_engine"] = "DuckDB"
         requested_configuration = {
             "host": self.host,
             "port": self.port,
@@ -1219,6 +1218,7 @@ class GizmoSQLAdapter(PlatformAdapter):
             {key: value for key, value in requested_configuration.items() if value is not None},
             redact_usernames=True,
         )
+        configuration["sql_engine"] = "DuckDB"
         platform_info.update(
             {
                 "platform_type": "gizmosql",

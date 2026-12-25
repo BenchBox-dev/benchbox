@@ -349,6 +349,7 @@ class TestConnectionAndRedaction:
         assert info["engine_version"] == "1.5.5"
         assert info["edition"] == "Core"
         assert info["backend"] == "duckdb"
+        assert info["configuration"]["sql_engine"] == "DuckDB"
         assert info["timing_basis"] == "client_observed_flight_sql"
 
     def test_normalized_result_metadata_redacts_secrets(self, driver):
