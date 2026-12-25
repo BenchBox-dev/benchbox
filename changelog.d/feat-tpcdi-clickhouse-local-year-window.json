@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "TPC-DI on ClickHouse Local computes the 52-week high and low with a numeric one-year window instead of a self-join, which shortens the two market history loads. Do not compare its timings like for like with earlier results."
+      "text": "TPC-DI on ClickHouse Local computes the 52-week high and low with a numeric one-year window instead of a self-join, which shortens the historical market history load; the incremental loads were slower in SF3 testing. Do not compare its timings like for like with earlier results."
     }
   ]
 }
