@@ -1,0 +1,32 @@
+{
+  "acceptance": [
+    "Decision gate 1: the owner approves the upgrade before anything is installed. It is host-wide and affects every session that uses containers. Upstream checked #106 on container 1.5.0, so container may need upgrading too.",
+    "Decision gate 2: read the 0.8.0 to 0.9.10 release notes first. 0.8.0 changes how project names are resolved, so older containers and volumes stop matching; 0.9.4 moves named volumes to native container volumes. If either could orphan or delete existing data, stop and ask the owner.",
+    "Pass: with no other session using containers, record before and after versions, then test each fault on its own: compose down --volumes leaves nothing in either store; compose build and up honor linux/amd64; three builds from a full worktree succeed; a build under /tmp receives its files; compose up --wait waits for a healthcheck that fails and then passes.",
+    "Pass: remove a workaround only when its own test passes without it. Doris and SingleStore restart under the same project name, and make uat-bring-up PLATFORM=velox succeeds and answers one query, after the removal.",
+    "Fail: a workaround is removed on the strength of release notes alone, a fault that still occurs is not recorded, or an unrelated volume, network or image is changed.",
+    "Guardrails: back up the volume mcp-local-state-96d1 and confirm its checksum before the upgrade; its owner is unknown. Never run a global prune. Keep the previous version installable and record how to go back. Post an upstream issue only with the owner's approval.",
+    "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
+    "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off. Close with a merged PR, required CI and hosted review."
+  ],
+  "context": "Checked 2026-12-25: mocker --version 0.7.2, container 1.1.0, latest release v0.9.10 (2026-10-28). Nothing has been tested on a newer version. mocker-compose-up-wait-ignores-healthcheck-20261205 covers the healthcheck wait: test it here first, because the upgrade may make that code change unnecessary.",
+  "description": "Problem: this Mac runs mocker 0.7.2 with Apple container 1.1.0. Upstream (github.com/us/mocker) is at 0.9.10. BenchBox carries workarounds for two defects that upstream reports as fixed:\n- `compose down --volumes` leaves named volumes: us/mocker#72, fixed in 0.8.0. BenchBox sweeps both volume stores instead (PR #5312).\n- compose ignores a service's `platform:`: us/mocker#106, shipped in 0.9.8. BenchBox routes Velox through its own launch path instead (PR #5333).\nTwo more faults were seen with 0.7.2 and have no upstream report that I found: `invalid tar header` when building from a full worktree (3 of 9 builds), and an empty build context under /tmp and /var/folders. BenchBox builds from a staged copy under ~/.benchbox/build-contexts because of them.\n\nOutcome: a recorded result for each fault on the new version, and removal of each workaround that is no longer needed; or a recorded reason to stay on 0.7.2.",
+  "links": [
+    "https://github.com/us/mocker/issues/72",
+    "https://github.com/us/mocker/issues/106",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5312",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5333",
+    "tests/uat/mocker_launch.py",
+    "tests/uat/container_cleanup.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T18:42:24Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "15cc52c2e3254b237e1921cc8f5f523c",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
