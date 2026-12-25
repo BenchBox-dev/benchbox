@@ -41,8 +41,14 @@ jobs:
           pinned_source=
           fallback_sources=()
           repository=$IMAGE
+          override=()
           case "$IMAGE" in
             clickhouse) compose=docker/clickhouse/docker-compose.yml; service=clickhouse ;;
+            clickhouse-server)
+              compose=docker/clickhouse/docker-compose.yml
+              override=(-f docker/clickhouse/docker-compose.tpcdi.yml)
+              service=clickhouse
+              ;;
             trino) compose=docker/trino/docker-compose.yml; service=trino ;;
             presto) compose=docker/presto/docker-compose.yml; service=presto ;;
             cedardb) compose=docker/cedardb/docker-compose.yml; service=cedardb ;;
@@ -67,7 +73,7 @@ jobs:
           if [ -n "$pinned_source" ]; then
             source=$pinned_source
           else
-            source=$(BENCHBOX_DATA_DIR="$RUNNER_TEMP" CLICKHOUSE_MEMORY_LIMIT=4g docker compose -f "$compose" config --format json | jq -r --arg service "$service" '.services[$service].image')
+            source=$(BENCHBOX_DATA_DIR="$RUNNER_TEMP" CLICKHOUSE_MEMORY_LIMIT=4g docker compose -f "$compose" ${override[@]+"${override[@]}"} config --format json | jq -r --arg service "$service" '.services[$service].image')
           fi
           if [[ ! "$source" =~ @sha256:[0-9a-f]{64}$ ]]; then
             echo "::error::Mirror source must be pinned to a SHA-256 digest in compose: $source"

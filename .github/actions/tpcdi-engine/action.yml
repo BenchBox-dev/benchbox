@@ -51,6 +51,6 @@ runs:
         cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
         while read -r platform compose _; do
           if [ "$platform" = "$ENGINE" ] && [ "$compose" != - ]; then
-            docker compose -f "$compose" up -d --wait --wait-timeout 600 < /dev/null
+            COMPOSE_FILE="$compose" docker compose up -d --wait --wait-timeout 600 < /dev/null
           fi
         done <<< "$cells"

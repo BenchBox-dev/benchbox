@@ -53,8 +53,13 @@ def test_cell_lines_carry_platform_compose_file_and_option(monkeypatch: pytest.M
     )
     assert compare_cross_engine.cell_lines() == [
         "duckdb - - -",
-        "datafusion - - -",
-        f"{engine} docker/{engine}/docker-compose.yml {','.join(ci_cells.CI_PLATFORM_OPTIONS[engine])} -",
+        *sorted(
+            (
+                "datafusion - - -",
+                f"{engine} {':'.join(ci_cells.compose_files(engine))} {','.join(ci_cells.CI_PLATFORM_OPTIONS[engine])} -",
+            ),
+            key=lambda line: line.split()[0],
+        ),
     ]
 
 
@@ -64,7 +69,7 @@ def test_one_engine_cells_keep_the_reference_beside_it(monkeypatch: pytest.Monke
         compare_cross_engine, "admitted_ci_cells", lambda: ci_cells.ci_cells(sql_keys("datafusion", "duckdb", engine))
     )
 
-    assert compare_cross_engine.compared_engines() == ["datafusion", engine]
+    assert compare_cross_engine.compared_engines() == sorted(["datafusion", engine])
     assert [cell.run_platform for cell in compare_cross_engine.cells_for(engine)] == ["duckdb", engine]
     with pytest.raises(ValueError, match="not an admitted TPC-DI engine"):
         compare_cross_engine.cells_for("trino")
@@ -84,7 +89,7 @@ def test_ci_step_derives_its_engines_from_the_cells() -> None:
 
 @pytest.mark.parametrize("engine", ci_cells.CI_COMPOSE_ENGINES)
 def test_compose_cell_engines_have_a_healthcheck(engine: str) -> None:
-    compose = (REPO_ROOT / ci_cells.COMPOSE_TEMPLATE.format(platform=engine)).read_text(encoding="utf-8")
+    compose = (REPO_ROOT / ci_cells.compose_files(engine)[0]).read_text(encoding="utf-8")
     assert "healthcheck:" in compose
 
 
@@ -133,8 +138,10 @@ def test_every_mirrored_image_has_a_mirror_case_a_seeding_job_and_the_compose_di
 
     for platform, variable in zip(sorted(ci_cells.MIRRORED_IMAGES), variables, strict=True):
         name = "postgres" if platform == "postgresql" else platform
-        compose = (REPO_ROOT / ci_cells.COMPOSE_TEMPLATE.format(platform=platform)).read_text(encoding="utf-8")
-        assert f"compose=docker/{platform}/docker-compose.yml" in mirror
+        files = ci_cells.compose_files(platform)
+        compose = (REPO_ROOT / files[-1]).read_text(encoding="utf-8")
+        assert f"compose={files[0]}" in mirror
+        assert all(extra in mirror for extra in files[1:])
         assert name in seeded
         assert variable.partition("@")[2] in compose
 
@@ -197,7 +204,7 @@ def _parity_path_pattern() -> re.Pattern[str]:
         "tests/integration/core/test_tpcdi_dataframe_family_scale.py",
         "tests/unit/sql_compat/golden_corpus/frozen/area_tpcdi_etl.json",
         "scripts/tpcdi/compare_cross_engine.py",
-        *(f"docker/{engine}/docker-compose.yml" for engine in ci_cells.CI_COMPOSE_ENGINES),
+        *(path for engine in ci_cells.CI_COMPOSE_ENGINES for path in ci_cells.compose_files(engine)),
     ],
 )
 def test_ci_step_runs_when_an_input_of_an_admitted_cell_changes(path: str) -> None:
@@ -236,9 +243,7 @@ def test_seed_matrix_is_exactly_the_admitted_profiles_plus_the_larger_reference_
     assert sorted(published) == sorted([(cell.run_platform, "3") for cell in cells] + [("duckdb", "5")])
     for row in rows:
         assert row["timeout_minutes"] == (120 if row["platform"] in ci_cells.CI_COMPOSE_ENGINES else 60)
-        PlatformHookRegistry.parse_options(
-            row["platform"], [tuple(option.split("=", 1)) for option in row["platform_options"].split()]
-        )
+        assert "password" not in json.dumps(row)
 
 
 def test_the_engine_action_sets_up_java_only_for_a_jvm_engine() -> None:
@@ -249,3 +254,13 @@ def test_the_engine_action_sets_up_java_only_for_a_jvm_engine() -> None:
 
     assert java["if"] == "steps.runtime.outputs.jvm == 'true'"
     assert [cell.run_platform for cell in ci_cells.admitted_ci_cells() if cell.needs_jvm] == ["pyspark-df", "pyspark"]
+
+
+def test_seed_options_reach_the_run_without_passing_through_the_job_output(capsys: pytest.CaptureFixture[str]) -> None:
+    from benchbox.cli.platform_hooks import PlatformHookRegistry
+
+    for cell in ci_cells.admitted_ci_cells():
+        assert compare_cross_engine.main(["--seed-options", cell.run_platform]) == 0
+        options = capsys.readouterr().out.split()
+        assert tuple(options) == cell.platform_options
+        PlatformHookRegistry.parse_options(cell.run_platform, [tuple(option.split("=", 1)) for option in options])
