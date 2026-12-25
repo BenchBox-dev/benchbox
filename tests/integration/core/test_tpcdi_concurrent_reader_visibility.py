@@ -1061,10 +1061,10 @@ def velox_engine(monkeypatch: pytest.MonkeyPatch) -> tuple[TPCDIHooks, Any]:
 
 
 def velox_reader(hooks: TPCDIHooks, connection: Any) -> Query:
-    session = hooks.visibility_session(connection)
+    session = hooks.visibility_session(connection).connection
 
     def query(sql: str) -> tuple[Any, ...]:
-        rows = session.execute(sql).fetchall()
+        rows = session.sql(sql).collect()
         return tuple(rows[0]) if rows else ()
 
     return query
