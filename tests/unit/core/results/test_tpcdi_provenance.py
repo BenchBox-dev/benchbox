@@ -5,7 +5,15 @@ from typing import Any
 
 import pytest
 
-from benchbox.core.results.corpus_rule import load_data, tpcdi_evidence_problems
+from benchbox.core.results.corpus_rule import (
+    LANE_OWN,
+    derive_outcome,
+    facts_from_result,
+    load_data,
+    public_refusal_for_facts,
+    tpcdi_evidence_problems,
+)
+from benchbox.core.results.result_outcome import facts_from_json, facts_to_json
 from benchbox.core.tpcdi.platform_profile import profile_for
 from tests.fixtures.tpcdi_result import as_polars_dataframe, complete_payload
 
@@ -223,3 +231,22 @@ def test_a_published_strategy_label_that_changed_keeps_validating(result, strate
     strategies[strategy] = published
 
     assert not _provenance_refused(payload)
+
+
+def test_a_result_measured_with_the_retired_xml_reader_is_accepted_and_not_ranked() -> None:
+    payload = complete_payload()
+    assert derive_outcome(facts_from_result(payload)).lanes == (LANE_OWN,)
+
+    payload["benchmark"]["tpcdi"]["etl"]["strategies"]["xml"] = "webbed"
+    facts = facts_from_result(payload)
+    outcome = derive_outcome(facts_from_json(facts_to_json(facts)))
+
+    assert tpcdi_evidence_problems(payload) == ()
+    assert public_refusal_for_facts(facts) is None
+    assert (outcome.lanes, outcome.held_reason, outcome.score_source) == ((), "retired_xml_reader", None)
+    assert (outcome.public_admission, outcome.maintainer_admission) == (True, True)
+    assert outcome.labels[-1] == (
+        "Not ranked: measured with an XML reader BenchBox no longer uses; not comparable with current DuckDB results"
+    )
+    polars = as_polars_dataframe(complete_payload())
+    assert derive_outcome(facts_from_result(polars)).lanes == (LANE_OWN,)
