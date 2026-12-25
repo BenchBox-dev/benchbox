@@ -44,6 +44,7 @@ from benchbox.platforms.base.data_loading import (
 )
 from benchbox.platforms.base.no_constraint_mixin import NoConstraintEnforcementMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
     get_column_names_with_trailing,
@@ -372,6 +373,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 "memory_limit": self.memory_limit,
                 "target_partitions": self.target_partitions,
                 "data_format": self.data_format,
+                "conversion_parquet_compression": (
+                    DEFAULT_OUTPUT_COMPRESSION_TYPE if self.data_format == "parquet" else None
+                ),
                 "temp_dir": self.temp_dir,
                 "batch_size": self.batch_size,
                 "result_cache_enabled": False,
@@ -1088,7 +1092,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 norm_path = self.working_dir / f"{table_name}.parquet"
                 row_count = 0
                 pf = pq.ParquetFile(file_paths[0])
-                with pq.ParquetWriter(norm_path, new_schema, compression="snappy") as writer:
+                with pq.ParquetWriter(norm_path, new_schema, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE) as writer:
                     for batch in pf.iter_batches():
                         renamed = batch.rename_columns([c.lower() for c in batch.schema.names])
                         writer.write_batch(renamed)
@@ -1111,7 +1115,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
 
         parquet_file = self.working_dir / f"{table_name}.parquet"
         self.working_dir.mkdir(exist_ok=True)
-        pq.write_table(combined, parquet_file, compression="snappy")
+        pq.write_table(combined, parquet_file, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE)
         connection.register_parquet(table_name, str(parquet_file))
         return combined.num_rows
 
@@ -1233,7 +1237,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 rows = 0
                 for batch in reader:
                     if writer_ref[0] is None:
-                        writer_ref[0] = pq.ParquetWriter(parquet_file, batch.schema, compression="snappy")
+                        writer_ref[0] = pq.ParquetWriter(
+                            parquet_file, batch.schema, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE
+                        )
                     writer_ref[0].write_batch(batch)
                     rows += batch.num_rows
                 return rows
@@ -1242,7 +1248,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 file_path, read_options=read_opts, parse_options=parse_opts, convert_options=conv_opts
             )
             if writer_ref[0] is None:
-                writer_ref[0] = pq.ParquetWriter(parquet_file, table.schema, compression="snappy")
+                writer_ref[0] = pq.ParquetWriter(
+                    parquet_file, table.schema, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE
+                )
             writer_ref[0].write_table(table)
             return table.num_rows
         except Exception as e:

@@ -8,8 +8,8 @@ from benchbox.core.datavault.etl.hash_functions import (
     generate_hashdiff_sql,
 )
 from benchbox.core.datavault.schema import LOADING_ORDER, TABLES_BY_NAME
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_backend import DEFAULT_PARQUET_CODEC
 from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, recorded_output_stamp
 from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 from benchbox.utils.datagen_manifest import PARQUET_SOURCE_FIELDS, read_source_manifest, select_source_provenance
@@ -186,7 +186,7 @@ class DataVaultETLTransformer(CompressionMixin):
         tables: Optional[list[str]] = None,
         load_timestamp: Optional[datetime] = None,
         output_format: str = "tbl",
-        parquet_codec: str = DEFAULT_PARQUET_CODEC,
+        parquet_codec: str = DEFAULT_OUTPUT_COMPRESSION_TYPE,
     ) -> dict[str, Path]:
         import duckdb
 
@@ -409,7 +409,7 @@ class DataVaultETLTransformer(CompressionMixin):
         load_dts: datetime,
         output_dir: Path,
         output_format: str = "tbl",
-        parquet_codec: str = DEFAULT_PARQUET_CODEC,
+        parquet_codec: str = DEFAULT_OUTPUT_COMPRESSION_TYPE,
     ) -> Path:
         table = TABLES_BY_NAME[table_name]
         load_dts_str = load_dts.strftime("%Y-%m-%d %H:%M:%S")
@@ -450,7 +450,7 @@ class DataVaultETLTransformer(CompressionMixin):
         table_row_counts: dict[str, int],
         output_format: str,
         load_timestamp: datetime,
-        parquet_codec: str = DEFAULT_PARQUET_CODEC,
+        parquet_codec: str = DEFAULT_OUTPUT_COMPRESSION_TYPE,
     ) -> None:
         from benchbox.utils.datagen_manifest import (
             DataGenerationManifest,

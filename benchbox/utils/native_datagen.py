@@ -13,8 +13,8 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.datagen_backend import (
-    DEFAULT_PARQUET_CODEC,
     DIRECT_PARQUET_BENCHMARKS,
     NATIVE_BACKEND_NAME,
     NATIVE_SOURCE_BENCHMARKS,
@@ -90,7 +90,7 @@ VECTOR_VALUE_BYTES = 4
 
 
 def validate_parquet_codec(codec: str | None) -> str:
-    resolved = (codec or DEFAULT_PARQUET_CODEC).strip().lower()
+    resolved = (codec or DEFAULT_OUTPUT_COMPRESSION_TYPE).strip().lower()
     if resolved not in PARQUET_CODECS:
         raise DatagenBackendError(
             f"Parquet compression {resolved!r} is not supported; supported Parquet codecs: {', '.join(PARQUET_CODECS)}"
@@ -920,14 +920,14 @@ def _declares_time(schema: Mapping[str, Any]) -> bool:
 
 def open_table_output(bound: Any) -> OpenTableOutput | None:
     if isinstance(bound, BoundDatagenBackend) and bound.is_native and bound.table_format in OPEN_TABLE_FORMATS:
-        return OpenTableOutput(bound.table_format, bound.parquet_codec or DEFAULT_PARQUET_CODEC)
+        return OpenTableOutput(bound.table_format, bound.parquet_codec or DEFAULT_OUTPUT_COMPRESSION_TYPE)
     return None
 
 
 def binding_plain_output(bound: Any) -> tuple[str, str]:
     if isinstance(bound, BoundDatagenBackend) and bound.writes_parquet:
-        return "parquet", bound.parquet_codec or DEFAULT_PARQUET_CODEC
-    return "tbl", DEFAULT_PARQUET_CODEC
+        return "parquet", bound.parquet_codec or DEFAULT_OUTPUT_COMPRESSION_TYPE
+    return "tbl", DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 
 def manifest_matches_plain_output(manifest: Mapping[str, Any], table_format: str, codec: str) -> bool:
@@ -1331,6 +1331,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 format=output_format,
                 metadata={
                     "layout_hash": file.layout_hash,
+                    "compression": config.compression,
                     "table_version": file.table_version,
                     "files": [dict(data_file) for data_file in file.data_files],
                 },

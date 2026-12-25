@@ -311,7 +311,9 @@ def test_datagen_writes_table_parts_without_a_fallback_warning(tmp_path: Path, t
     assert list(out.glob("orders/data-*/part-00000001.parquet")) and not list(out.glob("*.tbl*"))
 
 
-@pytest.mark.parametrize(("codec", "written"), [("zstd", "ZSTD"), ("none", "UNCOMPRESSED"), (None, "SNAPPY")])
+@pytest.mark.parametrize(
+    ("codec", "written"), [("zstd", "ZSTD"), ("none", "UNCOMPRESSED"), (None, "ZSTD"), ("snappy", "SNAPPY")]
+)
 def test_table_parts_use_the_requested_codec(tmp_path: Path, codec: str | None, written: str) -> None:
     import pyarrow.parquet as pq
 

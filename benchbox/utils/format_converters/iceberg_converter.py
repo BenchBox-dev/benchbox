@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Callable
 
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.format_converters.base import (
     BaseFormatConverter,
     ConversionError,
@@ -56,7 +57,7 @@ class IcebergConverter(BaseFormatConverter):
         "gzip": "gzip",
         "zstd": "zstd",
         "none": "uncompressed",
-        None: "snappy",
+        None: DEFAULT_OUTPUT_COMPRESSION_TYPE,
     }
 
     def _resolve_output_dir(self, opts: ConversionOptions, source_files: list[Path]) -> Path:
@@ -111,7 +112,7 @@ class IcebergConverter(BaseFormatConverter):
             except Exception:
                 pass
 
-            compression_codec = self._COMPRESSION_MAP.get(opts.compression, "snappy")
+            compression_codec = self._COMPRESSION_MAP[opts.compression]
 
             iceberg_schema = None
             partition_spec = None

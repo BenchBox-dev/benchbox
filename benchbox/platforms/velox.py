@@ -23,6 +23,7 @@ from ..utils.dependencies import (
 from ._spark_helpers import (
     SparkLikeAdapterMixin,
     analyze_spark_table,
+    create_session_with_default_codecs,
     is_spark_connect_reachable,
     list_spark_tables,
     parse_spark_connect_endpoint,
@@ -392,7 +393,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         for key, value in spark_conf.items():
             builder = builder.config(key, value)
 
-        return builder.getOrCreate()
+        return create_session_with_default_codecs(builder, SparkSession, spark_conf)
 
     def _ensure_server_ready(self) -> None:
         if is_spark_connect_reachable(self.endpoint):
