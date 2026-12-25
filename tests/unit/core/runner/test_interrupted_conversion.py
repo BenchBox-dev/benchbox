@@ -11,7 +11,7 @@ from benchbox.core.runner import runner
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
-from benchbox.utils.format_converters import DeltaConverter, IcebergConverter
+from benchbox.utils.format_converters import ConversionOptions, DeltaConverter, IcebergConverter
 
 pytestmark = [
     pytest.mark.unit,
@@ -141,6 +141,28 @@ def test_repeating_a_killed_conversion_lists_every_file_it_leaves(
             path.relative_to(tmp_path / table).as_posix() for path in (tmp_path / table).rglob("*") if path.is_file()
         }
         assert on_disk == set(entry["metadata"]["directory_files"])
+
+
+def test_exporting_a_second_format_keeps_the_first_export(tmp_path: Path) -> None:
+    pytest.importorskip("pyiceberg")
+    source, target = tmp_path / "source", tmp_path / "target"
+    benchmark = _run(_config(None), source)
+    _run(_config(None), target)
+
+    def export(table_format: str) -> None:
+        FormatConversionOrchestrator().convert_benchmark_tables(
+            source / MANIFEST_FILENAME,
+            source,
+            table_format,
+            benchmark.get_schema(),
+            ConversionOptions(output_dir=target),
+        )
+
+    export("delta")
+    first = {path: path.read_bytes() for path in (target / "orders").rglob("*") if path.is_file()}
+    export("iceberg")
+
+    assert first and {path: path.read_bytes() for path in first} == first
 
 
 def _fail_writing(monkeypatch: pytest.MonkeyPatch, table_format: str) -> None:

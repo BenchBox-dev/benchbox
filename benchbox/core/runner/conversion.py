@@ -196,8 +196,8 @@ class FormatConversionOrchestrator:
                 manifest, table_name, output_dir, source_entries, table_options, physical_options
             ):
                 continue
-            if in_place and not results and self._withdraw_dataset_stamp(manifest, target_key):
-                write_manifest(manifest, manifest_path)
+            if in_place:
+                self._prepare_in_place(manifest, manifest_path, table_name, None if results else target_key)
             results[table_name] = self._convert_table(
                 converter,
                 manifest,
@@ -217,6 +217,13 @@ class FormatConversionOrchestrator:
             self._stamp_converted_dataset(manifest, results, target_key, base_options)
             write_manifest(manifest, manifest_path)
         return results
+
+    def _prepare_in_place(
+        self, manifest: ManifestV2, manifest_path: Path, table_name: str, stamped_format: str | None
+    ) -> None:
+        if stamped_format is not None and self._withdraw_dataset_stamp(manifest, stamped_format):
+            write_manifest(manifest, manifest_path)
+        claim_table_directory(manifest_path.parent / table_name, _recorded_directory_files(manifest, table_name))
 
     @staticmethod
     def _withdraw_dataset_stamp(manifest: ManifestV2, target_format: str) -> bool:
@@ -270,19 +277,12 @@ class FormatConversionOrchestrator:
         directory: Path,
     ) -> ConversionResult:
         before = directory_file_states(directory)
-        recorded = {
-            name
-            for entries in manifest.tables[table_name].formats.values()
-            for entry in entries
-            if entry.path == table_name
-            for name in entry.metadata.get("directory_files", ())
-        }
+        recorded = _recorded_directory_files(manifest, table_name)
         if options.expected_row_count is None:
             source_row_count = self._get_source_row_count(manifest, table_name)
             if source_row_count is not None:
                 options = replace(options, expected_row_count=source_row_count)
         try:
-            claim_table_directory(directory, recorded)
             result = converter.convert(source_files=source_files, table_name=table_name, schema=schema, options=options)
         except Exception as e:
             logger.error(f"[{position}] ✗ Failed to convert {table_name}: {e}")
@@ -745,6 +745,16 @@ class FormatConversionOrchestrator:
                 f"Existing {target_format} row count mismatch for {table_name}: "
                 f"expected {expected_row_count}, found {actual_rows}"
             )
+
+
+def _recorded_directory_files(manifest: ManifestV2, table_name: str) -> set[str]:
+    return {
+        name
+        for entries in manifest.tables[table_name].formats.values()
+        for entry in entries
+        if entry.path == table_name
+        for name in entry.metadata.get("directory_files", ())
+    }
 
 
 def _expected_rows(options: ConversionOptions, entries: list[Any]) -> int | None:
