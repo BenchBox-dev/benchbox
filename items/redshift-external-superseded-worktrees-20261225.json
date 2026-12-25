@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "The review of the seven uncontained branches is recorded.",
+    "The owner-approved list is recorded as a decision.",
+    "`git worktree list` shows only the approved ones removed."
+  ],
+  "context": "State read on 2026-12-25; re-read it before acting.",
+  "description": "## Problem\nThe merged work left 20 local worktrees whose branches never had their own pull request or were squash-merged. Six hold uncommitted changes from abandoned first attempts. They use disk space and look like live work.\n\nClean, and contained in merged PR 5245: feat/external-dataset-identity, feat/external-upload-cleanup, feat/external-upload-manifest, feat/external-upload-rollout, feat/redshift-external-tables, feat/redshift-scan-metrics, fix/external-review-glue, fix/external-review-modes, fix/external-review-platforms, fix/snowflake-external-columns, test/external-table-regressions.\nClean, merged as PR 5304: test/redshift-live-planning-time.\nClean, not contained in PR 5245: feat/redshift-external-lifecycle.\nWith uncommitted changes: fix/redshift-attach-config, fix/redshift-attach-evidence, fix/redshift-attach-guard, fix/redshift-attach-profiles, fix/redshift-lifecycle-catalog, fix/redshift-lifecycle-runner.\nOwner not established, uncommitted changes, older than this work: fix/verified-external-readers.\n\n## Change\nCheck the seven that are not contained in a merged PR for anything worth keeping, show the owner a short list, then remove what they approve with `make worktree-finish`.\n\n## Decision gates\n- The owner approves the exact list before anything is deleted.\n- fix/verified-external-readers stays until its owning session or the owner says otherwise.\n- If the tool refuses a squash-merged branch, stop and report. That gap is aborted-batch-worktrees-have-no-cleanup-path-20261107.\n\n## Verification rubric\nPass: approved worktrees and local branches are gone, everything else is untouched, and each uncommitted change was either judged superseded with a reason or kept.\nFail: anything outside the approved list changes, or a change is lost without having been read.\n\n## Guardrails\n- No force delete, reset, prune or manual removal without approval in the current task.\n- Leave the main worktree list of other sessions alone. Do not touch remote branches.",
+  "links": [
+    "aborted-batch-worktrees-have-no-cleanup-path-20261107",
+    "agent-leftover-branches-and-clone-drift-20261109"
+  ],
+  "sessions": [
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-25T18:46:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ec12c436f05b48ea8e848d8737bbaa3a",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    }
+  ]
+}
