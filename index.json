@@ -34565,6 +34565,13 @@
       "status": "done",
       "title": "Apply the authorship amendment to the skill-sync SOURCE before the next sync reverts merged policy"
     },
+    "commit-subject-agent-suffix-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Refuse commit subjects that end in an agent name such as CLAUDE"
+    },
     "compare-command-unification": {
       "claim": null,
       "needs": [],
