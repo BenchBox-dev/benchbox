@@ -380,6 +380,10 @@ def server_engine(platform: str) -> tuple[TPCDIHooks, Any]:
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 
+class RecorderReentered(BaseException):
+    pass
+
+
 class Recorder:
     def __init__(self, query: Query, insert_marker: Callable[[], None] | None = None) -> None:
         self.query = query
@@ -387,8 +391,18 @@ class Recorder:
         self.snapshots: list[tuple[str, dict[str, tuple[Any, ...]]]] = []
         self.problems: list[str] = []
         self.markers = 0
+        self.recording = False
 
     def __call__(self, where: str) -> None:
+        if self.recording:
+            raise RecorderReentered(f"{where}: the recorder's own query started another reader pass")
+        self.recording = True
+        try:
+            self.record(where)
+        finally:
+            self.recording = False
+
+    def record(self, where: str) -> None:
         states = {}
         for table in reversed(FINGERPRINTS):
             try:
@@ -428,6 +442,13 @@ class Recorder:
         if self.insert_marker is not None:
             (kept,) = self.query(f"SELECT count(*) FROM dimessages WHERE messagesource = '{MARKER}'")
             assert kept == self.markers, f"{self.markers - kept} of {self.markers} rows added by the reader were lost"
+
+
+def test_a_recorder_that_reads_through_itself_fails_at_once():
+    recorder = Recorder(lambda sql: recorder("inside a publication"))
+
+    with pytest.raises(RecorderReentered):
+        recorder("before publishing")
 
 
 def record_between_steps(recorder: Recorder, monkeypatch: pytest.MonkeyPatch) -> None:
