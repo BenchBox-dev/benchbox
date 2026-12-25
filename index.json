@@ -43147,6 +43147,13 @@
       "status": "done",
       "title": "External table mode for Spark-based cloud platforms (Athena Spark, EMR Serverless, Dataproc, Glue)"
     },
+    "external-table-mode-user-guide-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Document external table mode, Redshift attach and create, and the upload cleanup command"
+    },
     "external-tables-combined-delivery": {
       "claim": null,
       "needs": [
