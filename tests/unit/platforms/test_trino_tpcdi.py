@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from unittest.mock import MagicMock
 
 import pyarrow as pa
@@ -10,7 +11,7 @@ from benchbox.core.tpcdi.etl.render import render_sql
 from benchbox.core.tpcdi.etl.staging import ETL_DIR
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.xml_client import SOURCE_PATH_METADATA
-from benchbox.platforms.trino_tpcdi import TrinoTPCDIHooks, bind_named_parameters, sql_literal
+from benchbox.platforms.trino_tpcdi import TrinoTPCDIHooks, bind_named_parameters, sql_literal, value_text
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -139,3 +140,16 @@ def test_a_failed_publication_rolls_the_replaced_tables_back_in_reverse_order():
         "ALTER TABLE FactWatches EXECUTE rollback_to_snapshot(snapshot_id => 3)",
         "ALTER TABLE DimCustomer EXECUTE rollback_to_snapshot(snapshot_id => 1)",
     ]
+
+
+def test_a_spring_gap_wall_time_is_staged_unchanged_because_trino_timestamps_have_no_zone(monkeypatch):
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        assert value_text("2024-03-10 02:30:00", "TIMESTAMP") == "2024-03-10 02:30:00"
+        source = (ETL_DIR / "ingest" / "finwire.sql").read_text(encoding="utf-8")
+        rendered = " ".join(render_sql(source, profile_for("trino")))
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert "WITH TIME ZONE" not in rendered

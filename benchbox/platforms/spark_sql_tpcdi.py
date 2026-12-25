@@ -16,7 +16,7 @@ class SparkSQLTPCDIHooks(ShadowPublicationHooks):
     quote = "`"
     text_type = "STRING"
     table_using = " USING delta"
-    column_types: Mapping[str, str] = {"VARCHAR": "STRING", "TIME": "STRING"}
+    column_types: Mapping[str, str] = {"VARCHAR": "STRING", "TIME": "STRING", "TIMESTAMP": "TIMESTAMP_NTZ"}
 
     def __init__(self, adapter: Any) -> None:
         super().__init__(adapter)

@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import threading
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -16,6 +17,9 @@ import pytest
 from benchbox.core.tpcdi import phases
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.etl import apply, staging as staging_module
+from benchbox.core.tpcdi.etl.ingest_spec import parse_ingest_spec
+from benchbox.core.tpcdi.etl.render import render_sql
+from benchbox.core.tpcdi.etl.staging import ETL_DIR
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.utils.clock import mono_time
@@ -1057,3 +1061,38 @@ def test_pyspark_sql_failed_publication_leaves_the_state_unchanged(staging, monk
     hooks, connection = pyspark_engine(monkeypatch)
     with loaded_warehouse(hooks, connection, staging) as warehouse:
         assert_a_failed_append_changes_nothing(warehouse, staging, monkeypatch)
+
+
+def test_pyspark_sql_keeps_a_spring_gap_wall_time_outside_utc(tmp_path, monkeypatch):
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        hooks, connection = pyspark_engine(monkeypatch)
+        connection.conf.set("spark.sql.session.timeZone", "America/New_York")
+        spec = parse_ingest_spec((ETL_DIR / "ingest" / "trade_history.sql").read_text(encoding="utf-8"))
+        source = tmp_path / "TradeHistory.txt"
+        source.write_text(spec.delimiter.join(("1", "2024-03-10 02:30:00", "CMPT")) + "\n", encoding="utf-8")
+        hooks.load_files(connection, "tpcdi_spring_gap", spec, [str(source)])
+        try:
+            found = hooks.execute(connection, "SELECT CAST(th_dts AS STRING) FROM tpcdi_spring_gap").fetchone()
+        finally:
+            hooks.drop_table(connection, "tpcdi_spring_gap")
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert found == ("2024-03-10 02:30:00",)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="FINWIRE rects parses through the Spark session zone until benchbox-sqlglot has a zone-free strptime rule",
+)
+def test_pyspark_sql_parses_a_spring_gap_finwire_time_outside_utc(monkeypatch):
+    hooks, connection = pyspark_engine(monkeypatch)
+    connection.conf.set("spark.sql.session.timeZone", "America/New_York")
+    (statement,) = render_sql(
+        "SELECT CAST(CAST(strptime('20240310-023000', '%Y%m%d-%H%M%S') AS TIMESTAMP) AS VARCHAR) AS rects",
+        profile_for("pyspark"),
+    )
+    assert hooks.execute(connection, statement).fetchone() == ("2024-03-10 02:30:00",)

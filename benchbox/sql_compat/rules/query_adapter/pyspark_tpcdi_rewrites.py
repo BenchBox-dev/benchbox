@@ -37,6 +37,6 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         "aggregate_correlated_scalar_subqueries",
         "decorrelate_aggregate_scalar_subqueries",
     ),
-    type_map={"TIME": "STRING"},
+    type_map={"TIME": "STRING", "TIMESTAMP": "TIMESTAMP_NTZ"},
     table_format="delta",
 )
