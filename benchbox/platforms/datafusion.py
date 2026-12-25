@@ -44,12 +44,14 @@ from benchbox.platforms.base.data_loading import (
 )
 from benchbox.platforms.base.no_constraint_mixin import NoConstraintEnforcementMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
     get_column_names_with_trailing,
     get_data_extension,
     has_trailing_delimiter,
 )
+from benchbox.utils.iceberg_layout import open_static_iceberg_table, resolve_iceberg_metadata_file
 
 logger = logging.getLogger(__name__)
 
@@ -371,6 +373,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 "memory_limit": self.memory_limit,
                 "target_partitions": self.target_partitions,
                 "data_format": self.data_format,
+                "conversion_parquet_compression": (
+                    DEFAULT_OUTPUT_COMPRESSION_TYPE if self.data_format == "parquet" else None
+                ),
                 "temp_dir": self.temp_dir,
                 "batch_size": self.batch_size,
                 "result_cache_enabled": False,
@@ -1087,7 +1092,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 norm_path = self.working_dir / f"{table_name}.parquet"
                 row_count = 0
                 pf = pq.ParquetFile(file_paths[0])
-                with pq.ParquetWriter(norm_path, new_schema, compression="snappy") as writer:
+                with pq.ParquetWriter(norm_path, new_schema, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE) as writer:
                     for batch in pf.iter_batches():
                         renamed = batch.rename_columns([c.lower() for c in batch.schema.names])
                         writer.write_batch(renamed)
@@ -1110,7 +1115,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
 
         parquet_file = self.working_dir / f"{table_name}.parquet"
         self.working_dir.mkdir(exist_ok=True)
-        pq.write_table(combined, parquet_file, compression="snappy")
+        pq.write_table(combined, parquet_file, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE)
         connection.register_parquet(table_name, str(parquet_file))
         return combined.num_rows
 
@@ -1137,66 +1142,27 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             ) from e
 
         self.log_very_verbose(f"Loading Delta Lake table for {table_name}: {table_path}")
-        delta_table = DeltaTable(str(table_path))
-        arrow_table = delta_table.to_pyarrow_table()
-
-        if any(name != name.lower() for name in arrow_table.schema.names):
-            arrow_table = arrow_table.rename_columns([c.lower() for c in arrow_table.schema.names])
-
-        batches = arrow_table.to_batches()
-        if batches:
-            connection.register_record_batches(table_name, [batches])
-        else:
-            import pyarrow as pa
-
-            empty_batch = pa.RecordBatch.from_pydict(
-                {name: [] for name in arrow_table.schema.names},
-                schema=arrow_table.schema,
-            )
-            connection.register_record_batches(table_name, [[empty_batch]])
-
-        self.log_very_verbose(f"Registered Delta table {table_name}: {arrow_table.num_rows:,} rows")
-        return arrow_table.num_rows
+        return self._register_arrow_table(connection, table_name, DeltaTable(str(table_path)).to_pyarrow_table())
 
     def _load_table_iceberg(self, connection: Any, table_name: str, table_path: Path) -> int:
+        self.log_very_verbose(f"Loading Iceberg table for {table_name}: {table_path}")
         try:
-            from pyiceberg.catalog.sql import SqlCatalog
+            table = open_static_iceberg_table(resolve_iceberg_metadata_file(table_path))
         except ImportError as e:
             raise RuntimeError(
                 "Iceberg support requires the 'pyiceberg' package. "
                 "Install it with: uv add pyiceberg --optional table-formats"
             ) from e
+        return self._register_arrow_table(connection, table_name, table.scan().to_arrow())
 
-        self.log_very_verbose(f"Loading Iceberg table for {table_name}: {table_path}")
+    def _register_arrow_table(self, connection: Any, table_name: str, arrow_table: Any) -> int:
+        import pyarrow as pa
 
-        catalog = SqlCatalog(
-            "benchbox",
-            uri=f"sqlite:///{table_path}/catalog.db",
-            warehouse=str(table_path.parent),
-        )
-        try:
-            ice_table = catalog.load_table(f"default.{table_name}")
-            arrow_table = ice_table.scan().to_arrow()
-
-            if any(name != name.lower() for name in arrow_table.schema.names):
-                arrow_table = arrow_table.rename_columns([c.lower() for c in arrow_table.schema.names])
-
-            batches = arrow_table.to_batches()
-            if batches:
-                connection.register_record_batches(table_name, [batches])
-            else:
-                import pyarrow as pa
-
-                empty_batch = pa.RecordBatch.from_pydict(
-                    {name: [] for name in arrow_table.schema.names},
-                    schema=arrow_table.schema,
-                )
-                connection.register_record_batches(table_name, [[empty_batch]])
-
-            self.log_very_verbose(f"Registered Iceberg table {table_name}: {arrow_table.num_rows:,} rows")
-            return arrow_table.num_rows
-        finally:
-            catalog.engine.dispose()
+        arrow_table = arrow_table.rename_columns([name.lower() for name in arrow_table.schema.names])
+        batches = arrow_table.to_batches() or [pa.RecordBatch.from_pylist([], schema=arrow_table.schema)]
+        connection.register_record_batches(table_name, [batches])
+        self.log_very_verbose(f"Registered table {table_name}: {arrow_table.num_rows:,} rows")
+        return arrow_table.num_rows
 
     @staticmethod
     def _map_schema_type_to_pyarrow(col_type: str, pa: Any) -> Any | None:
@@ -1271,7 +1237,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 rows = 0
                 for batch in reader:
                     if writer_ref[0] is None:
-                        writer_ref[0] = pq.ParquetWriter(parquet_file, batch.schema, compression="snappy")
+                        writer_ref[0] = pq.ParquetWriter(
+                            parquet_file, batch.schema, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE
+                        )
                     writer_ref[0].write_batch(batch)
                     rows += batch.num_rows
                 return rows
@@ -1280,7 +1248,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 file_path, read_options=read_opts, parse_options=parse_opts, convert_options=conv_opts
             )
             if writer_ref[0] is None:
-                writer_ref[0] = pq.ParquetWriter(parquet_file, table.schema, compression="snappy")
+                writer_ref[0] = pq.ParquetWriter(
+                    parquet_file, table.schema, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE
+                )
             writer_ref[0].write_table(table)
             return table.num_rows
         except Exception as e:
@@ -1413,6 +1383,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                         parts.append(f"{prefix} | {line}")
             return "\n".join(parts) if parts else None
         except Exception as e:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(e)
             self.logger.debug(f"Failed to get DataFusion query plan: {e}")
             return None
 

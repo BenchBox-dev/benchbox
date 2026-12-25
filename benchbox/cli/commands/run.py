@@ -62,8 +62,10 @@ from benchbox.cli.run_platform_resolution import (
     _build_data_organization_from_tuning as _build_data_organization_from_tuning,
     _check_benchmark_platform_compatibility,
     _check_platforms_status,
+    _organized_codec,
     _parse_plat_bench_options,
     _platform_option_config_entries,
+    _refuse_parquet_codec_for_delimited_files,
     _requested_layout_output,
     _resolve_data_organization_payload,
     _resolve_platform_mode,
@@ -96,7 +98,6 @@ from benchbox.cli.tuning_runtime import (
 )
 from benchbox.core.config import DatabaseConfig
 from benchbox.core.constants import (
-    DEFAULT_OUTPUT_COMPRESSION_TYPE,
     NO_COMPRESSION_ENV_VAR,
     RUN_MODES,
     VALID_PHASES,
@@ -116,7 +117,7 @@ from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec
 from benchbox.core.tpcdi.run_gate import tpcdi_platform
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.utils.cloud_storage import is_cloud_path
-from benchbox.utils.compression import CompressionManager
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE, CompressionManager
 from benchbox.utils.datagen_backend import (
     DatagenBackendError,
     resolve_datagen_backend,
@@ -813,6 +814,14 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
     except ValueError as exc:
         console.print(f"[red]❌ {exc}[/red]")
         s.ctx.exit(1)
+    if data_organization_payload is not None:
+        if codec := _organized_codec(s.table_format, getattr(s, "requested_compression", None)):
+            data_organization_payload["compression"] = s.table_format_compression = codec
+        if s.benchmark and normalize_benchmark_name(s.benchmark) == "datavault":
+            console.print(
+                "[yellow]⚠️ datavault organizes only its TPC-H source files; "
+                "the Data Vault tables are not organized.[/yellow]"
+            )
     s.data_organization_payload = data_organization_payload
     if data_organization_payload is None:
         os.environ.pop(DATA_ORGANIZATION_ENV, None)
@@ -938,6 +947,7 @@ def _resolve_run_request(
     if from_command_line:
         _apply_benchmark_default_scale(s)
         s.table_format_compression = _resolve_table_format_compression(s)
+        s.requested_compression = s.compression
     _apply_cli_adapter(s)
     _validate_initial_flags(s)
     _parse_plat_bench_options(s)
@@ -955,6 +965,8 @@ def _resolve_run_request(
     _check_benchmark_platform_compatibility(s)
     _resolve_tuning(s, non_interactive_override=tuning_non_interactive)
     _resolve_data_organization(s)
+    if from_command_line and s.data_organization_payload is None:
+        _refuse_parquet_codec_for_delimited_files(s)
     s.resolved_datagen_backend = resolve_datagen_backend(
         s.benchmark,
         requested=getattr(s, "datagen_backend", None),

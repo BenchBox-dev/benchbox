@@ -34,6 +34,7 @@ from benchbox.utils.datagen_backend import (
 from benchbox.utils.datagen_contract import registry_output_stamp
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.datagen_version import compute_datagen_identity_hash, resolve_manifest_datagen_hash
+from benchbox.utils.format_converters import ConversionOptions
 from tests.native_contract_stub import assert_manifest_records_registry_contract
 
 if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
@@ -95,7 +96,11 @@ def test_default_matches_release_goldens(benchmark_name: str, scale: float, tmp_
     if benchmark_name == "tsbs_devops":
         assert manifest["tables"]["cpu"]["formats"]["tbl"][0]["metadata"]["csv_has_header"] is True
     FormatConversionOrchestrator().convert_benchmark_tables(
-        tmp_path / MANIFEST_FILENAME, tmp_path, "parquet", benchmark.get_schema()
+        tmp_path / MANIFEST_FILENAME,
+        tmp_path,
+        "parquet",
+        benchmark.get_schema(),
+        ConversionOptions(compression="snappy"),
     )
     for table, digest in golden["parquet"].items():
         path = tmp_path / f"{table}.parquet"

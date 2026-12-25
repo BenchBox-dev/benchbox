@@ -2753,6 +2753,9 @@ class DatabricksAdapter(PlatformAdapter):
             plan_rows = cursor.fetchall()
             return join_explain_rows(plan_rows)
         except Exception as e:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(e)
             self.logger.debug(f"Could not get Databricks query plan: {e}")
             return None
         finally:

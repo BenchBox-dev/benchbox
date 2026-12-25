@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed Velox runs executing on vanilla Spark: Velox sessions now turn ANSI mode off, so in queries invalid casts return NULL and integer overflow wraps instead of failing. Results record the engine that ran (velox, mixed or standard), and a run that executed nothing on Velox fails validation. Velox timings from 0.6.0 and earlier on Spark 4 measured plain Spark; no Velox result was ever published."
+    }
+  ]
+}

@@ -8,6 +8,7 @@ from typing import Any, Optional
 import click
 
 from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL, PLAN_CAPTURE_SCOPES
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 
 @dataclass
@@ -117,7 +118,7 @@ class PlanCaptureConfig:
 @dataclass
 class TableFormatConfig:
     format: str = "parquet"
-    compression: str = "snappy"
+    compression: str = DEFAULT_OUTPUT_COMPRESSION_TYPE
     compression_explicit: bool = False
     partition_cols: list[str] = field(default_factory=list)
 

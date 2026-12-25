@@ -1,0 +1,5 @@
+Encode sort light
+  keys: [o_total, o_id]
+    PageFrame
+        Row forward scan
+        Frame forward scan on: orders

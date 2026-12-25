@@ -144,7 +144,7 @@ def show_plan(
 
         elif output_format == "summary":
             output = render_summary(plan)
-            console.print(Panel(output, title=f"Query Plan Summary: {query_id}", border_style="cyan"))
+            console.print(Panel(Text(output), title=Text(f"Query Plan Summary: {query_id}"), border_style="cyan"))
 
         else:
             options = VisualizationOptions(
@@ -153,7 +153,7 @@ def show_plan(
                 max_depth=max_depth,
             )
             output = render_plan(plan, options)
-            console.print(Panel(output, title=f"Query Plan: {query_id}", border_style="green"))
+            console.print(Panel(Text(output), title=Text(f"Query Plan: {query_id}"), border_style="green"))
 
     except FileNotFoundError:
         console.print(f"[red]Error:[/red] Results file not found: {run_path}")

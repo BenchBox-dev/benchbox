@@ -1,0 +1,5 @@
+{
+  "provenance": "synthetic",
+  "models": "Trino EXPLAIN (FORMAT JSON) distributed fragments with a RemoteMerge exchange",
+  "validated_against_live": false
+}

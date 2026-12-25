@@ -57,7 +57,6 @@ def execute_tpcdi_power_test(
         historical=lambda: run_historical_load(
             hooks.writer_session(connection),
             staging_dir,
-            allow_third_party_extensions=bool(getattr(adapter, "allow_third_party_extensions", False)),
             runtime=runtime,
         ),
         incremental=lambda batch_id: run_incremental_update(

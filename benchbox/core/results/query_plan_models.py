@@ -261,7 +261,10 @@ class LogicalOperator:
             node["group"] = [norm(g) for g in self.group_by_keys]
 
         if self.sort_keys:
-            node["sort"] = [norm(str(sorted(sk.items()))) for sk in self.sort_keys]
+            node["sort"] = [
+                str(sorted((key, norm(value) if key == "expr" else value) for key, value in sk.items()))
+                for sk in self.sort_keys
+            ]
 
         if self.projection_expressions:
             node["proj"] = (
@@ -283,7 +286,7 @@ class LogicalOperator:
         return node
 
 
-FINGERPRINT_VERSION = 2
+FINGERPRINT_VERSION = 3
 LEGACY_FINGERPRINT_VERSION = 1
 
 

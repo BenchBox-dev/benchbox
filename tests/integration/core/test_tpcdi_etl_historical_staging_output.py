@@ -56,7 +56,7 @@ def warehouse(request):
     source_dir = OUTPUTS[request.param]
     connection = duckdb.connect()
     run_initialization(connection)
-    run_historical_load(connection, source_dir, allow_third_party_extensions=True, runtime=duckdb_runtime())
+    run_historical_load(connection, source_dir, runtime=duckdb_runtime())
     _, not_stored = load_audit_table(connection, source_dir)
     assert [row["attribute"] for row in not_stored] == VALUES_WIDER_THAN_DVALUE
     audit_rows = []

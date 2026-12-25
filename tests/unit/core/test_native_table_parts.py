@@ -367,12 +367,26 @@ def test_foreign_table_directory_and_mixed_requests_are_refused(tmp_path: Path, 
     _generate(directory, "1/3", table_format)
     before = _mtimes(directory)
     other = "iceberg" if table_format == "delta" else "delta"
-    for request in ({"table_format": other}, {"table_format": table_format, "compression": "zstd"}, {}):
+    for request in ({"table_format": other}, {"table_format": table_format, "compression": "snappy"}, {}):
         with pytest.raises(PartSetError, match="Conflicting"):
             generate_part_slice("tpch", SCALE, directory, parse_part_spec("2/3"), **request)
     with pytest.raises(PartSetError, match="Conflicting"):
         _generate(directory, "2/4", table_format)
     assert _mtimes(directory) == before
+
+
+def test_a_part_set_begun_with_snappy_needs_snappy_named_to_continue(tmp_path: Path) -> None:
+    import pyarrow.parquet as pq
+
+    directory = tmp_path / "tpch"
+    _generate(directory, "1/3", "delta", compression="snappy")
+    with pytest.raises(PartSetError, match="Conflicting"):
+        generate_part_slice("tpch", SCALE, directory, parse_part_spec("2/3"), table_format="delta")
+
+    _generate(directory, "2/3", "delta", compression="snappy")
+
+    codecs = {pq.read_metadata(p).row_group(0).column(0).compression for p in directory.rglob("part-*.parquet")}
+    assert codecs == {"SNAPPY"}
 
 
 def test_an_escaping_or_reassigned_stamp_is_refused(tmp_path: Path, table_format: str) -> None:

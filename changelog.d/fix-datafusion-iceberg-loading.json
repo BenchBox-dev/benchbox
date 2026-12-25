@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DataFusion now loads the Iceberg tables that BenchBox writes. Before, `--platform datafusion --table-format iceberg` stopped with \"Table does not exist\"."
+    }
+  ]
+}

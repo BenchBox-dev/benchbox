@@ -25,7 +25,7 @@ pytestmark = [
 class TestConversionOptions:
     def test_default_options(self):
         opts = ConversionOptions()
-        assert opts.compression == "snappy"
+        assert opts.compression == "zstd"
         assert opts.row_group_size == DEFAULT_ROW_GROUP_SIZE
         assert opts.row_group_size == 122_880
         assert opts.partition_cols == []

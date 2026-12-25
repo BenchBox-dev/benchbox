@@ -166,8 +166,10 @@ class RunConfigInput:
         self._copy_set_fields(data, "external_format")
         if self.table_format:
             data["table_format"] = self.table_format
-            self._copy_set_fields(data, "table_format_compression", "table_format_partition_cols")
-        self._copy_set_fields(data, "query_parameters", "query_generator", "execution_engine")
+            self._copy_set_fields(data, "table_format_partition_cols")
+        self._copy_set_fields(
+            data, "table_format_compression", "query_parameters", "query_generator", "execution_engine"
+        )
         return data
 
 

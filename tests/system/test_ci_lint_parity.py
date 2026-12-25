@@ -143,7 +143,7 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "uv run -- python scripts/tpcdi/compare_cross_engine.py --cells runs benchbox run --platform <engine> "
         "--benchmark tpcdi "
         "--scale 0.01 "
-        "--phases generate,load,power (with --platform-option allow_third_party_extensions=true on duckdb) with "
+        "--phases generate,load,power with "
         "BENCHBOX_TPCDI_WAREHOUSE_EXPORT set, then "
         "uv run -- python scripts/tpcdi/check_subscale_result.py <output dir> and "
         "uv run -- python scripts/tpcdi/compare_cross_engine.py on the exports>'."
@@ -205,6 +205,11 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "Needs the engine's server from docker/<engine>/docker-compose.yml. With it running, run locally with "
         'make heavy-run CMD=\'uv run -- python -m pytest -m "" -n 0 '
         "tests/integration/platforms/test_tpcdi_stream_load_values_live.py -k <engine>'."
+    ),
+    ("ci.yml", "tpcdi-engine", "Check that a Stream Load with a lost answer loads its rows exactly once"): (
+        "Needs the engine's server from docker/<engine>/docker-compose.yml. With it running, run locally with "
+        'make heavy-run CMD=\'uv run -- python -m pytest -m "" -n 0 '
+        "tests/integration/platforms/test_stream_load_exactly_once_live.py -k <engine>'."
     ),
     ("ci.yml", "tpcdi-engine", "Run TPC-DI at scale 0.01 on this engine and compare the warehouse with DuckDB"): (
         "Needs the engine's server from docker/<engine>/docker-compose.yml. With it running, run TPC-DI at scale "

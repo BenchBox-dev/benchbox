@@ -55,7 +55,7 @@ def test_ann_metrics_count_only_successful_measurements():
     calls = []
 
     @contextmanager
-    def prepare(_connection, candidate, exact):
+    def prepare(_connection, candidate, exact, _tuning):
         calls.append((candidate, exact))
         yield ann.AnnProbe(
             candidate, REFERENCE, copy_seconds=0.25, build_seconds=2, probe_recalls=lambda: [1.0, 0.3, 0.8]
@@ -82,7 +82,7 @@ def test_recall_is_scored_after_timing_and_a_failure_fails_every_measured_q5():
         raise QuerySkippedError("index not selected for probe 7")
 
     @contextmanager
-    def prepare(_connection, candidate, _exact):
+    def prepare(_connection, candidate, _exact, _tuning):
         yield ann.AnnProbe(candidate, REFERENCE, probe_recalls=fail)
         events.append("drop index")
 
@@ -118,7 +118,7 @@ def test_failed_and_unmeasured_rows_never_contribute_to_ann_statistics(tmp_path)
         return rows
 
     @contextmanager
-    def prepare(_connection, _candidate, _exact):
+    def prepare(_connection, _candidate, _exact, _tuning):
         yield ann.AnnProbe(Q5, REFERENCE, probe_recalls=lambda: [0.2, 0.8] * 50)
 
     for samples in (measured, []):
@@ -181,7 +181,7 @@ def test_direct_run_reports_a_scoring_failure_and_continues(tmp_path):
 def test_unverified_index_skips_every_q5_call_once_prepared():
     calls = []
 
-    def prepare(_connection, _candidate, _exact):
+    def prepare(_connection, _candidate, _exact, _tuning):
         calls.append(1)
         raise QuerySkippedError("VSS is not installed")
 
@@ -196,7 +196,7 @@ def test_unverified_index_skips_every_q5_call_once_prepared():
 
 def test_q5_sql_differing_from_the_verified_plan_is_refused():
     @contextmanager
-    def prepare(_connection, candidate, _exact):
+    def prepare(_connection, candidate, _exact, _tuning):
         yield ann.AnnProbe(candidate, REFERENCE)
 
     with pytest.raises(ValueError, match="differs from the verified HNSW plan"):

@@ -4,6 +4,7 @@ import shutil
 from pathlib import Path
 from typing import Any, Callable
 
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.format_converters.base import (
     BaseFormatConverter,
     ConversionError,
@@ -72,7 +73,7 @@ class DuckLakeConverter(BaseFormatConverter):
         ducklake_table_path.mkdir(parents=True, exist_ok=True)
 
         metadata_path, data_path = self._write_ducklake_table(
-            duckdb, ducklake_table_path, table_name, combined_table, progress_callback
+            duckdb, ducklake_table_path, table_name, combined_table, opts.compression, progress_callback
         )
 
         row_count = combined_table.num_rows
@@ -106,6 +107,7 @@ class DuckLakeConverter(BaseFormatConverter):
         ducklake_table_path: Path,
         table_name: str,
         combined_table,
+        compression: str | None,
         progress_callback: Callable[[str, float], None] | None,
     ) -> tuple[Path, Path]:
         conn = None
@@ -131,6 +133,8 @@ class DuckLakeConverter(BaseFormatConverter):
             data_path.mkdir(parents=True, exist_ok=True)
 
             conn.execute(f"ATTACH 'ducklake:{metadata_path}' AS ducklake_db (DATA_PATH '{data_path}')")
+            codec = "uncompressed" if compression == "none" else compression or DEFAULT_OUTPUT_COMPRESSION_TYPE
+            conn.execute("CALL ducklake_db.set_option('parquet_compression', ?)", [codec])
 
             if progress_callback:
                 progress_callback("Writing DuckLake table", 0.8)

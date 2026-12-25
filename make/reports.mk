@@ -1,19 +1,20 @@
 .PHONY: tpchavoc-equivalence-report
 tpchavoc-equivalence-report:
-	uv run -- python -m benchbox.core.tpchavoc.equivalence $(if $(TPCHAVOC_ENGINE),--engine $(TPCHAVOC_ENGINE))
+	uv run -- python -m benchbox.core.tpchavoc.equivalence $(if $(TPCHAVOC_ENGINE),--engine $${TPCHAVOC_ENGINE:-})
 
 .PHONY: tpchavoc-dataframe-equivalence-report
 tpchavoc-dataframe-equivalence-report:
 	uv run -- python -m benchbox.core.tpchavoc.dataframe_equivalence
 
-EXECUTION_ENGINE ?=
-EXECUTION_ENGINE_OPTION = $(if $(strip $(EXECUTION_ENGINE)),--execution-engine $(EXECUTION_ENGINE),)
+export EXECUTION_ENGINE ?=
+EXECUTION_ENGINE_OPTION = $(if $(strip $(EXECUTION_ENGINE)),--execution-engine $$EXECUTION_ENGINE,)
 
 CROSS_SURFACE_ARGS_tpcds := --backend expression --backend datafusion
 
 .PHONY: cross-surface-equivalence-report
 cross-surface-equivalence-report:
-	@[ -n "$(CROSS_SURFACE_BENCHMARK)" ] || { echo "CROSS_SURFACE_BENCHMARK is required: a gate name from benchbox.core.equivalence.cross_surface.GATES, for example tpch or joinorder_synthetic" >&2; exit 2; }
+	@case "$${CROSS_SURFACE_BENCHMARK:-}" in ""|*[!A-Za-z0-9_-]*) false ;; esac || { echo "CROSS_SURFACE_BENCHMARK is required: a gate name from benchbox.core.equivalence.cross_surface.GATES, for example tpch or joinorder_synthetic" >&2; exit 2; }
+	@case "$${CROSS_SURFACE_BACKEND:-}" in *[!A-Za-z0-9_-]*) echo "CROSS_SURFACE_BACKEND must be one backend name" >&2; exit 2 ;; esac
 	uv run -- python -m benchbox.core.equivalence.cross_surface --benchmark $(CROSS_SURFACE_BENCHMARK) $(if $(CROSS_SURFACE_BACKEND),--backend $(CROSS_SURFACE_BACKEND),$(CROSS_SURFACE_ARGS_$(CROSS_SURFACE_BENCHMARK)) $(EXECUTION_ENGINE_OPTION))
 
 .PHONY: polars-df-compat-check
@@ -45,8 +46,8 @@ tpcds-cross-surface-draws-report:
 
 .PHONY: cross-surface-update-baseline
 cross-surface-update-baseline:
-	@test -n "$(BENCHMARK)" || { echo "Usage: make cross-surface-update-baseline BENCHMARK=<ssb|amplab|coffeeshop|clickbench|joinorder_synthetic|h2odb|read_primitives|flightdata|datavault>"; exit 1; }
-	uv run -- python -m benchbox.core.equivalence.cross_surface --benchmark $(BENCHMARK) --update-baseline
+	@test -n "$${BENCHMARK:-}" || { echo "Usage: make cross-surface-update-baseline BENCHMARK=<ssb|amplab|coffeeshop|clickbench|joinorder_synthetic|h2odb|read_primitives|flightdata|datavault>"; exit 1; }
+	uv run -- python -m benchbox.core.equivalence.cross_surface --benchmark $${BENCHMARK:-} --update-baseline
 
 .PHONY: cross-surface-baseline-autodetect
 cross-surface-baseline-autodetect:

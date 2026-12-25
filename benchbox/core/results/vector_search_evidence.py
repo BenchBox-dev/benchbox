@@ -9,9 +9,10 @@ from benchbox.core.results.query_workload_policy import (
     VECTOR_SEARCH_POSTGRESQL_BACKEND,
     VECTOR_SEARCH_Q5_QUERY_ID,
     VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW,
+    is_pgvector_q5_revision,
     normalize_query_revisions,
 )
-from benchbox.core.results.schema_policy import supports_vector_recall_cohort
+from benchbox.core.results.schema_policy import supports_hnsw_settings_revision, supports_vector_recall_cohort
 
 DUCKDB_OPERATOR = "HNSW_INDEX_SCAN"
 POSTGRESQL_OPERATOR = "Index Scan"
@@ -64,7 +65,14 @@ def _is_postgresql_platform(platform: object) -> bool:
     return isinstance(name, str) and name.strip().lower() == POSTGRESQL_PLATFORM_NAME
 
 
-def _postgresql_pair_problem(metrics: Mapping[str, Any], benchmark: Mapping[str, Any], platform: object) -> str | None:
+def _q5_revision(benchmark: Mapping[str, Any]) -> str | None:
+    revisions = normalize_query_revisions(benchmark.get("query_revisions"), benchmark_id=VECTOR_SEARCH_BENCHMARK_ID)
+    return (revisions or {}).get(VECTOR_SEARCH_Q5_QUERY_ID)
+
+
+def _postgresql_pair_problem(
+    metrics: Mapping[str, Any], benchmark: Mapping[str, Any], platform: object, version: str
+) -> str | None:
     extension_version = metrics["extension_version"]
     if (
         metrics["backend"] != VECTOR_SEARCH_POSTGRESQL_BACKEND
@@ -77,12 +85,14 @@ def _postgresql_pair_problem(metrics: Mapping[str, Any], benchmark: Mapping[str,
         return "benchmark.vector_search holds invalid pgvector HNSW evidence"
     if not _is_postgresql_platform(platform):
         return "benchmark.vector_search pgvector evidence requires platform.name PostgreSQL"
-    revisions = normalize_query_revisions(benchmark.get("query_revisions"), benchmark_id=VECTOR_SEARCH_BENCHMARK_ID)
-    if (revisions or {}).get(VECTOR_SEARCH_Q5_QUERY_ID) != VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW:
+    revision = _q5_revision(benchmark)
+    if not is_pgvector_q5_revision(revision):
         return (
             "benchmark.vector_search pgvector evidence requires benchmark.query_revisions Q5 = "
-            f"{VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW}"
+            f"{VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW}, with any HNSW settings appended"
         )
+    if revision != VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW and not supports_hnsw_settings_revision(version):
+        return "benchmark.vector_search HNSW settings on PostgreSQL require schema version 2.16 or later"
     return None
 
 
@@ -98,12 +108,9 @@ def vector_search_evidence_problem(benchmark: Mapping[str, Any], platform: objec
     if _measurements_problem(metrics, cohort=cohort) or (cohort and _cohort_problem(metrics)):
         return "benchmark.vector_search holds invalid HNSW evidence"
     if portable:
-        return _postgresql_pair_problem(metrics, benchmark, platform)
+        return _postgresql_pair_problem(metrics, benchmark, platform, version)
     if _is_postgresql_platform(platform):
         return "benchmark.vector_search cannot attribute a DuckDB index scan to PostgreSQL"
-    revisions = normalize_query_revisions(benchmark.get("query_revisions"), benchmark_id=VECTOR_SEARCH_BENCHMARK_ID)
-    if metrics["operator"] != DUCKDB_OPERATOR or (revisions or {}).get(VECTOR_SEARCH_Q5_QUERY_ID) == (
-        VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW
-    ):
+    if metrics["operator"] != DUCKDB_OPERATOR or is_pgvector_q5_revision(_q5_revision(benchmark)):
         return "benchmark.vector_search holds invalid HNSW evidence"
     return None

@@ -118,7 +118,7 @@ def test_capture_time_is_excluded_from_execution_time(monkeypatch):
     assert row["execution_time_seconds"] < 0.1
 
 
-def test_polars_plan_stays_raw_text_without_fabricated_dag_and_with_text_fingerprint(tmp_path: Path):
+def test_unparsed_polars_plan_stays_raw_text_without_fabricated_dag_and_with_text_fingerprint(tmp_path: Path):
     assert plan_capture_support("Polars") is PlanCaptureSupport.RAW_TEXT
 
     result = _run(_Adapter("Polars"), lambda: _PolarsFrame())

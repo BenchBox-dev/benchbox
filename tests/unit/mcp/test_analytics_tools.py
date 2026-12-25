@@ -203,6 +203,20 @@ def _write_plan_files(tmp_path: Path, plan_keys: dict[str, str]) -> Path:
     return result_path
 
 
+@pytest.mark.parametrize("output_format", ["tree", "summary"])
+def test_saved_polars_text_plan_is_readable(output_format):
+    from benchbox.mcp.tools.analytics import _format_plan_response
+
+    saved = {"platform": "polars-df", "plan_text": 'DF ["o_id"]; PROJECT */1 COLUMNS'}
+    response = _format_plan_response(saved, output_format, "1", 1.0)
+
+    assert response["status"] == "success"
+    if output_format == "summary":
+        assert response["summary"]["scan_count"] == 1
+    else:
+        assert "Scan" in response["plan_tree"]
+
+
 class TestPlanRunVariants:
     def test_second_run_selected_by_name(self, tmp_path):
         from benchbox.mcp.tools.analytics import _get_query_plan_impl

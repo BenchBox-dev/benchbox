@@ -52,7 +52,7 @@ def test_cell_lines_carry_platform_compose_file_and_option(monkeypatch: pytest.M
         compare_cross_engine, "admitted_ci_cells", lambda: ci_cells.ci_cells(sql_keys("datafusion", "duckdb", engine))
     )
     assert compare_cross_engine.cell_lines() == [
-        "duckdb - allow_third_party_extensions=true - -",
+        "duckdb - - - -",
         "datafusion - - - -",
         f"{engine} docker/{engine}/docker-compose.yml {','.join(ci_cells.CI_PLATFORM_OPTIONS[engine])} - -",
     ]

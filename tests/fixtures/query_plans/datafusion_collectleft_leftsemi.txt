@@ -1,0 +1,10 @@
+logical_plan | Projection: customer.c_name
+             |   LeftSemi Join: customer.c_custkey = __correlated_sq_1.o_custkey
+             |     TableScan: customer projection=[c_custkey, c_name]
+             |     SubqueryAlias: __correlated_sq_1
+             |       TableScan: orders projection=[o_custkey]
+physical_plan | HashJoinExec: mode=CollectLeft, join_type=LeftSemi, on=[(c_custkey@0, o_custkey@0)], projection=[c_name@1]
+              |   DataSourceExec: partitions=1, partition_sizes=[1]
+              |   RepartitionExec: partitioning=RoundRobinBatch(10), input_partitions=1
+              |     DataSourceExec: partitions=1, partition_sizes=[1]
+              |
