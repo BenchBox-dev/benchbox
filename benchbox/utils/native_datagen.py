@@ -19,6 +19,7 @@ from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     NATIVE_SOURCE_BENCHMARKS,
     PARQUET_CODECS,
+    STAGED_FROM_TPCH_BENCHMARKS,
     BoundDatagenBackend,
     DatagenBackendError,
     get_default_datagen_backend,
@@ -143,7 +144,7 @@ def native_output_request(
     may_fall_back = include_synthetic_fallback and key in NATIVE_SOURCE_BENCHMARKS and not partition_cols
     if manifest_backend_name(backend) != NATIVE_BACKEND_NAME and not may_fall_back:
         return None
-    if table_format in OPEN_TABLE_FORMATS and partition_cols:
+    if table_format in OPEN_TABLE_FORMATS and (partition_cols or key in STAGED_FROM_TPCH_BENCHMARKS):
         return None
     if table_format == "parquet":
         validate_native_parquet_request(partition_cols=partition_cols)

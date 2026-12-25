@@ -752,6 +752,10 @@ def test_only_covered_native_benchmarks_take_a_parquet_request() -> None:
     for name in ("tpcdi", "tpcds_obt", "semi_structured"):
         assert native_output_request(name, {**request, "datagen_backend": "native"}) is None
     assert native_output_request("tpch", {"table_format": "vortex", "datagen_backend": "native"}) is None
+    for name in ("write_primitives", "transaction_primitives", "datavault"):
+        assert native_output_request(name, {"table_format": "parquet", "datagen_backend": "native"}) is not None
+        for table_format in ("delta", "iceberg"):
+            assert native_output_request(name, {"table_format": table_format, "datagen_backend": "native"}) is None
     with pytest.raises(DatagenBackendError, match="partition columns"):
         native_output_request("tpch", {**request, "datagen_backend": "native"})
 
