@@ -46168,6 +46168,13 @@
       "status": "open",
       "title": "Measure the inert-path tree scan against the medium lane's 60 s limit"
     },
+    "inert-path-scan-timeout-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Speed up the repository scan that times out in test_inert_paths on slow runners"
+    },
     "inert-paths-manifest-20261021": {
       "claim": null,
       "needs": [
