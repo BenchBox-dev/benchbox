@@ -102,7 +102,9 @@
       "from_item": "native-direct-parquet-converters-and-derived",
       "id": 6,
       "reason": "Existing behaviour, unchanged by this work: conversion logs 'No schema found for table' for all eight TPC-H source tables. Seen at SF 0.01 on DuckDB. Either supply the schemas or refuse the request, and check which format the result records.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-25T20:53:09Z",
+      "resolved_item": "conversion-fails-when-a-table-is-skipped-20261225",
       "summary": "transaction_primitives with --table-format delta or iceberg converts nothing and loads .tbl files, exit 0"
     },
     {
@@ -316,6 +318,14 @@
       "client": "omp-coding-agent",
       "op": "dismiss",
       "op_id": "7e7b1fc45488431c9d559ff0309d0337",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:53:10Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "f15c253bebcc47f6aa1eb43a12becac2",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
