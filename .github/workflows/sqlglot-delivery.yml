@@ -22,7 +22,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: sqlglot-delivery
+  group: >-
+    ${{ (github.event_name != 'workflow_run' ||
+    (github.event.workflow_run.name == 'Trunk' && github.event.workflow_run.event == 'push' &&
+    github.event.workflow_run.head_branch == 'develop' &&
+    github.event.workflow_run.head_repository.full_name == 'BenchBox-dev/BenchBox') ||
+    (github.event.workflow_run.conclusion == 'success' &&
+    github.event.workflow_run.head_repository.full_name == 'BenchBox-dev/BenchBox' &&
+    startsWith(github.event.workflow_run.head_branch, 'chore/sqlglot-'))) &&
+    'sqlglot-delivery' || format('sqlglot-delivery-idle-{0}', github.run_id) }}
   cancel-in-progress: false
   queue: max
 

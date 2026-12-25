@@ -4,7 +4,6 @@
   {"platform": "trino", "mode": "sql", "disposition": "planned", "item": "tpcdi-25-platform-trino-20261120"},
   {"platform": "presto", "mode": "sql", "disposition": "planned", "item": "tpcdi-26-platform-presto-20261120", "note": "deferred by owner"},
   {"platform": "lakesail", "mode": "sql", "disposition": "planned", "item": "tpcdi-27-platform-lakesail-20261120"},
-  {"platform": "pandas", "mode": "dataframe", "disposition": "planned", "item": "tpcdi-dataframe-pandas-20261121"},
   {"platform": "pyspark", "mode": "sql", "disposition": "planned", "item": "tpcdi-platform-pyspark-sql-20261220"},
   {"platform": "pyspark", "mode": "dataframe", "disposition": "planned", "item": "tpcdi-dataframe-pyspark-20261220"},
   {"platform": "dask", "mode": "dataframe", "disposition": "planned", "item": "tpcdi-dataframe-dask-20261220"},

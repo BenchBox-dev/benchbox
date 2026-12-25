@@ -86,8 +86,9 @@ def default_budget() -> gh_transient.Budget:
     return gh_transient.Budget(gh_transient.DEFAULT_BUDGET_SECONDS)
 
 
-def run_gh_bytes(command: list[str]) -> tuple[int, bytes, str]:
-    result = subprocess.run(command, capture_output=True, check=False)
+def run_gh_bytes(command: list[str], payload: str | None = None) -> tuple[int, bytes, str]:
+    data = None if payload is None else payload.encode()
+    result = subprocess.run(command, input=data, capture_output=True, check=False)
     return result.returncode, result.stdout, result.stderr.decode(errors="replace")
 
 
@@ -95,7 +96,7 @@ class GhApi:
     def __init__(
         self,
         new_budget: Callable[[], gh_transient.Budget] = default_budget,
-        run_once: Callable[[list[str]], tuple[int, bytes, str]] = run_gh_bytes,
+        run_once: Callable[[list[str], str | None], tuple[int, bytes, str]] = run_gh_bytes,
     ) -> None:
         self.new_budget = new_budget
         self.run_once = run_once
@@ -114,18 +115,31 @@ class GhApi:
         if body is not None:
             command += ["--input", "-"]
             payload = json.dumps(body)
-        result = subprocess.run(command, input=payload, capture_output=True, text=True, check=False)
-        if result.returncode:
-            raise DeliveryError(
-                f"{method} {path} failed: {result.stderr.strip()[-400:] or result.stdout.strip()[-400:]}"
-            )
-        return json.loads(result.stdout) if result.stdout.strip() else None
+        read = method == "GET" or (path == "graphql" and str((body or {}).get("query", "")).startswith("query"))
+        captured: list[str] = []
+
+        def run(cmd: list[str]) -> tuple[int, str]:
+            code, stdout, detail = self.run_once(cmd, payload)
+            out = stdout.decode("utf-8", "replace")
+            captured[:] = [out]
+            return code, (detail.strip() or out.strip()) if code else out
+
+        retrying = gh_transient.RetryingRunner(
+            run,
+            self.new_budget(),
+            kinds=frozenset({gh_transient.SERVER_ERROR}),
+            retryable=lambda _: read,
+        )
+        code, detail = retrying(command)
+        if code:
+            raise DeliveryError(f"{method} {path} failed: {detail.strip()[-400:]}")
+        return json.loads(captured[0]) if captured[0].strip() else None
 
     def download(self, path: str) -> bytes:
         captured: list[bytes] = []
 
         def run(command: list[str]) -> tuple[int, str]:
-            code, stdout, detail = self.run_once(command)
+            code, stdout, detail = self.run_once(command, None)
             captured[:] = [stdout]
             return code, detail if code else stdout.decode("utf-8", "replace")
 

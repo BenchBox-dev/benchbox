@@ -171,10 +171,20 @@ def _tracker_unreadable(cmd: Sequence[str], code: int, out: str) -> bool:
 
 
 class RetryingRunner:
-    def __init__(self, run: Runner, budget: Budget, *, max_attempts: int = MAX_ATTEMPTS) -> None:
+    def __init__(
+        self,
+        run: Runner,
+        budget: Budget,
+        *,
+        max_attempts: int = MAX_ATTEMPTS,
+        kinds: frozenset[str] | None = None,
+        retryable: Callable[[Sequence[str]], bool] = retryable_read,
+    ) -> None:
         self._run = run
         self.budget = budget
         self.max_attempts = max_attempts
+        self.kinds = kinds
+        self.retryable = retryable
 
     def _attempt(self, cmd: list[str]) -> tuple[int, str, Transient | None]:
         try:
@@ -201,13 +211,13 @@ class RetryingRunner:
         return until_reset + RESET_MARGIN_SECONDS, describe_reset(until_reset, self.budget.wall)
 
     def __call__(self, cmd: list[str]) -> tuple[int, str]:
-        if not retryable_read(cmd):
+        if not self.retryable(cmd):
             return self._run(cmd)
         started = self.budget.clock()
         attempt = 0
         while True:
             code, out, transient = self._attempt(cmd)
-            if transient is None:
+            if transient is None or (self.kinds is not None and transient.kind not in self.kinds):
                 return code, out
             attempt += 1
             delay, reset = self._delay(transient, attempt - 1)
