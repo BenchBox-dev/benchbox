@@ -1,0 +1,169 @@
+name: TPC-DI Dask SF3 attempt (do not merge)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tpcdi-dask-sf3.yml'
+
+concurrency:
+  group: tpcdi-dask-sf3-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  sf3:
+    name: SF3 dask-df
+    if: github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      SCALE: '3'
+      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+      BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
+      EVIDENCE: ${{ github.workspace }}/evidence
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: Install the qualified engine versions
+        run: |
+          set -euo pipefail
+          uv sync --extra duckdb --extra dask --extra table-formats
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
+          uv pip install -r "$RUNNER_TEMP/di-engines.txt"
+
+      - name: Run DuckDB, then dask-df with the defaults a user gets
+        run: |
+          set -euo pipefail
+          free -b
+          nproc
+          cat > "$RUNNER_TEMP/watch.py" <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          import threading
+          import time
+          from pathlib import Path
+
+          import psutil
+
+          evidence = Path(os.environ["EVIDENCE"])
+          command = sys.argv[1:]
+          env = dict(os.environ, PYTHONUNBUFFERED="1")
+          process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+          events = []
+
+
+          def relay():
+              pattern = re.compile(r"restart|killed|exceed|unmanaged|memory budget|pausing|spill|died", re.IGNORECASE)
+              with open(evidence / "dask-df" / "log.txt", "w", encoding="utf-8") as log:
+                  for line in process.stdout:
+                      print(line, end="", flush=True)
+                      log.write(line)
+                      if pattern.search(line):
+                          events.append(line.strip()[:300])
+
+
+          def directory_bytes():
+              total = 0
+              for base in (os.environ["BENCHBOX_OUTPUT_DIR"], "/tmp"):
+                  for root, _, files in os.walk(base):
+                      if "dask" in root and ("storage" in root or "spill" in root):
+                          for name in files:
+                              try:
+                                  total += os.path.getsize(os.path.join(root, name))
+                              except OSError:
+                                  pass
+              return total
+
+
+          reader = threading.Thread(target=relay)
+          reader.start()
+          root = psutil.Process(process.pid)
+          processes, tree_peak, spill_peak, checked = {}, 0, 0, 0.0
+          while process.poll() is None:
+              total = 0
+              try:
+                  members = [root, *root.children(recursive=True)]
+              except psutil.Error:
+                  members = []
+              for member in members:
+                  try:
+                      rss = member.memory_info().rss
+                      entry = processes.setdefault(
+                          member.pid, {"parent": member.ppid(), "command": " ".join(member.cmdline())[-120:], "peak": 0}
+                      )
+                      entry["peak"] = max(entry["peak"], rss)
+                      total += rss
+                  except psutil.Error:
+                      pass
+              tree_peak = max(tree_peak, total)
+              if time.monotonic() - checked > 2:
+                  checked = time.monotonic()
+                  spill_peak = max(spill_peak, directory_bytes())
+              time.sleep(0.25)
+          reader.join()
+          record = {
+              "exit_code": process.returncode,
+              "tree_peak_rss_bytes": tree_peak,
+              "spill_peak_bytes": spill_peak,
+              "processes": [{"pid": pid, **entry} for pid, entry in processes.items()],
+              "events": events[:40],
+              "event_count": len(events),
+          }
+          (evidence / "dask-df" / "watch.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
+          print("WATCH " + json.dumps(record), flush=True)
+          raise SystemExit(process.returncode)
+          PY
+          uv run --no-sync python scripts/generate_corpus_rule_data.py --check
+          for platform in duckdb dask-df; do
+            mkdir -p "$EVIDENCE/$platform"
+            export BENCHBOX_RESULTS_DIR="$EVIDENCE/$platform/results"
+            export BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$platform/export"
+            command=(uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale "$SCALE"
+              --phases generate,load,power --non-interactive --timeout 9000)
+            if [ "$platform" = duckdb ]; then
+              "${command[@]}" --platform-option allow_third_party_extensions=true < /dev/null
+            else
+              uv run --no-sync python "$RUNNER_TEMP/watch.py" "${command[@]}" < /dev/null
+            fi
+          done
+
+      - name: Check every audit and compare all twenty warehouse tables with DuckDB
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > "$EVIDENCE/commit.txt"
+          uv run --no-sync python scripts/tpcdi/check_sf3_evidence.py "$EVIDENCE" "$SCALE" dask-df | tee "$EVIDENCE/results.log"
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "$EVIDENCE/duckdb/export" "$EVIDENCE/dask-df/export" | tee "$EVIDENCE/comparison.log"
+
+      - name: Run the concurrent reader tests on Dask
+        if: always()
+        run: |
+          uv run --no-sync python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py -k dask -m '' -n 0 -v -rE
+
+      - name: Upload results and measurements
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: tpcdi-dask-sf3-attempt
+          overwrite: true
+          path: |
+            evidence/commit.txt
+            evidence/results.log
+            evidence/comparison.log
+            evidence/*/results
+            evidence/*/log.txt
+            evidence/*/watch.json
+          if-no-files-found: warn
