@@ -421,14 +421,22 @@ def _validate_dask_options(normalized: dict[str, object]) -> None:
 
     memory_limit = normalized.get("memory_limit")
     if memory_limit is None:
-        if psutil.virtual_memory().total > envelope.max_total_memory_bytes:
-            normalized["memory_limit"] = f"{int(envelope.max_total_memory_bytes // workers)}B"
+        if _host_memory_bytes() > envelope.max_total_memory_bytes:
+            normalized["memory_limit"] = f"{int(envelope.max_total_memory_bytes // workers) >> 20}MB"
         return
     per_worker_bytes = _memory_size_bytes(str(memory_limit))
     if per_worker_bytes is None:
         raise MCPValidationError("Platform option 'memory_limit' must use a bounded memory size")
     if workers * per_worker_bytes > envelope.max_total_memory_bytes:
         raise MCPValidationError("Dask 'n_workers' x 'memory_limit' exceeds the server's total memory budget")
+
+
+def _host_memory_bytes() -> int:
+    try:
+        from distributed.system import MEMORY_LIMIT
+    except ImportError:
+        return psutil.virtual_memory().total
+    return MEMORY_LIMIT
 
 
 def resolve_platform_policy_key(platform: str) -> str:
