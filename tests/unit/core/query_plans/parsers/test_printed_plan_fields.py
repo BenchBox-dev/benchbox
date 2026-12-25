@@ -16,7 +16,7 @@ from benchbox.core.results.query_plan_models import LogicalOperator
 from benchbox.platforms.cedardb import CedarDBAdapter
 from benchbox.platforms.postgresql import PostgreSQLAdapter
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 TESTS = Path(__file__).parents[4]
 ENGINE_OUTPUT = TESTS / "unit" / "query_plans" / "parser_conformance"

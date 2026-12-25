@@ -24,7 +24,7 @@ from benchbox.core.results.query_plan_models import (
     QueryPlanDAG,
 )
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 _FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "query_plans"
 

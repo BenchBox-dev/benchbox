@@ -10,7 +10,7 @@ from benchbox.core.query_plans.parsers.databend import DatabendQueryPlanParser
 from benchbox.core.query_plans.parsers.spark import SparkQueryPlanParser
 from benchbox.core.results.query_plan_models import JoinType, LogicalOperator, LogicalOperatorType, QueryPlanDAG
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 _FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "query_plans"
 
@@ -44,14 +44,11 @@ def _tables(engine: str, shape: str) -> set[str]:
 
 
 @pytest.mark.parametrize("engine", _ENGINES)
-@pytest.mark.parametrize("change", _CHANGES)
-def test_changing_the_query_changes_the_fingerprint(engine, change):
-    assert _parse(engine, change).plan_fingerprint != _parse(engine, "base").plan_fingerprint
+def test_only_a_changed_query_changes_the_fingerprint(engine):
+    base = _parse(engine, "base").plan_fingerprint
 
-
-@pytest.mark.parametrize("engine", _ENGINES)
-def test_same_query_keeps_its_fingerprint(engine):
-    assert _parse(engine, "again").plan_fingerprint == _parse(engine, "base").plan_fingerprint
+    assert _parse(engine, "again").plan_fingerprint == base
+    assert [change for change in _CHANGES if _parse(engine, change).plan_fingerprint == base] == []
 
 
 @pytest.mark.parametrize(
@@ -101,12 +98,8 @@ def test_printed_step_details_are_stored(engine, condition, predicate, group_key
     assert 5 in _values(engine, "base", "limit_count")
 
 
-@pytest.mark.parametrize("query", range(1, 23))
-def test_clickhouse_tpch_plan_has_a_scan(query):
-    assert any(
-        node.operator_type == LogicalOperatorType.SCAN and node.table_name
-        for node in _nodes(_parse("clickhouse", f"q{query}").logical_root)
-    )
+def test_every_clickhouse_tpch_plan_has_a_scan():
+    assert [query for query in range(1, 23) if not _tables("clickhouse", f"q{query}")] == []
 
 
 def test_clickhouse_tpch_fingerprints_are_distinct():

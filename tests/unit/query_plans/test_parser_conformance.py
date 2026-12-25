@@ -25,7 +25,7 @@ from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.sqlite import SQLiteAdapter
 from scripts.verify_seed_intake import check_plans
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 CASE_ROOT = Path(__file__).with_name("parser_conformance")
 
@@ -122,26 +122,34 @@ def _fields(plan) -> dict[str, list]:
     return found
 
 
-def _assert_field(name: str, actual: list, expected: list) -> None:
+def _field_matches(name: str, actual: list, expected: list) -> bool:
     if name in ("table", "join_type"):
-        assert sorted(actual) == sorted(expected)
-    elif name == "limit":
-        assert set(actual) == set(expected)
-    elif name == "sort_keys":
-        assert [direction for _, direction in actual] == [direction for _, direction in expected], actual
-        assert all(want in got for (got, _), (want, _) in zip(actual, expected)), actual
-    else:
-        assert all(any(want in got for got in actual) for want in expected), actual
-        assert all(any(want in got for want in expected) for got in actual), actual
+        return sorted(actual) == sorted(expected)
+    if name == "limit":
+        return set(actual) == set(expected)
+    if name == "sort_keys":
+        return [direction for _, direction in actual] == [direction for _, direction in expected] and all(
+            want in got for (got, _), (want, _) in zip(actual, expected)
+        )
+    return all(any(want in got for got in actual) for want in expected) and all(
+        any(want in got for want in expected) for got in actual
+    )
 
 
-def _params(rows: list[tuple[str, str, tuple]]) -> list:
-    params = []
-    for engine, check, values in rows:
-        reason = CASES[engine]["known_gaps"].get(check)
-        marks = [pytest.mark.xfail(strict=True, reason=reason)] if reason else []
-        params.append(pytest.param(engine, *values, id=f"{engine}-{check}", marks=marks))
-    return params
+def _field_is_right(engine: str, shape: str, field: str, actual: list) -> bool:
+    case = CASES[engine]
+    expected = case["shapes"][shape]["expect"].get(field, [])
+    markers = case["not_printed"].get(field)
+    if markers is None:
+        return _field_matches(field, actual, expected)
+    printed_here = shape in case.get("printed_in", {}).get(field, ())
+    if any(re.search(marker, _raw(engine, shape), re.IGNORECASE) for marker in markers) != printed_here:
+        return False
+    return _field_matches(field, actual, expected) if printed_here else actual == []
+
+
+def _known_gaps(engine: str, *, changes: bool) -> set[str]:
+    return {gap for gap in CASES[engine]["known_gaps"] if gap.startswith("change.") == changes}
 
 
 def test_every_registered_parser_has_real_output_or_is_listed_unverified():
@@ -158,7 +166,7 @@ def test_every_registered_parser_has_real_output_or_is_listed_unverified():
 def test_case_is_complete(engine):
     case = CASES[engine]
     checks = {f"{shape}.{field}" for shape in case["shapes"] for field in FIELDS}
-    checks |= {f"change.{name}" for name in CHANGES} | {"declaration"}
+    checks |= {f"change.{name}" for name in CHANGES}
 
     assert type(get_parser_for_platform(case["platform"])).__name__ == case["parser"]
     assert case["engine_version"] and case["source"]
@@ -169,56 +177,37 @@ def test_case_is_complete(engine):
     assert set(case["known_gaps"]) <= checks
 
 
-@pytest.mark.parametrize(
-    "engine",
-    _params([(engine, "declaration", ()) for engine in sorted(CASES)]),
-)
+@pytest.mark.parametrize("engine", sorted(CASES))
 def test_parser_declares_the_fields_its_engine_does_not_print(engine):
     parser = get_parser_for_platform(CASES[engine]["platform"])
 
     assert set(parser.FIELDS_NOT_PRINTED) == set(CASES[engine]["not_printed"])
 
 
-@pytest.mark.parametrize(
-    ("engine", "shape", "field"),
-    _params(
-        [
-            (engine, f"{shape}.{field}", (shape, field))
-            for engine, case in sorted(CASES.items())
-            for shape in case["shapes"]
+@pytest.mark.parametrize("engine", sorted(CASES))
+def test_fields_match_engine_output(engine):
+    wrong = {}
+    for shape in CASES[engine]["shapes"]:
+        fields = _fields(_parse(engine, shape))
+        wrong |= {
+            f"{shape}.{field}": fields[field]
             for field in FIELDS
-        ]
-    ),
-)
-def test_field_matches_engine_output(engine, shape, field):
-    case = CASES[engine]
-    actual = _fields(_parse(engine, shape))[field]
-    markers = case["not_printed"].get(field)
-    printed_here = shape in case.get("printed_in", {}).get(field, ())
-    if markers is not None:
-        found = [marker for marker in markers if re.search(marker, _raw(engine, shape), re.IGNORECASE)]
-        assert bool(found) == printed_here, found
-    if markers is None or printed_here:
-        _assert_field(field, actual, case["shapes"][shape]["expect"].get(field, []))
-    else:
-        assert actual == []
+            if not _field_is_right(engine, shape, field, fields[field])
+        }
+
+    assert wrong.keys() == _known_gaps(engine, changes=False), wrong
 
 
-@pytest.mark.parametrize(
-    ("engine", "change"),
-    _params(
-        [
-            (engine, f"change.{change}", (change,))
-            for engine, case in sorted(CASES.items())
-            for change, (field, _, _) in CHANGES.items()
-            if field not in case["not_printed"]
-        ]
-    ),
-)
-def test_changing_the_query_changes_the_fingerprint(engine, change):
-    _, before, after = CHANGES[change]
+@pytest.mark.parametrize("engine", sorted(CASES))
+def test_changing_the_query_changes_the_fingerprint(engine):
+    unnoticed = {
+        f"change.{change}"
+        for change, (field, before, after) in CHANGES.items()
+        if field not in CASES[engine]["not_printed"]
+        and _parse(engine, before).plan_fingerprint == _parse(engine, after).plan_fingerprint
+    }
 
-    assert _parse(engine, before).plan_fingerprint != _parse(engine, after).plan_fingerprint
+    assert unnoticed == _known_gaps(engine, changes=True)
 
 
 @pytest.mark.parametrize("engine", sorted(CASES))

@@ -16,7 +16,7 @@ from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
 pytestmark = [
     pytest.mark.unit,
-    pytest.mark.fast,
+    pytest.mark.medium,
 ]
 
 BUNDLES = Path(__file__).parents[4] / "results-data" / "bundles"
