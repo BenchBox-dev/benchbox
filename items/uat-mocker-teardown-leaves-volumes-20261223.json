@@ -7,6 +7,7 @@
     "Teardown without REMOVE_VOLUMES still keeps volumes, and Docker hosts behave as before.",
     "Guardrails: never prune, and never delete by prefix. Do not delete volumes that existed before this work unless the owner has approved it on this item. Run containers through make heavy-run. Land through one PR into develop: linked worktree, make pr-preflight, exact-head review, make pr-arm."
   ],
+  "closing_note": "Merged in PR #5312 (merge commit 6bd594bb13, 2026-12-25 UTC).\n\nGate: the reproduction still failed on mocker 0.7.2, so the existing sweep was extended. sweep_leaked_mocker_volumes now lists and removes from both the mocker store and the Apple container store, reusing the listing in tests/uat/container_cleanup.py. It removes only the exact names the compose file declares for that project. Teardown exits non-zero and names any volume it could not remove or any store it could not list, including blank or non-list output. Teardown without REMOVE_VOLUMES still keeps volumes. No prune and no delete by prefix.\n\nLive check on a Mac through make heavy-run: Doris started, was removed with REMOVE_VOLUMES=1, was in neither store, started again under the same project name and answered SELECT 1. The volume check was repeated for SingleStore. The full tests/uat suite passed (1,462 tests).\n\nThe seven leftover volumes the owner had approved by exact name were removed with the real teardown command, after checking that no container used them. The one unrelated volume was left alone by that run.",
   "context": "Reproduction, 2026-12-23, mocker 0.7.2, about four seconds: `mocker volume create V`; `mocker run --rm -v V:/d alpine:3 true`; `mocker volume rm V`; `container volume ls`. V is still listed by the last command. `container volume rm V` removes it.\nAffected stacks: those in MOCKER_LAUNCH_PLATFORMS (tests/uat/mocker_launch.py): doris and singlestore declare named volumes. Compose-launched stacks were not tested.\nLeft on the owner's Mac from earlier sessions: benchbox-uat-manual-doris-doris-fe-meta and -be-storage (2026-12-10), benchbox-uat-manual-singlestore-singlestore-data (2026-11-07), benchbox-uat-obt-obt-subscale-publish-20261111-doris-* (2026-11-11), tpcdi-survey-doris-* (2026-12-16).\nWorkaround: scripts/uat-bring-up/uat_bring_up.py --project-name NEW_NAME. Doris 4.0.3-rc03 then started normally.\nNot the same as mocker-compose-up-wait-ignores-healthcheck-20261205, where bring-up reports OK too early.",
   "decisions": [
     {
@@ -44,6 +45,15 @@
       "generation": "406d9001daea46148ff45893f04bd3ac",
       "op": "take",
       "op_id": "6774afd2cf78bcc36ad7aeb589faef32",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T01:24:25Z",
+      "client": "omp-coding-agent",
+      "generation": "406d9001daea46148ff45893f04bd3ac",
+      "op": "finish",
+      "op_id": "5b99d5f41738319b1ba904bc351b9230",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
