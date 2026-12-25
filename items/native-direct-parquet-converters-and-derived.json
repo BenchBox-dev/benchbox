@@ -14,7 +14,7 @@
     "Under --table-format parquet, write_primitives and transaction_primitives write their staging tables, and datavault its 21 tables, as Parquet with no delimited file on disk; Data Vault hash parity holds.",
     "Pull requests merged with required CI and hosted review. The launch blog sentence about keeping delimited source files is removed on benchbox-site main by a merged pull request."
   ],
-  "context": "State 2026-12-25: #5339 merged as 243e5c3fdc (converters, direct Delta and Iceberg, platforms, derived benchmarks); benchbox-site #494 merged to main. Follow-up fixes #5353 and #5354 merged.\nRemaining before closing: a merged test that DuckDB, HardCharger and Spark load a directly written Delta and Iceberg table. The DuckDB and HardCharger test is committed on chore/organized-datagen-evidence (b9d7671bf6); publish it alone, because tpcdi-dataframe-digest-acceptance needs this item. Spark was run by hand on 4.1 only; its automated test is in parquet-and-open-table-live-load-coverage-20261225.\nProof by criterion. 1: test_native_direct_open_tables.py::test_converting_a_parquet_only_dataset_equals_converting_the_delimited_one; 2: test_a_direct_open_table_request_..., test_data_cached_by_the_converting_route_...; SF 1 peak 537-554 against 924-1040 MiB; DataFusion load test_datafusion_open_tables_medium.py. 3: test_parquet_registration_loaders.py (mocked connections). 4: test_runner_requested_parquet_paths.py. 5: test_native_direct_parquet.py::test_derived_benchmarks_write_parquet_with_the_delimited_rows.\nLeft out of Parquet, with reason: Polars, pandas and PySpark DataFrame (wrong values or errors on decimals, dataframe-loads-native-parquet-decimal-20261212); CedarDB (never run on a server) and cuDF (needs a GPU), both in parquet-and-open-table-live-load-coverage-20261225; ClickHouse Local and Server, Starburst, Velox, DuckLake, pg_mooncake, Snowpark Connect, PySpark SQL (not registered, parquet-capability-missing-platforms-20261225); Athena, Synapse, Firebolt, Databend, QuestDB ILP (loaders read text only); InfluxDB (influxdb-general-loader-u",
+  "context": "State 2026-12-25: #5339 merged (243e5c3fdc); benchbox-site #494 merged to main; follow-up fixes #5353 and #5354 merged.\nLeft before closing (criterion 2): merge a test that loads directly written Delta and Iceberg tables. DuckDB and HardCharger are covered by b9d7671bf6 on chore/organized-datagen-evidence; publish it alone, because tpcdi-dataframe-digest-acceptance needs this item. Spark was run by hand on 4.1; its automated test is in parquet-and-open-table-live-load-coverage-20261225.\nProof. 1: test_native_direct_open_tables.py, test_parquet_source_conversion.py. 2: same first file; SF 1 peak 537-554 against 924-1040 MiB; test_datafusion_open_tables_medium.py. 3: test_parquet_registration_loaders.py (mocked). 4: test_runner_requested_parquet_paths.py. 5: test_native_direct_parquet.py.\nLeft out of Parquet: Polars, pandas, PySpark DataFrame (decimals: dataframe-loads-native-parquet-decimal-20261212); CedarDB (never run) and cuDF (needs a GPU), both in the live-load item above; ClickHouse Local and Server, Starburst, Velox, DuckLake, pg_mooncake, Snowpark Connect, PySpark SQL (parquet-capability-missing-platforms-20261225); Athena, Synapse, Firebolt, Databend, QuestDB ILP (text loaders); InfluxDB (influxdb-general-loader-uat).\nDelta and Iceberg: managed Spark untested (managed-spark-table-format-over-parquet); Trino and Presto fail (trino-presto-load-delta-iceberg-20261225).",
   "decisions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:e71d7f625421622c896d3260",
@@ -367,6 +367,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9f48c928d7244be1be9015ea6ad2c3ba",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T21:56:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9e3cfc7c91914672b6590b6c0ebbde6d",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
