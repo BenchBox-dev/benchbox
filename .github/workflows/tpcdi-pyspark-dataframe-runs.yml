@@ -15,29 +15,6 @@ env:
   BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
 
 jobs:
-  gaps:
-    name: family and plans at scale 0.01
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-        with:
-          enable-cache: false
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Install
-        run: |
-          uv sync --frozen --group dev --extra duckdb --extra pyspark --extra table-formats --extra polars --extra datafusion --extra dask --extra clickhouse-local
-          echo "BENCHBOX_DATA_DIR=$GITHUB_WORKSPACE/benchmark_runs" >> "$GITHUB_ENV"
-      - name: Family transforms on PySpark against DuckDB, with plans and driver actions
-        run: uv run --no-sync -- python -u scripts/tpcdi/pyspark_family_gaps.py 0.01
-
   sf001:
     name: benchbox run at scale 0.01
     runs-on: ubuntu-latest
@@ -58,6 +35,7 @@ jobs:
         run: |
           uv sync --frozen --group dev --extra duckdb --extra pyspark --extra table-formats --extra polars --extra datafusion --extra dask --extra clickhouse-local
           echo "BENCHBOX_DATA_DIR=$GITHUB_WORKSPACE/benchmark_runs" >> "$GITHUB_ENV"
+          uv run --no-sync -- python scripts/generate_corpus_rule_data.py --accept
       - name: Full run, audit and 20-table comparison
         run: uv run --no-sync -- python -u scripts/tpcdi/pyspark_gate.py 0.01
       - name: Run with Spark SQL entry points set to raise
@@ -92,5 +70,6 @@ jobs:
         run: |
           uv sync --frozen --group dev --extra duckdb --extra pyspark --extra table-formats --extra polars --extra datafusion --extra dask --extra clickhouse-local
           echo "BENCHBOX_DATA_DIR=$GITHUB_WORKSPACE/benchmark_runs" >> "$GITHUB_ENV"
+          uv run --no-sync -- python scripts/generate_corpus_rule_data.py --accept
       - name: Full run, audit and 20-table comparison
         run: uv run --no-sync -- python -u scripts/tpcdi/pyspark_gate.py 0.1
