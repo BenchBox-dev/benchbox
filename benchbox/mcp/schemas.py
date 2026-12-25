@@ -13,6 +13,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
+import psutil
+
 from benchbox.core.constants import MCP_DATA_ONLY_ALIASES, MCP_MODE_CHOICES, VALID_PHASES
 from benchbox.core.removed_options import removed_option_message
 
@@ -354,8 +356,6 @@ class DaskResourceEnvelope:
 
 _DASK_DEFAULT_WORKERS = 2
 _DASK_DEFAULT_THREADS_PER_WORKER = 2
-_DASK_DEFAULT_MEMORY_PER_WORKER_BYTES = float(2 << 30)
-
 MCP_DASK_MAX_WORKERS_ENV = "BENCHBOX_MCP_DASK_MAX_WORKERS"
 MCP_DASK_MAX_TOTAL_THREADS_ENV = "BENCHBOX_MCP_DASK_MAX_TOTAL_THREADS"
 MCP_DASK_MAX_TOTAL_MEMORY_ENV = "BENCHBOX_MCP_DASK_MAX_TOTAL_MEMORY"
@@ -421,7 +421,7 @@ def _validate_dask_options(normalized: Mapping[str, object]) -> None:
 
     memory_limit = normalized.get("memory_limit")
     per_worker_bytes = (
-        _memory_size_bytes(str(memory_limit)) if memory_limit is not None else _DASK_DEFAULT_MEMORY_PER_WORKER_BYTES
+        _memory_size_bytes(str(memory_limit)) if memory_limit is not None else psutil.virtual_memory().total / workers
     )
     if per_worker_bytes is None:
         raise MCPValidationError("Platform option 'memory_limit' must use a bounded memory size")
