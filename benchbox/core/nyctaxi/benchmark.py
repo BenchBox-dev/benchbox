@@ -39,7 +39,12 @@ from benchbox.core.query_catalog_base import TranslatableQueryMixin
 from benchbox.utils.compression_mixin import extract_compression_kwargs
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.datagen_manifest import DataGenerationManifest, resolve_compression_metadata
-from benchbox.utils.native_datagen import load_benchbox_datagen
+from benchbox.utils.native_datagen import (
+    binding_plain_output,
+    load_benchbox_datagen,
+    manifest_matches_plain_output,
+    open_output_matches,
+)
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 if TYPE_CHECKING:
@@ -435,6 +440,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         provenance = manifest.get("source_provenance")
         sources = {entry.get("source") for entry in provenance.values()} if isinstance(provenance, dict) else set()
         if sources & {"synthetic", "mixed"}:
+            binding = getattr(self, "datagen_binding", None)
             return (
                 manifest.get("generator_backend") == NATIVE_BACKEND_NAME
                 and self.year == PINNED_SOURCE_YEAR
@@ -443,6 +449,8 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
                 and sources == {"synthetic"}
                 and manifest.get("native_seed") == self.seed
                 and set(manifest.get("tables", {})) == set(self._get_active_tables())
+                and manifest_matches_plain_output(manifest, *binding_plain_output(binding))
+                and open_output_matches(manifest, binding)
             )
         return True
 

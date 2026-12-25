@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "--table-format parquet now works on Dask, Apache Doris, StarRocks, SingleStore, QuestDB (not in ILP mode), GizmoSQL, MotherDuck, TimescaleDB, ParadeDB and Citus."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "With --table-format parquet, write_primitives, transaction_primitives and datavault write their staging and Data Vault tables as Parquet directly, without delimited files."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A requested table format now replaces delimited table paths left from a cached dataset, even when no conversion had to run."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Data Vault satellite hash_diff values built from Parquet, Delta or Iceberg sources now equal those built from delimited sources."
+    }
+  ]
+}

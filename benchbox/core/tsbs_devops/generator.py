@@ -227,7 +227,7 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
             return False
         if not self.manifest_matches_datagen_identity(manifest):
             return False
-        if self._data_organization_config is not None or self.native_table_format() == "parquet":
+        if self.native_organization_config() is not None or self.native_table_format() == "parquet":
             return self._organized_tables_present(self.output_dir, TABLE_ORDER)
         for table in TABLE_ORDER:
             filename = self.get_compressed_filename(f"{table}.csv")

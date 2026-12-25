@@ -691,7 +691,9 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             target_dir,
             self.force_regenerate,
             expected_backend=bound_backend.name,
-            expected_compression=resolve_compression_metadata(self) if self._data_organization_config is None else None,
+            expected_compression=resolve_compression_metadata(self)
+            if self.native_organization_config() is None
+            else None,
         )
 
         existing_manifest = self._load_existing_manifest(target_dir) if not should_regenerate else None
@@ -1133,7 +1135,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
     def native_parts(self) -> int:
         return (
             1
-            if self._data_organization_config is not None or self.native_table_format() == "parquet"
+            if self.native_organization_config() is not None or self.native_table_format() == "parquet"
             else self.parallel
         )
 
@@ -1146,7 +1148,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         )
         self.validate_native_organization()
         parts = self.native_parts()
-        config = self._data_organization_config
+        config = self.native_organization_config()
         output_format = config.output_format if config is not None else "tbl"
         with self._native_organization_dir(target_dir, output_format) as organization_dir:
             generation, paths = write_native_organized_tables(

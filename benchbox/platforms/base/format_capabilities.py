@@ -60,6 +60,16 @@ PARQUET_CAPABILITY = FormatCapability(
         "athena": SupportLevel.NATIVE,
         "lakesail": SupportLevel.NATIVE,
         "quanton": SupportLevel.NATIVE,
+        "dask": SupportLevel.NATIVE,
+        "doris": SupportLevel.NATIVE,
+        "starrocks": SupportLevel.EXTENSION,
+        "singlestore": SupportLevel.EXTENSION,
+        "questdb": SupportLevel.EXTENSION,
+        "gizmosql": SupportLevel.NATIVE,
+        "motherduck": SupportLevel.NATIVE,
+        "timescaledb": SupportLevel.EXTENSION,
+        "paradedb": SupportLevel.EXTENSION,
+        "citus": SupportLevel.EXTENSION,
     },
 )
 
@@ -217,6 +227,16 @@ PLATFORM_FORMAT_PREFERENCES: dict[str, list[str]] = {
     "fabric-spark": ["delta", "iceberg", "parquet", "tbl", "csv"],
     "lakesail": ["parquet", "tbl", "csv"],
     "quanton": ["iceberg", "hudi", "delta", "parquet", "tbl", "csv"],
+    "dask": ["tbl", "parquet", "csv"],
+    "doris": ["tbl", "parquet", "csv"],
+    "starrocks": ["tbl", "parquet", "csv"],
+    "singlestore": ["tbl", "parquet", "csv"],
+    "questdb": ["tbl", "parquet", "csv"],
+    "gizmosql": ["tbl", "parquet", "csv"],
+    "motherduck": ["parquet"],
+    "timescaledb": ["tbl", "parquet", "csv"],
+    "paradedb": ["tbl", "parquet", "csv"],
+    "citus": ["tbl", "parquet", "csv"],
 }
 
 PREFER_PLATFORM_FORMAT_ORDER: set[str] = {
@@ -236,7 +256,7 @@ EXTERNAL_PLATFORM_FORMAT_PREFERENCES: dict[str, list[str]] = {
 def normalize_platform_key(platform_name: str) -> str:
     import re
 
-    key = platform_name.strip().lower()
+    key = platform_name.strip().lower().removesuffix("-df")
 
     if key in PLATFORM_FORMAT_PREFERENCES:
         return key
@@ -253,6 +273,7 @@ def normalize_platform_key(platform_name: str) -> str:
         "influxdb (core)": "influxdb",
         "influxdb (cloud)": "influxdb",
         "pyspark sql": "pyspark",
+        "apache doris": "doris",
     }
     if key in _DISPLAY_NAME_MAP:
         return _DISPLAY_NAME_MAP[key]

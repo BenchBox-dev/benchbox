@@ -188,6 +188,7 @@ def test_generate_staging_table_files_with_source_tables(
     (generator.output_dir / "orders.tbl").write_text("1|2|\n", encoding="utf-8")
     (generator.output_dir / "lineitem.tbl").write_text("1|2|\n", encoding="utf-8")
 
+    generator.tpch_generator = SimpleNamespace(native_table_format=lambda: "tbl")
     monkeypatch.setattr(
         generator, "_write_staging_file", lambda filename, _pattern, **_kwargs: generator.output_dir / filename
     )
