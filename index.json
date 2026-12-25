@@ -53363,6 +53363,13 @@
       "status": "done",
       "title": "Let make pr-arm land a PR that is already mergeable instead of refusing"
     },
+    "pr-arm-reopen-repeats-full-ci-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Avoid a second full CI run when the arming tool reopens a PR to test it against develop"
+    },
     "pr-arm-rerun-contradictory-guidance-20261027": {
       "claim": null,
       "needs": [],
