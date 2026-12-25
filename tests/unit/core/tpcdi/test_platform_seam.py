@@ -457,6 +457,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
     assert qualified == {
         "cedardb": "v2026-12-02",
         "clickhouse-local": "4.5.0",
+        "dask": locked["dask"],
         "datafusion": "55.0.0",
         "duckdb": locked["duckdb"],
         "pandas": "3.0.5",
@@ -478,3 +479,4 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "numpy": "2.4.4",
         "pyarrow": locked["pyarrow"],
     }
+    assert tpcdi_profiles()["dask", "dataframe"].companion_packages == {**pandas.companion_packages, "pandas": "3.0.5"}
