@@ -81,9 +81,8 @@ class ShadowPublicationHooks(DatabaseAPIHooks):
         restorable: list[tuple[str, int]] = []
         try:
             for table in sorted(replaced, key=lambda name: PUBLICATION_ORDER.index(name.lower())):
-                point = self.restore_point(connection, table)
+                restorable.append((table, self.restore_point(connection, table)))
                 self.execute(connection, self.swap_statement(table, swaps[table]))
-                restorable.append((table, point))
             for table, clone in swaps.items():
                 if table.lower() == SHARED_APPEND_TABLE:
                     self.execute(connection, f"INSERT INTO {table} SELECT * FROM {clone}")
