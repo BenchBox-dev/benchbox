@@ -5,6 +5,7 @@
     "Results record the codec of the data that was loaded, including reused data (tests).",
     "Full local gate, required CI and hosted review pass; pull request merged and linked."
   ],
+  "closing_note": "Merged as BenchBox #5352 (2ec07cf1e8) after hosted review with no open findings and green required CI; local gate 22,715 tests. Defaults, read from written files: tests/unit/core/runner/test_default_codec.py::test_converted_tables_are_zstd_unless_a_codec_is_named, tests/integration/test_ducklake_integration.py. Explicit codecs and engine settings kept: tests/unit/cli/test_table_format_codec.py, tests/unit/platforms/pyspark/test_session_manager.py::test_only_a_session_the_manager_created_gets_default_codecs. Recorded codec: test_a_load_run_records_the_codec_of_the_data_it_loads, test_a_run_on_a_reused_database_records_no_codec.",
   "description": "Problem: BenchBox defaults differ by path (Snappy for plain Parquet). Owner, 2026-12-23: 'all compressed outputs should default to Zstd'. Outcome: branch feat/zstd-default-compression merged after the fault fixes it is stacked on.\nDecision gates: an explicit codec always wins. Existing Spark sessions and DuckLake catalogs keep their configured codec.\nGuardrails: record the codec really used; no re-compression of cached data; changelog entry for the changed default; no TPC-DI digest registration in this pull request.",
   "sessions": [
     {
@@ -31,6 +32,15 @@
       "generation": "1fd8b115e3604395836e39b804c3f25e",
       "op": "take",
       "op_id": "ff514a0bc22d443eab566cf43ea80b09",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T17:09:44Z",
+      "client": "omp-coding-agent",
+      "generation": "1fd8b115e3604395836e39b804c3f25e",
+      "op": "finish",
+      "op_id": "7c7040e7db1745ac98335e07afb62a1b",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
