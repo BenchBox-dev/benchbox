@@ -1,4 +1,5 @@
 {
+  "context": "2026-12-25, Redshift leg: the endpoint that timed out is recorded in read-primitives-topn-live-cloud-check as no longer existing, so this leg needs a new endpoint and owner approval, not a network fix. redshift-live-cache-scan-check-20261225 has the same need.",
   "description": "The 2026-09-25 approx survey completed Snowflake + Databricks (read SF=0.01/0.1, sketch SF=0.1/1.0). Remaining legs need operator setup: (1) BigQuery gzip reload of TPC-H data (datasets exist, 0 rows; shared cache is zstd-only); (2) Redshift cluster reachable from the run host (credentials valid, connection timed out); (3) credentials for ClickHouse Cloud, Firebolt, Starburst/Trino, MotherDuck (absent from ~/.benchbox/credentials.yaml). Also note the registry caps read_primitives at SF 0.01/0.1 and write_primitives at 0.01/0.1/1.0, so the original SF=10 target needs a registry scale-option expansion first.",
   "sessions": [
     {
@@ -16,6 +17,14 @@
       "op": "update",
       "op_id": "e4dabcf1f51f44c4bbf1d30ab03c13a3",
       "session_id": "4c438242a6c148c49ad631cb1689e55f"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-25T18:49:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b3adc431ca334758b34288df3e5cfd58",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
 }
