@@ -4,7 +4,7 @@
     "PR merged with the rubric tests; hosted review SHIP; merge SHA recorded.",
     "Output for the three published examples recorded from develop."
   ],
-  "context": "Also reported independently on v0.6.0: comparison.py:575-586 (build_execution_map picks one execution per query_id) and 674-685 (perf_change_pct from its execution_time_ms); bundles 00cc3d64 against 643ac596 give Q14 -2.9% median and +4.0% in the tool, Q2 +8.7% and -2.7%, Q20 +6.5% and +0.3%. compare.py:1352-1353 prints the not-captured message although Polars entries have plan_format text and fingerprint_kind text.\n\nFix committed on fix/compare-plan-timing-and-text-plans. Rule: median of successful power runs, else other timed runs, else warmup. Checked on published results: SF1 Q14 now 22.35 ms (was 42.40 from a stream); SF0.1 pair Q14 -2.88% in both tables (was +3.95%); DuckDB against DataFusion prints the warning and no REGRESSION label. 1,718 related tests run: 3 needed updating, one because the example gate now prints medians; its pass or fail outcome did not change.\n\nReview found the gate totals still added up every timed run, streams included (DuckDB SF1: 6,899 ms). Fixed in ea4452dead: totals use the selected runs (1,595 ms), and two results with different run counts use per-query medians. For power-only results the total is unchanged, so documented --min-aggregate-regression-delta values keep their meaning (example baseline stays 547.4 ms). Rejected: totals from one median per query, because the documented 82 ms floor would then pass the 16% slowdown it must catch. The older hand-assembled SF10 median files stored totals up to 3.4% away from their own rows; compare now follows the rows.",
+  "context": "Also reported independently on v0.6.0: comparison.py:575-586 (build_execution_map picks one execution per query_id) and 674-685 (perf_change_pct from its execution_time_ms); bundles 00cc3d64 against 643ac596 give Q14 -2.9% median and +4.0% in the tool, Q2 +8.7% and -2.7%, Q20 +6.5% and +0.3%. compare.py:1352-1353 prints the not-captured message although Polars entries have plan_format text and fingerprint_kind text.\n\nFix committed on fix/compare-plan-timing-and-text-plans. Rule: median of successful power runs, else other timed runs, else warmup. Checked on published results: SF1 Q14 now 22.35 ms (was 42.40 from a stream); SF0.1 pair Q14 -2.88% in both tables (was +3.95%); DuckDB against DataFusion prints the warning and no REGRESSION label. 1,718 related tests run: 3 needed updating, one because the example gate now prints medians; its pass or fail outcome did not change.\n\nReview found the gate totals still added up every timed run, streams included (DuckDB SF1: 6,899 ms). Fixed in ea4452dead: totals use the selected runs (1,595 ms), and two results with different run counts use per-query medians. For power-only results the total is unchanged, so documented --min-aggregate-regression-delta values keep their meaning (example baseline stays 547.4 ms). Rejected: totals from one median per query, because the documented 82 ms floor would then pass the 16% slowdown it must catch. The older hand-assembled SF10 median files stored totals up to 3.4% away from their own rows; compare now follows the rows.\n\nPR #5326 now also carries the related query plan work (retitled; head 4e2c22c790). Close this item on its merge SHA.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
@@ -82,6 +82,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7fc6416b00c8403f9f338b1be3e8d80b",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-25T00:10:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1df13023d7bc4629b57f9ed71c79196f",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
