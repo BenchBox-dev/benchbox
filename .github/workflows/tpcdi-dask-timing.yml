@@ -14,12 +14,17 @@ permissions:
 
 jobs:
   timing:
-    name: SF0.01 pandas and Dask timing
+    name: ${{ matrix.part }}
     if: github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [family-test, sf001-rounds, sf01, sf1]
     env:
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+      PART: ${{ matrix.part }}
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -37,7 +42,13 @@ jobs:
       - name: Install the engines
         run: uv sync --extra duckdb --extra datafusion --extra polars --extra table-formats --extra dask
 
-      - name: Time three interleaved runs
+      - name: Run the family scale test on the default Dask engine
+        if: matrix.part == 'family-test'
+        run: |
+          uv run --no-sync python -m pytest "tests/integration/core/test_tpcdi_dataframe_family_scale.py::test_the_expression_family_equals_the_canonical_sql_at_scale_factor_001[dask]" -m '' -n 0 -v -rE
+
+      - name: Time the ETL and record partitions
+        if: matrix.part != 'family-test'
         run: |
           set -euo pipefail
           git worktree add --detach "$RUNNER_TEMP/before" 630b09e4ab
@@ -46,10 +57,13 @@ jobs:
 
           from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 
-          print(TPCDIBenchmark(scale_factor=0.01, output_dir=sys.argv[1]).generate_source_data().output_dir)
+          scale = float(sys.argv[2])
+          scale = int(scale) if scale >= 1 else scale
+          print(TPCDIBenchmark(scale_factor=scale, output_dir=sys.argv[1]).generate_source_data().output_dir)
           PY
           cat > "$RUNNER_TEMP/time.py" <<'PY'
           import json
+          import resource
           import sys
           from pathlib import Path
 
@@ -59,10 +73,50 @@ jobs:
           from benchbox.core.tpcdi.dataframe.family.runner import FamilyRun
           from benchbox.utils.clock import elapsed_seconds, mono_time
 
+          SIZES = []
+
+
+          def caller():
+              frame = sys._getframe(2)
+              while frame and "/dataframe/family/" not in frame.f_code.co_filename:
+                  frame = frame.f_back
+              return frame.f_code.co_name if frame else "?"
+
+
+          def record_partitions():
+              from benchbox.platforms.dataframe import pandas_family_etl as etl
+
+              def wrap(owner, name, label):
+                  original = getattr(owner, name)
+
+                  def traced(self, *args, **kwargs):
+                      result = original(self, *args, **kwargs)
+                      native = getattr(result, "native", None)
+                      if hasattr(native, "npartitions"):
+                          sizes = [int(n) for n in native.map_partitions(len, meta=("n", "int64")).compute()]
+                          SIZES.append((label(args), caller(), sizes))
+                      return result
+
+                  setattr(owner, name, traced)
+
+              wrap(etl.PandasFamilyFrame, "join", lambda args: "join")
+              wrap(etl.PandasFamilyFrame, "_keyed", lambda args: "window-or-group" if args[0] else "global")
+              wrap(etl.PandasFamilyFrame, "with_calendar_window", lambda args: "history-window")
+              collected = etl.PandasEtlContext.to_arrow
+
+              def to_arrow(self, frame):
+                  table = collected(self, frame)
+                  SIZES.append(("collect-to-one-pandas-frame", caller(), [table.num_rows]))
+                  return table
+
+              etl.PandasEtlContext.to_arrow = to_arrow
+
 
           def main():
-              label, engine, staging = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+              label, engine, staging, mode = sys.argv[1], sys.argv[2], Path(sys.argv[3]), sys.argv[4]
               started = mono_time()
+              if mode == "partitions":
+                  record_partitions()
               if engine == "pandas":
                   from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 
@@ -73,17 +127,27 @@ jobs:
                   context = DaskDataFrameAdapter(execution_engine=engine.removeprefix("dask-")).create_etl_context()
               warehouse = Warehouse(sink=lambda table: None, tables={name: empty_table(name) for name in DELTA_TABLES})
               run = FamilyRun(context, warehouse, staging, lambda tables, pending: None)
-              setup = elapsed_seconds(started)
               steps = []
               for batch in (1, 2, 3):
                   results = run.historical() if batch == 1 else run.incremental(batch)
-                  steps += [[batch, str(result.step), result.rows, round(result.seconds, 3)] for result in results]
+                  for result in results:
+                      steps.append([batch, result.step.name, result.rows, round(result.seconds, 3)])
+                      print("STEP", label, engine, *steps[-1], flush=True)
+              if mode == "partitions":
+                  largest = {}
+                  for operation, function, sizes in SIZES:
+                      key = (operation, function)
+                      if key not in largest or sum(sizes) > sum(largest[key]):
+                          largest[key] = sizes
+                  for (operation, function), sizes in sorted(largest.items(), key=lambda item: -sum(item[1])):
+                      print("PARTITIONS", engine, operation, function, "rows", sum(sizes), "sizes", sizes, flush=True)
+                  return
               record = {
                   "label": label,
                   "engine": engine,
                   "source": benchbox.__file__,
-                  "setup_seconds": round(setup, 3),
                   "total_seconds": round(elapsed_seconds(started), 3),
+                  "parent_peak_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                   "rows": {name: warehouse.rows(name) for name in DELTA_TABLES},
                   "steps": steps,
               }
@@ -93,18 +157,6 @@ jobs:
           if __name__ == "__main__":
               main()
           PY
-          staging="$(uv run --no-sync python "$RUNNER_TEMP/generate.py" "$RUNNER_TEMP/sf001" | tail -1)"
-          python="$PWD/.venv/bin/python"
-          for round in 1 2 3; do
-            for cell in head:pandas head:dask-threaded before:dask-threaded head:dask-distributed before:pandas before:dask-distributed; do
-              tree="${cell%%:*}"
-              engine="${cell#*:}"
-              root="$GITHUB_WORKSPACE"
-              if [ "$tree" = before ]; then root="$RUNNER_TEMP/before"; fi
-              (cd "$root" && PYTHONPATH="$root" "$python" "$RUNNER_TEMP/time.py" "$tree-$round" "$engine" "$staging") \
-                | tee -a "$RUNNER_TEMP/timing.log" || echo "FAILED $tree-$round $engine"
-            done
-          done
           cat > "$RUNNER_TEMP/summary.py" <<'PY'
           import json
           import statistics
@@ -113,23 +165,41 @@ jobs:
 
           totals = defaultdict(list)
           steps = defaultdict(lambda: defaultdict(list))
-          rows = {}
+          rows = set()
           for line in open(sys.argv[1]):
               if not line.startswith("TIMING "):
                   continue
               record = json.loads(line[7:])
-              cell = (record["label"].split("-")[0], record["engine"])
+              cell = f"{record['label'].split('-')[0]}/{record['engine']}"
               totals[cell].append(record["total_seconds"])
-              rows.setdefault(json.dumps(record["rows"], sort_keys=True), set()).add(cell)
+              rows.add(json.dumps(record["rows"], sort_keys=True))
               for batch, step, _, seconds in record["steps"]:
                   steps[f"{batch} {step}"][cell].append(seconds)
-              print(cell, record["source"])
           cells = sorted(totals)
           print("distinct row-count sets", len(rows))
           for cell in cells:
-              print("TOTAL", *cell, totals[cell], "median", statistics.median(totals[cell]))
-          print("STEP".ljust(44), *["/".join(cell).rjust(22) for cell in cells])
+              print("TOTAL", cell, totals[cell], "median", statistics.median(totals[cell]))
+          print("STEP".ljust(34), *[cell.rjust(24) for cell in cells])
           for step, values in steps.items():
-              print(step.ljust(44), *[f"{statistics.median(values[cell] or [float(\"nan\")]):22.3f}" for cell in cells])
+              medians = [statistics.median(values.get(cell) or [float("nan")]) for cell in cells]
+              print(step.ljust(34), *[f"{value:24.3f}" for value in medians])
           PY
-          "$python" "$RUNNER_TEMP/summary.py" "$RUNNER_TEMP/timing.log"
+          python="$PWD/.venv/bin/python"
+          log="$RUNNER_TEMP/timing.log"
+          case "$PART" in
+            sf001-rounds) scale=0.01; rounds="1 2 3"; cells="head:pandas head:dask-distributed before:dask-distributed head:dask-threaded before:pandas" ;;
+            sf01) scale=0.1; rounds="1"; cells="head:pandas head:dask-distributed" ;;
+            sf1) scale=1; rounds="1"; cells="head:pandas head:dask-distributed" ;;
+          esac
+          staging="$("$python" "$RUNNER_TEMP/generate.py" "$RUNNER_TEMP/source" "$scale" | tail -1)"
+          run() {
+            local tree="${1%%:*}" engine="${1#*:}" root="$GITHUB_WORKSPACE"
+            if [ "$tree" = before ]; then root="$RUNNER_TEMP/before"; fi
+            (cd "$root" && PYTHONPATH="$root" timeout 5400 "$python" "$RUNNER_TEMP/time.py" "$tree-$2" "$engine" "$staging" "$3") \
+              | tee -a "$log" || echo "FAILED $1 round $2 $3"
+          }
+          for round in $rounds; do
+            for cell in $cells; do run "$cell" "$round" timing; done
+          done
+          "$python" "$RUNNER_TEMP/summary.py" "$log"
+          run head:dask-distributed 1 partitions
