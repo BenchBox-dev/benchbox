@@ -31487,6 +31487,13 @@
       "status": "done",
       "title": "Make `make ci-lint` mirror the pr.yml lint job 1:1 and pin the parity with a fast test"
     },
+    "ci-lint-red-on-clean-develop-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "make ci-lint fails on a clean develop checkout for three reasons that pull request CI does not report"
+    },
     "ci-lint-report-all-guards": {
       "claim": null,
       "needs": [
