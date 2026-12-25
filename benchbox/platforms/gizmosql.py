@@ -29,6 +29,7 @@ from .base.sql_execution import execute_sql_query
 logger = logging.getLogger(__name__)
 
 GIZMOSQL_DIALECT = "duckdb"
+_NAMED_PARAMETER_OR_QUOTED = re.compile(r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|\$([A-Za-z_]\w*)")
 GIZMOSQL_DRIVER_PACKAGE = "adbc-driver-gizmosql"
 GIZMOSQL_DEFAULT_PORT = 31337
 GIZMOSQL_MIN_SERVER_VERSION = (1, 37)
@@ -233,6 +234,23 @@ def make_timer(interval: float, function: Any) -> threading.Timer:
     return threading.Timer(interval, function)
 
 
+def bind_by_position(operation: str, parameters: Mapping[str, Any]) -> tuple[str, list[Any] | None]:
+    values: list[Any] = []
+
+    def positional(match: re.Match[str]) -> str:
+        name = match[1]
+        if name is None:
+            return match[0]
+        value = parameters[name]
+        if isinstance(value, (list, tuple)):
+            values.extend(value)
+            return f"[{', '.join('?' * len(value))}]"
+        values.append(value)
+        return "?"
+
+    return _NAMED_PARAMETER_OR_QUOTED.sub(positional, operation), values or None
+
+
 class GizmoSQLCursor:
     def __init__(self, raw: Any, connection: GizmoSQLConnection) -> None:
         self._raw = raw
@@ -292,6 +310,8 @@ class GizmoSQLCursor:
     def execute(self, operation: str, parameters: Any = None) -> GizmoSQLCursor:
         self._connection.guard(operation)
         self._arm()
+        if isinstance(parameters, Mapping):
+            operation, parameters = bind_by_position(operation, parameters)
         args = (operation,) if parameters is None else (operation, parameters)
         self._guarded(self._raw.execute, *args)
         if getattr(self._raw, "description", None) is None:
@@ -490,6 +510,10 @@ class GizmoSQLAdapter(PlatformAdapter):
             adapter_config["force_recreate"] = config["force"]
         elif "force_recreate" in config:
             adapter_config["force_recreate"] = config["force_recreate"]
+        third_party = config.get("allow_third_party_extensions")
+        if third_party is None:
+            third_party = (config.get("options") or {}).get("allow_third_party_extensions")
+        adapter_config["allow_third_party_extensions"] = bool(third_party)
         for key in (*_DRIVER_FORWARD_KEYS, "dry_run", "verbose_enabled", "very_verbose"):
             if key in config:
                 adapter_config[key] = config[key]
@@ -513,6 +537,7 @@ class GizmoSQLAdapter(PlatformAdapter):
         self.ingest_batch_bytes = int(config.get("ingest_batch_bytes") or _default_ingest_batch_bytes())
         self.session_settings = parse_session_settings(config.get("session_settings"))
         self.allow_unverified_reuse = _as_bool(config.get("allow_unverified_reuse"), False)
+        self.allow_third_party_extensions = _as_bool(config.get("allow_third_party_extensions"), False)
         self.skip_database_management = True
         self._kept_tables: set[str] = set()
         self.server_info: dict[str, Any] | None = None
@@ -880,6 +905,11 @@ class GizmoSQLAdapter(PlatformAdapter):
             self.logger.debug("GizmoSQL source row counts unavailable: %s", type(exc).__name__)
             return None
 
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.gizmosql_tpcdi import GizmoSQLTPCDIHooks
+
+        return GizmoSQLTPCDIHooks(self)
+
     def new_stream_connection(self, connection: Any, *, benchmark_type: str | None = None) -> Any:
         del connection
         if self.dry_run_mode:
@@ -1167,6 +1197,7 @@ class GizmoSQLAdapter(PlatformAdapter):
             except Exception as exc:
                 self.logger.debug("GizmoSQL server inspection failed: %s", type(exc).__name__)
         platform_info = super().get_platform_info(connection)
+        platform_info.setdefault("configuration", {})["sql_engine"] = "DuckDB"
         requested_configuration = {
             "host": self.host,
             "port": self.port,

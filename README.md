@@ -273,7 +273,7 @@ Every TPC-DI result carries this label: "Derived from TPC-DI. Not an audited TPC
 result; not comparable to TPC Benchmark Results."
 
 - **Platform and status.** TPC-DI is in beta. It runs in SQL mode on DuckDB,
-  DataFusion, ClickHouse Local (chDB), ClickHouse server, PostgreSQL, CedarDB, StarRocks and DuckLake, and in DataFrame mode on Polars
+  DataFusion, ClickHouse Local (chDB), ClickHouse server, PostgreSQL, CedarDB, StarRocks, DuckLake, Hardcharger and GizmoSQL, and in DataFrame mode on Polars
   (`--platform polars-df`), DataFusion 55.0.0 (`--platform datafusion-df`) and
   pandas 3.0.5 (`--platform pandas-df`). A
   DataFrame run implements the ETL in the engine's DataFrame API, writes the
@@ -293,6 +293,8 @@ result; not comparable to TPC Benchmark Results."
   | ClickHouse Local, SQL | `clickhouse-local` | 4.5.0 | 10 |
   | ClickHouse server, SQL | `clickhouse-server` | 26.11 | 5 |
   | DuckLake, SQL (DuckDB runs the SQL) | `ducklake` | 2.0.1 | 5 |
+  | Hardcharger, SQL (DuckDB runs the SQL) | `hardcharger` | 2.15.1 | 5 |
+  | GizmoSQL, SQL (DuckDB runs the SQL) | `gizmosql` | 1.42.5 | 5 |
   | Polars, DataFrame | `polars-df` | 2.1.0 | 10 |
   | DataFusion, DataFrame | `datafusion-df` | 55.0.0 | 5 |
   | PostgreSQL, SQL | `postgresql` | 18.6 | 3 |
@@ -370,6 +372,14 @@ result; not comparable to TPC Benchmark Results."
   every TPC-DI statement and DuckLake stores and commits the tables. Do not read
   a DuckLake result as a second SQL engine. It needs the same
   `allow_third_party_extensions=true` option as DuckDB.
+  Hardcharger is a DuckDB server: with `--platform hardcharger`, its DuckDB
+  engine runs every TPC-DI statement on the server, so do not read the result as
+  a second SQL engine. The server reads the generated source files by path and
+  installs `webbed`, so it must see the benchmark's data directory, and you must
+  pass `allow_third_party_extensions=true`.
+  GizmoSQL (`--platform gizmosql`) is DuckDB served over Arrow Flight SQL, with
+  the same requirements: DuckDB runs the SQL, the server must see the data
+  directory, and `webbed` must be allowed.
 
   TPC-DI runs once per invocation. `--iterations` above 1, warm-up runs, other
   phases and `--official` are refused.
