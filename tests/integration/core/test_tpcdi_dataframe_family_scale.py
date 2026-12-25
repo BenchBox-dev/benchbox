@@ -28,6 +28,11 @@ pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.resource_he
 BATCHES = (1, 2, 3)
 
 
+@pytest.fixture(autouse=True)
+def own_spark_environment(spark_runtime_environment):
+    return None
+
+
 def snapshot(connection, names: tuple[str, ...]) -> dict[str, pa.Table]:
     return {name: conform(connection.cursor().sql(f"SELECT * FROM {name}").to_arrow_table(), name) for name in names}
 
@@ -46,7 +51,7 @@ def staging_dir(tmp_path_factory) -> Path:
 def canonical(staging_dir) -> tuple[dict[int, dict[str, pa.Table]], list[tuple]]:
     connection = duckdb.connect()
     run_initialization(connection)
-    run_historical_load(connection, staging_dir, allow_third_party_extensions=True)
+    run_historical_load(connection, staging_dir)
     phases = {1: snapshot(connection, DELTA_TABLES)}
     for batch in BATCHES[1:]:
         run_incremental_update(connection, staging_dir, batch)
@@ -64,6 +69,11 @@ def canonical(staging_dir) -> tuple[dict[int, dict[str, pa.Table]], list[tuple]]
 
 
 def adapter_context(engine: str):
+    if engine == "pyspark":
+        pytest.importorskip("pyspark")
+        from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
+
+        return PySparkDataFrameAdapter().create_context()
     if engine == "polars":
         from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 
@@ -104,10 +114,37 @@ def datafusion_sql_calls(monkeypatch) -> list[str]:
 
 
 @pytest.fixture
+def spark_sql_calls(monkeypatch) -> list[str]:
+    pytest.importorskip("pyspark")
+    from pyspark.sql import SparkSession, functions
+    from pyspark.sql.classic.dataframe import DataFrame
+
+    calls: list[str] = []
+
+    def refuse(owner: object, name: str, *, only_text: bool = False) -> None:
+        original = getattr(owner, name)
+
+        def refused(*args, **kwargs):
+            if only_text and not isinstance(args[1], str):
+                return original(*args, **kwargs)
+            calls.append(name)
+            raise AssertionError(f"PySpark DataFrame mode ran SQL through {name}")
+
+        monkeypatch.setattr(owner, name, refused)
+
+    refuse(SparkSession, "sql")
+    refuse(functions, "expr")
+    refuse(DataFrame, "selectExpr")
+    for name in ("filter", "where"):
+        refuse(DataFrame, name, only_text=True)
+    return calls
+
+
+@pytest.fixture
 def this_tree_accepted(monkeypatch) -> None:
     rule = copy.deepcopy(corpus_rule.load_data())
     accepted = rule["tpcdi_etl"]["accepted_sql_sha256"]
-    for platform in ("datafusion", "pandas"):
+    for platform in ("datafusion", "pandas", "pyspark"):
         digest = _etl_evidence(profile_for(platform, "dataframe"))["sql_sha256"]
         accepted.setdefault(f"{platform}:dataframe", []).append(digest)
     monkeypatch.setattr(corpus_rule, "load_data", lambda *_: rule)
@@ -133,8 +170,37 @@ def assert_the_dataframe_benchmark_passes(platform: str, engine: str, tmp_path, 
     assert corpus_rule.tpcdi_evidence_problems(data) == ()
 
 
-@pytest.mark.parametrize("engine", ["polars", "datafusion", "pandas", "dask"])
-def test_the_expression_family_equals_the_canonical_sql_at_scale_factor_001(engine, staging_dir, canonical):
+@pytest.fixture
+def case_only_column_pairs(monkeypatch) -> set[tuple[str, ...]]:
+    from benchbox.platforms.dataframe.unified_frame import UnifiedLazyFrame
+
+    found: set[tuple[str, ...]] = set()
+
+    def record(columns: list[str]) -> None:
+        spellings: dict[str, set[str]] = {}
+        for column in columns:
+            spellings.setdefault(column.lower(), set()).add(column)
+        found.update(tuple(sorted(names)) for names in spellings.values() if len(names) > 1)
+
+    build, join = UnifiedLazyFrame.__init__, UnifiedLazyFrame.join
+
+    def checked_build(self, df, adapter):
+        build(self, df, adapter)
+        record(self.columns)
+
+    def checked_join(self, other, *args, **kwargs):
+        record([*self.columns, *other.columns])
+        return join(self, other, *args, **kwargs)
+
+    monkeypatch.setattr(UnifiedLazyFrame, "__init__", checked_build)
+    monkeypatch.setattr(UnifiedLazyFrame, "join", checked_join)
+    return found
+
+
+@pytest.mark.parametrize("engine", ["polars", "datafusion", "pandas", "dask", "pyspark"])
+def test_the_expression_family_equals_the_canonical_sql_at_scale_factor_001(
+    engine, staging_dir, canonical, case_only_column_pairs
+):
     phases, alerts = canonical
     emitted: list[pa.Table] = []
     warehouse = Warehouse(sink=emitted.append, tables={name: empty_table(name) for name in DELTA_TABLES})
@@ -144,6 +210,7 @@ def test_the_expression_family_equals_the_canonical_sql_at_scale_factor_001(engi
         for name in DELTA_TABLES:
             expected = phases[batch][name]
             assert ordered(warehouse.tables[name]).equals(ordered(expected)), (engine, batch, name)
+    assert case_only_column_pairs == set()
     produced = sorted(
         (row["BatchID"], row["MessageSource"], row["MessageText"], row["MessageType"], row["MessageData"])
         for table in emitted
@@ -187,3 +254,16 @@ def test_the_pandas_dataframe_benchmark_passes_without_sql_or_another_engine(tmp
 
     assert_the_dataframe_benchmark_passes("pandas-df", "pandas", tmp_path, monkeypatch)
     assert calls == []
+
+
+def test_the_pyspark_dataframe_benchmark_passes_without_any_sql(
+    tmp_path, monkeypatch, spark_sql_calls, this_tree_accepted
+):
+    from pyspark.sql import functions
+
+    with pytest.raises(AssertionError, match="ran SQL"):
+        functions.expr("1")
+    spark_sql_calls.clear()
+
+    assert_the_dataframe_benchmark_passes("pyspark-df", "pyspark", tmp_path, monkeypatch)
+    assert spark_sql_calls == []

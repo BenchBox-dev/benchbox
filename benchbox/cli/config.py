@@ -16,7 +16,6 @@ from benchbox.core.config_utils import (
     load_config_file,
     save_config_file,
 )
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.tuning.interface import (
     BenchmarkTunings,
     TableTuning,
@@ -24,6 +23,7 @@ from benchbox.core.tuning.interface import (
     TuningType,
     UnifiedTuningConfiguration,
 )
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.config_interface import ConfigInterface, set_config_provider
 from benchbox.utils.database_naming import generate_database_filename
 from benchbox.utils.printing import quiet_console

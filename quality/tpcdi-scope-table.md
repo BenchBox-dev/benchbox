@@ -29,7 +29,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `dataproc` | SQL | SQL, DataFrame | blocked | cloud spend |
 | `dataproc-serverless` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `dataproc-serverless` | SQL | SQL, DataFrame | blocked | cloud spend |
-| `doris` | SQL | SQL | planned | tpcdi-22-platform-doris-20261120 |
+| `doris` | SQL | SQL | supported | admitted profile, SQL mode, server 4.0.3 |
 | `duckdb` | SQL | SQL | supported | admitted profile, SQL mode, duckdb 2.0.1 |
 | `ducklake` | SQL | SQL | supported | admitted profile, SQL mode, duckdb 2.0.1 |
 | `emr-serverless` | DataFrame | SQL, DataFrame | blocked | cloud spend |
@@ -54,7 +54,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `polars` | DataFrame | DataFrame | supported | admitted profile, DataFrame mode, polars 2.1.0 |
 | `postgresql` | SQL | SQL | supported | admitted profile, SQL mode, server 18.6 |
 | `presto` | SQL | SQL | planned | tpcdi-26-platform-presto-20261120; deferred by owner |
-| `pyspark` | DataFrame | SQL, DataFrame | planned | tpcdi-dataframe-pyspark-20261220 |
+| `pyspark` | DataFrame | SQL, DataFrame | supported | admitted profile, DataFrame mode, pyspark 4.2.0 |
 | `pyspark` | SQL | SQL, DataFrame | planned | tpcdi-platform-pyspark-sql-20261220 |
 | `quanton` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `quanton` | SQL | SQL, DataFrame | blocked | cloud spend |

@@ -8,9 +8,10 @@ from typing import Any
 
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
 from benchbox.platforms.clickhouse import ClickHouseAdapter
+from benchbox.platforms.clickhouse_local import ClickHouseTPCDILayoutGuard
 
 
-class ClickHouseServerAdapter(ClickHouseAdapter):
+class ClickHouseServerAdapter(ClickHouseTPCDILayoutGuard, ClickHouseAdapter):
     plan_capture_phase_eligible = True
     default_service_port = 9000
 
@@ -23,6 +24,7 @@ class ClickHouseServerAdapter(ClickHouseAdapter):
     def tpcdi_hooks(self) -> Any:
         from benchbox.platforms.clickhouse_server_tpcdi import ClickHouseServerTPCDIHooks
 
+        self._validate_tpcdi_layout()
         return ClickHouseServerTPCDIHooks(self)
 
     def get_table_row_count(self, connection: Any, table: str) -> int:

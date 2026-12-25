@@ -416,8 +416,9 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      `joinorder_synthetic`, `amplab`, `tsbs_devops`, the native synthetic
      `nyctaxi` and `flightdata`, and the TPC-H passthrough consumers
      `read_primitives`, `tpchavoc` and `ai_primitives`. `write_primitives`,
-     `transaction_primitives` and `datavault` keep generating delimited files
-     and converting them; `tpcdi`, `tpcds_obt`, `semi_structured`, real
+     `transaction_primitives` and `datavault` write their staged tables as
+     Parquet directly too, but for Delta Lake and Iceberg they still convert
+     delimited files. `tpcdi`, `tpcds_obt`, `semi_structured`, real
      `joinorder` data and real TLC or BTS downloads are unchanged.
    - **Identity and provenance for direct Parquet.** The manifest records
      `parquet_writer`, `parquet_row_group_size`, the codec as
@@ -428,7 +429,7 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      and layout identity live only in `parquet_data_generation_identity_hash`.
      `vector_search` also records `parquet_table_layouts` for byte-capped row
      groups, derived from the reported row and row-group counts.
-   - **Codec and refusals.** The Parquet codec is `snappy` by default;
+   - **Codec and refusals.** The Parquet codec is `zstd` by default;
      `--table-format parquet:<codec>` or an explicit `--compression <codec>`
      (`snappy`, `gzip`, `zstd`, `none`) selects another one. Delimited-file
      compression defaults from configuration never change it. Conflicting

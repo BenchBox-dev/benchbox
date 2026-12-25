@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from benchbox.core.tpcdi.hooks import TPCDIHooks
+from benchbox.core.tpcdi.hooks import DuckDBSessionHooks
 
 TPCDI_BENCHMARK_ID = "tpcdi"
 
 
-class DuckDBTPCDIHooks(TPCDIHooks):
+class DuckDBTPCDIHooks(DuckDBSessionHooks):
     platform = "duckdb"
 
     def __init__(self, adapter: Any) -> None:

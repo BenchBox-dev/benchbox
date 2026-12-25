@@ -473,6 +473,18 @@ class TestSparkAdapter:
         assert "spark.sql.extensions" in conf
         assert "delta" in conf["spark.sql.extensions"].lower()
 
+    def test_session_can_read_delta_data_into_parquet_tables(self, mock_pyspark):
+        from benchbox.platforms.spark import SparkAdapter
+
+        adapter = SparkAdapter(table_format="parquet")
+        assert "spark.sql.extensions" not in adapter._get_spark_conf()
+
+        adapter.requested_table_format = "delta"
+        conf = adapter._get_spark_conf()
+
+        assert conf["spark.sql.extensions"] == "io.delta.sql.DeltaSparkSessionExtension"
+        assert conf["spark.sql.catalog.spark_catalog"] == "org.apache.spark.sql.delta.catalog.DeltaCatalog"
+
     def test_get_spark_conf_iceberg(self, mock_pyspark):
         from benchbox.platforms.spark import SparkAdapter
 

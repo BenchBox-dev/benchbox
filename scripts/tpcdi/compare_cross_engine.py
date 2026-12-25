@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import os
 import subprocess
 import sys
 import tempfile
@@ -43,8 +42,8 @@ def cells_for(engine: str | None = None) -> list[CiCell]:
     return [cell for cell in cells if cell.run_platform in (REFERENCE_PLATFORM, engine)]
 
 
-def server_engines() -> list[str]:
-    return [cell.run_platform for cell in admitted_ci_cells() if cell.compose_file]
+def own_job_engines() -> list[str]:
+    return [cell.run_platform for cell in admitted_ci_cells() if cell.needs_own_job]
 
 
 def compared_engines() -> list[str]:
@@ -113,22 +112,24 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["--extras"] and len(argv) <= 2:
         print(" ".join(sync_extras(cells_for(*argv[1:]))))
         return 0
+    if argv[:1] == ["--seed-options"] and len(argv) == 2:
+        (cell,) = [cell for cell in admitted_ci_cells() if cell.run_platform == argv[1]]
+        print(" ".join(cell.platform_options))
+        return 0
     if argv == ["--seed-matrix"]:
         print(json.dumps(seed_matrix(admitted_ci_cells())))
         return 0
     if argv == ["--mirror-env"]:
         print("\n".join(mirrored_image_variables(Path(__file__).resolve().parents[2])))
         return 0
-    if argv == ["--compose-env"]:
-        engine = os.environ["ENGINE"]
-        compose = next(cell.compose_file for cell in cells_for(engine) if cell.run_platform == engine)
-        print(f"COMPOSE_FILE={compose}")
-        return 0
     if argv == ["--engines"]:
         print(json.dumps(compared_engines()))
         return 0
-    if argv == ["--server-engines"]:
-        print(json.dumps(server_engines()))
+    if argv[:1] == ["--needs-jvm"] and len(argv) == 2:
+        print(json.dumps(any(cell.needs_jvm for cell in cells_for(argv[1]))))
+        return 0
+    if argv == ["--own-job-engines"]:
+        print(json.dumps(own_job_engines()))
         return 0
     if len(argv) < 2:
         print("usage: compare_cross_engine.py REFERENCE_EXPORT OTHER_EXPORT...", file=sys.stderr)

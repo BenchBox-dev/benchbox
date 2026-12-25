@@ -1,0 +1,74 @@
+[
+    {
+        "name": "PROJECTION",
+        "children": [
+            {
+                "name": "NESTED_LOOP_JOIN",
+                "children": [
+                    {
+                        "name": "SEQ_SCAN",
+                        "children": [],
+                        "extra_info": {
+                            "Table": "memory.main.orders",
+                            "Type": "Sequential Scan",
+                            "Projections": [
+                                "o_total",
+                                "o_id"
+                            ],
+                            "Estimated Cardinality": "1000"
+                        }
+                    },
+                    {
+                        "name": "PROJECTION",
+                        "children": [
+                            {
+                                "name": "UNGROUPED_AGGREGATE",
+                                "children": [
+                                    {
+                                        "name": "PROJECTION",
+                                        "children": [
+                                            {
+                                                "name": "SEQ_SCAN",
+                                                "children": [],
+                                                "extra_info": {
+                                                    "Table": "memory.main.orders",
+                                                    "Type": "Sequential Scan",
+                                                    "Projections": "o_total",
+                                                    "Estimated Cardinality": "1000"
+                                                }
+                                            }
+                                        ],
+                                        "extra_info": {
+                                            "Projections": "o_total",
+                                            "Estimated Cardinality": "1000"
+                                        }
+                                    }
+                                ],
+                                "extra_info": {
+                                    "Aggregates": [
+                                        "sum(#0)",
+                                        "count_star()"
+                                    ],
+                                    "Estimated Cardinality": "1"
+                                }
+                            }
+                        ],
+                        "extra_info": {
+                            "Projections": "\"/\"(#0, CAST(#1 AS DOUBLE))",
+                            "Estimated Cardinality": "1"
+                        }
+                    }
+                ],
+                "extra_info": {
+                    "Join Type": "INNER",
+                    "Conditions": "o_total > SUBQUERY",
+                    "Estimated Cardinality": "500"
+                }
+            }
+        ],
+        "extra_info": {
+            "Projections": "o_id",
+            "Estimated Cardinality": "500"
+        }
+    }
+]

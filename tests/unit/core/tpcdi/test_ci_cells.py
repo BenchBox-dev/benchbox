@@ -52,7 +52,7 @@ def test_cell_lines_carry_platform_compose_file_and_option(monkeypatch: pytest.M
         compare_cross_engine, "admitted_ci_cells", lambda: ci_cells.ci_cells(sql_keys("datafusion", "duckdb", engine))
     )
     assert compare_cross_engine.cell_lines() == [
-        "duckdb - allow_third_party_extensions=true",
+        "duckdb - -",
         *sorted(
             (
                 "datafusion - -",
@@ -106,10 +106,6 @@ def _assert_mirrors_before_starting(steps: list[dict]) -> None:
     assert mirrored < started
 
 
-def test_ci_container_cells_take_their_images_from_the_mirror_step() -> None:
-    _assert_mirrors_before_starting(_steps("ci.yml", "tpcdi-engine"))
-
-
 def test_engine_action_takes_its_images_from_the_mirror_step() -> None:
     action = REPO_ROOT / ".github" / "actions" / "tpcdi-engine" / "action.yml"
     _assert_mirrors_before_starting(yaml.safe_load(action.read_text(encoding="utf-8"))["runs"]["steps"])
@@ -117,7 +113,7 @@ def test_engine_action_takes_its_images_from_the_mirror_step() -> None:
 
 @pytest.mark.parametrize(
     ("workflow", "job"),
-    [("tpcdi-sf3-evidence.yml", "sf3-evidence"), ("seed-corpus.yml", "seed-tpcdi")],
+    [("ci.yml", "tpcdi-engine"), ("tpcdi-sf3-evidence.yml", "sf3-evidence"), ("seed-corpus.yml", "seed-tpcdi")],
 )
 def test_cell_jobs_start_servers_only_through_the_engine_action(workflow: str, job: str) -> None:
     steps = _steps(workflow, job)
@@ -245,6 +241,24 @@ def test_seed_matrix_is_exactly_the_admitted_profiles_plus_the_larger_reference_
     assert sorted(published) == sorted([(cell.run_platform, "3") for cell in cells] + [("duckdb", "5")])
     for row in rows:
         assert row["timeout_minutes"] == (120 if row["platform"] in ci_cells.CI_COMPOSE_ENGINES else 60)
-        PlatformHookRegistry.parse_options(
-            row["platform"], [tuple(option.split("=", 1)) for option in row["platform_options"].split()]
-        )
+        assert "password" not in json.dumps(row)
+
+
+def test_the_engine_action_sets_up_java_only_for_a_jvm_engine() -> None:
+    action = yaml.safe_load(
+        (REPO_ROOT / ".github" / "actions" / "tpcdi-engine" / "action.yml").read_text(encoding="utf-8")
+    )
+    (java,) = [step for step in action["runs"]["steps"] if "setup-java" in step.get("uses", "")]
+
+    assert java["if"] == "steps.runtime.outputs.jvm == 'true'"
+    assert [cell.run_platform for cell in ci_cells.admitted_ci_cells() if cell.needs_jvm] == ["pyspark-df"]
+
+
+def test_seed_options_reach_the_run_without_passing_through_the_job_output(capsys: pytest.CaptureFixture[str]) -> None:
+    from benchbox.cli.platform_hooks import PlatformHookRegistry
+
+    for cell in ci_cells.admitted_ci_cells():
+        assert compare_cross_engine.main(["--seed-options", cell.run_platform]) == 0
+        options = capsys.readouterr().out.split()
+        assert tuple(options) == cell.platform_options
+        PlatformHookRegistry.parse_options(cell.run_platform, [tuple(option.split("=", 1)) for option in options])

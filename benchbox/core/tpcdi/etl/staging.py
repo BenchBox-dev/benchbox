@@ -8,11 +8,10 @@ from typing import TYPE_CHECKING, Any, Protocol
 from benchbox.core.tpcdi import xml_client
 from benchbox.core.tpcdi.etl import apply
 from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, parse_ingest_spec, resolve_paths
-from benchbox.core.tpcdi.etl.render import execute_sql, execute_statements, render_sql, statement_parameters
+from benchbox.core.tpcdi.etl.render import execute_statements, render_sql, statement_parameters
 from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
-from benchbox.core.tpcdi.platform_profile import XML_NATIVE, TPCDIPlatformProfile
+from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.duckdb_extensions import THIRD_PARTY_EXTENSION_OPTION, install_webbed
 
 if TYPE_CHECKING:
     from benchbox.core.tpcdi.etl.historical import TransformStep
@@ -23,16 +22,6 @@ SOURCE_RELATION_PREFIX = "tpcdi_src_"
 REPLACE_TABLE_FUNCTION = "replace_table_function"
 REPLACE_CTE = "replace_cte"
 XML_FIELDS_CTE = "fields"
-WEBBED_LOADED_SQL = "SELECT count(*) FROM duckdb_extensions() WHERE extension_name = 'webbed' AND loaded"
-
-XML_REFUSAL_MESSAGE = (
-    'TPC-DI on DuckDB reads CustomerMgmt.xml with the community extension "webbed". '
-    "Allow third-party extensions ({setting}) to continue."
-)
-
-
-class ThirdPartyExtensionRequired(RuntimeError):
-    pass
 
 
 @dataclass(frozen=True)
@@ -96,10 +85,6 @@ STEPS_BY_NAME = {step.name: step for step in INGEST_STEPS}
 STEPS_BY_TABLE = {step.table: step for step in INGEST_STEPS}
 
 
-def xml_refusal_message() -> str:
-    return XML_REFUSAL_MESSAGE.format(setting=THIRD_PARTY_EXTENSION_OPTION)
-
-
 def batch_directory(source_dir: str | Path, batch_id: int) -> Path:
     return Path(source_dir) / f"Batch{batch_id}"
 
@@ -156,7 +141,7 @@ def prepare_sql(
     xml_parameter: str | None = None,
 ) -> PreparedSql:
     profile = runtime.profile
-    if xml_parameter is not None and profile.client_xml:
+    if xml_parameter is not None:
         return _prepare_xml(runtime, relation, sql, parameters, xml_parameter)
     prepared = None if profile.native_ingest else _prepare_files(runtime, relation, sql, parameters)
     if prepared is not None:
@@ -243,35 +228,13 @@ def _run_ingest_step(
     return run_step(connection, step, runtime, parameters, table_exists=step.loads_into_existing_table)
 
 
-def prepare_xml_reader(
-    connection: Any,
-    *,
-    allow_third_party_extensions: bool,
-    runtime: TPCDIRuntime | None = None,
-    steps: Sequence[IngestStep] = INGEST_STEPS,
-) -> None:
-    runtime = runtime or default_runtime()
-    if not any(step.requires_xml for step in steps) or runtime.profile.client_xml:
-        return
-    if not allow_third_party_extensions:
-        raise ThirdPartyExtensionRequired(xml_refusal_message())
-    if runtime.profile.strategies["xml"] != XML_NATIVE:
-        raise NotImplementedError(f"{runtime.profile.platform} prepares no native XML reader")
-    if not execute_sql(connection, WEBBED_LOADED_SQL, runtime).fetchone()[0]:
-        install_webbed(connection)
-
-
 def load_batch(
     connection: Any,
     source_dir: str | Path,
     batch_id: int,
     *,
     steps: Sequence[IngestStep],
-    allow_third_party_extensions: bool,
     runtime: TPCDIRuntime | None = None,
 ) -> list[StepResult]:
     runtime = runtime or default_runtime()
-    prepare_xml_reader(
-        connection, allow_third_party_extensions=allow_third_party_extensions, runtime=runtime, steps=steps
-    )
     return [_run_ingest_step(connection, source_dir, step, batch_id, runtime) for step in steps]

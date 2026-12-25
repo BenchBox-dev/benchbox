@@ -15,7 +15,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     engine_package="polars",
     qualified_version="2.1.0",
     strategies={
-        "ingest": "polars_csv",
+        "ingest": "arrow_csv",
         "xml": XML_CLIENT,
         "apply": APPLY_DELTA_COMMIT,
         "boolean": "boolean",

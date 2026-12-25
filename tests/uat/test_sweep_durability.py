@@ -196,23 +196,32 @@ def test_report_regenerates_marker_less_legacy_artifact_unchanged(tmp_path: Path
     assert json.loads(capsys.readouterr().out)["finalized"] is True
 
 
-def test_sigterm_shim_raises_sweepcancelled_and_records_cancellation(tmp_path: Path):
-    phase_holder: list[str | None] = ["execute"]
-    previous = orchestrator._install_sweep_sigterm_shim(tmp_path, phase_holder)
-    try:
-        handler = signal.getsignal(signal.SIGTERM)
+@pytest.mark.parametrize("signum", timeouts.STOP_SIGNALS)
+def test_a_stop_signal_cancels_the_sweep_and_records_it(tmp_path: Path, signum: signal.Signals):
+    previous = signal.getsignal(signum)
+    with orchestrator._cancelling_on_stop_signals(tmp_path, ["execute"]):
+        handler = signal.getsignal(signum)
         assert callable(handler)
         typed_handler = cast(Callable[[int, FrameType | None], None], handler)
         with pytest.raises(orchestrator.SweepCancelled) as excinfo:
-            typed_handler(int(signal.SIGTERM), None)
-        assert excinfo.value.signal_name == "SIGTERM"
+            typed_handler(int(signum), None)
+        assert excinfo.value.signal_name == signum.name
         assert isinstance(excinfo.value, KeyboardInterrupt)
-    finally:
-        orchestrator._restore_sweep_sigterm_shim(previous)
 
     log_text = (tmp_path / "uat_lifecycle.log").read_text(encoding="utf-8")
-    assert "[cancel] signal=SIGTERM phase=execute" in log_text
-    assert signal.getsignal(signal.SIGTERM) == previous
+    assert f"[cancel] signal={signum.name} phase=execute" in log_text
+    assert signal.getsignal(signum) == previous
+
+
+@pytest.mark.parametrize("signum", timeouts.STOP_SIGNALS)
+def test_a_sweep_keeps_ignoring_a_signal_its_parent_ignored(tmp_path: Path, signum: signal.Signals):
+    previous = signal.signal(signum, signal.SIG_IGN)
+    try:
+        with orchestrator._cancelling_on_stop_signals(tmp_path, ["execute"]):
+            assert signal.getsignal(signum) is signal.SIG_IGN
+        assert signal.getsignal(signum) is signal.SIG_IGN
+    finally:
+        signal.signal(signum, previous)
 
 
 def test_run_sweep_restores_previous_sigterm_handler(tmp_path: Path):
@@ -278,9 +287,8 @@ def test_interrupt_mid_cell_still_tears_down_docker_stack(tmp_path: Path):
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX signal/process-group behavior")
 def test_sweep_cancel_reaps_orphaned_child_no_survivor(tmp_path: Path):
-    phase_holder: list[str | None] = ["execute"]
-    previous_sigterm = orchestrator._install_sweep_sigterm_shim(tmp_path, phase_holder)
-    sigterm_handler = signal.getsignal(signal.SIGTERM)
+    with orchestrator._cancelling_on_stop_signals(tmp_path, ["execute"]):
+        sigterm_handler = signal.getsignal(signal.SIGTERM)
     ready_path = tmp_path / "child.ready"
     child_pid_path = tmp_path / "child.pid"
     grandchild_pid_path = tmp_path / "grandchild.pid"
@@ -315,7 +323,6 @@ def test_sweep_cancel_reaps_orphaned_child_no_survivor(tmp_path: Path):
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, previous_alarm)
-        orchestrator._restore_sweep_sigterm_shim(previous_sigterm)
 
     child_pid = int(child_pid_path.read_text(encoding="utf-8"))
     grandchild_pid = int(grandchild_pid_path.read_text(encoding="utf-8"))

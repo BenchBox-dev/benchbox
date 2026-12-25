@@ -1299,13 +1299,3 @@ def test_named_parameters_are_bound_by_position_outside_quoted_text():
 
 def test_a_statement_without_parameters_binds_nothing():
     assert bind_by_position("SELECT 1", {}) == ("SELECT 1", None)
-
-
-@pytest.mark.parametrize(("given", "consented"), [("false", False), ("true", True)])
-def test_from_config_keeps_the_stated_extension_consent(given, consented):
-    with patch.object(target=GizmoSQLAdapter, attribute="__init__", return_value=None) as init:
-        GizmoSQLAdapter.from_config(
-            {"benchmark": "tpcdi", "scale_factor": 3, "options": {"allow_third_party_extensions": given}}
-        )
-
-    assert init.call_args.kwargs["allow_third_party_extensions"] == given

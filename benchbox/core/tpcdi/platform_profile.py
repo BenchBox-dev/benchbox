@@ -12,7 +12,6 @@ PROFILE_PACKAGE = "benchbox.sql_compat.rules.query_adapter"
 PROFILE_ATTRIBUTE = "TPCDI_PROFILE"
 
 INGEST_NATIVE = "read_csv"
-XML_NATIVE = "webbed"
 XML_CLIENT = "client_python"
 APPLY_TRANSACTION = "update_insert_transaction"
 APPLY_SHADOW_SWAP = "shadow_swap"
@@ -24,7 +23,6 @@ SHARED_APPEND_TABLE = "dimessages"
 SPLIT_AUDIT_MODIFICATION = "split_audit_union_branches"
 STRATEGY_KEYS = ("ingest", "xml", "apply", "boolean")
 NATIVE_INGEST_STRATEGIES = (INGEST_NATIVE,)
-NATIVE_XML_STRATEGIES = (XML_NATIVE,)
 
 
 @dataclass(frozen=True)
@@ -54,16 +52,17 @@ class TPCDIPlatformProfile:
         missing = [key for key in STRATEGY_KEYS if not self.strategies.get(key)]
         if missing:
             raise ValueError(f"TPC-DI profile {self.platform!r} names no strategy for {', '.join(missing)}")
+        if self.strategies["xml"] != XML_CLIENT:
+            raise ValueError(
+                f"TPC-DI profile {self.platform!r} names XML reader {self.strategies['xml']!r}; "
+                f"the only reader is {XML_CLIENT!r}"
+            )
         if self.execution_mode not in EXECUTION_MODES:
             raise ValueError(f"TPC-DI profile {self.platform!r} names unknown execution mode {self.execution_mode!r}")
 
     @property
     def native_ingest(self) -> bool:
         return self.strategies["ingest"] in NATIVE_INGEST_STRATEGIES
-
-    @property
-    def client_xml(self) -> bool:
-        return self.strategies["xml"] == XML_CLIENT
 
     @property
     def shadow_swap(self) -> bool:

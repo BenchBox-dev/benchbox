@@ -16,6 +16,7 @@ from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import _cached_format_unusable, _ensure_data_generated
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpch.generator import TPCHDataGenerator
+from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.utils import datagen_manifest, native_datagen
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, REPLACED_FILES_FILENAME
@@ -55,7 +56,7 @@ SOURCE_IDENTITY = ["ssb", "tpch_skew", "h2odb", "vector_search", "coffeeshop", "
 
 
 def _config(
-    name: str, scale: float, *, parquet: bool, codec: str = "snappy", options: dict[str, Any] | None = None
+    name: str, scale: float, *, parquet: bool, codec: str = "zstd", options: dict[str, Any] | None = None
 ) -> BenchmarkConfig:
     return BenchmarkConfig(
         name=name,
@@ -112,7 +113,7 @@ def test_plain_parquet_is_written_once_with_digests_and_no_delimited_files(
     assert not [path for path in files if path.suffix in DELIMITED or ".tbl" in path.name]
     manifest = _manifest(tmp_path)
     assert manifest["formats"] == ["parquet"]
-    assert manifest["parquet_compression"] == "snappy"
+    assert manifest["parquet_compression"] == "zstd"
     assert manifest["parquet_row_group_size"] == 122_880
     assert manifest["parquet_writer"].startswith("benchbox-datagen")
     assert manifest["parquet_data_generation_identity_hash"]
@@ -121,7 +122,7 @@ def test_plain_parquet_is_written_once_with_digests_and_no_delimited_files(
         assert set(data["formats"]) == {"parquet"}
         for entry in data["formats"]["parquet"]:
             assert entry["sha256"] == _sha256(tmp_path / entry["path"])
-            assert entry["metadata"]["compression"] == "snappy"
+            assert entry["metadata"]["compression"] == "zstd"
             recorded += 1
     assert recorded == len([path for path in files if path.suffix == ".parquet"])
     assert all(str(path).endswith(".parquet") for path in _flatten(benchmark.tables))
@@ -253,10 +254,10 @@ def test_warm_rerun_makes_no_library_call_and_keeps_every_file(
 def test_changing_the_codec_regenerates_the_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _generate(_config("ssb", 0.01, parquet=True), tmp_path)
     calls = _LibraryCalls(monkeypatch)
-    assert _generate(_config("ssb", 0.01, parquet=True, codec="zstd"), tmp_path)[0]
+    assert _generate(_config("ssb", 0.01, parquet=True, codec="snappy"), tmp_path)[0]
     assert calls.formats == ["parquet"]
-    assert _manifest(tmp_path)["parquet_compression"] == "zstd"
-    assert pq.read_metadata(tmp_path / "customer.parquet").row_group(0).column(0).compression == "ZSTD"
+    assert _manifest(tmp_path)["parquet_compression"] == "snappy"
+    assert pq.read_metadata(tmp_path / "customer.parquet").row_group(0).column(0).compression == "SNAPPY"
 
 
 def test_switching_formats_regenerates_in_place_and_prunes_only_owned_files(
@@ -410,7 +411,7 @@ def test_orchestrator_skips_current_native_parquet_and_stamps_the_files_it_conve
     assert all(entry["sha256"] == _sha256(delimited_dir / entry["path"]) for entry in entries)
 
 
-def _convert(directory: Path, target: str, codec: str = "snappy", output_dir: Path | None = None) -> dict[str, Any]:
+def _convert(directory: Path, target: str, codec: str = "zstd", output_dir: Path | None = None) -> dict[str, Any]:
     benchmark = _benchmark(_config("tpch", 0.01, parquet=False), directory)
     return FormatConversionOrchestrator().convert_benchmark_tables(
         directory / MANIFEST_FILENAME,
@@ -431,7 +432,6 @@ def test_a_dataset_moves_between_parquet_and_converted_formats(
     )
     parquet = _config("tpch", 0.01, parquet=True)
     other = _config("tpch", 0.01, parquet=False)
-    other.options["table_format"] = converted
     if parquet_first:
         assert _generate(parquet, tmp_path)[0]
     assert _generate(other, tmp_path)[0]
@@ -611,12 +611,6 @@ def test_a_delimited_request_replaces_cached_parquet(tmp_path: Path) -> None:
     assert not _generate(plain, tmp_path)[0]
 
 
-def test_parquet_only_data_is_not_read_as_delimited(tmp_path: Path) -> None:
-    _benchmark(_config("tpch", 0.01, parquet=True), tmp_path).generate_data()
-    with pytest.raises(RuntimeError, match="without delimited source files"):
-        _convert(tmp_path, "delta")
-
-
 def test_converting_into_another_directory_writes_the_files_there(tmp_path: Path) -> None:
     source, target = tmp_path / "source", tmp_path / "export"
     _benchmark(_config("tpch", 0.01, parquet=True), source).generate_data()
@@ -628,19 +622,60 @@ def test_converting_into_another_directory_writes_the_files_there(tmp_path: Path
 
 def test_a_converted_codec_is_reused_by_the_next_run(tmp_path: Path) -> None:
     _benchmark(_config("tpch", 0.01, parquet=True), tmp_path).generate_data()
-    assert _convert(tmp_path, "parquet", "zstd")
-    assert _manifest(tmp_path)["parquet_compression"] == "zstd"
+    assert _convert(tmp_path, "parquet", "snappy")
+    assert _manifest(tmp_path)["parquet_compression"] == "snappy"
     assert not _generate(_config("tpch", 0.01, parquet=False), tmp_path, platform_name="duckdb")[0]
 
 
-@pytest.mark.parametrize("name", ["write_primitives", "transaction_primitives", "datavault"])
-def test_derived_benchmarks_convert_their_own_delimited_files(tmp_path: Path, name: str) -> None:
+def _loaded_rows(config: BenchmarkConfig, directory: Path) -> dict[str, list[tuple[Any, ...]]]:
+    benchmark = _benchmark(config, directory)
+    _ensure_data_generated(benchmark, config)
+    adapter = DuckDBAdapter(database_path=str(directory.parent / f"{directory.name}.duckdb"))
+    connection = adapter.create_connection()
+    try:
+        adapter.create_schema(benchmark, connection)
+        adapter.load_data(benchmark, connection, directory)
+        exclude = " EXCLUDE (load_dts)" if config.name == "datavault" else ""
+        return {
+            table: connection.execute(f"SELECT *{exclude} FROM {table} ORDER BY ALL").fetchall()
+            for table in _manifest(directory)["tables"]
+        }
+    finally:
+        connection.close()
 
-    output = tmp_path / name
-    arguments = ["--benchmark", name, "--scale", "0.01", "--format", "parquet", "--output", str(output)]
-    result = CliRunner().invoke(cli, ["datagen", *arguments])
-    assert result.exit_code == 0, result.output
-    assert list(output.rglob("*.parquet"))
+
+@pytest.mark.parametrize("name", ["write_primitives", "transaction_primitives", "datavault"])
+def test_derived_benchmarks_write_parquet_with_the_delimited_rows(tmp_path: Path, name: str) -> None:
+    text, direct = tmp_path / "text", tmp_path / "direct"
+    delimited = _config(name, 0.01, parquet=False)
+    parquet = _config(name, 0.01, parquet=True)
+    assert _generate(delimited, text)[0]
+    assert _generate(parquet, direct)[0]
+
+    assert not [path for path in direct.rglob("*") if ".tbl" in path.name]
+    manifest = _manifest(direct)
+    assert manifest["formats"] == ["parquet"]
+    assert manifest["parquet_compression"] == "zstd"
+    for data in manifest["tables"].values():
+        assert set(data["formats"]) == {"parquet"}
+        for entry in data["formats"]["parquet"]:
+            assert entry["sha256"] == _sha256(direct / entry["path"])
+            assert entry["row_count"] == pq.read_metadata(direct / entry["path"]).num_rows
+
+    stamps = {path: (path.stat().st_mtime_ns, _sha256(path)) for path in _data_files(direct)}
+    assert _generate(parquet, direct) == (False, True)
+    assert {path: (path.stat().st_mtime_ns, _sha256(path)) for path in _data_files(direct)} == stamps
+
+    expected = _loaded_rows(delimited, text)
+    assert all(rows for table, rows in expected.items() if table.endswith("_stage") or name == "datavault")
+    actual = _loaded_rows(parquet, direct)
+    assert actual.keys() == expected.keys()
+    assert [table for table in expected if actual[table] != expected[table]] == []
+
+    assert _generate(parquet, text)[0]
+    assert not [path for path in text.rglob("*") if ".tbl" in path.name]
+    assert _generate(delimited, direct)[0]
+    assert set(_manifest(direct)["formats"]) == {"tbl"}
 
 
 def test_tpcds_obt_is_not_converted_through_the_plain_native_path(
@@ -667,14 +702,14 @@ def test_organized_and_plain_tables_are_both_written_as_parquet_without_delimite
 ) -> None:
     from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, SortOrder
     from benchbox.core.tpch.benchmark import TPCHBenchmark
-    from benchbox.utils.native_datagen import bind_datagen_backend, bind_native_parquet_output
+    from benchbox.utils.native_datagen import bind_datagen_backend, bind_native_output
 
     organization = DataOrganizationConfig(
         table_configs={"region": [SortColumn("r_name", SortOrder.DESC)]}, compression="none", row_group_size=1000
     )
     benchmark = TPCHBenchmark(scale_factor=0.01, output_dir=tmp_path, data_organization=organization)
     bind_datagen_backend(benchmark, "native", wheel.__version__)
-    bind_native_parquet_output(benchmark, "gzip")
+    bind_native_output(benchmark, "parquet", "gzip")
     calls = _LibraryCalls(monkeypatch)
     benchmark.generate_data()
 
@@ -710,15 +745,19 @@ def test_synthetic_nyctaxi_source_writes_parquet_with_the_requested_codec(tmp_pa
 
 
 def test_only_covered_native_benchmarks_take_a_parquet_request() -> None:
-    from benchbox.utils.native_datagen import native_parquet_request
+    from benchbox.utils.native_datagen import native_output_request
 
     request = {"table_format": "parquet", "table_format_partition_cols": ["x"], "datagen_backend": "legacy"}
-    assert native_parquet_request("tpch", request) is None
-    for name in ("write_primitives", "transaction_primitives", "datavault", "tpcdi", "tpcds_obt", "semi_structured"):
-        assert native_parquet_request(name, {**request, "datagen_backend": "native"}) is None
-    assert native_parquet_request("tpch", {"table_format": "delta", "datagen_backend": "native"}) is None
+    assert native_output_request("tpch", request) is None
+    for name in ("tpcdi", "tpcds_obt", "semi_structured"):
+        assert native_output_request(name, {**request, "datagen_backend": "native"}) is None
+    assert native_output_request("tpch", {"table_format": "vortex", "datagen_backend": "native"}) is None
+    for name in ("write_primitives", "transaction_primitives", "datavault"):
+        assert native_output_request(name, {"table_format": "parquet", "datagen_backend": "native"}) is not None
+        for table_format in ("delta", "iceberg"):
+            assert native_output_request(name, {"table_format": table_format, "datagen_backend": "native"}) is None
     with pytest.raises(DatagenBackendError, match="partition columns"):
-        native_parquet_request("tpch", {**request, "datagen_backend": "native"})
+        native_output_request("tpch", {**request, "datagen_backend": "native"})
 
 
 def test_datagen_command_writes_parquet_directly_when_asked(tmp_path: Path) -> None:
@@ -749,3 +788,16 @@ def test_generators_with_their_own_reuse_check_skip_current_parquet_and_regenera
     _benchmark(_config(name, scale, parquet=True, codec="gzip"), tmp_path).generate_data()
     assert calls.formats == ["parquet"]
     assert _manifest(tmp_path)["parquet_compression"] == "gzip"
+
+
+@pytest.mark.parametrize("parquet", [False, True], ids=["delimited", "parquet"])
+@pytest.mark.parametrize("name", ["write_primitives", "datavault"])
+def test_derived_generation_keeps_files_it_does_not_own(tmp_path: Path, name: str, parquet: bool) -> None:
+    table = "hub_order" if name == "datavault" else "orders_stage"
+    note = tmp_path / f"{table}.notes.txt"
+    note.write_text("keep", encoding="utf-8")
+    (tmp_path / f"{table}.backup").mkdir()
+    _benchmark(_config(name, 0.01, parquet=parquet), tmp_path).generate_data()
+
+    assert note.read_text(encoding="utf-8") == "keep"
+    assert (tmp_path / f"{table}.backup").is_dir()

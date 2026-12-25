@@ -21,6 +21,13 @@ pytestmark = [
 CONVERTERS = {"delta": DeltaConverter, "iceberg": IcebergConverter}
 
 
+@pytest.fixture(autouse=True)
+def _converting_route(monkeypatch: pytest.MonkeyPatch) -> None:
+    from benchbox.utils import native_datagen
+
+    monkeypatch.setattr(native_datagen, "native_output_request", lambda *args, **kwargs: None)
+
+
 def _config(table_format: str | None) -> BenchmarkConfig:
     wheel = pytest.importorskip("benchbox_datagen")
     pytest.importorskip("pyiceberg" if table_format == "iceberg" else "deltalake")
@@ -76,6 +83,7 @@ def test_the_next_run_recovers_from_a_stopped_conversion(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, table_format: str, failure: type[BaseException]
 ) -> None:
     config = _config(table_format)
+    convert = CONVERTERS[table_format].convert
     started = _stop_at_third_table(monkeypatch, table_format, failure)
 
     with pytest.raises(BaseException, match="stopped|Format conversion"):
@@ -84,7 +92,7 @@ def test_the_next_run_recovers_from_a_stopped_conversion(
     converted = [table for table, data in _tables(tmp_path).items() if table_format in data["formats"]]
     assert sorted(converted) == sorted(started[:2])
     assert table_format not in _manifest(tmp_path)["format_preference"]
-    monkeypatch.undo()
+    monkeypatch.setattr(CONVERTERS[table_format], "convert", convert)
 
     benchmark = _run(config, tmp_path)
 

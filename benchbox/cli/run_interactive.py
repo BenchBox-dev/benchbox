@@ -26,6 +26,7 @@ from benchbox.cli.commands.run import (
 from benchbox.cli.composite_params import (
     CompressionConfig,
     ForceConfig,
+    TableFormatConfig,
 )
 from benchbox.cli.database import DatabaseManager
 from benchbox.cli.orchestrator import BenchmarkOrchestrator, resolved_deployment_mode
@@ -252,6 +253,7 @@ def _interactive_normal_flow(s: types.SimpleNamespace, system_profile: Any) -> N
     _resolve_data_organization(s, resolve_dataframe=False)
     if s.data_organization_payload is not None:
         s.benchmark_config.options["data_organization"] = s.data_organization_payload
+        s.benchmark_config.options["table_format_compression"] = s.table_format_compression
     else:
         s.benchmark_config.options.pop("data_organization", None)
     if s.df_tuning_config:
@@ -365,7 +367,9 @@ def _interactive_prompt_output_and_format(
         selected_format, selected_compression = prompt_table_format_fn(s.database_config.type)
         if selected_format:
             s.table_format_value = selected_format
+            s.table_format = TableFormatConfig(format=selected_format)
             if selected_compression:
+                s.table_format = TableFormatConfig(selected_format, selected_compression, compression_explicit=True)
                 s.table_format_compression = selected_compression
 
 

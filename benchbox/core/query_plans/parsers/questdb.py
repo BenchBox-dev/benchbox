@@ -5,7 +5,9 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.text import bracket_content, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
+    JoinType,
     LogicalOperator,
     LogicalOperatorType,
     QueryPlanDAG,
@@ -15,6 +17,27 @@ logger = logging.getLogger(__name__)
 
 
 class QuestDBQueryPlanParser(QueryPlanParser):
+    FIELDS_NOT_PRINTED: tuple[str, ...] = ()
+
+    _DETAIL_RE = re.compile(r"^(\w+):\s*(.*)$")
+    _LIST_KEYS = ("keys", "keyFunctions", "values", "functions", "orderedFunctions", "unorderedFunctions")
+    _JOIN_TYPE_WORDS: tuple[tuple[str, JoinType | str], ...] = (
+        ("full", JoinType.FULL),
+        ("right", JoinType.RIGHT),
+        ("left", JoinType.LEFT),
+        ("cross", JoinType.CROSS),
+        ("asof", "asof"),
+        ("lt", "lt"),
+        ("splice", "splice"),
+    )
+    _DISTINCT_SET_OPERATIONS = {
+        "Union": "UnionDistinct",
+        "Except": LogicalOperatorType.EXCEPT,
+        "Intersect": LogicalOperatorType.INTERSECT,
+        "Except All": "ExceptAll",
+        "Intersect All": "IntersectAll",
+    }
+
     _OPERATOR_KEYWORDS: tuple[tuple[str, LogicalOperatorType], ...] = (
         ("frameforwardscan", LogicalOperatorType.SCAN),
         ("framebackwardscan", LogicalOperatorType.SCAN),
@@ -121,26 +144,101 @@ class QuestDBQueryPlanParser(QueryPlanParser):
         logical_type = self._map_operator_type(content)
         kwargs: dict[str, Any] = {}
 
+        details = raw["details"]
+
         if self._is_frame_scan(raw):
             children: list[LogicalOperator] = []
             table = next((t for t in (self._extract_table(c["content"]) for c in raw["children"]) if t), None)
+            details = details + [detail for child in raw["children"] for detail in child["details"]]
         else:
             children = [self._convert_raw(child) for child in raw["children"]]
             table = self._extract_table(content) if logical_type == LogicalOperatorType.SCAN else None
         if table:
             kwargs["table_name"] = table
+        kwargs.update(self._extract_fields(content, logical_type, details))
 
         physical_op = self._create_physical_operator(
             content.split()[0] if content.split() else content,
             properties={},
-            platform_metadata={"details": "; ".join(raw["details"]) or None},
+            platform_metadata={"details": "; ".join(details) or None},
         )
-        return self._create_logical_operator(
+        operator = self._create_logical_operator(
             operator_type=logical_type,
             children=children,
             physical_operator=physical_op,
             **kwargs,
         )
+        operator.operator_type = self._DISTINCT_SET_OPERATIONS.get(content, operator.operator_type)
+        return operator
+
+    def _extract_fields(self, content: str, logical_type: LogicalOperatorType, details: list[str]) -> dict[str, Any]:
+        fields: dict[str, Any] = {}
+        filters: list[str] = []
+
+        inline = content.partition(" filter: ")[2]
+        if inline:
+            filters.append(inline)
+        if logical_type == LogicalOperatorType.JOIN:
+            fields["join_type"] = self._classify_join_type(content)
+        if content == "Count":
+            fields["aggregation_functions"] = ["count(*)"]
+        fields.update(self._extract_limit(content))
+
+        for detail in details:
+            match = self._DETAIL_RE.match(detail)
+            if not match:
+                continue
+            key, value = match.groups()
+            if key in ("filter", "symbolFilter"):
+                if value and value != "null":
+                    filters.append(value)
+            elif key == "intervals":
+                filters.append(f"intervals: {value}")
+            elif key == "condition" and value:
+                fields["join_conditions"] = [value]
+            elif key == "limit" and value.lstrip("-").isdigit():
+                fields["limit_count"] = int(value)
+            elif key in self._LIST_KEYS:
+                inner = bracket_content(value)
+                if items := split_top_level(inner) if inner is not None else []:
+                    self._add_list(fields, logical_type, key, items)
+
+        if key_functions := fields.pop("key_functions", None):
+            fields["group_by_keys"] = fields.get("group_by_keys", []) + key_functions
+        if filters:
+            fields["filter_expressions"] = filters
+        return fields
+
+    @staticmethod
+    def _add_list(fields: dict[str, Any], logical_type: LogicalOperatorType, key: str, items: list[str]) -> None:
+        if key == "keys" and logical_type == LogicalOperatorType.SORT:
+            fields["sort_keys"] = [sort_key(item) for item in items]
+        elif key == "keys":
+            fields["group_by_keys"] = items
+        elif key == "keyFunctions":
+            fields["key_functions"] = items
+        elif key == "functions":
+            fields["projection_expressions"] = items
+        else:
+            fields.setdefault("aggregation_functions", []).extend(items)
+
+    @staticmethod
+    def _extract_limit(content: str) -> dict[str, int]:
+        match = re.search(r"\bleft: (-?\d+) right: (-?\d+)", content)
+        if not match:
+            match = re.search(r"\blo: (-?\d+) hi: (-?\d+)", content)
+        if match:
+            low, high = int(match.group(1)), int(match.group(2))
+            return {"offset_count": low, "limit_count": high - low}
+        match = re.search(r"^Limit value: (-?\d+)|\blo: (-?\d+)", content)
+        return {"limit_count": int(match.group(1) or match.group(2))} if match else {}
+
+    def _classify_join_type(self, content: str) -> JoinType | str:
+        words = content.lower().split()
+        for word, join_type in self._JOIN_TYPE_WORDS:
+            if word in words:
+                return join_type
+        return JoinType.INNER
 
     @classmethod
     def _is_frame_scan(cls, raw: dict[str, Any]) -> bool:
@@ -161,6 +259,8 @@ class QuestDBQueryPlanParser(QueryPlanParser):
 
     @staticmethod
     def _extract_table(content: str) -> str | None:
+        if content.lower().startswith(("index", "async index")):
+            return None
         match = re.search(r"\bon:\s*([A-Za-z_][\w.]*)", content)
         return match.group(1) if match else None
 

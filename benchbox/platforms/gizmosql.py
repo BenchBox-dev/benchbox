@@ -510,10 +510,6 @@ class GizmoSQLAdapter(PlatformAdapter):
             adapter_config["force_recreate"] = config["force"]
         elif "force_recreate" in config:
             adapter_config["force_recreate"] = config["force_recreate"]
-        third_party = config.get("allow_third_party_extensions")
-        if third_party is None:
-            third_party = (config.get("options") or {}).get("allow_third_party_extensions")
-        adapter_config["allow_third_party_extensions"] = third_party
         for key in (*_DRIVER_FORWARD_KEYS, "dry_run", "verbose_enabled", "very_verbose"):
             if key in config:
                 adapter_config[key] = config[key]
@@ -537,7 +533,6 @@ class GizmoSQLAdapter(PlatformAdapter):
         self.ingest_batch_bytes = int(config.get("ingest_batch_bytes") or _default_ingest_batch_bytes())
         self.session_settings = parse_session_settings(config.get("session_settings"))
         self.allow_unverified_reuse = _as_bool(config.get("allow_unverified_reuse"), False)
-        self.allow_third_party_extensions = _as_bool(config.get("allow_third_party_extensions"), False)
         self.skip_database_management = True
         self._kept_tables: set[str] = set()
         self.server_info: dict[str, Any] | None = None
@@ -1179,6 +1174,9 @@ class GizmoSQLAdapter(PlatformAdapter):
             cursor.execute(f"EXPLAIN ({options}) {query}")
             return extract_explain_json(cursor.fetchall())
         except Exception as exc:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(self._redact(str(exc)))
             self.logger.warning("Could not get GizmoSQL query plan: %s", self._redact(str(exc)))
             return None
         finally:

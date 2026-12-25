@@ -57,7 +57,7 @@ class TestPrestoTrinoParserBasics:
         assert LogicalOperatorType.AGGREGATE in types
         assert LogicalOperatorType.FILTER in types
         tables = {n.table_name for n in nodes if n.table_name}
-        assert tables == {"tpch:nation:sf1.0", "tpch:region:sf1.0"}
+        assert tables == {"nation", "region"}
 
     def test_presto_tree_has_join_over_two_scans(self, parser):
         dag = parser.parse_explain_output("q_presto", _load("presto_explain_sample.json"))

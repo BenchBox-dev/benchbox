@@ -24,13 +24,14 @@ from tests.unit.sql_compat.golden_corpus._tpcdi_platform import (
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
-CANDIDATES = ("postgresql", "cedardb", "starrocks")
+CANDIDATES = ("postgresql", "cedardb", "starrocks", "doris")
 UNIVERSAL = r"\*\s*EXCEPT\b|\bEXCLUDE\b|READ_CSV|INT128"
 POSTGRES = UNIVERSAL + r"|IGNORE NULLS|TRY_CAST|CREATE OR REPLACE|\bARG_(?:MAX|MIN)\b|REGEXP_EXTRACT"
 REJECTED = {
     "postgresql": POSTGRES,
     "cedardb": POSTGRES.replace(r"|\bARG_(?:MAX|MIN)\b", "") + r"|TO_CHAR\(|TO_TIMESTAMP\(|PG_INPUT_IS_VALID",
     "starrocks": UNIVERSAL + r"|TRY_CAST|CREATE OR REPLACE|\bFILTER\s*\(",
+    "doris": UNIVERSAL + r"|CREATE OR REPLACE|\bFILTER\s*\(|AS __s\(__k\)",
 }
 
 
@@ -45,11 +46,10 @@ def renderers(platform: str) -> dict[str, Callable[[], str]]:
             prepare_step(step, runtime, step.path.read_text(encoding="utf-8"), parameters).statements
         )
     for name, sql in PHASE_STATEMENTS.items():
-        if name != "webbed_loaded":
-            before = [("replace_table_function", {"function": "read_csv", "table": "tpcdi_src_audit"})]
-            found[f"phase:{name}"] = lambda sql=sql, before=before: ";\n".join(
-                render_sql(sql, profile, before=before if "read_csv" in sql.lower() else [])
-            )
+        before = [("replace_table_function", {"function": "read_csv", "table": "tpcdi_src_audit"})]
+        found[f"phase:{name}"] = lambda sql=sql, before=before: ";\n".join(
+            render_sql(sql, profile, before=before if "read_csv" in sql.lower() else [])
+        )
     for name in APPENDIX_NAMES:
         found[f"appendix:{name}"] = render_appendix(name, platform)
     return found
@@ -130,3 +130,12 @@ def test_adapter_subclasses_do_not_inherit_the_hooks_of_the_engine_they_extend()
     from benchbox.platforms.timescaledb import TimescaleDBAdapter
 
     assert TimescaleDBAdapter.__new__(TimescaleDBAdapter).tpcdi_hooks() is None
+
+
+@pytest.mark.parametrize("step", ["historical:fact_market_history", "incremental:fact_market_history"])
+def test_cedardb_frames_the_market_history_year_on_a_numeric_date_key(step):
+    sql = render_etl_step(dict(STEPS)[step], "cedardb")()
+
+    assert "EXTRACT(YEAR FROM dm_date) * 372" in sql
+    assert "RANGE BETWEEN 371 PRECEDING AND CURRENT ROW" in sql
+    assert "__w0" not in sql

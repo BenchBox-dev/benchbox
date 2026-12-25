@@ -86,6 +86,7 @@ def facts_to_json(facts: corpus_rule.Facts) -> str:
             "measured_iterations": facts.measured_iterations,
             "tpcdi_problems_v2": None if facts.tpcdi_problems is None else list(facts.tpcdi_problems),
             "median_of_runs": facts.median_of_runs,
+            "retired_xml_reader": facts.retired_xml_reader,
         },
         sort_keys=True,
     )
@@ -119,6 +120,7 @@ def facts_from_json(text: str | None) -> corpus_rule.Facts | None:
             payload.get("unverified_native_query_generator") or payload.get("native_query_generator")
         ),
         known_defect=bool(payload.get("known_defect")),
+        retired_xml_reader=bool(payload.get("retired_xml_reader")),
         validation_failed=bool(payload.get("validation_failed")),
         public_validation_refused=bool(payload.get("public_validation_refused")),
         row_counts_checked=bool(payload.get("row_counts_checked", True)),

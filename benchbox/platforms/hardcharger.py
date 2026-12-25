@@ -248,7 +248,6 @@ class HardchargerAdapter(PlatformAdapter):
                 f"session_settings cannot set {HARDCHARGER_DISTRIBUTION_SETTING} when an execution engine is selected"
             )
         self.allow_unverified_reuse = _enabled(value=config.get("allow_unverified_reuse"))
-        self.allow_third_party_extensions = _enabled(value=config.get("allow_third_party_extensions"))
         self._catalog_attachments: dict[str, str] = {}
         self.skip_database_management = True
         self.server_info: dict[str, Any] = {}
@@ -330,10 +329,6 @@ class HardchargerAdapter(PlatformAdapter):
             )
             settings["schema"] = f"benchbox_{name}".lower().replace("-", "_")
         settings["execution_engine"] = config.get("execution_engine") or DEFAULT_EXECUTION_ENGINE
-        third_party = config.get("allow_third_party_extensions")
-        if third_party is None:
-            third_party = (config.get("options") or {}).get("allow_third_party_extensions")
-        settings["allow_third_party_extensions"] = third_party
         settings["force_recreate"] = config.get("force", config.get("force_recreate", False))
         return cls(**settings, **{key: config[key] for key in _RUN_FIELDS if key in config})
 
@@ -724,6 +719,9 @@ class HardchargerAdapter(PlatformAdapter):
         try:
             rows = self._rows(connection=connection, sql=f"EXPLAIN ({options}) {query}")
         except Exception as exc:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(self._redact(text=str(exc)))
             self.logger.warning("Could not get the Hardcharger query plan: %s", self._redact(text=str(exc)))
             return None
         return extract_explain_json(rows)
