@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "On polars-df and pandas-df, --presort parquet-sorted, --file-layout partition=..., tuning files with sort or cluster keys, and an already organized cached dataset are each refused before any file is written, through the command line and the Python API (tests).",
+    "Plain delimited runs on both platforms are unchanged: 22 of 22 TPC-H queries at SF 0.01 with the same digests before and after.",
+    "A value check on organized Parquet for every other DataFrame platform that still accepts it is recorded here, platform by platform, with pass or refused.",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "Confirmed 2026-12-25 on develop, Polars 2.1.0: a Q6-style sum over 5,000 rows gives 1738321.11; DuckDB gives 1738321.0759. Claimed by a subagent at SF 0.01: wrong values or order in Q1, 3, 5, 6, 7, 9, 10, 14, 19 and errors in Q11 and Q15 on Polars; pandas Q1, 8, 9, 11, 14. Code: benchbox/core/tpch/dataframe_queries.py (q6_expression_impl and other money expressions), benchbox/platforms/dataframe/polars_df.py read_parquet. --table-format parquet is already refused there. The --presort option also exists in v0.6.0; its values were not tested. No published Polars or pandas bundle on organized data was found.",
+  "description": "Problem: with --presort parquet-sorted, polars-df finishes TPC-H with wrong money totals and no error. Polars keeps decimal(15,2) at scale 2 when it multiplies two decimals. pandas-df fails or gives wrong values on the same data. Outcome: every request that would load organized (sorted, clustered or Hive) native Parquet on polars-df or pandas-df is refused before data is generated, with a message that names the reason and a working alternative.\nDecision gates: remove the refusal only when dataframe-loads-native-parquet-decimal-20261212 passes its value checks. If another DataFrame platform fails the same value check, add it to the refusal; do not widen it without that evidence.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:49:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5170b6a880664979b36d1d0fe21418e6",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

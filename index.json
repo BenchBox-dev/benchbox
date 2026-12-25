@@ -53080,6 +53080,13 @@
       "status": "done",
       "title": "Polars maintenance and write-primitive operations call collect() directly and ignore the requested execution engine"
     },
+    "polars-pandas-refuse-organized-parquet-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Refuse organized Parquet on Polars and pandas until decimal money columns are supported"
+    },
     "polars-plan-companion-leaks-local-paths-20261107": {
       "claim": null,
       "needs": [],
