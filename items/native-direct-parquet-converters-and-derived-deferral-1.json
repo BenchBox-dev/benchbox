@@ -1,0 +1,13 @@
+{
+  "description": "Promoted from deferral 1 on native-direct-parquet-converters-and-derived: Found in independent review on 2026-12-24; present on develop or too large for the converter pull requests, and no result or user file is lost.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T16:00:22Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "e0e532ad8e2243b88f7a1fca1b81b243",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

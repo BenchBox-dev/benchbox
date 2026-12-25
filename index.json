@@ -49373,6 +49373,13 @@
       "status": "open",
       "title": "Support Parquet-only sources in format converters, platform capabilities, and derived benchmarks"
     },
+    "native-direct-parquet-converters-and-derived-deferral-1": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Remove the unused organized folder left by a killed Delta or Iceberg generation"
+    },
     "native-direct-parquet-single-pass": {
       "claim": null,
       "needs": [
