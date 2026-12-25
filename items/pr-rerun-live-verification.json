@@ -4,7 +4,7 @@
     "Refusal paths (running CI, shared head, retarget) shown live or marked untestable",
     "Any field mismatch fixed with a test"
   ],
-  "context": "Gap from closing out PR #3109; its unit tests alone do not prove the live behaviour.\n\nOwner decision 2026-11-24 (choice dialog): included in the follow-up feature set; a throwaway PR on real GitHub is allowed (no cloud spend).",
+  "context": "Gap from closing out PR #3109; its unit tests alone do not prove the live behaviour.\n\nOwner decision 2026-11-24 (choice dialog): included in the follow-up feature set; a throwaway PR on real GitHub is allowed (no cloud spend).\n\n25 Dec 2026: partial live evidence for criterion 1: on PR 5298, make pr-rerun repeated a run with a cancelled job in full (run 51613842173, attempt 2, 57 jobs, passed). It also reported nothing to rerun for a cancelled required check; see pr-rerun-ignores-superseded-cancelled-required-check-20261225. The --failed path and the refusal paths are still unproven here.",
   "description": "scripts/pr_rerun.py was merged with 24 unit tests against a fake gh. It was never run against a real failed CI run: the REST fields (path, head_repository.full_name, base_ref_changed timeline events, job conclusions) and the rerun / rerun --failed calls are unverified live. The 'not-a-text-edit-run' rule relies on ci-paths being skipped, which was only observed on the probe PR.",
   "sessions": [
     {
@@ -22,6 +22,14 @@
       "op": "update",
       "op_id": "4bf84b67337c4fd7ab1fa4ca5a8445a9",
       "session_id": "5b062ba33034415e869ca1e66d683f89"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-25T18:12:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "006e078bc8594ac69c4daa9635489cf7",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
 }
