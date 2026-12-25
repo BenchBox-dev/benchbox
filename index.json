@@ -57308,6 +57308,13 @@
       "status": "done",
       "title": "release-v2 probe runs the PR head's launch script under the merge ref's token, so a head older than its base's #4390 gets 403"
     },
+    "reload-database-after-file-layout-change": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Reload a database when the requested file layout, format or codec changed"
+    },
     "relocate-cli-hook-registries": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "A run that asks for another file layout, table format or codec than the loaded database was built from loads it again, or stops and names the option that reloads it (test on a file-based and a server engine).",
+    "A run with an unchanged request still reuses the database.",
+    "The guide on organized data no longer needs its warning, or the warning matches the new behaviour."
+  ],
+  "description": "Problem: after a run with one file layout, a run that asks for another layout regenerates the files but reuses the loaded database, so the requested layout is never loaded. BenchBox prints that the database is reused and the result records database_reused=true and no layout, so no result is wrong, but a user comparing layouts measures the first one twice. Workaround: --force datagen. 0.6.0 behaves the same way.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5271"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T17:01:48Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "09e450e360834dc6b5061ec07a5e642f",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
