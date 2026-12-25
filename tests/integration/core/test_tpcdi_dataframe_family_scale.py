@@ -28,6 +28,11 @@ pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.resource_he
 BATCHES = (1, 2, 3)
 
 
+@pytest.fixture(autouse=True)
+def own_spark_environment(spark_runtime_environment):
+    return None
+
+
 def snapshot(connection, names: tuple[str, ...]) -> dict[str, pa.Table]:
     return {name: conform(connection.cursor().sql(f"SELECT * FROM {name}").to_arrow_table(), name) for name in names}
 
