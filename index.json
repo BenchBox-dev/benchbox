@@ -69043,6 +69043,13 @@
       "status": "done",
       "title": "Deliver TPC-DI publication evidence safeguards"
     },
+    "tpcdi-pyspark-remote-master-ntz-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI on PySpark DataFrame: keep times zone-free when Spark runs on a remote master"
+    },
     "tpcdi-q-ci-cross-engine-20261216": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "The PR accepts the new pyspark:dataframe digest with hosted SF3 evidence at 258/258 equal to DuckDB, and no other digest changes.",
+    "The typed-timestamp test passes under a non-UTC session zone and driver zone, and fails with the schema removed.",
+    "Merged with review SHIP and required CI."
+  ],
+  "context": "Not needed for the TPC-DI closeout.",
+  "description": "On a non-local Spark master, arrow_to_native calls createDataFrame(table) without a zone-free schema, so typed Arrow timestamps depend on the session time zone. The fix is ready on branch fix/pyspark-arrow-timestamp-ntz (3153a1208a): it passes the TIMESTAMP_NTZ schema, with a test that fails without it and a changelog fragment. Local mode, the only qualified one, is not affected (#5360, run 51847656729).\n\nGate: open it after the Dask admission PR merges, because both change accepted digests in corpus_rule_data.json.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5360"
+  ],
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-25T23:44:50Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7d6ad2d9eb3e4b4f9c937e8702c2a4ba",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    }
+  ]
+}
