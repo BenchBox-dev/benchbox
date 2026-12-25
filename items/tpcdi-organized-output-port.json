@@ -35,6 +35,16 @@
       "text": "TPC-DI inputs, step 2: 'Yes, both, after the first pull request merges'. Parquet (plain and sorted) and Zstandard text inputs follow in a second pull request; until then --table-format parquet and --compression are refused for TPC-DI."
     }
   ],
+  "deferrals": [
+    {
+      "created_at": "2026-12-25T16:48:47Z",
+      "from_item": "tpcdi-organized-output-port",
+      "id": 1,
+      "reason": "Refused on those engines until run for real. On 2026-12-25 a private PostgreSQL 18 with 6 GB ran out of memory in the plain SF 1 run, so no layout was compared.",
+      "resolution": "open",
+      "summary": "Check sorted, clustered and split TPC-DI inputs on PostgreSQL, CedarDB and StarRocks, then offer them there"
+    }
+  ],
   "description": "Problem: users cannot test how sorting, clustering, partitioning, splitting, compressing or converting the TPC-DI source files affects ETL time. Outcome: an opt-in option that prepares a separate copy of the generated files in a chosen layout and runs the same ETL on it. It is for evaluation, not an official TPC-DI run, so what the specification allows for source files does not decide what is offered.\nDecision gates: design and measurements come first (which layouts, which engines, how the user asks for it), then owner approval of the design, then code. A layout that changes the final warehouse tables is not offered.\nGuardrails: the generated source tree and ordinary runs stay byte-identical; preparation time is recorded outside the timed load; such results are labelled non-standard, never ranked and never published as official; reuse existing options before adding one.",
   "sessions": [
     {
@@ -84,6 +94,14 @@
       "op": "update",
       "op_id": "0c02ec87b16746bcb8fe134cea25f3ec",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T16:48:47Z",
+      "client": "omp-coding-agent",
+      "op": "defer",
+      "op_id": "948e67f62f144f00b8cd874a171dc43d",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
