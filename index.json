@@ -34590,8 +34590,8 @@
     },
     "compare-uses-one-arbitrary-run-per-query-20261224": {
       "claim": {
-        "expires_at": "2026-12-25T15:07:04Z",
-        "generation": "ced22282f4024768a4554f589c778040",
+        "expires_at": "2026-12-26T16:01:50Z",
+        "generation": "22929d4233e0473c82ba4430e99c57c2",
         "renewals": 0,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277"
       },
