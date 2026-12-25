@@ -435,3 +435,13 @@ def test_generated_rows_leave_out_tables_with_an_unmeasured_count(tmp_path: Path
     adapter.benchmark = SimpleNamespace(output_dir=tmp_path)
 
     assert adapter._generated_rows() == {"b": 3}
+
+
+@pytest.mark.parametrize(("given", "consented"), [("false", False), ("true", True)])
+def test_from_config_keeps_the_stated_extension_consent(given, consented):
+    with patch.object(target=HardchargerAdapter, attribute="__init__", return_value=None) as init:
+        HardchargerAdapter.from_config(
+            {"benchmark": "tpcdi", "scale_factor": 3, "options": {"allow_third_party_extensions": given}}
+        )
+
+    assert init.call_args.kwargs["allow_third_party_extensions"] == given

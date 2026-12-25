@@ -333,7 +333,7 @@ class HardchargerAdapter(PlatformAdapter):
         third_party = config.get("allow_third_party_extensions")
         if third_party is None:
             third_party = (config.get("options") or {}).get("allow_third_party_extensions")
-        settings["allow_third_party_extensions"] = bool(third_party)
+        settings["allow_third_party_extensions"] = third_party
         settings["force_recreate"] = config.get("force", config.get("force_recreate", False))
         return cls(**settings, **{key: config[key] for key in _RUN_FIELDS if key in config})
 

@@ -513,7 +513,7 @@ class GizmoSQLAdapter(PlatformAdapter):
         third_party = config.get("allow_third_party_extensions")
         if third_party is None:
             third_party = (config.get("options") or {}).get("allow_third_party_extensions")
-        adapter_config["allow_third_party_extensions"] = bool(third_party)
+        adapter_config["allow_third_party_extensions"] = third_party
         for key in (*_DRIVER_FORWARD_KEYS, "dry_run", "verbose_enabled", "very_verbose"):
             if key in config:
                 adapter_config[key] = config[key]
