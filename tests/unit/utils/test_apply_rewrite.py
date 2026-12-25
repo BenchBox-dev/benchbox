@@ -151,6 +151,9 @@ TPCDI_REWRITES = (
     "cast_concat_operands_to_text",
     "unfold_scaled_integer_casts",
     "interval_range_frames_to_day_offsets",
+    "year_range_frames_to_numeric_key",
+    "firebolt_functions",
+    "databend_functions",
 )
 
 
