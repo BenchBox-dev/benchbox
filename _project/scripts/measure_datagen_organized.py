@@ -303,8 +303,8 @@ def _identifier(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def _validation_memory_mib() -> int:
-    share = int(psutil.virtual_memory().total * VALIDATION_MEMORY_SHARE) // MIB
+def _validation_memory_mib(total_bytes: int | None = None) -> int:
+    share = int((total_bytes or psutil.virtual_memory().total) * VALIDATION_MEMORY_SHARE) // MIB
     return min(share, VALIDATION_MEMORY_CEILING_MIB)
 
 
