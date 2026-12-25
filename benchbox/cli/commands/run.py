@@ -65,6 +65,7 @@ from benchbox.cli.run_platform_resolution import (
     _organized_codec,
     _parse_plat_bench_options,
     _platform_option_config_entries,
+    _refuse_parquet_codec_for_delimited_files,
     _requested_layout_output,
     _resolve_data_organization_payload,
     _resolve_platform_mode,
@@ -964,6 +965,8 @@ def _resolve_run_request(
     _check_benchmark_platform_compatibility(s)
     _resolve_tuning(s, non_interactive_override=tuning_non_interactive)
     _resolve_data_organization(s)
+    if from_command_line and s.data_organization_payload is None:
+        _refuse_parquet_codec_for_delimited_files(s)
     s.resolved_datagen_backend = resolve_datagen_backend(
         s.benchmark,
         requested=getattr(s, "datagen_backend", None),

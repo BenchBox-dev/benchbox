@@ -633,16 +633,20 @@ def _organized_codec(table_format: Any, compression: Any) -> str | None:
     return codec
 
 
+def _refuse_parquet_codec_for_delimited_files(s: types.SimpleNamespace) -> None:
+    codec = s.requested_compression.type if s.requested_compression is not None else None
+    writes_parquet = s.table_format is not None and s.table_format.format == "parquet"
+    if codec in {"snappy", "bzip2", "xz"} and not writes_parquet and not _writes_tables_directly(s):
+        raise click.BadParameter(
+            f"Invalid compression type '{codec}'. Valid types: zstd, gzip, none", param_hint="--compression"
+        )
+
+
 def _resolve_table_format_compression(s: types.SimpleNamespace) -> str:
     table_format = s.table_format
     compression = s.compression
-    cli_codec = compression.type if compression is not None else None
     direct = _writes_tables_directly(s)
     if not direct and (table_format is None or table_format.format != "parquet"):
-        if cli_codec in {"snappy", "bzip2", "xz"} and not (s.presort or s.file_layout):
-            raise click.BadParameter(
-                f"Invalid compression type '{cli_codec}'. Valid types: zstd, gzip, none", param_hint="--compression"
-            )
         return table_format.compression if table_format else DEFAULT_OUTPUT_COMPRESSION_TYPE
     codec = _explicit_parquet_codec(table_format, compression) or DEFAULT_OUTPUT_COMPRESSION_TYPE
     if direct and compression is not None and compression.level is not None:

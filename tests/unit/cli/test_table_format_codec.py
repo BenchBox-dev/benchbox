@@ -6,7 +6,10 @@ import click
 import pytest
 
 from benchbox.cli.composite_params import CompressionConfig, TableFormatConfig
-from benchbox.cli.run_platform_resolution import _resolve_table_format_compression
+from benchbox.cli.run_platform_resolution import (
+    _refuse_parquet_codec_for_delimited_files,
+    _resolve_table_format_compression,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -56,8 +59,6 @@ def test_the_parquet_codec_comes_only_from_explicit_choices(
         ("parquet", "zstd:3", "take no compression level"),
         ("delta:zstd", "gzip", "Conflicting Parquet codecs"),
         ("iceberg", "zstd:3", "take no compression level"),
-        ("vortex", "snappy", "Valid types: zstd, gzip, none"),
-        (None, "xz", "Valid types: zstd, gzip, none"),
     ],
 )
 def test_unusable_codec_requests_are_rejected_with_the_supported_codecs(
@@ -65,6 +66,17 @@ def test_unusable_codec_requests_are_rejected_with_the_supported_codecs(
 ) -> None:
     with pytest.raises(click.BadParameter, match=message):
         _resolve_table_format_compression(_namespace(table_format, compression))
+
+
+@pytest.mark.parametrize("table_format, codec", [("vortex", "snappy"), (None, "xz"), ("delta", "zstd"), (None, "gzip")])
+def test_delimited_files_take_no_codec_that_only_tables_support(table_format: str | None, codec: str) -> None:
+    request = _namespace(table_format, None)
+    request.requested_compression = CompressionConfig.parse(codec)
+    if codec in {"zstd", "gzip"}:
+        _refuse_parquet_codec_for_delimited_files(request)
+        return
+    with pytest.raises(click.BadParameter, match="Valid types: zstd, gzip, none"):
+        _refuse_parquet_codec_for_delimited_files(request)
 
 
 @pytest.mark.parametrize("suite", ["tpc-h", "TPC_DS", "star_schema", "datavault"])
