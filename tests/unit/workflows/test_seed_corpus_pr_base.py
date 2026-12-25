@@ -121,18 +121,18 @@ def test_tpcdi_cells_run_the_gated_workload_without_java() -> None:
     ("statuses", "expected"),
     [([], 1), (["ssb--duckdb--sf1.txt"], 1), (["tpcdi--postgresql--sf3.txt"], 0)],
 )
-def test_corpus_job_fails_when_requested_tpcdi_cells_did_not_run(
-    tmp_path: Path, statuses: list[str], expected: int
-) -> None:
-    step = _workflow()["jobs"]["create-pr"]["steps"][-1]
-    assert step["if"].startswith("always() && ")
-    assert "github.event.inputs.benchmark == 'tpcdi'" in step["if"]
-    assert "github.event.inputs.benchmark == ''" in step["if"]
+def test_run_fails_when_requested_tpcdi_cells_did_not_run(tmp_path: Path, statuses: list[str], expected: int) -> None:
+    job = _workflow()["jobs"]["require-tpcdi-cells"]
+    assert job["needs"] == ["seed-tpcdi", "create-pr"]
+    assert job["if"].startswith("always() && ")
+    assert "github.event.inputs.benchmark == 'tpcdi'" in job["if"]
+    assert "github.event.inputs.benchmark == ''" in job["if"]
+    assert " / " not in job["name"]
     (tmp_path / "seed-status").mkdir()
     for name in statuses:
         (tmp_path / "seed-status" / name).write_text("cell\teligible\n", encoding="utf-8")
 
-    script = _create_pr_steps()["Require the requested TPC-DI cells to have run"]
+    script = {step["name"]: step["run"] for step in job["steps"] if "run" in step}["Fail when no TPC-DI cell ran"]
     result = subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=tmp_path, check=False)
 
     assert result.returncode == expected
