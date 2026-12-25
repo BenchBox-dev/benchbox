@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Date and timestamp differences in days and seconds are right on real Spark, including negative and NULL values; a test fails on the old code.",
+    "The read-primitives days_to_ship query on PySpark equals DuckDB. A recorded search shows whether any other benchmark reaches total_days or total_seconds on PySpark, and each one found is compared too.",
+    "Changelog fragment names the affected query; completed hosted review and required CI; the Polars, DataFusion and pandas TPC-DI SF3 jobs still pass."
+  ],
+  "description": "UnifiedExpr.dt.total_days (benchbox/platforms/dataframe/unified_frame.py) returns 0 on PySpark for the difference of two dates. Found by the TPC-DI PySpark work (runs 51738029347, 51743029458). benchbox/core/read_primitives/dataframe_queries.py uses it for days_to_ship, so that query is wrong on PySpark in released versions that contain it. Published PySpark DataFrame bundles are TPC-H only and do not use it. Merge after the TPC-DI publishing run is dispatched, because the change alters the Polars and DataFusion ETL digests.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-25T07:28:28Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "30eb2e16e1d648c3bbc6d5fdf5d4ca60",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    }
+  ]
+}

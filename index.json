@@ -55212,6 +55212,13 @@
       "status": "done",
       "title": "PySpark DataFrame read-primitives map/fulltext/window/array expression gaps"
     },
+    "pyspark-df-date-difference-zero-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "PySpark DataFrame mode: a date difference in days returns 0"
+    },
     "pyspark-existing-database-check-runs-before-session-20261004": {
       "claim": null,
       "needs": [],
