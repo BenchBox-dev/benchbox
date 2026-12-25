@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 
 import pytest
 
 from tests.uat import container_cleanup, docker_assets
+from tests.uat.timeouts import TimeoutResult
 
 pytestmark = pytest.mark.medium
 
@@ -428,11 +431,9 @@ def test_mocker_compose_project_label_is_recognized(monkeypatch):
 
 
 def test_max_mode_apply_passes_the_real_forbidden_prune_guard(monkeypatch):
-    import subprocess
-
     executed: list[tuple[str, ...]] = []
 
-    def fake_subprocess_run(argv, **kwargs):
+    def fake_run_with_timeout(argv, timeout_s, **kwargs):
         argv_tuple = tuple(argv)
         executed.append(argv_tuple)
         if argv_tuple[:4] == ("container", "image", "ls", "--format"):
@@ -447,9 +448,9 @@ def test_max_mode_apply_passes_the_real_forbidden_prune_guard(monkeypatch):
             out = _SYSTEM_DF
         else:
             out = ""
-        return subprocess.CompletedProcess(argv, 0, out, "")
+        return TimeoutResult(exit_code=0, timed_out=False, elapsed_s=0.0, stdout=out.encode(), stderr=b"")
 
-    monkeypatch.setattr(docker_assets.subprocess, "run", fake_subprocess_run)
+    monkeypatch.setattr(docker_assets, "run_with_timeout", fake_run_with_timeout)
 
     report = container_cleanup.reclaim_container_usage(mode="max", apply=True, runner=None)
 
@@ -504,3 +505,17 @@ def test_an_unexpected_volume_listing_is_an_error_not_an_empty_store(output):
 
     with pytest.raises(container_cleanup.ContainerCleanupError):
         container_cleanup.volumes_by_name(run)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the refusing commands are POSIX scripts")
+@pytest.mark.parametrize("cli", ["container", "docker", "mocker"])
+def test_uat_tests_cannot_start_a_real_container_command(cli, tmp_path):
+    real = tmp_path / cli
+    real.write_text("#!/bin/sh\necho reached\n", encoding="utf-8")
+    real.chmod(0o755)
+    for program in (cli, str(real)):
+        ran = docker_assets.run_docker_command([program, "--version"])
+        assert ran.returncode == 127 and "UAT tests cannot run" in ran.stderr
+    for argv in ([cli, "--version"], ["sh", "-c", f"true; {cli} --version"], ["env", cli, "--version"]):
+        refused = subprocess.run(argv, capture_output=True, text=True, check=False)
+        assert refused.returncode == 127 and "UAT tests cannot run" in refused.stderr
