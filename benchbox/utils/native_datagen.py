@@ -917,16 +917,6 @@ def _declares_time(schema: Mapping[str, Any]) -> bool:
     )
 
 
-def open_output_matches(manifest: Mapping[str, Any], bound: Any) -> bool:
-    recorded = manifest.get("data_organization")
-    if layout_requested(recorded):
-        return True
-    wanted = open_table_output(bound)
-    return (recorded and (recorded["format"], recorded["compression"])) == (
-        wanted and (wanted.output_format, wanted.compression)
-    )
-
-
 def open_table_output(bound: Any) -> OpenTableOutput | None:
     if isinstance(bound, BoundDatagenBackend) and bound.is_native and bound.table_format in OPEN_TABLE_FORMATS:
         return OpenTableOutput(bound.table_format, bound.parquet_codec or DEFAULT_PARQUET_CODEC)

@@ -13,6 +13,7 @@ from click.testing import CliRunner
 
 from benchbox.cli.main import cli
 from benchbox.core.benchmark_loader import get_benchmark_instance, get_core_benchmark_class
+from benchbox.core.data_organization.config import parse_file_layout
 from benchbox.core.nyctaxi.downloader import _TripDataDownloader
 from benchbox.core.results.integrity_validator import CheckStatus, ResultIntegrityValidator
 from benchbox.core.results.schema import build_result_payload
@@ -50,6 +51,12 @@ def _config(name: str, table_format: str | None = None, codec: str = "snappy") -
             **({"table_format": table_format, "table_format_compression": codec} if table_format else {}),
         },
     )
+
+
+def _partitioned(config: BenchmarkConfig, layout: str) -> BenchmarkConfig:
+    organization = {"output_format": "parquet", **parse_file_layout(layout)}
+    config.options.setdefault("benchmark_options", {})["data_organization"] = organization
+    return config
 
 
 def _benchmark(config: BenchmarkConfig, directory: Path) -> Any:
@@ -256,7 +263,17 @@ def test_flightdata_reuses_only_the_requested_format_and_codec(tmp_path: Path) -
         assert not _generate(config, tmp_path)[0], request_
 
 
-def test_nyctaxi_accepts_only_synthetic_data_of_the_requested_format_and_codec(
+def test_flightdata_reuses_only_the_requested_layout(tmp_path: Path) -> None:
+    for layout in ("partition=flights.month", None, "partition=flights.month", "partition=flights.year", None):
+        config = _config("flightdata", "parquet")
+        config = _partitioned(config, layout) if layout else config
+
+        assert _generate(config, tmp_path)[0], layout
+        assert ("data_organization" in _manifest(tmp_path)) is bool(layout)
+        assert not _generate(config, tmp_path)[0], layout
+
+
+def test_nyctaxi_accepts_only_synthetic_data_of_the_requested_format_codec_and_layout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def unreachable(*args: Any) -> Any:
@@ -264,10 +281,12 @@ def test_nyctaxi_accepts_only_synthetic_data_of_the_requested_format_and_codec(
 
     monkeypatch.setattr(_TripDataDownloader, "_fetch_month_frame", unreachable)
     requests = [(), ("parquet",), ("parquet", "zstd"), ("delta",), ("delta", "zstd"), ("iceberg",)]
+    requests.append(("parquet", "partition=trips.vendor_id"))
     benchmarks = {}
     for request_ in requests:
-        config = _config("nyctaxi", *request_)
+        config = _config("nyctaxi", *(value for value in request_ if "=" not in value))
         config.options["benchmark_options"] = {"allow_synthetic_fallback": True}
+        config = _partitioned(config, request_[-1]) if request_ and "=" in request_[-1] else config
         benchmarks[request_] = _benchmark(config, tmp_path / "-".join(("data", *request_)))
         benchmarks[request_].generate_data()
 

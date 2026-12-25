@@ -630,6 +630,7 @@ class PlatformAdapter(
             self.capture_plans,
             existing_errors=list(self.plan_capture_errors),
             scope=self.plan_capture_scope,
+            unrecorded_error=self._unrecorded_plan_error,
         )
 
     @staticmethod

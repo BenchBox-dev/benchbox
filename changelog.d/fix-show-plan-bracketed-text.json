@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`benchbox show-plan` and `benchbox compare-plans` no longer drop bracketed plan text such as aggregate lists, `[column]` filters and group keys from their output."
+    }
+  ]
+}

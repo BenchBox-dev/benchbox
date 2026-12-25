@@ -1,0 +1,68 @@
+from __future__ import annotations
+
+import re
+
+_OPENING = "([{"
+_CLOSING = ")]}"
+_SORT_DIRECTION_RE = re.compile(r"\s+(ASC|DESC)((?:\s+[\w'\"]+)*)$", re.IGNORECASE)
+
+
+def split_top_level(text: str, separator: str = ",", quotes: str = "'\"`") -> list[str]:
+    parts: list[str] = []
+    depth = 0
+    quote = ""
+    current: list[str] = []
+    for index, char in enumerate(text):
+        if quote:
+            if char == quote and text[index - 1] != "\\":
+                quote = ""
+        elif char in quotes:
+            quote = char
+        elif char in _OPENING:
+            depth += 1
+        elif char in _CLOSING:
+            depth -= 1
+        elif char == separator and depth <= 0:
+            parts.append("".join(current).strip())
+            current = []
+            continue
+        current.append(char)
+    parts.append("".join(current).strip())
+    return [part for part in parts if part]
+
+
+def bracketed(text: str) -> str:
+    text = text.strip()
+    if text.startswith("[") and text.endswith("]"):
+        return text[1:-1]
+    return text
+
+
+def bracket_content(text: str, start: int = 0) -> str | None:
+    depth = 0
+    quote = ""
+    begin = -1
+    for index in range(start, len(text)):
+        char = text[index]
+        if quote:
+            if char == quote:
+                quote = ""
+        elif char in "'\"`" and begin >= 0:
+            quote = char
+        elif char in _OPENING:
+            if begin < 0:
+                begin = index
+            depth += 1
+        elif char in _CLOSING and depth:
+            depth -= 1
+            if depth == 0:
+                return text[begin + 1 : index]
+    return None
+
+
+def sort_key(text: str) -> dict[str, str]:
+    text = text.strip()
+    match = _SORT_DIRECTION_RE.search(text)
+    if not match:
+        return {"expr": text, "direction": "ASC"}
+    return {"expr": " ".join([text[: match.start()], *match.group(2).split()]), "direction": match.group(1).upper()}

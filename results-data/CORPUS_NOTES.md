@@ -1,5 +1,25 @@
 # Corpus Generation Notes - 2026-04-03
 
+## Wrong Trino and DataFusion query plans removed, December 2026
+
+Twelve plan companions showed wrong plans and are removed from `results-data/bundles`. Most
+Trino plans stop at the first exchange and show no table scan. DataFusion joins carry the wrong
+join type. The companions hold no raw plan text, so they cannot be repaired.
+
+| cell | bundles whose `.plans.json` companion is removed |
+|---|---|
+| DataFusion SSB SF 0.01 | `19926ade` |
+| DataFusion SSB SF 0.1 | `65ff8cdc` |
+| Trino SSB SF 0.01 | `0d7f8ae7` |
+| DataFusion TPC-H SF 0.01 | `bf29d14c`, `2f5029cd`, `ca86d5fd`, `40093193` |
+| DataFusion TPC-H SF 0.1 | `35023301`, `48ce74b3`, `680c7bdb` |
+| Trino TPC-H SF 0.01 | `c37840ec`, `96acf4b3` |
+
+Every result and its timings stay. Manifests that recorded a removed companion's hash drop that
+entry. The corpus inventory is regenerated. The owner released the A0 deletion restriction for
+these paths on 2026-12-24 (see `docs/internal/results-phase-2-runbook.md`). Git history keeps
+the removed files.
+
 ## Stale Polars query plans removed, December 2026
 
 Five Polars DataFrame plan companions failed the plan verifier and are removed from
