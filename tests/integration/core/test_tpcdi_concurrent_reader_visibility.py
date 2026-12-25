@@ -957,7 +957,7 @@ def test_starrocks_mid_batch_failure_keeps_the_committed_steps(starrocks, stagin
 def test_trino_reader_sees_each_step_only_before_or_after_a_replacement(trino_staging, monkeypatch, capsys):
     hooks, connection = trino_engine()
     park = Park()
-    with loaded_warehouse(hooks, connection, trino_staging, extensions=False) as warehouse:
+    with loaded_warehouse(hooks, connection, trino_staging) as warehouse:
         assert warehouse.session.connection is not connection
         park_before_publication(hooks, park, monkeypatch)
         observation = observe(warehouse.write(trino_staging), warehouse.read, park)
@@ -966,7 +966,7 @@ def test_trino_reader_sees_each_step_only_before_or_after_a_replacement(trino_st
 
 def test_trino_reader_follows_the_specification_between_replacements(trino_staging, monkeypatch):
     hooks, connection = trino_engine()
-    with loaded_warehouse(hooks, connection, trino_staging, extensions=False) as warehouse:
+    with loaded_warehouse(hooks, connection, trino_staging) as warehouse:
 
         def query(sql: str) -> tuple[Any, ...]:
             cursor = warehouse.session.connection.cursor()
@@ -983,13 +983,13 @@ def test_trino_reader_follows_the_specification_between_replacements(trino_stagi
 
 def test_trino_failed_publication_leaves_the_state_unchanged(trino_staging, monkeypatch):
     hooks, connection = trino_engine()
-    with loaded_warehouse(hooks, connection, trino_staging, extensions=False) as warehouse:
+    with loaded_warehouse(hooks, connection, trino_staging) as warehouse:
         assert_a_failed_append_changes_nothing(warehouse, trino_staging, monkeypatch)
 
 
 def test_trino_mid_batch_failure_keeps_the_committed_steps(trino_staging, monkeypatch):
     hooks, connection = trino_engine()
-    with loaded_warehouse(hooks, connection, trino_staging, extensions=False) as warehouse:
+    with loaded_warehouse(hooks, connection, trino_staging) as warehouse:
         fail_mid_batch(warehouse, trino_staging, monkeypatch)
 
 
@@ -1022,7 +1022,7 @@ def pyspark_reader(connection: Any) -> Query:
 def test_pyspark_reader_sees_each_step_only_before_or_after_a_replacement(staging, monkeypatch, capsys):
     hooks, connection = pyspark_engine(monkeypatch)
     park = Park()
-    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
         query = pyspark_reader(connection)
         park_before_publication(hooks, park, monkeypatch)
         observation = observe(warehouse.write(staging), lambda: read_state(query), park)
@@ -1032,7 +1032,7 @@ def test_pyspark_reader_sees_each_step_only_before_or_after_a_replacement(stagin
 @pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
 def test_pyspark_reader_follows_the_specification_between_replacements(staging, monkeypatch, capsys):
     hooks, connection = pyspark_engine(monkeypatch)
-    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
         query = pyspark_reader(connection)
         recorder = Recorder(query, lambda: query(MARKER_INSERT))
         record_between_steps(recorder, monkeypatch)
@@ -1046,5 +1046,5 @@ def test_pyspark_reader_follows_the_specification_between_replacements(staging, 
 @pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
 def test_pyspark_failed_publication_leaves_the_state_unchanged(staging, monkeypatch):
     hooks, connection = pyspark_engine(monkeypatch)
-    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
         assert_a_failed_append_changes_nothing(warehouse, staging, monkeypatch)
