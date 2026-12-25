@@ -28352,6 +28352,13 @@
       "status": "done",
       "title": "Athena Configuration Validation"
     },
+    "athena-native-stale-staging-files-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop Athena native loads from reading files left by an earlier load"
+    },
     "athena-parquet-optimization": {
       "claim": null,
       "needs": [],
