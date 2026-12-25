@@ -59656,6 +59656,13 @@
       "status": "done",
       "title": "Losing one model provider must never stop reviews or merges"
     },
+    "review-refused-on-policy-change-not-retried-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Retry a hosted review that was refused because the review policy changed while it was queued"
+    },
     "review-refuses-when-policy-changes-while-queued-20261223": {
       "claim": null,
       "needs": [],
