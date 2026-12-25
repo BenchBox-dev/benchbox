@@ -111,6 +111,9 @@ class StarRocksSetupMixin:
         if self.database and not self.check_server_database_exists():
             self._create_database()
 
+        return self.open_session(**connection_config)
+
+    def open_session(self, **connection_config) -> Any:
         host = connection_config.get("host", self.host)
         port = connection_config.get("port", self.port)
         username = connection_config.get("username", self.username)

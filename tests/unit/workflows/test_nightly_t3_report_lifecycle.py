@@ -43,6 +43,7 @@ DOMAIN_JOBS = [
     "sqlglot-generator",
     "mirror-questdb",
     "mirror-postgres17",
+    "mirror-tpcdi",
 ]
 SUPPORT_JOBS = ["mirror-cedardb", "throughput-signal", "drift-gate"]
 
@@ -710,6 +711,7 @@ CASES = [
     ("nightly-v2", "matrix", "t3:matrix | windows-latest py3.12", "t3:matrix"),
     ("nightly-v2", "mirror-questdb", "mirror-questdb / mirror (questdb)", "t3:mirror-questdb"),
     ("nightly-v2", "mirror-postgres17", "mirror-postgres17 / mirror (postgres17)", "t3:mirror-postgres17"),
+    ("nightly-v2", "mirror-tpcdi", "mirror-tpcdi / mirror (starrocks)", "t3:mirror-tpcdi"),
     ("nightly-v2", "throughput-signal", "throughput-signal", "t3:throughput"),
     ("docker-integration", "postgres17", "postgres17", "incident:docker-integration-red"),
     ("trunk-uat", "bts-cache", "BTS archive cache / prepare", "incident:trunk-uat-red"),
