@@ -16,6 +16,15 @@
       "op": "create",
       "op_id": "02500265a1544d7b887ce34e937e690e",
       "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    },
+    {
+      "actor": "tpchavoc-bigquery-rerun",
+      "at": "2026-12-25T17:57:00Z",
+      "client": "omp-coding-agent",
+      "generation": "d0f6787d2d16430199fa4fdcf81af47d",
+      "op": "take",
+      "op_id": "b9420afc4a984d6b9989b780c5c17a23",
+      "session_id": "0fd698be9d0444f39049a8feae5a8826"
     }
   ]
 }
