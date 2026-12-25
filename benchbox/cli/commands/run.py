@@ -62,6 +62,7 @@ from benchbox.cli.run_platform_resolution import (
     _build_data_organization_from_tuning as _build_data_organization_from_tuning,
     _check_benchmark_platform_compatibility,
     _check_platforms_status,
+    _organized_codec,
     _parse_plat_bench_options,
     _platform_option_config_entries,
     _requested_layout_output,
@@ -812,6 +813,14 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
     except ValueError as exc:
         console.print(f"[red]❌ {exc}[/red]")
         s.ctx.exit(1)
+    if data_organization_payload is not None:
+        if codec := _organized_codec(s.table_format, getattr(s, "requested_compression", None)):
+            data_organization_payload["compression"] = s.table_format_compression = codec
+        if s.benchmark and normalize_benchmark_name(s.benchmark) == "datavault":
+            console.print(
+                "[yellow]⚠️ datavault organizes only its TPC-H source files; "
+                "the Data Vault tables are not organized.[/yellow]"
+            )
     s.data_organization_payload = data_organization_payload
     if data_organization_payload is None:
         os.environ.pop(DATA_ORGANIZATION_ENV, None)
@@ -937,6 +946,7 @@ def _resolve_run_request(
     if from_command_line:
         _apply_benchmark_default_scale(s)
         s.table_format_compression = _resolve_table_format_compression(s)
+        s.requested_compression = s.compression
     _apply_cli_adapter(s)
     _validate_initial_flags(s)
     _parse_plat_bench_options(s)

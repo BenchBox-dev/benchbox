@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from benchbox.cli.commands.run import DATA_ORGANIZATION_ENV, _resolve_data_organization
+from benchbox.cli.composite_params import TableFormatConfig
 from benchbox.cli.config import ConfigManager
 from benchbox.cli.run_platform_resolution import (
     _apply_file_layout,
@@ -319,9 +320,9 @@ def test_formats_a_file_layout_cannot_use_are_refused():
     assert _apply_file_layout(None, None, "duckdb", vortex) is None
 
 
-@pytest.mark.parametrize("table_format_option", [SimpleNamespace(format="parquet"), None], ids=["flag", "wizard"])
+@pytest.mark.parametrize("table_format_option", [TableFormatConfig(format="parquet"), None], ids=["flag", "wizard"])
 def test_a_chosen_table_codec_reaches_the_sorted_tables(
-    table_format_option: SimpleNamespace | None, monkeypatch: pytest.MonkeyPatch
+    table_format_option: TableFormatConfig | None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(DATA_ORGANIZATION_ENV, "")
     state = SimpleNamespace(

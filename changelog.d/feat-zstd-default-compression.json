@@ -22,6 +22,15 @@
         "DataFusion reports the codec it uses to convert delimited files, and DuckLake the codec it writes.",
         "DuckLake keeps a lake's stored codec unless you name one."
       ]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`benchbox run` writes organized Parquet, Delta Lake and Iceberg files (`--presort`, `--file-layout`, tuning files) with the codec `--compression` names instead of always Zstandard.",
+      "details": [
+        "A compression level, `bzip2`, `xz` or two different codecs are now refused for organized files before anything is written.",
+        "`datavault` organizes only its TPC-H source files, and now says so."
+      ]
     }
   ]
 }

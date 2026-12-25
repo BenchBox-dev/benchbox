@@ -20,6 +20,8 @@ def _namespace(
         scale=0.01,
         table_format=TableFormatConfig.parse(table_format),
         compression=CompressionConfig.parse(compression) if compression is not None else None,
+        presort=None,
+        file_layout=None,
     )
 
 
