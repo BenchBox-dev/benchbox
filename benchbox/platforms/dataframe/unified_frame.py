@@ -711,7 +711,8 @@ class UnifiedDtExpr(_DataFusionDeferredOperations):
         if self._is_pyspark:
             from pyspark.sql import functions as F
 
-            return UnifiedExpr((self._expr.cast("long") / F.lit(86400)).cast("long"))
+            seconds = self._expr.cast("interval day to second").cast("long")
+            return UnifiedExpr((seconds / F.lit(86400)).cast("long"))
         if self._is_datafusion:
             return self._datafusion_total_days()
         return UnifiedExpr(self._expr.dt.total_days())

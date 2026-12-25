@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import date, datetime
 
 import pytest
 
@@ -78,6 +79,26 @@ def test_slice_applies_offset_then_length_after_sort(ctx):
     assert [r["v"] for r in rows] == [3, 5]
     assert [r["v"] for r in frame.sort(["v"]).slice(0, 2).native.collect()] == [1, 3]
     assert [r["v"] for r in frame.sort(["v"]).slice(3).native.collect()] == [7, 9]
+
+
+def test_total_days_counts_whole_days_between_dates_and_timestamps(ctx):
+    context, spark = ctx
+    frame = _frame(
+        context,
+        spark,
+        [
+            (date(2000, 3, 1), date(2000, 2, 28), datetime(2000, 1, 3, 12), datetime(2000, 1, 1)),
+            (date(1900, 2, 28), date(1900, 3, 1), datetime(2000, 1, 1), datetime(2000, 1, 3, 12)),
+            (None, date(2000, 1, 1), None, datetime(2000, 1, 1)),
+        ],
+        "a DATE, b DATE, c TIMESTAMP_NTZ, d TIMESTAMP_NTZ",
+    )
+    col = context.col
+    rows = frame.select(
+        (col("a") - col("b")).dt.total_days().alias("dates"),
+        (col("c") - col("d")).dt.total_days().alias("stamps"),
+    ).native.collect()
+    assert [(row["dates"], row["stamps"]) for row in rows] == [(2, 2), (-1, -2), (None, None)]
 
 
 def test_date_add_accepts_wrapped_column(ctx):
