@@ -73052,10 +73052,15 @@
       "title": "Measure HNSW recall–latency trade-offs and index resource costs"
     },
     "vector-search-hnsw-tuning-settings-20261223": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-26T02:40:20Z",
+        "generation": "43bbadf9eecd4c04801c570edac7c6eb",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Let a tuning file set HNSW search and build settings for Vector Search Q5"
     },
     "vector-search-linux-wheel-budgets": {
