@@ -474,10 +474,6 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
                 text = pc.replace_substring_regex(text, r"\.0+$", "")
                 table = table.set_column(index, field.with_type(pa.string()), text)
 
-        local = self._runs_in_local_mode()
-        if not local and not (PYSPARK_VERSION or "").startswith("3."):
-            return self.spark.createDataFrame(table)
-
         from pyspark.sql.pandas.types import from_arrow_type
 
         schema = StructType(
@@ -486,9 +482,10 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
                 for field in table.schema
             ]
         )
-        if local:
+        if self._runs_in_local_mode():
             return self._read_from_disk(table, schema)
-        return self.spark.createDataFrame(table.to_pylist(), schema=schema)
+        rows = table.to_pylist() if (PYSPARK_VERSION or "").startswith("3.") else table
+        return self.spark.createDataFrame(rows, schema=schema)
 
     def _runs_in_local_mode(self) -> bool:
         return self._master.startswith("local")

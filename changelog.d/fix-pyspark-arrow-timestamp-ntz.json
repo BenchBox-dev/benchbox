@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "PySpark DataFrame mode on a remote Spark master keeps Arrow timestamps as wall-clock times when the TPC-DI ETL hands them to Spark; before, the session time zone could move them, including an hour forward for a time inside a daylight-saving gap."
+    }
+  ]
+}
