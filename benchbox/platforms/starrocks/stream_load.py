@@ -184,6 +184,8 @@ def _query(target: StreamLoadTarget, sql: str, parameters: tuple[Any, ...], logg
             user=target.username,
             password=target.password,
             connect_timeout=30,
+            read_timeout=30,
+            write_timeout=30,
             autocommit=True,
         )
         try:

@@ -42,7 +42,7 @@ def clock(monkeypatch):
 
     fake = SimpleNamespace(monotonic=lambda: now[0], sleep=sleep)
     monkeypatch.setattr(stream_load_labels, "time", fake)
-    monkeypatch.setattr("benchbox.platforms.doris.time.sleep", lambda _s: None)
+    monkeypatch.setattr("benchbox.platforms.doris.time", SimpleNamespace(sleep=lambda _s: None))
     monkeypatch.setattr("benchbox.platforms.starrocks.stream_load._sleep", lambda _s: None)
     return now
 
