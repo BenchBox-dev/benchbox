@@ -123,6 +123,11 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
     def platform_name(self) -> str:
         return "PySpark"
 
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.dataframe.pyspark_df_tpcdi import PySparkDataFrameTPCDIHooks
+
+        return PySparkDataFrameTPCDIHooks()
+
     def _get_or_create_session(self) -> SparkSession:
         if self._spark is None:
             self._spark = SparkSessionManager.get_or_create(
