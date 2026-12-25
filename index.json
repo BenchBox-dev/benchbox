@@ -37229,6 +37229,13 @@
       "status": "done",
       "title": "Define DataFrame Execution Model for Write Primitives"
     },
+    "dataframe-write-settings-partition-size-count-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Apply partition_by, target_file_size_mb and repartition_count when DataFrame data is written"
+    },
     "datafusion-dataframe-adapter": {
       "claim": null,
       "needs": [],
