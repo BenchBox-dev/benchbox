@@ -51844,13 +51844,18 @@
       "title": "Pass the read set to every withdrawal_cited caller"
     },
     "organized-harness-default-and-coverage": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-26T09:54:01Z",
+        "generation": "71873b319e4147cda9a7868a1ba59428",
+        "renewals": 0,
+        "worker": "native-organized-delivery-20261223"
+      },
       "needs": [
         "native-organized-hive-repair",
         "native-registration-multipart"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Measure matched native plain and organized output with production defaults"
     },
     "origin-remote-and-default-repo-slug-case-20261111": {
