@@ -450,6 +450,10 @@ class BenchmarkDataValidator:
                 issues.append(issue_msg)
             file_sizes[rel] = max(size, 0)
 
+        if None in counts and any(count is not None for count in counts):
+            ok = False
+            issues.append(f"Table {table_name}: some files have no recorded row count")
+
         return ok, issues, file_sizes, total_rows
 
     def _validate_with_manifest(self, data_dir: Path, manifest: dict) -> DataValidationResult:
