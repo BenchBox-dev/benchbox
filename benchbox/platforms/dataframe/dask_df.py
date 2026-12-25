@@ -546,6 +546,8 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
 
     OBSERVED_ENGINE_SOURCE = "runtime_state"
 
+    closes_after_run = True
+
     def observe_execution_engine(self, lazy: Any) -> str | None:
         from dask.base import get_scheduler
 

@@ -501,32 +501,36 @@ def _execute_run(
     if callable(cleanup):
         register_remote_cleanup(adapter, cleanup, type(adapter).__name__)
     reject_unsupported_dataframe_phases(execution_mode, phases_to_run, adapter)
-    if execution_mode == "dataframe" and adapter is not None:
-        reject_engine_bypassing_benchmark(
-            benchmark_instance,
-            config.name,
-            database_config.type,
-            getattr(adapter, "requested_execution_engine", DEFAULT_EXECUTION_ENGINE),
+    try:
+        if execution_mode == "dataframe" and adapter is not None:
+            reject_engine_bypassing_benchmark(
+                benchmark_instance,
+                config.name,
+                database_config.type,
+                getattr(adapter, "requested_execution_engine", DEFAULT_EXECUTION_ENGINE),
+            )
+
+        result = run_benchmark_lifecycle(
+            benchmark_config=config,
+            database_config=database_config,
+            system_profile=system_profile,
+            platform_config=platform_config,
+            phases=phases,
+            validation_opts=validation,
+            output_root=output_root,
+            benchmark_instance=benchmark_instance,
+            platform_adapter=adapter,
+            verbosity=verbosity,
+            monitor=monitor,
+            enable_resource_monitoring=False,
+            execution_context=execution_context,
         )
 
-    result = run_benchmark_lifecycle(
-        benchmark_config=config,
-        database_config=database_config,
-        system_profile=system_profile,
-        platform_config=platform_config,
-        phases=phases,
-        validation_opts=validation,
-        output_root=output_root,
-        benchmark_instance=benchmark_instance,
-        platform_adapter=adapter,
-        verbosity=verbosity,
-        monitor=monitor,
-        enable_resource_monitoring=False,
-        execution_context=execution_context,
-    )
-
-    apply_driver_metadata(result, database_config=database_config, platform_adapter=adapter)
-    return result
+        apply_driver_metadata(result, database_config=database_config, platform_adapter=adapter)
+        return result
+    finally:
+        if getattr(adapter, "closes_after_run", False) is True:
+            adapter.close()
 
 
 def translate_platform_options_for_adapter(platform: str, options: dict) -> dict:
