@@ -1032,8 +1032,34 @@ def test_duckdb_server_reader_sees_each_step_only_before_or_after_a_transaction(
     report(capsys, hooks.platform, observation, assert_each_step_is_seen_only_before_or_after(observation))
 
 
+@pytest.mark.parametrize("engine", [firebolt_engine, databend_engine])
+@pytest.mark.parametrize(
+    ("rows", "statements", "expected"),
+    [
+        (2, ("UPDATE {t} SET v = 1 WHERE k = 1", "UPDATE {t} SET v = 2 WHERE k = 2"), (2, 2, 3)),
+        (2, ("DELETE FROM {t} WHERE k = 1", "UPDATE {t} SET v = 2 WHERE k = 2"), (1, 1, 2)),
+        (2000, ("UPDATE {t} SET v = 1 WHERE k <= 2", "UPDATE {t} SET v = 2 WHERE k > 2"), (2000, 2000, 3998)),
+    ],
+    ids=["two-updates", "delete-then-update", "two-thousand-rows"],
+)
+def test_local_server_two_changes_to_one_table_in_one_transaction(engine, rows, statements, expected):
+    hooks, connection = engine()
+    runtime = TPCDIRuntime(profile_for(hooks.platform), hooks)
+    table = "tpcdi_two_changes"
+    hooks.prepare_session(connection)
+    hooks.execute(connection, f"DROP TABLE IF EXISTS {table}")
+    hooks.execute(connection, f"CREATE TABLE {table} (k INT, v INT)")
+    values = ", ".join(f"({key}, 0)" for key in range(1, rows + 1))
+    hooks.execute(connection, f"INSERT INTO {table} VALUES {values}")
+    apply.transaction(connection, [statement.format(t=table) for statement in statements], runtime, {})
+    (found,) = hooks.execute(connection, f"SELECT count(*), count(DISTINCT k), sum(v) FROM {table}").fetchall()
+    hooks.execute(connection, f"DROP TABLE {table}")
+    assert tuple(int(value) for value in found) == expected
+
+
 ADMITTED_NEXT_ENGINES: dict[str, tuple[Callable[[Path], tuple[TPCDIHooks, Any]], bool]] = {
     "clickhouse-server": (lambda tmp_path: clickhouse_server_engine(), False),
+    "databend": (lambda tmp_path: databend_engine(), False),
     "ducklake": (ducklake_engine, True),
     "gizmosql": (lambda tmp_path: gizmosql_engine(), True),
     "hardcharger": (lambda tmp_path: hardcharger_engine(), True),

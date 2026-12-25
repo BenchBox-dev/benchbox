@@ -8,18 +8,15 @@ permissions:
   contents: read
 
 jobs:
-  sweep:
-    name: ${{ matrix.engine }} statement sweep
+  databend:
+    name: databend sweep and SF0.01 attempt
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        engine: [firebolt, databend]
     env:
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
-      COMPOSE: docker/${{ matrix.engine }}/docker-compose.yml
-      FIREBOLT_IMAGE: ghcr.io/firebolt-db/engine@sha256:c1cb63ad18f300de44fccc7258023d4cb42442fca966c2e0fe7d3015ff4d47fe
+      BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
+      COMPOSE: docker/databend/docker-compose.yml
+      EVIDENCE: ${{ github.workspace }}/evidence
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -35,25 +32,66 @@ jobs:
       - name: Install and start the container
         run: |
           set -euo pipefail
-          uv sync --extra duckdb --extra firebolt --extra databend
-          mkdir -p evidence
-          git rev-parse HEAD > evidence/commit.txt
+          uv sync --group dev --extra duckdb --extra databend
+          mkdir -p "$EVIDENCE"
+          git rev-parse HEAD > "$EVIDENCE/commit.txt"
           docker compose -f "$COMPOSE" up -d --wait --wait-timeout 600
-          docker compose -f "$COMPOSE" config --images | tee evidence/image.txt
+          docker compose -f "$COMPOSE" config --images | tee "$EVIDENCE/image.txt"
 
-      - name: Probe statement forms
-        run: uv run --no-sync python scripts/tpcdi/probe_forms.py "${{ matrix.engine }}" evidence/forms.json
+      - name: Sweep every ETL and audit unit
+        id: sweep
+        run: |
+          set -euo pipefail
+          uv run --no-sync python scripts/tpcdi/sweep_statements.py databend "$EVIDENCE/sweep.json" 2>&1 | tee "$EVIDENCE/sweep.log"
+          jq -e '.failed_units == []' "$EVIDENCE/sweep.json"
 
-      - name: Run every ETL and audit unit against the engine
+      - name: SF0.01 attempt 1, DuckDB and Databend from one generated source
+        run: |
+          set +e -uo pipefail
+          run() {
+            local name="$1" platform="$2" options="$3" option=()
+            for pair in $options; do option+=(--platform-option "$pair"); done
+            mkdir -p "$EVIDENCE/$name"
+            BENCHBOX_RESULTS_DIR="$EVIDENCE/$name/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$name/export" \
+              BENCHBOX_TPCDI_AUDIT_ROWS="$EVIDENCE/$name/audit-rows.json" \
+              /usr/bin/time -v -o "$EVIDENCE/$name/time.txt" \
+              uv run --no-sync python scripts/tpcdi/run_with_evidence.py run -vv --platform "$platform" --benchmark tpcdi --scale 0.01 \
+              --phases generate,load,power "${option[@]}" --non-interactive --timeout 1200 < /dev/null \
+              2>&1 | tee "$EVIDENCE/$name/run.log"
+            echo "exit ${PIPESTATUS[0]}" | tee "$EVIDENCE/$name/exit.txt"
+          }
+          run duckdb duckdb allow_third_party_extensions=true
+          run databend databend 'host=localhost port=8000 username=benchbox password=benchbox ssl=false'
+          uv run --no-sync python scripts/tpcdi/show_audit.py "$EVIDENCE/duckdb" "$EVIDENCE/databend" 2>&1 | tee "$EVIDENCE/audit.log"
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "$EVIDENCE/duckdb/export" "$EVIDENCE/databend/export" 2>&1 | tee "$EVIDENCE/comparison.log"
+          code=${PIPESTATUS[0]}
+          echo "comparison exit $code" | tee -a "$EVIDENCE/comparison.log"
+          grep -qx 'exit 0' "$EVIDENCE/databend/exit.txt" && test "$code" -eq 0
+
+      - name: Reader, two-change and mid-batch tests
+        if: ${{ !cancelled() && steps.sweep.outcome != 'failure' }}
         run: |
           set -o pipefail
-          uv run --no-sync python scripts/tpcdi/sweep_statements.py "${{ matrix.engine }}" evidence/sweep.json 2>&1 | tee evidence/sweep.log
+          uv run --no-sync python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py \
+            -k databend -m "" -n 0 -rA --timeout 900 2>&1 | tail -200 | tee "$EVIDENCE/reader.log"
+
+      - name: Server logs
+        if: ${{ !cancelled() }}
+        run: docker compose -f "$COMPOSE" logs --tail 200 > "$EVIDENCE/server.log" 2>&1
 
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: tpcdi-next-sweep-${{ matrix.engine }}
-          path: evidence
+          name: tpcdi-next-databend
+          path: |
+            evidence/*.txt
+            evidence/*.log
+            evidence/*.json
+            evidence/*/*.log
+            evidence/*/*.txt
+            evidence/*/*.json
+            evidence/*/results
+            evidence/*/export
           retention-days: 14
           if-no-files-found: warn
