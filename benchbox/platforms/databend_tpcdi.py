@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
 
 PLATFORM = "databend"
+_UNUSED_QUOTE = "`"
 
 
 class _Rows(list):
@@ -61,8 +62,7 @@ class DatabendTPCDIHooks(DatabaseAPIHooks):
             "empty_field_as": "null",
             "error_on_column_count_mismatch": "false",
         }
-        if spec.quote:
-            options["quote"] = spec.quote
+        options["quote"] = spec.quote or _UNUSED_QUOTE
         if spec.null_string is not None:
             options["null_display"] = spec.null_string
         for path in paths:
