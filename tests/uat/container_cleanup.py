@@ -121,7 +121,7 @@ def reclaim_container_usage(
             result = run(list(argv))
             executed.append(ContainerCommandResult(argv=argv, result=result))
             if not result.succeeded:
-                raise ContainerCleanupError(f"Container cleanup failed: {shlex.join(argv)}: {_result_detail(result)}")
+                raise ContainerCleanupError(f"Container cleanup failed: {shlex.join(argv)}: {result.detail}")
         footprint_after = _read_footprint(run)
     else:
         executed = [ContainerCommandResult(argv=argv) for argv in planned]
@@ -330,26 +330,27 @@ def _list_containers(run: ContainerRunner, project_prefix: str) -> list[Containe
     return out
 
 
-def _list_volumes(run: ContainerRunner, project_prefix: str) -> list[ContainerResource]:
+def volumes_by_name(run: ContainerRunner) -> dict[str, dict]:
     rows = _run_json_array(run, [CONTAINER_BIN, "volume", "ls", "--format", "json"])
-    out: list[ContainerResource] = []
-    for row in rows:
-        if not isinstance(row, dict):
-            continue
-        name = str(row.get("name") or row.get("Name") or "")
-        if not name:
-            continue
-        category: ContainerCategory = "owned" if _is_owned(name, project_prefix) else "shared"
-        out.append(
-            ContainerResource(
-                kind="volume",
-                identifier=name,
-                name=name,
-                category=category,
-                status=str(row.get("driver") or row.get("Driver") or ""),
-            )
+    volumes = [
+        row["configuration"] for row in rows if isinstance(row, dict) and isinstance(row.get("configuration"), dict)
+    ]
+    if len(volumes) != len(rows) or not all(volume.get("name") for volume in volumes):
+        raise ContainerCleanupError("Container inventory command returned volumes without a configuration name")
+    return {str(volume["name"]): volume for volume in volumes}
+
+
+def _list_volumes(run: ContainerRunner, project_prefix: str) -> list[ContainerResource]:
+    return [
+        ContainerResource(
+            kind="volume",
+            identifier=name,
+            name=name,
+            category="owned" if _is_owned(name, project_prefix) else "shared",
+            status=str(volume.get("driver") or ""),
         )
-    return out
+        for name, volume in volumes_by_name(run).items()
+    ]
 
 
 def _list_networks(run: ContainerRunner, project_prefix: str) -> list[ContainerResource]:
@@ -415,16 +416,11 @@ def _is_owned(project: str | None, project_prefix: str) -> bool:
 def _run_json_array(run: ContainerRunner, argv: list[str]) -> list[object]:
     result = run(argv)
     if not result.succeeded:
-        raise ContainerCleanupError(f"Container inventory command failed: {shlex.join(argv)}: {_result_detail(result)}")
-    stdout = result.stdout.strip()
-    if not stdout:
-        return []
+        raise ContainerCleanupError(f"Container inventory command failed: {shlex.join(argv)}: {result.detail}")
     try:
-        parsed = json.loads(stdout)
+        parsed = json.loads(result.stdout)
     except json.JSONDecodeError as exc:
         raise ContainerCleanupError(f"Could not parse container JSON from {shlex.join(argv)}: {exc}") from exc
-    return list(parsed) if isinstance(parsed, list) else []
-
-
-def _result_detail(result: docker_assets.DockerCommandResult) -> str:
-    return result.error or result.stderr.strip() or result.stdout.strip() or f"exit code {result.returncode}"
+    if not isinstance(parsed, list):
+        raise ContainerCleanupError(f"Expected a JSON list from {shlex.join(argv)}, got {type(parsed).__name__}")
+    return parsed

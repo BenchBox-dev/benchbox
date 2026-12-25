@@ -219,6 +219,10 @@ class DockerCommandResult:
     def succeeded(self) -> bool:
         return self.returncode == 0 and not self.timed_out and self.error is None
 
+    @property
+    def detail(self) -> str:
+        return self.error or self.stderr.strip() or self.stdout.strip() or f"exit code {self.returncode}"
+
 
 DockerRunner = Callable[..., DockerCommandResult]
 
@@ -855,18 +859,11 @@ def command_has_forbidden_prune(argv: Iterable[str]) -> bool:
 def list_mocker_volumes_matching(project_prefix: str, *, runner: DockerRunner | None = None) -> tuple[str, ...]:
     if resolve_container_cli() != "mocker":
         return ()
-    run = runner or run_docker_command
-    list_result = run(["mocker", "volume", "ls"])
-    if not list_result.succeeded:
+    try:
+        names = _mocker_store_volume_names(runner or run_docker_command)
+    except DockerAssetError:
         return ()
-    pattern = re.compile(rf"{re.escape(project_prefix)}[-_][A-Za-z0-9._-]+")
-    found: list[str] = []
-    for line in list_result.stdout.splitlines():
-        for match in pattern.finditer(line):
-            volume_name = match.group(0)
-            if volume_name not in found:
-                found.append(volume_name)
-    return tuple(found)
+    return tuple(sorted(name for name in names if name.startswith((f"{project_prefix}-", f"{project_prefix}_"))))
 
 
 def compose_declared_volume_names(spec: DockerPlatformSpec) -> tuple[str, ...]:
@@ -890,28 +887,53 @@ def expected_mocker_volume_names(project_name: str, spec: DockerPlatformSpec) ->
     return tuple(names)
 
 
+@dataclass(frozen=True)
+class VolumeSweep:
+    removed: tuple[str, ...] = ()
+    failures: tuple[str, ...] = ()
+
+
+def _mocker_store_volume_names(run: DockerRunner) -> set[str]:
+    result = run(["mocker", "volume", "ls"])
+    if not result.succeeded:
+        raise DockerAssetError(f"mocker volume ls failed: {result.detail}")
+    return {token for line in result.stdout.splitlines() for token in line.split()}
+
+
 def sweep_leaked_mocker_volumes(
     project_name: str,
     spec: DockerPlatformSpec,
     *,
     runner: DockerRunner | None = None,
     dry_run: bool = False,
-) -> tuple[str, ...]:
-    if dry_run or resolve_container_cli() != "mocker":
-        return ()
+) -> VolumeSweep:
+    from tests.uat import container_cleanup
+
+    expected = expected_mocker_volume_names(project_name, spec)
+    if dry_run or not expected or resolve_container_cli() != "mocker":
+        return VolumeSweep()
     run = runner or run_docker_command
-    list_result = run(["mocker", "volume", "ls"])
-    if not list_result.succeeded:
-        return ()
-    existing = {token for line in list_result.stdout.splitlines() for token in line.split()}
     removed: list[str] = []
-    for volume_name in expected_mocker_volume_names(project_name, spec):
-        if volume_name not in existing:
+    failures: list[str] = []
+    stores = (
+        ("mocker", _mocker_store_volume_names),
+        (container_cleanup.CONTAINER_BIN, container_cleanup.volumes_by_name),
+    )
+    for cli, list_names in stores:
+        try:
+            existing = list_names(run)
+        except (DockerAssetError, container_cleanup.ContainerCleanupError) as exc:
+            failures.append(str(exc))
             continue
-        rm_result = run(["mocker", "volume", "rm", volume_name], dry_run=dry_run)
-        if rm_result.succeeded:
-            removed.append(volume_name)
-    return tuple(removed)
+        for volume_name in expected:
+            if volume_name not in existing:
+                continue
+            result = run([cli, "volume", "rm", volume_name])
+            if result.succeeded:
+                removed.append(volume_name)
+            else:
+                failures.append(f"{cli} volume rm {volume_name} failed: {result.detail}")
+    return VolumeSweep(tuple(dict.fromkeys(removed)), tuple(failures))
 
 
 def run_docker_command(
@@ -1014,11 +1036,9 @@ def ensure_container_service(
     )
     if started.succeeded:
         return None
-    detail = started.error or started.stderr.strip() or started.stdout.strip() or f"exit {started.returncode}"
-    return DockerCommandResult(
-        argv=started.argv,
+    return replace(
+        started,
         returncode=started.returncode or 1,
-        stdout=started.stdout,
-        stderr=f"the container service that mocker needs is stopped and `container system start` failed: {detail}",
-        timed_out=started.timed_out,
+        stderr=f"the container service that mocker needs is stopped and `container system start` failed: {started.detail}",
+        error=None,
     )

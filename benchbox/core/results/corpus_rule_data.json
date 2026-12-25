@@ -369,6 +369,9 @@
       "duckdb:sql": [
         []
       ],
+      "pandas:dataframe": [
+        []
+      ],
       "polars:dataframe": [
         []
       ],
@@ -403,6 +406,7 @@
         "decorrelate_aggregate_scalar_subqueries"
       ],
       "duckdb:sql": [],
+      "pandas:dataframe": [],
       "polars:dataframe": [],
       "postgresql:sql": [
         "flag_comparisons_to_boolean",
@@ -426,6 +430,9 @@
         "a4f3860dfcd16d1e5b78dbd1108871b3edf5df92ded8ddf841327787a65a97ac"
       ],
       "duckdb:sql": [
+        "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
+      ],
+      "pandas:dataframe": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ],
       "polars:dataframe": [
@@ -1064,6 +1071,9 @@
         "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9",
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
+      "pandas:dataframe": [
+        "d455d4df220b4e119b2dd93d42ab93a85c712b4e69148e9945f71f24cc478f5f"
+      ],
       "polars:dataframe": [
         "4f94fd19701fd260f671c5c16940dd8811b1d3431fda8f660a4d8b421d5dc452",
         "89c103970bb93d873471c290d0c9f9901a29bb14b982d63f35626710f1dad14c",
@@ -1118,6 +1128,12 @@
         "boolean": "schema_emit",
         "ingest": "read_csv",
         "xml": "webbed"
+      },
+      "pandas:dataframe": {
+        "apply": "delta_commit",
+        "boolean": "boolean",
+        "ingest": "arrow_csv",
+        "xml": "client_python"
       },
       "polars:dataframe": {
         "apply": "delta_commit",
