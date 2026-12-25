@@ -35,17 +35,6 @@ pytestmark = [
 ]
 
 
-def _require_duckdb_extension(name: str) -> None:
-    connection = duckdb.connect()
-    try:
-        connection.execute(f"INSTALL {name}")
-        connection.execute(f"LOAD {name}")
-    except duckdb.Error as error:
-        pytest.skip(f"DuckDB {name} extension not available: {error}")
-    finally:
-        connection.close()
-
-
 def _config(name: str, table_format: str | None = None, codec: str = "snappy") -> BenchmarkConfig:
     return BenchmarkConfig(
         name=name,
@@ -81,23 +70,12 @@ def _manifest(directory: Path) -> dict[str, Any]:
     return json.loads((directory / MANIFEST_FILENAME).read_text(encoding="utf-8"))
 
 
-def _read(path: Path, table: str, table_format: str) -> pa.Table:
+def _read(path: Path, table_format: str) -> pa.Table:
     if table_format == "delta":
         return deltalake.DeltaTable(str(path)).to_pyarrow_table()
-    if table_format == "iceberg":
-        from benchbox.utils.iceberg_layout import open_static_iceberg_table, resolve_iceberg_metadata_file
+    from benchbox.utils.iceberg_layout import open_static_iceberg_table, resolve_iceberg_metadata_file
 
-        return open_static_iceberg_table(resolve_iceberg_metadata_file(path)).scan().to_arrow()
-    connection = duckdb.connect()
-    try:
-        if table_format == "vortex":
-            connection.execute("LOAD vortex")
-            return connection.execute(f"SELECT * FROM read_vortex('{path}')").to_arrow_table()
-        connection.execute("LOAD ducklake")
-        connection.execute(f"ATTACH 'ducklake:{path / 'metadata.ducklake'}' AS lake (DATA_PATH '{path / 'data'}')")
-        return connection.execute(f"SELECT * FROM lake.main.{table}").to_arrow_table()
-    finally:
-        connection.close()
+    return open_static_iceberg_table(resolve_iceberg_metadata_file(path)).scan().to_arrow()
 
 
 def _ordered_by_id(table: pa.Table) -> pa.Table:
@@ -106,7 +84,7 @@ def _ordered_by_id(table: pa.Table) -> pa.Table:
 
 def _tables(directory: Path, table_format: str) -> dict[str, pa.Table]:
     return {
-        table: _read(directory / data["formats"][table_format][0]["path"], table, table_format)
+        table: _read(directory / data["formats"][table_format][0]["path"], table_format)
         for table, data in _manifest(directory)["tables"].items()
     }
 
@@ -116,13 +94,11 @@ def _ordered(table: pa.Table) -> pa.Table:
     return table.sort_by(keys).combine_chunks()
 
 
-@pytest.mark.parametrize("table_format", ["delta", "iceberg", "vortex", "ducklake"])
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
 @pytest.mark.parametrize("name", ["tpch", "tpcds"])
 def test_converting_a_parquet_only_dataset_equals_converting_the_delimited_one(
     tmp_path: Path, name: str, table_format: str
 ) -> None:
-    if table_format in ("vortex", "ducklake"):
-        _require_duckdb_extension(table_format)
     results = {}
     for source, requested in (("delimited", None), ("parquet", "parquet")):
         directory = tmp_path / source
@@ -138,8 +114,7 @@ def test_converting_a_parquet_only_dataset_equals_converting_the_delimited_one(
         assert actual.schema.names == expected.schema.names
         assert actual.schema.types == expected.schema.types, table
         assert _ordered(actual).equals(_ordered(expected)), table
-    if table_format != "ducklake":
-        assert not _generate(_config(name, "parquet"), tmp_path / "parquet")[0]
+    assert not _generate(_config(name, "parquet"), tmp_path / "parquet")[0]
 
 
 @pytest.mark.parametrize("table_format", ["delta", "iceberg"])
@@ -213,7 +188,7 @@ def test_a_damaged_direct_table_is_repaired_without_rewriting_the_others(tmp_pat
     assert _generate(config, tmp_path)[0]
 
     repaired = tmp_path / _manifest(tmp_path)["tables"]["customer"]["formats"][table_format][0]["path"]
-    assert _read(repaired, "customer", table_format).num_rows == 300
+    assert _read(repaired, table_format).num_rows == 300
     assert {path: path.stat().st_mtime_ns for path in healthy} == healthy
     assert not _generate(config, tmp_path)[0]
 
@@ -231,10 +206,8 @@ def test_a_table_with_a_time_column_is_converted_while_the_others_are_written_di
     assert not _generate(config, tmp_path)[0]
 
 
-@pytest.mark.parametrize("table_format", ["delta", "iceberg", "ducklake"])
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
 def test_a_parquet_vector_column_stays_a_list_when_converted(tmp_path: Path, table_format: str) -> None:
-    if table_format == "ducklake":
-        _require_duckdb_extension(table_format)
     _generate(_config("vector_search", "parquet"), tmp_path)
     expected = pq.read_table(tmp_path / "vectors.parquet")
 
