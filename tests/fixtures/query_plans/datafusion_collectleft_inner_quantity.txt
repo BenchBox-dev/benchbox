@@ -1,0 +1,17 @@
+logical_plan | Aggregate: groupBy=[[orders.o_orderpriority]], aggr=[[sum(lineitem.l_quantity)]]
+             |   Projection: orders.o_orderpriority, lineitem.l_quantity
+             |     Inner Join: orders.o_orderkey = lineitem.l_orderkey
+             |       TableScan: orders projection=[o_orderkey, o_orderpriority]
+             |       Filter: lineitem.l_quantity < Decimal128(10.00,15,2)
+             |         TableScan: lineitem projection=[l_orderkey, l_quantity]
+physical_plan | AggregateExec: mode=FinalPartitioned, gby=[o_orderpriority@0 as o_orderpriority], aggr=[sum(lineitem.l_quantity)]
+              |   RepartitionExec: partitioning=Hash([o_orderpriority@0], 10), input_partitions=10
+              |     AggregateExec: mode=Partial, gby=[o_orderpriority@0 as o_orderpriority], aggr=[sum(lineitem.l_quantity)]
+              |       HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(l_orderkey@0, o_orderkey@0)], projection=[o_orderpriority@3, l_quantity@1]
+              |         CoalescePartitionsExec
+              |           FilterExec: l_quantity@1 < 10.00
+              |             RepartitionExec: partitioning=RoundRobinBatch(10), input_partitions=1
+              |               DataSourceExec: partitions=1, partition_sizes=[1]
+              |         RepartitionExec: partitioning=RoundRobinBatch(10), input_partitions=1
+              |           DataSourceExec: partitions=1, partition_sizes=[1]
+              |

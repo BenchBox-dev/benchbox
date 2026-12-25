@@ -1,0 +1,90 @@
+{
+ "plan":{
+  "operator":"planroot",
+  "physicalOperator":"planroot",
+  "cardinality":1,
+  "operatorId":1,
+  "input":{
+   "operator":"sort",
+   "physicalOperator":"sort",
+   "cardinality":1,
+   "operatorId":2,
+   "input":{
+    "operator":"groupby",
+    "physicalOperator":"groupby",
+    "cardinality":1,
+    "operatorId":3,
+    "input":{
+     "operator":"groupby",
+     "physicalOperator":"groupby",
+     "cardinality":1,
+     "operatorId":4,
+     "input":{
+      "operator":"join",
+      "physicalOperator":"hashjoin",
+      "cardinality":1,
+      "operatorId":5,
+      "left":{
+       "operator":"tablescan",
+       "physicalOperator":"tablescan",
+       "cardinality":1,
+       "operatorId":6,
+       "attributes":[{"name":"c_custkey", "iu":"c_custkey", "column":0}, {"name":"c_name", "iu":"c_name", "column":1}, {"name":"c_address", "iu":"c_address", "column":2}, {"name":"c_nationkey", "iu":"c_nationkey", "column":3}, {"name":"c_phone", "iu":"c_phone", "column":4}, {"name":"c_acctbal", "iu":"c_acctbal", "column":5}, {"name":"c_mktsegment", "iu":"c_mktsegment", "column":6}, {"name":"c_comment", "iu":"c_comment", "column":7}],
+       "restrictions":[],
+       "residuals":[],
+       "tid":"tid",
+       "tableoid":"tableoid",
+       "rowstate":"rowstate",
+       "table":{"type":"table", "id":7},
+       "tableSize":1,
+       "tablename":"customer"
+      },
+      "right":{
+       "operator":"tablescan",
+       "physicalOperator":"tablescan",
+       "cardinality":1,
+       "operatorId":7,
+       "attributes":[{"name":"o_orderkey", "iu":"o_orderkey", "column":0}, {"name":"o_custkey", "iu":"o_custkey", "column":1}, {"name":"o_orderstatus", "iu":"o_orderstatus", "column":2}, {"name":"o_totalprice", "iu":"o_totalprice", "column":3}, {"name":"o_orderdate", "iu":"o_orderdate", "column":4}, {"name":"o_orderpriority", "iu":"o_orderpriority", "column":5}, {"name":"o_clerk", "iu":"o_clerk", "column":6}, {"name":"o_shippriority", "iu":"o_shippriority", "column":7}, {"name":"o_comment", "iu":"o_comment", "column":8}],
+       "restrictions":[],
+       "residuals":[{"cond":{"expression":"not", "input":{"expression":"like", "input":[{"expression":"cast", "input":{"expression":"iuref", "iu":"o_comment"}, "type":{"type":"text"}}, {"expression":"const", "value":{"type":{"type":"text"}, "value":"%special%requests%"}}], "collate":""}}}],
+       "tid":"tid21",
+       "tableoid":"tableoid22",
+       "rowstate":"rowstate23",
+       "table":{"type":"table", "id":8},
+       "tableSize":1,
+       "tablename":"orders"
+      },
+      "condition":{"expression":"compare", "left":{"expression":"iuref", "iu":"c_custkey"}, "right":{"expression":"iuref", "iu":"o_custkey"}, "direction":"=", "collate":""},
+      "type":"leftouter"
+     },
+     "values":[{"expression":"iuref", "iu":"c_custkey"}, {"expression":"iuref", "iu":"o_orderkey"}],
+     "key":[{"arg":0, "iu":"c_custkey24", "collate":""}],
+     "groupingmode":"regular",
+     "aggregates":[{"op":"count", "arg":1, "collate":"", "iu":"count(o_orderkey)", "distinctkeys":[]}],
+     "orders":[],
+     "groupingsets":[],
+     "considerspooling":false,
+     "hasminspoolinglimit":true
+    },
+    "values":[{"expression":"iuref", "iu":"count(o_orderkey)"}],
+    "key":[{"arg":0, "iu":"count(o_orderkey)26", "collate":""}],
+    "groupingmode":"regular",
+    "aggregates":[{"op":"countstar", "iu":"count_star(*)", "distinctkeys":[]}],
+    "orders":[],
+    "groupingsets":[],
+    "considerspooling":false,
+    "hasminspoolinglimit":true
+   },
+   "order":[{"value":{"expression":"iuref", "iu":"count_star(*)"}, "collate":"", "descending":true}, {"value":{"expression":"iuref", "iu":"count(o_orderkey)26"}, "collate":"", "descending":true}],
+   "duplicateFree":true,
+   "type":"sort"
+  },
+  "output":[{"name":"c_count", "value":{"expression":"iuref", "iu":"count(o_orderkey)26"}}, {"name":"custdist", "value":{"expression":"iuref", "iu":"count_star(*)"}}]
+ },
+ "ius":[{"iu":"c_custkey", "outerNull":false, "type":{"type":"int32"}}, {"iu":"c_name", "outerNull":false, "type":{"type":"text", "precision":25}}, {"iu":"c_address", "outerNull":false, "type":{"type":"text", "precision":40}}, {"iu":"c_nationkey", "outerNull":false, "type":{"type":"int32"}}, {"iu":"c_phone", "outerNull":false, "type":{"type":"char", "precision":15}}, {"iu":"c_acctbal", "outerNull":false, "type":{"type":"numeric", "precision":15, "scale":2}}, {"iu":"c_mktsegment", "outerNull":false, "type":{"type":"char", "precision":10}}, {"iu":"c_comment", "outerNull":false, "type":{"type":"text", "precision":117}}, {"iu":"tid", "outerNull":false, "type":{"type":"int64"}}, {"iu":"tableoid", "outerNull":false, "type":{"type":"int32"}}, {"iu":"rowstate", "outerNull":false, "type":{"type":"int64"}}, {"iu":"o_orderkey", "outerNull":true, "type":{"type":"int32", "nullable":true}}, {"iu":"o_custkey", "outerNull":true, "type":{"type":"int32", "nullable":true}}, {"iu":"o_orderstatus", "outerNull":false, "type":{"type":"char1"}}, {"iu":"o_totalprice", "outerNull":false, "type":{"type":"numeric", "precision":15, "scale":2}}, {"iu":"o_orderdate", "outerNull":false, "type":{"type":"date"}}, {"iu":"o_orderpriority", "outerNull":false, "type":{"type":"char", "precision":15}}, {"iu":"o_clerk", "outerNull":false, "type":{"type":"char", "precision":15}}, {"iu":"o_shippriority", "outerNull":false, "type":{"type":"int32"}}, {"iu":"o_comment", "outerNull":false, "type":{"type":"text", "precision":79}}, {"iu":"tid21", "outerNull":false, "type":{"type":"int64"}}, {"iu":"tableoid22", "outerNull":false, "type":{"type":"int32"}}, {"iu":"rowstate23", "outerNull":false, "type":{"type":"int64"}}, {"iu":"c_custkey24", "outerNull":false, "type":{"type":"int32"}}, {"iu":"count(o_orderkey)", "outerNull":false, "type":{"type":"int64"}}, {"iu":"count(o_orderkey)26", "outerNull":false, "type":{"type":"int64"}}, {"iu":"count_star(*)", "outerNull":false, "type":{"type":"int64"}}],
+ "type":"select",
+ "query":true,
+ "hasParameters":false,
+ "queryOptimized":true,
+ "permissions":{"planPermissions":[{"object":{"type":"table", "id":7}, "role":16384, "permissions":{"value":2, "grantMask":0}}, {"object":{"type":"table", "id":8}, "role":16384, "permissions":{"value":2, "grantMask":0}}, {"object":{"type":"schema", "id":4}, "role":16384, "permissions":{"value":256, "grantMask":0}}], "fileReaders":[], "fileWriters":[], "objectsToLock":[]}
+}

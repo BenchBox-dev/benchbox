@@ -34,7 +34,10 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
                 }
             },
         ),
-        ("range_windows_to_self_join", {}),
+        (
+            "year_range_frames_to_numeric_key",
+            {"columns": {"DailyMarketRaw": {"dm_date": "DATE"}, "DimDate": {"DateValue": "DATE"}}},
+        ),
         ("wide_date_types", {}),
         ("alias_qualified_projections", {"top_level": True}),
         ("lowercase_identifiers", {"patterns": [r"^.*$"]}),

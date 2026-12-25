@@ -484,3 +484,18 @@ def test_a_measured_zero_row_count_fails_and_an_unmeasured_one_does_not(tmp_path
         stream.write("" if measured == 0 else "x\n" * 5)
 
     assert validator.validate_data_directory(tmp_path).valid is valid
+
+
+@pytest.mark.parametrize("known_rows", [4, 5, 6])
+def test_a_table_with_only_some_counted_files_is_regenerated(tmp_path, known_rows):
+    validator = BenchmarkDataValidator("tpch", scale_factor=0.001)
+    entries = []
+    for index, rows in enumerate((known_rows, None), start=1):
+        path = tmp_path / f"region.tbl.{index}"
+        path.write_bytes(b"x\n")
+        entries.append({"path": path.name, "size_bytes": 2, "row_count": rows})
+
+    result = validator._validate_with_manifest(tmp_path, {"tables": {"region": entries}})
+
+    assert result.tables_validated["region"] is False
+    assert "Table region: some files have no recorded row count" in result.issues

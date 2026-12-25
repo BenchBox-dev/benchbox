@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 from contextlib import contextmanager
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -11,6 +13,8 @@ from tests.uat import docker_assets, managed_runtime, matrix
 HERMETIC_FREE_MEMORY_GIB = 64.0
 
 HERMETIC_FREE_SPACE_GIB = 500.0
+
+CONTAINER_CLIS = frozenset({"container", "docker", "mocker"})
 
 
 @contextmanager
@@ -45,6 +49,29 @@ def isolate_reachability_cache():
     matrix._REACHABILITY_CACHE.clear()
     yield
     matrix._REACHABILITY_CACHE.clear()
+
+
+@pytest.fixture(scope="session")
+def refusing_container_clis(tmp_path_factory):
+    directory = tmp_path_factory.mktemp("refusing-container-clis")
+    for name in CONTAINER_CLIS:
+        stub = directory / name
+        stub.write_text('#!/bin/sh\necho "UAT tests cannot run container commands" >&2\nexit 127\n', encoding="utf-8")
+        stub.chmod(0o755)
+    return directory
+
+
+@pytest.fixture(autouse=True)
+def refuse_real_container_commands(monkeypatch, refusing_container_clis):
+    monkeypatch.setenv("PATH", str(refusing_container_clis), prepend=os.pathsep)
+    run = docker_assets.run_with_timeout
+
+    def run_refusing_container_clis(argv, *args, **kwargs):
+        name = Path(argv[0]).name
+        program = str(refusing_container_clis / name) if name in CONTAINER_CLIS else argv[0]
+        return run([program, *argv[1:]], *args, **kwargs)
+
+    monkeypatch.setattr(docker_assets, "run_with_timeout", run_refusing_container_clis)
 
 
 @pytest.fixture(autouse=True)

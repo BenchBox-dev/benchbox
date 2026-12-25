@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import date, datetime
+from decimal import Decimal
 
 import pytest
 
@@ -78,6 +80,60 @@ def test_slice_applies_offset_then_length_after_sort(ctx):
     assert [r["v"] for r in rows] == [3, 5]
     assert [r["v"] for r in frame.sort(["v"]).slice(0, 2).native.collect()] == [1, 3]
     assert [r["v"] for r in frame.sort(["v"]).slice(3).native.collect()] == [7, 9]
+
+
+def test_date_differences_count_whole_days_and_seconds(ctx):
+    context, spark = ctx
+    frame = _frame(
+        context,
+        spark,
+        [
+            (date(2000, 3, 1), date(2000, 2, 28), datetime(2000, 1, 3, 12, 0, 1, 500000), datetime(2000, 1, 1)),
+            (date(1900, 2, 28), date(1900, 3, 1), datetime(2000, 1, 1), datetime(2000, 1, 3, 12, 0, 1, 500000)),
+            (None, date(2000, 1, 1), None, datetime(2000, 1, 1)),
+        ],
+        "a DATE, b DATE, c TIMESTAMP_NTZ, d TIMESTAMP_NTZ",
+    )
+    col = context.col
+    days, instants = col("a") - col("b"), col("c") - col("d")
+    rows = frame.select(
+        days.dt.total_days().alias("days"),
+        days.dt.total_seconds().alias("day_seconds"),
+        instants.dt.total_days().alias("instant_days"),
+        instants.dt.total_seconds().alias("instant_seconds"),
+    ).native.collect()
+    assert [tuple(row) for row in rows] == [
+        (2, 172_800, 2, 216_001),
+        (-1, -86_400, -2, -216_001),
+        (None, None, None, None),
+    ]
+
+
+def test_read_primitives_days_to_ship_matches_duckdb(ctx):
+    duckdb = pytest.importorskip("duckdb")
+    pa = pytest.importorskip("pyarrow")
+    from benchbox.core.read_primitives.dataframe_queries import asof_join_basic_expression_impl
+    from benchbox.core.read_primitives.queries import ReadPrimitivesQueryManager
+
+    context, spark = ctx
+    orders = [(1, date(1994, 12, 30), Decimal("10.00")), (2, date(1995, 1, 20), Decimal("20.00"))]
+    lineitem = [(1, date(1995, 1, 1)), (1, date(1995, 1, 31)), (2, date(1995, 1, 19)), (2, date(1995, 1, 20))]
+    context.register_table(
+        "orders", _frame(context, spark, orders, "o_orderkey INT, o_orderdate DATE, o_totalprice DECIMAL(15,2)").native
+    )
+    context.register_table("lineitem", _frame(context, spark, lineitem, "l_orderkey INT, l_shipdate DATE").native)
+    connection = duckdb.connect()
+    for name, columns, rows in (
+        ("orders", ("o_orderkey", "o_orderdate", "o_totalprice"), orders),
+        ("lineitem", ("l_orderkey", "l_shipdate"), lineitem),
+    ):
+        connection.register(name, pa.table(dict(zip(columns, map(list, zip(*rows, strict=True)), strict=True))))
+
+    result = asof_join_basic_expression_impl(context).native.collect()
+
+    assert [tuple(row) for row in result] == connection.execute(
+        ReadPrimitivesQueryManager().get_query("asof_join_basic")
+    ).fetchall()
 
 
 def test_date_add_accepts_wrapped_column(ctx):

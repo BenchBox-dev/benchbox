@@ -17,6 +17,7 @@ from benchbox.core.dataframe.maintenance_interface import (
     get_maintenance_operations_for_platform,
 )
 from benchbox.core.dataframe_manager_factory import get_dataframe_manager, get_spark_maintenance_operations
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.polars_collection import collect_frame
 
 if TYPE_CHECKING:
@@ -555,7 +556,7 @@ class DataFrameWriteOperationsManager:
         output_file = target_path / "part-00000.parquet"
         df.to_parquet(
             output_file,
-            compression=compression or "snappy",
+            compression=compression or DEFAULT_OUTPUT_COMPRESSION_TYPE,
             index=False,
         )
 

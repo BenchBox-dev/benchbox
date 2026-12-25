@@ -32,9 +32,16 @@ from benchbox.core.results.anonymization import (
 from benchbox.core.results.canonical_json import canonical_json_text
 from benchbox.core.results.comparison_modes import IncomparableModesError, bundle_mode_differences
 from benchbox.core.results.models import BenchmarkResults
-from benchbox.core.results.normalizer import normalize_result_dict
+from benchbox.core.results.normalizer import (
+    NormalizedQuery,
+    is_failed_query_status,
+    normalize_result_dict,
+    representative_query_runs,
+    representative_query_times,
+)
 from benchbox.core.results.plans_companion import plans_companion_text
 from benchbox.core.results.platform_options import REDACTED_VALUE, _is_username_key
+from benchbox.core.results.query_workload_policy import bundle_vector_recall
 from benchbox.core.results.result_outcome import outcome_for_result, outcome_words
 from benchbox.core.results.schema import (
     SchemaV2ValidationError,
@@ -84,6 +91,26 @@ def compatibility_warnings(comparison: dict[str, Any]) -> list[tuple[str, str, s
         for label, check in recorded
         if check.get("warning")
     ]
+
+
+def vector_recall_line(comparison: dict[str, Any]) -> str | None:
+    recall = comparison.get("vector_recall")
+    if not recall:
+        return None
+    return "Q5 recall@10: " + "; ".join(
+        f"{side} {recall.get(side) or 'not recorded'}" for side in ("baseline", "current")
+    )
+
+
+def _comparison_notices_html(comparison: dict[str, Any]) -> str:
+    warnings_html = "".join(
+        '<div class="metric regressed" style="margin-bottom: 20px;">'
+        f"<h3>{label} warning</h3>"
+        f"<p>{html_escape(warning, quote=True)}</p></div>"
+        for label, _, warning in compatibility_warnings(comparison)
+    )
+    recall = vector_recall_line(comparison)
+    return warnings_html + (f"<p>{html_escape(recall, quote=True)}</p>" if recall else "")
 
 
 class ResultExporter:
@@ -749,8 +776,7 @@ class ResultExporter:
 
     @staticmethod
     def _is_failed_query_status(status: str | None) -> bool:
-        normalized = str(status or "").strip().upper()
-        return bool(normalized) and normalized not in {"SUCCESS", "UNKNOWN", "SKIPPED"}
+        return is_failed_query_status(status)
 
     @staticmethod
     def _failed_query_entry(
@@ -907,9 +933,8 @@ class ResultExporter:
 
         return query_comparisons, incomparable_queries, missing_queries, failed_queries, transitions
 
-    def _performance_changes(self, baseline_data: dict[str, Any], current_data: dict[str, Any]) -> dict[str, Any]:
-        perf_baseline = self._extract_performance_metrics(baseline_data)
-        perf_current = self._extract_performance_metrics(current_data)
+    @staticmethod
+    def _performance_changes(perf_baseline: dict[str, Any], perf_current: dict[str, Any]) -> dict[str, Any]:
         changes: dict[str, Any] = {}
         for metric in ("total_execution_time", "average_query_time"):
             if metric in perf_baseline and metric in perf_current:
@@ -955,6 +980,8 @@ class ResultExporter:
         baseline_version = baseline_result.get("result_schema_version") or baseline_result.get("version", "unknown")
         current_version = current_result.get("result_schema_version") or current_result.get("version", "unknown")
 
+        perf_baseline = self._extract_performance_metrics(baseline_data)
+        perf_current = self._extract_performance_metrics(current_data)
         comparison: dict[str, Any] = {
             "baseline_file": baseline_path.name if self.anonymize else str(baseline_path),
             "current_file": current_path.name if self.anonymize else str(current_path),
@@ -962,9 +989,13 @@ class ResultExporter:
             "current_version": current_version,
             "generation_compatibility": self._check_run_compatibility(baseline_data, current_data),
             "tuning_compatibility": check_tuning_compatibility(baseline_data, current_data),
-            "performance_changes": self._performance_changes(baseline_data, current_data),
+            "performance_changes": self._performance_changes(perf_baseline, perf_current),
             "query_comparisons": [],
         }
+
+        recall = [bundle_vector_recall(data) for data in (baseline_data, current_data)]
+        if any(recall):
+            comparison["vector_recall"] = dict(zip(("baseline", "current"), recall, strict=True))
 
         baseline_queries = self._extract_query_map(baseline_data)
         current_queries = self._extract_query_map(current_data)
@@ -985,8 +1016,8 @@ class ResultExporter:
             comparison["incomparable_queries"] = incomparable_queries
         if (
             transitions
-            or len(query_comparisons) != len(baseline_queries)
-            or len(query_comparisons) != len(current_queries)
+            or {len(baseline_queries), len(current_queries)} != {len(query_comparisons)}
+            or perf_baseline["timed_runs"] != perf_current["timed_runs"]
         ):
             comparison["performance_changes"] = self._comparable_performance_changes(query_comparisons)
 
@@ -1064,12 +1095,16 @@ class ResultExporter:
 
     def _extract_performance_metrics(self, data: dict[str, Any]) -> dict[str, Any]:
         normalized = normalize_result_dict(data)
+        times = [ms for runs in representative_query_runs(normalized.queries).values() for ms in runs]
+        total_ms = sum(times) if times else normalized.total_time_ms or 0
+        average_ms = total_ms / len(times) if times else normalized.avg_time_ms or 0
         return {
             "total_queries": normalized.total_queries,
             "successful_queries": normalized.passed_queries,
             "failed_queries": normalized.failed_queries,
-            "total_execution_time": (normalized.total_time_ms or 0) / 1000,
-            "average_query_time": (normalized.avg_time_ms or 0) / 1000,
+            "timed_runs": len(times),
+            "total_execution_time": total_ms / 1000,
+            "average_query_time": average_ms / 1000,
         }
 
     def _extract_query_map(self, data: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -1077,8 +1112,12 @@ class ResultExporter:
 
         normalized = normalize_result_dict(data)
         extracted: dict[str, dict[str, Any]] = {}
+
+        def query_key(query: NormalizedQuery) -> str:
+            return normalize_query_id(query.query_id) if normalized.benchmark_id == "tpchavoc" else query.query_id
+
         for q in normalized.queries:
-            key = normalize_query_id(q.query_id) if normalized.benchmark_id == "tpchavoc" else q.query_id
+            key = query_key(q)
             existing = extracted.get(key)
             if existing is not None and self._is_failed_query_status(existing.get("status")):
                 continue
@@ -1088,6 +1127,9 @@ class ResultExporter:
                 "rows_returned": q.rows_returned,
                 "status": q.status,
             }
+        for key, time_ms in representative_query_times(normalized.queries, query_key).items():
+            if not self._is_failed_query_status(extracted[key]["status"]):
+                extracted[key]["execution_time_ms"] = time_ms
         return extracted
 
     def _assess_performance_change(self, performance_changes: dict[str, Any]) -> str:
@@ -1124,12 +1166,6 @@ class ResultExporter:
         summary = comparison.get("summary", {})
         performance_changes = comparison.get("performance_changes", {})
         query_comparisons = comparison.get("query_comparisons", [])
-        compatibility_warnings_html = "".join(
-            '<div class="metric regressed" style="margin-bottom: 20px;">'
-            f"<h3>{label} warning</h3>"
-            f"<p>{html_escape(warning, quote=True)}</p></div>"
-            for label, _, warning in compatibility_warnings(comparison)
-        )
         total_queries_compared = html_escape(str(summary.get("total_queries_compared", 0)), quote=True)
         improved_queries = html_escape(str(summary.get("improved_queries", 0)), quote=True)
         regressed_queries = html_escape(str(summary.get("regressed_queries", 0)), quote=True)
@@ -1183,7 +1219,7 @@ class ResultExporter:
             <h1>Performance Comparison Report</h1>
             <p>Generated: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}</p>
         </div>
-        {compatibility_warnings_html}
+        {_comparison_notices_html(comparison)}
         <div class="summary">
             <div class="metric neutral">
                 <h3>Queries Compared</h3>

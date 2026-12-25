@@ -670,6 +670,9 @@ class SQLiteAdapter(PlatformAdapter):
             rows = cursor.fetchall()
             return _format_sqlite_query_plan(rows) if rows else None
         except Exception as e:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(e)
             self.logger.debug(f"Failed to get SQLite query plan: {e}")
             return None
         finally:

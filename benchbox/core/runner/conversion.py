@@ -19,7 +19,7 @@ from benchbox.core.manifest import (
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.datagen_contract import recorded_output_stamp
-from benchbox.utils.datagen_manifest import directory_file_states, file_sha256
+from benchbox.utils.datagen_manifest import directory_file_states, file_sha256, layout_requested
 from benchbox.utils.datagen_version import native_source_staleness
 from benchbox.utils.format_converters import (
     ConversionOptions,
@@ -101,6 +101,7 @@ def _chunk_order_key(entry: Any) -> list[str | int]:
 
 class FormatConversionOrchestrator:
     def __init__(self) -> None:
+        self.kept_codecs: set[str] = set()
         self._converters = {
             "parquet": ParquetConverter(),
             "delta": DeltaConverter(),
@@ -159,21 +160,9 @@ class FormatConversionOrchestrator:
                 logger.warning(f"No source files found for table: {table_name}")
                 continue
 
-            if (
-                source_format == "parquet"
-                and target_key != "parquet"
-                and manifest.extra_fields.get("generator_backend") == NATIVE_BACKEND_NAME
-            ):
-                raise RuntimeError(
-                    f"Cannot convert {table_name} from parquet to {target_format} without delimited source files; "
-                    "regenerate the data without --format parquet"
-                )
-
             if source_format == target_key:
                 if not base_options.partition_cols and all(f.exists() for f in source_files):
-                    if base_options.validate_row_count:
-                        expected_rows = _expected_rows(base_options, source_entries)
-                        self._validate_existing_same_format_files(table_name, target_key, source_files, expected_rows)
+                    self._keep_target_files(table_name, target_key, source_files, source_entries, base_options)
                     logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                     continue
                 raise RuntimeError(
@@ -239,6 +228,21 @@ class FormatConversionOrchestrator:
     def _converted_without_stamp(manifest: ManifestV2, target_format: str) -> bool:
         return target_format not in manifest.format_preference and all(
             target_format in table.formats for table in manifest.tables.values()
+        )
+
+    def _keep_target_files(
+        self,
+        table_name: str,
+        target_key: str,
+        source_files: list[Path],
+        source_entries: list[Any],
+        options: ConversionOptions,
+    ) -> None:
+        if options.validate_row_count:
+            expected_rows = _expected_rows(options, source_entries)
+            self._validate_existing_same_format_files(table_name, target_key, source_files, expected_rows)
+        self.kept_codecs.update(
+            codec for entry in source_entries if (codec := entry.metadata.get("compression", entry.compression))
         )
 
     def _write_native_parquet(
@@ -314,6 +318,11 @@ class FormatConversionOrchestrator:
         if not layout:
             return
         if target_format != layout["format"]:
+            if not layout_requested(layout):
+                raise DatagenBackendError(
+                    f"This dataset holds only {layout['format']} tables, with no delimited files to convert. "
+                    f"Regenerate it with --table-format {target_format}."
+                )
             raise DatagenBackendError(
                 f"Cannot convert organized {layout['format']} tables to {target_format} and preserve their layout. "
                 "Generate the organized data directly in the requested format."

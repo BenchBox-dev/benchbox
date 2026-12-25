@@ -29,6 +29,8 @@ class StarRocksTPCDIHooks(MySqlWireTPCDIHooks):
 
     def stream_load(self, relation: str, headers: Mapping[str, str], path: str) -> None:
         adapter: Any = self._adapter
-        target = StreamLoadTarget(adapter.host, adapter.http_port, adapter.database, adapter.username, adapter.password)
+        target = StreamLoadTarget(
+            adapter.host, adapter.http_port, adapter.database, adapter.username, adapter.password, adapter.port
+        )
 
         stream_load(target, relation, dict(headers), lambda: file_chunks(Path(path)), adapter.logger)

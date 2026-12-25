@@ -22,11 +22,6 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--staging", type=Path, required=True, help="TPC-DI staging directory with its manifest")
     parser.add_argument("--database", type=Path, required=True, help="new DuckDB database file")
     parser.add_argument("--output", type=Path, required=True, help="result JSON file")
-    parser.add_argument(
-        "--allow-third-party-extensions",
-        action="store_true",
-        help="allow loading the community extension that reads CustomerMgmt.xml",
-    )
     return parser.parse_args(argv)
 
 
@@ -35,9 +30,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         raise SystemExit(f"{args.database} exists; name a new database file")
     benchmark = TPCDIBenchmark(scale_factor=args.scale_factor, output_dir=args.database.parent / "tpcdi-output")
     benchmark.source_staging_dir = args.staging
-    adapter = DuckDBAdapter(
-        database_path=str(args.database), allow_third_party_extensions=args.allow_third_party_extensions
-    )
+    adapter = DuckDBAdapter(database_path=str(args.database))
     with sql_translation_context(strict=True) as translation_outcomes:
         result = adapter.run_benchmark(benchmark, benchmark_name="tpcdi", test_execution_type="power")
     return {

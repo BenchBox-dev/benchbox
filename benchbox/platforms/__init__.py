@@ -556,6 +556,7 @@ pg-duckdb|duckdb_db_path|Path to the DuckDB database file pg_duckdb attaches|{}
 ducklake|metadata_path|DuckLake catalog metadata file path (.ducklake)|{}
 ducklake|data_path|DuckLake Parquet data directory (local path or cloud URI: s3://, gs://, az://)|{}
 ducklake|catalog|DuckLake catalog backend: duckdb, sqlite, or postgres|{'choices': ('duckdb', 'sqlite', 'postgres'), 'default': 'duckdb'}
+ducklake|parquet_compression|Parquet codec for files DuckLake writes (default: zstd)|{'choices': ('zstd', 'snappy', 'gzip', 'none')}
 ducklake|pg_host|PostgreSQL hostname for the postgres catalog backend|{'default': 'localhost'}
 ducklake|pg_port|PostgreSQL port for the postgres catalog backend|{'parser': 'int', 'default': 5432}
 ducklake|pg_database|PostgreSQL database name for the postgres catalog backend (must already exist; DuckLake does not CREATE DATABASE)|{}

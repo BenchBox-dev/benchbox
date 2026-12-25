@@ -147,6 +147,10 @@ def unmeasured_statements() -> Iterator[None]:
         _UNMEASURED_STATEMENTS.reset(token)
 
 
+def statements_are_unmeasured() -> bool:
+    return _UNMEASURED_STATEMENTS.get()
+
+
 class ExecutionEngineHook:
     OBSERVED_ENGINE_SOURCE: ObservedSource = "none"
     OBSERVATION_AT_RUN_END: bool = False
@@ -289,5 +293,6 @@ __all__ = [
     "resolve_requested",
     "summarize_observed_engines",
     "supported_execution_engines",
+    "statements_are_unmeasured",
     "unmeasured_statements",
 ]

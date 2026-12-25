@@ -397,6 +397,9 @@
           "type_union_null_batch_column"
         ]
       ],
+      "pyspark:dataframe": [
+        []
+      ],
       "starrocks:sql": [
         [
           "flag_comparisons_to_boolean",
@@ -444,6 +447,7 @@
         "decorrelate_aggregate_scalar_subqueries",
         "type_union_null_batch_column"
       ],
+      "pyspark:dataframe": [],
       "starrocks:sql": [
         "flag_comparisons_to_boolean",
         "aggregate_correlated_scalar_subqueries",
@@ -480,6 +484,9 @@
       ],
       "postgresql:sql": [
         "46687b09c96c6d85a246b77da542935a1594a8aeba683ea0cc6204edb0992a5b"
+      ],
+      "pyspark:dataframe": [
+        "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ],
       "starrocks:sql": [
         "75ff7a5dea164a42df7c5915100c3b2b5c6da3dc6070b372e75a60cecd50fb55"
@@ -1109,7 +1116,8 @@
       ],
       "datafusion:dataframe": [
         "9d14b93a4898dd7fa41a842389970d4b9e7f51971856399108ddb568dd48367a",
-        "1311b59c5317a44c57113c8f291ec57107abf7f38e29da9db5f19597c5a766e3"
+        "1311b59c5317a44c57113c8f291ec57107abf7f38e29da9db5f19597c5a766e3",
+        "20df43c5e1802d1775dcfbc8d7e9f696e7279703ec922b90207bd6adb054ec5f"
       ],
       "datafusion:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
@@ -1122,7 +1130,8 @@
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
       "pandas:dataframe": [
-        "d455d4df220b4e119b2dd93d42ab93a85c712b4e69148e9945f71f24cc478f5f"
+        "d455d4df220b4e119b2dd93d42ab93a85c712b4e69148e9945f71f24cc478f5f",
+        "a79ff587a37fe292cdad0f38dce2e2c9247db806135bf6951cf10a5147753860"
       ],
       "polars:dataframe": [
         "4f94fd19701fd260f671c5c16940dd8811b1d3431fda8f660a4d8b421d5dc452",
@@ -1130,13 +1139,127 @@
         "cf415bb8cf5a5f11bdfce13242681dc51af4fb2e8ba90eebf776b17d0074b644",
         "669b676be2202f982fabd8fb24d50aaa56c9cc1458f0468872208ad1f6bf4d96",
         "0acd36faae7944c510f7f1e2e2ddec80d17c494e8175689f7b527709ecfe515d",
-        "cdeea515e07bac71ecdec92bb0fc73ae5e2c33755831036c58dfa4db271b8d6d"
+        "cdeea515e07bac71ecdec92bb0fc73ae5e2c33755831036c58dfa4db271b8d6d",
+        "131c1be602f6104d5a014efe0742916df452f62f97f391c308e6a84357c20e53"
       ],
       "postgresql:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
+      "pyspark:dataframe": [
+        "9c2036333d20833fb6af8f14d140fc13d80e5ff7906c55dcc7c4d1e7ed1471d2"
+      ],
       "starrocks:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ]
+    },
+    "accepted_strategies": {
+      "cedardb:sql": [
+        {
+          "apply": "update_insert_transaction",
+          "boolean": "boolean",
+          "ingest": "copy_from_stdin",
+          "xml": "client_python"
+        }
+      ],
+      "clickhouse-local:sql": [
+        {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "chdb_csv",
+          "xml": "client_python"
+        }
+      ],
+      "clickhouse-server:sql": [
+        {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "http_insert",
+          "xml": "client_python"
+        }
+      ],
+      "datafusion:dataframe": [
+        {
+          "apply": "delta_commit",
+          "boolean": "boolean",
+          "ingest": "arrow_csv",
+          "xml": "client_python"
+        }
+      ],
+      "datafusion:sql": [
+        {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "datafusion_csv",
+          "xml": "client_python"
+        }
+      ],
+      "duckdb:sql": [
+        {
+          "apply": "update_insert_transaction",
+          "boolean": "schema_emit",
+          "ingest": "read_csv",
+          "xml": "webbed"
+        },
+        {
+          "apply": "update_insert_transaction",
+          "boolean": "schema_emit",
+          "ingest": "read_csv",
+          "xml": "client_python"
+        }
+      ],
+      "ducklake:sql": [
+        {
+          "apply": "update_insert_transaction",
+          "boolean": "schema_emit",
+          "ingest": "read_csv",
+          "xml": "client_python"
+        }
+      ],
+      "pandas:dataframe": [
+        {
+          "apply": "delta_commit",
+          "boolean": "boolean",
+          "ingest": "arrow_csv",
+          "xml": "client_python"
+        }
+      ],
+      "polars:dataframe": [
+        {
+          "apply": "delta_commit",
+          "boolean": "boolean",
+          "ingest": "polars_csv",
+          "xml": "client_python"
+        },
+        {
+          "apply": "delta_commit",
+          "boolean": "boolean",
+          "ingest": "arrow_csv",
+          "xml": "client_python"
+        }
+      ],
+      "postgresql:sql": [
+        {
+          "apply": "update_insert_transaction",
+          "boolean": "boolean",
+          "ingest": "copy_from_stdin",
+          "xml": "client_python"
+        }
+      ],
+      "pyspark:dataframe": [
+        {
+          "apply": "delta_commit",
+          "boolean": "boolean",
+          "ingest": "arrow_csv",
+          "xml": "client_python"
+        }
+      ],
+      "starrocks:sql": [
+        {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "stream_load",
+          "xml": "client_python"
+        }
       ]
     },
     "base": "databricks-tpc-di@8e0f944",
@@ -1151,75 +1274,7 @@
       "prospect-demographics-matched-by-name-and-address",
       "fact-lookups-at-trade-creation",
       "prospect-batchid-of-last-change"
-    ],
-    "strategies": {
-      "cedardb:sql": {
-        "apply": "update_insert_transaction",
-        "boolean": "boolean",
-        "ingest": "copy_from_stdin",
-        "xml": "client_python"
-      },
-      "clickhouse-local:sql": {
-        "apply": "shadow_swap",
-        "boolean": "boolean",
-        "ingest": "chdb_csv",
-        "xml": "client_python"
-      },
-      "clickhouse-server:sql": {
-        "apply": "shadow_swap",
-        "boolean": "boolean",
-        "ingest": "http_insert",
-        "xml": "client_python"
-      },
-      "datafusion:dataframe": {
-        "apply": "delta_commit",
-        "boolean": "boolean",
-        "ingest": "arrow_csv",
-        "xml": "client_python"
-      },
-      "datafusion:sql": {
-        "apply": "shadow_swap",
-        "boolean": "boolean",
-        "ingest": "datafusion_csv",
-        "xml": "client_python"
-      },
-      "duckdb:sql": {
-        "apply": "update_insert_transaction",
-        "boolean": "schema_emit",
-        "ingest": "read_csv",
-        "xml": "webbed"
-      },
-      "ducklake:sql": {
-        "apply": "update_insert_transaction",
-        "boolean": "schema_emit",
-        "ingest": "read_csv",
-        "xml": "webbed"
-      },
-      "pandas:dataframe": {
-        "apply": "delta_commit",
-        "boolean": "boolean",
-        "ingest": "arrow_csv",
-        "xml": "client_python"
-      },
-      "polars:dataframe": {
-        "apply": "delta_commit",
-        "boolean": "boolean",
-        "ingest": "polars_csv",
-        "xml": "client_python"
-      },
-      "postgresql:sql": {
-        "apply": "update_insert_transaction",
-        "boolean": "boolean",
-        "ingest": "copy_from_stdin",
-        "xml": "client_python"
-      },
-      "starrocks:sql": {
-        "apply": "shadow_swap",
-        "boolean": "boolean",
-        "ingest": "stream_load",
-        "xml": "client_python"
-      }
-    }
+    ]
   },
   "tpcdi_source": {
     "downsample": {

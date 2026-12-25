@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Polars DataFrame TPC-DI results now name the CSV reader they use, PyArrow (arrow_csv), instead of polars_csv. Results already published with the old name still validate."
+    }
+  ]
+}

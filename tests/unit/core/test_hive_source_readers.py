@@ -29,7 +29,7 @@ def _value(column, row: int):
     if sql_type == "INTEGER":
         return row if column.name in {"o_orderkey", "l_orderkey", "l_linenumber"} else 1
     if sql_type.startswith("DECIMAL"):
-        return f"{row}.50"
+        return str(row) if column.name == "l_quantity" else f"{row}.50"
     if sql_type == "DATE":
         return "1995-01-01"
     if column.name == "l_shipmode":

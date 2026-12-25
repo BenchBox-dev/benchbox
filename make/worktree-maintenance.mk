@@ -18,5 +18,6 @@ soundness-drain-self-test:
 	@uv run -- python _project/scripts/soundness_drain_report.py --self-test
 
 .PHONY: worktree-audit
+worktree-audit: export WORKTREE_AUDIT_FORMAT = $(FORMAT)
 worktree-audit:
-	@uv run -- python _project/scripts/worktree_audit.py $(if $(FORMAT),--format $(FORMAT),)
+	@uv run -- python _project/scripts/worktree_audit.py $(if $(FORMAT),--format $$WORKTREE_AUDIT_FORMAT,)

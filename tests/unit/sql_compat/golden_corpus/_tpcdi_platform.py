@@ -10,7 +10,7 @@ from benchbox.core.tpcdi.etl.apply import shadow_statements
 from benchbox.core.tpcdi.etl.historical import HISTORICAL_STEPS, TransformStep
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_DIR, INCREMENTAL_INGEST_STEPS, INCREMENTAL_STEPS
 from benchbox.core.tpcdi.etl.render import render_sql
-from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, WEBBED_LOADED_SQL, IngestStep, prepare_step
+from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, IngestStep, prepare_step
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.phases import COMPLETION_RECORD_SQL, LATEST_BATCH_SQL
 from benchbox.core.tpcdi.platform_profile import profile_for
@@ -31,7 +31,6 @@ PHASE_STATEMENTS = {
     **AUDIT_SQL,
     "latest_batch": LATEST_BATCH_SQL,
     "completion_record": COMPLETION_RECORD_SQL,
-    "webbed_loaded": WEBBED_LOADED_SQL,
 }
 
 APPENDIX_NAMES = tuple(APPENDIX_FILES)
