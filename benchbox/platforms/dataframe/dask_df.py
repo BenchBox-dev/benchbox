@@ -445,6 +445,11 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         declared = {name: dtype for name, dtype in df._meta.dtypes.items() if isinstance(dtype, pd.ArrowDtype)}
         return df.map_partitions(partial(_restore_partition_types, declared=declared), meta=df._meta)
 
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.dataframe.dask_df_tpcdi import DaskDataFrameTPCDIHooks
+
+        return DaskDataFrameTPCDIHooks()
+
     def create_etl_context(self, partitions: int = 4) -> Any:
         from benchbox.platforms.dataframe.pandas_family_etl import PandasEtlContext
 

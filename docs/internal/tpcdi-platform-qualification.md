@@ -78,6 +78,14 @@ An engine whose own audit cannot finish within two hours, after approved
 rewrites and standard tuning, is not supported. There is no DuckDB-export audit
 fallback for SQL engines.
 
+### Dask (DataFrame mode)
+
+Dask runs the pandas transforms on four partitions on the default distributed
+engine, and collects each step's output into one pandas frame for the Delta
+commit. The adapter restores declared column types after shuffle, merge and
+`drop_duplicates`, which return decimals and strings as objects on that engine.
+The profile is `dask_df_tpcdi_rewrites.py`.
+
 ## Data visibility
 
 While an incremental update runs, a reader can see part of a batch: some steps

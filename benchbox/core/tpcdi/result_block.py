@@ -31,9 +31,11 @@ PANDAS_FILES = tuple(
     Path(__file__).resolve().parents[2] / f"platforms/dataframe/{name}.py"
     for name in ("pandas_df", "pandas_family_etl", "pandas_family_expr")
 )
+DASK_FILE = Path(__file__).resolve().parents[2] / "platforms/dataframe/dask_df.py"
 EXPRESSION_LAYER = (WINDOW_SPEC_FILE, EXPRESSION_FAMILY_FILE, UNIFIED_FRAME_FILE)
 ENGINE_LAYER = {
     "datafusion": (*EXPRESSION_LAYER, DATAFUSION_FILE, DATAFUSION_IDENTIFIERS_FILE),
+    "dask": (WINDOW_SPEC_FILE, DASK_FILE, *PANDAS_FILES[1:]),
     "pandas": (WINDOW_SPEC_FILE, *PANDAS_FILES),
     "polars": (*EXPRESSION_LAYER, POLARS_FILE),
 }
