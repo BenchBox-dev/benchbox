@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "The check fails on a probe recipe that pastes an unlisted value and passes on the exported form (tests).",
+    "Each exception names one variable and its reason; no wildcards.",
+    "The check runs in required CI, and its false-report count on develop is recorded here before it is enabled. If the owner chooses documentation only, that decision is recorded instead.",
+    "An existing docs page states the passing rule, both groups that must not receive outside text, and the two forms that cannot be guarded.",
+    "tests/unit/test_makefile_command_line_values.py passes unchanged; merged PR with hosted review SHIP."
+  ],
+  "description": "## Problem\n#5323 made make treat command-line values as data. It also changed existing recipes to read exported variables. Two gaps remain:\n1. Nothing stops a new recipe from pasting a value, for example `--title \"$(TITLE)\"`. The tests check named targets only. Since the guard keeps `$(command)` literal, a pasted value now reaches the shell, which runs it.\n2. The rules exist only in the PR body. No page in `docs/` says that `X='$(HOME)/data'` is now literal, or which variables accept shell text by design.\n\nShell word lists by design: PYTEST_ARGS, SENTINEL_ARGS, SQL_EXECUTION_GATE_ARGS, DEV_LOOP_METRICS_ARGS, CI_USAGE_ARGS, SPELLCHECK_EXCLUDE_PATHS. Command fragments by design: MAKE, COMPOSE, COMPOSE_ADMIT, BATCH_SCRIPT, HOST_LOCK_CLI, CI_LINUX_ENV, EXECUTION_ENGINE_OPTION, REMOTE_ARM_GATE. The full table, with a reason for each value, is in the body of #5323.\n\n## Change\n1. Add one check that fails when a recipe line pastes a variable a caller can set and that is not on a short reviewed list with a reason. Extend an existing check of make files if one fits.\n2. Add a short section to an existing agent page: how to pass a value, the two groups that must never receive outside text, and the two forms no Makefile can guard (`NAME:=value` and `MAKEFILES=...`).\n\n## Decision gates\n- Build the check only if it finds every pasted value in the #5323 table with no more than about 10 false reports on current develop. Otherwise record the counts here and ask the owner whether to deliver the documentation alone.\n- Turning a word list such as PYTEST_ARGS into separate arguments changes how people call make. That is an owner decision and is not part of this item.\n\n## Verification rubric\nPass: a probe recipe that pastes a new value fails the check; the same recipe reading `$${NAME:-}` passes; the check passes on develop with only listed exceptions.\nFail: the list uses wildcards, an entry has no reason, or the check looks only at named targets.\n## Guardrails\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip or xfail, loosen a threshold, bypass a check, lift a hold or post a stand-in review.\n- Arm with one `make pr-arm` job, only when required CI is green and the hosted review says SHIP on the exact head.\n- No explanatory comments or docstrings (`make comment-policy-check`).\n- Probe only with a harmless `touch` in a temporary folder, and never against a target that writes to GitHub, pushes, deletes or starts heavy work.\n- Do not rename targets or variables, or change how a legitimate value is passed.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5323",
+    "make/command-line-values.mk",
+    "tests/unit/test_makefile_command_line_values.py",
+    "docs/agent/heavy-work.md"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T18:58:10Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6775d537f9bf4b8191fe78e936be0143",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

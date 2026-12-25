@@ -47713,6 +47713,13 @@
       "status": "done",
       "title": "Make platform capabilities entirely test-derived"
     },
+    "make-recipes-reject-new-pasted-values-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop new make recipes from pasting command-line values into the shell, and document the exceptions"
+    },
     "make-todo-db-shadow-cutover-portable": {
       "claim": null,
       "needs": [],
