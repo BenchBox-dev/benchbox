@@ -46616,6 +46616,13 @@
       "status": "done",
       "title": "Connection usernames are exported in clear in internal result metadata"
     },
+    "invalid-layout-request-discards-good-data-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Keep existing data reusable after a refused layout request"
+    },
     "investigate-aws-athena-non-spark-iceberg-support": {
       "claim": null,
       "needs": [],

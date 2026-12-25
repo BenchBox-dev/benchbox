@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Plain data, then partition=lineitem.nope (refused), then a plain run: the third step reuses the data (test; it regenerates on develop).",
+    "An interrupted generation is still detected and rebuilt (existing tests pass).",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "Reproduced 2026-12-25 at SF 0.01. Code: benchbox/base.py:63; benchbox/utils/generation_marker.py.",
+  "description": "Problem: a layout request that names an unknown column fails correctly, but leaves a marker behind, and the next ordinary run rebuilds the whole dataset. Outcome: a refused request changes nothing.\nDecision gates: validate tables and columns before the marker is written; do not weaken the marker's protection for interrupted generations.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:51:48Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ba5fc5a4b08540cfb03c59cd05815b19",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
