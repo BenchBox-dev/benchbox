@@ -6,6 +6,17 @@
     "If changed: merged with required CI passed and hosted review SHIP; both cited."
   ],
   "context": "2026-12-24, 30-day count (2026-11-24 to 2026-12-24T16:04Z). Not closed; owner asked for detail first.\nMethod: all 3,151 ci.yml runs listed; jobs of every attempt read for the 1,367 non-text-edit runs that failed, were cancelled or were re-run; no failed lookups. A timeout is a cancelled job annotated with the maximum execution time, plus shard 2 of 51370566058, which kept no log.\n33 timed-out jobs: Windows framing 22, macOS framing 1, windows-tests 9, medium shard 1. 15 not re-run, 4 re-run in part, 14 re-run in full: gate of three is MET.\nFull re-runs, minutes spent repeating jobs that had passed (1,352 in total). Framing: 46770570230 82, 46925404829 124, 47364013787 85, 47860309494 101, 48421844258 79, 48828161331 104, 48902184738 56, 49681222351 122, 49794520632 97, 50062324239 86, 50062312941 94 (macOS). windows-tests, all #5073: 49841483902 110, 50062380660 105 (attempt 1) and 107 (attempt 2).\nWhether make pr-rerun or a person started them is not recorded.\nSince #5137 removed framing from PR CI (2026-12-19T20:02Z): 2 timeouts, 51346618981 (windows-tests) and 51370566058 (medium shard 2), both re-run in part. windows-tests hangs are tracked in windows-test-child-process-hang-guard-20261124.\nReason for the current rule: #3109 introduced it; its message states the rule but gives no reason.\nOptions: (a) close with no change, which departs from the gate and needs the owner; (b) use --failed when every cancelled job has the time-limit annotation, with the listed tests.\n\n25 Dec 2026: one more case after the 30-day count: PR 5298, run 51613842173. Only windows-tests timed out (45 minutes) and core failed because of it, but make pr-rerun repeated all 57 jobs as attempt 2, which passed.",
+  "decisions": [
+    {
+      "actor": "release-simplification-20261222",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-25T18:47:13Z",
+      "session": "f8505fb915824917a16a43451d3245e1",
+      "source": "Owner message in BenchBox session, 2026-12-25",
+      "text": "Close with no change, as an exception to the three-case gate."
+    }
+  ],
   "description": "## Problem\nscripts/pr_rerun.py re-runs the whole CI run when any job in it is cancelled. GitHub also reports a job that hit its time limit as cancelled, so one stuck runner costs a full run.\n\nEvidence: CI run 51370566058 (#5272), attempt 2, 2026-12-23. Medium shard 2 in the plain Trunk lane normally takes 9 to 14 minutes. It ran 55 minutes, past its own 25-minute step limit and the 45-minute job limit, and kept no log, which points to a lost runner. Every other test job passed. gh run rerun --failed repeated only that shard and core, and attempt 3 passed. make pr-rerun would have repeated every job.\n\n## Outcome\nA run whose only non-passing jobs timed out, or depend on one that did, repeats only those jobs.\n\n## Steps\n1. Find in Git history and the tracker why a cancelled job forces a full run.\n2. Count how often this happened in the last 30 days: runs with a timed-out job, and how many were then re-run whole.\n3. If the gate passes, separate a timeout from a real cancellation using the job annotation or duration, with tests.\n\n## Decision gates\n- Fewer than three cases in 30 days: record the count and close with no change.\n- The reason for the full re-run still applies to timeouts: record it and close.\n- Three or more: make the smallest change in scripts/pr_rerun.py.\n\n## Guardrails\n- Work in a linked worktree (make worktree-create, make agent-write-preflight), human commit identity, named paths only.\n- Never add skip or xfail, loosen a threshold, bypass a check, lift a hold or post a stand-in review.\n- Merge only with required CI passed and the hosted review at SHIP on the exact head. A second failure of the same check is investigated, not re-run.\n- A run cancelled by a newer push or by a person must still re-run whole.\n- A would-block duration verdict must still re-run whole, and the three-attempt limit stays.\n- A failed lookup must refuse, never choose the smaller re-run.\n- Do not raise any time limit.",
   "links": [
     "scripts/pr_rerun.py",
@@ -36,6 +47,14 @@
       "op": "update",
       "op_id": "de0d4cbbf3bf40e8b8fc5616a6af3d1a",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-25T18:47:13Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "458b8ee69fda51eb124328d9561f0e9d",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
 }
