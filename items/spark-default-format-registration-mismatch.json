@@ -4,7 +4,7 @@
     "A load either registers tables in the format of the uploaded files or stops before upload with a message that says how to convert the data.",
     "Tests use real file types, not placeholder bytes, and fail on the current code."
   ],
-  "context": "Guardrail: no live cloud calls or spend without owner approval.",
+  "context": "Guardrail: no live cloud calls or spend without owner approval.\n\n2026-12-25: overlaps managed-spark-table-format-over-parquet, which was filed the next day for the same Fabric and Quanton statements over uploaded Parquet. This item also covers default .tbl uploads. Do them together in one PR. Recommendation to the owner: keep this item, move the local Spark row-count test into it, and drop the other. Not dropped, because that is the owner's decision.\nDecision gates: reproduce on local Spark first. Writing the requested format or registering the uploaded format changes what a run measures, so the owner chooses.\nVerification rubric: pass when a default TPC-H load on each platform either reads the right row counts with the recorded format matching the files, or stops before upload with a conversion hint. Fail if a result says Delta or Iceberg for files in another format.\nGuardrails: linked worktree; no live cloud run without approval in the current task; no skipped or loosened checks.",
   "description": "Found while reviewing external tables; not caused by that work. Fabric Spark uploads default .tbl files but creates Delta tables over them. Quanton defaults to Iceberg and runs CREATE TABLE USING ICEBERG LOCATION over uploaded Parquet or .tbl files. Both probably fail or read nothing. This comes from reading the code; neither has been run live.",
   "links": [
     "benchbox/platforms/azure/fabric_spark_adapter.py",
@@ -17,6 +17,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "925195df196c490daf219121c37c3cf1",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-25T18:49:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "75eb15169c9e48f5bba5b9b3f005c435",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
