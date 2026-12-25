@@ -141,7 +141,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     def _prepare_input_layout(self) -> None:
         if self._layout_request is not None:
             assert self._profile is not None
-            input_layout.refuse_unreadable(self._profile.platform, self._layout_request)
+            input_layout.refuse_untested_platform(self._profile.platform)
             self._input_layout = input_layout.prepare(
                 self.source_staging_dir, self.config.source_dir, self._layout_request
             )

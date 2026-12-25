@@ -319,7 +319,10 @@ result; not comparable to TPC Benchmark Results."
   columns) and `parts=N`, for `Trade`, `TradeHistory`, `CashTransaction`,
   `HoldingHistory`, `WatchHistory` and `DailyMarket`. `parts=N` also splits
   `CustomerMgmt.xml` and the FINWIRE records. Sorting and clustering apply to
-  all three batches; splitting applies to the historical batch.
+  all three batches; splitting applies to the historical batch. Layouts, and the
+  input formats below, are offered on DuckDB, DataFusion, ClickHouse Local,
+  Polars and pandas. Other engines, PostgreSQL, CedarDB and StarRocks included,
+  refuse them.
 
   ```bash
   benchbox run --platform datafusion --benchmark tpcdi --scale 3 --phases generate,load,power --file-layout cluster=WatchHistory.w_c_id,cluster=WatchHistory.w_s_symb,parts=4
@@ -341,9 +344,7 @@ result; not comparable to TPC Benchmark Results."
 - **Input formats.** `--table-format parquet` loads the six large pipe files as
   Parquet (`parquet:zstd`, `parquet:snappy` or `parquet:none` picks the codec), and
   `--compression zstd` loads them as Zstandard text. Both work with
-  `--file-layout`, and both make the run non-standard. They are offered on
-  DuckDB, DataFusion, ClickHouse Local, Polars and pandas, not on PostgreSQL,
-  CedarDB or StarRocks.
+  `--file-layout`, and both make the run non-standard.
   From Python, pass `data_organization={"output_format": "parquet"}` (`zstd` unless
   `compression` says otherwise) or `{"compression": "zstd"}`. A
   `DataOrganizationConfig` object must name its `output_format`. The load phase converts the files, so `benchbox

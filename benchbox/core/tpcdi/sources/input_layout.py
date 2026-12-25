@@ -33,7 +33,7 @@ OFFERED = (
     "or Parquet (--table-format parquet, snappy, zstd or none)"
 )
 _CODECS = {"text": ("none", "zstd"), "parquet": ("none", "snappy", "zstd")}
-_FORMAT_PLATFORMS = ("duckdb", "datafusion", "clickhouse-local", "polars", "pandas")
+_LAYOUT_PLATFORMS = ("duckdb", "datafusion", "clickhouse-local", "polars", "pandas")
 _SETTING_NAMES = {
     "partition_by": "partition=",
     "table_partition_configs": "partition=",
@@ -97,11 +97,11 @@ def refuse_unused_settings(*, compression: bool, table_format: str | None) -> No
         )
 
 
-def refuse_unreadable(platform: str | None, request: LayoutRequest) -> None:
-    if request.converts and str(platform).split(":")[0].removesuffix("-df") not in _FORMAT_PLATFORMS:
+def refuse_untested_platform(platform: str | None) -> None:
+    if str(platform).split(":")[0].removesuffix("-df") not in _LAYOUT_PLATFORMS:
         raise ValueError(
-            f"TPC-DI Parquet and Zstandard inputs are not offered on {platform}; "
-            f"they are offered on {', '.join(_FORMAT_PLATFORMS)}."
+            f"TPC-DI input layouts and formats are not offered on {platform}; "
+            f"they are offered on {', '.join(_LAYOUT_PLATFORMS)}."
         )
 
 
@@ -126,9 +126,9 @@ def cli_payload(
     settings = parse_file_layout(file_layout) if file_layout is not None else {}
     output = {"output_format": table_format or "text", "compression": codec or "none"}
     payload = {**(tuning or {}), **settings, **output}
-    request = request_from(DataOrganizationConfig.from_dict(payload))
+    request_from(DataOrganizationConfig.from_dict(payload))
     if platform is not None:
-        refuse_unreadable(platform, request)
+        refuse_untested_platform(platform)
     return payload
 
 

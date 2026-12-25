@@ -391,11 +391,11 @@ def test_a_config_object_without_an_output_format_is_refused(config: DataOrganiz
 
 
 @pytest.mark.medium
-def test_a_text_config_object_writes_plain_text_on_an_engine_without_converted_inputs(staging: Path) -> None:
+def test_a_text_config_object_writes_plain_text(staging: Path) -> None:
     config = DataOrganizationConfig(table_configs={"Trade": [SortColumn(name="t_id")]}, output_format="text")
     run = TPCDIBenchmark(scale_factor=0.01, output_dir=staging.parents[1], data_organization=config)
 
-    run.begin_dataframe_run(profile_for("postgresql", "sql"))
+    run.begin_dataframe_run(profile_for("polars", "dataframe"))
 
     assert (run.etl_source_dir / "Batch1" / "Trade.txt").is_file()
     run.release_input_layout()
@@ -403,10 +403,15 @@ def test_a_text_config_object_writes_plain_text_on_an_engine_without_converted_i
 
 @pytest.mark.medium
 @pytest.mark.parametrize("platform", ["postgresql", "cedardb", "starrocks"])
-def test_an_engine_without_a_proven_reader_refuses_parquet_before_copying(staging: Path, platform: str) -> None:
-    run = TPCDIBenchmark(
-        scale_factor=0.01, output_dir=staging.parents[1], data_organization={"output_format": "parquet"}
-    )
+@pytest.mark.parametrize(
+    "settings",
+    [{"table_configs": {"Trade": [{"name": "t_id"}]}}, {"parts": 2}, {"output_format": "parquet"}],
+    ids=["sort", "parts", "parquet"],
+)
+def test_an_engine_that_never_loaded_a_layout_refuses_it_before_copying(
+    staging: Path, platform: str, settings: dict
+) -> None:
+    run = TPCDIBenchmark(scale_factor=0.01, output_dir=staging.parents[1], data_organization=settings)
     before = sorted(staging.parent.iterdir())
 
     with pytest.raises(ValueError, match=f"not offered on {platform}"):
@@ -553,15 +558,22 @@ def test_the_command_line_refuses_by_name_before_writing(arguments: list[str], m
 
 
 @pytest.mark.fast
-@pytest.mark.parametrize("arguments", [["--table-format", "parquet"], ["--compression", "zstd"]])
-def test_the_command_line_refuses_a_format_postgresql_cannot_load(arguments: list[str], tmp_path: Path) -> None:
-    command = ["run", "--platform", "postgresql", "--benchmark", "tpcdi", "--scale", "3", "--phases", "load"]
+@pytest.mark.parametrize("platform", ["postgresql", "cedardb", "starrocks"])
+@pytest.mark.parametrize(
+    "arguments",
+    [["--file-layout", "sort=Trade.t_id,parts=2"], ["--table-format", "parquet"], ["--compression", "zstd"]],
+    ids=["layout", "parquet", "zstd"],
+)
+def test_the_command_line_refuses_a_layout_on_an_engine_that_never_loaded_one(
+    platform: str, arguments: list[str], tmp_path: Path
+) -> None:
+    command = ["run", "--platform", platform, "--benchmark", "tpcdi", "--scale", "3", "--phases", "load"]
     command += ["--non-interactive", "--dry-run", str(tmp_path / "dry"), *arguments]
 
     refused = CliRunner().invoke(cli, command)
 
     assert refused.exit_code != 0
-    assert "not offered on postgresql" in " ".join(refused.output.split())
+    assert f"not offered on {platform}" in " ".join(refused.output.split())
 
 
 @pytest.mark.fast
