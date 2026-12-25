@@ -138,8 +138,37 @@ def assert_the_dataframe_benchmark_passes(platform: str, engine: str, tmp_path, 
     assert corpus_rule.tpcdi_evidence_problems(data) == ()
 
 
+@pytest.fixture
+def case_only_column_pairs(monkeypatch) -> set[tuple[str, ...]]:
+    from benchbox.platforms.dataframe.unified_frame import UnifiedLazyFrame
+
+    found: set[tuple[str, ...]] = set()
+
+    def record(columns: list[str]) -> None:
+        spellings: dict[str, set[str]] = {}
+        for column in columns:
+            spellings.setdefault(column.lower(), set()).add(column)
+        found.update(tuple(sorted(names)) for names in spellings.values() if len(names) > 1)
+
+    build, join = UnifiedLazyFrame.__init__, UnifiedLazyFrame.join
+
+    def checked_build(self, df, adapter):
+        build(self, df, adapter)
+        record(self.columns)
+
+    def checked_join(self, other, *args, **kwargs):
+        record([*self.columns, *other.columns])
+        return join(self, other, *args, **kwargs)
+
+    monkeypatch.setattr(UnifiedLazyFrame, "__init__", checked_build)
+    monkeypatch.setattr(UnifiedLazyFrame, "join", checked_join)
+    return found
+
+
 @pytest.mark.parametrize("engine", ["polars", "datafusion", "pandas", "dask", "pyspark"])
-def test_the_expression_family_equals_the_canonical_sql_at_scale_factor_001(engine, staging_dir, canonical):
+def test_the_expression_family_equals_the_canonical_sql_at_scale_factor_001(
+    engine, staging_dir, canonical, case_only_column_pairs
+):
     phases, alerts = canonical
     emitted: list[pa.Table] = []
     warehouse = Warehouse(sink=emitted.append, tables={name: empty_table(name) for name in DELTA_TABLES})
@@ -149,6 +178,7 @@ def test_the_expression_family_equals_the_canonical_sql_at_scale_factor_001(engi
         for name in DELTA_TABLES:
             expected = phases[batch][name]
             assert ordered(warehouse.tables[name]).equals(ordered(expected)), (engine, batch, name)
+    assert case_only_column_pairs == set()
     produced = sorted(
         (row["BatchID"], row["MessageSource"], row["MessageText"], row["MessageType"], row["MessageData"])
         for table in emitted
