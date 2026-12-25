@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Decision gate: the item records, from live check-run data for at least one blocked and one unblocked pull request, when GitHub counts a cancelled suite behind a newer success. If the two cases cannot be told apart from API data, stop and ask the owner before changing the rule.",
+    "A test built from the #5298 data (hold: older cancelled, newer success, merge state BLOCKED) makes pr-rerun plan exactly one re-run, of the cancelled run. It fails before the fix.",
+    "Tests show that the case #3484 fixed still reports no failure, and that CI is not re-run when only a non-CI required check needs it.",
+    "The other callers of check_suites, including pr-arm, are listed with the effect of the change on each, and their tests pass."
+  ],
+  "context": "Guardrails: prefer changing only what pr-rerun does; do not make pr-arm refuse pull requests that merge today. Do not remove the `hold` requirement, edit the ruleset, or change pr-hold.yml's checks. Land through make pr-preflight, pr-open and pr-arm from a linked worktree. Workaround until then: `gh run rerun <cancelled run id> -R BenchBox-dev/BenchBox`, with no push. Related but separate: pr-rerun-one-timed-out-job-reruns-all-20261224, pr-rerun-reruns-stale-merge-ref-20261101, pr-rerun-live-verification.",
+  "description": "Problem: make pr-rerun reports nothing to re-run when a required check has an older CANCELLED suite and a newer SUCCESS suite on the same head, yet the pull request can stay BLOCKED.\n\nObserved on #5298, head 5e320934722e, 2026-12-24: the required check `hold` had a success in run 51613841915 and a cancelled run 51613841933 (pr-hold.yml cancels an earlier run for the same pull request). Auto-merge was armed, every other required check passed and no review thread was open, but GitHub reported BLOCKED. Re-running only 51613841933 gave a second success and GitHub then merged the pull request.\n\nCause in code: NameEvaluation.superseded in _project/scripts/check_suites.py treats a cancelled suite behind a newer success as harmless, a rule added by #3484, so `failed` is empty and plan_reruns returns nothing. pr_rerun.py inherits that answer.\n\nNot proven: that GitHub always counts such a suite. Establish when it does before changing the rule.\n\nExpected outcome: a pull request held up only by a cancelled required check is cleared by the documented command, without re-running CI.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5298",
+    "https://github.com/BenchBox-dev/benchbox/pull/3484",
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/51613841933"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-25T00:55:17Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b31ed323fa564c19b458dfa1a499d96e",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    }
+  ]
+}
