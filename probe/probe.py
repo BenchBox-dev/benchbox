@@ -270,8 +270,8 @@ def publish_timeout():
     evidence(f"{run}-pt", r.json().get("TxnId"))
 
 
-print("VERSION", sql("SELECT @@version_comment"), sql("SELECT current_version()"), flush=True)
 wait_up()
+print("VERSION", sql("SHOW FRONTENDS"), flush=True)
 for step in (lost_response, labels, publish_timeout):
     print("=====", step.__name__, flush=True)
     try:
