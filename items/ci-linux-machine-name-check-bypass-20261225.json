@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "A new test sets both variables with shell text in each one in turn. The text never runs. It fails on develop before the change.",
+    "CI_LINUX_MACHINE alone and BENCHBOX_HEAVY_LINUX_MACHINE alone still select the named machine (tests).",
+    "tests/unit/test_vm_admission_sizing.py passes unchanged.",
+    "Merged PR with required CI green and hosted review SHIP."
+  ],
+  "description": "## Problem\nThe first line of `ci-linux` rejects a machine name with unsafe characters, but checks BENCHBOX_HEAVY_LINUX_MACHINE. A later line pastes `$(CI_LINUX_MACHINE)` into `machine-need --machine ...`. The two are normally equal. If a caller sets both on the command line, the check sees the safe value and the shell receives the other one.\n\nConfirmed on develop d15d6bb7e3 by dry run, so nothing ran:\n    make -n ci-linux 'CI_LINUX_MACHINE=x; touch /tmp/pv/ran; :' BENCHBOX_HEAVY_LINUX_MACHINE=ok CI_LINUX_CMD=true\nThe printed line contains `machine-need --machine x; touch /tmp/pv/ran; :`.\n\nRisk is low: the caller must set two variables, one of them hostile. The hosted review of #5323 noted the mismatch as non-blocking.\n\n## Change\nMake the check and the command read the same value. A test pins the text `$(CI_LINUX_MACHINE)` in that line. Prefer checking CI_LINUX_MACHINE as well, or giving it the shell-escaped form that other pinned values in `make/quality.mk` use.\n\n## Decision gates\n- If the fix needs a change to an existing assertion in tests/unit/test_vm_admission_sizing.py, stop and ask the owner.\n\n## Verification rubric\nPass: with both variables set, a hostile name in either one stops the target before any `container` or `machine-need` command, or stays one quoted word; each variable alone still selects the machine.\nFail: only the order shown above is covered, or setting both to valid names now fails.\n## Guardrails\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip or xfail, loosen a threshold, bypass a check, lift a hold or post a stand-in review.\n- Arm with one `make pr-arm` job, only when required CI is green and the hosted review says SHIP on the exact head.\n- No explanatory comments or docstrings (`make comment-policy-check`).\n- Test with `make -n` or stubbed commands only. Never start, create or stop a real container machine.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5323",
+    "make/quality.mk",
+    "tests/unit/test_vm_admission_sizing.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T18:58:14Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7774e4c85d9c4382ad18e0643d1b8d6a",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

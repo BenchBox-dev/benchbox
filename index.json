@@ -31517,6 +31517,13 @@
       "status": "done",
       "title": "make ci-lint runs local-only guards on CI runners"
     },
+    "ci-linux-machine-name-check-bypass-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Make ci-linux check the same machine name that it pastes into its command"
+    },
     "ci-local-parity-gaps-inventory-lane-isolation": {
       "claim": null,
       "needs": [
