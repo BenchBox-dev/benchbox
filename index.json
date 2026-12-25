@@ -56558,7 +56558,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Run the six-query live check of Redshift cache, query ID, scan and planning figures"
     },
     "redshift-live-e2e-driver-prerequisite": {
