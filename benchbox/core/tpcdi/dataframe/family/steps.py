@@ -18,7 +18,13 @@ from benchbox.core.tpcdi.dataframe.common import (
     table_schema,
 )
 from benchbox.core.tpcdi.dataframe.family.context import FamilyContext
-from benchbox.core.tpcdi.dataframe.family.staging import ACCOUNT_RAW, CUSTOMER_MGMT, DAILY_MARKET, SEQUENCE
+from benchbox.core.tpcdi.dataframe.family.staging import (
+    ACCOUNT_RAW,
+    CUSTOMER_MGMT,
+    DAILY_MARKET,
+    SEQUENCE,
+    source_column,
+)
 
 HISTORICAL_BATCH = INITIALIZATION_BATCH + 1
 ACCOUNT_ACTIONS = ["NEW", "ADDACCT", "UPDACCT", "CLOSEACCT"]
@@ -86,7 +92,7 @@ def dim_account_history(ctx: FamilyContext, inputs: PhaseInputs) -> list[TableCh
         .filter(col("actiontype").is_in(ACCOUNT_ACTIONS))
         .select(
             col("accountid"),
-            col("customerid"),
+            col(source_column("customerid")),
             col("actiontype"),
             col("update_ts"),
             col(SEQUENCE),
@@ -118,7 +124,7 @@ def dim_account_history(ctx: FamilyContext, inputs: PhaseInputs) -> list[TableCh
         col("BrokerID").alias("broker_key"), col("SK_BrokerID").alias("sk_brokerid")
     )
     split = (
-        versions.join(customers, left_on="customerid", right_on="customer_key")
+        versions.join(customers, left_on=source_column("customerid"), right_on="customer_key")
         .filter((col("customer_effective") < col("enddate")) & (col("customer_end") > col("effectivedate")))
         .join(inactive, how="cross")
         .with_columns(
