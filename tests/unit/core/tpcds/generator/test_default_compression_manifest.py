@@ -163,3 +163,25 @@ def test_single_threaded_default_compression_records_every_table(tmp_path: Path,
         assert len(entries) == 1, table
         assert entries[0]["row_count"] == ROWS_PER_CHUNK, (table, entries[0])
         assert (output_dir / entries[0]["path"]).exists()
+
+
+def test_write_manifest_leaves_out_a_row_count_it_could_not_measure(tmp_path: Path) -> None:
+    import zstandard as zstd
+
+    from benchbox.core.manifest import load_manifest
+
+    gen = TPCDSDataGenerator.__new__(TPCDSDataGenerator)
+    gen.scale_factor = 1.0
+    gen.parallel = 1
+    gen.compress_data = True
+    gen.compression_type = "zstd"
+    gen._manifest_entries = {}
+
+    data_file = tmp_path / "item.dat.zst"
+    data_file.write_bytes(zstd.ZstdCompressor().compress(b"1|\xff|\n"))
+
+    gen._write_manifest(tmp_path, {"item": [data_file]})
+
+    path = tmp_path / "_datagen_manifest.json"
+    assert "row_count" not in json.loads(path.read_text(encoding="utf-8"))["tables"]["item"][0]
+    assert load_manifest(path).tables["item"][0].row_count is None

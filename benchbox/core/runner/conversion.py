@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -38,11 +39,20 @@ from benchbox.utils.native_datagen import (
     vector_row_group_layout,
     write_native_tables,
 )
+from benchbox.utils.organized_publication import claim_table_directory
 
 logger = logging.getLogger(__name__)
 
 _DIGIT_RUN = re.compile(r"(\d+)")
 _DELIMITED_SOURCE_FORMATS = ("tbl", "dat", "csv")
+
+
+_PARQUET_STAMP_KEYS = (
+    "parquet_writer",
+    "parquet_row_group_size",
+    "parquet_table_layouts",
+    "parquet_data_generation_identity_hash",
+)
 
 
 def _parquet_physical_options(options: ConversionOptions) -> dict[str, Any]:
@@ -135,6 +145,7 @@ class FormatConversionOrchestrator:
         logger.info(f"Converting {total_tables} tables to {target_format}")
 
         base_options = options or ConversionOptions()
+        in_place = not _exports_elsewhere(base_options, output_dir)
 
         for idx, table_name in enumerate(tables_list, 1):
             logger.info(f"[{idx}/{total_tables}] Converting table: {table_name}")
@@ -161,9 +172,7 @@ class FormatConversionOrchestrator:
             if source_format == target_key:
                 if not base_options.partition_cols and all(f.exists() for f in source_files):
                     if base_options.validate_row_count:
-                        expected_rows = base_options.expected_row_count
-                        if expected_rows is None:
-                            expected_rows = _recorded_row_total(source_entries)
+                        expected_rows = _expected_rows(base_options, source_entries)
                         self._validate_existing_same_format_files(table_name, target_key, source_files, expected_rows)
                     logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                     continue
@@ -187,6 +196,8 @@ class FormatConversionOrchestrator:
                 manifest, table_name, output_dir, source_entries, table_options, physical_options
             ):
                 continue
+            if in_place:
+                self._prepare_in_place(manifest, manifest_path, table_name, None if results else target_key)
             results[table_name] = self._convert_table(
                 converter,
                 manifest,
@@ -198,15 +209,37 @@ class FormatConversionOrchestrator:
                 f"{idx}/{total_tables}",
                 (base_options.output_dir or output_dir) / table_name,
             )
+            if in_place:
+                self._add_converted_files(manifest, {table_name: results[table_name]}, target_key, manifest_path.parent)
+                write_manifest(manifest, manifest_path)
 
-        if results and not _exports_elsewhere(base_options, output_dir):
-            logger.info("Updating manifest with conversion results")
-            self._update_manifest_with_results(manifest, results, target_key, output_dir, base_options)
-
+        if in_place and (results or self._converted_without_stamp(manifest, target_key)):
+            self._stamp_converted_dataset(manifest, results, target_key, base_options)
             write_manifest(manifest, manifest_path)
-            logger.info(f"Updated manifest: {manifest_path}")
-
         return results
+
+    def _prepare_in_place(
+        self, manifest: ManifestV2, manifest_path: Path, table_name: str, stamped_format: str | None
+    ) -> None:
+        if stamped_format is not None and self._withdraw_dataset_stamp(manifest, stamped_format):
+            write_manifest(manifest, manifest_path)
+        claim_table_directory(manifest_path.parent / table_name, _recorded_directory_files(manifest, table_name))
+
+    @staticmethod
+    def _withdraw_dataset_stamp(manifest: ManifestV2, target_format: str) -> bool:
+        if target_format not in manifest.format_preference:
+            return False
+        manifest.format_preference.remove(target_format)
+        if target_format == "parquet":
+            for key in _PARQUET_STAMP_KEYS:
+                manifest.extra_fields.pop(key, None)
+        return True
+
+    @staticmethod
+    def _converted_without_stamp(manifest: ManifestV2, target_format: str) -> bool:
+        return target_format not in manifest.format_preference and all(
+            target_format in table.formats for table in manifest.tables.values()
+        )
 
     def _write_native_parquet(
         self, manifest: ManifestV2, manifest_path: Path, output_dir: Path, options: ConversionOptions
@@ -244,13 +277,7 @@ class FormatConversionOrchestrator:
         directory: Path,
     ) -> ConversionResult:
         before = directory_file_states(directory)
-        recorded = {
-            name
-            for entries in manifest.tables[table_name].formats.values()
-            for entry in entries
-            if entry.path == table_name
-            for name in entry.metadata.get("directory_files", ())
-        }
+        recorded = _recorded_directory_files(manifest, table_name)
         if options.expected_row_count is None:
             source_row_count = self._get_source_row_count(manifest, table_name)
             if source_row_count is not None:
@@ -314,9 +341,7 @@ class FormatConversionOrchestrator:
         ):
             return False
         if options.validate_row_count:
-            expected_rows = options.expected_row_count
-            if expected_rows is None:
-                expected_rows = _recorded_row_total(source_entries)
+            expected_rows = _expected_rows(options, source_entries)
             self._validate_existing_same_format_files(table_name, "parquet", paths, expected_rows)
         return True
 
@@ -529,6 +554,16 @@ class FormatConversionOrchestrator:
         output_dir: Path,
         effective_options: ConversionOptions | None = None,
     ) -> None:
+        self._add_converted_files(manifest, results, target_format, output_dir)
+        self._stamp_converted_dataset(manifest, results, target_format, effective_options)
+
+    def _add_converted_files(
+        self,
+        manifest: ManifestV2,
+        results: dict[str, ConversionResult],
+        target_format: str,
+        output_dir: Path,
+    ) -> None:
         for table_name, result in results.items():
             table_formats = manifest.tables.get(table_name)
             if not table_formats:
@@ -540,7 +575,7 @@ class FormatConversionOrchestrator:
                 try:
                     relative_path = output_file.relative_to(output_dir)
                 except ValueError:
-                    relative_path = output_file.name
+                    relative_path = Path(os.path.relpath(output_file.resolve(), output_dir.resolve()))
 
                 file_entry = ConvertedFileEntry(
                     path=str(relative_path),
@@ -574,6 +609,13 @@ class FormatConversionOrchestrator:
 
             table_formats.formats[target_format] = converted_files
 
+    def _stamp_converted_dataset(
+        self,
+        manifest: ManifestV2,
+        results: dict[str, ConversionResult],
+        target_format: str,
+        effective_options: ConversionOptions | None,
+    ) -> None:
         if target_format in manifest.format_preference:
             manifest.format_preference.remove(target_format)
         manifest.format_preference.insert(0, target_format)
@@ -703,6 +745,20 @@ class FormatConversionOrchestrator:
                 f"Existing {target_format} row count mismatch for {table_name}: "
                 f"expected {expected_row_count}, found {actual_rows}"
             )
+
+
+def _recorded_directory_files(manifest: ManifestV2, table_name: str) -> set[str]:
+    return {
+        name
+        for entries in manifest.tables[table_name].formats.values()
+        for entry in entries
+        if entry.path == table_name
+        for name in entry.metadata.get("directory_files", ())
+    }
+
+
+def _expected_rows(options: ConversionOptions, entries: list[Any]) -> int | None:
+    return _recorded_row_total(entries) if options.expected_row_count is None else options.expected_row_count
 
 
 def _recorded_row_total(entries: list[Any]) -> int | None:

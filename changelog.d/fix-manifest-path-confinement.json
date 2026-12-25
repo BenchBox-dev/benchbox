@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed reuse of organized native data accepting manifest paths outside the data directory."
+    }
+  ]
+}
