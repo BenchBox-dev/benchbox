@@ -6,6 +6,7 @@
     "Verify: make comment-policy-check and the tests for this script pass.",
     "Verify after merge: git log over the next 14 days on develop shows no new subject ending in an agent name; record the command and result."
   ],
+  "context": "The last criterion needs 14 days of merges. After the pull request merges, record the merge time and the exact git log command, mark the other criteria met, set not_before to the end of the window and release the claim. Finish only after that check passes.\n\nFiled 2026-12-25. The DeliveryQueue agent was told about the suffix on 2026-12-24, before #5320 merged with it, so a reminder alone did not work.",
   "description": "## Problem\nNine commits on develop from 2026-12-17 to 2026-12-24 have a subject ending in \"CLAUDE\" (latest: #5320, 24742bb23a). AGENTS.md [COMMIT-IDENTITY-001] forbids agent attribution unless the task asks for it, but nothing enforces it for subjects:\n- scripts/check_agent_trailers.sh, the commit-msg hook, looks only for co-author and session lines. A subject ending in CLAUDE passes (exit 0, checked 2026-12-25).\n- The pull request check reads only the title and body. The repository squashes with COMMIT_OR_PR_TITLE, so a pull request with one commit lands under the commit's subject even when its title is clean (#5294, #5262, #5320).\n\nLikely cause: the upstream SQLGlot AGENTS.md tells agents to add their model name, such as [CLAUDE], to PR titles and commit messages. Agents started in the SQLGlot clone load that rule and carry it into BenchBox commits.\n\n## Expected outcome\nThe commit-msg hook refuses such a subject and says why.\n\n## Change\nExtend scripts/check_agent_trailers.sh to refuse a subject whose last word is an upper-case agent name (CLAUDE, CODEX, GEMINI, CHATGPT), with or without brackets and before an optional \"(#123)\". Extend tests/unit/test_check_agent_trailers.py. Keep the existing override variable.\n\n## Decision gates\n- If the owner says the suffix is wanted, drop this item and record the exception in AGENTS.md instead.\n- If the hook does not run for commits made through an agent harness, report that with evidence before adding a second check.\n- scripts/check_pr_attribution.py is a soundness path. Leave it alone unless the hook proves insufficient.\n\n## Guardrails\n- Linked worktree only; commit as the configured human identity; make pr-preflight, make pr-open, make pr-arm; no bypass.\n- Do not rewrite develop to remove the nine existing subjects.\n- Do not change the SQLGlot rule: it is upstream's, and it is right for upstream pull requests.\n- Internal tooling: no changelog fragment.",
   "links": [
     "scripts/check_agent_trailers.sh",
@@ -20,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "c78cca64fee242858cee93ce66c9af2e",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T18:51:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1e2509bc41ce435b95a27310692d0d0e",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
