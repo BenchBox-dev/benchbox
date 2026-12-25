@@ -13,6 +13,7 @@
     "Delimited generation takes its SHA-256 values from the library; a test proves they equal hashes of the files and that the files are not read again.",
     "Full local gate, required CI and hosted review pass; pull request merged and linked."
   ],
+  "closing_note": "Merged as #5316 (a960796904). Required CI passed; the hosted review shipped fda48ae66d with no open findings. Run against the source just before the merge, 53 of the merged tests fail, covering every listed fault. The repair tests check that healthy Delta and Iceberg files keep path, bytes and mtime, that only files a table version lists remain, and that rows read back equal; interrupted conversions keep files they did not write. Delimited SHA-256 values come from the library and equal the file hashes. Local checks before the final push: all static checks and 4,503 related tests.",
   "context": "2026-12-24: PR #5316, head 3e6a495de5. Fixed after hosted advisory review: a stopped repeat conversion keeps no old stamp; loaded data size counts live Delta and Iceberg files only; two generations finishing together no longer fail.",
   "description": "Problem: eight issues found while reviewing #5037 can report a wrong size or format or read the wrong data, and the performance review found that repairing a Delta or Iceberg table leaves files no table version uses and that delimited files are read again only to hash them. Outcome: one merged pull request from fix/dataset-size-format-and-path-checks.\nScope, from the #5037 review: Parquet data size reported as 0 (D59/D67); wrong format recorded (D88); unchecked Redshift text file (D90); ClickHouse wildcard (D68/D79); Iceberg path for split primitives (D93); zero row counts (D46/D47); missing TPC tables (D1); paths outside the dataset (D58); Parquet sent to the CSV converter in mixed DataFrame inputs (V6, moved here from native-direct-parquet-converters-and-derived). Also: recovery from interrupted conversions, leftover temporary folders, dictionary settings for unknown columns, unused repair files, and digests requested while writing.\nDecision gates: start the pull request only after #5271 merges. If deleting unused repair files cannot be limited to files this run staged, stop at reporting them. Digest checks on reuse stay out (owner decision on native-organized-delivery).\nGuardrails: repair keeps every healthy file's path, bytes and modification time; delete nothing an earlier or current table version lists; no change to default output bytes; no new abstraction for the two small fixes.",
   "sessions": [
@@ -73,6 +74,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ab2a9ec4043c49c9a219a698f5fc5af7",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-25T05:01:55Z",
+      "client": "omp-coding-agent",
+      "generation": "3cf4a9d6e1b24a0a984de9851550f394",
+      "op": "finish",
+      "op_id": "57cf4f7791f84d5683a69363cfecd7ca",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
