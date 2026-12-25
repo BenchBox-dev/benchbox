@@ -6,6 +6,7 @@
     "Fail: measurements, matching of queries, severity or exit codes change when tuning is equal, or a result is rejected only for being old.",
     "Guardrails: reuse the existing data-generation warning path; add no result-schema field. Compare what was applied where the result records it, not only the label. Do not change rankings or Explorer. Land through one PR into develop: linked worktree, make pr-preflight, exact-head review, make pr-arm. Add a changelog fragment."
   ],
+  "closing_note": "Merged in PR #5313 (merge commit 4ff1c89cff, 2026-12-25 UTC).\n\nOwner decision: warn, do not refuse. benchbox compare now reports whether two results used the same tuning: same, different or unknown. It compares what was applied, not only labels: the requested configuration hash, applied-statement hash, tuning mode, validation status and database reuse recorded in each result. Missing evidence, a reused database or a failed apply gives unknown, unless another field proves a difference or both runs are untuned.\n\nThe warning names both sides in text, Markdown, HTML and the saved HTML report. JSON output gains a tuning_compatibility block. Measurements, query matching, regression thresholds and exit codes do not change.\n\nTests: tests/unit/core/results/test_tuning_compatibility.py plus the existing compare tests. The hosted review of the merged head reported no open findings.",
   "context": "Checked 2026-12-23 on develop d9561137f1: a DuckDB Vector Search result compared with a copy marked tuning_mode=tuned gave exit 0, \"NO_SIGNIFICANT_CHANGE\" and no mention of tuning. The word \"tuning\" occurs in none of benchbox/cli/commands/compare.py, benchbox/core/results/comparison_identity.py or comparison_modes.py.\nRelated: tuning-resolver-precedence-and-provenance-20261013 (a shipped template passed by path is labelled custom, so labels alone can mislead). vector-search-hnsw-tuning-settings-20261223 separates tuned Q5 results through the query revision and does not depend on this.",
   "decisions": [
     {
@@ -43,6 +44,15 @@
       "generation": "741497f141eb4f54861e554a2f2186ac",
       "op": "take",
       "op_id": "7972dc084778ecb712066ae1b1c7f386",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T02:40:16Z",
+      "client": "omp-coding-agent",
+      "generation": "741497f141eb4f54861e554a2f2186ac",
+      "op": "finish",
+      "op_id": "0b4bd3cf0fcd5ed297ea368941ec56fa",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
