@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Loading from a folder named g[1]x works or is refused by name in SQL and DataFrame mode, for Parquet and CSV (tests).",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "Probed 2026-12-25 on DataFusion 55.0.0 directly. Code: benchbox/platforms/dataframe/datafusion_df.py:447; platforms/datafusion.py:946, :988, :1100-1119.",
+  "description": "Problem: DataFusion treats these characters as patterns, so data in such a folder gives 'No files found'. Outcome: it loads, or is refused early with a message that names the character.\nDecision gates: refuse unless escaping works in the installed DataFusion version; do not copy data.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:51:56Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "eeddfd2048124fbea8656ff8a49e5edb",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
