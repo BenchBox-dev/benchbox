@@ -67,10 +67,11 @@ jobs:
             | tee "$EVIDENCE/comparison.log"
 
       - name: Prove a TPC-DI reader sees each step only before or after it on Velox
+        timeout-minutes: 20
         run: |
           set -o pipefail
           export TMPDIR="$RUNNER_TEMP/bbdata"
-          BENCHBOX_REQUIRE_VELOX=1 uv run --no-sync python -m pytest -m resource_heavy -n 0 -v -s \
+          BENCHBOX_REQUIRE_VELOX=1 uv run --no-sync python -m pytest -m resource_heavy -n 0 -v -s -x --tb=long \
             --basetemp "$RUNNER_TEMP/bbdata/pytest" -k velox \
             tests/integration/core/test_tpcdi_concurrent_reader_visibility.py 2>&1 | tee "$EVIDENCE/reader.log"
 
