@@ -366,6 +366,13 @@
           "decorrelate_aggregate_scalar_subqueries"
         ]
       ],
+      "doris:sql": [
+        [
+          "flag_comparisons_to_boolean",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries"
+        ]
+      ],
       "duckdb:sql": [
         []
       ],
@@ -434,6 +441,11 @@
         "aggregate_correlated_scalar_subqueries",
         "decorrelate_aggregate_scalar_subqueries"
       ],
+      "doris:sql": [
+        "flag_comparisons_to_boolean",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries"
+      ],
       "duckdb:sql": [],
       "pandas:dataframe": [],
       "polars:dataframe": [],
@@ -478,6 +490,9 @@
       ],
       "datafusion:sql": [
         "a4f3860dfcd16d1e5b78dbd1108871b3edf5df92ded8ddf841327787a65a97ac"
+      ],
+      "doris:sql": [
+        "da0620a04a641f12bbdf642bcf42ceff705967899d499b6497718edb29a1d034"
       ],
       "duckdb:sql": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
@@ -1131,6 +1146,9 @@
       "datafusion:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
+      "doris:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
       "duckdb:sql": [
         "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9",
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
@@ -1194,6 +1212,14 @@
           "apply": "shadow_swap",
           "boolean": "boolean",
           "ingest": "datafusion_csv",
+          "xml": "client_python"
+        }
+      ],
+      "doris:sql": [
+        {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "stream_load",
           "xml": "client_python"
         }
       ],

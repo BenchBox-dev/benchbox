@@ -46,6 +46,7 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
         "admin_database=benchbox_test",
     ),
     "starrocks": _server("starrocks", "starrocks:4.1.8", "port=19030", "http_port=18040"),
+    "doris": _server("doris", "doris:4.0.3", "port=19031", "http_port=18030", "be_http_port=18040"),
     "trino": _server("trino", "trino:484", "port=18080", "catalog=iceberg", "source_catalog=hive"),
 }
 MIRRORED_IMAGES: Mapping[str, str] = {

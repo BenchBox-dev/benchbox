@@ -41,6 +41,7 @@ on:
       - 'docker/postgresql/**'
       - 'docker/cedardb/**'
       - 'docker/starrocks/**'
+      - 'docker/doris/**'
       - 'docker/trino/**'
       - 'benchbox/_vendor/sqlglot.json'
 

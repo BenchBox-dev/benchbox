@@ -849,7 +849,7 @@ def test_delta_mid_batch_failure_keeps_the_committed_tables(engine, staging, tmp
 
 
 @dataclass(frozen=True)
-class StarRocks:
+class MySqlWireEngine:
     hooks: TPCDIHooks
     connection: Any
     reader: Any
@@ -880,36 +880,50 @@ class StarRocks:
             yield warehouse
 
 
-@pytest.fixture
-def starrocks() -> Iterator[StarRocks]:
+@pytest.fixture(
+    params=[
+        pytest.param("starrocks", marks=pytest.mark.live_starrocks),
+        pytest.param("doris", marks=pytest.mark.live_doris),
+    ]
+)
+def mysql_wire(request) -> Iterator[MySqlWireEngine]:
     pymysql = pytest.importorskip("pymysql")
+    from benchbox.platforms.doris import DorisAdapter
     from benchbox.platforms.starrocks import StarRocksAdapter
     from tests.integration.platforms.conftest import skip_unless_docker_service
 
-    port = int(os.getenv("STARROCKS_HOST_PORT", "19030"))
-    if not os.environ.get("BENCHBOX_REQUIRE_STARROCKS"):
-        skip_unless_docker_service("localhost", port, platform="StarRocks")
-    adapter = StarRocksAdapter(
-        host="localhost",
-        port=port,
-        http_port=int(os.getenv("STARROCKS_HTTP_PORT", "18040")),
-        database=f"tpcdi_reader_{uuid.uuid4().hex[:8]}",
-    )
+    database = f"tpcdi_reader_{uuid.uuid4().hex[:8]}"
+    if request.param == "starrocks":
+        port = int(os.getenv("STARROCKS_HOST_PORT", "19030"))
+        http_port = int(os.getenv("STARROCKS_HTTP_PORT", "18040"))
+        if not os.environ.get("BENCHBOX_REQUIRE_STARROCKS"):
+            skip_unless_docker_service("localhost", port, platform="StarRocks")
+        adapter = StarRocksAdapter(host="localhost", port=port, http_port=http_port, database=database)
+    else:
+        port = int(os.getenv("DORIS_HOST_PORT", "19031"))
+        if not os.environ.get("BENCHBOX_REQUIRE_DORIS"):
+            skip_unless_docker_service("localhost", port, platform="Doris")
+        adapter = DorisAdapter(
+            host="localhost",
+            port=port,
+            http_port=int(os.getenv("DORIS_HTTP_PORT", "18030")),
+            be_http_port=int(os.getenv("DORIS_BE_HTTP_PORT", "18040")),
+            database=database,
+        )
     connection = adapter.create_connection()
     reader = pymysql.connect(
         host="localhost", port=port, user="root", password="", database=adapter.database, autocommit=True
     )
     try:
-        yield StarRocks(adapter.tpcdi_hooks(), connection, reader)
+        yield MySqlWireEngine(adapter.tpcdi_hooks(), connection, reader)
     finally:
         reader.close()
         connection.close()
         adapter.drop_database()
 
 
-@pytest.mark.live_starrocks
-def test_starrocks_table_exchange_never_hides_the_table_from_another_connection(starrocks):
-    hooks, connection = starrocks.hooks, starrocks.connection
+def test_mysql_wire_table_exchange_never_hides_the_table_from_another_connection(mysql_wire):
+    hooks, connection = mysql_wire.hooks, mysql_wire.connection
     hooks.execute(connection, "CREATE TABLE exchanged PROPERTIES('replication_num' = '1') AS SELECT 1 AS x")
     reads: list[Any] = []
     stop = threading.Event()
@@ -917,7 +931,7 @@ def test_starrocks_table_exchange_never_hides_the_table_from_another_connection(
     def read() -> None:
         while not stop.is_set():
             try:
-                reads.append(starrocks.query("SELECT count(*) FROM exchanged"))
+                reads.append(mysql_wire.query("SELECT count(*) FROM exchanged"))
             except Exception as error:
                 reads.append(error)
 
@@ -936,34 +950,32 @@ def test_starrocks_table_exchange_never_hides_the_table_from_another_connection(
     assert not failures, f"{len(failures)} of {len(reads)} reads failed, first: {failures[0]!r}"
 
 
-@pytest.mark.live_starrocks
-def test_starrocks_reader_on_a_separate_connection_follows_the_specification(starrocks, staging, monkeypatch):
-    with starrocks.warehouse(staging) as warehouse:
-        recorder = Recorder(starrocks.query, lambda: starrocks.execute(MARKER_INSERT))
+def test_mysql_wire_reader_on_a_separate_connection_follows_the_specification(mysql_wire, staging, monkeypatch):
+    with mysql_wire.warehouse(staging) as warehouse:
+        recorder = Recorder(mysql_wire.query, lambda: mysql_wire.execute(MARKER_INSERT))
         record_between_steps(recorder, monkeypatch)
-        inside = record_inside_publication(starrocks.hooks, recorder, [(starrocks.hooks, "execute")], monkeypatch)
+        inside = record_inside_publication(mysql_wire.hooks, recorder, [(mysql_wire.hooks, "execute")], monkeypatch)
         record_batch(warehouse, staging, recorder)
     assert inside
 
 
-@pytest.mark.live_starrocks
-def test_starrocks_reader_sees_each_step_only_before_or_after_a_table_exchange(starrocks, staging, monkeypatch, capsys):
+def test_mysql_wire_reader_sees_each_step_only_before_or_after_a_table_exchange(
+    mysql_wire, staging, monkeypatch, capsys
+):
     park = Park()
-    with starrocks.warehouse(staging) as warehouse:
-        park_before_publication(starrocks.hooks, park, monkeypatch)
-        observation = observe(warehouse.write(staging), lambda: read_state(starrocks.query), park)
-    report(capsys, "starrocks", observation, assert_each_step_is_seen_only_before_or_after(observation))
+    with mysql_wire.warehouse(staging) as warehouse:
+        park_before_publication(mysql_wire.hooks, park, monkeypatch)
+        observation = observe(warehouse.write(staging), lambda: read_state(mysql_wire.query), park)
+    report(capsys, mysql_wire.hooks.platform, observation, assert_each_step_is_seen_only_before_or_after(observation))
 
 
-@pytest.mark.live_starrocks
-def test_starrocks_failed_publication_leaves_the_state_unchanged(starrocks, staging, monkeypatch):
-    with starrocks.warehouse(staging) as warehouse:
+def test_mysql_wire_failed_publication_leaves_the_state_unchanged(mysql_wire, staging, monkeypatch):
+    with mysql_wire.warehouse(staging) as warehouse:
         assert_a_failed_append_changes_nothing(warehouse, staging, monkeypatch)
 
 
-@pytest.mark.live_starrocks
-def test_starrocks_mid_batch_failure_keeps_the_committed_steps(starrocks, staging, monkeypatch):
-    with starrocks.warehouse(staging) as warehouse:
+def test_mysql_wire_mid_batch_failure_keeps_the_committed_steps(mysql_wire, staging, monkeypatch):
+    with mysql_wire.warehouse(staging) as warehouse:
         fail_mid_batch(warehouse, staging, monkeypatch)
 
 
