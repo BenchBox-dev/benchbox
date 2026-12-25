@@ -486,7 +486,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         import pyarrow as pa
         from pyspark.sql.pandas.types import to_arrow_schema
 
-        return pa.Table.from_batches(df._collect_as_arrow(), schema=to_arrow_schema(df.schema))
+        return _with_aligned_decimals(pa.Table.from_batches(df._collect_as_arrow(), schema=to_arrow_schema(df.schema)))
 
     def window_rank(
         self,
