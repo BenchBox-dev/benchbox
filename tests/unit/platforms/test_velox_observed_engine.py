@@ -149,6 +149,20 @@ def test_sessions_run_with_ansi_off(velox_adapter):
     assert velox_adapter._get_spark_conf()["spark.sql.ansi.enabled"] == "false"
 
 
+def test_data_loads_with_ansi_on_and_queries_keep_it_off(velox_adapter):
+    settings = {"spark.sql.ansi.enabled": "false"}
+    spark = MagicMock()
+    spark.conf.get.side_effect = settings.__getitem__
+    spark.conf.set.side_effect = settings.__setitem__
+    seen = []
+    with patch(
+        "benchbox.platforms.base.spark_execution_mixin.SparkDataLoadMixin._load_data_spark",
+        side_effect=lambda *args: seen.append(settings["spark.sql.ansi.enabled"]) or ({}, 0.0, None),
+    ):
+        velox_adapter.load_data(MagicMock(), spark, Path("data"))
+    assert (seen, settings["spark.sql.ansi.enabled"]) == (["true"], "false")
+
+
 def test_full_fallback_is_exported_as_standard_and_fails_validation(velox_adapter):
     spark = _spark_returning({"select 1": PLANS["vanilla"], "select 2": PLANS["vanilla"]})
     velox_adapter.record_query_engine_observation(spark, "select 1", "q1")

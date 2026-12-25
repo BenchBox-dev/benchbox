@@ -517,6 +517,16 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
         return elapsed_seconds(start_time)
 
+    def load_data(
+        self, benchmark: Any, connection: Any, data_dir: Path
+    ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+        query_setting = connection.conf.get("spark.sql.ansi.enabled")
+        connection.conf.set("spark.sql.ansi.enabled", "true")
+        try:
+            return super().load_data(benchmark, connection, data_dir)
+        finally:
+            connection.conf.set("spark.sql.ansi.enabled", query_setting)
+
     def get_query_plan(self, connection: Any, query: str) -> str | None:
         import re
 

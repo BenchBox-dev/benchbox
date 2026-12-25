@@ -70,7 +70,7 @@ docker compose run --rm velox-runner \
 
 Velox sessions run with `spark.sql.ansi.enabled=false`, set by both the BenchBox adapter and the container entrypoint. Gluten 1.6.0 does not support ANSI mode, which Spark 4 enables by default: with it on, every query plan falls back to vanilla Spark.
 
-With ANSI mode off, casts of invalid values and division by zero return `NULL`, and integer overflow wraps around, instead of failing the query. Spark runs without this setting behave differently on such data.
+With ANSI mode off, casts of invalid values and division by zero return `NULL`, and integer overflow wraps around, instead of failing the query. Spark runs without this setting behave differently on such data. BenchBox turns ANSI mode back on while it loads data, so a value that does not fit its column type still fails the load.
 
 The result records what ran in `platform.execution_engine.observed`: `velox`, `mixed` or `standard`. A run in which every observed query plan ran on vanilla Spark fails validation. Data loading (reading CSV and writing Parquet) still runs on vanilla Spark.
 
