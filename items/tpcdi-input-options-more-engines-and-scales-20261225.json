@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "PostgreSQL, CedarDB, StarRocks, Doris, Trino and PySpark each have a recorded run or a recorded reason for refusal.",
+    "Sorted, split, Parquet and Zstandard inputs pass at SF 3 on DuckDB, DataFusion and ClickHouse Local with table digests equal to plain input.",
+    "Peak memory of the preparation step at SF 10 is recorded, and one Linux run.",
+    "A repository test compares all 20 tables on every offered engine; today only DuckDB and Polars have one.",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "2026-12-25: a private PostgreSQL 18 with 6 GB ran out of memory in the plain SF 1 run, so no layout was compared. Largest finished runs: DuckDB SF 1, ClickHouse Local SF 0.1, others SF 0.01. Preparation code: benchbox/core/tpcdi/sources/input_layout.py (_typed, _lines, _split_xml).",
+  "description": "Problem: sorted, clustered, split, Parquet and Zstandard TPC-DI inputs are offered only where they were run for real: DuckDB, DataFusion, ClickHouse Local, Polars and pandas, mostly at SF 0.01. Other engines refuse them, larger scales and Linux are untested, and preparing a file reads it fully into memory. Outcome: each further engine is offered on evidence, or refused with a recorded reason.\nDecision gates: one engine at a time. Offer it only if all 20 warehouse tables match the plain run and the 258 audit rows pass. If preparation at SF 10 needs more memory than the plain load, make it read in batches or set a documented scale limit. Results stay non-standard: never ranked or published as official.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review. The generated source tree and ordinary runs stay byte-identical.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:53:06Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "29d068def76646da923f13db1d756689",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

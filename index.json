@@ -68681,6 +68681,15 @@
       "status": "done",
       "title": "TPC-DI: compare the final ETL with an independent implementation"
     },
+    "tpcdi-input-options-more-engines-and-scales-20261225": {
+      "claim": null,
+      "needs": [
+        "tpcdi-organized-output-port"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Test TPC-DI input options on more engines, formats and scales, then offer them there"
+    },
     "tpcdi-interval-visibility-real-evidence-20261204": {
       "claim": null,
       "needs": [
