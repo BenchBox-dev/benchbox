@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "With 0.4.11 installed from PyPI, the TPC-H SF 1 and 10, TPC-DS SF 10, OBT SF 1 and Vector Search SF 1 references apply, and data stamped by 0.4.10 is reused where the contracts are equal (tests).",
+    "The datagen-contract run URL and the source of every new row are recorded here.",
+    "A check fails, or files one issue, when the newest library release in the allowed range has no evidence rows; the release guide and the library's release steps name the task and its owner.",
+    "SSB SF 1 and H2ODB SF 1, which have no rows for 0.4.9 to 0.4.11, either get evidence or are listed as deliberately uncovered.",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "Confirmed 2026-12-25: benchbox/utils/datagen_scale_evidence.py on develop lists 0.4.5, 0.4.6, 0.4.7, 0.4.9, 0.4.10; v0.6.0 lists only 0.4.5 and allows >=0.4.5,<0.5, so 0.6.0 users have the gap today and only an upgrade fixes it. Also benchbox/utils/datagen_contract.py evidence_class_for, core/expected_results/row_count_references.py, core/results/integrity_validator.py. Tools: datagen-contract.yml with release=0.4.11, record_datagen_scale_evidence.py --release 0.4.11 --apply. The 'source unchanged' wording does not fit 0.4.11: tpcds_obt/mod.rs and synthetic/mod.rs changed; all 2,930 recorded contracts are equal. Related: datagen-contract-newest-issue-filing-20261219, datagen-contract-required-check-decision-20261219. Input to release-v0-6-1-decision-20261220.",
+  "description": "Problem: pip installs benchbox-datagen 0.4.11, which the allowed range accepts, but the evidence table stops at 0.4.10. TPC-H SF 1 and 10, TPC-DS SF 10, TPC-DS OBT SF 1 and Vector Search SF 1 then count as unverified: row-count references are skipped, cached data regenerates, and by code reading Vector Search bundles fail the integrity check. Outcome: evidence rows exist for 0.4.11, and recording them is a written, checked step after each library release.\nDecision gates: a row is added only from a passing datagen-contract run for that release, or an unchanged-source proof as the ADR allows; equal output contracts alone are not enough. If a scale fails, record no row for it, and open a library item. Do not raise the locked version here: that is adopt-benchbox-datagen-0-4-11.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:49:34Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e03ae16b5cbe4649b14d08377bc98c69",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
