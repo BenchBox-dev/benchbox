@@ -85,12 +85,16 @@ class DatabaseAPIHooks(TPCDIHooks):
     quote = '"'
     staging_create = "CREATE TABLE"
     text_type = "VARCHAR"
+    column_types: Mapping[str, str] = {}
 
     def __init__(self, adapter: Any) -> None:
         self._adapter = adapter
 
     def quoted(self, name: str) -> str:
         return self.quote + name.replace(self.quote, self.quote * 2) + self.quote
+
+    def column_type(self, sql_type: str) -> str:
+        return self.column_types.get(sql_type.upper(), sql_type)
 
     def staging_suffix(self, columns: Sequence[str]) -> str:
         return ""
@@ -107,7 +111,10 @@ class DatabaseAPIHooks(TPCDIHooks):
         return HookSession(opened, hooks=self, owned=opened is not raw)
 
     def execute(self, connection: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
-        cursor = unwrap(connection).cursor()
+        return self.run(unwrap(connection), sql, parameters)
+
+    def run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
+        cursor = raw.cursor()
         if parameters:
             cursor.execute(sql, dict(parameters))
         else:
@@ -115,7 +122,7 @@ class DatabaseAPIHooks(TPCDIHooks):
         return cursor
 
     def staging_columns(self, spec: IngestSpec) -> list[tuple[str, str]]:
-        columns = [(name.lower(), sql_type) for name, sql_type in spec.columns]
+        columns = [(name.lower(), self.column_type(sql_type)) for name, sql_type in spec.columns]
         if spec.filename:
             columns.append((FILENAME_COLUMN, self.text_type))
         return columns
@@ -132,6 +139,9 @@ class DatabaseAPIHooks(TPCDIHooks):
         if not paths:
             raise FileNotFoundError(f"No input matches {spec.parameter}")
         self.create_staging_table(connection, relation, self.staging_columns(spec))
+        self.copy_files(connection, relation, spec, paths)
+
+    def copy_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:
         for path in paths:
             self.copy_file(connection, relation, spec, path)
 
