@@ -37,6 +37,7 @@ def unread_additions(paths: Iterable[str], globs: Sequence[str]) -> list[str]:
 BUNDLES_PREFIX = "results-data/bundles/"
 VENDOR_PREFIX = BUNDLES_PREFIX + "vendor/"
 MANIFEST_SUFFIX = ".manifest.json"
+PLANS_SUFFIX = ".plans.json"
 COMPANION_SUFFIXES = (".plans.json", ".tuning.json", MANIFEST_SUFFIX, ".override.json", ".applied.json")
 SUBMISSION_MANIFEST = "submission-manifest.json"
 PRODUCERS = ("ci", "manual")
@@ -187,6 +188,66 @@ def _name(path: str) -> str:
     return path.rpartition("/")[2]
 
 
+def bundle_paths(repo: Path, commit: str) -> set[str]:
+    listed = subprocess.run(
+        ["git", "-C", str(repo), "ls-tree", "-r", "-z", "--name-only", commit, "--", BUNDLES_PREFIX],
+        check=True,
+        capture_output=True,
+    ).stdout.decode()
+    return set(listed.split("\0"))
+
+
+def withdraws_only_its_plans(
+    present: set[str],
+    change: Change,
+    statuses: Mapping[str, str],
+    records: Mapping[str, Mapping[str, Any]],
+) -> bool:
+    if change.status != "M" or not change.path.endswith(MANIFEST_SUFFIX):
+        return False
+    stem = change.path.removesuffix(MANIFEST_SUFFIX)
+    plans, primary = stem + PLANS_SUFFIX, stem + ".json"
+    if statuses.get(plans) != "D" or primary in statuses or primary not in present:
+        return False
+    before = records[change.old_blob]
+    hashes = before.get("companion_hashes")
+    if not isinstance(hashes, dict) or _name(plans) not in hashes:
+        return False
+    kept = {name: digest for name, digest in hashes.items() if name != _name(plans)}
+    expected = {**before, "companion_hashes": kept}
+    return json.dumps(records[change.new_blob], sort_keys=True) == json.dumps(expected, sort_keys=True)
+
+
+def stale_plan_claims(repo: Path, head: str, present: set[str], diff: Iterable[Change]) -> list[str]:
+    stale = []
+    for change in diff:
+        if change.status != "D" or not change.path.endswith(PLANS_SUFFIX):
+            continue
+        manifest = change.path.removesuffix(PLANS_SUFFIX) + MANIFEST_SUFFIX
+        if manifest not in present:
+            continue
+        spec = f"{head}:{manifest}"
+        record = blob_records(repo, [spec])[spec]
+        hashes = record.get("companion_hashes")
+        if recorded_field(record, "producer") == CI_PRODUCER and isinstance(hashes, dict):
+            if _name(change.path) in hashes:
+                stale.append(manifest)
+    return stale
+
+
+def dropped_claims(repo: Path, present: set[str], diff: Iterable[Change], moved: set[str]) -> list[str]:
+    removed = {change.path: change.old_blob for change in diff if change.status == "D"}
+    arrived = {change.new_blob for change in diff if change.status == "A" and is_primary_bundle(change.path)}
+    deleted = {}
+    for path, blob in removed.items():
+        primary = path.removesuffix(MANIFEST_SUFFIX) + ".json"
+        if path.endswith(MANIFEST_SUFFIX) and path not in moved:
+            if primary in present or removed.get(primary) in arrived:
+                deleted[path] = blob
+    records = blob_records(repo, deleted.values())
+    return [path for path, blob in deleted.items() if recorded_field(records[blob], "producer") == CI_PRODUCER]
+
+
 def producer_findings(repo: Path, base: str, head: str) -> Findings:
     diff = changes(repo, base, head)
     merge_base = subprocess.run(
@@ -245,12 +306,26 @@ def producer_findings(repo: Path, base: str, head: str) -> Findings:
         for change in diff
         if change.status in ("A", "M", "T") and is_bundle_manifest(change.path) and change.new_blob != ZERO_BLOB
     }
-    records = blob_records(repo, [change.new_blob for change in manifests.values()])
+    records = blob_records(
+        repo,
+        [change.new_blob for change in manifests.values()]
+        + [change.old_blob for change in manifests.values() if change.status != "A"],
+    )
     producers = {blob: recorded_field(record, "producer") for blob, record in records.items()}
+    statuses = {change.path: change.status for change in diff}
+    present = bundle_paths(repo, head)
+
+    def needs_proof(change: Change) -> bool:
+        claimed = producers[change.new_blob] == CI_PRODUCER
+        had_claim = change.status != "A" and producers[change.old_blob] == CI_PRODUCER
+        if not (claimed or had_claim) or relocated(change):
+            return False
+        return not withdraws_only_its_plans(present, change, statuses, records)
+
     claims_ci = sorted(
-        path
-        for path, change in manifests.items()
-        if producers[change.new_blob] == CI_PRODUCER and not relocated(change)
+        {path for path, change in manifests.items() if needs_proof(change)}
+        | set(stale_plan_claims(repo, head, present, diff))
+        | set(dropped_claims(repo, present, diff, spent))
     )
     unrecorded = sorted(
         path
@@ -395,8 +470,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("The seed intake verifier matched every ci claim with the producer artifacts of a seed-corpus run.")
         return 0
     print(
-        "::error::These manifests claim producer ci, but the seed intake verifier did not match this head with "
-        "a seed-corpus run on develop. Only a verified seed branch may claim ci; staged bundles record manual."
+        "::error::These manifests claim or claimed producer ci, but the seed intake verifier did not match this head "
+        "with a seed-corpus run on develop. Only a verified seed branch may claim ci; staged bundles record manual. "
+        "Any other branch may only delete a .plans.json companion and remove that one companion_hashes entry, "
+        "leaving the primary bundle and every other manifest field unchanged."
     )
     return 1
 
