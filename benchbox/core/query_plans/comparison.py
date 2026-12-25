@@ -660,14 +660,33 @@ def _engine_name(results: Any) -> str:
     return str(getattr(results, "platform", None) or "").strip().lower()
 
 
-def _changed_plan(query_id: str, comparison: PlanComparison) -> QueryPlanChange:
+def _plan_change(
+    query_id: str, baseline_plan: Any, current_plan: Any, comparator: QueryPlanComparator
+) -> QueryPlanChange:
+    unchanged = QueryPlanChange(
+        query_id=query_id, change_type="unchanged", similarity=1.0, details="Plans are identical"
+    )
+    baseline_fp = getattr(baseline_plan, "plan_fingerprint", None)
+    current_fp = getattr(current_plan, "plan_fingerprint", None)
+    fingerprints_comparable = (
+        bool(baseline_fp)
+        and bool(current_fp)
+        and baseline_plan.is_fingerprint_trusted()
+        and current_plan.is_fingerprint_trusted()
+    )
+    if fingerprints_comparable and baseline_fp == current_fp:
+        return unchanged
+
+    comparison = comparator.compare_plans(baseline_plan, current_plan)
     similarity = comparison.similarity
     if similarity.structure_mismatches > 0:
         change_type = "structure_change"
     elif similarity.type_mismatches > 0:
         change_type = "type_change"
-    else:
+    elif similarity.property_mismatches > 0 or fingerprints_comparable:
         change_type = "property_change"
+    else:
+        return unchanged
     return QueryPlanChange(
         query_id=query_id,
         change_type=change_type,
@@ -725,48 +744,12 @@ def generate_plan_comparison_summary(
             continue
 
         plans_compared += 1
-
-        baseline_fp = getattr(baseline_plan, "plan_fingerprint", None)
-        current_fp = getattr(current_plan, "plan_fingerprint", None)
-        fingerprints_comparable = (
-            bool(baseline_fp)
-            and bool(current_fp)
-            and baseline_plan.is_fingerprint_trusted()
-            and current_plan.is_fingerprint_trusted()
-        )
-
-        plan_changed = not (fingerprints_comparable and baseline_fp == current_fp)
-
-        if not plan_changed:
-            plans_unchanged += 1
-            change = QueryPlanChange(
-                query_id=query_id,
-                change_type="unchanged",
-                similarity=1.0,
-                details="Plans are identical",
-            )
+        change = _plan_change(query_id, baseline_plan, current_plan, comparator)
+        plan_changed = change.change_type != "unchanged"
+        if plan_changed:
+            plans_changed += 1
         else:
-            comparison = comparator.compare_plans(baseline_plan, current_plan)
-
-            if not fingerprints_comparable and (
-                comparison.similarity.type_mismatches == 0
-                and comparison.similarity.property_mismatches == 0
-                and comparison.similarity.structure_mismatches == 0
-            ):
-                plan_changed = False
-
-            if not plan_changed:
-                plans_unchanged += 1
-                change = QueryPlanChange(
-                    query_id=query_id,
-                    change_type="unchanged",
-                    similarity=1.0,
-                    details="Plans are identical",
-                )
-            else:
-                plans_changed += 1
-                change = _changed_plan(query_id, comparison)
-
+            plans_unchanged += 1
         structural_differences.append(change)
 
         baseline_time = baseline_times.get(query_id, 0.0)

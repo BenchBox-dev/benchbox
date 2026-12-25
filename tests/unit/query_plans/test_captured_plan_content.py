@@ -164,7 +164,7 @@ def test_semi_and_anti_joins_keep_their_type(engine):
 def test_clickhouse_window_functions_stay_on_the_window_step():
     nodes = _nodes(_parse("clickhouse", "window").logical_root)
     window = next(node for node in nodes if node.operator_type == LogicalOperatorType.WINDOW)
-    assert [function.split("(")[0] for function in window.aggregation_functions] == ["sum", "count"]
+    assert [function.split("(")[0] for function in window.aggregation_functions or []] == ["sum", "count"]
     assert not {node.physical_operator.operator_type for node in nodes} & {"count", "Virtual"}
 
 
