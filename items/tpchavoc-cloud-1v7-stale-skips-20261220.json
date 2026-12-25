@@ -37,6 +37,15 @@
       "session": "0eb8480a57cf4f55bdc2060b4a3a5347",
       "source": "Owner, choice dialog, 2026-12-22",
       "text": "Use the third and last approved Databricks attempt later, after the benchbox-sqlglot 30.41.0.3 adoption merges, then stop either way."
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-25T17:44:22Z",
+      "session": "0eb8480a57cf4f55bdc2060b4a3a5347",
+      "source": "Owner, choice dialog, 2026-12-25",
+      "text": "Hold. The owner will start the Databricks warehouse first. No live attempt until they say it is running."
     }
   ],
   "description": "## Problem\nDatabricks skips TPC-Havoc 1_v7 although the query renders complete Databricks SQL (AGGREGATE over SORT_ARRAY(COLLECT_LIST(...))). It has never run there. The BigQuery half of this item is finished: #5224 removed that skip after a live match.\n\nAll three approved Databricks attempts (2026-12-22 and 2026-12-23) failed before any SQL ran: the only SQL warehouse in the workspace, \"Serverless Starter Warehouse\", would not start (\"BAD_REQUEST: Cannot create the resource, please try again later\"). The cause is unknown.\n\n## Expected outcome\n1_v7 runs on Databricks because a live run matched DuckDB, or the skip stays with the observed reason.\n\n## Change\n1. Owner: start the warehouse in the Databricks console. If it will not start, check the workspace's billing or trial state.\n2. Run 1_v7 live once access works and a new attempt is approved.\n3. On a match, remove the skip in both places: CLOUD_TPCHAVOC_SKIPS (benchbox/sql_compat/rules/execution_filter/cloud_tpchavoc.py) and the copy in benchbox/validation/bundle.py. Update tests/unit/tpchavoc/test_cloud_compat.py and run tests/unit/scripts/test_validate_submission.py, which checks that the copies agree. Add a changelog fragment.\n\n## Live run procedure\nThe script used on 2026-12-22 was throwaway and is gone. Rebuild it as follows: generate TPC-H SF 0.01 with build_duckdb_with_tpch (benchbox/core/tpchavoc/equivalence.py); export DuckDB's lineitem to Parquet; load only that table into a new, uniquely named schema; render 1_v7 with translate_list_aggregate_variant; run it once; compare with canonical Q1 through validate_variant_equivalence; drop the schema in a finally block. Name the loaded columns explicitly. Test everything that needs no cloud first, because each live attempt is counted.\n\n## Decision gates\n- No live run until the owner confirms the warehouse starts and approves a new number of attempts. The earlier approval is used up.\n- Match means the same rows, identical sums and counts, and averages within the harness tolerance. The nine-decimal rounding accepted for BigQuery does not carry over; ask the owner about any other difference.\n- On a mismatch or SQL error: keep the skip with the observed reason, fix the fork rewrite, release it, and rerun within the approved attempts (owner decision 2026-12-22).\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work in a linked worktree (make worktree-create). Commit as Joe Harris <joeharris76@gmail.com>, stage paths explicitly, never git add -A.\n- Publish through make pr-preflight or make cloud-handoff, then make pr-arm on green required CI and a passing review-gate. No bypasses. Never post Stand-in review, Review adjudication or Review backoff reset; settings and rulesets are owner-only.\n- A failed gate is reported to the owner, never re-scoped. Report only observed results and name anything not run.\n- Never print credentials. Use the smallest existing warehouse; do not create, resize or reconfigure one. Drop the temporary schema and confirm it is gone.\n- Stop at the approved number of attempts, whatever the result.",
@@ -159,6 +168,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8394a7c15be4489c8f4dfba3de5f3201",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-25T17:44:22Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "99a55fb411aa4e24a1348a3a97367f46",
       "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
     }
   ]
