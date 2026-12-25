@@ -66280,7 +66280,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Record the first BenchBox lock-change review round under Theseus 0.2.28 as ordinary-change evidence"
     },
     "theseus-promotion-review-path-benchbox-20261102": {
