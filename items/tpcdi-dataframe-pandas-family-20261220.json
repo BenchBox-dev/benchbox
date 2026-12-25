@@ -7,7 +7,13 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table updated with the version that ran; SF3 result published, its seed cell on, and the recorded largest passing scale updated."
   ],
-  "context": "State 2026-12-23: shared ETL merged in #5259 with no engine admitted. Feasibility measured at 1.06 GiB peak for an SF3 working set. If pandas is blocked for a pandas-only reason, record it and change Dask's needs to the adapter review so Dask can still be tried.\n\n2026-12-24, first counted attempt: SF3 run 51604262841 on e795deff3a green for pandas-df against DuckDB; peak process tree 2.14 GiB (run 51605269170); pandas 3.0.5, NumPy 2.4.4, PyArrow 24.0.0, delta-rs 1.6.3. Admission PR #5302 waits for CI and review.",
+  "acceptance_met": [
+    "The merged PR admits only this engine's DataFrame mode, on the shared family transforms with no per-engine transform code, with completed hosted review and required CI.",
+    "The engine did the work: a run passes with its SQL entry points set to raise, and no other engine is used as a fallback.",
+    "Hosted SF0.01 cell on the merged head equals DuckDB: 0 unaccepted differences, comparison exit status 0.",
+    "Hosted SF3 evidence on the merged head: the unmodified audit over the exported Delta tables is 258 of 258, all 20 tables equal DuckDB, and the reader tests pass."
+  ],
+  "context": "State 2026-12-23: shared ETL merged in #5259 with no engine admitted. Feasibility measured at 1.06 GiB peak for an SF3 working set. If pandas is blocked for a pandas-only reason, record it and change Dask's needs to the adapter review so Dask can still be tried.\n\n2026-12-24, first counted attempt: SF3 run 51604262841 on e795deff3a green for pandas-df against DuckDB; peak process tree 2.14 GiB (run 51605269170); pandas 3.0.5, NumPy 2.4.4, PyArrow 24.0.0, delta-rs 1.6.3. Admission PR #5302 waits for CI and review.\n\n#5302 merged 2026-12-25 as 8fb67f2d4e with SHIP; eight platform and mode pairs are admitted. SF3 on the merged head 2f305f15a8 green, 258/258, 20 tables equal, peak 2.14 GiB. Open: SF5 run, then publication after the digest acceptance PR.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -289,6 +295,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e00cd80f883a45e19e838a8c2561257b",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-25T01:23:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cd99c590229440d4ae8c943be6a4733d",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
