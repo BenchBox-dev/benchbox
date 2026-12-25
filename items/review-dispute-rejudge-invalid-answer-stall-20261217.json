@@ -10,7 +10,7 @@
     "Verify: root cause recorded with the evidence used (run id and artifact, or fixture) and classified as engine, wrapper or model output.",
     "Verify: engine-side cause: reproduction routed to the engine owner and linked here; wrapper-side cause: fix merged through make pr-preflight, pr-open and pr-arm."
   ],
-  "context": "24 Dec 2026: root cause proven, engine side. Runs 49729509444 and 49737532536 were both rejected with 'disputed finding D1 does not restate one of its rebuttal replies'. The dispute quoted an image reference with @sha256. The brief puts U+200B before each @, and sanitizing then removed the @ but not the mark, so the restatement never matched. The exact dispute text fails on Theseus 0.3.13 and matches on 0.3.14 (theseus PR 205, with tests). Still open: criterion 1, because another kind of invalid answer can still stop a dispute round, and criterion 2, because the dispute procedure does not yet say what an author does when a re-review stops. Workaround until BenchBox runs 0.3.14: write the dispute without an @.",
+  "context": "24 Dec 2026: root cause proven, engine side. Runs 49729509444 and 49737532536 were both rejected with 'disputed finding D1 does not restate one of its rebuttal replies'. The dispute quoted an image reference with @sha256. The brief puts U+200B before each @, and sanitizing then removed the @ but not the mark, so the restatement never matched. The exact dispute text fails on Theseus 0.3.13 and matches on 0.3.14 (theseus PR 205, with tests). Still open: criterion 1, because another kind of invalid answer can still stop a dispute round, and criterion 2, because the dispute procedure does not yet say what an author does when a re-review stops. Workaround until BenchBox runs 0.3.14: write the dispute without an @.\n\n25 Dec 2026: BenchBox has run Theseus 0.3.14 since PR 5328, so disputes may contain an @ again and the workaround above is no longer needed. Next step: criterion 2, the document, needs no decision and can go first. Criterion 1 needs the owner.",
   "description": "## Problem\nOn BenchBox #5065 an evidence-backed `Dispute: D1 - ...` reply (the disputed line quoted the exact CLICKHOUSE_IMAGE value in measurement.yml at the measured commits) followed by `/review` produced no adjudication. The hosted review posted `NOT REVIEWED · review stopped, a reviewer process is blocked` on head 6f59626b55 (review 2026-12-16T03:44:37Z; attempt 1: \"the reviewer's answer was not a valid review; recovery: stop (Jev 0.91, confidence 0.86)\"). A second `/review` (06:44:42Z) stalled the same way. The thread only cleared when the author rewrote correct text to a digest-only form (c39bc0bff6). A dispute that cannot be adjudicated pushes authors to rewrite correct text or wait for escalation.\n\n## Distinct from\n- review-carried-finding-dispute-budget-dead-end-20261207: budget exhausted, no escalation.\n- theseus-forced-dispute-round-scope-mismatch-20261202: scope of forced rounds.\n\n## Decision gates\n1. Reconstruct the cause from retained verdict artifacts and protocol records of the #5065 review runs (malformed output, missing dispute restatement, size, or engine parse). If they are gone, reproduce with a synthetic one-finding dispute fixture against the pinned reviewer engine.\n2. Cause in the pinned review engine: record a minimal reproduction and route it to the engine owner. Make no change in another repository from this item.\n3. Cause in the BenchBox wrapper (dispute payload, prompt assembly, or a recovery policy that stops after one invalid answer): fix it here.\n4. Whether one invalid answer on a dispute round retries once instead of stopping is an owner decision; record it with record_decision before changing recovery policy. Default stays unchanged until then.\n\n## Guardrails\nNo bypass of a required review, and no thread resolved without adjudication or a real fix. No change to verdict thresholds or dispute budget without an owner decision. No live-model spend beyond the existing CI review budget; tests use fixtures and no network. Heavy local work only through make heavy-run. Commit as Joe Harris with explicit paths and no agent attribution.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5065"
@@ -38,6 +38,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f1dd683eb82e454d835278de4aa302f7",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-25T18:12:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "97be6a4800024b8b9c4068b60428b46a",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
