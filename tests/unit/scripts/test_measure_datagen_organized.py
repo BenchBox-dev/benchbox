@@ -963,3 +963,12 @@ def test_timeout_stops_in_group_children_before_returning(tmp_path: Path) -> Non
     with worker.stdout as stream:
         readable, _, _ = select.select([stream], [], [], 1)
         assert readable and stream.read() == b""
+
+
+@pytest.mark.parametrize(("total_gib", "limit_mib"), [(4, 2457), (16, 3072), (128, 3072)])
+def test_validation_leaves_room_under_the_heavy_work_memory_budget(
+    monkeypatch: pytest.MonkeyPatch, total_gib: int, limit_mib: int
+) -> None:
+    monkeypatch.setattr(harness.psutil, "virtual_memory", lambda: SimpleNamespace(total=total_gib * 1024**3))
+
+    assert harness._validation_memory_mib() == limit_mib

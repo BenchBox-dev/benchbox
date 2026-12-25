@@ -73,6 +73,7 @@ WORK_END = "work-end"
 REPO = Path(__file__).resolve().parents[2]
 MIB = 1 << 20
 VALIDATION_MEMORY_SHARE = 0.6
+VALIDATION_MEMORY_CEILING_MIB = 3072
 WARMUP_SCALE = 0.01
 KEY_BATCH_ROWS = 65_536
 BYTECODE_NOTE = (
@@ -301,7 +302,8 @@ def _identifier(name: str) -> str:
 
 
 def _validation_memory_mib() -> int:
-    return int(psutil.virtual_memory().total * VALIDATION_MEMORY_SHARE) // MIB
+    share = int(psutil.virtual_memory().total * VALIDATION_MEMORY_SHARE) // MIB
+    return min(share, VALIDATION_MEMORY_CEILING_MIB)
 
 
 def _check_content(
