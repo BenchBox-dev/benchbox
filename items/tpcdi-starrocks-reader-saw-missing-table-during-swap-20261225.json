@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The gap is reproduced in a loop, or at least 20 runs of the test pass, with counts and the StarRocks version recorded.",
+    "The cause is stated with evidence: an engine gap or a test error.",
+    "If it is an engine gap, the owner decision on the visibility claim is recorded.",
+    "The fix is merged and the test passes 20 times in a row without retries or tolerance."
+  ],
+  "description": "In CI job 160056899199 (PR #5326, head 621f2f1cdc) test_starrocks_table_exchange_never_hides_the_table_from_another_connection failed once: 1 of 342 reads returned OperationalError 5502, Unknown table 'tpcdi_reader_da060992.exchanged'. The same job passed on an earlier head of that PR and on several other branches. The PR does not touch TPC-DI or StarRocks. Seen once so far.\n\nWhy it matters: the test proves that readers see each TPC-DI step only before or after it. Either StarRocks has a short gap during the exchange, or the test reads outside the window it means to check. tpcdi-engine (starrocks) is required through core, so the failure can block any pull request that runs it.\n\nDecision gate: reproduce and classify first. If the engine has a real gap, stop and ask the owner whether StarRocks TPC-DI results may keep the visibility claim before changing any code or test. If the test is wrong, fix the test.\n\nGuardrails: do not add a retry, a tolerance or a skip that hides a failed read. Do not remove the job from the required set without an owner decision. Run StarRocks only through the heavy-work lock or in CI. Item tpcdi-23-platform-starrocks-20261120 owns the platform.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-25T11:51:44Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "bc74e170ff4b44c8ad12c98ada5f0d99",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    }
+  ]
+}
