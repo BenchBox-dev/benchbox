@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "Compressed output now defaults to Zstandard instead of Snappy.",
+      "text": "Parquet, Delta Lake, Iceberg, DuckLake and converted tables that BenchBox writes use Zstandard when you name no codec. To keep Snappy, pass `--table-format parquet:snappy` (or `delta:snappy`, `iceberg:snappy`) to `benchbox run`, `--compression snappy` to `benchbox datagen --format parquet` or `benchbox convert`, `--platform-option parquet_compression=snappy` for the DuckLake platform, or set the Athena or Glue `compression` option.",
+      "details": [
+        "`--compression snappy`, `gzip` and `none` still work. Readers of your output must support Zstandard.",
+        "Parquet, Delta Lake and Iceberg data generated directly with Snappy is regenerated when you next ask for that format without a codec.",
+        "A `--datagen-part` table-format set started with Snappy must be continued with `--compression snappy`, or regenerated in an empty directory.",
+        "Delta or Iceberg data that cannot be rebuilt from delimited files is used as it is.",
+        "Spark, PySpark and local Velox sessions now write Zstandard Parquet and ORC unless your BenchBox `spark_config`, `spark-defaults.conf` or `spark-submit` settings name a codec. LakeSail and Velox server connections keep the server's codec."
+      ]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "SQL platform results record the codec of the Parquet, Delta Lake or Iceberg data a run loads, including runs that reuse it without `--table-format`, instead of the codec requested. Vortex results and runs on a reused database record no codec.",
+      "details": [
+        "DataFusion reports the codec it uses to convert delimited files, and DuckLake the codec it writes.",
+        "DuckLake keeps a lake's stored codec unless you name one."
+      ]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`benchbox run` writes organized Parquet, Delta Lake and Iceberg files (`--presort`, `--file-layout`, tuning files) with the codec `--compression` names instead of always Zstandard. Delta Lake and Iceberg tables written directly by `benchbox-datagen` now also use that codec, where it was ignored but recorded as used. A compression level is refused for them.",
+      "details": [
+        "A compression level, `bzip2`, `xz` or two different codecs are now refused for organized files before anything is written.",
+        "`datavault` organizes only its TPC-H source files, and now says so."
+      ]
+    }
+  ]
+}

@@ -21,7 +21,6 @@ from benchbox.core.tpcdi.audit import AuditOutcome, AuditResult, audit_inventory
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.etl import staging
 from benchbox.core.tpcdi.etl.render import default_profile
-from benchbox.core.tpcdi.etl.staging import ThirdPartyExtensionRequired
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.phases import POWER_WITHOUT_INITIALIZATION_MESSAGE, PhaseOrderError, PhaseRecord
 from benchbox.core.tpcdi.platform_power import execute_tpcdi_power_test, timed_row
@@ -62,8 +61,6 @@ class Console:
 
 
 class DuckDBTarget:
-    allow_third_party_extensions = False
-
     def get_target_dialect(self) -> str:
         return "duckdb"
 
@@ -75,10 +72,6 @@ class DuckDBTarget:
 
     def new_stream_connection(self, connection, *, benchmark_type=None):
         return connection.cursor()
-
-
-class XmlReadingTarget(DuckDBTarget):
-    allow_third_party_extensions = True
 
 
 def warehouse():
@@ -107,7 +100,6 @@ def record(name: str, batch: int, second: int) -> PhaseRecord:
 def measured_benchmark(tmp_path, monkeypatch):
     manifest = native_manifest()
     monkeypatch.setattr(phases, "verify_staging", lambda _path: manifest)
-    monkeypatch.setattr(benchmark_module, "prepare_xml_reader", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(
         benchmark_module, "run_initialization", lambda *_args, **_kwargs: record(phases.INITIALIZATION_PHASE, 0, 1)
     )
@@ -335,42 +327,13 @@ def test_power_without_initialization_is_refused_with_the_owner_message(tmp_path
 
 def test_an_initialization_serves_one_power_phase_only(tmp_path, monkeypatch):
     monkeypatch.setattr(phases, "verify_staging", lambda _output_dir: {"scale_factor": 3})
-    monkeypatch.setattr(staging, "install_webbed", lambda _connection: None)
     benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
     connection = duckdb.connect()
 
-    assert benchmark.run_skipped_data_load(XmlReadingTarget(), connection) == {}
+    assert benchmark.run_skipped_data_load(DuckDBTarget(), connection) == {}
 
     assert benchmark.take_initialization_record() is not None
     assert benchmark.take_initialization_record() is None
-
-
-def test_the_xml_reader_is_ready_before_initialization_starts(tmp_path, monkeypatch):
-    events: list[str] = []
-    initialize = benchmark_module.run_initialization
-    monkeypatch.setattr(phases, "verify_staging", lambda _output_dir: {"scale_factor": 3})
-    monkeypatch.setattr(staging, "install_webbed", lambda _connection: events.append("install"))
-    monkeypatch.setattr(
-        benchmark_module,
-        "run_initialization",
-        lambda connection, runtime: events.append("initialization") or initialize(connection, runtime=runtime),
-    )
-
-    TPCDIBenchmark(scale_factor=3, output_dir=tmp_path).run_skipped_data_load(XmlReadingTarget(), duckdb.connect())
-
-    assert events == ["install", "initialization"]
-
-
-def test_a_run_without_the_extension_option_is_refused_before_initialization(tmp_path, monkeypatch):
-    monkeypatch.setattr(phases, "verify_staging", lambda _output_dir: {"scale_factor": 3})
-    benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
-    connection = duckdb.connect()
-
-    with pytest.raises(ThirdPartyExtensionRequired):
-        benchmark.run_skipped_data_load(DuckDBTarget(), connection)
-
-    assert benchmark.take_initialization_record() is None
-    assert connection.execute("SELECT count(*) FROM information_schema.tables").fetchone() == (0,)
 
 
 def test_the_result_carries_the_audit_block_and_its_status(measured_benchmark):

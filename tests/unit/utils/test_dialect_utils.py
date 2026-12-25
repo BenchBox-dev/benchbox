@@ -1158,6 +1158,10 @@ def test_placeholder_names_come_from_the_parsed_statement(sql, dialect, names):
     assert placeholder_names(sql, dialect) == names
 
 
+def test_placeholder_names_reads_starrocks_bound_parameters():
+    assert placeholder_names("SELECT ':batch_id', * FROM t WHERE BatchID = :batch_id", "starrocks") == ["batch_id"]
+
+
 def test_placeholder_names_refuses_unverified_dialects():
     with pytest.raises(ValueError, match="sqlite"):
         placeholder_names("SELECT $batch_id", "sqlite")

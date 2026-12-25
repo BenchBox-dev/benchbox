@@ -205,7 +205,7 @@ def build_warehouse(root: Path, customers=HISTORICAL_CUSTOMERS, accounts=HISTORI
     connection = duckdb.connect()
     TPCDISchemaManager().create_schema(connection, "duckdb")
     ingest = [STEPS_BY_NAME[name] for name in ("dim_date", "status_type", "tax_rate", "batch_date", "dim_broker")]
-    staging.load_batch(connection, root, 1, steps=ingest, allow_third_party_extensions=False)
+    staging.load_batch(connection, root, 1, steps=ingest)
     for customer in customers:
         insert_historical_customer(connection, *customer)
     broker = connection.execute("SELECT SK_BrokerID FROM DimBroker").fetchone()[0]
@@ -228,7 +228,7 @@ def build_warehouse(root: Path, customers=HISTORICAL_CUSTOMERS, accounts=HISTORI
                 "EndDate": date(9999, 12, 31),
             },
         )
-    staging.load_batch(connection, root, 1, steps=[STEPS_BY_NAME["prospect"]], allow_third_party_extensions=False)
+    staging.load_batch(connection, root, 1, steps=[STEPS_BY_NAME["prospect"]])
     load_historical(connection, steps=[step for step in HISTORICAL_STEPS if step.name == "prospect"])
     return connection
 
@@ -244,7 +244,7 @@ def update_batch_two(root: Path, connection) -> list:
             "Account.txt": BATCH_TWO_ACCOUNTS,
         },
     )
-    staging.load_batch(connection, root, 2, steps=DIMENSION_INGEST_STEPS, allow_third_party_extensions=False)
+    staging.load_batch(connection, root, 2, steps=DIMENSION_INGEST_STEPS)
     return load_incremental(connection, 2, steps=DIMENSION_STEPS)
 
 
@@ -362,7 +362,7 @@ def test_an_atomic_step_rolls_back_a_partial_expire(tmp_path):
             "Account.txt": BATCH_TWO_ACCOUNTS,
         },
     )
-    staging.load_batch(connection, tmp_path, 2, steps=DIMENSION_INGEST_STEPS, allow_third_party_extensions=False)
+    staging.load_batch(connection, tmp_path, 2, steps=DIMENSION_INGEST_STEPS)
     connection.execute("CREATE UNIQUE INDEX only_one_version_per_customer ON DimCustomer (CustomerID)")
     with pytest.raises(duckdb.ConstraintException, match="Duplicate key"):
         load_incremental(connection, 2, steps=[INCREMENTAL_STEPS[0]])
@@ -562,7 +562,7 @@ def test_a_customer_matching_two_prospects_takes_the_highest_agency_deterministi
             "Account.txt": "U|1|11|7|1|Ann main|1|ACTV\n",
         },
     )
-    staging.load_batch(connection, tmp_path, 2, steps=DIMENSION_INGEST_STEPS, allow_third_party_extensions=False)
+    staging.load_batch(connection, tmp_path, 2, steps=DIMENSION_INGEST_STEPS)
     load_incremental(connection, 2, steps=DIMENSION_STEPS)
     assert connection.execute(
         "SELECT AgencyID, NetWorth FROM DimCustomer WHERE CustomerID = 4 AND IsCurrent"

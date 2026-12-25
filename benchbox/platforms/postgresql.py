@@ -293,6 +293,7 @@ def _benchmark_date_years(benchmark: Any) -> tuple[int, int] | None:
 
 
 class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, PlatformAdapter):
+    explain_analyze_options: tuple[str, ...] = ("ANALYZE", "BUFFERS")
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     plan_capture_phase_eligible = True
     supports_refresh_functions = True
@@ -880,12 +881,9 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
         _owns_cursor = True
 
         if self.analyze_plans and not is_dml_query(query):
-            options = ["ANALYZE", "BUFFERS", "FORMAT JSON"]
+            options = [*self.explain_analyze_options, "FORMAT JSON", "VERBOSE"]
         else:
-            options = ["FORMAT JSON"]
-        if explain_options:
-            if explain_options.get("verbose"):
-                options.append("VERBOSE")
+            options = ["FORMAT JSON", "VERBOSE"]
 
         options_str = ", ".join(options)
         explain_query = f"EXPLAIN ({options_str}) {query}"
@@ -901,6 +899,9 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
             return raw
 
         except Exception as e:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(e)
             if _owns_cursor:
                 cursor.close()
             self.logger.debug(f"Failed to get query plan: {e}")

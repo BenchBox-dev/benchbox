@@ -11,13 +11,13 @@ from typing import TYPE_CHECKING, Any, Protocol
 from benchbox.core.config import BenchmarkConfig, RunConfig
 from benchbox.core.config_utils import load_config_file
 from benchbox.core.constants import (
-    DEFAULT_OUTPUT_COMPRESSION_TYPE,
     GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS,
     GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS,
     NO_COMPRESSION_ENV_VAR,
     QUERY_PHASES,
 )
 from benchbox.core.results.subscale_policy import normalize_tpc_benchmark_id
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 TPC_ALLOWED_SCALE_FACTORS: frozenset[int | float] = frozenset({1, 10, 30, 100, 300, 1000, 3000, 10000, 30000, 100000})
 

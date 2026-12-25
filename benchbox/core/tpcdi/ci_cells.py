@@ -10,7 +10,6 @@ COMPOSE_TEMPLATE = "docker/{platform}/docker-compose.yml"
 IMAGE_MIRROR = "ghcr.io/benchbox-dev"
 SEED_SCALES: Mapping[str, tuple[str, ...]] = {REFERENCE_PLATFORM: ("5", "3")}
 SEED_DEFAULT_SCALES: tuple[str, ...] = ("3",)
-_THIRD_PARTY = "allow_third_party_extensions=true"
 _PINNED_IMAGE = re.compile(r"^\s*image:\s*\$\{([A-Z_]+):-[^@}\s]+@(sha256:[0-9a-f]{64})\}\s*$", re.MULTILINE)
 
 
@@ -19,9 +18,9 @@ class EngineSettings:
     extras: tuple[str, ...]
     platform_options: tuple[str, ...] = ()
     mirrored_image: str | None = None
-    seed_options: tuple[str, ...] = ()
     seed_timeout_minutes: int = 60
     seed_ignore_memory_warnings: bool = False
+    jvm: bool = False
 
 
 def _server(extra: str, image: str, *platform_options: str) -> EngineSettings:
@@ -29,13 +28,14 @@ def _server(extra: str, image: str, *platform_options: str) -> EngineSettings:
 
 
 ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
-    "duckdb": EngineSettings(("duckdb",), (_THIRD_PARTY,)),
-    "datafusion": EngineSettings(("datafusion",), seed_options=(_THIRD_PARTY,)),
+    "duckdb": EngineSettings(("duckdb",)),
+    "datafusion": EngineSettings(("datafusion",)),
     "clickhouse-local": EngineSettings(("clickhouse-local",)),
     "datafusion-df": EngineSettings(("datafusion", "duckdb", "table-formats")),
     "polars-df": EngineSettings(("polars", "duckdb", "table-formats"), seed_ignore_memory_warnings=True),
     "pandas-df": EngineSettings(("pandas", "duckdb", "table-formats")),
     "dask-df": EngineSettings(("dask", "duckdb", "table-formats")),
+    "pyspark-df": EngineSettings(("pyspark", "duckdb", "table-formats"), jvm=True),
     "postgresql": _server("postgresql", "postgres:18", "username=benchbox", "password=benchbox"),
     "cedardb": _server(
         "postgresql",
@@ -45,6 +45,7 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
         "password=Benchbox1!",
         "admin_database=benchbox_test",
     ),
+    "starrocks": _server("starrocks", "starrocks:4.1.8", "port=19030", "http_port=18040"),
 }
 MIRRORED_IMAGES: Mapping[str, str] = {
     name: settings.mirrored_image for name, settings in ENGINE_SETTINGS.items() if settings.mirrored_image
@@ -66,6 +67,15 @@ class CiCell:
     @property
     def key(self) -> tuple[str, str]:
         return (self.platform, self.execution_mode)
+
+    @property
+    def needs_jvm(self) -> bool:
+        settings = ENGINE_SETTINGS.get(self.run_platform)
+        return settings is not None and settings.jvm
+
+    @property
+    def needs_own_job(self) -> bool:
+        return self.compose_file is not None or self.needs_jvm
 
 
 def cli_platform(platform: str, execution_mode: str) -> str:
@@ -124,7 +134,6 @@ def seed_matrix(cells: Iterable[CiCell]) -> list[dict[str, object]]:
     rows = []
     for cell in cells:
         settings = _settings(cell)
-        options = dict.fromkeys((*cell.platform_options, *settings.seed_options))
         limit = profile_for(*cell.key).largest_scale_passed or 0
         for scale in (s for s in SEED_SCALES.get(cell.run_platform, SEED_DEFAULT_SCALES) if float(s) <= limit):
             rows.append(
@@ -135,7 +144,7 @@ def seed_matrix(cells: Iterable[CiCell]) -> list[dict[str, object]]:
                     "extras": " --extra ".join(settings.extras),
                     "official": False,
                     "capture_plans": False,
-                    "platform_options": " ".join(options),
+                    "platform_options": " ".join(cell.platform_options),
                     "ignore_memory_warnings": settings.seed_ignore_memory_warnings,
                     "timeout_minutes": settings.seed_timeout_minutes,
                 }

@@ -86,13 +86,7 @@ def canonical_run(root: Path) -> tuple[dict[int, dict[str, pa.Table]], list[tupl
         "CAST(taxstatus AS SMALLINT) AS taxstatus, actiontype, CAST(update_ts AS TIMESTAMP) AS update_ts "
         "FROM management_text"
     )
-    load_batch(
-        connection,
-        root,
-        1,
-        steps=[STEPS_BY_NAME["batch_date"], STEPS_BY_NAME["daily_market"]],
-        allow_third_party_extensions=False,
-    )
+    load_batch(connection, root, 1, steps=[STEPS_BY_NAME["batch_date"], STEPS_BY_NAME["daily_market"]])
     steps = [step for step in sql_historical.HISTORICAL_STEPS if step.name in SLICE_NAMES]
     sql_historical.load_historical(connection, steps=steps)
     phases = {1: {name: snapshot(connection, name) for name in SLICE_TABLES}}
@@ -103,7 +97,6 @@ def canonical_run(root: Path) -> tuple[dict[int, dict[str, pa.Table]], list[tupl
             root,
             batch,
             steps=[INCREMENTAL_INGEST[name] for name in ("batch_date", "account", "daily_market")],
-            allow_third_party_extensions=False,
         )
         steps = [step for step in sql_incremental.INCREMENTAL_STEPS if step.name in SLICE_NAMES]
         sql_incremental.load_incremental(connection, batch, steps=steps)

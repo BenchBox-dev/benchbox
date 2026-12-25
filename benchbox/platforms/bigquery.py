@@ -2052,7 +2052,10 @@ class BigQueryAdapter(PlatformAdapter):
             query_job = connection.query(translated_query, job_config=job_config)
             try:
                 bytes_processed = int(query_job.total_bytes_processed or 0)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError) as exc:
+                from benchbox.platforms.base.result_capture import note_explain_error
+
+                note_explain_error(exc)
                 return None
             from benchbox.core.cost.pricing import resolve_bigquery_price_per_tb
 
@@ -2065,7 +2068,10 @@ class BigQueryAdapter(PlatformAdapter):
                 "estimated_cost": estimated_cost,
                 "pricing_fallback": resolution.fallback_used,
             }
-        except Exception:
+        except Exception as exc:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(exc)
             return None
 
     def get_query_plan_parser(self):

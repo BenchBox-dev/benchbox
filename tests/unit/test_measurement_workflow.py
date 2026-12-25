@@ -50,7 +50,7 @@ def test_starrocks_measurement_cells_match_compose_pin() -> None:
 
     compose_path = WORKFLOW_PATH.parents[2] / "docker" / "starrocks" / "docker-compose.yml"
     compose = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
-    assert workflow["env"]["STARROCKS_IMAGE"] == compose["services"]["starrocks"]["image"]
+    assert compose["services"]["starrocks"]["image"] == f"${{STARROCKS_IMAGE:-{workflow['env']['STARROCKS_IMAGE']}}}"
 
 
 def test_q5_version_comparison_is_pinned_and_takes_no_free_input() -> None:

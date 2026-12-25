@@ -7,6 +7,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from benchbox.core.tpcdi.schema import CORE_TABLES
+from benchbox.utils.delta_export import delta_writer_properties
 
 MESSAGES_TABLE = "DImessages"
 AUDIT_TABLE = "Audit"
@@ -30,7 +31,12 @@ class DeltaWarehouse:
     def write(self, table: str, data: pa.Table, *, append: bool = False) -> None:
         from deltalake import write_deltalake
 
-        write_deltalake(str(self.path(table)), delta_table(data), mode="append" if append else "overwrite")
+        write_deltalake(
+            str(self.path(table)),
+            delta_table(data),
+            mode="append" if append else "overwrite",
+            writer_properties=delta_writer_properties(),
+        )
 
     def initialize(self, tables: Mapping[str, pa.Table]) -> None:
         for table in DELTA_TABLES:

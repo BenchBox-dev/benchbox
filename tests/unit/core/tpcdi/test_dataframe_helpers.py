@@ -54,7 +54,7 @@ def test_phone_formats_follow_the_available_parts(ctx):
         }
     )
     phones = ctx.from_arrow(frame).select(_phones(ctx)[0])
-    assert ctx.to_arrow(phones)["phone1"].to_pylist() == ["+1 (726) 555", "(726) 5559", None]
+    assert ctx.to_arrow(phones)["src_phone1"].to_pylist() == ["+1 (726) 555", "(726) 5559", None]
 
 
 def test_appends_after_a_replace_stay_a_full_overwrite_and_plain_appends_stay_incremental():

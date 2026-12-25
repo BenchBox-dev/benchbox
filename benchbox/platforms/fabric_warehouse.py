@@ -811,6 +811,9 @@ class FabricWarehouseAdapter(PlatformAdapter):
                 except Exception:
                     pass
         except Exception as e:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(e)
             self.logger.warning(f"Failed to get query plan: {e}")
             return None
         finally:

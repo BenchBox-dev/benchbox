@@ -113,7 +113,7 @@ class SchemaValidator(BaseValidator):
                 if extra_tables:
                     result.foreign_tables = set(extra_tables)
                     with suppress(Exception):
-                        result.foreign_tables = self._without_benchbox_owned(extra_tables)
+                        result.foreign_tables = self._without_benchbox_owned(extra_tables, existing_tables)
                     result.add_warning(f"Extra tables found: {', '.join(sorted(extra_tables))}")
 
         except ValueError as e:
@@ -125,10 +125,11 @@ class SchemaValidator(BaseValidator):
         names = expected_tables or self._schema_table_names()
         if names and not expected_tables:
             with suppress(Exception):
-                extra = self._filter_system_tables(self._get_existing_tables(connection) - names)
-                result.foreign_tables = self._without_benchbox_owned(extra)
+                existing = self._get_existing_tables(connection)
+                extra = self._filter_system_tables(existing - names)
+                result.foreign_tables = self._without_benchbox_owned(extra, existing)
         if names:
-            self._check_object_types(connection, names, result)
+            self._check_object_types(connection, names | self._tpcdi_staging_names(), result)
 
         return result
 
@@ -186,7 +187,13 @@ class SchemaValidator(BaseValidator):
         existing_table_list = self.adapter._get_existing_tables(connection)
         return {t.lower() for t in existing_table_list}
 
-    def _without_benchbox_owned(self, tables: set[str]) -> set[str]:
+    def _tpcdi_staging_names(self) -> frozenset[str]:
+        from benchbox.core.benchmark_table_ownership import benchmark_family_of, tpcdi_staging_tables
+
+        family = benchmark_family_of(getattr(self.adapter, "benchmark_instance", None))
+        return tpcdi_staging_tables() if family == "tpcdi" else frozenset()
+
+    def _without_benchbox_owned(self, tables: set[str], existing: set[str]) -> set[str]:
         from benchbox.core.benchmark_table_ownership import (
             benchmark_family_of,
             is_benchbox_staging_table,
@@ -195,6 +202,9 @@ class SchemaValidator(BaseValidator):
 
         family = benchmark_family_of(getattr(self.adapter, "benchmark_instance", None))
         owned = tables_owned_by_benchmark_family(family) if family else frozenset()
+        staging = self._tpcdi_staging_names()
+        if (self._schema_table_names() - staging) - existing:
+            owned -= staging
         return {t for t in tables if t not in owned and not is_benchbox_staging_table(t)}
 
     def _filter_system_tables(self, tables: set[str]) -> set[str]:

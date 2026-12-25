@@ -10,10 +10,10 @@ from pathlib import Path
 import pytest
 
 from benchbox.core.tpcdi.etl import staging
-from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, ThirdPartyExtensionRequired
+from benchbox.core.tpcdi.etl.staging import INGEST_STEPS
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
 from tests.fixtures.tpcdi_result import duckdb_runtime
-from tests.integration._tpcdi_staging_outputs import OUTPUTS_ENV, staging_outputs
+from tests.integration._tpcdi_staging_outputs import OUTPUTS_ENV, customer_mgmt_digest, staging_outputs
 
 pytestmark = [
     pytest.mark.integration,
@@ -52,6 +52,7 @@ FILE_LINE_COUNTS = {
 FINWIRE_ATTRIBUTES = ("FW_CMP", "FW_SEC", "FW_FIN")
 
 
+SF3_CUSTOMER_MGMT_SHA256 = "e64f6482ba16d8852b413fdcd7e0f0ed29f32158df52a6d979ed9802582d1094"
 OUTPUTS = staging_outputs()
 
 requires_output = pytest.mark.skipif(not OUTPUTS, reason=f"{OUTPUTS_ENV} lists no TPC-DI staging output")
@@ -139,7 +140,6 @@ def loaded(request):
         source_dir,
         1,
         steps=staging.INGEST_STEPS,
-        allow_third_party_extensions=True,
         runtime=duckdb_runtime(),
     )
     yield source_dir, connection, results, before
@@ -181,6 +181,14 @@ def test_xml_values_equal_the_python_parser_values(loaded):
 
 
 @requires_output
+def test_scale_factor_3_customer_rows_match_the_recorded_digest(loaded):
+    source_dir, connection, _, _ = loaded
+    if source_dir != OUTPUTS.get(3):
+        pytest.skip("the recorded digest is for scale factor 3")
+    assert customer_mgmt_digest(connection) == SF3_CUSTOMER_MGMT_SHA256
+
+
+@requires_output
 def test_every_raw_row_carries_batch_one(loaded):
     _, connection, results, _ = loaded
     for table in sorted({result.step.table for result in results}):
@@ -194,14 +202,3 @@ def test_staging_files_are_unchanged_by_the_load(loaded):
     source_dir, _, _, before = loaded
     assert (source_dir / "_datagen_manifest.json").is_file()
     assert staging_digests(source_dir) == before
-
-
-@requires_output
-def test_loading_without_third_party_extensions_refuses_on_real_output():
-    source_dir = OUTPUTS[sorted(OUTPUTS)[0]]
-    connection = duckdb.connect()
-    TPCDISchemaManager().create_schema(connection, "duckdb")
-    with pytest.raises(ThirdPartyExtensionRequired, match="Allow third-party extensions"):
-        staging.load_batch(connection, source_dir, 1, steps=staging.INGEST_STEPS, allow_third_party_extensions=False)
-    assert connection.execute("SELECT count(*) FROM DimDate").fetchone() == (0,)
-    connection.close()

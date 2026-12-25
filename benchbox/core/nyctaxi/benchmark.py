@@ -18,7 +18,6 @@ from benchbox.core.library_synthetic import (
     file_names,
     library_synthetic_provenance,
     settle_source_binding,
-    synthetic_binding,
 )
 from benchbox.core.nyctaxi.downloader import (
     PINNED_SOURCE_MONTHS,
@@ -39,7 +38,9 @@ from benchbox.core.query_catalog_base import TranslatableQueryMixin
 from benchbox.utils.compression_mixin import extract_compression_kwargs
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.datagen_manifest import DataGenerationManifest, resolve_compression_metadata
-from benchbox.utils.native_datagen import load_benchbox_datagen
+from benchbox.utils.native_datagen import (
+    load_benchbox_datagen,
+)
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 if TYPE_CHECKING:
@@ -191,6 +192,9 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
 
         return tables
 
+    def _synthetic_source(self) -> LibrarySyntheticSource:
+        return LibrarySyntheticSource.for_benchmark(self, "nyctaxi", "NYC Taxi", NYC_TAXI_SCHEMA)
+
     def _generate_synthetic_tables(self, names_before_download: Collection[str]) -> dict[str, Path]:
         if self.year != PINNED_SOURCE_YEAR or (self.months and sorted(self.months) != PINNED_SOURCE_MONTHS):
             raise ValueError(
@@ -201,16 +205,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         self.log_verbose("TLC download failed; generating synthetic NYC Taxi data with benchbox-datagen")
         for sidecar in self.output_dir.glob("_*_source_contract.json"):
             sidecar.unlink()
-        source = LibrarySyntheticSource(
-            "nyctaxi",
-            "NYC Taxi",
-            self.scale_factor,
-            NYC_TAXI_SCHEMA,
-            seed=self.seed,
-            binding=synthetic_binding(self),
-            data_organization=self._data_organization,
-            **self._compression_kwargs,
-        )
+        source = self._synthetic_source()
         active = self._get_active_tables()
         provenance = library_synthetic_provenance()
         tables = source.generate(
@@ -443,6 +438,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
                 and sources == {"synthetic"}
                 and manifest.get("native_seed") == self.seed
                 and set(manifest.get("tables", {})) == set(self._get_active_tables())
+                and self._synthetic_source().manifest_matches_datagen_identity(manifest)
             )
         return True
 

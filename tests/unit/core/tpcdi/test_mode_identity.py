@@ -126,7 +126,7 @@ def _two_mode_rule() -> dict:
     rule = copy.deepcopy(corpus_rule.load_data())
     for section, key in (
         ("tpcdi_etl", "accepted_sql_sha256"),
-        ("tpcdi_etl", "strategies"),
+        ("tpcdi_etl", "accepted_strategies"),
         ("tpcdi_audit", "executed_sql_sha256_by_platform"),
         ("tpcdi_audit", "accepted_modification_sequences"),
         ("tpcdi_audit", "approved_modifications"),
@@ -167,7 +167,7 @@ def test_each_mode_accepts_its_own_evidence():
 @pytest.mark.parametrize(
     ("block", "field", "problem"),
     [
-        ("etl", "sql_sha256", "ETL provenance does not match"),
+        ("etl", "sql_sha256", "ETL provenance digest is not accepted"),
         ("audit", "executed_sql_sha256", "executed audit SQL receipt"),
         ("audit", "engine", "audit engine role does not match"),
     ],

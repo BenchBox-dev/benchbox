@@ -32,12 +32,16 @@ PANDAS_FILES = tuple(
     for name in ("pandas_df", "pandas_family_etl", "pandas_family_expr")
 )
 DASK_FILE = Path(__file__).resolve().parents[2] / "platforms/dataframe/dask_df.py"
+PYSPARK_FILE = Path(__file__).resolve().parents[2] / "platforms/dataframe/pyspark_df.py"
+PYSPARK_SESSION_FILE = Path(__file__).resolve().parents[2] / "platforms/pyspark/session.py"
+SPARK_HELPERS_FILE = Path(__file__).resolve().parents[2] / "platforms/_spark_helpers.py"
 EXPRESSION_LAYER = (WINDOW_SPEC_FILE, EXPRESSION_FAMILY_FILE, UNIFIED_FRAME_FILE)
 ENGINE_LAYER = {
     "datafusion": (*EXPRESSION_LAYER, DATAFUSION_FILE, DATAFUSION_IDENTIFIERS_FILE),
     "dask": (WINDOW_SPEC_FILE, DASK_FILE, *PANDAS_FILES[1:]),
     "pandas": (WINDOW_SPEC_FILE, *PANDAS_FILES),
     "polars": (*EXPRESSION_LAYER, POLARS_FILE),
+    "pyspark": (*EXPRESSION_LAYER, PYSPARK_FILE, PYSPARK_SESSION_FILE, SPARK_HELPERS_FILE),
 }
 _ELAPSED_KEYS = ("eh", "ei1", "ei2")
 _COMPLETION_KEYS = ("ct0", "ct1", "ct2", "ct3")

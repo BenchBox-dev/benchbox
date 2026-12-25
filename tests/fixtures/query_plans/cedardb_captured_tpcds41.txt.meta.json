@@ -1,0 +1,5 @@
+{
+  "provenance": "captured",
+  "models": "CedarDB v2026-12-02 EXPLAIN (FORMAT JSON, VERBOSE) on empty benchmark tables, captured",
+  "validated_against_live": true
+}

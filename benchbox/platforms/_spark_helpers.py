@@ -11,6 +11,7 @@ from benchbox.core.sql_utils import (
     normalize_table_name_in_sql as _normalize_table_name_in_sql,
 )
 from benchbox.core.tuning.interface import is_known_spark_session_key
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.sql_identifier import is_valid_sql_identifier
 
 _SPARK_IDENTIFIER_MAX_LEN = 128
@@ -25,6 +26,27 @@ SPARK_CBO_KEYS = (
     "spark.sql.cbo.enabled",
     "spark.sql.cbo.joinReorder.enabled",
 )
+
+
+SPARK_STORAGE_CODEC_KEYS = ("spark.sql.parquet.compression.codec", "spark.sql.orc.compression.codec")
+
+
+def apply_default_storage_codecs(session: Any, benchbox_conf: Mapping[str, Any]) -> None:
+    try:
+        external = session.sparkContext.getConf()
+    except (AttributeError, NotImplementedError):
+        return
+    for key in SPARK_STORAGE_CODEC_KEYS:
+        if key not in benchbox_conf and not external.contains(key):
+            session.conf.set(key, DEFAULT_OUTPUT_COMPRESSION_TYPE)
+
+
+def create_session_with_default_codecs(builder: Any, session_class: Any, benchbox_conf: Mapping[str, Any]) -> Any:
+    existing = (session_class.getActiveSession(), getattr(session_class, "_instantiatedSession", None))
+    session = builder.getOrCreate()
+    if not any(session is known for known in existing):
+        apply_default_storage_codecs(session, benchbox_conf)
+    return session
 
 
 def spark_aqe_conf_entries(adaptive_enabled: bool) -> dict[str, str]:
@@ -180,6 +202,9 @@ def get_spark_query_plan(
         plan_rows = result_df.collect()
         return join_explain_rows(plan_rows) or ""
     except Exception as e:
+        from benchbox.platforms.base.result_capture import note_explain_error
+
+        note_explain_error(e)
         log.warning("Could not get query plan via EXPLAIN: %s", e)
         return None
 

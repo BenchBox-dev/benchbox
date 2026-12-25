@@ -7,6 +7,18 @@ MOONCAKE_STAGING_PREFIX = "__bb_moon_src_"
 STAGING_MANIFEST_TABLES = frozenset(
     {"benchbox_staging_manifest", "benchbox_staging_manifest_v2", "benchbox_staging_manifest_v3"}
 )
+_TPCDI_RETIRED_STAGING_TABLES = frozenset(
+    {
+        "watchincremental",
+        "dailymarketincremental",
+        "cashtransactionincremental",
+        "holdingincremental",
+        "tradeincremental",
+        "accountincremental",
+        "customerincremental",
+        "prospectincremental",
+    }
+)
 WRITE_PRIMITIVES_SETUP_LOCK_TABLE = "write_primitives_setup_lock"
 TRANSACTION_PRIMITIVES_SETUP_LOCK_TABLE = "transaction_primitives_setup_lock"
 _PRIMITIVES_LOADED_STAGE_TABLES = ("orders_stage", "lineitem_stage")
@@ -54,6 +66,21 @@ def _tpcds_obt_tables() -> set[str]:
     return {OBT_TABLE_NAME.lower()}
 
 
+def tpcdi_staging_tables() -> frozenset[str]:
+    from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS
+    from benchbox.core.tpcdi.etl.staging import INGEST_STEPS
+
+    steps = (*INGEST_STEPS, *INCREMENTAL_INGEST_STEPS)
+    raw = {step.table.lower() for step in steps if not step.loads_into_existing_table}
+    return _TPCDI_RETIRED_STAGING_TABLES | raw
+
+
+def _tpcdi_tables() -> set[str]:
+    from benchbox.core.tpcdi.schema import TABLES
+
+    return {name.lower() for name in TABLES} | tpcdi_staging_tables()
+
+
 _TABLE_PROVIDERS: dict[str, Callable[[], set[str]]] = {
     "tpch": _tpch_tables,
     "tpcds": _tpcds_tables,
@@ -63,6 +90,7 @@ _TABLE_PROVIDERS: dict[str, Callable[[], set[str]]] = {
     "ai_primitives": _tpch_tables,
     "tpchavoc": _tpch_tables,
     "tpcds_obt": _tpcds_obt_tables,
+    "tpcdi": _tpcdi_tables,
 }
 
 

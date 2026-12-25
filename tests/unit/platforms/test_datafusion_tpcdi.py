@@ -97,7 +97,6 @@ def test_xml_source_runs_the_canonical_projection_without_an_extension(warehouse
     )
     step = staging.STEPS_BY_NAME["customer_mgmt"]
 
-    staging.prepare_xml_reader(connection, allow_third_party_extensions=False, runtime=runtime)
     staging.run_step(connection, step, runtime, {step.parameter: str(path)}, table_exists=False)
 
     assert connection.execute(

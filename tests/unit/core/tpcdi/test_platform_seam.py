@@ -6,10 +6,14 @@ from typing import Any
 
 import pytest
 
+from benchbox import platforms
+from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.core.results import corpus_rule
 from benchbox.core.run_service import RunRefusedError
 from benchbox.core.tpcdi import run_gate
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit_modifications import AUDIT_MODIFICATIONS
+from benchbox.core.tpcdi.ci_cells import cli_platform
 from benchbox.core.tpcdi.etl import apply, staging
 from benchbox.core.tpcdi.etl.historical import TransformStep
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS, INCREMENTAL_STEPS
@@ -32,7 +36,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
 DUCKDB_STRATEGIES = {
     "ingest": "read_csv",
-    "xml": "webbed",
+    "xml": "client_python",
     "apply": "update_insert_transaction",
     "boolean": "schema_emit",
 }
@@ -95,7 +99,7 @@ def test_duckdb_records_the_strategies_it_always_used():
     assert profile is not None and profile.admitted
     assert profile.strategy_labels() == DUCKDB_STRATEGIES
     assert _etl_evidence(profile)["strategies"] == DUCKDB_STRATEGIES
-    assert profile.native_ingest and not profile.client_xml and not profile.shadow_swap
+    assert profile.native_ingest and not profile.shadow_swap
     assert ("duckdb", "sql") in admitted_keys()
 
 
@@ -333,10 +337,10 @@ def test_a_platform_that_reads_files_natively_never_loads_them(monkeypatch):
     assert result.rows == 0
 
 
-def test_client_side_xml_is_parsed_in_python_and_needs_no_extension(tmp_path, monkeypatch):
+def test_client_side_xml_is_parsed_in_python(tmp_path, monkeypatch):
     pytest.importorskip("pyarrow")
     hooks = Recorder()
-    runtime = TPCDIRuntime(foreign_profile(xml="client_python"), hooks)
+    runtime = TPCDIRuntime(foreign_profile(), hooks)
     document = tmp_path / "CustomerMgmt.xml"
     document.write_text(
         '<TPCDI:Actions xmlns:TPCDI="urn:x"><TPCDI:Action ActionType="NEW" ActionTS="2020-01-01T00:00:00">'
@@ -344,8 +348,6 @@ def test_client_side_xml_is_parsed_in_python_and_needs_no_extension(tmp_path, mo
         encoding="utf-8",
     )
     monkeypatch.setattr(staging, "render_sql", lambda sql, profile, *, before=(), after=(): ["SELECT 1"])
-    staging.prepare_xml_reader(Counting(), allow_third_party_extensions=False, runtime=runtime)
-
     staging.run_step(
         Counting(),
         STEPS_BY_NAME["customer_mgmt"],
@@ -358,13 +360,6 @@ def test_client_side_xml_is_parsed_in_python_and_needs_no_extension(tmp_path, mo
     assert load[:3] == ("load_arrow", "tpcdi_src_ingest_customer_mgmt", 1)
     assert load[3][:4] == ["actiontype", "actionts", "customerid", "taxid"]
     assert [event[0] for event in hooks.events] == ["load_arrow", "execute", "drop"]
-
-
-def test_the_native_xml_reader_still_needs_the_extension_option():
-    runtime = TPCDIRuntime(default_profile(), Recorder())
-
-    with pytest.raises(staging.ThirdPartyExtensionRequired):
-        staging.prepare_xml_reader(Counting(), allow_third_party_extensions=False, runtime=runtime)
 
 
 def test_written_tables_include_messages_but_leave_out_temporary_tables():
@@ -385,7 +380,7 @@ def test_shadow_swap_runs_against_clones_and_publishes_once(monkeypatch):
     seen: list[Any] = []
 
     def render(sql, profile, *, before=(), after=()):
-        seen.append(list(after))
+        seen.append(list(profile.etl_rewrites))
         return ["INSERT INTO DimCustomer__shadow SELECT 1"]
 
     monkeypatch.setattr(apply, "render_sql", render)
@@ -396,7 +391,7 @@ def test_shadow_swap_runs_against_clones_and_publishes_once(monkeypatch):
     assert [event[0] for event in hooks.events] == ["clone", "clone", "execute", "publish"]
     swaps = {"DImessages": "DImessages__shadow", "DimCustomer": "DimCustomer__shadow"}
     assert hooks.events[-1][1] == swaps
-    assert seen[0] == [(apply.RETARGET_TABLES, {"tables": swaps})]
+    assert seen[0][-1] == (apply.RETARGET_TABLES, {"tables": swaps})
 
 
 def test_a_failed_shadow_swap_drops_its_clones_and_publishes_nothing(monkeypatch):
@@ -446,6 +441,24 @@ def test_an_unknown_apply_strategy_is_refused():
         apply.run(Counting(), "", [], runtime, {})
 
 
+def _adapter_class(platform: str, mode: str) -> type:
+    if mode == "sql":
+        return PlatformRegistry.get_adapter_class(platform)
+    name = platforms._DATAFRAME_PLATFORM_INFO[cli_platform(platform, mode)][0]
+    adapter_class = platforms._load_lazy_adapter(name)
+    assert adapter_class is not None
+    return adapter_class
+
+
+@pytest.mark.parametrize("key", sorted(tpcdi_profiles()), ids="-".join)
+def test_the_adapter_name_in_a_result_resolves_to_the_profile_platform(key):
+    platform, mode = key
+    adapter_class = _adapter_class(platform, mode)
+    name = adapter_class.platform_name.fget(adapter_class.__new__(adapter_class))
+
+    assert corpus_rule._platform_key(name) == corpus_rule._platform_key(platform)
+
+
 def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_on():
     import tomllib
     from pathlib import Path
@@ -456,6 +469,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
 
     assert qualified == {
         "cedardb": "v2026-12-02",
+        "starrocks": "4.1.8",
         "clickhouse-local": "4.5.0",
         "dask": locked["dask"],
         "datafusion": "55.0.0",
@@ -463,7 +477,9 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "pandas": "3.0.5",
         "polars": locked["polars"],
         "postgresql": "18.6",
+        "pyspark": locked["pyspark"],
     }
+    assert tpcdi_profiles()["starrocks", "sql"].qualified_requirements == (f"pymysql=={locked['pymysql']}",)
     for wire_client in ("cedardb", "postgresql"):
         assert tpcdi_profiles()[wire_client, "sql"].qualified_requirements == (
             f"psycopg=={locked['psycopg']}",
@@ -480,3 +496,8 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "pyarrow": locked["pyarrow"],
     }
     assert tpcdi_profiles()["dask", "dataframe"].companion_packages == {**pandas.companion_packages, "pandas": "3.0.5"}
+
+
+def test_a_profile_naming_an_xml_reader_that_does_not_exist_is_refused():
+    with pytest.raises(ValueError, match="XML reader 'webbed'"):
+        foreign_profile(xml="webbed")

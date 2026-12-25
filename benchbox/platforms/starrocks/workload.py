@@ -179,7 +179,7 @@ class StarRocksWorkloadMixin:
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         from benchbox.platforms.base.data_loading import DataLoader
 
-        target = StreamLoadTarget(self.host, self.http_port, self.database, self.username, self.password)
+        target = StreamLoadTarget(self.host, self.http_port, self.database, self.username, self.password, self.port)
 
         def starrocks_handler_factory(file_path, adapter, benchmark_instance, table_name=None, data_source=None):
             base_ext = FileFormatRegistry.get_base_data_extension(file_path)

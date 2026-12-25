@@ -1442,7 +1442,7 @@ def test_standard_path_propagates_conversion_settings_to_adapter(tmp_path: Path)
 
     assert adapter.kwargs is not None
     assert adapter.kwargs.get("table_format") == "parquet"
-    assert adapter.kwargs.get("table_format_compression") == "zstd"
+    assert adapter.kwargs.get("table_format_compression") is None
     assert adapter.kwargs.get("table_format_partition_cols") == ["region"]
 
 

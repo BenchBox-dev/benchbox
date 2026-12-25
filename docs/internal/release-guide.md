@@ -1477,7 +1477,16 @@ state `current` in about a minute.
   `BenchBox-dev/benchbox-sqlglot`; core opens no issue and adopts nothing
   until the producer publishes a newer version.
 
-To adopt a wheel by hand, for example while the workflow is disabled, run
+**When to adopt by hand.** The App's pull request cannot carry edits to tests or
+to baseline outcomes. Let it try first: a release that only adds rewrites, or
+changes nothing BenchBox translates, needs no such edit. Adopt by hand when the
+release changes SQL that a hand-written test pins, or changes an outcome in
+`scripts/sqlglot_runtime_baseline.json`; the failing tests on the App's pull
+request name them. Put the adoption and the expectation updates in one pull
+request, explain each changed expectation, and never edit an expectation only to
+make the check pass. A hand adoption does not count as an unattended delivery.
+
+To run it, or to adopt while the workflow is disabled, use
 `make sqlglot-adopt-wheel WHEEL=<path> SHA256=<digest> EXPECTED_VERSION=<version>
 FORK_SHA=<sha> UPSTREAM_SHA=<sha>` (the digest may instead sit in
 `<wheel>.sha256` beside it; add `DRY_RUN=1` to only verify). Take the version,

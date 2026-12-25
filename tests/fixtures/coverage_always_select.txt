@@ -41,6 +41,7 @@ tests/uat/test_report_accounting.py
 tests/uat/test_timeouts.py
 tests/uat/test_tuning_coverage.py
 tests/unit/benchmarks/test_write_primitives_core.py
+tests/unit/cli/commands/test_compare_query_times.py
 tests/unit/cli/test_cli_startup_imports.py
 tests/unit/cli/test_compute_settings_end_to_end.py
 tests/unit/cli/test_configuration_guidance.py
@@ -54,6 +55,7 @@ tests/unit/core/equivalence/test_frame_api_check.py
 tests/unit/core/expected_results/test_tpcds_answer_values.py
 tests/unit/core/flightdata/test_dataframe_queries.py
 tests/unit/core/joinorder/test_dataframe_query_capabilities.py
+tests/unit/core/query_plans/parsers/test_printed_plan_fields.py
 tests/unit/core/results/test_bundle_json_schema.py
 tests/unit/core/results/test_query_execution_contract.py
 tests/unit/core/results/test_tpcdi_evidence_rule.py
@@ -84,6 +86,9 @@ tests/unit/platforms/test_lakesail_adapter.py
 tests/unit/platforms/test_offline_adapter_missing_sdks.py
 tests/unit/platforms/test_questdb_subquery_rewrites_medium.py
 tests/unit/platforms/test_throughput_session_capability_sweep.py
+tests/unit/query_plans/test_captured_plan_content.py
+tests/unit/query_plans/test_parser_conformance.py
+tests/unit/query_plans/test_plan_parser_content.py
 tests/unit/scripts/explorer_pipeline/test_corpus_read_model.py
 tests/unit/scripts/explorer_pipeline/test_next_read_model_contract.py
 tests/unit/scripts/explorer_pipeline/test_transformer.py
@@ -180,6 +185,7 @@ tests/unit/test_heavy_choke_points.py
 tests/unit/test_heavy_session_guard.py
 tests/unit/test_leak_detector.py
 tests/unit/test_ledger_coverage.py
+tests/unit/test_makefile_command_line_values.py
 tests/unit/test_makefile_docker_data_dir_guard.py
 tests/unit/test_marker_strategy.py
 tests/unit/test_measurement_workflow_medium.py

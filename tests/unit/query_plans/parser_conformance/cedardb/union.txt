@@ -1,0 +1,52 @@
+{
+ "plan":{
+  "operator":"planroot",
+  "physicalOperator":"planroot",
+  "cardinality":1100,
+  "operatorId":1,
+  "input":{
+   "operator":"setoperation",
+   "physicalOperator":"unionall",
+   "cardinality":1100,
+   "operatorId":2,
+   "arguments":[{"input":{
+    "operator":"tablescan",
+    "physicalOperator":"tablescan",
+    "cardinality":1000,
+    "operatorId":3,
+    "attributes":[{"name":"o_id", "iu":"o_id", "column":0}, {"name":"o_cust", "iu":"o_cust", "column":1}, {"name":"o_region", "iu":"o_region", "column":2}, {"name":"o_total", "iu":"o_total", "column":3}, {"name":"o_status", "iu":"o_status", "column":4}],
+    "restrictions":[],
+    "residuals":[],
+    "tid":"tid",
+    "tableoid":"tableoid",
+    "rowstate":"rowstate",
+    "table":{"type":"table", "id":0},
+    "tableSize":1000,
+    "tablename":"orders"
+   }, "columns":[{"expression":"iuref", "iu":"o_id"}]}, {"input":{
+    "operator":"tablescan",
+    "physicalOperator":"tablescan",
+    "cardinality":100,
+    "operatorId":4,
+    "attributes":[{"name":"c_id", "iu":"c_id", "column":0}, {"name":"c_region", "iu":"c_region", "column":1}, {"name":"c_name", "iu":"c_name", "column":2}],
+    "restrictions":[],
+    "residuals":[],
+    "tid":"tid12",
+    "tableoid":"tableoid13",
+    "rowstate":"rowstate14",
+    "table":{"type":"table", "id":1},
+    "tableSize":100,
+    "tablename":"customers"
+   }, "columns":[{"expression":"iuref", "iu":"c_id"}]}],
+   "columns":[{"iu":"o_id15", "collate":""}],
+   "operation":"unionall"
+  },
+  "output":[{"name":"o_id", "value":{"expression":"iuref", "iu":"o_id15"}}]
+ },
+ "ius":[{"iu":"o_id", "outerNull":false, "type":{"type":"int32", "nullable":true}}, {"iu":"o_cust", "outerNull":false, "type":{"type":"int32", "nullable":true}}, {"iu":"o_region", "outerNull":false, "type":{"type":"int32", "nullable":true}}, {"iu":"o_total", "outerNull":false, "type":{"type":"float64", "nullable":true}}, {"iu":"o_status", "outerNull":false, "type":{"type":"text", "scale":2, "nullable":true}}, {"iu":"tid", "outerNull":false, "type":{"type":"int64"}}, {"iu":"tableoid", "outerNull":false, "type":{"type":"int32"}}, {"iu":"rowstate", "outerNull":false, "type":{"type":"int64"}}, {"iu":"c_id", "outerNull":false, "type":{"type":"int32", "nullable":true}}, {"iu":"c_region", "outerNull":false, "type":{"type":"int32", "nullable":true}}, {"iu":"c_name", "outerNull":false, "type":{"type":"text", "scale":2, "nullable":true}}, {"iu":"tid12", "outerNull":false, "type":{"type":"int64"}}, {"iu":"tableoid13", "outerNull":false, "type":{"type":"int32"}}, {"iu":"rowstate14", "outerNull":false, "type":{"type":"int64"}}, {"iu":"o_id15", "outerNull":false, "type":{"type":"int32", "nullable":true}}],
+ "type":"select",
+ "query":true,
+ "hasParameters":false,
+ "queryOptimized":true,
+ "permissions":{"planPermissions":[{"object":{"type":"table", "id":1}, "role":16384, "permissions":{"value":2, "grantMask":0}}, {"object":{"type":"table", "id":0}, "role":16384, "permissions":{"value":2, "grantMask":0}}, {"object":{"type":"schema", "id":3}, "role":16384, "permissions":{"value":256, "grantMask":0}}], "fileReaders":[], "fileWriters":[], "objectsToLock":[]}
+}

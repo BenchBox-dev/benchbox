@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed Flight Data and synthetic NYC Taxi runs silently reusing sorted, clustered or partitioned files when another layout, or none, was requested."
+    }
+  ]
+}

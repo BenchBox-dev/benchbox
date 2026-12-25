@@ -17,6 +17,8 @@ try:
 except ImportError:
     ZSTD_AVAILABLE = False
 
+DEFAULT_OUTPUT_COMPRESSION_TYPE = "zstd"
+
 
 class CompressionError(Exception):
     pass

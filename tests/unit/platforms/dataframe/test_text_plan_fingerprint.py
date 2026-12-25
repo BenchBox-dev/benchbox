@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from typing import Any
 
@@ -7,8 +8,10 @@ import polars as pl
 import pytest
 
 from benchbox.core.dataframe.profiling import QueryPlan, capture_query_plan, redact_plan_local_paths
+from benchbox.core.results.anonymization import anonymize_plans_payload
 from benchbox.core.results.schema import build_plans_payload
 from benchbox.platforms.dataframe.benchmark_mixin import BenchmarkExecutionMixin
+from scripts.verify_seed_intake import _check_serialized_dag
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -41,13 +44,6 @@ def _captured_row(frame: pl.LazyFrame) -> dict[str, Any]:
     row: dict[str, Any] = {"query_id": "Q1", "query_plan": structured}
     mixin._apply_plan_fingerprints(row, structured)
     return row
-
-
-def test_polars_text_plan_gets_sha256_fingerprint():
-    row = _captured_row(_grouped())
-
-    assert len(row["plan_fingerprint"]) == 64
-    int(row["plan_fingerprint"], 16)
 
 
 @pytest.mark.parametrize("build", [_grouped, _shared_subexpression, _filtered])
@@ -85,8 +81,10 @@ def test_empty_plan_text_gets_no_fingerprint():
 
 def test_plans_payload_flags_text_fingerprint_variation():
     rows = []
-    for iteration, build in ((1, _grouped), (2, _filtered)):
-        row = _captured_row(build())
+    for iteration, text in ((1, "OPAQUE_PYTHON"), (2, "HCONCAT")):
+        plan = QueryPlan("polars", "optimized", text)
+        row: dict[str, Any] = {"query_id": "Q1", "query_plan": plan}
+        _PolarsMixin.__new__(_PolarsMixin)._apply_plan_fingerprints(row, plan)
         row.update(status="SUCCESS", stream_id=0, iteration=iteration, run_type="measurement", test_type="power")
         rows.append(row)
     results = make_benchmark_results(
@@ -123,3 +121,24 @@ def test_structured_plan_keeps_structural_fingerprint_without_text_kind():
     mixin._apply_plan_fingerprints(row, dag)
 
     assert row["plan_fingerprint"] == dag.plan_fingerprint
+
+
+def test_new_capture_exports_a_structured_plan_without_local_paths(tmp_path):
+    source = tmp_path / "lineitem.tbl.parquet"
+    pl.DataFrame({"a": [1, 2]}).write_parquet(source)
+    captured = capture_query_plan(pl.scan_parquet(source).filter(pl.col("a") > 1), "polars-df")
+    assert captured is not None
+    mixin = _PolarsMixin.__new__(_PolarsMixin)
+    structured = mixin._structure_dataframe_plan(redact_plan_local_paths(captured, [tmp_path]), "Q1")
+    row: dict[str, Any] = {"query_id": "Q1", "query_plan": structured, "status": "SUCCESS"}
+    mixin._apply_plan_fingerprints(row, structured)
+    results = make_benchmark_results(platform="polars-df", query_plans_captured=1, query_results=[row])
+
+    payload = anonymize_plans_payload(build_plans_payload(results))
+
+    assert str(tmp_path) not in json.dumps(payload)
+    entry = next(iter(payload["queries"].values()))
+    assert entry["plan_format"] == "dag"
+    assert entry["plan"].get("raw_explain_output") is None
+    assert entry["plan"]["logical_root"]["table_name"] == "lineitem"
+    _check_serialized_dag("Q1", entry, entry["plan"])

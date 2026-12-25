@@ -54,7 +54,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `polars` | DataFrame | DataFrame | supported | admitted profile, DataFrame mode, polars 2.1.0 |
 | `postgresql` | SQL | SQL | supported | admitted profile, SQL mode, server 18.6 |
 | `presto` | SQL | SQL | planned | tpcdi-26-platform-presto-20261120; deferred by owner |
-| `pyspark` | DataFrame | SQL, DataFrame | planned | tpcdi-dataframe-pyspark-20261220 |
+| `pyspark` | DataFrame | SQL, DataFrame | supported | admitted profile, DataFrame mode, pyspark 4.2.0 |
 | `pyspark` | SQL | SQL, DataFrame | planned | tpcdi-platform-pyspark-sql-20261220 |
 | `quanton` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `quanton` | SQL | SQL, DataFrame | blocked | cloud spend |
@@ -67,7 +67,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `spark` | SQL | SQL | planned | tpcdi-local-family-coverage-20261220 |
 | `sqlite` | SQL | SQL | planned | tpcdi-local-family-coverage-20261220 |
 | `starburst` | SQL | SQL | blocked | cloud spend |
-| `starrocks` | SQL | SQL | planned | tpcdi-23-platform-starrocks-20261120 |
+| `starrocks` | SQL | SQL | supported | admitted profile, SQL mode, server 4.1.8 |
 | `synapse` | SQL | SQL | blocked | cloud spend |
 | `synapse-spark` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `synapse-spark` | SQL | SQL, DataFrame | blocked | cloud spend |

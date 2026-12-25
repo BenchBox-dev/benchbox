@@ -1,0 +1,13 @@
+SelectedRecord
+    Filter filter: s.a<orders.o_total
+        Cross Join
+            PageFrame
+                Row forward scan
+                Frame forward scan on: orders
+            Async Group By workers: 10
+              vectorized: true
+              values: [avg(o_total)]
+              filter: null
+                PageFrame
+                    Row forward scan
+                    Frame forward scan on: orders
