@@ -87,16 +87,17 @@ def resolve_paths(value: str | Sequence[str]) -> list[str]:
     if not isinstance(value, str):
         return [str(path) for path in value]
     path = Path(value)
-    if parts := split_parts(path):
-        return parts
+    if prepared := prepared_paths(path):
+        return prepared
     if path.name != FINWIRE_PATTERN:
         return [value]
     return sorted(str(match) for match in path.parent.glob(FINWIRE_PATTERN))
 
 
-def split_parts(path: Path) -> list[str]:
+def prepared_paths(path: Path) -> list[str]:
     if path.is_file():
         return []
     stem = "FINWIRE" if path.name == FINWIRE_PATTERN else path.stem
-    part = re.compile(rf"{re.escape(stem)}_\d{{2,}}{re.escape(path.suffix)}")
-    return sorted(str(match) for match in path.parent.glob(f"{stem}_*") if part.fullmatch(match.name))
+    suffix = re.escape(path.suffix)
+    name = re.compile(rf"{stem}(_\d{{2,}})?(\.parquet|{suffix}\.zst)|{stem}_\d{{2,}}{suffix}")
+    return sorted(str(match) for match in path.parent.glob(f"{stem}*") if name.fullmatch(match.name))

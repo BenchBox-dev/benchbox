@@ -4,10 +4,12 @@ import hashlib
 import json
 import random
 import shlex
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 import yaml
 from click.testing import CliRunner
@@ -19,7 +21,7 @@ from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpcdi import platform_power, xml_client
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.dataframe import power
-from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, resolve_paths
+from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, parse_ingest_spec, resolve_paths
 from benchbox.core.tpcdi.etl.staging import INGEST_DIR
 from benchbox.core.tpcdi.phases import run_historical_load, run_incremental_update, run_initialization
 from benchbox.core.tpcdi.platform_profile import profile_for
@@ -34,8 +36,8 @@ LAYOUT = (
 )
 
 
-def request(text: str) -> input_layout.LayoutRequest:
-    settings = {**parse_file_layout(text), "output_format": "text"}
+def request(text: str, **output: str) -> input_layout.LayoutRequest:
+    settings = {**parse_file_layout(text), "output_format": "text", "compression": "none", **output}
     return input_layout.request_from(DataOrganizationConfig.from_dict(settings))
 
 
@@ -171,8 +173,13 @@ def contents(connection) -> dict[str, list[tuple]]:
 
 @pytest.mark.medium
 @pytest.mark.parametrize("warehouse", [duckdb_warehouse, polars_warehouse])
-def test_the_laid_out_source_loads_the_same_warehouse(staging: Path, tmp_path: Path, warehouse) -> None:
-    layout = input_layout.prepare(staging, tmp_path, request(f"{LAYOUT},parts=3"))
+@pytest.mark.parametrize(
+    "output",
+    [{}, {"output_format": "parquet", "compression": "snappy"}, {"compression": "zstd"}],
+    ids=["text", "parquet", "zstd"],
+)
+def test_the_laid_out_source_loads_the_same_warehouse(staging: Path, tmp_path: Path, warehouse, output: dict) -> None:
+    layout = input_layout.prepare(staging, tmp_path, request(f"{LAYOUT},parts=3", **output))
 
     plain = warehouse(staging, tmp_path / "plain")
     laid_out = warehouse(layout.directory, tmp_path / "laid_out")
@@ -227,6 +234,35 @@ def test_generate_then_load_in_another_command_with_the_same_layout(
     assert result["summary"]["validation"] == "not_validated"
     assert loaded_from == [layout.directory for layout in prepared]
     assert [layout.directory.exists() for layout in prepared] == [False]
+
+
+@pytest.mark.medium
+@pytest.mark.parametrize(
+    ("platform", "output", "record"),
+    [
+        (platform, ["--table-format", "parquet", "--compression", "zstd"], "format=parquet,compression=zstd")
+        for platform in ("duckdb", "datafusion", "clickhouse-local", "polars-df", "datafusion-df")
+    ]
+    + [(platform, ["--compression", "zstd"], "compression=zstd") for platform in ("datafusion", "clickhouse-local")],
+)
+def test_every_offered_engine_passes_the_audit_on_converted_inputs(
+    platform: str, output: list[str], record: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("chdb" if platform == "clickhouse-local" else "datafusion")
+    pytest.importorskip("polars")
+    pytest.importorskip("deltalake")
+    monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path / "runs"))
+    command = ["run", "--platform", platform, "--benchmark", "tpcdi", "--scale", "0.01", "--non-interactive"]
+    command += ["--output", str(tmp_path / "out"), "--phases", "generate,load,power"]
+    command += [*output, "--file-layout", "parts=2"]
+
+    loaded = CliRunner().invoke(cli, command)
+
+    assert loaded.exit_code == 0, loaded.output
+    results = [json.loads(path.read_text(encoding="utf-8")) for path in (tmp_path / "runs" / "results").glob("*.json")]
+    (block,) = [result["benchmark"]["tpcdi"] for result in results if "tpcdi" in result["benchmark"]]
+    assert block["source"]["input_layout"]["request"] == f"parts=2,{record}"
+    assert (block["audit"]["tests_ok"], block["audit"]["failed"]) == (block["audit"]["tests_total"], [])
 
 
 @pytest.mark.medium
@@ -332,11 +368,80 @@ def test_the_command_line_accepts_compression_that_is_off(
 
 
 @pytest.mark.fast
-def test_a_python_config_object_is_told_which_output_format_to_set(tmp_path: Path) -> None:
-    config = DataOrganizationConfig(parts=2)
+@pytest.mark.parametrize(
+    ("config", "record"),
+    [
+        (DataOrganizationConfig(), "format=parquet,compression=zstd"),
+        (DataOrganizationConfig(output_format="text", parts=2), "parts=2,compression=zstd"),
+    ],
+    ids=["parquet-zstd-by-default", "text-zstd"],
+)
+def test_a_python_config_object_means_the_format_and_codec_it_holds(
+    config: DataOrganizationConfig, record: str
+) -> None:
+    assert str(input_layout.request_from(config)) == record
 
-    with pytest.raises(ValueError, match='set output_format="text"'):
-        TPCDIBenchmark(scale_factor=0.01, output_dir=tmp_path / "out", data_organization=config)
+
+@pytest.mark.medium
+@pytest.mark.parametrize("platform", ["postgresql", "cedardb"])
+def test_an_engine_without_a_proven_reader_refuses_parquet_before_copying(staging: Path, platform: str) -> None:
+    run = TPCDIBenchmark(
+        scale_factor=0.01, output_dir=staging.parents[1], data_organization={"output_format": "parquet"}
+    )
+    before = sorted(staging.parent.iterdir())
+
+    with pytest.raises(ValueError, match=f"not offered on {platform}"):
+        run.begin_dataframe_run(profile_for(platform, "sql"))
+
+    assert sorted(staging.parent.iterdir()) == before
+
+
+@pytest.mark.medium
+@pytest.mark.parametrize(
+    ("settings", "suffix"),
+    [({"output_format": "parquet"}, ".parquet"), ({"compression": "zstd"}, ".txt.zst")],
+    ids=["parquet", "zstd"],
+)
+def test_converted_files_keep_every_row_in_order(staging: Path, tmp_path: Path, settings: dict, suffix: str) -> None:
+    organization = {"output_format": "text", "compression": "none", "parts": 3, **settings}
+    request_ = input_layout.request_from(DataOrganizationConfig.from_dict(organization))
+
+    layout = input_layout.prepare(staging, tmp_path, request_)
+
+    for batch in ("Batch1", "Batch3"):
+        source = staging / batch / "CashTransaction.txt"
+        parts = resolve_paths(str(layout.directory / batch / "CashTransaction.txt"))
+        assert [Path(part).name for part in parts] == (
+            [f"CashTransaction_{index:02d}{suffix}" for index in range(3)]
+            if batch == "Batch1"
+            else [f"CashTransaction{suffix}"]
+        )
+        if suffix == ".parquet":
+            table = pa.concat_tables([pq.read_table(part) for part in parts])
+            assert table.num_rows == len(lines(source))
+        else:
+            data = b"".join(pa.input_stream(part, compression="zstd").read() for part in parts)
+            assert data.splitlines() == lines(source)
+
+
+@pytest.mark.fast
+def test_datafusion_reads_parquet_text_columns_as_the_declared_string_type(tmp_path: Path) -> None:
+    datafusion = pytest.importorskip("datafusion")
+    from benchbox.platforms.datafusion_tpcdi import DataFusionTPCDIHooks
+
+    spec = parse_ingest_spec((INGEST_DIR / "trade_history.sql").read_text(encoding="utf-8"))
+    assert spec is not None
+    path = tmp_path / "TradeHistory.parquet"
+    values = {"BIGINT": 1, "TIMESTAMP": datetime(2017, 7, 7)}
+    pq.write_table(pa.table({name: [values.get(sql_type, "CMPT")] for name, sql_type in spec.columns}), path)
+    connection = datafusion.SessionContext()
+
+    DataFusionTPCDIHooks().load_files(connection, "history", spec, [str(path)])
+
+    text = [name for name, sql_type in spec.columns if sql_type not in values]
+    assert text and [connection.table("history").schema().field(name).type for name in text] == [pa.string()] * len(
+        text
+    )
 
 
 REFUSED_SETTINGS = {
@@ -353,8 +458,10 @@ REFUSED_SETTINGS = {
         "do not offer Hilbert",
     ),
     "one-column-cluster": ({"table_cluster_configs": {"trade": ["t_id"]}}, "names one column"),
-    "codec": ({"parts": 2, "compression": "gzip"}, "compression='gzip'"),
-    "parquet": ({"parts": 2, "output_format": "parquet"}, "output_format='parquet'"),
+    "gzip": ({"parts": 2, "compression": "gzip"}, "compression='gzip'"),
+    "snappy-text": ({"parts": 2, "compression": "snappy"}, "compression='snappy'"),
+    "parquet-gzip": ({"output_format": "parquet", "compression": "gzip"}, "compression='gzip'"),
+    "delta": ({"parts": 2, "output_format": "delta"}, "output_format='delta'"),
     "nothing": ({}, "name no layout"),
 }
 
@@ -406,8 +513,10 @@ def test_the_lifecycle_refuses_a_table_format_for_tpcdi(table_format: str) -> No
         (["--file-layout", "sort=Trade.nope"], "Unknown column 'nope'"),
         (["--file-layout", "partition=Trade.t_dts"], "do not offer partition="),
         (["--presort", "parquet-sorted"], "does not take --presort"),
-        (["--compression", "zstd"], "does not take --compression"),
-        (["--table-format", "parquet"], "does not take --table-format parquet"),
+        (["--compression", "gzip"], "compression='gzip'"),
+        (["--compression", "zstd:9"], "does not take a compression level"),
+        (["--table-format", "parquet:gzip"], "compression='gzip'"),
+        (["--table-format", "parquet,partition:t_dts"], "partition columns"),
         (["--table-format", "delta"], "does not take --table-format delta"),
         (["--table-format", "iceberg"], "does not take --table-format iceberg"),
         (["--table-format", "vortex"], "does not take --table-format vortex"),
@@ -425,15 +534,12 @@ def test_the_command_line_refuses_by_name_before_writing(arguments: list[str], m
 
 
 @pytest.mark.fast
-@pytest.mark.parametrize(
-    ("arguments", "name"),
-    [(["--format", "parquet"], "--table-format parquet"), (["--compression", "zstd"], "--compression")],
-)
-def test_datagen_refuses_settings_tpcdi_would_ignore(arguments: list[str], name: str, tmp_path: Path) -> None:
-    command = ["datagen", "--benchmark", "tpcdi", "--scale", "0.01", *arguments]
+@pytest.mark.parametrize("arguments", [["--table-format", "parquet"], ["--compression", "zstd"]])
+def test_the_command_line_refuses_a_format_postgresql_cannot_load(arguments: list[str], tmp_path: Path) -> None:
+    command = ["run", "--platform", "postgresql", "--benchmark", "tpcdi", "--scale", "3", "--phases", "load"]
+    command += ["--non-interactive", "--dry-run", str(tmp_path / "dry"), *arguments]
 
-    refused = CliRunner().invoke(cli, [*command, "--output", str(tmp_path / "out")])
+    refused = CliRunner().invoke(cli, command)
 
     assert refused.exit_code != 0
-    assert f"does not take {name}" in " ".join(refused.output.split())
-    assert not (tmp_path / "out").exists()
+    assert "not offered on postgresql" in " ".join(refused.output.split())

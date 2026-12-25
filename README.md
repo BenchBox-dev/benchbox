@@ -331,8 +331,18 @@ result; not comparable to TPC Benchmark Results."
   `not_validated`, and is never published or ranked. It usually changes load
   time little. Partitioning, Hilbert clustering, warehouse tables such as
   `DimTrade`, and sorting XML, FINWIRE, CSV or reference files are refused, as
-  are `--presort`, compression and a `--table-format` of `parquet`, `vortex`,
+  are `--presort`, gzip, a compression level and a `--table-format` of `vortex`,
   `delta` or `iceberg`.
+- **Input formats.** `--table-format parquet` loads the six large pipe files as
+  Parquet (`snappy` by default; `parquet:zstd` or `parquet:none`), and
+  `--compression zstd` loads them as Zstandard text. Both work with
+  `--file-layout`, and both make the run non-standard. They are offered on
+  DuckDB, DataFusion, ClickHouse Local and Polars, not on PostgreSQL or CedarDB.
+  From Python, pass `data_organization={"output_format": "parquet"}` or
+  `{"compression": "zstd"}`. Expect little change: at scale 0.1 the historical
+  load took 1.17 s from text, 1.13 s from Parquet and 1.18 s from Zstandard on
+  DuckDB, and 2.05, 1.97 and 2.03 s on ClickHouse Local (medians of three
+  interleaved runs on one Mac).
 - **Scale factors.** 3, 5, 10 and 100 are the standard scale factors; 5 is the
   default. 0.01, 0.1 and 1 are test scales: BenchBox derives them from the
   native scale factor 3 output by a seeded, deterministic downsample. For each

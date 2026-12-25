@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "TPC-DI can load its six large pipe files as Parquet (`--table-format parquet`) or Zstandard text (`--compression zstd`), with or without a file layout, on DuckDB, DataFusion, ClickHouse Local and Polars. Such a run is not a standard TPC-DI result."
+    }
+  ]
+}

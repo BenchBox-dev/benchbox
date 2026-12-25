@@ -70,11 +70,13 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         **kwargs: Any,
     ):
         kwargs = dict(kwargs)
-        organization = pop_data_organization_config(kwargs, __name__, output_format="text")
+        organization = pop_data_organization_config(kwargs, __name__, output_format="text", compression="none")
         self._layout_request = None if organization is None else input_layout.request_from(organization)
         self._input_layout: Optional[input_layout.InputLayout] = None
+        codec, level = kwargs.get("compression_type"), kwargs.get("compression_level")
+        requested = self._layout_request is not None and codec == self._layout_request.codec and level is None
         input_layout.refuse_unused_settings(
-            compression=bool(kwargs.get("compress_data")) and kwargs.get("compression_type") != "none",
+            compression=bool(kwargs.get("compress_data")) and codec != "none" and not requested,
             table_format=kwargs.get("table_format"),
         )
         quiet = kwargs.pop("quiet", False)
@@ -138,6 +140,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
 
     def _prepare_input_layout(self) -> None:
         if self._layout_request is not None:
+            assert self._profile is not None
+            input_layout.refuse_unreadable(self._profile.platform, self._layout_request)
             self._input_layout = input_layout.prepare(
                 self.source_staging_dir, self.config.source_dir, self._layout_request
             )

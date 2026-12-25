@@ -5,6 +5,8 @@ import re
 import shutil
 import tempfile
 import weakref
+from collections.abc import Iterator
+from contextlib import nullcontext
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import Any
@@ -13,6 +15,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.csv as pacsv
+import pyarrow.parquet as pq
 
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, parse_file_layout
 from benchbox.core.data_organization.validation import resolve_data_organization
@@ -26,8 +29,11 @@ SORTABLE = ("Trade", "TradeHistory", "CashTransaction", "HoldingHistory", "Watch
 CUSTOMER_MGMT = "CustomerMgmt.xml"
 OFFERED = (
     "TPC-DI input layouts offer sort=TABLE.COLUMN, cluster=TABLE.COLUMN (two or more columns, Z-order) "
-    f"and parts=N, where TABLE is one of {', '.join(SORTABLE)}"
+    f"and parts=N, where TABLE is one of {', '.join(SORTABLE)}, as text, Zstandard text (--compression zstd) "
+    "or Parquet (--table-format parquet, snappy, zstd or none)"
 )
+_CODECS = {"text": ("none", "zstd"), "parquet": ("none", "snappy", "zstd")}
+_FORMAT_PLATFORMS = ("duckdb", "datafusion", "clickhouse-local", "polars")
 _SETTING_NAMES = {
     "partition_by": "partition=",
     "table_partition_configs": "partition=",
@@ -43,6 +49,12 @@ class LayoutRequest:
     sort: dict[str, list[SortColumn]]
     cluster: dict[str, list[str]]
     parts: int
+    file_format: str = "text"
+    codec: str = "none"
+
+    @property
+    def converts(self) -> bool:
+        return self.file_format != "text" or self.codec != "none"
 
     def __str__(self) -> str:
         items = [
@@ -53,6 +65,10 @@ class LayoutRequest:
         items += [f"cluster={table}.{column}" for table, columns in self.cluster.items() for column in columns]
         if self.parts > 1:
             items.append(f"parts={self.parts}")
+        if self.file_format != "text":
+            items.append(f"format={self.file_format}")
+        if self.codec != "none":
+            items.append(f"compression={self.codec}")
         return ",".join(items)
 
 
@@ -81,20 +97,46 @@ def refuse_unused_settings(*, compression: bool, table_format: str | None) -> No
         )
 
 
-def cli_payload(tuning: dict[str, Any] | None, file_layout: str | None, presort: str | None) -> dict[str, Any] | None:
+def refuse_unreadable(platform: str | None, request: LayoutRequest) -> None:
+    if request.converts and str(platform).split(":")[0].removesuffix("-df") not in _FORMAT_PLATFORMS:
+        raise ValueError(
+            f"TPC-DI Parquet and Zstandard inputs are not offered on {platform}; "
+            f"they are offered on {', '.join(_FORMAT_PLATFORMS)}."
+        )
+
+
+def cli_payload(
+    tuning: dict[str, Any] | None,
+    file_layout: str | None,
+    presort: str | None,
+    *,
+    platform: str | None,
+    table_format: str | None,
+    codec: str | None,
+    level: int | None,
+) -> dict[str, Any] | None:
     if presort is not None:
         raise ValueError(f"TPC-DI does not take --presort. {OFFERED}.")
-    if tuning is None and file_layout is None:
+    if table_format is not None and table_format != "parquet":
+        refuse_unused_settings(compression=False, table_format=table_format)
+    if level is not None:
+        raise ValueError(f"TPC-DI does not take a compression level. {OFFERED}.")
+    if tuning is None and file_layout is None and table_format is None and codec in (None, "none"):
         return None
     settings = parse_file_layout(file_layout) if file_layout is not None else {}
-    payload = {**(tuning or {}), **settings, "output_format": "text"}
-    request_from(DataOrganizationConfig.from_dict(payload))
+    output = {"output_format": table_format or "text", "compression": codec or "none"}
+    payload = {**(tuning or {}), **settings, **output}
+    request = request_from(DataOrganizationConfig.from_dict(payload))
+    if platform is not None:
+        refuse_unreadable(platform, request)
     return payload
 
 
 def request_from(config: DataOrganizationConfig) -> LayoutRequest:
+    output_format = config.output_format if config.output_format in _CODECS else "text"
+    codec = config.compression if config.compression in _CODECS.get(config.output_format, ()) else "none"
     offered = replace(
-        DataOrganizationConfig(output_format="text"),
+        DataOrganizationConfig(output_format=output_format, compression=codec),
         parts=config.parts,
         table_configs=config.table_configs,
         table_cluster_configs=config.table_cluster_configs,
@@ -105,8 +147,6 @@ def request_from(config: DataOrganizationConfig) -> LayoutRequest:
         for field in fields(config)
         if field.name != "clustering_method" and getattr(config, field.name) != getattr(offered, field.name)
     ]
-    if config.output_format != "text":
-        refused = [f'{name} (set output_format="text")' if "output_format=" in name else name for name in refused]
     if "hilbert" in {config.clustering_method, *config.table_clustering_methods.values()}:
         refused.append("Hilbert clustering")
     if refused:
@@ -122,9 +162,10 @@ def request_from(config: DataOrganizationConfig) -> LayoutRequest:
     cluster = {names[table]: columns for table, columns in resolved.table_cluster_configs.items() if columns}
     if single := [f"cluster={table}.{columns[0]}" for table, columns in cluster.items() if len(columns) < 2]:
         raise ValueError(f"{', '.join(single)} names one column; use sort= for one column. {OFFERED}.")
-    if not (sort or cluster or config.parts > 1):
+    request = LayoutRequest(sort, cluster, config.parts, output_format, codec)
+    if not (sort or cluster or config.parts > 1 or request.converts):
         raise ValueError(f"The data organization settings name no layout. {OFFERED}.")
-    return LayoutRequest(sort, cluster, config.parts)
+    return request
 
 
 def prepare(staging: Path, parent: Path, request: LayoutRequest) -> InputLayout:
@@ -151,14 +192,22 @@ def _copy(staging: Path, target: Path, request: LayoutRequest) -> None:
             sort, cluster = request.sort.get(name, []), request.cluster.get(name, [])
             if step.source == FINWIRE_PATTERN and parts > 1:
                 tables = [_lines(Path(path)) for path in resolve_paths(str(source))]
-                _write_parts(pa.concat_tables(tables), target_dir / "FINWIRE", parts)
+                _write_text(pa.concat_tables(tables), target_dir, "FINWIRE", "", parts, "none")
             elif step.source == CUSTOMER_MGMT and parts > 1:
-                _split_xml(source, target_dir / CUSTOMER_MGMT, parts)
-            elif sort or cluster or (parts > 1 and name in SORTABLE):
-                lines = _lines(source)
+                _split_xml(source, target_dir, parts)
+            elif sort or cluster or (name in SORTABLE and (parts > 1 or request.converts)):
+                parquet = request.file_format == "parquet"
+                typed = _typed(source, _spec(step)) if sort or cluster or parquet else None
+                rows = typed if parquet else _lines(source)
                 if sort or cluster:
-                    lines = lines.take(_order(_typed(source, _spec(step)), sort, cluster))
-                _write_parts(lines, target_dir / step.source, parts)
+                    rows = rows.take(_order(typed, sort, cluster))
+                if parquet:
+                    for path, start, length in _part_files(target_dir, name, ".parquet", rows.num_rows, parts):
+                        with path.open("xb") as handle:
+                            pq.write_table(rows.slice(start, length), handle, compression=request.codec)
+                else:
+                    suffix = ".txt.zst" if request.codec == "zstd" else ".txt"
+                    _write_text(rows, target_dir, name, suffix, parts, request.codec)
             else:
                 for path in resolve_paths(str(source)):
                     _link(Path(path), target_dir / Path(path).name)
@@ -213,38 +262,30 @@ def _order(table: pa.Table, sort: list[SortColumn], cluster: list[str]) -> pa.Ar
     return pa.array(np.argsort(key, kind="stable"))
 
 
-def _slices(rows: int, parts: int) -> list[tuple[int, int]]:
-    parts = max(min(parts, rows), 1)
-    edges = [index * rows // parts for index in range(parts + 1)]
-    return [(start, end - start) for start, end in zip(edges, edges[1:])]
+def _part_files(directory: Path, stem: str, suffix: str, rows: int, parts: int) -> Iterator[tuple[Path, int, int]]:
+    count = max(min(parts, rows), 1)
+    edges = [index * rows // count for index in range(count + 1)]
+    for index, (start, end) in enumerate(zip(edges, edges[1:])):
+        part = f"_{index:0{max(len(str(count - 1)), 2)}d}" if parts > 1 else ""
+        yield directory / f"{stem}{part}{suffix}", start, end - start
 
 
-def _part_path(target: Path, index: int, parts: int) -> Path:
-    return target.with_name(f"{target.stem}_{index:0{max(len(str(parts - 1)), 2)}d}{target.suffix}")
+def _write_text(table: pa.Table, directory: Path, stem: str, suffix: str, parts: int, codec: str) -> None:
+    for path, start, length in _part_files(directory, stem, suffix, table.num_rows, parts):
+        values = table["line"].slice(start, length).combine_chunks()
+        with path.open("xb") as handle:
+            with pa.CompressedOutputStream(handle, codec) if codec == "zstd" else nullcontext(handle) as sink:
+                if len(values):
+                    whole = pa.LargeListArray.from_arrays(pa.array([0, len(values)], pa.int64()), values)
+                    sink.write(pc.binary_join(whole, pa.scalar("\n", pa.large_string()))[0].as_buffer())
+                    sink.write(b"\n")
 
 
-def _write_lines(lines: pa.ChunkedArray, target: Path) -> None:
-    values = lines.combine_chunks()
-    with target.open("xb") as handle:
-        if len(values):
-            whole = pa.LargeListArray.from_arrays(pa.array([0, len(values)], pa.int64()), values)
-            handle.write(pc.binary_join(whole, pa.scalar("\n", pa.large_string()))[0].as_buffer())
-            handle.write(b"\n")
-
-
-def _write_parts(table: pa.Table, target: Path, parts: int) -> None:
-    slices = _slices(table.num_rows, parts)
-    for index, (start, length) in enumerate(slices):
-        path = target if parts == 1 else _part_path(target, index, len(slices))
-        _write_lines(table["line"].slice(start, length), path)
-
-
-def _split_xml(source: Path, target: Path, parts: int) -> None:
+def _split_xml(source: Path, directory: Path, parts: int) -> None:
     raw = source.read_bytes()
     starts = [match.start() for match in _ACTION.finditer(raw)]
     end = raw.rindex(_ACTION_END) + len(_ACTION_END)
-    slices = _slices(len(starts), parts)
-    edges = [*(starts[start] for start, _ in slices), end]
-    for index, (start, stop) in enumerate(zip(edges, edges[1:])):
-        with _part_path(target, index, len(slices)).open("xb") as handle:
-            handle.write(raw[: starts[0]] + raw[start:stop] + raw[end:])
+    for path, first, count in _part_files(directory, source.stem, source.suffix, len(starts), parts):
+        stop = starts[first + count] if first + count < len(starts) else end
+        with path.open("xb") as handle:
+            handle.write(raw[: starts[0]] + raw[starts[first] : stop] + raw[end:])
