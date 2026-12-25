@@ -27,6 +27,7 @@ PathLike = Union[str, Path, "CloudPath"]
 
 MANIFEST_FILENAME = "_datagen_manifest.json"
 REPLACED_FILES_FILENAME = "_datagen_replaced_files.json"
+SUPERSEDED_TABLES_FILENAME = "_datagen_superseded_tables.json"
 
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 _DIGEST_WORKERS = 8
@@ -512,6 +513,9 @@ def read_source_generator(source_dir: PathLike) -> tuple[str | None, str | None]
     )
 
 
+PARQUET_SOURCE_FIELDS = ("parquet_writer", "parquet_row_group_size", "parquet_compression")
+
+
 def file_sha256(path: Path) -> str:
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -558,6 +562,13 @@ def directory_file_states(directory: Path) -> dict[str, tuple[int, int, int]]:
             stat = path.stat()
             states[path.relative_to(directory).as_posix()] = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
     return states
+
+
+def layout_requested(layout: Mapping[str, Any] | None) -> bool:
+    return any(
+        table.get("sort") or table.get("partition") or table.get("cluster")
+        for table in ((layout or {}).get("tables") or {}).values()
+    )
 
 
 def recorded_entry_files(entry: Mapping[str, Any]) -> list[str]:

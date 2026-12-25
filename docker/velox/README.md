@@ -66,6 +66,16 @@ docker compose run --rm velox-runner \
   --queries Q1,Q6,Q17
 ```
 
+## ANSI Mode and Native Execution
+
+Velox sessions run with `spark.sql.ansi.enabled=false`, set by both the BenchBox adapter and the container entrypoint. Gluten 1.6.0 does not support ANSI mode, which Spark 4 enables by default: with it on, every query plan falls back to vanilla Spark.
+
+With ANSI mode off, casts of invalid values and division by zero return `NULL`, and integer overflow wraps around, instead of failing the query. Spark runs without this setting behave differently on such data. BenchBox turns ANSI mode back on while it loads data, so a value that does not fit its column type still fails the load.
+
+The result records what ran in `platform.execution_engine.observed`: `velox`, `mixed` or `standard`. A run in which every observed query plan ran on vanilla Spark fails validation. Data loading (reading CSV and writing Parquet) still runs on vanilla Spark.
+
+Velox timings taken with BenchBox 0.6.0 or earlier on Spark 4 measured plain Spark. No Velox result was ever published.
+
 ## Memory Sizing
 
 Velox uses off-heap memory allocated independently of the JVM heap. Both must fit within the container memory limit (`docker run --memory`).
@@ -85,7 +95,7 @@ VELOX_OFFHEAP=24g SPARK_DRIVER_MEM=8g docker compose up -d velox-connect
 
 Apache Gluten 1.6.0 publishes an `amd64`-only release jar. The Dockerfile and compose file default to `linux/amd64`.
 
-- **Apple Silicon (arm64):** `linux/amd64` runs under Rosetta emulation. Acceptable for smoke testing and setup; timing numbers are invalid under emulation.
+- **Apple Silicon (arm64):** `linux/amd64` runs under Rosetta emulation. Acceptable for smoke testing and setup; timing numbers are invalid under emulation. `make uat-bring-up PLATFORM=velox` builds and starts it there; connect with `--platform velox:remote`, because plain `velox` means local mode.
 - **Intel Linux/Mac:** `linux/amd64` runs natively — valid for benchmarking.
 - **For timing-valid benchmark runs on arm64:** use a native x86_64 Linux host.
 

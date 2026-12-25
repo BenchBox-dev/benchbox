@@ -233,7 +233,7 @@ class IcebergConverter(BaseFormatConverter):
         if progress_callback:
             progress_callback(f"Starting Iceberg conversion for {table_name}", 0.0)
 
-        arrow_schema = self._build_arrow_schema_safely(schema)
+        self._build_arrow_schema_safely(schema)
 
         source_rows = [0]
         combined_table = self.read_tbl_files(
@@ -245,7 +245,7 @@ class IcebergConverter(BaseFormatConverter):
             options=opts,
             source_line_counter=source_rows,
         )
-        combined_table = combined_table.cast(arrow_schema)
+        arrow_schema = combined_table.schema
 
         column_names = [col["name"] for col in normalize_schema_columns(schema)]
         output_dir = self._resolve_output_dir(opts, source_files)

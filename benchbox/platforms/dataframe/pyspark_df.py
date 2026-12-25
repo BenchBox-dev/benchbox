@@ -140,6 +140,8 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         return "PySpark"
 
     def tpcdi_hooks(self) -> Any:
+        if type(self) is not PySparkDataFrameAdapter:
+            return None
         from benchbox.platforms.dataframe.pyspark_df_tpcdi import PySparkDataFrameTPCDIHooks
 
         return PySparkDataFrameTPCDIHooks()
@@ -472,7 +474,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
                 text = pc.replace_substring_regex(text, r"\.0+$", "")
                 table = table.set_column(index, field.with_type(pa.string()), text)
 
-        local = self._master.startswith("local")
+        local = self._runs_in_local_mode()
         if not local and not (PYSPARK_VERSION or "").startswith("3."):
             return self.spark.createDataFrame(table)
 
@@ -487,6 +489,9 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         if local:
             return self._read_from_disk(table, schema)
         return self.spark.createDataFrame(table.to_pylist(), schema=schema)
+
+    def _runs_in_local_mode(self) -> bool:
+        return self._master.startswith("local")
 
     def _read_from_disk(self, table: Any, schema: StructType) -> PySparkLazyDF:
         import pyarrow.parquet as pq

@@ -330,3 +330,12 @@ def test_native_to_arrow_realigns_decimal_buffers_delta_cannot_import():
 
     assert result["amount"].chunk(0).buffers()[1].address % 16 == 0
     assert result.equals(misaligned)
+
+
+def test_lakesail_neither_takes_pyspark_tpcdi_admission_nor_stages_arrow_on_disk():
+    from benchbox.platforms.dataframe.lakesail_df import LakeSailDataFrameAdapter
+
+    adapter = object.__new__(LakeSailDataFrameAdapter)
+
+    assert adapter.tpcdi_hooks() is None
+    assert adapter._runs_in_local_mode() is False

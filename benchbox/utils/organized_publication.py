@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 from collections.abc import Collection, Iterable, Iterator, Mapping
@@ -13,13 +14,17 @@ from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     REPLACED_FILES_FILENAME,
+    SUPERSEDED_TABLES_FILENAME,
     directory_file_states,
     file_entries,
     file_sha256,
     forget_replaced_files,
+    layout_requested,
     recorded_entry_files,
 )
 from benchbox.utils.part_publication import publication_lock, publish_json
+
+logger = logging.getLogger(__name__)
 
 STAGING_PREFIX = ".organized-"
 _STAGING_OWNER = ".owner"
@@ -267,15 +272,119 @@ def publish_staged_tables(
     return {table: tuple(output_dir / name for name in targets) for table, targets in plan.items()}
 
 
+def record_superseded_tables(output_dir: Path) -> None:
+    manifest = _read_json(output_dir / MANIFEST_FILENAME)
+    record_path = output_dir / SUPERSEDED_TABLES_FILENAME
+    try:
+        organization = manifest.get("data_organization") or {}
+        replaced = {}
+        for table, layout in (organization.get("tables") or {}).items():
+            if layout_requested({"tables": {table: layout}}):
+                continue
+            for entry in file_entries(manifest, [table]):
+                files = (entry.get("metadata") or {}).get("files")
+                if files:
+                    replaced[entry["path"]] = {
+                        "table": table,
+                        "bytes": entry["size_bytes"],
+                        "files": [file["path"] for file in files],
+                    }
+        if replaced:
+            with publication_lock(output_dir, wait=True):
+                publish_json(record_path, {**_read_json(record_path), **replaced})
+    except (DatagenBackendError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        logger.warning("Not recording the replaced tables of %s: %s", output_dir, exc)
+
+
+def remove_superseded_tables(output_dir: Path) -> None:
+    record_path = output_dir / SUPERSEDED_TABLES_FILENAME
+    manifest = _read_json(output_dir / MANIFEST_FILENAME)
+    if not manifest or not (record_path.is_file() or record_path.is_symlink()):
+        return
+    try:
+        with publication_lock(output_dir, wait=True):
+            try:
+                if record_path.is_symlink():
+                    raise ValueError("the record is a symlink")
+                _remove_recorded_tables(output_dir, manifest, json.loads(record_path.read_bytes()))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                logger.warning("Keeping replaced tables: cannot use %s: %s", record_path, exc)
+            record_path.unlink(missing_ok=True)
+    except (DatagenBackendError, OSError) as exc:
+        logger.warning("Keeping replaced tables of %s: %s", output_dir, exc)
+
+
+def _remove_recorded_tables(output_dir: Path, manifest: dict[str, Any], record: Mapping[str, Any]) -> None:
+    listed = {entry["path"] for entry in file_entries(manifest, manifest["tables"])}
+    for name, recorded in record.items():
+        parts = PurePosixPath(name).parts
+        if (
+            name in listed
+            or len(parts) != 4
+            or parts[0] != "organized"
+            or parts[1] not in ("delta", "iceberg")
+            or ".." in parts
+            or parts[3] != recorded["table"]
+        ):
+            continue
+        directory = output_dir / name
+        if _only_library_files(output_dir, directory, recorded):
+            shutil.rmtree(directory)
+            if not any(directory.parent.iterdir()):
+                directory.parent.rmdir()
+
+
+def _only_library_files(output_dir: Path, directory: Path, recorded: Mapping[str, Any]) -> bool:
+    if not directory.is_dir() or directory.resolve() != output_dir.resolve() / directory.relative_to(output_dir):
+        return False
+    members = list(directory.rglob("*"))
+    if any(member.is_symlink() for member in members):
+        return False
+    files = [member for member in members if member.is_file()]
+    if sum(file.stat().st_size for file in files) != recorded["bytes"]:
+        return False
+    written = set(recorded["files"])
+    for receipt in directory.glob("data-*/receipt.json"):
+        folder = receipt.parent.name
+        written.update({f"{folder}/receipt.json", f"{folder}/.receipt-sha256"})
+        written.update(f"{folder}/{file['name']}" for file in _read_json(receipt).get("files", []))
+    return all(
+        (name := file.relative_to(directory)).as_posix() in written or _is_table_metadata(name.parts) for file in files
+    )
+
+
+def _is_table_metadata(parts: tuple[str, ...]) -> bool:
+    if parts[0] in (".benchbox-commits", ".benchbox-owner"):
+        return True
+    if len(parts) != 2:
+        return False
+    folder, name = parts
+    if folder == "_delta_log":
+        return name.endswith((".json", ".crc"))
+    return folder == "metadata" and (name.endswith((".avro", ".metadata.json")) or name == "version-hint.text")
+
+
+def _read_json(path: Path) -> dict[str, Any]:
+    if path.is_symlink() or not path.is_file():
+        return {}
+    try:
+        document = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        return {}
+    return document if isinstance(document, dict) else {}
+
+
 __all__ = [
     "claim_table_directory",
     "matches_digest",
     "owned_table_paths",
     "publish_staged_tables",
     "record_replaceable_files",
+    "record_superseded_tables",
     "refuse_unowned_files",
     "remove_replaced_files",
     "remove_replaced_tables",
+    "remove_superseded_tables",
     "removing_new_files_on_failure",
     "retire_manifest",
     "staged_output",

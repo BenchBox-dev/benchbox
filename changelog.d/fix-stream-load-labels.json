@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Doris and StarRocks Stream Load no longer loads a file twice when a load is retried, and no longer reports a load as done while its rows are still unreadable after a Publish Timeout."
+    }
+  ]
+}
