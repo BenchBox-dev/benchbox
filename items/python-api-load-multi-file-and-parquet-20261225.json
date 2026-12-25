@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "For SSB, ClickBench and AMPLab, setup_database loads equal row counts from one file, several files and Parquet, or refuses by name (tests; SSB fails on develop).",
+    "ReadPrimitives.load_data_to_database, nyctaxi and tsbs_devops, which use the same Path(self.tables[...]) call, behave the same (tests).",
+    "No path loads 0 rows from a non-empty file without an error (test).",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "Probed 2026-12-25 on develop with SSB for the multi-file and Parquet cases. Code: benchbox/core/simple_benchmark_mixin.py:140, :164-170; core/benchmark_mixins.py:112-124; core/nyctaxi/benchmark.py:483; core/tsbs_devops/benchmark.py:208.",
+  "description": "Problem: benchmark.run_benchmark(connection) and setup_database() handle one delimited file per table. A table with several files raises TypeError. A small Parquet table loads 0 rows with no error, and a larger one fails with a CSV error. The command-line load path is not affected. Outcome: these calls load the right rows for every layout BenchBox generates, or refuse with a clear message before loading.\nDecision gates: reuse the format-aware loader of the command-line path. If that needs an adapter these methods do not have, refuse anything but delimited files; do not write a third loader.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:49:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "76a1251d139b4c7b9ab61db66091d351",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

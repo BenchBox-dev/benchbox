@@ -55486,6 +55486,13 @@
       "status": "dropped",
       "title": "Python API reference still documents the anonymization API deleted in #1528"
     },
+    "python-api-load-multi-file-and-parquet-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Load multi-file and Parquet tables correctly through the Python API"
+    },
     "python-api-reference-documents-deleted-anonymization-api": {
       "claim": null,
       "needs": [
