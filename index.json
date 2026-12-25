@@ -50337,6 +50337,13 @@
       "status": "dropped",
       "title": "Degraded read mode: serve ready/show/list from the committed snapshot when hosted DB is unreachable"
     },
+    "oldest-supported-delta-iceberg-readers-ci-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Test BenchBox with the oldest Delta and Iceberg packages it allows"
+    },
     "omp-bump-red-run-issue-20261205": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The table-parts, repair, conversion and codec tests pass at the lowest allowed versions in a scheduled job; run URL recorded.",
+    "The versions are read from pyproject.toml, so the job follows a change.",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "A manual run at the lowest versions passed on 2026-12-24 for the multipart tests, before #5339 and #5352. Minimums: pyproject.toml:101-102.",
+  "description": "Problem: BenchBox allows deltalake 1.2.1 and pyiceberg 0.10.0, but no BenchBox job installs them. The library's own CI does, which does not cover BenchBox's loading, repair and codec code. Outcome: a scheduled check at those versions, or higher minimum versions.\nDecision gates: run it once by hand first. If the lowest versions fail, raise the minimum instead of adding workarounds. Add a scheduled job only; no new required check.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:52:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "90e4cb7937b647e3bd1429d6af1362cd",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
