@@ -7,7 +7,7 @@
     "Fail: native execution is claimed from configuration alone, without a plan or log, or a fallback is still recorded as Velox or left blank.",
     "Guardrails: do not change ANSI mode for Spark or other platforms, do not loosen answer validation, and do not publish Velox timings until the engine is proven. Run through make heavy-run or hosted CI."
   ],
-  "context": "2026-12-23: benchbox/platforms/velox.py now classifies plans from EXPLAIN, but two Vector Search runs on velox:remote (Gluten 1.6.0, Spark 4.0.2) still recorded observed=not_captured with no reason. Whether they fell back was not checked. No ANSI setting exists in docker/velox or the Velox adapter on develop d9561137f1. vector-search-velox-engine-proof-20261223 waits for this item.\n\n2026-12-24, gate met: run 51663958438 swept all TPC-DI statements on velox:remote, Gluten 1.6.0, Spark 4.0.2. 429 of 429 executions ran on Spark and 0 of 4,629 operators were native; every validation said \"does not support ansi mode\". The Gluten docs state that ANSI mode always falls back. No Velox bundle is published in results-data or published-results. Next per the gate: ANSI off for Velox only, then check TPC-H answers.",
+  "context": "2026-12-23: benchbox/platforms/velox.py now classifies plans from EXPLAIN, but two Vector Search runs on velox:remote (Gluten 1.6.0, Spark 4.0.2) still recorded observed=not_captured with no reason. Whether they fell back was not checked. No ANSI setting exists in docker/velox or the Velox adapter on develop d9561137f1. vector-search-velox-engine-proof-20261223 waits for this item.\n\n2026-12-24, gate met: run 51663958438 swept all TPC-DI statements on velox:remote, Gluten 1.6.0, Spark 4.0.2. 429 of 429 executions ran on Spark and 0 of 4,629 operators were native; every validation said \"does not support ansi mode\". The Gluten docs state that ANSI mode always falls back. No Velox bundle is published in results-data or published-results. Next per the gate: ANSI off for Velox only, then check TPC-H answers.\n\n2026-12-25, run 51698081949, checked by the lead: with ANSI off for Velox, TPC-H runs 453 of 453 operators natively at SF1 (0 of 427 before) and 435 of 439 at SF0.01; all 22 answers match the validated answers at SF1 and Spark at both scales. The job is red because its deliberate fallback arm was refused as designed. PR #5329; docs in benchbox-site#492, to be based on next.",
   "description": "While verifying the rebuilt Velox image (amd64 under emulation), the Spark Connect server with the Gluten plugin logged `Validation failed for plan ..., due to: does not support ansi mode` for every plan. Spark 4 enables ANSI mode by default and Gluten 1.6.0 does not support it, so queries silently run on vanilla Spark instead of Velox, which would make Velox benchmark results measure Spark. The Spark runtime in the image is 4.0.2 while Gluten's fully tested version is 4.0.1. `docker/velox/entrypoint.sh` sets no `spark.sql.ansi.enabled`, and the `velox:local` adapter path may behave the same.\n\nDecide and fix: set `spark.sql.ansi.enabled=false` for Gluten sessions (entrypoint connect mode, the local adapter and the remote adapter's documented configuration), or pin a Spark version Gluten supports, and add a check that fails the run (or reports it in the result) when the plugin falls back. Verify by reading the server log or Spark UI for native (Velox) operators on a TPC-H query.",
   "sessions": [
     {
@@ -40,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7ae6a161d1a54bc998b36c4715ccf107",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-25T01:36:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "465d9c8358c04f38a7e6664bca2532d8",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
