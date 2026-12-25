@@ -36941,6 +36941,13 @@
       "status": "done",
       "title": "DataFrame Backwards Compatibility and Mode Coexistence"
     },
+    "dataframe-cache-mixed-sources-reconvert-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Reuse the DataFrame cache when some source tables are already Parquet"
+    },
     "dataframe-client-host-capture-gap": {
       "claim": null,
       "needs": [],

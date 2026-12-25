@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Two runs over one text and one Parquet table: the second converts no table (test; it converts both on develop).",
+    "Changing the Parquet source or the text source still reconverts (tests).",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "Probed 2026-12-25: both runs logged 'Converting 2 tables'. Code: benchbox/core/dataframe/data_loader.py:759-763, :1160-1163, :616-620.",
+  "description": "Problem: with partitioned or partly sorted data, every DataFrame run converts the remaining text tables again. Answers are correct; time is wasted. Outcome: the second run converts nothing.\nDecision gates: a changed source must still invalidate the cache; if that cannot be kept without hashing files, stop and report.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:51:28Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "21bfe3e646164817b2ae3cdbbc8bd799",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
