@@ -13,7 +13,7 @@ from benchbox._vendor import sqlglot
 from benchbox.core.benchmark_registry import get_benchmark_metadata
 from benchbox.core.tpcdi import compliance
 from benchbox.core.tpcdi.etl import staging
-from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, STEPS_BY_NAME, ThirdPartyExtensionRequired
+from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, STEPS_BY_NAME
 from benchbox.core.tpcdi.sources import downsample
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
@@ -24,11 +24,6 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 ETL_DIR = REPO_ROOT / "benchbox" / "core" / "tpcdi" / "etl"
 PROVENANCE = json.loads((ETL_DIR / "PROVENANCE.json").read_text(encoding="utf-8"))
 DEPARTURES = yaml.safe_load((ETL_DIR / "DEPARTURES.yaml").read_text(encoding="utf-8"))["departures"]
-
-OWNER_XML_REFUSAL = (
-    'TPC-DI on DuckDB reads CustomerMgmt.xml with the community extension "webbed". '
-    "Allow third-party extensions (allow_third_party_extensions) to continue."
-)
 
 DEPARTURE_KINDS = {"changed", "kept", "left_out"}
 DEPARTURE_STATUSES = {"implemented", "pending"}
@@ -134,36 +129,7 @@ def test_registry_scales_are_the_compliance_values():
     assert entry["test_scales"] == list(downsample.TARGET_SCALES)
 
 
-def test_default_runtime_requests_webbed_when_it_is_not_loaded(monkeypatch):
-    requests = []
-    monkeypatch.setattr(staging, "install_webbed", requests.append)
-    with duckdb.connect() as connection:
-        staging.prepare_xml_reader(connection, allow_third_party_extensions=True)
-        assert requests == [connection]
-
-
-def test_xml_refusal_message_is_the_owners_text():
-    assert staging.xml_refusal_message() == OWNER_XML_REFUSAL
-
-
-class Recorder:
-    def __init__(self):
-        self.statements = []
-
-    def execute(self, statement, *args):
-        self.statements.append(statement)
-        raise AssertionError(statement)
-
-
-def test_loading_without_third_party_extensions_refuses_before_touching_the_connection(tmp_path):
-    connection = Recorder()
-    with pytest.raises(ThirdPartyExtensionRequired) as refusal:
-        staging.load_batch(connection, tmp_path, 1, steps=INGEST_STEPS, allow_third_party_extensions=False)
-    assert str(refusal.value) == OWNER_XML_REFUSAL
-    assert connection.statements == []
-
-
-def test_xml_step_is_the_only_one_that_needs_the_extension():
+def test_xml_step_is_the_only_one_read_by_the_xml_reader():
     assert [step.name for step in INGEST_STEPS if step.requires_xml] == ["customer_mgmt"]
     assert STEPS_BY_NAME["customer_mgmt"].path.read_text(encoding="utf-8").count("read_xml_objects") == 1
 
@@ -209,7 +175,7 @@ def warehouse():
 
 def test_ingest_loads_every_file_without_the_xml_step(source_dir, warehouse):
     steps = [step for step in INGEST_STEPS if not step.requires_xml]
-    results = staging.load_batch(warehouse, source_dir, 1, steps=steps, allow_third_party_extensions=False)
+    results = staging.load_batch(warehouse, source_dir, 1, steps=steps)
     assert {result.step.table: result.rows for result in results} == {
         "DimDate": 1,
         "DimTime": 1,
@@ -232,7 +198,7 @@ def test_ingest_loads_every_file_without_the_xml_step(source_dir, warehouse):
 
 def test_ingested_values_keep_the_specification_types(source_dir, warehouse):
     steps = [step for step in INGEST_STEPS if not step.requires_xml]
-    staging.load_batch(warehouse, source_dir, 1, steps=steps, allow_third_party_extensions=False)
+    staging.load_batch(warehouse, source_dir, 1, steps=steps)
     assert warehouse.execute("SELECT tx_rate FROM TaxRate").fetchone() == (Decimal("0.15000"),)
     assert warehouse.execute("SELECT typeof(tx_rate) FROM TaxRate").fetchone() == ("DECIMAL(6,5)",)
     assert warehouse.execute("SELECT bidprice, tradeprice, fee, commission, tax, batchid FROM TradeRaw").fetchone() == (

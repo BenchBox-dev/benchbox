@@ -1105,6 +1105,92 @@
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ]
     },
+    "accepted_strategies": {
+      "cedardb:sql": [
+        {
+          "apply": "update_insert_transaction",
+          "boolean": "boolean",
+          "ingest": "copy_from_stdin",
+          "xml": "client_python"
+        }
+      ],
+      "clickhouse-local:sql": [
+        {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "chdb_csv",
+          "xml": "client_python"
+        }
+      ],
+      "datafusion:dataframe": [
+        {
+          "apply": "delta_commit",
+          "boolean": "boolean",
+          "ingest": "arrow_csv",
+          "xml": "client_python"
+        }
+      ],
+      "datafusion:sql": [
+        {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "datafusion_csv",
+          "xml": "client_python"
+        }
+      ],
+      "duckdb:sql": [
+        {
+          "apply": "update_insert_transaction",
+          "boolean": "schema_emit",
+          "ingest": "read_csv",
+          "xml": "webbed"
+        },
+        {
+          "apply": "update_insert_transaction",
+          "boolean": "schema_emit",
+          "ingest": "read_csv",
+          "xml": "client_python"
+        }
+      ],
+      "pandas:dataframe": [
+        {
+          "apply": "delta_commit",
+          "boolean": "boolean",
+          "ingest": "arrow_csv",
+          "xml": "client_python"
+        }
+      ],
+      "polars:dataframe": [
+        {
+          "apply": "delta_commit",
+          "boolean": "boolean",
+          "ingest": "polars_csv",
+          "xml": "client_python"
+        },
+        {
+          "apply": "delta_commit",
+          "boolean": "boolean",
+          "ingest": "arrow_csv",
+          "xml": "client_python"
+        }
+      ],
+      "postgresql:sql": [
+        {
+          "apply": "update_insert_transaction",
+          "boolean": "boolean",
+          "ingest": "copy_from_stdin",
+          "xml": "client_python"
+        }
+      ],
+      "starrocks:sql": [
+        {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "stream_load",
+          "xml": "client_python"
+        }
+      ]
+    },
     "base": "databricks-tpc-di@8e0f944",
     "canonical_dialect": "duckdb",
     "departures_kept": [
@@ -1117,63 +1203,7 @@
       "prospect-demographics-matched-by-name-and-address",
       "fact-lookups-at-trade-creation",
       "prospect-batchid-of-last-change"
-    ],
-    "strategies": {
-      "cedardb:sql": {
-        "apply": "update_insert_transaction",
-        "boolean": "boolean",
-        "ingest": "copy_from_stdin",
-        "xml": "client_python"
-      },
-      "clickhouse-local:sql": {
-        "apply": "shadow_swap",
-        "boolean": "boolean",
-        "ingest": "chdb_csv",
-        "xml": "client_python"
-      },
-      "datafusion:dataframe": {
-        "apply": "delta_commit",
-        "boolean": "boolean",
-        "ingest": "arrow_csv",
-        "xml": "client_python"
-      },
-      "datafusion:sql": {
-        "apply": "shadow_swap",
-        "boolean": "boolean",
-        "ingest": "datafusion_csv",
-        "xml": "client_python"
-      },
-      "duckdb:sql": {
-        "apply": "update_insert_transaction",
-        "boolean": "schema_emit",
-        "ingest": "read_csv",
-        "xml": "webbed"
-      },
-      "pandas:dataframe": {
-        "apply": "delta_commit",
-        "boolean": "boolean",
-        "ingest": "arrow_csv",
-        "xml": "client_python"
-      },
-      "polars:dataframe": {
-        "apply": "delta_commit",
-        "boolean": "boolean",
-        "ingest": "polars_csv",
-        "xml": "client_python"
-      },
-      "postgresql:sql": {
-        "apply": "update_insert_transaction",
-        "boolean": "boolean",
-        "ingest": "copy_from_stdin",
-        "xml": "client_python"
-      },
-      "starrocks:sql": {
-        "apply": "shadow_swap",
-        "boolean": "boolean",
-        "ingest": "stream_load",
-        "xml": "client_python"
-      }
-    }
+    ]
   },
   "tpcdi_source": {
     "downsample": {

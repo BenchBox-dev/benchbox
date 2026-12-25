@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Running the same TPC-DI command twice against one database now works instead of stopping on BenchBox's own staging tables. Each run initializes the warehouse again, tables you added to the database are left alone, and the eight unused *Incremental staging tables are no longer created."
+    }
+  ]
+}
