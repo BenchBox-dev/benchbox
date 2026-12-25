@@ -1,8 +1,18 @@
 {
   "acceptance": [
-    "Identify the polluting test and the leaked state; fix the leak (not the victim) so the command above passes, with the leak detector or a regression test catching it."
+    "uv.lock holds pytest 9.2.0 or later, and both dev dependency lists exclude 9.1.0 and 9.1.1.",
+    "The four-file command in the description fails before the change and passes after it; both counts are recorded here.",
+    "The eight-file command in the context fails before the change and passes after it, or its different cause is recorded here.",
+    "No test file, fixture or test order changes to make these pass, and no test is skipped or deselected.",
+    "Merged PR with required CI green and hosted review SHIP."
   ],
-  "description": "On develop (verified on develop plus the cross-surface make change, head 583227c581, 2026-11-07), running `uv run -- pytest -n 0 -q tests/unit/scripts/test_check_make_targets.py tests/unit/test_standardized_test_commands.py tests/system/test_ci_lint_parity.py tests/unit/scripts/test_ci_lint_environment_boundary.py tests/unit/scripts/test_agent_instruction_audit.py tests/unit/test_release_infrastructure.py tests/unit/scripts/test_pr_arm.py tests/unit/test_vm_admission_sizing.py` fails test_an_integration_worktree_arms_a_pr_whose_batch_evidence_holds and both test_a_markerless_checkout_still_applies_batch_evidence_to_a_registered_pr cases (pr_arm.arm returns 2), while each passes alone. Pairing test_pr_arm.py with any single one of the preceding files under -k does not reproduce it, so the polluting state comes from a test those -k runs deselected. A test leaks state (environment, module global, cwd or git config) into pr_arm batch-evidence checks.",
+  "context": "Original report, 2026-11-07, develop plus a cross-surface make change (583227c581). This command failed test_an_integration_worktree_arms_a_pr_whose_batch_evidence_holds and both test_a_markerless_checkout_still_applies_batch_evidence_to_a_registered_pr cases, although each passed alone:\nuv run -- pytest -n 0 -q tests/unit/scripts/test_check_make_targets.py tests/unit/test_standardized_test_commands.py tests/system/test_ci_lint_parity.py tests/unit/scripts/test_ci_lint_environment_boundary.py tests/unit/scripts/test_agent_instruction_audit.py tests/unit/test_release_infrastructure.py tests/unit/scripts/test_pr_arm.py tests/unit/test_vm_admission_sizing.py\nThat list also leaves tests/unit/scripts and returns to it. It was not rerun on 2026-12-25, so confirm that it fails before the upgrade.\n\n2026-12-25: cause found and the item rewritten. The earlier title and acceptance asked for a leaking test; there is none.",
+  "description": "## Problem\npytest 9.1.0 and 9.1.1 lose a folder's `conftest.py` fixtures when the command line names files in that folder, then a file directly in a parent folder, then the first folder again. No error is shown. Autouse fixtures simply do not run. This is pytest issue 14964, a regression in 9.1.0. `uv.lock` pins 9.1.1.\n\nIn BenchBox the lost fixture is `_offline_member_binding` in `tests/unit/scripts/conftest.py`. Without it, the batch-evidence tests call the real Theseus installer on a small test repository and fail. No test leaks state, so the earlier search for a polluting test cannot succeed.\n\nThe wider risk: isolation fixtures can vanish the same way, so a test can use real state and still pass.\n\n## Evidence, develop d15d6bb7e3, 2026-12-25\n- `uv run -- python -m pytest tests/unit/scripts/test_gh_wait_make.py tests/unit/test_makefile_heavy_run_cmd.py tests/unit/scripts/test_pr_landing.py tests/unit/scripts/test_pr_arm.py -q -n 0 -m \"not (slow or stress)\"`: 17 failed, 546 passed. The fixture is absent from the failing tests' fixture names.\n- `test_pr_landing.py` alone: 242 passed.\n- The first three files with `-k \"batch_evidence or gh_wait or heavy_run\"`: 13 failed on 9.1.1; 58 passed with `uv run --with pytest==9.2.0`.\n- In a small test project, a sorted file list and a folder argument both kept every fixture on 9.1.1. So sorted lists look safe; hand-written lists are the exposed case.\n\n## Change\n1. Move the lock to pytest 9.2.0 or later with `uv lock --upgrade-package pytest`.\n2. Exclude 9.1.0 and 9.1.1 in both dev dependency lists in `pyproject.toml`, through `uv add`, so a later lock cannot return to them.\n\n## Decision gates\n- If 9.2.0 breaks more than about 10 tests, or needs a change to a pytest plugin's major version, stop and give the owner the list and a recommendation. The fallback is pinning 9.0.3, but first check it against the security fixes in #965, which moved the lock to 9.1.1.\n- `pytest-xdist-upgrade-drop-max-worker-restart-20261112` stays separate. Do not upgrade xdist here unless 9.2.0 requires it.\n\n## Verification rubric\nPass: the four-file command above and the eight-file command recorded in the context both pass with no change to test order, fixtures or test code; required CI passes on the new lock.\nFail: the tests pass because files were reordered, the stub was copied into test files, or tests were deselected.\n## Guardrails\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip or xfail, loosen a threshold, bypass a check, lift a hold or post a stand-in review.\n- Arm with one `make pr-arm` job, only when required CI is green and the hosted review says SHIP on the exact head.\n- No explanatory comments or docstrings (`make comment-policy-check`).",
+  "links": [
+    "https://github.com/pytest-dev/pytest/issues/14964",
+    "tests/unit/scripts/conftest.py",
+    "uv.lock"
+  ],
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:95654933fcc78b44d934f92f",
@@ -11,6 +21,14 @@
       "op": "create",
       "op_id": "e62be369593841a8932e4a904ae0aa79",
       "session_id": "c925cef22c8f4d6fa75a3c3995e6df7d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T18:57:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9895d093f5be4abf8210c9fbb36c6745",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
