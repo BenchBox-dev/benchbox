@@ -1,0 +1,30 @@
+{
+  "acceptance": [
+    "Decision gate: list the tests that must start real containers (live and integration tests) and the marker they carry. If they share no marker, ask the owner how to identify them before changing anything.",
+    "Pass: one fixture, moved and not copied, covers every test under tests/ except that explicit list. Existing tests/uat behavior is unchanged.",
+    "Pass: a test outside tests/uat shows that each of the three commands is refused by bare name, by explicit path and from a child shell. It uses logging stand-ins, so a broken guard cannot reach the real commands.",
+    "Pass: the fast and medium tiers pass, and the start-up cost is measured before and after. Stay within the fast-tier duration check.",
+    "Fail: the guard is optional per test, a live test is silently skipped, or the proof runs a real container command.",
+    "Guardrails: while developing, put harmless stand-ins first on PATH and run no real cleanup command. Do not patch subprocess.Popen; hosted review of PR #5333 rejected that approach.",
+    "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
+    "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off. Close with a merged PR, required CI and hosted review."
+  ],
+  "context": "Incident record: identify-container-volume-mcp-local-state-20261201 and the closing note of velox-local-mocker-bring-up-amd64-20261223.",
+  "description": "Problem: on 2026-12-24 a unit test whose fake was bypassed by unfinished code ran real cleanup commands and deleted a volume, a network, the image builder and all images on the owner's Mac. PR #5333 added an automatic fixture, refuse_real_container_commands in tests/uat/conftest.py. It covers tests/uat only.\n\ntests/unit/test_heavy_choke_points.py also calls the UAT container code (tests/uat/docker_assets.py) and relies on replacing run_docker_command. If a later change launches commands another way, that fake is bypassed in the same manner, with no guard behind it. No such run has been observed.\n\nOutcome: an ordinary test cannot start docker, mocker or container anywhere in the suite.",
+  "links": [
+    "tests/uat/conftest.py",
+    "tests/unit/test_heavy_choke_points.py",
+    "tests/uat/docker_assets.py",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5333"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T18:45:50Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "81b6417a99e916dbf1306358a52951de",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
