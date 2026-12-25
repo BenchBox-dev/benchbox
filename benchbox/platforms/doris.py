@@ -41,6 +41,14 @@ from .base.mysql_wire import (
     NoOpTableTuningMixin,
     build_database_config,
 )
+from .stream_load_labels import (
+    LABEL_EXISTS,
+    PUBLISH_TIMEOUT,
+    SUCCESS,
+    new_label,
+    sent_row_count,
+    wait_until_visible,
+)
 
 DORIS_DIALECT = "doris"
 
@@ -61,6 +69,17 @@ _DEFAULT_STREAM_LOAD_MAX_FILTER_RATIO = "0"
 _DEFAULT_BUCKETS = 10
 _BACKEND_READY_TIMEOUT_S = 120.0
 _BACKEND_READY_POLL_S = 2.0
+
+
+class _VisibleLoadResponse:
+    status_code = 200
+
+    def __init__(self, label: str, rows: int) -> None:
+        self._result = {"Status": SUCCESS, "Label": label, "NumberLoadedRows": rows}
+        self.text = str(self._result)
+
+    def json(self) -> dict[str, Any]:
+        return self._result
 
 
 def _stream_load_text_body(data: bytes) -> bytes:
@@ -536,6 +555,8 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
     def _stream_load_put(self, url: str, data: bytes | Callable[[], Any], headers: dict):
         if _requests is None:
             raise ImportError("Doris Stream Load requires the 'requests' package")
+        headers = dict(headers)
+        label = headers.setdefault("label", new_label(url.split("/")[-2]))
         kwargs = {
             "auth": (self.username, self.password),
             "timeout": 1800,
@@ -569,8 +590,6 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
                         )
                         resp = _put_once(rewritten)
 
-                return resp
-
             except (_requests.exceptions.ConnectionError, _requests.exceptions.Timeout) as exc:
                 if attempt == _max_attempts - 1:
                     raise
@@ -579,8 +598,41 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
                     f"Stream Load connection error (attempt {attempt + 1}/{_max_attempts}), retrying in {wait}s: {exc}"
                 )
                 time.sleep(wait)
+                continue
+
+            if resp.status_code != 200 or resp.json().get("Status") != LABEL_EXISTS:
+                return resp
+            if wait_until_visible(functools.partial(self._stream_load_label_state, label), label=label):
+                return _VisibleLoadResponse(label, self._sent_row_count(data, headers, label))
+            if attempt == _max_attempts - 1:
+                return resp
+            self.logger.warning(f"Stream Load {label} was aborted; sending it again")
 
         raise RuntimeError("unreachable")
+
+    def _stream_load_label_state(self, label: str) -> str:
+        scheme = "https" if self.use_tls else "http"
+        url = f"{scheme}://{self.host}:{self.http_port}/api/{self.database}/get_load_state"
+        try:
+            resp = _requests.get(
+                url,
+                params={"label": label},
+                auth=(self.username, self.password),
+                timeout=30,
+                verify=self.ca_cert_path if self.ca_cert_path else self.verify_ssl,
+            )
+            return str(resp.json().get("data"))
+        except (_requests.exceptions.RequestException, ValueError) as exc:
+            self.logger.warning(f"Could not read the state of Stream Load {label}: {exc}")
+            return "UNKNOWN"
+
+    @staticmethod
+    def _sent_row_count(data: bytes | Callable[[], Any], headers: dict, label: str) -> int:
+        if not callable(data):
+            return sent_row_count([data], headers, label)
+        with cast(Any, data)() as body:
+            chunks = iter(functools.partial(body.read, 1 << 20), b"") if hasattr(body, "read") else body
+            return sent_row_count(chunks, headers, label)
 
     def _stream_load_headers(
         self,
@@ -613,7 +665,7 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
 
         result = resp.json()
         status = result.get("Status")
-        if status not in ("Success", "Publish Timeout"):
+        if status not in (SUCCESS, PUBLISH_TIMEOUT):
             message = result.get("Message", "Unknown error")
             error_url = result.get("ErrorURL", "")
             if error_url:
@@ -636,6 +688,11 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
             self.logger.warning(message)
         if unselected_rows > 0:
             self.logger.warning(f"{context} skipped {unselected_rows} row(s) via Doris WHERE filtering")
+
+        if status == PUBLISH_TIMEOUT:
+            label = result["Label"]
+            if not wait_until_visible(functools.partial(self._stream_load_label_state, label), label=label):
+                raise RuntimeError(f"{context} transaction {label} was aborted after Publish Timeout")
 
         return result
 
