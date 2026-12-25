@@ -7,7 +7,7 @@
     "Everything created is deleted and checked. The guide says Redshift was run live, with figures only if the terms allow them."
   ],
   "blocked_reason": "Owner chose on 2026-12-23 not to create a Redshift workgroup now. Needs approval to create one and a spending limit.",
-  "context": "Owner chose offline checks first and a separate live item. Never infer approval from another task.",
+  "context": "Owner chose offline checks first and a separate live item. Never infer approval from another task.\n\n2026-12-25: redshift-live-cache-scan-check-20261225 also needs a Redshift endpoint. If the owner approves a temporary Serverless workgroup, one could serve both, which saves setup and cleanup. Each item still needs its own approval, and the workgroup must stay until both are done or be deleted between them.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -69,6 +69,14 @@
       "op": "decide",
       "op_id": "1dbe777938bb415ea843acae897516cd",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-25T18:49:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1c524afd3a8642d7849ccbeb5c5bd801",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
 }
