@@ -50303,6 +50303,13 @@
       "status": "open",
       "title": "Stop the nyctaxi downloader unit tests from downloading real data from the network"
     },
+    "nyctaxi-native-synthetic-fallback-manifest-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Accept NYC Taxi's default table selection as a complete native dataset"
+    },
     "nyctaxi-percentile-queries-on-mysql-family-and-variant-platforms-20261211": {
       "claim": null,
       "needs": [],

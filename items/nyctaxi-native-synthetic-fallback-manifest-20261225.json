@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Through the runner, the default selection with an explicit native backend generates, loads and passes (test; it fails on develop).",
+    "A second run reuses the data and does not contact the network (test).",
+    "Changing the taxi types regenerates, and a partial selection is refused (tests).",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "Reproduced 2026-12-25. Code: benchbox/core/runner/runner.py:2827 rejects any manifest with native_table_selection, error at :2504; utils/native_datagen.py:1413 writes that field for any subset.",
+  "description": "Problem: nyctaxi with --datagen-backend native and synthetic fallback generates its data, then always stops with 'missing or stale manifest'. Without the explicit backend the run works, but the download is retried and the data is regenerated every time. Outcome: the default selection generates once, loads and is reused.\nDecision gates: accept a recorded selection only when it equals the tables the benchmark is configured to use. A smaller or different selection must still be refused (rule from #5000).\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:53:02Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "750cbd100f784995aa814a24936189e5",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
