@@ -1050,11 +1050,12 @@ def test_pyspark_failed_publication_leaves_the_state_unchanged(staging, monkeypa
         assert_a_failed_append_changes_nothing(warehouse, staging, monkeypatch)
 
 
-def velox_engine() -> tuple[TPCDIHooks, Any]:
+def velox_engine(monkeypatch: pytest.MonkeyPatch) -> tuple[TPCDIHooks, Any]:
     if not os.environ.get("BENCHBOX_REQUIRE_VELOX"):
         pytest.skip("set BENCHBOX_REQUIRE_VELOX=1 with a Delta-enabled Velox Connect server")
     from benchbox.platforms import get_platform_adapter
 
+    monkeypatch.setenv("SPARK_CONNECT_MODE_ENABLED", "1")
     adapter = get_platform_adapter("velox:remote", table_format="delta", benchmark="tpcdi", scale_factor=0.01)
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
@@ -1071,7 +1072,7 @@ def velox_reader(hooks: TPCDIHooks, connection: Any) -> Query:
 
 @pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
 def test_velox_reader_sees_each_step_only_before_or_after_a_replacement(staging, monkeypatch, capsys):
-    hooks, connection = velox_engine()
+    hooks, connection = velox_engine(monkeypatch)
     park = Park()
     with loaded_warehouse(hooks, connection, staging) as warehouse:
         query = velox_reader(hooks, connection)
@@ -1082,7 +1083,7 @@ def test_velox_reader_sees_each_step_only_before_or_after_a_replacement(staging,
 
 @pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
 def test_velox_reader_follows_the_specification_between_replacements(staging, monkeypatch, capsys):
-    hooks, connection = velox_engine()
+    hooks, connection = velox_engine(monkeypatch)
     with loaded_warehouse(hooks, connection, staging) as warehouse:
         query = velox_reader(hooks, connection)
         recorder = Recorder(query, lambda: query(MARKER_INSERT))
@@ -1096,13 +1097,13 @@ def test_velox_reader_follows_the_specification_between_replacements(staging, mo
 
 @pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
 def test_velox_failed_publication_leaves_the_state_unchanged(staging, monkeypatch):
-    hooks, connection = velox_engine()
+    hooks, connection = velox_engine(monkeypatch)
     with loaded_warehouse(hooks, connection, staging) as warehouse:
         assert_a_failed_append_changes_nothing(warehouse, staging, monkeypatch)
 
 
 @pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
 def test_velox_mid_batch_failure_keeps_the_committed_steps(staging, monkeypatch):
-    hooks, connection = velox_engine()
+    hooks, connection = velox_engine(monkeypatch)
     with loaded_warehouse(hooks, connection, staging) as warehouse:
         fail_mid_batch(warehouse, staging, monkeypatch)
