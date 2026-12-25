@@ -43105,6 +43105,13 @@
       "status": "dropped",
       "title": "Record that the identity remediation instruction is external, and inoculate agents against following it"
     },
+    "external-mixed-source-files-dropped-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Refuse a table whose sources mix a Delta or Iceberg folder with loose Parquet files"
+    },
     "external-no-implicit-database-drop": {
       "claim": null,
       "needs": [],
