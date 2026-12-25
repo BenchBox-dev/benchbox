@@ -68749,7 +68749,7 @@
       ],
       "priority": "high",
       "status": "open",
-      "title": "Refuse TPC-DI input layouts that no engine check supports, and record the file inventory"
+      "title": "Offer sorted, split, Parquet and Zstandard TPC-DI inputs for evaluation, and refuse what was not run"
     },
     "tpcdi-nonwhole-scale-wording-20261204": {
       "claim": null,

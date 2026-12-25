@@ -5,7 +5,7 @@
     "Ordinary TPC-DI output and manifest are byte-identical before and after at SF 3.",
     "Pull request merged with required CI and hosted review."
   ],
-  "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n2026-12-21 gates: the owner decided on 2026-12-20 to organize only eligible typed generated TPC-DI tables with explicit keys, separately from the eleven-case certification. No library item yet gives the DIGen write path a layout (layout-sorted-output covers TPC-H, TPC-DS, SSB and the synthetics).",
+  "context": "State 2026-12-25 21:45 UTC: #5357 open at ee9f050d4d, conflicting. Agreed order with the TPC-DI session: #5348 merges first; then merge develop here.\nTo do on #5357: (1) accept four DataFrame digests (datafusion, pandas, polars, pyspark) after the last merge, with hosted SF 3 evidence for each. (2) The two changelog entries contradict each other on --compression and --table-format parquet; merge them. (3) DataOrganizationConfig(output_format='parquet').to_dict() leaves out the format, and TPC-DI then reads it as Zstandard text; always write output_format, with a test. (4) Review finding: an interactive TPC-DI Parquet run is always refused (benchbox/cli/tpcdi_inputs.py:27). (5) Record the SF 3 before-and-after comparison of ordinary output, which was not found.\nRun for real with the finished code: DuckDB to SF 1; ClickHouse Local to SF 0.1; DataFusion SQL and DataFrame, Polars, pandas at SF 0.01. More engines and scales: tpcdi-input-options-more-engines-and-scales-20261225.\nInventory, SF 3 rows for batch 1/2/3. All are DIGen source files; none is a typed table, and none has a native library layout. Pipe text: Trade 390,978/570/546; TradeHistory 982,180; CashTransaction 361,856/199/188; HoldingHistory 362,342/218/208; WatchHistory 900,042/2,098/2,098; DailyMarket 1,282,768/1,788/1,788. These can be sorted, split or converted. Left as they are: Customer and Account change records (order matters); Prospect.csv 14,982 each (order matters); HR.csv 15,000, Date 25,933, Time 86,400, Industry, StatusType, TaxRate, TradeType (too small); CustomerMgmt.xml and 203 FINWIRE files (native format; XML may be split); BatchDate, audit files and digen_report.txt (control files). 476 files per scale: 237 data, 238 audit, 1 report. The 40 engine tables are built by the timed ETL, so sorting them would be engine tuning.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8ee6541d04e3bffa62306203",
@@ -53,7 +53,7 @@
       "text": "Verbatim: 'whether the sorting or clustering of TPC-DI inputs is allowed by the spec is irrelevant. this is an additional tuning option for users to evaluate how it impacts etl - not an official version'"
     }
   ],
-  "description": "Problem: TPC-DI once refused every file layout. On 2026-12-24 the owner chose to offer sorted, clustered and split inputs as an opt-in way to study ETL, never as an official result (tpcdi-organized-output-port). Outcome: the option accepts only layouts and engines that were run for real, and refuses the rest before any file is written.",
+  "description": "Problem: TPC-DI once refused every file layout. The owner chose to offer changed inputs as an opt-in way to study ETL, never as an official result. Outcome: sorted, clustered, split, Parquet and Zstandard inputs work on the engines where they were run for real, and every other layout, format or engine is refused before any file is written.\nDecision gates: an engine is offered only if all 20 warehouse tables equal the plain run and the 258 audit rows pass. The DataFrame digests of the final head need hosted SF 3 evidence before merging.\nGuardrails: the generated source tree and ordinary runs stay byte-identical. Such results are labelled non-standard and are never ranked or published as official. Files whose order or format matters (XML, FINWIRE, change records, Prospect, audit files) are not sorted.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -173,6 +173,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "534d5c40907b4e8a9e895c4c05a2ba2e",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T21:24:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f00fd8540cf648c692a180009d3b1857",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
