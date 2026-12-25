@@ -485,6 +485,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "pandas": "3.0.5",
         "polars": locked["polars"],
         "postgresql": "18.6",
+        "pyspark": locked["pyspark"],
     }
     assert tpcdi_profiles()["starrocks", "sql"].qualified_requirements == (f"pymysql=={locked['pymysql']}",)
     for wire_client in ("cedardb", "postgresql"):
