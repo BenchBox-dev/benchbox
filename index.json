@@ -74854,6 +74854,13 @@
       "status": "done",
       "title": "Write the Phase 2 results-platform operations runbook"
     },
+    "writers-refuse-unowned-files-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Refuse to overwrite a user's own files in every data writer"
+    },
     "xdist-internalerror-monitoring-gate-flake": {
       "claim": null,
       "needs": [],
