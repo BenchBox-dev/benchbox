@@ -8,7 +8,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
-  "context": "2026-12-25 summary (older notes are in the tracker history). SUPPORTED: #5340 merged as bd4e9c6fb8, review SHIP on e1b246e682. Engine 4.0.3, no engine setting only for TPC-DI. SF3 run 51844501140: 258/258, identical to DuckDB, server peak 4.95 of 6 GiB. SF5 run 51851526469: 258/258, identical, peak 5.55 of 6 GiB, little headroom. SF0.01, reader, failed-publication and exactly-once tests: CI run 51844501464. Loader faults fixed for every benchmark by #5347. Left: the published SF3 result from the next seed run; README limit 3 to 5, batched into the Dask admission PR.",
+  "context": "2026-12-25 summary (older notes are in the tracker history). SUPPORTED: #5340 merged as bd4e9c6fb8, review SHIP on e1b246e682. Engine 4.0.3, no engine setting only for TPC-DI. SF3 run 51844501140: 258/258, identical to DuckDB, server peak 4.95 of 6 GiB. SF5 run 51851526469: 258/258, identical, peak 5.55 of 6 GiB, little headroom. SF0.01, reader, failed-publication and exactly-once tests: CI run 51844501464. Loader faults fixed for every benchmark by #5347. Left: the published SF3 result from the next seed run; README limit 3 to 5, batched into the Dask admission PR.\n\n2026-12-25: affected by tpcdi-starrocks-swap-hides-table-20261225; do not close before it is fixed.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -337,6 +337,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "521c51e7fcde487a8eef1f2214942284",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-25T23:30:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a623e5e025704237a85dd29cc77eea46",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
