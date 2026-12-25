@@ -15,6 +15,7 @@ from tests.utilities.optional_engines import pyspark_skip_reason, pyspark_usable
 pytest.importorskip("duckdb")
 pytest.importorskip("deltalake")
 
+import pyarrow as pa
 from deltalake import DeltaTable
 
 from benchbox.core.tpcdi.dataframe.common import Warehouse, conform
@@ -104,9 +105,8 @@ def test_times_in_a_daylight_saving_gap_reach_delta_unchanged(driver_zone, conte
     assert {row["SK_DateID"] for row in exported["FactCashBalances"]} == {20170312}
     assert {row["SK_DateID_DatePlaced"] for row in exported["FactWatches"]} == {20170312}
 
-    emitted = [row for table in messages for row in table.to_pylist()]
-    delta.write("DImessages", conform(messages[0], "DImessages"))
-    written = DeltaTable(str(delta.path("DImessages"))).to_pyarrow_table().to_pylist()
-    assert emitted and written
-    for row in emitted:
+    delta.write("DImessages", conform(pa.concat_tables(messages), "DImessages"))
+    written = conform(DeltaTable(str(delta.path("DImessages"))).to_pyarrow_table(), "DImessages").to_pylist()
+    assert written
+    for row in written:
         assert started <= row["MessageDateAndTime"] <= finished
