@@ -64,6 +64,11 @@ def canonical(staging_dir) -> tuple[dict[int, dict[str, pa.Table]], list[tuple]]
 
 
 def adapter_context(engine: str):
+    if engine == "pyspark":
+        pytest.importorskip("pyspark")
+        from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
+
+        return PySparkDataFrameAdapter().create_context()
     if engine == "polars":
         from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 
@@ -133,7 +138,7 @@ def assert_the_dataframe_benchmark_passes(platform: str, engine: str, tmp_path, 
     assert corpus_rule.tpcdi_evidence_problems(data) == ()
 
 
-@pytest.mark.parametrize("engine", ["polars", "datafusion", "pandas", "dask"])
+@pytest.mark.parametrize("engine", ["polars", "datafusion", "pandas", "dask", "pyspark"])
 def test_the_expression_family_equals_the_canonical_sql_at_scale_factor_001(engine, staging_dir, canonical):
     phases, alerts = canonical
     emitted: list[pa.Table] = []
