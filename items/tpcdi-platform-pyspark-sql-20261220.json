@@ -8,7 +8,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
-  "context": "State 2026-12-24. Results read from the artifacts of run 51524601113 at 474ec2e423 (fork be39f24b4a, default Spark and Delta settings, table_format=delta).\nSF0.01: 258/258, comparison exit 0, 2 reader tests. SF3 attempt 1 of 3 PASSED: 258/258, comparison exit 0, 2 reader tests. The only differences were the 18 timed visibility messages of batch 3, accepted by the rule in #5290.\nAudit changes: 28 broken warehouses, 0 disagreements, 0 of 43 pieces unexercised (51463611270).\nMemory: broadcast joins in the audit raise the driver heap to about 9 GB at both scales, 6.1 GB live after a full collection. Defaults were enough, so broadcast_threshold stays unset. SF5 may not fit on a 16 GB runner.\nFixed on the way: files load in one read per source; insert_cte_inside_query must be the last ETL rewrite; the name \"PySpark SQL\" now resolves to the profile (shared fix in the StarRocks PR).\nCode: feat/tpcdi-pyspark-support at 86bd4f3cb9, no PR. Lands after Trino. Its own CI job folds into the shared server-engine matrix. The support PR repeats SF3 on its final head.",
+  "context": "State 2026-12-24. Results read from the artifacts of run 51524601113 at 474ec2e423 (fork be39f24b4a, default Spark and Delta settings, table_format=delta).\nSF0.01: 258/258, comparison exit 0, 2 reader tests. SF3 attempt 1 of 3 PASSED: 258/258, comparison exit 0, 2 reader tests. The only differences were the 18 timed visibility messages of batch 3, accepted by the rule in #5290.\nAudit changes: 28 broken warehouses, 0 disagreements, 0 of 43 pieces unexercised (51463611270).\nMemory: broadcast joins in the audit raise the driver heap to about 9 GB at both scales, 6.1 GB live after a full collection. Defaults were enough, so broadcast_threshold stays unset. SF5 may not fit on a 16 GB runner.\nFixed on the way: files load in one read per source; insert_cte_inside_query must be the last ETL rewrite; the name \"PySpark SQL\" now resolves to the profile (shared fix in the StarRocks PR).\nCode: feat/tpcdi-pyspark-support at 86bd4f3cb9, no PR. Lands after Trino. Its own CI job folds into the shared server-engine matrix. The support PR repeats SF3 on its final head.\n\n2026-12-25: engine PRs are paired, as decision 3 of tpcdi-qualification-plan-20261216 allows (one or two engines per PR). Order after Doris: Trino with PySpark SQL; ClickHouse server with DuckLake; HardCharger with GizmoSQL. Each engine keeps its own evidence and acceptance.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -157,6 +157,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3285042bcb4f4cd08fcbf4b12193a416",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-25T05:50:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "408cf54112a549e697e8fe96d21deb6f",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
