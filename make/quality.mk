@@ -1,4 +1,4 @@
-COVERAGE_SCOPE ?= routine
+export COVERAGE_SCOPE ?= routine
 COVERAGE_FILTER_fast := -m "fast and not (slow or stress or resource_heavy or live_integration or cloud_import)" --timeout=120
 COVERAGE_FILTER_routine := -m "not (stress or resource_heavy or live_integration)"
 COVERAGE_FILTER_opt-in :=
@@ -10,9 +10,10 @@ COVERAGE_REPORT_html := --cov-report=html:htmlcov
 COVERAGE_REPORT_xml := --cov-report=xml:coverage.xml
 
 .PHONY: coverage
+coverage: export COVERAGE_REPORTS_REJECTED = $(filter-out term term-full html xml,$(COVERAGE_REPORTS))
 coverage:
-	@case "$(COVERAGE_SCOPE)" in fast|routine|opt-in) ;; *) echo "COVERAGE_SCOPE must be fast, routine or opt-in, not '$(COVERAGE_SCOPE)'" >&2; exit 2 ;; esac
-	@$(if $(filter-out term term-full html xml,$(COVERAGE_REPORTS)),echo "COVERAGE_REPORTS accepts only term term-full html xml; not '$(filter-out term term-full html xml,$(COVERAGE_REPORTS))'" >&2; exit 2,true)
+	@case "$${COVERAGE_SCOPE:-}" in fast|routine|opt-in) ;; *) echo "COVERAGE_SCOPE must be fast, routine or opt-in, not '$${COVERAGE_SCOPE:-}'" >&2; exit 2 ;; esac
+	@[ -z "$$COVERAGE_REPORTS_REJECTED" ] || { echo "COVERAGE_REPORTS accepts only term term-full html xml; not '$$COVERAGE_REPORTS_REJECTED'" >&2; exit 2; }
 	uv run -- python -m pytest -c pytest-ci.ini $(COVERAGE_FILTER_$(COVERAGE_SCOPE)) --cov=benchbox --cov-branch $(foreach report,$(COVERAGE_REPORTS),$(COVERAGE_REPORT_$(report))) --cov-fail-under=0
 
 
@@ -20,6 +21,7 @@ coverage:
 complexity-check:
 	uv run -- python _project/scripts/check_complexity.py
 	$(if $(BASE_REF),uv run -- python _project/scripts/check_complexity.py --delta-vs "$(BASE_REF)",@true)
+complexity-check ci-lint: override BASE_REF := $(call shell_escape,$(value BASE_REF))
 
 .PHONY: complexity-report
 complexity-report:
@@ -37,13 +39,13 @@ lint:
 
 .PHONY: uv-lock-revision-check
 uv-lock-revision-check:
-	uv run -- python _project/scripts/check_uv_lock_revision.py $(if $(BASE_REF),--baseline-ref "$(BASE_REF)",)
+	uv run -- python _project/scripts/check_uv_lock_revision.py $(if $(BASE_REF),--baseline-ref "$${BASE_REF:-}",)
 	for project in _project/sql-translation-ml _project/scripts; do uv lock --check --project "$$project" || exit 1; done
 
 .PHONY: sqlglot-adopt-wheel
 sqlglot-adopt-wheel:
-	@test -n "$(WHEEL)" -a -n "$(EXPECTED_VERSION)" -a -n "$(FORK_SHA)" -a -n "$(UPSTREAM_SHA)" || { echo "usage: make sqlglot-adopt-wheel WHEEL=path/to/benchbox_sqlglot-X.whl EXPECTED_VERSION=X.Y.Z.N FORK_SHA=<sha> UPSTREAM_SHA=<sha> [SHA256=<digest>] [DRY_RUN=1]"; exit 2; }
-	uv run -- python -m scripts.adopt_sqlglot_wheel --wheel "$(WHEEL)" --version "$(EXPECTED_VERSION)" --fork-sha "$(FORK_SHA)" --upstream-sha "$(UPSTREAM_SHA)" $(if $(SHA256),--sha256 "$(SHA256)",) $(if $(DRY_RUN),--dry-run,)
+	@test -n "$${WHEEL:-}" -a -n "$${EXPECTED_VERSION:-}" -a -n "$${FORK_SHA:-}" -a -n "$${UPSTREAM_SHA:-}" || { echo "usage: make sqlglot-adopt-wheel WHEEL=path/to/benchbox_sqlglot-X.whl EXPECTED_VERSION=X.Y.Z.N FORK_SHA=<sha> UPSTREAM_SHA=<sha> [SHA256=<digest>] [DRY_RUN=1]"; exit 2; }
+	uv run -- python -m scripts.adopt_sqlglot_wheel --wheel "$${WHEEL:-}" --version "$${EXPECTED_VERSION:-}" --fork-sha "$${FORK_SHA:-}" --upstream-sha "$${UPSTREAM_SHA:-}" $(if $(SHA256),--sha256 "$${SHA256:-}",) $(if $(DRY_RUN),--dry-run,)
 
 .PHONY: sqlglot-advisory-check
 sqlglot-advisory-check:
@@ -55,7 +57,7 @@ sql-execution-gate:
 
 .PHONY: sqlglot-repro-retirement-check
 sqlglot-repro-retirement-check:
-	uv run -- python -m scripts.check_sqlglot_repro_retirement $(if $(BASE_REF),--base-ref "$(BASE_REF)",) --check
+	uv run -- python -m scripts.check_sqlglot_repro_retirement $(if $(BASE_REF),--base-ref "$${BASE_REF:-}",) --check
 
 audit-deps:
 	uv run -- python _project/scripts/dependency_audit/check_deps.py
@@ -68,12 +70,12 @@ audit-raw-check:
 
 .PHONY: audit-sha-check
 audit-sha-check:
-	@test -n "$(FILE)" || { echo "Usage: make audit-sha-check FILE=<audit.md>"; exit 1; }
+	@test -n "$${FILE:-}" || { echo "Usage: make audit-sha-check FILE=<audit.md>"; exit 1; }
 	uv run --no-project -- python _project/scripts/audit_sha_check.py \
-		--target-ref "$(AUDIT_SHA_TARGET_REF)" \
-		--ancestry-ref "$(or $(AUDIT_SHA_ANCESTRY_REF),HEAD)" \
-		$(if $(AUDIT_SHA_REQUIRE_CURRENT),--require-current $(AUDIT_SHA_REQUIRE_CURRENT),) \
-		"$(FILE)"
+		--target-ref "$${AUDIT_SHA_TARGET_REF:-}" \
+		--ancestry-ref "$${AUDIT_SHA_ANCESTRY_REF:-HEAD}" \
+		$(if $(AUDIT_SHA_REQUIRE_CURRENT),--require-current $${AUDIT_SHA_REQUIRE_CURRENT:-},) \
+		"$${FILE:-}"
 
 .PHONY: windows-antipatterns-check
 windows-antipatterns-check:
@@ -81,17 +83,17 @@ windows-antipatterns-check:
 
 .PHONY: site-linked-paths-check
 site-linked-paths-check:
-	uv run -- python scripts/check_site_linked_paths.py $(if $(INVENTORY_FILE),--inventory-file "$(INVENTORY_FILE)",)
+	uv run -- python scripts/check_site_linked_paths.py $(if $(INVENTORY_FILE),--inventory-file "$${INVENTORY_FILE:-}",)
 
 .PHONY: comment-policy-check
 comment-policy-check:
-	uv run -- python scripts/run_comment_policy.py && uv run -- python scripts/check_comment_cleanup_scope.py --check-drift $(if $(BASE_REF),--base "$(BASE_REF)",)
+	uv run -- python scripts/run_comment_policy.py && uv run -- python scripts/check_comment_cleanup_scope.py --check-drift $(if $(BASE_REF),--base "$${BASE_REF:-}",)
 
 .PHONY: comment-policy-scan
 comment-policy-scan:
-	@case "$(COMMENT_POLICY_MODE)" in \
-		strict|report) uv run -- python scripts/check_comment_policy.py --mode "$(COMMENT_POLICY_MODE)" ;; \
-		scope) uv run -- python scripts/check_comment_cleanup_scope.py --check-drift $(if $(BASE_REF),--base "$(BASE_REF)",) ;; \
+	@case "$${COMMENT_POLICY_MODE:-}" in \
+		strict|report) uv run -- python scripts/check_comment_policy.py --mode "$${COMMENT_POLICY_MODE:-}" ;; \
+		scope) uv run -- python scripts/check_comment_cleanup_scope.py --check-drift $(if $(BASE_REF),--base "$${BASE_REF:-}",) ;; \
 		*) echo "COMMENT_POLICY_MODE must be strict, report or scope" >&2; exit 2 ;; \
 	esac
 
@@ -101,7 +103,7 @@ comment-policy-dead-exceptions:
 
 .PHONY: lint-markers
 lint-markers:
-	uv run -- python -m pytest --collect-only -q -p no:warnings --assert=plain -p tests.utilities.marker_manifest $(if $(MARKER_MANIFEST),"--marker-manifest=$(MARKER_MANIFEST)")
+	uv run -- python -m pytest --collect-only -q -p no:warnings --assert=plain -p tests.utilities.marker_manifest $(if $(MARKER_MANIFEST),"--marker-manifest=$${MARKER_MANIFEST:-}")
 	uv run -- python -m pytest tests/unit/test_marker_strategy.py -q
 
 .PHONY: lint-imports
@@ -120,13 +122,13 @@ agent-instructions-check:
 agent-identity-check:
 	uv run -- python _project/scripts/agent_instruction_audit.py --check-git-identity
 
-AGENT_IDENTITY_BASE_REF ?= origin/develop
+export AGENT_IDENTITY_BASE_REF ?= origin/develop
 .PHONY: agent-commit-range-check
 agent-commit-range-check:
-	@git fetch origin $(patsubst origin/%,%,$(AGENT_IDENTITY_BASE_REF)) --quiet 2>/dev/null || true
-	uv run -- python _project/scripts/agent_instruction_audit.py --check-commit-range $(AGENT_IDENTITY_BASE_REF)
+	@git fetch origin "$${AGENT_IDENTITY_BASE_REF#origin/}" --quiet 2>/dev/null || true
+	uv run -- python _project/scripts/agent_instruction_audit.py --check-commit-range "$$AGENT_IDENTITY_BASE_REF"
 
-SKILL_SYNC ?= tools/skill-sync
+export SKILL_SYNC ?= tools/skill-sync
 
 .PHONY: skill-sync
 skill-sync:
@@ -136,15 +138,16 @@ skill-sync:
 		exit 1; \
 	fi; \
 	MAKE="$(MAKE)" sh scripts/skill_sync_apply.sh "$(SKILL_SYNC)"
+skill-sync: override SKILL_SYNC := $(call shell_escape,$(value SKILL_SYNC))
 
 .PHONY: skill-sync-check
 skill-sync-check:
-	@if [ ! -x "$(SKILL_SYNC)" ]; then \
-		echo "skill-sync wrapper not found or not executable at $(SKILL_SYNC); cannot verify the mirror (override with SKILL_SYNC=path/to/skill-sync)" >&2; \
+	@if [ ! -x "$$SKILL_SYNC" ]; then \
+		echo "skill-sync wrapper not found or not executable at $$SKILL_SYNC; cannot verify the mirror (override with SKILL_SYNC=path/to/skill-sync)" >&2; \
 		exit 1; \
 	fi
 	@tmp=$$(mktemp); \
-	"$(SKILL_SYNC)" preview >"$$tmp" || { rc=$$?; rm -f "$$tmp"; exit $$rc; }; \
+	"$$SKILL_SYNC" preview >"$$tmp" || { rc=$$?; rm -f "$$tmp"; exit $$rc; }; \
 	drift=""; \
 	while IFS= read -r row; do \
 		case "$$row" in "A "*|"M "*|"D "*|"R "*) ;; *) continue ;; esac; \
@@ -165,7 +168,7 @@ skill-sync-check:
 skill-integrity-check:
 	@set -eu; \
 	uv run -- python scripts/skill_sync_ci_policy.py validate --manifest skill-sync.conf; \
-	"$(SKILL_SYNC)" verify; \
+	"$$SKILL_SYNC" verify; \
 	sh scripts/check_untracked_skill_mirrors.sh; \
 	$(MAKE) agent-instructions-check; \
 	$(MAKE) agent-identity-check; \
@@ -174,11 +177,11 @@ skill-integrity-check:
 
 .PHONY: disk-check
 disk-check:
-	uv run -- python scripts/check_free_disk.py $(if $(DISK_PATH),--path "$(DISK_PATH)",) $(if $(MIN_FREE_PERCENT),--min-free-percent "$(MIN_FREE_PERCENT)",)
+	uv run -- python scripts/check_free_disk.py $(if $(DISK_PATH),--path "$${DISK_PATH:-}",) $(if $(MIN_FREE_PERCENT),--min-free-percent "$${MIN_FREE_PERCENT:-}",)
 
 .PHONY: duplicate-check
 duplicate-check:
-	@case "$(DUPLICATE_CHECK_FORMAT)" in ""|text|json) ;; *) echo "DUPLICATE_CHECK_FORMAT must be text or json" >&2; exit 2 ;; esac
+	@case "$${DUPLICATE_CHECK_FORMAT:-}" in ""|text|json) ;; *) echo "DUPLICATE_CHECK_FORMAT must be text or json" >&2; exit 2 ;; esac
 	uv run -- python scripts/check_duplicate_code.py $(if $(filter json,$(DUPLICATE_CHECK_FORMAT)),--json,)
 
 .PHONY: duplicate-check-verbose
@@ -187,7 +190,7 @@ duplicate-check-verbose:
 
 .PHONY: duplicate-check-delta
 duplicate-check-delta:
-	uv run -- python scripts/check_duplicate_code.py --delta-vs "$(if $(BASE_REF),$(BASE_REF),origin/develop)"
+	uv run -- python scripts/check_duplicate_code.py --delta-vs "$${BASE_REF:-origin/develop}"
 
 .PHONY: mutation-test
 mutation-test:
@@ -232,8 +235,7 @@ guards-fix:
 .PHONY: ci-lint
 ci-lint:
 	@echo "Running CI lint checks..."
-	@case " $(MAKEFLAGS) " in *" n "*|*" -n "*|*" --just-print "*) echo "Dry-run: ci-lint guards suppressed"; exit 0;; esac; \
-	set +e; failed=""; \
+	@$(call PR_LANDING_DRY_RUN_SKIP,ci-lint) set +e; failed=""; \
 	MARKER_MANIFEST=$$(mktemp "$${TMPDIR:-/tmp}/benchbox-marker-manifest.XXXXXX"); export MARKER_MANIFEST; \
 	trap 'rm -f "$$MARKER_MANIFEST"' EXIT; \
 	uv run ruff check .; \
@@ -342,20 +344,20 @@ ci-docs:
 	@$(MAKE) docs-validate docs-generate
 	@echo "✅ CI docs checks passed"
 
-PIP_AUDIT_IGNORE_VULNS ?= PYSEC-2026-3447,PYSEC-2026-4403,PYSEC-2026-4405,PYSEC-2026-4406
+export PIP_AUDIT_IGNORE_VULNS ?= PYSEC-2026-3447,PYSEC-2026-4403,PYSEC-2026-4405,PYSEC-2026-4406
 
 .PHONY: security-audit
 security-audit:
 	@echo "Running security audit..."
-	@if [ -n "$(PIP_AUDIT_IGNORE_VULNS)" ]; then \
-		IGNORE_ARGS=$$(printf '%s' "$(PIP_AUDIT_IGNORE_VULNS)" | tr ',' '\n' | sed '/^$$/d;s/^[[:space:]]*//;s/[[:space:]]*$$//;/^$$/d;s/^/--ignore-vuln /' | tr '\n' ' '); \
+	@if [ -n "$${PIP_AUDIT_IGNORE_VULNS:-}" ]; then \
+		IGNORE_ARGS=$$(printf '%s' "$${PIP_AUDIT_IGNORE_VULNS:-}" | tr ',' '\n' | sed '/^$$/d;s/^[[:space:]]*//;s/[[:space:]]*$$//;/^$$/d;s/^/--ignore-vuln /' | tr '\n' ' '); \
 		uv run --with pip-audit -- pip-audit $$IGNORE_ARGS; \
 	else \
 		uv run --with pip-audit -- pip-audit; \
 	fi
 	@echo "✅ Security audit passed"
 
-SPELLCHECK_SKIP_GLOBS := *.pyc,*.json,*.lock,*.svg,*.min.js,*.min.css,*.tpl,*.dst,*.tbl,*.dat,*.pdf
+export SPELLCHECK_SKIP_GLOBS := *.pyc,*.json,*.lock,*.svg,*.min.js,*.min.css,*.tpl,*.dst,*.tbl,*.dat,*.pdf
 SPELLCHECK_EXCLUDE_PATHS := \
 	':(exclude,glob).*'             ':(exclude,glob).*/**' \
 	':(exclude,glob)**/.*'          ':(exclude,glob)**/.*/**' \
@@ -367,7 +369,7 @@ SPELLCHECK_EXCLUDE_PATHS := \
 spellcheck:
 	@echo "Running spellcheck..."
 	git ls-files -z -- $(SPELLCHECK_EXCLUDE_PATHS) \
-		| xargs -0 uvx codespell --ignore-words=.codespell-ignore.txt --skip="$(SPELLCHECK_SKIP_GLOBS)"
+		| xargs -0 uvx codespell --ignore-words=.codespell-ignore.txt --skip="$$SPELLCHECK_SKIP_GLOBS"
 	@echo "✅ Spellcheck passed"
 
 .PHONY: test-package
@@ -430,14 +432,16 @@ ci-local:
 
 CI_LINUX_MACHINE ?= $(or $(BENCHBOX_HEAVY_LINUX_MACHINE),benchbox-agent)
 CI_LINUX_CMD ?= make test-correctness-gate
-CI_LINUX_NEED_GIB ?= 2
+export CI_LINUX_NEED_GIB ?= 2
 HOST_LOCK_CLI = uv run -- python -m benchbox.utils.host_lock
 CI_LINUX_ENV = -e BENCHBOX_TEST_LOCK_DIR=/tmp/benchbox-lock -e BENCHBOX_HEAVY_ADMIT_MIN_GIB=1.5 -e BENCHBOX_HEAVY_MIN_FREE_DISK_GIB=2
 .PHONY: ci-linux
 ci-linux: export CI_LINUX_CMD := $(CI_LINUX_CMD)
 ci-linux: export BENCHBOX_HEAVY_LINUX_MACHINE := $(CI_LINUX_MACHINE)
 ci-linux:
-	@if [ "$$(uname -s)" != "Darwin" ] || [ "$$(uname -m)" != "arm64" ]; then \
+	@case "$$BENCHBOX_HEAVY_LINUX_MACHINE" in ""|*[!A-Za-z0-9._-]*) echo "CI_LINUX_MACHINE must be a machine name" >&2; exit 2 ;; esac; \
+	case "$$CI_LINUX_NEED_GIB" in ""|*[!0-9.]*) echo "CI_LINUX_NEED_GIB must be a number" >&2; exit 2 ;; esac; \
+	if [ "$$(uname -s)" != "Darwin" ] || [ "$$(uname -m)" != "arm64" ]; then \
 		echo "ci-linux: skipped -- Apple silicon macOS only (host $$(uname -s)/$$(uname -m)); no-op."; \
 		exit 0; \
 	fi; \
@@ -449,23 +453,23 @@ ci-linux:
 		echo "ci-linux: Apple 'container' not installed -> 'brew install container'."; \
 		exit 1; \
 	fi; \
-	if ! container machine list 2>/dev/null | awk 'NR>1{print $$1}' | grep -Fqx "$(CI_LINUX_MACHINE)"; then \
-		echo "ci-linux: machine '$(CI_LINUX_MACHINE)' not found. One-time setup:"; \
+	if ! container machine list 2>/dev/null | awk 'NR>1{print $$1}' | grep -Fqx "$$BENCHBOX_HEAVY_LINUX_MACHINE"; then \
+		echo "ci-linux: machine '$$BENCHBOX_HEAVY_LINUX_MACHINE' not found. One-time setup:"; \
 		echo "  container system start"; \
 		echo "  container build --arch arm64 --tag local/benchbox-agent docker/benchbox-agent"; \
-		echo "  container machine create local/benchbox-agent --name $(CI_LINUX_MACHINE) --home-mount rw --cpus 4 --memory 6G"; \
-		echo "  container machine stop $(CI_LINUX_MACHINE)"; \
+		echo "  container machine create local/benchbox-agent --name $$BENCHBOX_HEAVY_LINUX_MACHINE --home-mount rw --cpus 4 --memory 6G"; \
+		echo "  container machine stop $$BENCHBOX_HEAVY_LINUX_MACHINE"; \
 		exit 1; \
 	fi; \
-	echo "==> ci-linux: '$(CI_LINUX_CMD)' inside container machine '$(CI_LINUX_MACHINE)'"; \
+	echo "==> ci-linux: '$${CI_LINUX_CMD:-}' inside container machine '$$BENCHBOX_HEAVY_LINUX_MACHINE'"; \
 	mkdir -p "$$HOME/.cache"; \
 	CMD_FILE=$$(mktemp "$$HOME/.cache/benchbox-ci-linux-cmd.XXXXXX"); \
 	trap 'rm -f "$$CMD_FILE"' EXIT; \
 	printf 'cd "%s"\nexport UV_PROJECT_ENVIRONMENT="$${UV_PROJECT_ENVIRONMENT:-$$HOME/.cache/benchbox-linux-venv}"\n%s\n' "$(CURDIR)" "$$CI_LINUX_CMD" > "$$CMD_FILE"; \
 	echo "==> ci-linux: the host lock and watchdog cover host memory pressure and disk; the VM footprint is reported separately and bounded by its own allowance (BENCHBOX_HEAVY_VM_ALLOWANCE_GIB); the machine is stopped after the run unless BENCHBOX_KEEP_LINUX_MACHINE=1 or another run uses it, and the sentinel stops it when idle" >&2; \
 	NEED_GIB=$$($(HOST_LOCK_CLI) machine-need --machine $(CI_LINUX_MACHINE) --fallback-gib $(CI_LINUX_NEED_GIB)) || NEED_GIB=""; \
-	NEED_GIB=$${NEED_GIB:-$(CI_LINUX_NEED_GIB)}; \
-	$(HOST_LOCK_CLI) run --phase ci-linux --gate ci-linux --admit --need-gib "$$NEED_GIB" --guard -- bash scripts/linux_machine_run.sh $(CI_LINUX_MACHINE) $(CI_LINUX_ENV) -- bash -l "$$CMD_FILE"
+	NEED_GIB=$${NEED_GIB:-$${CI_LINUX_NEED_GIB:-}}; \
+	$(HOST_LOCK_CLI) run --phase ci-linux --gate ci-linux --admit --need-gib "$$NEED_GIB" --guard -- bash scripts/linux_machine_run.sh $$BENCHBOX_HEAVY_LINUX_MACHINE $(CI_LINUX_ENV) -- bash -l "$$CMD_FILE"
 
 .PHONY: typecheck
 typecheck:
