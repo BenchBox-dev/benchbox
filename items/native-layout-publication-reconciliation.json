@@ -3,7 +3,7 @@
     "Compare accepted inventories before/after for TPC-H, TPC-DS, derivatives, OBT and synthetics, including #4963. Record explicit no-change evidence per unaffected cell. Never claim skipped Spark as validated.",
     "Replay only changed eligible local cells with verified provenance, measured layout, row/query agreement, correct ranking, no duplicate SSB/OBT publication or budget changes."
   ],
-  "context": "At develop 2fc1c0282a no accepted native organized, DataFrame or Vector Search bundles. Native writer benchbox-datagen-0 122880 rows: TPC-H ca86d5fd 8e4b1a87 e2bdb0fe cb65798f eef2a93e 32e6b4ef bee07cb2 exact 66/66 each. TPC-DS 406627f4 95ab9877 were 306 and 294 of 309 exact (wrapped draws skipped). Spark TPC-DS 1d9231a1 5bc78a3d e9faf36f remain historical. Check footers and byte policy with final pin, not just metadata. No duplicate OBT or SSB runs.\n\n2026-12-20: #5194 (open) changes the default for organized Parquet from one group of up to 134,217,728 rows to 122,880 rows per group with the byte cap. When it merges, organized cells published with the old default differ in layout from new runs; include them in the before/after inventory.",
+  "context": "At develop 2fc1c0282a no accepted native organized, DataFrame or Vector Search bundles. Native writer benchbox-datagen-0 122880 rows: TPC-H ca86d5fd 8e4b1a87 e2bdb0fe cb65798f eef2a93e 32e6b4ef bee07cb2 exact 66/66 each. TPC-DS 406627f4 95ab9877 were 306 and 294 of 309 exact (wrapped draws skipped). Spark TPC-DS 1d9231a1 5bc78a3d e9faf36f remain historical. Check footers and byte policy with final pin, not just metadata. No duplicate OBT or SSB runs.\n\n2026-12-20: #5194 (open) changes the default for organized Parquet from one group of up to 134,217,728 rows to 122,880 rows per group with the byte cap. When it merges, organized cells published with the old default differ in layout from new runs; include them in the before/after inventory.\n\n2026-12-25: #5194 merged on 2026-12-21, so its layout default is on develop. #5352 (merged 2026-12-25) also changes the default codec of compressed output from Snappy to Zstandard; include the codec in the before-and-after inventory. TPC-DS OBT still writes Snappy: tpcds-obt-parquet-codec-20261225.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -56,6 +56,14 @@
       "op": "update",
       "op_id": "9cb97d433bc34ccf8ecddeb016a40a5c",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T21:24:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4318e2d4f3924c27a202f710e3cccc5b",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
