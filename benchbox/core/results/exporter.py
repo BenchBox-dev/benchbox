@@ -56,6 +56,7 @@ from benchbox.core.results.schema_policy import (
     result_schema_version_value,
 )
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, is_legacy_tpcdi_bundle
+from benchbox.core.results.tuning_compatibility import check_tuning_compatibility
 from benchbox.core.runtime_paths import resolve_results_dir
 from benchbox.utils.cloud_storage import create_path_handler, is_cloud_path
 from benchbox.validation.bundle import NON_RESULT_SUFFIXES
@@ -79,6 +80,16 @@ def _redact_usernames(value: Any) -> Any:
     if isinstance(value, list):
         return [_redact_usernames(item) for item in value]
     return value
+
+
+def compatibility_warnings(comparison: dict[str, Any]) -> list[tuple[str, str, str]]:
+    checks = (("Data generation", "generation_compatibility"), ("Tuning", "tuning_compatibility"))
+    recorded = ((label, comparison.get(key) or {}) for label, key in checks)
+    return [
+        (label, str(check.get("status") or "unknown"), str(check["warning"]))
+        for label, check in recorded
+        if check.get("warning")
+    ]
 
 
 class ResultExporter:
@@ -901,6 +912,22 @@ class ResultExporter:
 
         return query_comparisons, incomparable_queries, missing_queries, failed_queries, transitions
 
+    @staticmethod
+    def _performance_changes(perf_baseline: dict[str, Any], perf_current: dict[str, Any]) -> dict[str, Any]:
+        changes: dict[str, Any] = {}
+        for metric in ("total_execution_time", "average_query_time"):
+            if metric in perf_baseline and metric in perf_current:
+                baseline_value = perf_baseline[metric]
+                current_value = perf_current[metric]
+                change = ((current_value - baseline_value) / baseline_value * 100) if baseline_value else 0
+                changes[metric] = {
+                    "baseline": baseline_value,
+                    "current": current_value,
+                    "change_percent": round(change, 2),
+                    "improved": current_value < baseline_value,
+                }
+        return changes
+
     def compare_results(self, baseline_path: Path, current_path: Path) -> dict[str, Any]:
         baseline_result = self.load_result_from_file(baseline_path)
         current_result = self.load_result_from_file(current_path)
@@ -934,28 +961,16 @@ class ResultExporter:
 
         perf_baseline = self._extract_performance_metrics(baseline_data)
         perf_current = self._extract_performance_metrics(current_data)
-
         comparison: dict[str, Any] = {
             "baseline_file": baseline_path.name if self.anonymize else str(baseline_path),
             "current_file": current_path.name if self.anonymize else str(current_path),
             "baseline_version": baseline_version,
             "current_version": current_version,
             "generation_compatibility": self._check_run_compatibility(baseline_data, current_data),
-            "performance_changes": {},
+            "tuning_compatibility": check_tuning_compatibility(baseline_data, current_data),
+            "performance_changes": self._performance_changes(perf_baseline, perf_current),
             "query_comparisons": [],
         }
-
-        for metric in ["total_execution_time", "average_query_time"]:
-            if metric in perf_baseline and metric in perf_current:
-                baseline_value = perf_baseline[metric]
-                current_value = perf_current[metric]
-                change = ((current_value - baseline_value) / baseline_value * 100) if baseline_value else 0
-                comparison["performance_changes"][metric] = {
-                    "baseline": baseline_value,
-                    "current": current_value,
-                    "change_percent": round(change, 2),
-                    "improved": current_value < baseline_value,
-                }
 
         baseline_queries = self._extract_query_map(baseline_data)
         current_queries = self._extract_query_map(current_data)
@@ -1126,14 +1141,11 @@ class ResultExporter:
         summary = comparison.get("summary", {})
         performance_changes = comparison.get("performance_changes", {})
         query_comparisons = comparison.get("query_comparisons", [])
-        generation = comparison.get("generation_compatibility") or {}
-        generation_warning = str(generation.get("warning") or "")
-        generation_warning_html = (
+        compatibility_warnings_html = "".join(
             '<div class="metric regressed" style="margin-bottom: 20px;">'
-            "<h3>Data generation warning</h3>"
-            f"<p>{html_escape(generation_warning, quote=True)}</p></div>"
-            if generation_warning
-            else ""
+            f"<h3>{label} warning</h3>"
+            f"<p>{html_escape(warning, quote=True)}</p></div>"
+            for label, _, warning in compatibility_warnings(comparison)
         )
         total_queries_compared = html_escape(str(summary.get("total_queries_compared", 0)), quote=True)
         improved_queries = html_escape(str(summary.get("improved_queries", 0)), quote=True)
@@ -1188,7 +1200,7 @@ class ResultExporter:
             <h1>Performance Comparison Report</h1>
             <p>Generated: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}</p>
         </div>
-        {generation_warning_html}
+        {compatibility_warnings_html}
         <div class="summary">
             <div class="metric neutral">
                 <h3>Queries Compared</h3>
