@@ -56427,6 +56427,13 @@
       "status": "done",
       "title": "Unpadded date literals (CAST('1999-5-01' AS DATE)) evaluate to NULL on QuestDB and are unconfirmed on ClickHouse and other engines: audit every target engine and fix the generators that fail"
     },
+    "quick-restart-keeps-codec-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Restore the codec when a tuned run is started again from history"
+    },
     "quick-start-tutorials": {
       "claim": null,
       "needs": [],
