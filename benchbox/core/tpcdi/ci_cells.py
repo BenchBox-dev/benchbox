@@ -44,6 +44,7 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
         "password=Benchbox1!",
         "admin_database=benchbox_test",
     ),
+    "starrocks": _server("starrocks", "starrocks:4.1.8", "port=19030", "http_port=18040"),
 }
 MIRRORED_IMAGES: Mapping[str, str] = {
     name: settings.mirrored_image for name, settings in ENGINE_SETTINGS.items() if settings.mirrored_image

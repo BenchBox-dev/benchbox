@@ -45,6 +45,7 @@ on:
           - sqlglot-generator
           - mirror-questdb
           - mirror-postgres17
+          - mirror-tpcdi
 
 concurrency:
   group: nightly-t3-${{ github.ref }}
@@ -71,6 +72,15 @@ jobs:
       packages: write
     with:
       images: '["questdb"]'
+
+  mirror-tpcdi:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'mirror-tpcdi' }}
+    uses: ./.github/workflows/mirror-ci-images.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      images: '["starrocks"]'
 
   mirror-postgres17:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'mirror-postgres17' || inputs.domain == 'sql-execution-gate-obt' }}
@@ -1208,6 +1218,7 @@ jobs:
       - sqlglot-generator
       - mirror-questdb
       - mirror-postgres17
+      - mirror-tpcdi
     if: ${{ always() && !cancelled() && (github.event_name == 'schedule' || github.ref == 'refs/heads/develop') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10

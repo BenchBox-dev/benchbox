@@ -273,7 +273,7 @@ Every TPC-DI result carries this label: "Derived from TPC-DI. Not an audited TPC
 result; not comparable to TPC Benchmark Results."
 
 - **Platform and status.** TPC-DI is in beta. It runs in SQL mode on DuckDB,
-  DataFusion, ClickHouse Local (chDB), PostgreSQL and CedarDB, and in DataFrame mode on Polars
+  DataFusion, ClickHouse Local (chDB), PostgreSQL, CedarDB and StarRocks, and in DataFrame mode on Polars
   (`--platform polars-df`), DataFusion 55.0.0 (`--platform datafusion-df`) and
   pandas 3.0.5 (`--platform pandas-df`). A
   DataFrame run implements the ETL in the engine's DataFrame API, writes the
@@ -295,6 +295,7 @@ result; not comparable to TPC Benchmark Results."
   | DataFusion, DataFrame | `datafusion-df` | 55.0.0 | 5 |
   | PostgreSQL, SQL | `postgresql` | 18.6 | 3 |
   | CedarDB, SQL | `cedardb` | v2026-12-02 | 3 |
+  | StarRocks, SQL | `starrocks` | 4.1.8 | 3 |
   | pandas, DataFrame | `pandas-df` | 3.0.5 | 3 |
 
   The ClickHouse Local version is the chDB package version. DataFusion,
@@ -353,14 +354,17 @@ result; not comparable to TPC Benchmark Results."
   default: start your own container with `--shm-size=1g`. The bundled
   `docker/postgresql/docker-compose.yml` already sets it.
   CedarDB takes the same kind of options with `--platform cedardb`; TPC-DI has run
-  on CedarDB v2026-12-02 only.
+  on CedarDB v2026-12-02 only. For StarRocks, use `--platform starrocks` with
+  `--platform-option port=19030 --platform-option http_port=18040` for the
+  bundled `docker/starrocks/docker-compose.yml`; TPC-DI has run on StarRocks
+  4.1.8 only.
 
   TPC-DI runs once per invocation. `--iterations` above 1, warm-up runs, other
   phases and `--official` are refused.
 - **XML input.** During the timed historical load, DuckDB reads `CustomerMgmt.xml`
   with the `webbed` community extension. You must explicitly allow third-party
-  extensions as shown above. DataFusion, ClickHouse Local, PostgreSQL and CedarDB
-  use BenchBox's XML reader instead.
+  extensions as shown above. DataFusion, ClickHouse Local, PostgreSQL, CedarDB and
+  StarRocks use BenchBox's XML reader instead.
 - **Result.** A TPC-DI run writes result schema 2.14 or later. The `benchmark.tpcdi` block
   records the source, timing, audit, visibility and validity evidence, including
   separate hashes for the original audit SQL and the statements the engine ran.

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Run TPC-DI in SQL mode on StarRocks (tested on 4.1.8), with the historical load, both incremental updates and the automated audit."
+    }
+  ]
+}

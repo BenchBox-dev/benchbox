@@ -32,6 +32,7 @@ red domain does not hide the others, and each domain uploads its own artifacts.
 | `t3:integration` | `integration` | The non-slow, non-live integration suite and the `requires_table_formats` presorted-generation tests, one matrix leg each, with JUnit uploaded as `t3-integration-<suite>`. |
 | `t3:parity` | `parity` | Runs `make parity-check`: parity fixtures match their Python source. The pull-request lane runs the same check only when visualization paths change. |
 | `t3:sqlglot-generator` | `sqlglot-generator` | Deterministic generated SQLGlot translation cases (PostgreSQL to DuckDB, 1024 cases, 300 s deadline, seeded by the run id) after validating the known-failure policy. A discovered divergence fails the domain and uploads the replay artifact `t3-sqlglot-generator`. |
+| `t3:mirror-tpcdi` | `mirror-tpcdi` | Seeds the digest-pinned `ghcr.io/benchbox-dev` mirrors of the TPC-DI server images that the `tpcdi-engine` jobs in `ci.yml` and the TPC-DI SF3 evidence jobs pull. |
 | `t3:mirror-questdb` | `mirror-questdb` | Seeds the digest-pinned `ghcr.io/benchbox-dev/questdb` mirror that the pull-request QuestDB service in `ci.yml` pulls. |
 | `t3:mirror-postgres17` | `mirror-postgres17` | Seeds the digest-pinned `ghcr.io/benchbox-dev/postgres` PostgreSQL 17 mirror that the pull-request SQL execution evidence job in `ci.yml` and the `t3:sql-execution-gate-obt` domain pull. |
 

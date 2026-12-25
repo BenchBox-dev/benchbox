@@ -1,6 +1,5 @@
 [
   {"platform": "doris", "mode": "sql", "disposition": "planned", "item": "tpcdi-22-platform-doris-20261120"},
-  {"platform": "starrocks", "mode": "sql", "disposition": "planned", "item": "tpcdi-23-platform-starrocks-20261120"},
   {"platform": "trino", "mode": "sql", "disposition": "planned", "item": "tpcdi-25-platform-trino-20261120"},
   {"platform": "presto", "mode": "sql", "disposition": "planned", "item": "tpcdi-26-platform-presto-20261120", "note": "deferred by owner"},
   {"platform": "lakesail", "mode": "sql", "disposition": "planned", "item": "tpcdi-27-platform-lakesail-20261120"},

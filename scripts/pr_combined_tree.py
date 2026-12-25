@@ -38,8 +38,8 @@ TRIGGER_RE = re.compile(
     r"|benchbox/_binaries/"
     r"|benchbox/core/validation/(stream_checks|query_validation)\.py$"
     r"|benchbox/core/publishing/admission\.py$"
-    r"|benchbox/core/results/(corpus_rule|corpus_rule_data|query_execution|query_status|submit_classification"
-    r"|schema|schema_policy)\.(py|json)$"
+    r"|benchbox/core/results/(comparison_identity|corpus_rule|corpus_rule_data|query_execution|query_status"
+    r"|submit_classification|schema|schema_policy)\.(py|json)$"
     r"|scripts/pr_combined_tree\.py$" + "".join(f"|{re.escape(path)}$" for path in TEST_FILES) + ")"
 )
 PIN_FILES = frozenset({"pyproject.toml", "uv.lock"})
