@@ -26,7 +26,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "`benchbox run` writes organized Parquet, Delta Lake and Iceberg files (`--presort`, `--file-layout`, tuning files) with the codec `--compression` names instead of always Zstandard.",
+      "text": "`benchbox run` writes organized Parquet, Delta Lake and Iceberg files (`--presort`, `--file-layout`, tuning files) with the codec `--compression` names instead of always Zstandard. Delta Lake and Iceberg tables written directly by `benchbox-datagen` now also use that codec, where it was ignored but recorded as used. A compression level is refused for them.",
       "details": [
         "A compression level, `bzip2`, `xz` or two different codecs are now refused for organized files before anything is written.",
         "`datavault` organizes only its TPC-H source files, and now says so."

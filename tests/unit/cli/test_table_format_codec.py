@@ -34,7 +34,10 @@ def _namespace(
         ("parquet", "snappy", "snappy"),
         ("parquet", "none", "none"),
         ("parquet:zstd", "zstd", "zstd"),
-        ("delta", "gzip", "zstd"),
+        ("delta", "gzip", "gzip"),
+        ("iceberg", "none", "none"),
+        ("delta:snappy", None, "snappy"),
+        ("vortex", "gzip", "zstd"),
         (None, None, "zstd"),
     ],
 )
@@ -51,7 +54,9 @@ def test_the_parquet_codec_comes_only_from_explicit_choices(
         ("parquet", "xz", "supported Parquet codecs: snappy, gzip, zstd, none"),
         ("parquet", "bzip2", "supported Parquet codecs: snappy, gzip, zstd, none"),
         ("parquet", "zstd:3", "take no compression level"),
-        ("delta", "snappy", "Valid types: zstd, gzip, none"),
+        ("delta:zstd", "gzip", "Conflicting Parquet codecs"),
+        ("iceberg", "zstd:3", "take no compression level"),
+        ("vortex", "snappy", "Valid types: zstd, gzip, none"),
         (None, "xz", "Valid types: zstd, gzip, none"),
     ],
 )
@@ -66,6 +71,11 @@ def test_unusable_codec_requests_are_rejected_with_the_supported_codecs(
 def test_an_unused_compression_level_is_refused_for_every_name_of_a_direct_suite(suite: str) -> None:
     with pytest.raises(click.BadParameter, match="take no compression level"):
         _resolve_table_format_compression(_namespace("parquet", "zstd:9", suite, None))
+
+
+@pytest.mark.parametrize("suite, backend", [("tpch", "legacy"), ("write_primitives", None)])
+def test_a_codec_for_delimited_files_is_not_the_codec_of_the_converted_tables(suite: str, backend: str | None) -> None:
+    assert _resolve_table_format_compression(_namespace("delta", "gzip", suite, backend)) == "zstd"
 
 
 @pytest.mark.parametrize("suite, backend", [("tpch", "legacy"), ("datavault", "legacy")])
