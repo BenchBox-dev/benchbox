@@ -8,7 +8,7 @@
       "text": "Parquet, Delta Lake, Iceberg, DuckLake and converted tables that BenchBox writes use Zstandard when you name no codec. To keep Snappy, pass `--table-format parquet:snappy` (or `delta:snappy`, `iceberg:snappy`) to `benchbox run`, `--compression snappy` to `benchbox datagen --format parquet` or `benchbox convert`, `--platform-option parquet_compression=snappy` for the DuckLake platform, or set the Athena or Glue `compression` option.",
       "details": [
         "`--compression snappy`, `gzip` and `none` still work. Readers of your output must support Zstandard.",
-        "Parquet data generated directly with Snappy is regenerated when you next ask for Parquet without a codec.",
+        "Parquet, Delta Lake and Iceberg data generated directly with Snappy is regenerated when you next ask for that format without a codec.",
         "A `--datagen-part` table-format set started with Snappy must be continued with `--compression snappy`, or regenerated in an empty directory.",
         "Delta or Iceberg data that cannot be rebuilt from delimited files is used as it is.",
         "Spark, PySpark and local Velox sessions now write Zstandard Parquet and ORC unless your BenchBox `spark_config`, `spark-defaults.conf` or `spark-submit` settings name a codec. LakeSail and Velox server connections keep the server's codec."

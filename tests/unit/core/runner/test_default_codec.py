@@ -90,14 +90,15 @@ def _benchbox_run(directory: Path, *args: str) -> dict:
 
 
 @pytest.mark.parametrize(
-    ("generate_format", "load_args"),
+    ("generate_format", "load_args", "loaded_codec"),
     [
-        ("delta:snappy", ["--table-format", "delta", "--table-mode", "external"]),
-        ("parquet:snappy", []),
+        ("delta:snappy", ["--table-format", "delta", "--table-mode", "external"], "zstd"),
+        ("delta:snappy", ["--table-format", "delta:snappy", "--table-mode", "external"], "snappy"),
+        ("parquet:snappy", [], "snappy"),
     ],
 )
-def test_a_run_that_does_not_generate_records_the_codec_of_the_data_it_loads(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, generate_format: str, load_args: list[str]
+def test_a_load_run_records_the_codec_of_the_data_it_loads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, generate_format: str, load_args: list[str], loaded_codec: str
 ) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("BENCHBOX_RESULTS_DIR", str(tmp_path / "results"))
@@ -105,7 +106,8 @@ def test_a_run_that_does_not_generate_records_the_codec_of_the_data_it_loads(
 
     config = _benchbox_run(tmp_path, "--phases", "load,power", "--queries", "6", *load_args)
 
-    assert config["table_format_compression"] == "snappy"
+    assert config["table_format_compression"] == loaded_codec
+    assert _footer_codecs(tmp_path) == {loaded_codec.upper()}
 
 
 def test_an_older_vortex_manifest_records_no_codec(tmp_path: Path) -> None:

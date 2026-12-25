@@ -655,7 +655,7 @@ def test_derived_benchmarks_write_parquet_with_the_delimited_rows(tmp_path: Path
     assert not [path for path in direct.rglob("*") if ".tbl" in path.name]
     manifest = _manifest(direct)
     assert manifest["formats"] == ["parquet"]
-    assert manifest["parquet_compression"] == "snappy"
+    assert manifest["parquet_compression"] == "zstd"
     for data in manifest["tables"].values():
         assert set(data["formats"]) == {"parquet"}
         for entry in data["formats"]["parquet"]:
