@@ -5,6 +5,16 @@
     "RG and native runs give the same cost as before."
   ],
   "context": "Follow-up to the choice to withhold totals in PR 5280.",
+  "decisions": [
+    {
+      "actor": "redshift-remediation",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2026-12-25T18:56:59Z",
+      "session": "f66e68c15eed4cba8824da1c7552ef01",
+      "text": "Should BenchBox estimate Spectrum scan charges, or keep withholding the total?"
+    }
+  ],
   "description": "## Problem\nFor external tables on Redshift node types other than RG, BenchBox withholds the cost total because Spectrum's scan charges are not included (benchbox/core/cost/calculator.py). That is honest, but such runs have no cost figure. BenchBox already records scanned bytes per query, which is the basis of that charge.\n\n## Change\nFirst decide whether an estimate is wanted. If so, add the published regional price with its source and date, apply AWS's rounding and minimum rules, and show compute and scan charges separately.\n\n## Decision gates\n- Owner: estimate, or keep withholding. Keep withholding if SF1000 will run where no separate scan charge applies, and close this item with that reason.\n- Do not start until the live check has shown that scanned bytes match Redshift's own records.\n- Never guess a price for a region that has no published one.\n\n## Verification rubric\nPass: hand-calculated examples match, including the minimum charge; a missing scan figure or region still withholds the total with a reason.\nFail: a total appears when any part of it is unknown.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.",
   "links": [
     "benchbox/core/cost/calculator.py",
@@ -18,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "88d6ebec27024b009e4b671e8618e97e",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-25T18:56:59Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "77760b85d43242f495910155e80e5bb5",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
