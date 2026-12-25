@@ -8,7 +8,7 @@
     "Guardrail: .tools and benchmark_runs stay until their users are known."
   ],
   "context": "Local housekeeping only; no pull request is expected. Related: retire-legacy-sibling-worktrees-20261201 (worktrees beside the primary clones) and host-test-scratch-and-uv-cache-20261224 (test folders in the temp directory).",
-  "description": "~/Developer/worktrees should hold only linked worktrees. On 25 December it also held about 55 loose files and folders dated 6 to 16 December, plus two from 19 December: preflight logs, pull request texts, small scripts, a benchmark_runs folder and several theseus-* folders that do not follow the <repo>.wt-<slug> name. Finished sessions left them. They are not backed up, and two old scripts merge pull requests (admin-merge-when-green.sh and merge-on-ship.sh), so an agent could run an outdated one by mistake. A pattern search found no known credential format in the text files.",
+  "description": "~/Developer/worktrees should hold only linked worktrees. On 25 December it also held about 55 loose files and folders dated 6 to 16 December, plus two from 19 December: preflight logs, pull request texts, small scripts, and a benchmark_runs folder. Some theseus-* folders there are real Git worktrees with a non-standard name; this item lists them but does not remove them. Finished sessions left them. They are not backed up, and two old scripts merge pull requests (admin-merge-when-green.sh and merge-on-ship.sh), so an agent could run an outdated one by mistake. A pattern search found no known credential format in the text files.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
@@ -16,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "090998c4b8fb4fdab61ca2789dde37b4",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-25T18:14:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "909c7dfbdb984efbb3ee9211984e8321",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
