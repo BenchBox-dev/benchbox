@@ -149,7 +149,7 @@ jobs:
               uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale "$SCALE" \
               --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 < /dev/null || status=$?
             if [ "$compose" != - ]; then
-              COMPOSE_FILE="$compose" docker compose exec -T "$platform" cat /sys/fs/cgroup/memory.peak < /dev/null \
+              COMPOSE_FILE="$compose" docker compose exec -T "${platform%-server}" cat /sys/fs/cgroup/memory.peak < /dev/null \
                 | tee "$EVIDENCE/$platform/memory-peak-bytes.txt" || true
             fi
             [ "$status" = 0 ] || exit "$status"
