@@ -1,0 +1,109 @@
+name: TPC-DI Dask stall reproduction (do not merge)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tpcdi-dask-repro.yml'
+
+concurrency:
+  group: tpcdi-dask-repro-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  repro:
+    name: SF1 ${{ matrix.limit }} ${{ matrix.gather }}
+    if: github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        limit: ['750MB', '1GB']
+        gather: [compute, partitions]
+    env:
+      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: Install the engines
+        run: uv sync --extra duckdb --extra table-formats --extra dask
+
+      - name: Run the ETL with a smaller worker limit
+        timeout-minutes: 20
+        env:
+          LIMIT: ${{ matrix.limit }}
+          GATHER: ${{ matrix.gather }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/repro.py" <<'PY'
+          import os
+          import sys
+          from pathlib import Path
+
+          import dask
+          import pandas as pd
+          import pyarrow as pa
+
+          from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+          from benchbox.core.tpcdi.dataframe.common import Warehouse, empty_table
+          from benchbox.core.tpcdi.dataframe.delta_warehouse import DELTA_TABLES
+          from benchbox.core.tpcdi.dataframe.family.runner import FamilyRun
+          from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+          from benchbox.platforms.dataframe.pandas_family_etl import PandasEtlContext
+          from benchbox.utils.clock import elapsed_seconds, mono_time
+
+          started = mono_time()
+
+
+          def say(*parts):
+              print(round(elapsed_seconds(started), 1), *parts, flush=True)
+
+
+          def to_arrow(self, frame):
+              caller = sys._getframe(2)
+              while "/dataframe/family/" not in caller.f_code.co_filename:
+                  caller = caller.f_back
+              name = caller.f_code.co_name
+              say("COLLECT start", name, "partitions", frame.native.npartitions)
+              if os.environ["GATHER"] == "partitions":
+                  native = pd.concat(dask.compute(*frame.native.to_delayed()), ignore_index=True)
+              else:
+                  native = self.adapter.compute(frame.native)
+              table = pa.Table.from_pandas(native, preserve_index=False)
+              say("COLLECT done", name, "rows", table.num_rows, "bytes", table.nbytes)
+              return table
+
+
+          def main():
+              PandasEtlContext.to_arrow = to_arrow
+              source = TPCDIBenchmark(scale_factor=1, output_dir=Path(sys.argv[1])).generate_source_data().output_dir
+              adapter = DaskDataFrameAdapter(memory_limit=os.environ["LIMIT"])
+              say("limit", adapter._memory_limit, "workers", adapter.n_workers, "threads", adapter.threads_per_worker)
+              context = adapter.create_etl_context()
+              warehouse = Warehouse(sink=lambda table: None, tables={name: empty_table(name) for name in DELTA_TABLES})
+              run = FamilyRun(context, warehouse, Path(source), lambda tables, pending: None)
+              for batch in (1, 2, 3):
+                  run.historical() if batch == 1 else run.incremental(batch)
+                  say("BATCH done", batch)
+              adapter.close()
+
+
+          if __name__ == "__main__":
+              main()
+          PY
+          status=0
+          timeout -s KILL 900 uv run --no-sync python "$RUNNER_TEMP/repro.py" "$RUNNER_TEMP/source" > "$RUNNER_TEMP/repro.log" 2>&1 || status=$?
+          grep -E 'COLLECT|BATCH|limit |Pausing|Resuming|Restart|KilledWorker|Error' "$RUNNER_TEMP/repro.log" | cut -c1-220
+          echo "RESULT $LIMIT $GATHER exit $status"
