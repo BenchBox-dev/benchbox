@@ -194,7 +194,7 @@ class TestTrinoCapturedPlans:
     def test_scan_filter_predicate_is_retained_on_scan(self):
         scan = _scans(_parse(_ENGINES[2], "scan_filter").logical_root)[0]
         assert scan.physical_operator.operator_type == "ScanFilter"
-        assert scan.table_name == "memory:default.orders"
+        assert scan.table_name == "orders"
         assert scan.filter_expressions and "o_total" in scan.filter_expressions[0]
 
     def test_scan_without_predicate_has_no_filter_expressions(self):
@@ -326,7 +326,7 @@ class TestPrestoCapturedPlans:
     def test_scan_filter_predicate_and_table_come_from_identifier(self):
         scan = _scans(_parse(_PRESTO, "scan_filter").logical_root)[0]
         assert scan.physical_operator.operator_type == "ScanFilter"
-        assert scan.table_name == "default.orders"
+        assert scan.table_name == "orders"
         assert scan.filter_expressions == ["(o_total) > (DOUBLE'100.0')"]
 
     def test_project_locality_suffix_is_not_part_of_predicate(self):

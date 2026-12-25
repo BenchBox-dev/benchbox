@@ -1053,7 +1053,7 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
                     connection.execute("PRAGMA disable_profiling")
 
     def get_query_plan(self, connection: Any, query: str) -> str | None:
-        from benchbox.platforms.base.result_capture import is_dml_query
+        from benchbox.platforms.base.result_capture import is_dml_query, note_explain_error
 
         analyze = self.analyze_plans
         if analyze and is_dml_query(query):
@@ -1064,8 +1064,8 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
             parts = [str(row[1]) for row in rows if len(row) > 1]
             if parts:
                 return "\n".join(parts)
-        except Exception:
-            pass
+        except Exception as exc:
+            note_explain_error(exc)
         return None
 
     def get_query_plan_parser(self):

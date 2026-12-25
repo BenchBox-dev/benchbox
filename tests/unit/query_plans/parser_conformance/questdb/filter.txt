@@ -1,0 +1,6 @@
+SelectedRecord
+    Async JIT Filter workers: 10
+      filter: 10<o_total
+        PageFrame
+            Row forward scan
+            Frame forward scan on: orders

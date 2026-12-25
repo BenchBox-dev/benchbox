@@ -426,6 +426,9 @@ class MySqlWireLifecycleMixin:
             cursor.execute(f"{self._explain_query_prefix(explain_options)} {query}")
             return self._format_query_plan_rows(cursor.fetchall())
         except Exception as exc:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(exc)
             self.logger.warning(f"Failed to get query plan: {exc}")
             return None
         finally:

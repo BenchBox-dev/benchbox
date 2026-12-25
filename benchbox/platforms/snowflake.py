@@ -1786,6 +1786,9 @@ class SnowflakeAdapter(PlatformAdapter):
                 return None
             return str(row[0])
         except Exception as e:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(e)
             self.logger.debug(f"Could not get query plan: {e}")
             return None
         finally:

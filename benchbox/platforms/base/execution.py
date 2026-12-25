@@ -13,7 +13,7 @@ from benchbox.core.constants import (
     GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS,
 )
 from benchbox.core.errors import PlanCaptureError
-from benchbox.core.execution_engine import unmeasured_statements
+from benchbox.core.execution_engine import statements_are_unmeasured, unmeasured_statements
 from benchbox.core.gateway import is_greybeam_gateway, raise_greybeam_maintenance_unsupported
 from benchbox.core.operations import OperationExecutor
 from benchbox.core.plan_capture_phase import (
@@ -1330,7 +1330,7 @@ class TestDriversMixin:
         op_result = benchmark.execute_operation(query_id, connection, **op_kwargs)
         op_status = getattr(op_result, "status", None) or ("SUCCESS" if op_result.success else "FAILED")
 
-        phase_active = getattr(self, "_plan_capture_phase_active", False)
+        phase_active = getattr(self, "_plan_capture_phase_active", False) and not statements_are_unmeasured()
         executed_sql = getattr(op_result, "executed_sql", None)
         plan_capture_key = None
         if phase_active and op_status == "SUCCESS" and executed_sql and self._plan_capture_in_scope():
@@ -1551,7 +1551,7 @@ class TestDriversMixin:
             by_public_id[public_id] = None if public_id in by_public_id else entry
 
         for result in results:
-            if result.get("status") != "SUCCESS":
+            if result.get("status") != "SUCCESS" or result.get("run_type") == "warmup":
                 result.pop("_plan_capture_key", None)
                 continue
             query_id = str(result.get("query_id"))

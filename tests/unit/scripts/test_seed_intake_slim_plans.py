@@ -9,7 +9,7 @@ from benchbox.core.results import plans_companion
 from benchbox.core.results.plans_companion import RAW_EXPLAIN_OMITTED_KEY, plans_companion_text
 from scripts import verify_seed_intake as verifier
 
-from .test_verify_seed_intake import FIXTURE, POLARS_TEXT
+from .test_verify_seed_intake import FIXTURE, POLARS_TEXT, current_plans
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -17,7 +17,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 @pytest.fixture
 def fixture_pair() -> tuple[dict[str, Any], dict[str, Any]]:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     plans["queries"]["Q1#0:power"]["plan"]["raw_explain_output"] = None
     return primary, plans
 
