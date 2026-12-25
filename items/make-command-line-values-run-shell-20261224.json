@@ -13,6 +13,7 @@
     "The pull request lists every command-line value still pasted into a recipe, each with the reason it is safe.",
     "Merged with required CI passed and hosted review SHIP; both cited."
   ],
+  "closing_note": "Merged as PR #5323, squash commit 1e4cd6fc2eb206cbc4048d9b08d1228a02403c35, on 2026-12-25 at 09:09 UTC. Reviewed head: 81dfa850be246193de6ad0f6de484a815134e9d1.\n\nFix: make/command-line-values.mk makes every command-line value with live make syntax literal before any other line reads it, and escapes it for sub-makes. Recipes read exported variables instead of pasted values. The per-target unexport calls from PR #5240 are gone.\n\nEvidence\n- Required CI passed on that head: core, docs, explorer, results-data, tooling, hold, release-v2 probe, review-gate. verify was skipped. CI run 51697717493, then 51732692739 on a fresh merge ref.\n- Hosted review: SHIP, no open findings, run 51712294102. Eight earlier findings were fixed.\n- tests/unit/test_makefile_command_line_values.py: all 81 cases failed with develop's Makefiles before the change and pass with it. They pass on GNU Make 3.81, 4.3 and 4.4.1.\n- Existing tests for heavy-run CMD, pr-rerun, pr-status and trunk-status pass unchanged.\n- Both original examples were rechecked on the merge commit: no file is created, and no added command is printed.\n- The pull request lists every value still pasted into a recipe, with the reason.\n\nKnown limits\n- make evaluates NAME:=value and MAKEFILES=... before it reads any Makefile, so no Makefile can guard them.\n- CI_LINUX_MACHINE is still pasted once in ci-linux. The check in front of it reads BENCHBOX_HEAVY_LINUX_MACHINE, so it can be bypassed only by setting both on the command line.\n- The advisory UAT slice failed on polars-df/tpcdi and datafusion-df/tpcdi. The same cells failed on another pull request.",
   "decisions": [
     {
       "actor": "omp-make-command-line-values",
@@ -64,6 +65,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "713ac82b1aaa4c57a11e3a6b80688792",
+      "session_id": "096f4b8bc0244e83a68f62e721d2b213"
+    },
+    {
+      "actor": "omp-make-command-line-values",
+      "at": "2026-12-25T09:11:56Z",
+      "client": "omp-coding-agent",
+      "generation": "19b9edb77d5f4b97ac0b8c74a95ebc18",
+      "op": "finish",
+      "op_id": "47f4d1b7c2374526aa44cc860ef93736",
       "session_id": "096f4b8bc0244e83a68f62e721d2b213"
     }
   ]

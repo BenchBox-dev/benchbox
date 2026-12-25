@@ -47602,15 +47602,10 @@
       "title": "Cloud output-location default is applied by platform category, ignoring the deployment mode"
     },
     "make-command-line-values-run-shell-20261224": {
-      "claim": {
-        "expires_at": "2026-12-25T16:17:07Z",
-        "generation": "19b9edb77d5f4b97ac0b8c74a95ebc18",
-        "renewals": 0,
-        "worker": "omp-make-command-line-values"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Stop make from running shell text passed in a variable, for every target"
     },
     "make-guard-data-dir-trino-presto-20261111": {
