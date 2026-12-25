@@ -35123,6 +35123,13 @@
       "status": "done",
       "title": "Converge the duplicated required-lane classifier in the two develop PR-observer scripts"
     },
+    "conversion-fails-when-a-table-is-skipped-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Fail a format conversion that skips a table"
+    },
     "copyright-and-license-declaration-updates-completed": {
       "claim": null,
       "needs": [],

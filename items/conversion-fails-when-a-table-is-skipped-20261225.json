@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "transaction_primitives and write_primitives as Delta and as Iceberg load every table from that format, including orders_stage and lineitem_stage (tests; they fail on develop).",
+    "A table with no schema or no source file fails the conversion, names it, and leaves the dataset's recorded format unchanged (test).",
+    "benchbox convert exits non-zero in that case (test).",
+    "The result records the format that was loaded (test).",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "Reproduced 2026-12-25 at SF 0.01 on DuckDB (exit 0, no _delta_log). Code: benchbox/core/transaction_primitives/benchmark.py:437 returns only three txn_* tables; core/runner/conversion.py:159-180 has three silent skips, :205-207 writes the stamp; cli/commands/convert.py:232. The write_primitives staging tables were seen by a subagent only.",
+  "description": "Problem: when a table has no schema or its source file is missing, conversion logs a line, skips it, still marks the dataset as the new format, and benchbox convert prints 'Conversion complete!'. Example: transaction_primitives with --table-format delta or iceberg converts none of its TPC-H source tables, exits 0 and loads .tbl files, so a user comparing formats measures text. Outcome: every table is converted, or the run fails and names the tables that were not.\nDecision gates: supply the missing schemas where the benchmark has them; fail otherwise. A table that is deliberately left as text must be on an explicit list with its reason.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:52:58Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9c04dd3494bf40d79f375394dacd5ae6",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
