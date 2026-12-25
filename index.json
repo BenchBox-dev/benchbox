@@ -68576,7 +68576,7 @@
         "tpcdi-21-platform-postgresql-20261120"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "TPC-DI: support SQLite in SQL mode"
     },
     "tpcdi-platform-velox-20261223": {
