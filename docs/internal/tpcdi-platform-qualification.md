@@ -227,7 +227,7 @@ output directory:
 
 ```bash
 OUT=$HOME/Developer/benchmark_runs/tpcdi-reference-scratch/sf3
-RUN="BENCHBOX_OUTPUT_DIR=$OUT BENCHBOX_TPCDI_WAREHOUSE_EXPORT=$OUT/export uv run -- benchbox run --platform duckdb --benchmark tpcdi --scale 3 --phases generate,load,power --platform-option allow_third_party_extensions=true"
+RUN="BENCHBOX_OUTPUT_DIR=$OUT BENCHBOX_TPCDI_WAREHOUSE_EXPORT=$OUT/export uv run -- benchbox run --platform duckdb --benchmark tpcdi --scale 3 --phases generate,load,power"
 make heavy-run HEAVY_ADMIT_WAIT=60 CMD="$RUN"
 ```
 

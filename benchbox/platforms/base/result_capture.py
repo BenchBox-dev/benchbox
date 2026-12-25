@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.errors import PlanCaptureError, SerializationError
+from benchbox.core.execution_engine import statements_are_unmeasured
 from benchbox.core.expected_results.models import row_count_validation_record
 from benchbox.core.results.builder import (
     _BENCHMARK_FAMILY,
@@ -152,6 +153,21 @@ def _record_run_limited_plan_capture() -> None:
     deadline = current_run_deadline()
     if deadline is not None:
         deadline.record_timeout("plan capture was cut off by the run time limit")
+
+
+_EXPLAIN_ERROR = threading.local()
+
+
+def note_explain_error(exc: object) -> None:
+    _EXPLAIN_ERROR.message = str(exc)
+
+
+def _run_explain(
+    get_query_plan: Callable[..., str | None], connection: Any, query: str
+) -> tuple[str | None, str | None]:
+    _EXPLAIN_ERROR.message = None
+    output = get_query_plan(connection, query)
+    return output, _EXPLAIN_ERROR.message
 
 
 def _call_abandoning_after(func: Callable[..., Any], seconds: float, *args: Any) -> tuple[Any, bool]:
@@ -633,7 +649,7 @@ class ResultCaptureMixin:
         log_warning: bool = True,
     ) -> None:
         error_record = {
-            "query_id": str(query_id),
+            "query_id": _plan_capture_public_id(str(query_id)),
             "platform": self.platform_name,
             "reason": reason,
         }
@@ -678,11 +694,29 @@ class ResultCaptureMixin:
             )
         return policy, DEFAULT_RAW_OUTPUT_MAX_BYTES
 
+    def _unsupported_plan_message(self) -> str:
+        return f"not supported: {self.platform_name} has no query plan capture"
+
+    def _unrecorded_plan_error(self, query_id: str) -> dict[str, str]:
+        if type(self).get_query_plan_parser is ResultCaptureMixin.get_query_plan_parser:
+            reason, error = "not_supported", self._unsupported_plan_message()
+        elif not self._plan_query_selected(query_id):
+            reason, error = "not_selected", "not selected by the plan_queries filter"
+        else:
+            reason, error = "not_captured", "no query plan was captured for this execution"
+        return {"platform": self.platform_name, "reason": reason, "error": error}
+
     def capture_query_plan(self, connection: Any, query: str, query_id: str) -> tuple[Any, float]:
         if not self.capture_plans:
             return None, 0.0
 
         if not self._plan_query_selected(query_id):
+            return None, 0.0
+
+        if getattr(self.get_query_plan, "__func__", None) is ResultCaptureMixin.get_query_plan:
+            self._record_plan_capture_failure(
+                query_id, reason="not_supported", message=self._unsupported_plan_message()
+            )
             return None, 0.0
 
         if self.analyze_plans and not getattr(self, "_analyze_plans_notice_printed", False):
@@ -696,7 +730,7 @@ class ResultCaptureMixin:
 
         budget, run_limited = _plan_capture_budget(self.plan_capture_timeout_seconds)
         try:
-            explain_output, timed_out = _call_abandoning_after(self.get_query_plan, budget, connection, query)
+            outcome, timed_out = _call_abandoning_after(_run_explain, budget, self.get_query_plan, connection, query)
         except PlanCaptureError:
             raise
         except Exception as exc:
@@ -728,7 +762,8 @@ class ResultCaptureMixin:
             )
             return None, capture_time_ms
 
-        return self._parse_captured_plan(query_id, explain_output, start_time)
+        explain_output, explain_error = outcome
+        return self._parse_captured_plan(query_id, explain_output, start_time, explain_error)
 
     def capture_spark_dataframe_plan(self, dataframe: Any, query_id: str) -> tuple[Any, float]:
         if not self.capture_plans:
@@ -777,13 +812,14 @@ class ResultCaptureMixin:
         query_id: str,
         explain_output: str | None,
         start_time: float,
+        explain_error: str | None = None,
     ) -> tuple[Any, float]:
         if not explain_output:
             capture_time_ms = (time.perf_counter() - start_time) * 1000
             self._record_plan_capture_failure(
                 query_id,
                 reason="explain_failed",
-                message="No EXPLAIN output returned",
+                message=explain_error or "No EXPLAIN output returned",
             )
             return None, capture_time_ms
 
@@ -871,6 +907,8 @@ class ResultCaptureMixin:
         query_id: str,
     ) -> None:
         if not getattr(self, "capture_plans", False) or result.get("status") != "SUCCESS":
+            return
+        if statements_are_unmeasured():
             return
         if not self._plan_capture_in_scope():
             return
@@ -1509,12 +1547,18 @@ class ResultCaptureMixin:
         if self.table_mode == "external":
             return self._setup_reused_external_phases(benchmark, connection)
 
-        quiet_console.print("✅ Database being reused - skipping schema creation and data loading")
+        initialize = getattr(type(benchmark), "run_skipped_data_load", None)
+        if callable(initialize):
+            quiet_console.print("✅ Database being reused - the benchmark initializes it again")
+        else:
+            quiet_console.print("✅ Database being reused - skipping schema creation and data loading")
         schema_time = 0.0
         schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, schema_time)
         loading_time = 0.0
         table_stats = {}
-        if hasattr(benchmark, "get_schema"):
+        if callable(initialize):
+            table_stats = initialize(benchmark, self, connection)
+        elif hasattr(benchmark, "get_schema"):
             schema = benchmark.get_schema()
             if isinstance(schema, dict):
                 self.logger.debug(f"Collecting table stats for {len(schema)} tables from reused database")

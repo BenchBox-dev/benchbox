@@ -9,7 +9,7 @@ from benchbox.core.query_plans.visualization import VisualizationOptions, render
 from benchbox.core.results.query_plan_models import FingerprintIntegrity, QueryPlanDAG
 from scripts import verify_seed_intake as verifier
 
-from .test_verify_seed_intake import FIXTURE
+from .test_verify_seed_intake import FIXTURE, current_plans
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -17,7 +17,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 @pytest.fixture
 def published_plans() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     return primary, plans, plans["queries"]["Q1#0:power"]
 
 

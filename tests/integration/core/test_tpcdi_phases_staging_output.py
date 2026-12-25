@@ -59,7 +59,7 @@ def staging_for(tmp_path_factory) -> Callable[[int], Path]:
 
 
 def duckdb_adapter(database: Path) -> DuckDBAdapter:
-    return DuckDBAdapter(database_path=str(database), allow_third_party_extensions=True)
+    return DuckDBAdapter(database_path=str(database))
 
 
 def run_power(scale: int, staging: Path, database: Path) -> Any:
@@ -200,7 +200,7 @@ def test_the_audit_changes_no_warehouse_table(scale, staging_for):
     staging = staging_for(scale)
     connection = duckdb.connect()
     phases.run_initialization(connection)
-    phases.run_historical_load(connection, staging, allow_third_party_extensions=True, runtime=duckdb_runtime())
+    phases.run_historical_load(connection, staging, runtime=duckdb_runtime())
     phases.run_incremental_update(connection, staging, 2)
     phases.run_incremental_update(connection, staging, 3)
     before = table_counts(connection)

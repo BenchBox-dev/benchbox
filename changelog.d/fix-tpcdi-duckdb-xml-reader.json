@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "TPC-DI on DuckDB now reads CustomerMgmt.xml with BenchBox's XML reader, as every other engine does, and no longer needs the webbed community extension or the allow_third_party_extensions option. The warehouse contents are unchanged, but DuckDB TPC-DI load times are not comparable with those from earlier versions, so results measured with webbed stay published but are no longer ranked."
+    }
+  ]
+}

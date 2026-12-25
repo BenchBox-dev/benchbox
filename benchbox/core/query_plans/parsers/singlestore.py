@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.text import bracket_content, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -48,6 +49,8 @@ class SingleStoreQueryPlanParser(QueryPlanParser):
     _PREFIX_RE = re.compile(r"^((?:\|---|\+---|\|   |\|--|    )*)(.*)$")
     _BLOCK_START_SUFFIXES = ("|---", "+---", "|--")
     _NOTICE_RE = re.compile(r"^(?:WARNING\b|See\s+https?://)")
+    _JOIN_TYPE_RE = re.compile(r"\btype:\s*(\w+)|\[(INNER|LEFT|RIGHT|FULL|CROSS|SEMI|ANTI)[A-Z ]*\]")
+    _JOIN_ON_RE = re.compile(r"\]\s+ON\s+(.+?)(?:\s+est_\w+:.*)?$")
 
     def __init__(self):
         super().__init__("singlestore")
@@ -63,6 +66,8 @@ class SingleStoreQueryPlanParser(QueryPlanParser):
             raise ValueError("No operators found in EXPLAIN output")
 
         root = self._build_tree(parsed_nodes)
+        if root is not None:
+            self._attach_probe_conditions(root)
         if root is None:
             raise ValueError("Could not determine root operator")
         return QueryPlanDAG(
@@ -132,6 +137,33 @@ class SingleStoreQueryPlanParser(QueryPlanParser):
                 kwargs["table_name"] = table
         elif logical_type == LogicalOperatorType.JOIN:
             kwargs["join_type"] = self._classify_join_type(content)
+            condition = self._extract_join_condition(content)
+            if condition:
+                kwargs["join_conditions"] = [condition]
+        elif logical_type == LogicalOperatorType.FILTER:
+            condition = bracket_content(content)
+            if condition:
+                kwargs["filter_expressions"] = [condition]
+        elif logical_type == LogicalOperatorType.AGGREGATE:
+            aggregates = split_top_level(self._labelled_list(content, f"{name} ") or "")
+            groups = split_top_level(self._labelled_list(content, "groups:") or "")
+            if aggregates:
+                kwargs["aggregation_functions"] = aggregates
+            if groups:
+                kwargs["group_by_keys"] = groups
+        elif logical_type in (LogicalOperatorType.SORT, LogicalOperatorType.LIMIT):
+            limit = self._labelled_list(content, "limit:")
+            if limit and limit.strip().isdigit():
+                kwargs["limit_count"] = int(limit)
+            if logical_type == LogicalOperatorType.SORT:
+                keys = re.sub(r"limit:\s*\[[^\]]*\]", "", content)
+                items = split_top_level(bracket_content(keys) or "")
+                if items:
+                    kwargs["sort_keys"] = [sort_key(item) for item in items]
+
+        scan_condition = self._labelled_list(content, "scan:")
+        if scan_condition:
+            kwargs["filter_expressions"] = [scan_condition]
 
         physical_op = self._create_physical_operator(
             name,
@@ -158,11 +190,37 @@ class SingleStoreQueryPlanParser(QueryPlanParser):
         match = re.match(r"[A-Za-z][\w]*\s+([A-Za-z_][\w.]*)", content)
         return match.group(1) if match else None
 
-    def _classify_join_type(self, content: str) -> JoinType:
-        match = re.search(r"\[([^\]]*)\]", content)
-        if match:
-            return self._harmonize_join_type(match.group(1))
-        return JoinType.INNER
+    @staticmethod
+    def _labelled_list(content: str, label: str) -> str | None:
+        start = content.find(f"{label}[")
+        return bracket_content(content, start + len(label)) if start >= 0 else None
+
+    def _classify_join_type(self, content: str) -> JoinType | str:
+        match = self._JOIN_TYPE_RE.search(content)
+        if not match:
+            return JoinType.INNER
+        native = (match.group(1) or match.group(2)).lower()
+        return JoinType(native) if native in {member.value for member in JoinType} else native
+
+    def _extract_join_condition(self, content: str) -> str | None:
+        if match := self._JOIN_ON_RE.search(content):
+            return match.group(1)
+        condition = self._labelled_list(content, "condition:")
+        if condition:
+            return condition
+        bracketed = bracket_content(content)
+        return bracketed if bracketed and not self._JOIN_TYPE_RE.search(content) else None
+
+    def _attach_probe_conditions(self, node: LogicalOperator) -> None:
+        if node.operator_type == LogicalOperatorType.JOIN:
+            for child in node.children:
+                physical = child.physical_operator
+                if physical and physical.operator_type == "HashTableProbe":
+                    condition = bracket_content(physical.platform_metadata["details"])
+                    if condition:
+                        node.join_conditions = (node.join_conditions or []) + [condition]
+        for child in node.children:
+            self._attach_probe_conditions(child)
 
 
 __all__ = ["SingleStoreQueryPlanParser"]

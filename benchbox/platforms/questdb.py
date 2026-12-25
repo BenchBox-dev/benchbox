@@ -1281,6 +1281,9 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
             return "\n".join(str(row[0]) for row in plan_rows)
 
         except Exception as e:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(e)
             if _owns_cursor:
                 cursor.close()
             self.logger.warning(f"Failed to get query plan: {e}")

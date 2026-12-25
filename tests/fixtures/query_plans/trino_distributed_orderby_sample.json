@@ -1,0 +1,130 @@
+{
+  "0": {
+    "id": "9",
+    "name": "Output",
+    "descriptor": {
+      "columnNames": "[o_orderkey, total]"
+    },
+    "outputs": [],
+    "details": [],
+    "estimates": [],
+    "children": [
+      {
+        "id": "500",
+        "name": "RemoteMerge",
+        "descriptor": {
+          "sourceFragmentIds": "[1]"
+        },
+        "outputs": [],
+        "details": [
+          "orderBy = [total DESC_NULLS_LAST]"
+        ],
+        "estimates": [],
+        "children": []
+      }
+    ]
+  },
+  "1": {
+    "id": "300",
+    "name": "Sort",
+    "descriptor": {
+      "orderBy": "[total DESC_NULLS_LAST]"
+    },
+    "outputs": [],
+    "details": [],
+    "estimates": [],
+    "children": [
+      {
+        "id": "250",
+        "name": "Aggregate",
+        "descriptor": {
+          "type": "SINGLE",
+          "keys": "[o_orderkey]"
+        },
+        "outputs": [],
+        "details": [
+          "total := sum(l_extendedprice)"
+        ],
+        "estimates": [],
+        "children": [
+          {
+            "id": "200",
+            "name": "InnerJoin",
+            "descriptor": {
+              "criteria": "(l_quantity = o_shippriority)",
+              "distribution": "PARTITIONED"
+            },
+            "outputs": [],
+            "details": [
+              "Distribution: PARTITIONED"
+            ],
+            "estimates": [],
+            "children": [
+              {
+                "id": "120",
+                "name": "RemoteSource",
+                "descriptor": {
+                  "sourceFragmentIds": "[2]"
+                },
+                "outputs": [],
+                "details": [],
+                "estimates": [],
+                "children": []
+              },
+              {
+                "id": "130",
+                "name": "LocalExchange",
+                "descriptor": {
+                  "partitioning": "HASH"
+                },
+                "outputs": [],
+                "details": [],
+                "estimates": [],
+                "children": [
+                  {
+                    "id": "140",
+                    "name": "RemoteSource",
+                    "descriptor": {
+                      "sourceFragmentIds": "[3]"
+                    },
+                    "outputs": [],
+                    "details": [],
+                    "estimates": [],
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "2": {
+    "id": "0",
+    "name": "ScanFilter",
+    "descriptor": {
+      "table": "memory:tpch_sf001.lineitem",
+      "filterPredicate": "(l_quantity < double '24.0')"
+    },
+    "outputs": [],
+    "details": [
+      "l_quantity := l_quantity:double"
+    ],
+    "estimates": [],
+    "children": []
+  },
+  "3": {
+    "id": "1",
+    "name": "TableScan",
+    "descriptor": {
+      "table": "memory:tpch_sf001.orders"
+    },
+    "outputs": [],
+    "details": [
+      "o_shippriority := o_shippriority:integer"
+    ],
+    "estimates": [],
+    "children": []
+  }
+}

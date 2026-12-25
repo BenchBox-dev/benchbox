@@ -48,9 +48,10 @@ def _bundle(
 def _timed(path: Path, query_ms: dict[str, float]) -> str:
     queries = [
         {"id": query_id, "ms": ms, "rows": 1, "iter": 1, "stream": 0, "run_type": "measurement", "status": "SUCCESS"}
-        for query_id, ms in query_ms.items()
+        for query_id, ms in {**query_ms, "steady": 1000.0}.items()
     ]
-    path.write_text(json.dumps(make_v2_result_dict(queries=queries, total_ms=1000)), encoding="utf-8")
+    total_ms = sum(query["ms"] for query in queries)
+    path.write_text(json.dumps(make_v2_result_dict(queries=queries, total_ms=total_ms)), encoding="utf-8")
     return str(path)
 
 

@@ -202,6 +202,9 @@ def get_spark_query_plan(
         plan_rows = result_df.collect()
         return join_explain_rows(plan_rows) or ""
     except Exception as e:
+        from benchbox.platforms.base.result_capture import note_explain_error
+
+        note_explain_error(e)
         log.warning("Could not get query plan via EXPLAIN: %s", e)
         return None
 

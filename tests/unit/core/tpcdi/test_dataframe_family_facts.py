@@ -82,7 +82,7 @@ def batch_two(tmp_path_factory) -> Path:
 @pytest.fixture(scope="module")
 def canonical(batch_two) -> tuple[dict[str, pa.Table], list[tuple]]:
     connection = seeded()
-    staging.load_batch(connection, batch_two, 2, steps=sql_facts.FACT_INGEST_STEPS, allow_third_party_extensions=False)
+    staging.load_batch(connection, batch_two, 2, steps=sql_facts.FACT_INGEST_STEPS)
     load_incremental(connection, 2, steps=sql_facts.FACT_STEPS)
     tables = {name: table_of(connection, name) for name in FACT_TABLES}
     alerts = connection.execute(
@@ -134,7 +134,7 @@ def batch_one(tmp_path_factory) -> Path:
 def canonical_historical(batch_one) -> tuple[dict[str, pa.Table], list[tuple]]:
     connection = seeded_without_facts()
     steps = [step for step in staging.INGEST_STEPS if step.name in HISTORICAL_INGEST]
-    staging.load_batch(connection, batch_one, 1, steps=steps, allow_third_party_extensions=False)
+    staging.load_batch(connection, batch_one, 1, steps=steps)
     load_historical(connection, steps=[step for step in HISTORICAL_STEPS if step.table in HISTORICAL_TABLES])
     tables = {name: table_of(connection, name) for name in HISTORICAL_TABLES}
     alerts = connection.execute(
@@ -207,7 +207,6 @@ def test_the_static_dimensions_equal_the_canonical_sql(engine, static_batch):
         static_batch,
         1,
         steps=[step for step in staging.INGEST_STEPS if step.name in (*STATIC_STEPS, "batch_date")],
-        allow_third_party_extensions=False,
     )
     warehouse = Warehouse(sink=lambda messages: None, tables=tables)
     run = FamilyRun(adapter_context(engine), warehouse, static_batch, lambda *_: None)

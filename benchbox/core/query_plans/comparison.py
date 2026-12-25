@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from benchbox.core.results.loader import iter_query_results
+from benchbox.core.results.normalizer import NormalizedQuery, is_failed_query_status, representative_query_times
 from benchbox.core.results.query_plan_models import (
     LogicalOperator,
     LogicalOperatorType,
@@ -138,10 +139,14 @@ class PlanComparison:
 
     summary: str = ""
 
+    comparable: bool = True
+
 
 def _compare_scan(left: LogicalOperator, right: LogicalOperator, diffs: dict[str, Any]) -> None:
     if left.table_name != right.table_name:
         diffs["table_name"] = {"left": left.table_name, "right": right.table_name}
+    _compare_set_diff(left, right, diffs, "filter_expressions")
+    _compare_project(left, right, diffs)
 
 
 def _compare_join(left: LogicalOperator, right: LogicalOperator, diffs: dict[str, Any]) -> None:
@@ -150,6 +155,8 @@ def _compare_join(left: LogicalOperator, right: LogicalOperator, diffs: dict[str
             "left": get_join_type_str(left.join_type),
             "right": get_join_type_str(right.join_type),
         }
+    _compare_set_diff(left, right, diffs, "join_conditions")
+    _compare_project(left, right, diffs)
 
 
 def _compare_set_diff(left: LogicalOperator, right: LogicalOperator, diffs: dict[str, Any], attr: str) -> None:
@@ -194,7 +201,6 @@ _OPERATOR_COMPARATORS: dict[str, Callable[[LogicalOperator, LogicalOperator, dic
     "Filter": lambda l, r, d: _compare_set_diff(l, r, d, "filter_expressions"),
     "Aggregate": _compare_aggregate,
     "Sort": _compare_sort,
-    "Limit": _compare_limit,
     "Project": _compare_project,
 }
 
@@ -228,6 +234,13 @@ def _truncation_caveat(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> Ope
     )
 
 
+def _not_comparable_reason(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> str:
+    return (
+        f"Plans are not comparable: fingerprint version {getattr(plan_left, 'fingerprint_version', None)} "
+        f"vs {getattr(plan_right, 'fingerprint_version', None)}; capture both runs with the same BenchBox version"
+    )
+
+
 def _root_operator_id(plan: QueryPlanDAG) -> str:
     root = plan.logical_root
     return root.operator_id if root is not None else "missing"
@@ -239,14 +252,14 @@ class QueryPlanComparator:
         plan_left: QueryPlanDAG,
         plan_right: QueryPlanDAG,
     ) -> PlanComparison:
+        if getattr(plan_left, "fingerprint_version", None) != getattr(plan_right, "fingerprint_version", None):
+            return self._create_incomparable_comparison(plan_left, plan_right)
+
         left_trusted = plan_left.is_fingerprint_trusted()
         right_trusted = plan_right.is_fingerprint_trusted()
-        same_version = getattr(plan_left, "fingerprint_version", None) == getattr(
-            plan_right, "fingerprint_version", None
-        )
 
         fingerprints_match = False
-        if left_trusted and right_trusted and same_version:
+        if left_trusted and right_trusted:
             fingerprints_match = (
                 plan_left.plan_fingerprint == plan_right.plan_fingerprint
                 if plan_left.plan_fingerprint and plan_right.plan_fingerprint
@@ -256,12 +269,6 @@ class QueryPlanComparator:
             if fingerprints_match:
                 return self._create_identical_comparison(plan_left, plan_right)
         else:
-            if not same_version:
-                logger.debug(
-                    f"Plan {plan_left.query_id} fingerprint_version "
-                    f"{getattr(plan_left, 'fingerprint_version', None)} != "
-                    f"{getattr(plan_right, 'fingerprint_version', None)}; using full comparison"
-                )
             if not left_trusted:
                 logger.debug(
                     f"Plan {plan_left.query_id} has untrusted fingerprint "
@@ -298,6 +305,34 @@ class QueryPlanComparator:
             similarity=similarity,
             operator_diffs=operator_diffs,
             summary=summary,
+        )
+
+    def _create_incomparable_comparison(
+        self,
+        plan_left: QueryPlanDAG,
+        plan_right: QueryPlanDAG,
+    ) -> PlanComparison:
+        similarity = SimilarityScore(
+            overall_similarity=0.0,
+            structural_similarity=0.0,
+            operator_similarity=0.0,
+            property_similarity=0.0,
+            total_operators_left=self._count_operators(plan_left.logical_root),
+            total_operators_right=self._count_operators(plan_right.logical_root),
+            matching_operators=0,
+            type_mismatches=0,
+            property_mismatches=0,
+            structure_mismatches=0,
+        )
+
+        return PlanComparison(
+            plan_left=plan_left,
+            plan_right=plan_right,
+            plans_identical=False,
+            fingerprints_match=False,
+            similarity=similarity,
+            summary=_not_comparable_reason(plan_left, plan_right),
+            comparable=False,
         )
 
     def _create_identical_comparison(
@@ -424,6 +459,7 @@ class QueryPlanComparator:
         comparator = _OPERATOR_COMPARATORS.get(op_type_str)
         if comparator:
             comparator(left, right, diffs)
+        _compare_limit(left, right, diffs)
 
         left_props = left.properties or {}
         right_props = right.properties or {}
@@ -526,8 +562,11 @@ def compare_query_plans(
 class QueryPlanChange:
     query_id: str
     change_type: str
-    similarity: float
+    similarity: float | None
     details: str
+    type_mismatches: int = 0
+    property_mismatches: int = 0
+    structure_mismatches: int = 0
 
 
 @dataclass
@@ -540,6 +579,11 @@ class PerformanceCorrelation:
     is_regression: bool
 
 
+ENGINES_DIFFER_WARNING = (
+    "These results come from different engines. Their plans always differ, so a difference is not a regression."
+)
+
+
 @dataclass
 class PlanComparisonSummary:
     baseline_run_id: str
@@ -549,6 +593,8 @@ class PlanComparisonSummary:
     plans_changed: int
     structural_differences: list[QueryPlanChange]
     performance_correlations: list[PerformanceCorrelation]
+    engines_differ: bool = False
+    plans_not_comparable: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -557,6 +603,8 @@ class PlanComparisonSummary:
             "plans_compared": self.plans_compared,
             "plans_unchanged": self.plans_unchanged,
             "plans_changed": self.plans_changed,
+            "engines_differ": self.engines_differ,
+            "plans_not_comparable": self.plans_not_comparable,
             "structural_differences": [
                 {
                     "query_id": d.query_id,
@@ -592,6 +640,64 @@ def build_execution_map(results: Any) -> dict[str, Any]:
     return execution_map
 
 
+def _query_times(results: Any) -> dict[str, float]:
+    queries = [
+        NormalizedQuery(
+            query_id=row["query_id"],
+            execution_time_ms=row.get("execution_time_ms"),
+            status=row.get("status") or "UNKNOWN",
+            run_type=row.get("run_type"),
+            test_type=row.get("test_type"),
+        )
+        for row in iter_query_results(results)
+        if row.get("query_id") is not None
+    ]
+    failed = {query.query_id for query in queries if is_failed_query_status(query.status)}
+    return representative_query_times(query for query in queries if query.query_id not in failed)
+
+
+def _engine_name(results: Any) -> str:
+    return str(getattr(results, "platform", None) or "").strip().lower()
+
+
+def _plan_change(
+    query_id: str, baseline_plan: Any, current_plan: Any, comparator: QueryPlanComparator
+) -> QueryPlanChange:
+    unchanged = QueryPlanChange(
+        query_id=query_id, change_type="unchanged", similarity=1.0, details="Plans are identical"
+    )
+    baseline_fp = getattr(baseline_plan, "plan_fingerprint", None)
+    current_fp = getattr(current_plan, "plan_fingerprint", None)
+    fingerprints_comparable = (
+        bool(baseline_fp)
+        and bool(current_fp)
+        and baseline_plan.is_fingerprint_trusted()
+        and current_plan.is_fingerprint_trusted()
+    )
+    if fingerprints_comparable and baseline_fp == current_fp:
+        return unchanged
+
+    comparison = comparator.compare_plans(baseline_plan, current_plan)
+    similarity = comparison.similarity
+    if similarity.structure_mismatches > 0:
+        change_type = "structure_change"
+    elif similarity.type_mismatches > 0:
+        change_type = "type_change"
+    elif similarity.property_mismatches > 0 or fingerprints_comparable:
+        change_type = "property_change"
+    else:
+        return unchanged
+    return QueryPlanChange(
+        query_id=query_id,
+        change_type=change_type,
+        similarity=similarity.overall_similarity,
+        details=comparison.summary,
+        type_mismatches=similarity.type_mismatches,
+        property_mismatches=similarity.property_mismatches,
+        structure_mismatches=similarity.structure_mismatches,
+    )
+
+
 def generate_plan_comparison_summary(
     baseline_results: Any,
     current_results: Any,
@@ -600,12 +706,16 @@ def generate_plan_comparison_summary(
 ) -> PlanComparisonSummary:
     baseline_map = build_execution_map(baseline_results)
     current_map = build_execution_map(current_results)
+    baseline_times = _query_times(baseline_results)
+    current_times = _query_times(current_results)
+    engines_differ = _engine_name(baseline_results) != _engine_name(current_results)
 
     common_queries = set(baseline_map.keys()) & set(current_map.keys())
 
     plans_compared = 0
     plans_unchanged = 0
     plans_changed = 0
+    plans_not_comparable = 0
     structural_differences: list[QueryPlanChange] = []
     performance_correlations: list[PerformanceCorrelation] = []
 
@@ -621,77 +731,36 @@ def generate_plan_comparison_summary(
         if not baseline_plan or not current_plan:
             continue
 
-        plans_compared += 1
-
-        baseline_fp = getattr(baseline_plan, "plan_fingerprint", None)
-        current_fp = getattr(current_plan, "plan_fingerprint", None)
-        same_version = getattr(baseline_plan, "fingerprint_version", None) == getattr(
-            current_plan, "fingerprint_version", None
-        )
-        fingerprints_comparable = (
-            bool(baseline_fp)
-            and bool(current_fp)
-            and same_version
-            and baseline_plan.is_fingerprint_trusted()
-            and current_plan.is_fingerprint_trusted()
-        )
-
-        plan_changed = not (fingerprints_comparable and baseline_fp == current_fp)
-
-        if not plan_changed:
-            plans_unchanged += 1
-            change = QueryPlanChange(
-                query_id=query_id,
-                change_type="unchanged",
-                similarity=1.0,
-                details="Plans are identical",
+        if getattr(baseline_plan, "fingerprint_version", None) != getattr(current_plan, "fingerprint_version", None):
+            plans_not_comparable += 1
+            structural_differences.append(
+                QueryPlanChange(
+                    query_id=query_id,
+                    change_type="not_comparable",
+                    similarity=None,
+                    details=_not_comparable_reason(baseline_plan, current_plan),
+                )
             )
+            continue
+
+        plans_compared += 1
+        change = _plan_change(query_id, baseline_plan, current_plan, comparator)
+        plan_changed = change.change_type != "unchanged"
+        if plan_changed:
+            plans_changed += 1
         else:
-            comparison = comparator.compare_plans(baseline_plan, current_plan)
-
-            if not fingerprints_comparable and (
-                comparison.similarity.type_mismatches == 0
-                and comparison.similarity.property_mismatches == 0
-                and comparison.similarity.structure_mismatches == 0
-            ):
-                plan_changed = False
-
-            if not plan_changed:
-                plans_unchanged += 1
-                change = QueryPlanChange(
-                    query_id=query_id,
-                    change_type="unchanged",
-                    similarity=1.0,
-                    details="Plans are identical",
-                )
-            else:
-                plans_changed += 1
-
-                if comparison.similarity.structure_mismatches > 0:
-                    change_type = "structure_change"
-                elif comparison.similarity.type_mismatches > 0:
-                    change_type = "type_change"
-                else:
-                    change_type = "property_change"
-
-                change = QueryPlanChange(
-                    query_id=query_id,
-                    change_type=change_type,
-                    similarity=comparison.similarity.overall_similarity,
-                    details=comparison.summary,
-                )
-
+            plans_unchanged += 1
         structural_differences.append(change)
 
-        baseline_time = baseline_exec.get("execution_time_ms", 0.0) or 0.0
-        current_time = current_exec.get("execution_time_ms", 0.0) or 0.0
+        baseline_time = baseline_times.get(query_id, 0.0)
+        current_time = current_times.get(query_id, 0.0)
 
-        if baseline_time > 0:
+        if baseline_time > 0 and current_time > 0:
             perf_change_pct = ((current_time - baseline_time) / baseline_time) * 100
         else:
             perf_change_pct = 0.0
 
-        is_regression = plan_changed and perf_change_pct > regression_threshold_pct
+        is_regression = plan_changed and not engines_differ and perf_change_pct > regression_threshold_pct
 
         correlation = PerformanceCorrelation(
             query_id=query_id,
@@ -703,7 +772,14 @@ def generate_plan_comparison_summary(
         )
         performance_correlations.append(correlation)
 
+    if plans_not_comparable:
+        logger.warning(
+            "%d query plans are not comparable: the runs use different plan fingerprint versions",
+            plans_not_comparable,
+        )
+
     return PlanComparisonSummary(
+        plans_not_comparable=plans_not_comparable,
         baseline_run_id=getattr(baseline_results, "run_id", "unknown"),
         current_run_id=getattr(current_results, "run_id", "unknown"),
         plans_compared=plans_compared,
@@ -711,4 +787,5 @@ def generate_plan_comparison_summary(
         plans_changed=plans_changed,
         structural_differences=structural_differences,
         performance_correlations=performance_correlations,
+        engines_differ=engines_differ,
     )

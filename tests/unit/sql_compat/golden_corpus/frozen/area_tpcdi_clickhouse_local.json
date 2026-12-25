@@ -153,8 +153,5 @@
   ],
   "tpcdi-phases:clickhouse-local:load_audit": [
     "INSERT INTO audit SELECT TRIM(dataset), CAST(nullIf(TRIM(batchid), '') AS Nullable(Int32)), CAST(nullIf(TRIM(date), '') AS Nullable(Date32)), TRIM(attribute), CAST(nullIf(TRIM(value), '') AS Nullable(Int64)), CAST(nullIf(TRIM(dvalue), '') AS Nullable(Decimal(15, 5))) FROM READ_CSV({paths: String}, header = TRUE, columns = tuple(dataset := 'VARCHAR', batchid := 'VARCHAR', date := 'VARCHAR', attribute := 'VARCHAR', value := 'VARCHAR', dvalue := 'VARCHAR'))"
-  ],
-  "tpcdi-phases:clickhouse-local:webbed_loaded": [
-    "SELECT COUNT(*) FROM duckdb_extensions() WHERE extension_name = 'webbed' AND loaded"
   ]
 }

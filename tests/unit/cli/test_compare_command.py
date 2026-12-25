@@ -233,8 +233,7 @@ class TestCompareCommand:
 
     @patch.object(_compare_module, "load_result_file")
     @patch.object(_compare_module, "ResultExporter")
-    @patch.object(_compare_module, "_compare_plans")
-    def test_compare_include_plans_no_plans_available(self, mock_compare_plans, mock_exporter_class, mock_load):
+    def test_compare_include_plans_no_plans_available(self, mock_exporter_class, mock_load):
 
         runner = CliRunner()
         self._set_loaded_result_pair(mock_load)
@@ -248,8 +247,6 @@ class TestCompareCommand:
             "summary": {},
         }
         mock_exporter_class.return_value = mock_exporter
-
-        mock_compare_plans.return_value = None
 
         with tempfile.TemporaryDirectory() as tmpdir:
             baseline_path, current_path = self._write_empty_compare_inputs(tmpdir)

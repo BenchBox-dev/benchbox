@@ -280,6 +280,8 @@ result; not comparable to TPC Benchmark Results."
   warehouse to Delta Lake at each commit point inside the timed phases, and runs
   the unmodified audit in DuckDB over the Delta tables (audit engine
   `duckdb-export`, untimed). It needs the `deltalake` and `duckdb` packages.
+  Each phase's validation query also runs in DuckDB, inside the timed phase, so
+  a DataFrame run's times include that DuckDB work.
 - **Tested versions and scale.** The largest scale factor at which each mode
   passed all 258 audit checks with all 20 warehouse tables equal to DuckDB's, on
   a 16 GB Linux host. BenchBox warns, and still runs, above that scale. No
@@ -340,16 +342,15 @@ result; not comparable to TPC Benchmark Results."
   publication or ranking. Generation still uses the producer's supported range:
   0.01, 0.1, 1 and whole-number scales of 3 or more.
 - **One command.** TPC-DI times the historical load from the end of
-  initialization, so BenchBox refuses a power phase whose initialization ran in
-  another invocation. Run the phases together:
+  initialization, and a `power` run always initializes the warehouse again, even
+  on an existing database. Run the phases together:
 
   ```bash
-  benchbox run --platform duckdb --benchmark tpcdi --scale 0.01 --phases generate,load,power --platform-option allow_third_party_extensions=true
+  benchbox run --platform duckdb --benchmark tpcdi --scale 0.01 --phases generate,load,power
   ```
 
   For DataFusion or ClickHouse Local, replace `--platform duckdb` with
-  `--platform datafusion` or `--platform clickhouse-local` and omit the
-  `--platform-option` flag. For PostgreSQL, use `--platform postgresql` with its
+  `--platform datafusion` or `--platform clickhouse-local`. For PostgreSQL, use `--platform postgresql` with its
   connection options, for example `--platform-option username=benchbox
   --platform-option password=benchbox`. It is tested on PostgreSQL 18.
   At scale 3 and above PostgreSQL needs more shared memory than Docker's 64 MB
@@ -363,10 +364,9 @@ result; not comparable to TPC Benchmark Results."
 
   TPC-DI runs once per invocation. `--iterations` above 1, warm-up runs, other
   phases and `--official` are refused.
-- **XML input.** During the timed historical load, DuckDB reads `CustomerMgmt.xml`
-  with the `webbed` community extension. You must explicitly allow third-party
-  extensions as shown above. DataFusion, ClickHouse Local, PostgreSQL, CedarDB and
-  StarRocks use BenchBox's XML reader instead.
+- **XML input.** During the timed historical load, every engine reads
+  `CustomerMgmt.xml` with BenchBox's XML reader, which needs no DuckDB extension.
+  DataFrame runs still install and load DuckDB's `delta` extension.
 - **Result.** A TPC-DI run writes result schema 2.14 or later. The `benchmark.tpcdi` block
   records the source, timing, audit, visibility and validity evidence, including
   separate hashes for the original audit SQL and the statements the engine ran.

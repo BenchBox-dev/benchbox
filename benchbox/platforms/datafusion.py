@@ -1383,6 +1383,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                         parts.append(f"{prefix} | {line}")
             return "\n".join(parts) if parts else None
         except Exception as e:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(e)
             self.logger.debug(f"Failed to get DataFusion query plan: {e}")
             return None
 
