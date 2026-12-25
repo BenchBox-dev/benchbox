@@ -3,14 +3,11 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from threading import RLock
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from benchbox.core.tpcdi.database_hooks import sql_literal
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
 from benchbox.platforms.shadow_publication_tpcdi import Rows, ShadowPublicationHooks, bind_named_parameters
-
-if TYPE_CHECKING:
-    pass
 
 _SHARED_APPEND_INSERT = re.compile(rf"\bINSERT\s+INTO\s+{SHARED_APPEND_TABLE}\b", re.IGNORECASE)
 
