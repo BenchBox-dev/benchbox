@@ -4,6 +4,7 @@ import dataclasses
 import json
 import os
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -222,6 +223,31 @@ def test_run_docker_command_dry_run_records_without_execution():
     assert result.succeeded
     assert result.dry_run is True
     assert result.command == "docker compose ps"
+
+
+def test_a_timed_out_command_leaves_no_child_process(tmp_path):
+    pid_file = tmp_path / "pid"
+    result = docker_assets.run_docker_command(
+        ["sh", "-c", f"echo started; sleep 60 & echo $! > {pid_file}; wait"], timeout_s=1
+    )
+    assert (result.returncode, result.timed_out, result.succeeded) == (124, True, False)
+    assert result.stdout == "started\n"
+    child = int(pid_file.read_text(encoding="utf-8"))
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.05)
+    pytest.fail(f"child {child} outlived the command that timed out")
+
+
+def test_run_docker_command_reports_output_and_a_missing_binary():
+    ran = docker_assets.run_docker_command(["sh", "-c", "echo out; echo err >&2; exit 3"])
+    assert (ran.returncode, ran.stdout, ran.stderr, ran.error) == (3, "out\n", "err\n", None)
+    missing = docker_assets.run_docker_command(["benchbox-no-such-binary"])
+    assert (missing.returncode, missing.error) == (127, "docker command not found")
 
 
 def test_run_docker_command_refuses_global_prune():
