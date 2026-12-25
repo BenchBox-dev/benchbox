@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "read_table_source_arrow is not used by these loaders (test).",
+    "Rows and Data Vault hashes are equal to today's (tests).",
+    "Peak memory before and after at SF 1 is recorded here.",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "Read, not measured. Code: benchbox/core/datavault/etl/transformer.py:358; core/write_primitives/benchmark.py:1613; core/read_primitives/benchmark.py:464; the streaming reader is iter_table_source_batches in utils/datagen_manifest.py:771.",
+  "description": "Problem: these three load a whole Delta or Iceberg table into memory, which can run out of memory on a large lineitem. Outcome: they read in batches, as the staging tables already do.\nDecision gates: measure first: record peak memory for one SF 1 load before and after. If the saving is below 20%, close the item with that number and change nothing.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:51:40Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c25e2cc380b94485971fcb03e698ba92",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
