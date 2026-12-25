@@ -76,6 +76,14 @@ class TestDataFrameProfileSearchPath:
 
         assert paths[-1] == "examples/tunings/dataframe/polars_optimized.yaml"
 
+    @pytest.mark.parametrize("selector", ["duckdb:local", "timescaledb:self-hosted", "TimescaleDB:cloud"])
+    def test_deployment_selectors_find_the_template_of_their_platform(self, selector):
+        platform = selector.lower().partition(":")[0]
+        paths = get_tuning_template_paths(selector, "tpch")
+
+        assert Path(f"examples/tunings/{platform}/tpch_tuned.yaml") in paths
+        assert packaged_template_path(platform, "tpch") in paths
+
     @pytest.mark.parametrize("platform", ["duckdb", "snowflake", "clickhouse"])
     def test_profile_candidate_is_dataframe_only(self, platform):
         dataframe_paths = get_tuning_template_paths("pandas", "tpch")

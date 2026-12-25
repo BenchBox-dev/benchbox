@@ -167,7 +167,7 @@ def test_each_mode_accepts_its_own_evidence():
 @pytest.mark.parametrize(
     ("block", "field", "problem"),
     [
-        ("etl", "sql_sha256", "ETL provenance does not match"),
+        ("etl", "sql_sha256", "ETL provenance digest is not accepted"),
         ("audit", "executed_sql_sha256", "executed audit SQL receipt"),
         ("audit", "engine", "audit engine role does not match"),
     ],
