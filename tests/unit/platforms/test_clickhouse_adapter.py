@@ -794,7 +794,7 @@ class TestClickHouseNativeHandlerBulk:
         connection.execute.side_effect = [[[before]], None, [[after]]]
         return connection
 
-    def test_bulk_load_same_dir_uses_glob_sql(self, tmp_path):
+    def test_bulk_load_same_dir_reads_the_listed_files_in_one_statement(self, tmp_path):
         shards = [tmp_path / f"lineitem.tbl.{i}" for i in range(1, 5)]
         for s in shards:
             s.touch()
@@ -808,9 +808,57 @@ class TestClickHouseNativeHandlerBulk:
         assert connection.execute.call_count == 3
         insert_sql = connection.execute.call_args_list[1][0][0]
         assert "INSERT INTO lineitem" in insert_sql
-        assert "lineitem.tbl.*" in insert_sql
+        assert "{lineitem.tbl.1,lineitem.tbl.2,lineitem.tbl.3,lineitem.tbl.4}" in insert_sql
         assert "file(" in insert_sql
         assert "format_csv_delimiter" in insert_sql
+
+    @pytest.mark.parametrize("folder", ["data", "{a,b}", "run?*", "co,mma"])
+    def test_bulk_load_reads_exactly_the_listed_files(self, tmp_path, folder):
+        chdb = pytest.importorskip("chdb")
+        directory = tmp_path / folder
+        directory.mkdir()
+        (tmp_path / "a").mkdir()
+        (tmp_path / "a" / "lineitem.tbl.1").write_text("900\n")
+        (directory / "lineitem.tbl.10").write_text("800\n")
+        shards = [directory / "lineitem.tbl.1", directory / "lineitem.tbl.2"]
+        for number, shard in enumerate(shards, 1):
+            shard.write_text(f"{number}\n")
+        loaded: list[str] = []
+
+        def execute(sql):
+            if sql.startswith("SELECT COUNT(*)"):
+                return [[len(loaded)]]
+            select = sql[sql.index("SELECT") : sql.find("SETTINGS") if "SETTINGS" in sql else len(sql)]
+            source = select.replace("SELECT * FROM file(", "file(").strip()
+            query = f"SELECT * FROM {source[:-1]}, 'x Int32')"
+            loaded.extend(str(chdb.query(query, "CSV")).split())
+            return None
+
+        connection = Mock()
+        connection.execute.side_effect = execute
+
+        result = self._make_handler().load_table_bulk("lineitem", shards, connection, Mock(), Mock())
+
+        assert (result, sorted(loaded)) == (2, ["1", "2"])
+
+    def test_bulk_load_of_a_very_long_file_list_stays_within_the_query_size_limit(self, tmp_path):
+        shards = [tmp_path / f"lineitem_with_a_long_name.tbl.{i:05d}" for i in range(12_000)]
+        statements: list[str] = []
+
+        def execute(sql):
+            if sql.startswith("SELECT COUNT(*)"):
+                return [[0]]
+            statements.append(sql)
+            return None
+
+        connection = Mock()
+        connection.execute.side_effect = execute
+
+        self._make_handler().load_table_bulk("lineitem", shards, connection, Mock(), Mock())
+
+        assert max(len(sql.encode()) for sql in statements) < 262_144
+        assert len(statements) < 10
+        assert sum(sql.count(".tbl.") for sql in statements) == len(shards)
 
     def test_bulk_load_different_dirs_falls_back(self, tmp_path):
         dir_a = tmp_path / "a"
@@ -876,7 +924,7 @@ class TestClickHouseNativeHandlerBulk:
 
         assert result == 6000
         insert_sql = connection.execute.call_args_list[1][0][0]
-        assert "lineitem.parquet.*" in insert_sql
+        assert "{lineitem.parquet.1.zst,lineitem.parquet.2.zst}" in insert_sql
         assert "'Parquet'" in insert_sql
         assert "format_csv_delimiter" not in insert_sql
 

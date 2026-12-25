@@ -25,6 +25,7 @@ from benchbox.platforms.base import (
 )
 from benchbox.platforms.base.execution import _power_query_result, _power_test_error_result
 from benchbox.utils.dialect_utils import SQLTranslationError, SqlTranslationOutcome
+from benchbox.utils.format_converters import ConversionOptions, DeltaConverter, IcebergConverter
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
 pytestmark = [
@@ -1732,20 +1733,47 @@ class TestGetExistingTables:
 
 
 class TestCalculateDataSize:
-    def test_calculate_data_size_with_files(self, tmp_path):
+    def test_data_size_counts_exactly_the_files_that_are_loaded(self, tmp_path):
         adapter = MockPlatformAdapter()
+        parts = [tmp_path / "lineitem.parquet.1", tmp_path / "lineitem.parquet.2"]
+        for part in parts:
+            part.write_bytes(b"x" * 1024)
+        hive = tmp_path / "orders"
+        (hive / "o_year=1995").mkdir(parents=True)
+        (hive / "o_year=1995" / "part-0.parquet").write_bytes(b"x" * 2048)
+        (tmp_path / "lineitem.tbl").write_bytes(b"x" * 4096)
+        benchmark = SimpleNamespace(output_dir=tmp_path, tables={"lineitem": parts, "orders": hive})
 
-        test_file = tmp_path / "test.csv"
-        test_file.write_text("a,b,c\n1,2,3\n4,5,6\n")
+        assert adapter._calculate_data_size(benchmark) == 4096 / (1024 * 1024)
 
-        result = adapter._calculate_data_size(tmp_path)
+    @pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+    def test_data_size_leaves_out_files_a_rewritten_table_no_longer_uses(self, tmp_path, table_format):
+        pytest.importorskip("pyiceberg" if table_format == "iceberg" else "deltalake")
+        converter = {"delta": DeltaConverter, "iceberg": IcebergConverter}[table_format]()
+        source = tmp_path / "orders.tbl"
+        source.write_text("".join(f"{key}|\n" for key in range(500)), encoding="utf-8")
+        schema = {"columns": [{"name": "o_orderkey", "type": "INTEGER"}]}
 
-        assert result >= 0
+        def convert(directory):
+            directory.mkdir(exist_ok=True)
+            options = ConversionOptions(output_dir=directory)
+            return converter.convert(source_files=[source], table_name="orders", schema=schema, options=options)
+
+        def data_size(directory):
+            tables = {"orders": directory / "orders"}
+            return MockPlatformAdapter()._calculate_data_size(SimpleNamespace(output_dir=directory, tables=tables))
+
+        convert(tmp_path / "once")
+        convert(tmp_path / "twice")
+        convert(tmp_path / "twice")
+
+        assert len(list((tmp_path / "twice" / "orders").rglob("*.parquet"))) == 2
+        assert data_size(tmp_path / "twice") == data_size(tmp_path / "once") > 0
 
     def test_calculate_data_size_nonexistent_path(self):
         adapter = MockPlatformAdapter()
 
-        result = adapter._calculate_data_size(Path("/nonexistent/path"))
+        result = adapter._calculate_data_size(SimpleNamespace(output_dir=Path("/nonexistent/path"), tables=None))
 
         assert result == 0.0
 

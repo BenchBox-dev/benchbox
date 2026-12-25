@@ -24,7 +24,7 @@ duckdb: Any = None
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_platform_config_builder
-from .base.data_loading import manifest_parquet_files
+from .base.data_loading import parquet_loader_files
 from .duckdb import _build_duckdb_ctas_sort_sql, _create_duckdb_external_views
 
 if TYPE_CHECKING:
@@ -336,9 +336,7 @@ class MotherDuckAdapter(PlatformAdapter):
         row_counts: dict[str, int] = {}
         effective_tuning = self.unified_tuning_configuration if self.tuning_enabled else None
 
-        tables = manifest_parquet_files("motherduck", data_dir)
-        if tables is None:
-            tables = {table_file.stem: [table_file] for table_file in sorted(data_dir.glob("*.parquet"))}
+        tables = parquet_loader_files("motherduck", data_dir, ())
         missing = sorted(table for table, files in tables.items() if not files)
         if missing:
             raise ValueError(f"MotherDuck loads only Parquet files, and {data_dir} has none for: {', '.join(missing)}")

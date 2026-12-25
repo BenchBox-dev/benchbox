@@ -120,6 +120,9 @@ def test_a_damaged_file_is_replaced_in_a_new_version_and_healthy_files_stay(
     assert {path: path.stat().st_mtime_ns for path in healthy} == healthy
     (entry,) = _manifest(tmp_path)["tables"]["orders"]["formats"][table_format]
     assert entry["metadata"]["table_version"] == 1
+    on_disk = set(root.rglob("*.parquet"))
+    assert on_disk - {victim} == set(live)
+    assert (victim in on_disk) == (damage == "corrupt")
     assert _keys(_read(root, table_format)) == expected
     assert repaired.manifest_matches_datagen_identity(_manifest(tmp_path))
     assert [path.name for path in (tmp_path / "organized" / table_format).iterdir()] == [root.parent.name]

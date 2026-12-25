@@ -872,7 +872,7 @@ class PlatformAdapter(
             total_rows_loaded = (
                 sum(rows for name, rows in table_stats.items() if name not in kept_tables) if table_stats else 0
             )
-            data_size_mb = self._calculate_data_size(benchmark.output_dir) if hasattr(benchmark, "output_dir") else 0.0
+            data_size_mb = self._calculate_data_size(benchmark)
 
             resource_snapshot = self._collect_resource_utilization()
             execution_metadata["resource_utilization_start"] = resource_start_snapshot

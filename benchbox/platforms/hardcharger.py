@@ -592,10 +592,11 @@ class HardchargerAdapter(PlatformAdapter):
             self.logger.debug("Generated row counts are unavailable: %s", type(exc).__name__)
             return {}
         tables = (manifest if isinstance(manifest, ManifestV2) else upgrade_v1_to_v2(manifest)).tables
-        return {
-            name.lower(): sum(entry.row_count for entry in next(iter(table.formats.values()), []))
+        counts = {
+            name.lower(): [entry.row_count for entry in next(iter(table.formats.values()), [])]
             for name, table in tables.items()
         }
+        return {name: sum(rows) for name, rows in counts.items() if None not in rows}
 
     def check_benchmark_tables_exist(self, **connection_config: Any) -> bool:
         del connection_config
