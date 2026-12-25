@@ -56554,6 +56554,13 @@
       "status": "done",
       "title": "Re-derive corpus to omit residual empty client_host objects after machine_id drop"
     },
+    "redshift-live-cache-scan-check-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Run the six-query live check of Redshift cache, query ID, scan and planning figures"
+    },
     "redshift-live-e2e-driver-prerequisite": {
       "claim": null,
       "needs": [],

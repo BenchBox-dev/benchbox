@@ -1,0 +1,27 @@
+{
+  "acceptance": [
+    "Owner approval is recorded as a decision naming endpoint type, table size, time limit and spending limit, before any connection.",
+    "The build is confirmed at patch 208 or later before the first billable query.",
+    "The verdict for all six steps is recorded with build, deployment type, driver version and actual cost.",
+    "Each mismatch is filed as its own item, and certification stays blocked until it is resolved."
+  ],
+  "context": "Limits of a pass: it covers one endpoint, one table and one query shape. BenchBox reads planning time from the same Redshift view as the check, so a match proves the figure reaches the result, not that Redshift measured it correctly. The endpoint facts come from other tracker items and were not rechecked on 2026-12-25.",
+  "description": "## Problem\nBenchBox's Redshift measurement fixes (PRs 5214, 5245, 5280, 5304) have only been tested offline. Nothing shows that cache hits, query IDs, scanned bytes and planning time are right on a real endpoint, so no retest figure can be trusted yet.\n\n## Change\nRun the existing opt-in check once on the endpoint that will run SF1000. It sends the same SUM(column) six times with the result cache off, off, on, on, on, off, and compares each result with SYS_QUERY_HISTORY and SYS_EXTERNAL_QUERY_DETAIL. It creates, changes and deletes nothing.\nCommand: `BENCHBOX_REDSHIFT_CACHE_PROBE=external_schema.table.numeric_column uv run -- pytest tests/integration/platforms/test_redshift_external_live.py -m live_integration`.\n\n## Decision gates (owner)\n1. Endpoint. The saved login does not lead to a usable one: approx-survey-remaining-legs records a connection timeout, and read-primitives-topn-live-cloud-check records that the endpoint no longer exists. The owner names an existing endpoint, or separately approves creating one with a spending limit and deletion steps.\n2. Table. A small existing Iceberg table, a few GB at most, that nothing writes to during the run. Creating one needs separate approval.\n3. Spend. Proposed: 10 minutes and US$5 in total. Not approved.\n4. If the check fails, the owner decides whether to fix and rerun. A rerun needs new approval.\n\n## Verification rubric\nPass: all six steps succeed; at least one query with the cache on is a cache hit; every uncached step reports scanned bytes; hits, IDs, bytes and planning time all match the Redshift history for the same query ID.\nFail: any mismatch, missing or ambiguous history, or an unexpected cache hit.\nNot run: driver, login, patch level or table missing. Record this as not run, never as a pass.\n\n## Guardrails\n- Approval is for one named run. Never infer it from another item, an earlier approval or \"proceed\".\n- Never print or record credentials, account names or endpoint addresses. This tracker is public.\n- Keep raw output in a private log; record only the verdict, build, node type or RPU, and cost here.\n- Do not edit product code during the run. A mismatch becomes its own item, and the run stops.\n- Do not publish any figure from this item.\n- Stop at the first mismatch, at 10 minutes, or if the build is below patch 208. The script limits each statement to 60 seconds; nothing enforces the dollar limit, so estimate the cost before starting.",
+  "links": [
+    "tests/integration/platforms/test_redshift_external_live.py",
+    "tests/integration/platforms/_redshift_cache_probe.py",
+    "approx-survey-remaining-legs",
+    "read-primitives-topn-live-cloud-check",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5304"
+  ],
+  "sessions": [
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-25T18:45:54Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0524a4d3747046f4b4620d56262316bc",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    }
+  ]
+}
