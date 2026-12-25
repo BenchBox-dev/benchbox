@@ -383,6 +383,13 @@
           "decorrelate_aggregate_scalar_subqueries",
           "type_union_null_batch_column"
         ]
+      ],
+      "starrocks:sql": [
+        [
+          "flag_comparisons_to_boolean",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries"
+        ]
       ]
     },
     "approved_modifications": {
@@ -414,6 +421,11 @@
         "aggregate_correlated_scalar_subqueries",
         "decorrelate_aggregate_scalar_subqueries",
         "type_union_null_batch_column"
+      ],
+      "starrocks:sql": [
+        "flag_comparisons_to_boolean",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries"
       ]
     },
     "executed_sql_sha256_by_platform": {
@@ -440,6 +452,9 @@
       ],
       "postgresql:sql": [
         "46687b09c96c6d85a246b77da542935a1594a8aeba683ea0cc6204edb0992a5b"
+      ],
+      "starrocks:sql": [
+        "75ff7a5dea164a42df7c5915100c3b2b5c6da3dc6070b372e75a60cecd50fb55"
       ]
     },
     "roles_by_mode": {
@@ -1085,6 +1100,9 @@
       ],
       "postgresql:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
+      "starrocks:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ]
     },
     "accepted_strategies": {
@@ -1161,6 +1179,14 @@
           "apply": "update_insert_transaction",
           "boolean": "boolean",
           "ingest": "copy_from_stdin",
+          "xml": "client_python"
+        }
+      ],
+      "starrocks:sql": [
+        {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "stream_load",
           "xml": "client_python"
         }
       ]

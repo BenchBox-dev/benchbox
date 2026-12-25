@@ -6,6 +6,8 @@ from collections.abc import Callable
 import pytest
 
 from benchbox.core.run_service import RunRefusedError
+from benchbox.core.tpcdi.etl.apply import shadow_statements
+from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_STEPS
 from benchbox.core.tpcdi.etl.render import render_sql
 from benchbox.core.tpcdi.etl.staging import IngestStep, prepare_step
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
@@ -22,12 +24,13 @@ from tests.unit.sql_compat.golden_corpus._tpcdi_platform import (
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
-CANDIDATES = ("postgresql", "cedardb")
+CANDIDATES = ("postgresql", "cedardb", "starrocks")
 UNIVERSAL = r"\*\s*EXCEPT\b|\bEXCLUDE\b|READ_CSV|INT128"
 POSTGRES = UNIVERSAL + r"|IGNORE NULLS|TRY_CAST|CREATE OR REPLACE|\bARG_(?:MAX|MIN)\b|REGEXP_EXTRACT"
 REJECTED = {
     "postgresql": POSTGRES,
     "cedardb": POSTGRES.replace(r"|\bARG_(?:MAX|MIN)\b", "") + r"|TO_CHAR\(|TO_TIMESTAMP\(|PG_INPUT_IS_VALID",
+    "starrocks": UNIVERSAL + r"|TRY_CAST|CREATE OR REPLACE|\bFILTER\s*\(",
 }
 
 
@@ -68,6 +71,33 @@ def reads_of_dropped_tables(sql: str, dialect: str) -> list[str]:
         if created is not None:
             dropped.discard(created.name.lower())
     return found
+
+
+def test_starrocks_statements_name_every_derived_table():
+    exp = sql_expressions()
+    offenders = sorted(
+        unit
+        for unit, render in renderers("starrocks").items()
+        if any(
+            isinstance(subquery.parent, (exp.From, exp.Join)) and not subquery.alias
+            for statement in parse_sql_statements(render(), "starrocks")
+            for subquery in statement.find_all(exp.Subquery)
+        )
+    )
+
+    assert offenders == []
+
+
+def test_starrocks_shadow_statements_never_name_the_published_table():
+    runtime = TPCDIRuntime(profile_for("starrocks"), TPCDIHooks(), visibility_active=True)
+    offenders = []
+    for step in INCREMENTAL_STEPS:
+        targets, statements = shadow_statements(step.path.read_text(encoding="utf-8"), runtime)
+        published = "|".join(targets)
+        written = re.compile(rf"\b(?:FROM|JOIN|INTO|TABLE|WITH|UPDATE)\s+(?:{published})\b", re.IGNORECASE)
+        offenders += [(step.name, statement) for statement in statements if written.search(statement)]
+
+    assert offenders == []
 
 
 def test_a_rebuild_that_drops_its_own_source_is_detected():
