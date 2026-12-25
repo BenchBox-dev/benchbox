@@ -332,6 +332,43 @@ def test_hive_order_holds_across_the_files_of_a_directory(tmp_path: Path) -> Non
         harness._check_order(case, paths)
 
 
+@pytest.mark.parametrize("slice_bytes", [1 << 40, 256])
+@pytest.mark.parametrize(
+    ("change", "difference"),
+    [
+        (lambda rows: rows[::-1], None),
+        (lambda rows: [{**rows[0], "name": "changed"}, *rows[1:]], "1 missing, 1 extra"),
+        (lambda rows: rows[1:], "1 missing, 0 extra"),
+        (lambda rows: [*rows, rows[0]], "0 missing, 1 extra"),
+        (lambda rows: [rows[4], *rows[1:]], "1 missing, 1 extra"),
+        (lambda rows: [{**rows[0], "vector": None}, *rows[1:]], "1 missing, 1 extra"),
+    ],
+)
+def test_content_is_compared_exactly_in_any_number_of_slices(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, slice_bytes: int, change: Any, difference: str | None
+) -> None:
+    monkeypatch.setattr(harness, "VALIDATION_SLICE_BYTES", slice_bytes)
+    rows = [
+        {"id": number // 4, "name": None if number % 8 > 3 else "same", "vector": [0.5, float(number // 4)]}
+        for number in range(200)
+    ]
+    schema = pa.schema([("id", pa.int64()), ("name", pa.string()), ("vector", pa.list_(pa.float32()))])
+    arms = {}
+    for arm, content in (("plain", rows), ("organized", change(rows))):
+        path = tmp_path / f"{arm}.parquet"
+        pq.write_table(pa.Table.from_pylist(content, schema=schema), path)
+        arms[arm] = {"t": [path]}
+    assert (harness._slices([*arms["plain"]["t"], *arms["organized"]["t"]]) > 1) == (slice_bytes == 256)
+
+    if difference is None:
+        assert harness._check_content(cases.Case("unused", "t"), arms["plain"], arms["organized"], tmp_path) == {
+            "t": 200
+        }
+    else:
+        with pytest.raises(harness.ContentMismatch, match=difference):
+            harness._check_content(cases.Case("unused", "t"), arms["plain"], arms["organized"], tmp_path)
+
+
 @pytest.mark.parametrize(
     ("plain_types", "organized_types", "accepted"),
     [
@@ -963,3 +1000,8 @@ def test_timeout_stops_in_group_children_before_returning(tmp_path: Path) -> Non
     with worker.stdout as stream:
         readable, _, _ = select.select([stream], [], [], 1)
         assert readable and stream.read() == b""
+
+
+@pytest.mark.parametrize(("total_gib", "limit_mib"), [(4, 2457), (16, 3072), (128, 3072)])
+def test_validation_leaves_room_under_the_heavy_work_memory_budget(total_gib: int, limit_mib: int) -> None:
+    assert harness._validation_memory_mib(total_gib * 1024**3) == limit_mib
