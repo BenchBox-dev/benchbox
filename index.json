@@ -43184,7 +43184,7 @@
       "needs": [],
       "priority": "medium",
       "status": "blocked",
-      "title": "Determine by experiment how Databricks external mode should register tables over benchmark files"
+      "title": "Determine by experiment how Databricks external mode should register tables"
     },
     "external-tables-live-verification": {
       "claim": null,

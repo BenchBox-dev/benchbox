@@ -1,6 +1,18 @@
 {
+  "acceptance": [
+    "Owner approval for live access is recorded before any connection.",
+    "All six questions have a recorded live result, or are marked not tested with the reason.",
+    "The owner design decision is recorded, and an implementation or removal item is filed with its own rubric.",
+    "The chosen design, when built, refuses an unsupported setup before uploading."
+  ],
   "blocked_reason": "Deferred by the owner on 2026-12-23. Needs approved live Databricks access; no code change until the questions are answered by experiment.",
-  "description": "Promoted from deferral 1 on external-tables-combined-delivery: Deferred by the owner on 2026-12-23. The documentation has been misread more than once and is not accepted as settling this; the owner disputes in particular that volumes are for files and not tables. Withdraws the design proposed in decision 4. Needs approved live Databricks access. No code change until answered.\nOpen questions, each to be settled by a live test:\n1. Can a table be registered on Parquet files in a volume: managed or external volume; /Volumes, dbfs:/Volumes or cloud URI; Delta or Parquet?\n2. Where does a one-table limit apply: whole volume, directory or overlapping path? Do sibling directories in one volume each accept a table?\n3. Does the result depend on compute type, runtime version, catalog type or privileges?\n4. Do the refusals in create_external_tables match what Databricks really rejects?\n5. Which works and is fastest and simplest: table on a volume, table on an external location, or view over read_files? Compare setup time, query time, file pruning, statistics and caching.\n6. Can one upload serve both native and external runs?",
+  "context": "Decisions 3 and 4 on external-tables-combined-delivery stated a one-table-per-volume rule and a design based on external locations. Both are withdrawn. Deferred by the owner on 2026-12-23.",
+  "description": "## Problem\nDatabricks external mode uploads all files to one Unity Catalog volume and then refuses any run whose tables share a folder. Ordinary TPC-H runs are therefore refused, and only after the full upload. Native runs are not affected. The right design is unknown: the documentation was misread more than once, and the owner disputes in particular that volumes are for files and not tables. No documentation claim counts as settled here.\n\n## Open questions, each to be settled by a live test\n1. Can a table be registered on Parquet files in a volume: managed or external; /Volumes, dbfs:/Volumes or cloud URI; Delta or Parquet?\n2. Where does a one-table limit apply: whole volume, directory or overlapping path? Do sibling directories in one volume each accept a table?\n3. Does the result depend on compute type, runtime version, catalog type or privileges?\n4. Do the refusals in create_external_tables match what Databricks really rejects?\n5. Which works and is fastest and simplest: a table on a volume, a table on an external location, or a view over read_files? Compare setup time, query time, file pruning, statistics and caching.\n6. Can one upload serve both native and external runs?\n\n## Decision gates (owner)\n1. Approve live Databricks access: workspace, compute, time limit, spending limit and deletion steps.\n2. Choose the design from the measured table of results. Do not recommend one before it exists.\n3. If no design is worth building, decide whether to turn the mode off and remove its guards.\n\n## Verification rubric\nPass: each question has the exact statement run, the outcome or error text, compute type and runtime version. \"Not tested\" is a valid outcome; \"documented\" is not. Question 5 uses the same data and queries for each option.\nFail: any conclusion rests on documentation or on one untested assumption.\n\n## Guardrails\n- Approval is for one named run. Never infer it from another item, an earlier approval or \"proceed\".\n- Never print or record credentials, account names or endpoint addresses. This tracker is public.\n- Keep raw output in a private log; record only the verdict, build, node type or RPU, and cost here.\n- Do not edit product code during the run. A mismatch becomes its own item, and the run stops.\n- Do not publish any figure from this item.\n- No product code change until gate 2 is decided. Implementation gets its own item.\n- Use only small generated data in a scratch schema. Delete everything created and check that it is gone.",
+  "links": [
+    "benchbox/platforms/databricks/adapter.py",
+    "external-dataset-identity",
+    "external-upload-rollout"
+  ],
   "sessions": [
     {
       "actor": "redshift-remediation",
@@ -16,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "74f2d4b2f0fc4b769afbf61753d5a1ad",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-25T18:48:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "39310c184d934b6a98a4255f1b3898d7",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
