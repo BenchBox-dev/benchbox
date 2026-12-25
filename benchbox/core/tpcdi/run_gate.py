@@ -76,7 +76,7 @@ def tpcdi_selector(platform: str, mode: str | None = None) -> tuple[str, str]:
     from benchbox.core.platform_manifest import get_all_platform_aliases, get_platform_alias_modes
     from benchbox.core.platform_registry import PlatformRegistry
 
-    name = platform.strip().lower()
+    name = platform.strip().lower().partition(":")[0]
     implied_mode = get_platform_alias_modes("cli").get(name)
     canonical = PlatformRegistry.resolve_platform_name(get_all_platform_aliases().get(name, name))
     requested = mode.lower() if mode else implied_mode or PlatformRegistry.get_default_mode(canonical)
