@@ -43981,6 +43981,13 @@
       "status": "done",
       "title": "Firebolt Platform Documentation"
     },
+    "firebolt-transactions-run-in-autocommit-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Firebolt: BenchBox transactions run as separate autocommitted statements"
+    },
     "first-class-clickhouse-local-server-cloud-platforms": {
       "claim": null,
       "needs": [

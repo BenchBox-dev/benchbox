@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Confirm first on a local container: one committing and one rolling-back transaction primitive, with the table state after each.",
+    "A transaction holds across its statements on one session; COMMIT keeps and ROLLBACK removes all of them, checked by a second session.",
+    "On an engine version with the multi-DML bug (4.31.13, 4.32.14) the affected operations are refused or reported as not supported, never recorded as passed.",
+    "Merged PR with required CI and hosted review; no change to other platforms."
+  ],
+  "context": "Exposed to the engine bug once transactions hold on 4.x: transaction_commit_large, mixed_dml_small, mixed_dml_medium, insert_update_chain, delete_insert_same_key, read_your_writes, long_running_mixed, with_cte, nested_subquery_updates. The TPC-DI draft branch already opens its own session with autocommit off. No Firebolt result is published.",
+  "description": "The Firebolt adapter connects with the SDK default autocommit. The SDK splits a script and drops the transaction headers, so BEGIN does not hold: each DML statement commits alone, and COMMIT or ROLLBACK then fails with \"no transaction is in progress\". Read from the code and seen in the TPC-DI sweep; not run for the primitives. Transaction primitives would fail, and rolled-back operations would keep their rows.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-25T00:27:59Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "286275f11db141d591a2dc62a843e88e",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    }
+  ]
+}
