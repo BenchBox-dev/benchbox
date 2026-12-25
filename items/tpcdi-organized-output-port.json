@@ -5,7 +5,7 @@
     "The result records the input layout and preparation time, and ranking and publication refuse it as an official result (tests).",
     "Ordinary TPC-DI output, manifest and results are unchanged."
   ],
-  "context": "2026-12-24: feat/tpcdi-input-layouts c7612af5f0 (sort, cluster, parts through --file-layout) is reviewed and ready, stacked on fix/tpcdi-duckdb-shared-xml-reader 16a9b2dbc1. Merge order agreed with the TPC-DI platform session: #5302, reader fix, layouts, then Parquet and Zstandard inputs. Each needs green scale 3 evidence. Laid-out runs cannot be published, ranked or qualified (tests).",
+  "context": "State 2026-12-25: delivered by #5357 together with tpcdi-native-organization, which holds the to-do list for that pull request. Reader fix #5342 merged. Hive partitioning, gzip and Hilbert were left out because they showed no effect in the measurements, and are refused by name. Decision 2 (rerun DuckDB results): tpcdi-duckdb-republish-after-reader-change-20261225. Further engines and scales: tpcdi-input-options-more-engines-and-scales-20261225. Close both items when #5357 merges and every criterion is checked against merged code.",
   "decisions": [
     {
       "actor": "native-organized-delivery-20261223",
@@ -111,6 +111,14 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "02db03a6624f41c298e15ce2e3956af8",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T21:24:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "caab7edbb2d54f9fafeb4540cbb13639",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
