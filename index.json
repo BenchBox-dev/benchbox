@@ -50138,7 +50138,7 @@
         "adopt-theseus-0-3-14-20261224"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Record a hosted review answered by GPT-6.3 Astra when Claude is out of quota"
     },
     "obt-evidence-ranking-followup": {
