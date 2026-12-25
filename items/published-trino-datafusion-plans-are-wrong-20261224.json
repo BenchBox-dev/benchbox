@@ -4,6 +4,7 @@
     "PRs merged; SHAs recorded.",
     "Each affected live page checked; IDs recorded."
   ],
+  "context": "PR mapping: #5309 closed as superseded; its nine withdrawals are in #5326. #5322 (guard exception) merges separately. Then withdraw the last three on develop: datafusion sf0.01 40093193, datafusion sf0.1 680c7bdb, trino sf0.01 96acf4b3, with their companion_hashes entries, the corpus inventory and the nine-removed wording. Gate: #5322 merged first, because the guard runs from develop. #5308 (published-results) waits for the owner to merge it by hand.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
@@ -65,6 +66,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "f27135c972f741e8a9ba901cb3a3b065",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-25T00:10:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "48147c5b96984cadb92d9e5bcf6a1f90",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
