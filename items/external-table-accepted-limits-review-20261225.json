@@ -4,6 +4,16 @@
     "Each limit to be fixed has its own item with a test that would have caught it."
   ],
   "context": "The DuckDB view limit has its own item because it conflicts with an owner rule: duckdb-external-user-view-replacement-20261225.",
+  "decisions": [
+    {
+      "actor": "redshift-remediation",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2026-12-25T18:56:55Z",
+      "session": "f66e68c15eed4cba8824da1c7552ef01",
+      "text": "For each of the eight limits listed: accept it, or file an item to fix it?"
+    }
+  ],
   "description": "## Problem\nThe external table work closed with limits that were accepted by the implementing agent, not decided one by one by the owner:\n1. Reusing an upload compares file names and sizes, not content. A changed file of the same size would be reused.\n2. Snowflake reads column names from the first Parquet file of each table. Files with a different column set are not noticed.\n3. Synapse credential names are derived from the secret, so each rotated key leaves an old credential behind.\n4. An unreadable DuckDB file now stops the run instead of being recreated. That is safer, but differs from the approved criterion.\n5. About eight platform-specific checks answer the same question: did BenchBox create this object? The upload manifest also has fields that no code reads.\n6. Glue does not report a benchmark column that is missing from the Parquet file. Snowflake raises an error.\n7. Databricks reads every uploaded file in full to check its size before reusing an upload. This also slows native loads.\n8. The upload cleanup command is tested on local folders and a fake S3 only, not Google Cloud, Azure or DBFS.\n\nAll were found by reading code or in review; none has a reported failure.\n\n## Change\nPut the eight to the owner with a recommendation each, then file one small item for each limit they want fixed. No code changes here.\n\n## Decision gates\n- One recorded owner decision per limit: accept or fix.\n- Recommendation: accept 3 and 4; consider 1 and 2 if external results are to be published; do 5 only when a platform check next needs changing; fix 6 and 7; test 8 before the command is documented for those stores.\n\n## Verification rubric\nPass: eight recorded decisions, and one linked item for each limit to be fixed.\nFail: a limit is marked accepted without an owner source.\n\n## Guardrails\n- No code, cloud call or deletion under this item.\n- Never mark a limit accepted on the owner's behalf.",
   "links": [
     "benchbox/platforms/base/dataset_upload.py",
@@ -27,6 +37,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "77e1cfd7f9a24506a7008061c484fcda",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-25T18:56:55Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4e8bf2f7755b4a6bb6a12ef334d21b42",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
