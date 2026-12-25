@@ -7,7 +7,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table updated with the version that ran; SF3 result published, its seed cell on, and the recorded largest passing scale updated."
   ],
-  "context": "State 2026-12-23: shared transforms match canonical SQL in tests, including keys spread over partitions. No SF3 run.\n\n2026-12-23: hosted Dask SF0.01 took about 83 s on #5273 against about 49 s on #5259, one run each on shared runners. The likely cause is the switch to native merge and distinct. Before the SF3 attempt, time both versions several times on one machine. If the slowdown is real, fix it with less code than #5273 removed.\n\n2026-12-25 correction: the earlier SF0.01 match with DuckDB (#5259, #5273) used Dask`s threaded scheduler. With the default distributed engine SF0.01 fails: the p2p shuffle, merge and drop_duplicates return Arrow decimal and string columns as object (dask 2026.8.0, pandas 3.0.5). Fix: one exact type restore in the adapter, no engine setting; the scale test must use the default engine. Local threaded time 46 s against 3.5 s for pandas at SF0.01.\n\n2026-12-25, second correction (replaces the note above on #5259): hosted timings on the default distributed engine show SF0.01 passed before #5273 (median 37.4 s) and failed 3 of 3 after it. So the #5259 match held and #5273 caused the regression; no released version contains it. Threaded: 36.0 s before, 40.7 s after. Fix on feat/tpcdi-dask-dataframe 9a4b88e2ea: exact type restore, and the adapter now restores environment variables LocalCluster left behind (thread counts set to 1).",
+  "context": "State 2026-12-23: shared transforms match canonical SQL in tests, including keys spread over partitions. No SF3 run.\n\n2026-12-23: hosted Dask SF0.01 took about 83 s on #5273 against about 49 s on #5259, one run each on shared runners. The likely cause is the switch to native merge and distinct. Before the SF3 attempt, time both versions several times on one machine. If the slowdown is real, fix it with less code than #5273 removed.\n\n2026-12-25 correction: the earlier SF0.01 match with DuckDB (#5259, #5273) used Dask`s threaded scheduler. With the default distributed engine SF0.01 fails: the p2p shuffle, merge and drop_duplicates return Arrow decimal and string columns as object (dask 2026.8.0, pandas 3.0.5). Fix: one exact type restore in the adapter, no engine setting; the scale test must use the default engine. Local threaded time 46 s against 3.5 s for pandas at SF0.01.\n\n2026-12-25, second correction (replaces the note above on #5259): hosted timings on the default distributed engine show SF0.01 passed before #5273 (median 37.4 s) and failed 3 of 3 after it. So the #5259 match held and #5273 caused the regression; no released version contains it. Threaded: 36.0 s before, 40.7 s after. Fix on feat/tpcdi-dask-dataframe 9a4b88e2ea: exact type restore, and the adapter now restores environment variables LocalCluster left behind (thread counts set to 1).\n\n2026-12-25, hosted run 51723156082, default distributed engine with the fix (worker report): SF0.01 family test passed. ETL SF0.1 139 s, SF1 185 s (pandas 8 and 24); peak 1.23 and 2.73 GB. Large joins and history windows run in 4 even partitions at SF1; each step`s output is collected to one frame for the Delta commit. Next: one SF1 comparison of the adapter variants, because #5273 plus the type restore cost 2.6x at SF0.01; then SF3 attempt 1 of 3 on defaults.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -91,6 +91,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "040944f48eea4554acb67106c3edb2dd",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-25T04:58:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "374c5e711e8a4f22bc49508306ec5767",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
