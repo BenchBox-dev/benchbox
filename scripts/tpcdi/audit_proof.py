@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import subprocess
 import sys
@@ -42,6 +43,22 @@ def matrix(evidence: Path) -> int:
     )
 
 
+def compare(evidence: Path, scale: str) -> int:
+    directory = evidence / f"sf{scale}"
+    run(directory / "audit.log", show_audit.main, str(directory / "duckdb"), str(directory / "databend"))
+    comparison = run(
+        directory / "comparison.log",
+        compare_cross_engine.main,
+        str(directory / "duckdb/export"),
+        str(directory / "databend/export"),
+    )
+    rows = json.loads((directory / "databend/audit-rows.json").read_text(encoding="utf-8"))
+    wrong = [row for row in rows if row["result"] != "OK"]
+    exited = (directory / "databend/exit.txt").read_text(encoding="utf-8").strip() == "exit 0"
+    print(f"SF{scale}: audit rows {len(rows)}, not OK {len(wrong)}, comparison exit {comparison}, run clean {exited}")
+    return 0 if exited and rows and not wrong and comparison == 0 else 1
+
+
 def attempt(evidence: Path) -> int:
     sf = evidence / "sf3"
     container = subprocess.check_output(
@@ -61,15 +78,8 @@ def attempt(evidence: Path) -> int:
     (sf / "server-memory.txt").write_text(f"server cgroup memory.peak bytes {memory}", encoding="utf-8")
     print(memory, flush=True)
     for path in sorted([*sf.glob("*/client-memory.txt"), *sf.glob("*/time.txt")]):
-        print(
-            path,
-            [
-                line.strip()
-                for line in path.read_text(encoding="utf-8").splitlines()
-                if "peak" in line or "Maximum" in line
-            ],
-        )
-    run(sf / "audit.log", show_audit.main, str(sf / "duckdb"), str(sf / "databend"))
+        lines = path.read_text(encoding="utf-8").splitlines()
+        print(path, [line.strip() for line in lines if "peak" in line or "Maximum" in line])
     proof = run(
         sf / "audit-proof.log",
         compare_warehouses.main,
@@ -80,12 +90,17 @@ def attempt(evidence: Path) -> int:
         "--json",
         str(sf / "audit-proof.json"),
     )
-    comparison = run(
-        sf / "comparison.log", compare_cross_engine.main, str(sf / "duckdb/export"), str(sf / "databend/export")
-    )
-    exited = (sf / "databend/exit.txt").read_text(encoding="utf-8").strip() == "exit 0"
-    return 0 if exited and proof == 0 and comparison == 0 else 1
+    return compare(evidence, "3") or proof
+
+
+def main(argv: list[str]) -> int:
+    evidence = Path(os.environ["EVIDENCE"])
+    if argv[0] == "matrix":
+        return matrix(evidence)
+    if argv[0] == "compare":
+        return compare(evidence, argv[1])
+    return attempt(evidence)
 
 
 if __name__ == "__main__":
-    sys.exit({"matrix": matrix, "sf3": attempt}[sys.argv[1]](Path(os.environ["EVIDENCE"])))
+    sys.exit(main(sys.argv[1:]))

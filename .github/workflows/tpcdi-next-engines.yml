@@ -39,18 +39,39 @@ jobs:
           docker compose -f "$COMPOSE" up -d --wait --wait-timeout 600
           docker compose -f "$COMPOSE" config --images | tee "$EVIDENCE/image.txt"
 
-      - name: Audit proof on broken warehouses
+      - name: Sweep every ETL and audit unit
+        run: |
+          set -euo pipefail
+          uv run --no-sync python scripts/tpcdi/sweep_statements.py databend "$EVIDENCE/sweep.json" 2>&1 | tee "$EVIDENCE/sweep.log"
+          jq -e '.failed_units == []' "$EVIDENCE/sweep.json"
+
+      - name: SF0.01 against DuckDB and the audit proof on broken warehouses
         run: |
           set -euo pipefail
           scripts/tpcdi/run_engine.sh 0.01 duckdb
+          scripts/tpcdi/run_engine.sh 0.01 databend
+          uv run --no-sync python scripts/tpcdi/audit_proof.py compare 0.01
           uv run --no-sync python scripts/tpcdi/audit_proof.py matrix
+
+      - name: SF0.1 against DuckDB
+        id: subscale
+        run: |
+          set -euo pipefail
+          scripts/tpcdi/run_engine.sh 0.1 duckdb
+          scripts/tpcdi/run_engine.sh 0.1 databend
+          uv run --no-sync python scripts/tpcdi/audit_proof.py compare 0.1
+
+      - name: Reader, two-change, mid-batch and orphan tests
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          uv run --no-sync python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py \
+            -k databend -m "" -n 0 -rA --timeout 900 2>&1 | tail -200 | tee "$EVIDENCE/reader.log"
 
       - name: Check the SF3 time estimate from SF0.01 and SF0.1
         id: estimate
         run: |
           set -euo pipefail
-          scripts/tpcdi/run_engine.sh 0.01 databend
-          scripts/tpcdi/run_engine.sh 0.1 databend
           python3 - <<'PY' | tee "$EVIDENCE/estimate.txt"
           import glob, json, os, re
           def figures(scale):
@@ -70,18 +91,11 @@ jobs:
           PY
 
       - name: SF3 attempt 1, DuckDB and Databend from one generated source
-        id: attempt
         run: |
+          set -uo pipefail
           scripts/tpcdi/run_engine.sh 3 duckdb
           scripts/tpcdi/run_engine.sh 3 databend
           uv run --no-sync python scripts/tpcdi/audit_proof.py sf3
-
-      - name: Reader, two-change and mid-batch tests
-        if: ${{ !cancelled() && steps.estimate.outcome == 'success' }}
-        run: |
-          set -o pipefail
-          uv run --no-sync python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py \
-            -k databend -m "" -n 0 -rA --timeout 900 2>&1 | tail -200 | tee "$EVIDENCE/reader.log"
 
       - name: Server logs
         if: ${{ !cancelled() }}

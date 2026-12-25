@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -16,6 +17,8 @@ if TYPE_CHECKING:
 
 PLATFORM = "databend"
 _UNUSED_QUOTE = "`"
+_TESTED_VERSION = "1.2.925-patch-16"
+_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:-patch-(\d+))?")
 
 
 class _Rows(list):
@@ -36,6 +39,17 @@ class DatabendTPCDIHooks(DatabaseAPIHooks):
     def __init__(self, adapter: Any) -> None:
         super().__init__(adapter)
         self._visibility_lock = Lock()
+
+    def prepare_session(self, connection: Any) -> None:
+        from benchbox.core.run_service import RunRefusedError
+
+        found = str(self.execute(connection, "SELECT version()").fetchone()[0])
+        if _release(found) < _release(_TESTED_VERSION):
+            raise RunRefusedError(
+                f"TPC-DI on Databend needs server version {_TESTED_VERSION} or newer; found {found}. "
+                "Older servers silently drop matching rows from some joins (runtime join filter). "
+                "Start the tested server with docker/databend/docker-compose.yml."
+            )
 
     def swap_statement(self, table: str, clone: str) -> str:
         return f"ALTER TABLE {table} SWAP WITH {clone}"
@@ -85,6 +99,11 @@ class DatabendTPCDIHooks(DatabaseAPIHooks):
             unwrap(connection).load_file(
                 f"INSERT INTO {relation} VALUES", str(path), method="stage", format_options={"type": "PARQUET"}
             )
+
+
+def _release(version: str) -> tuple[int, ...]:
+    match = _VERSION.search(version)
+    return tuple(int(part or 0) for part in match.groups()) if match else ()
 
 
 def _column_type(sql_type: str) -> str:
