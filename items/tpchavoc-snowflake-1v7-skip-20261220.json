@@ -16,6 +16,15 @@
       "session": "fde84fab0b2f40749fa575198c281dfc",
       "source": "Owner, choice dialog, 2026-12-22",
       "text": "Live Snowflake runs were offered and not approved. The skip stays and this item remains blocked until the owner approves a run."
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-25T17:44:25Z",
+      "session": "0eb8480a57cf4f55bdc2060b4a3a5347",
+      "source": "Owner, choice dialog, 2026-12-25",
+      "text": "Hold. No live Snowflake run is approved."
     }
   ],
   "description": "## Problem\nSnowflake skips TPC-Havoc 1_v7, and so do snowpark-connect and databend, which read the Snowflake translation. The Snowflake form (REDUCE over TRANSFORM(ARRAYS_ZIP(...)), VARIANT arrays) shipped in benchbox-sqlglot 30.41.0.2 (fork #259) and is on develop since #5153, but it has never run on Snowflake.\n\n## Expected outcome\n1_v7 runs on Snowflake because a live run matched DuckDB, or the skip stays with the observed reason.\n\n## Change\n1. Run 1_v7 live on Snowflake at SF 0.01 after approval.\n2. On a match, remove the Snowflake 1_v7 skip in both CLOUD_TPCHAVOC_SKIPS (benchbox/sql_compat/rules/execution_filter/cloud_tpchavoc.py) and benchbox/validation/bundle.py. Update the tests that expect it (tests/unit/tpchavoc/test_cloud_compat.py, test_list_aggregate_compat.py), run tests/unit/scripts/test_validate_submission.py, and add a changelog fragment.\n3. Re-evaluate the snowpark-connect and databend entries in list_aggregate_tpchavoc.py. A Snowflake result does not prove Databend.\n\n## Live run procedure\nThe script used on 2026-12-22 was throwaway and is gone. Rebuild it as follows: generate TPC-H SF 0.01 with build_duckdb_with_tpch (benchbox/core/tpchavoc/equivalence.py); export DuckDB's lineitem to Parquet; load only that table into a new, uniquely named schema; render 1_v7 with translate_list_aggregate_variant; run it once; compare with canonical Q1 through validate_variant_equivalence; drop the schema in a finally block. Name the loaded columns explicitly. Test everything that needs no cloud first, because each live attempt is counted.\n\n## Decision gates\n- Live runs need the owner's explicit approval, with an attempt limit. They were offered on 2026-12-22 and not approved.\n- Match means the same rows, identical sums and counts, and averages within the harness tolerance. Any other difference goes to the owner.\n- If the form is wrong, keep the skip, fix the fork rewrite, release and adopt it, then repeat within the approved attempts.\n- Saved credentials were last updated in October 2025. If login fails, stop and ask; do not rotate them.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work in a linked worktree (make worktree-create). Commit as Joe Harris <joeharris76@gmail.com>, stage paths explicitly, never git add -A.\n- Publish through make pr-preflight or make cloud-handoff, then make pr-arm on green required CI and a passing review-gate. No bypasses. Never post Stand-in review, Review adjudication or Review backoff reset; settings and rulesets are owner-only.\n- A failed gate is reported to the owner, never re-scoped. Report only observed results and name anything not run.\n- Never print credentials. Use the smallest existing warehouse; do not create, resize or reconfigure one. Drop the temporary schema and confirm it is gone.\n- Stop at the approved number of attempts, whatever the result.",
@@ -55,6 +64,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c6a2934349ce4e21a203ad5f089e95d9",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-25T17:44:25Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a676a19b0bac4b8092e31a1a0190d5e8",
       "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
     }
   ]
