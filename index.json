@@ -48522,15 +48522,10 @@
       "title": "Refresh medium_shard_durations.json weekly so deleted tests drop out and new tests get real weights"
     },
     "medium-shard-p95-weights-overpredict-20261101": {
-      "claim": {
-        "expires_at": "2026-12-26T18:47:37Z",
-        "generation": "f9bbb0c13c244fc79921777e5eb9c49e",
-        "renewals": 0,
-        "worker": "release-simplification-20261222"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Medium shards stay 1.22x unbalanced after the duration refresh because p95 weights overpredict unevenly"
     },
     "medium-shard-refresh-prs-never-armed-20261124": {
