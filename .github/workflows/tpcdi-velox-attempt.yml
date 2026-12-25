@@ -66,6 +66,14 @@ jobs:
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "$EVIDENCE/duckdb/export" "$EVIDENCE/velox/export" \
             | tee "$EVIDENCE/comparison.log"
 
+      - name: Prove a TPC-DI reader sees each step only before or after it on Velox
+        run: |
+          set -o pipefail
+          export TMPDIR="$RUNNER_TEMP/bbdata"
+          BENCHBOX_REQUIRE_VELOX=1 uv run --no-sync python -m pytest -m resource_heavy -n 0 -v -s \
+            --basetemp "$RUNNER_TEMP/bbdata/pytest" -k velox \
+            tests/integration/core/test_tpcdi_concurrent_reader_visibility.py 2>&1 | tee "$EVIDENCE/reader.log"
+
       - name: Keep the server log
         if: always()
         run: docker logs "$(docker ps -aqf name=velox-connect)" > "$EVIDENCE/server.log" 2>&1 || true
@@ -74,7 +82,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: tpcdi-velox-attempt-1
+          name: tpcdi-velox-sf001
           path: |
             evidence/sf0.01/*.log
             evidence/sf0.01/*.json
