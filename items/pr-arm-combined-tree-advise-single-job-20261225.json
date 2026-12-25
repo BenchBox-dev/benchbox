@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "The refusal prints the command that reruns that one job (test).",
+    "A failing rerun still blocks arming (test).",
+    "docs/internal/repo-admin-settings.md says the same.",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "Seen on #5319 at 7d5ef0d606: run 51734699040, about 25 minutes against about 3 hours (session timing). Code: scripts/pr_combined_tree.py:62. Related: combined-tree-gate-live-observation-20261219, pr-arm-cancels-its-own-ci-refresh-20261223.",
+  "description": "Problem: when develop changes a watched datagen file, make pr-arm refuses and recommends make pr-refresh, which restarts all of CI. Rerunning only datagen-combined-tree on the same head is enough and much shorter. Outcome: the refusal names that rerun.\nDecision gates: keep the full refresh as the advice when the pull request conflicts with develop. The gate itself does not change.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:52:08Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d63e25370f124bd1a892e780e1333498",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

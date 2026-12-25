@@ -53408,6 +53408,13 @@
       "status": "open",
       "title": "Stop pr-arm cancelling its own CI refresh and then refusing the PR"
     },
+    "pr-arm-combined-tree-advise-single-job-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Advise rerunning one job when the combined-tree check is out of date"
+    },
     "pr-arm-cut-repeated-github-reads-20261117": {
       "claim": null,
       "needs": [],
