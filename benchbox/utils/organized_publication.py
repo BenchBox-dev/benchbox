@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Iterable, Iterator, Mapping
+import shutil
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
@@ -12,6 +13,7 @@ from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     REPLACED_FILES_FILENAME,
+    directory_file_states,
     file_entries,
     file_sha256,
     forget_replaced_files,
@@ -20,13 +22,76 @@ from benchbox.utils.datagen_manifest import (
 from benchbox.utils.part_publication import publication_lock, publish_json
 
 STAGING_PREFIX = ".organized-"
+_STAGING_OWNER = ".owner"
+_WHOLE_TABLE = "/**"
 
 
 @contextmanager
 def staged_output(output_dir: Path) -> Iterator[Path]:
+    from benchbox.utils.host_lock import try_lock, unlock
+
     output_dir.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=output_dir, prefix=STAGING_PREFIX) as work:
-        yield Path(work)
+    with publication_lock(output_dir, wait=True):
+        _remove_abandoned_staging(output_dir)
+        work = TemporaryDirectory(dir=output_dir, prefix=STAGING_PREFIX)
+        owner = (Path(work.name) / _STAGING_OWNER).open("a+b")
+        try_lock(owner.fileno())
+    try:
+        yield Path(work.name)
+    finally:
+        with publication_lock(output_dir, wait=True):
+            unlock(owner.fileno())
+            owner.close()
+            work.cleanup()
+
+
+def _remove_abandoned_staging(output_dir: Path) -> None:
+    from benchbox.utils.host_lock import try_lock, unlock
+
+    for staging in output_dir.glob(f"{STAGING_PREFIX}*"):
+        marker = staging / _STAGING_OWNER
+        if staging.is_symlink() or marker.is_symlink() or not marker.is_file():
+            continue
+        with marker.open("a+b") as owner:
+            if not try_lock(owner.fileno()):
+                continue
+            unlock(owner.fileno())
+        shutil.rmtree(staging)
+
+
+@contextmanager
+def removing_new_files_on_failure(directory: Path) -> Iterator[None]:
+    before = set(directory_file_states(directory))
+    existed = directory.exists()
+    try:
+        yield
+    except Exception:
+        for name in directory_file_states(directory).keys() - before:
+            (directory / name).unlink()
+        if directory.is_dir():
+            for folder in sorted((path for path in directory.rglob("*") if path.is_dir()), reverse=True):
+                if not any(folder.iterdir()):
+                    folder.rmdir()
+            if not existed and not any(directory.iterdir()):
+                directory.rmdir()
+        raise
+
+
+def claim_table_directory(directory: Path, known: Collection[str]) -> None:
+    output_dir, table = directory.parent, directory.name
+    if not (output_dir / MANIFEST_FILENAME).is_file():
+        return
+    record = output_dir / REPLACED_FILES_FILENAME
+    names = json.loads(record.read_bytes()) if record.is_file() else {}
+    claim = f"{table}{_WHOLE_TABLE}"
+    unfinished = claim in names.get(table, ())
+    unlisted = directory_file_states(directory).keys() - set(known)
+    if unlisted and not unfinished:
+        return
+    for name in unlisted:
+        (directory / name).unlink()
+    if not unfinished:
+        publish_json(record, {**names, table: [*names.get(table, ()), claim]})
 
 
 def matches_digest(path: Path, size_bytes: int, sha256: str | None) -> bool:
@@ -54,9 +119,15 @@ def _unreplaced_table_paths(output_dir: Path) -> dict[str, set[str]]:
     if path.is_symlink() or not path.is_file():
         return {}
     try:
-        return {table: _table_paths(table, names) for table, names in json.loads(path.read_bytes()).items()}
+        recorded = {table: _table_paths(table, names) for table, names in json.loads(path.read_bytes()).items()}
     except (ValueError, AttributeError, TypeError) as exc:
         raise DatagenBackendError(f"Unreadable record of replaced files {path}: {exc}") from exc
+    for table, names in recorded.items():
+        if f"{table}{_WHOLE_TABLE}" in names:
+            names.remove(f"{table}{_WHOLE_TABLE}")
+            names.add(table)
+            names.update(f"{table}/{name}" for name in directory_file_states(output_dir / table))
+    return recorded
 
 
 def _unchanged_member_files(output_dir: Path, name: str, recorded_bytes: Any) -> set[str]:
@@ -197,6 +268,7 @@ def publish_staged_tables(
 
 
 __all__ = [
+    "claim_table_directory",
     "matches_digest",
     "owned_table_paths",
     "publish_staged_tables",
@@ -204,6 +276,7 @@ __all__ = [
     "refuse_unowned_files",
     "remove_replaced_files",
     "remove_replaced_tables",
+    "removing_new_files_on_failure",
     "retire_manifest",
     "staged_output",
 ]

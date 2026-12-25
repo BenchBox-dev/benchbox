@@ -150,7 +150,7 @@ def test_a_proven_ci_manifest_renamed_next_to_a_new_bundle_is_still_a_ci_claim(t
 
     findings = guard.producer_findings(repo, base, head)
 
-    assert findings.claims_ci == [f"{BUNDLE}.manifest.json"]
+    assert findings.claims_ci == [f"{BUNDLE}.manifest.json", f"{old}.manifest.json"]
 
 
 def test_a_byte_identical_move_of_a_ci_bundle_and_its_manifest_needs_no_new_proof(tmp_path: Path) -> None:
@@ -610,3 +610,91 @@ def test_known_defects_are_unread_only_on_a_ci_claim_the_verifier_matched() -> N
 
     assert guard.stamped_only({**record, "producer": "ci"})
     assert not guard.stamped_only({**record, "producer": "manual"})
+
+
+PLANS = f"{BUNDLE}.plans.json"
+TUNING = f"{BUNDLE}.tuning.json"
+SIBLING = f"{BUNDLE}.manifest.json"
+CI_MANIFEST = {
+    "bundle_hash": "a" * 64,
+    "companion_hashes": {Path(PLANS).name: "b" * 64, Path(TUNING).name: "c" * 64},
+    "producer": "ci",
+}
+WITHOUT_PLANS = {**CI_MANIFEST, "companion_hashes": {Path(TUNING).name: "c" * 64}}
+
+
+def _claims_after(
+    tmp_path: Path, manifest: dict | None, *, deleted: tuple[str, ...] = (PLANS,), edited: tuple[str, ...] = ()
+) -> list[str]:
+    repo, base = _repo(
+        tmp_path,
+        {f"{BUNDLE}.json": "{}\n", PLANS: "{}\n", TUNING: "{}\n", SIBLING: json.dumps(CI_MANIFEST) + "\n"},
+    )
+    for name in deleted:
+        (repo / name).unlink()
+    files = dict.fromkeys(edited, '{"changed": 1}\n')
+    if manifest is not None:
+        files[SIBLING] = json.dumps(manifest, indent=2) + "\n"
+    head = _seed(repo, files)
+    return guard.producer_findings(repo, base, head).claims_ci
+
+
+def test_a_ci_manifest_may_drop_the_entry_of_a_deleted_plans_file(tmp_path: Path) -> None:
+    assert _claims_after(tmp_path, WITHOUT_PLANS) == []
+
+
+@pytest.mark.parametrize(
+    ("manifest", "deleted", "edited"),
+    [
+        pytest.param({**WITHOUT_PLANS, "funding": "personal"}, (PLANS,), (), id="other-edit"),
+        pytest.param(WITHOUT_PLANS, (), (), id="file-stays"),
+        pytest.param(None, (PLANS,), (), id="entry-stays"),
+        pytest.param(
+            {**CI_MANIFEST, "companion_hashes": {Path(TUNING).name: "d" * 64}}, (PLANS,), (), id="hash-changed"
+        ),
+        pytest.param({**WITHOUT_PLANS, "bundle_hash": "d" * 64}, (PLANS,), (), id="bundle-hash-changed"),
+        pytest.param(WITHOUT_PLANS, (PLANS,), (f"{BUNDLE}.json",), id="primary-changed"),
+        pytest.param(WITHOUT_PLANS, (PLANS, f"{BUNDLE}.json"), (), id="primary-deleted"),
+        pytest.param(
+            {key: value for key, value in WITHOUT_PLANS.items() if key != "producer"},
+            (PLANS,),
+            (),
+            id="producer-removed",
+        ),
+        pytest.param({**WITHOUT_PLANS, "producer": "manual"}, (PLANS,), (), id="producer-changed"),
+        pytest.param(
+            {**CI_MANIFEST, "companion_hashes": {Path(PLANS).name: "b" * 64}}, (TUNING,), (), id="tuning-withdrawn"
+        ),
+    ],
+)
+def test_every_other_change_to_a_ci_manifest_still_needs_proof(
+    tmp_path: Path, manifest: dict | None, deleted: tuple[str, ...], edited: tuple[str, ...]
+) -> None:
+    assert _claims_after(tmp_path, manifest, deleted=deleted, edited=edited) == [SIBLING]
+
+
+def test_a_new_ci_manifest_beside_a_deleted_plans_file_needs_proof(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path, {f"{BUNDLE}.json": "{}\n", PLANS: "{}\n"})
+    (repo / PLANS).unlink()
+    head = _seed(repo, {SIBLING: json.dumps(WITHOUT_PLANS) + "\n"})
+
+    assert guard.producer_findings(repo, base, head).claims_ci == [SIBLING]
+
+
+def test_deleting_a_ci_manifest_while_its_bundle_stays_needs_proof(tmp_path: Path) -> None:
+    assert _claims_after(tmp_path, None, deleted=(SIBLING,)) == [SIBLING]
+
+
+def test_withdrawing_a_whole_ci_result_needs_no_proof(tmp_path: Path) -> None:
+    assert _claims_after(tmp_path, None, deleted=(f"{BUNDLE}.json", PLANS, TUNING, SIBLING)) == []
+
+
+def test_moving_a_ci_bundle_without_its_manifest_needs_proof(tmp_path: Path) -> None:
+    old = "results-data/bundles/tpch_sf1_duckdb_sql_20261206_064641_a110d817"
+    repo, base = _repo(tmp_path, {f"{old}.json": '{"run": 1}\n', f"{old}.manifest.json": _manifest("ci")})
+    (repo / BUNDLE).parent.mkdir(parents=True, exist_ok=True)
+    (repo / f"{old}.json").rename(repo / f"{BUNDLE}.json")
+    (repo / f"{old}.manifest.json").unlink()
+    head = _seed(repo, {SIBLING: _manifest("manual", 2)})
+
+    assert guard.producer_findings(repo, base, head).claims_ci == [f"{old}.manifest.json"]

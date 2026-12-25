@@ -41,6 +41,7 @@ ignore_imports =
     benchbox.core.manifest.preferences -> benchbox.platforms.base.format_capabilities
     benchbox.core.platform_registry -> benchbox.platforms.base
     benchbox.core.runner.runner -> benchbox.platforms
+    benchbox.core.runner.runner -> benchbox.platforms.base.data_loading
     benchbox.core.runner.runner -> benchbox.platforms.base.format_capabilities
     benchbox.core.runner.runner -> benchbox.platforms.base.runtime_metadata
     benchbox.core.runner.runner -> benchbox.platforms.dataframe.benchmark_mixin

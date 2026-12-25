@@ -16,7 +16,7 @@ from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import _cached_format_unusable, _ensure_data_generated
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpch.generator import TPCHDataGenerator
-from benchbox.utils import native_datagen
+from benchbox.utils import datagen_manifest, native_datagen
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, REPLACED_FILES_FILENAME
 from benchbox.utils.format_converters import ConversionOptions
@@ -149,6 +149,28 @@ def test_generation_never_opens_the_parquet_it_wrote(
             patch.setattr(pq, attribute, refuse)
         benchmark.generate_data()
     assert _manifest(tmp_path)["formats"] == ["parquet"]
+
+
+@pytest.mark.parametrize("codec", [None, "zstd"])
+@pytest.mark.parametrize("name", ["tpch", "tpcds", "ssb"])
+def test_delimited_digests_come_from_the_library(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, codec: str | None
+) -> None:
+    hashed: list[Any] = []
+    digests = datagen_manifest._digests
+
+    def record(root: Path, entries: list[Any]) -> list[str]:
+        hashed.extend(entries)
+        return digests(root, entries)
+
+    config = _config(name, 0.01, parquet=False).model_copy(
+        update={"compress_data": codec is not None, "compression_type": codec or "none"}
+    )
+    with monkeypatch.context() as patch:
+        patch.setattr(datagen_manifest, "_digests", record)
+        _benchmark(config, tmp_path).generate_data()
+    assert hashed == []
+    datagen_manifest.verify_file_digests(_manifest(tmp_path), tmp_path)
 
 
 @pytest.mark.parametrize("name", SOURCE_IDENTITY)
