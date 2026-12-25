@@ -700,19 +700,21 @@ class UnifiedDtExpr(_DataFusionDeferredOperations):
 
     def total_seconds(self) -> UnifiedExpr:
         if self._is_pyspark:
-            return UnifiedExpr(self._expr.cast("long"))
+            return UnifiedExpr(self._pyspark_interval_seconds())
         if self._is_datafusion:
             from datafusion import functions as df_f
 
             return UnifiedExpr(df_f.extract("epoch", self._expr))
         return UnifiedExpr(self._expr.dt.total_seconds())
 
+    def _pyspark_interval_seconds(self) -> Any:
+        return self._expr.cast("interval day to second").cast("long")
+
     def total_days(self) -> UnifiedExpr:
         if self._is_pyspark:
             from pyspark.sql import functions as F
 
-            seconds = self._expr.cast("interval day to second").cast("long")
-            return UnifiedExpr((seconds / F.lit(86400)).cast("long"))
+            return UnifiedExpr((self._pyspark_interval_seconds() / F.lit(86400)).cast("long"))
         if self._is_datafusion:
             return self._datafusion_total_days()
         return UnifiedExpr(self._expr.dt.total_days())
