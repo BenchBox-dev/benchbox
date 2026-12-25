@@ -7,6 +7,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="doris",
     dialect="doris",
     admitted=True,
+    largest_scale_passed=3,
     engine_package="pymysql",
     qualified_version="4.0.3",
     server_engine=True,
