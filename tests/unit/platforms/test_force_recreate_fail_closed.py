@@ -192,8 +192,8 @@ def test_motherduck_connects_normally_without_force_recreate(monkeypatch):
         def close(self):
             pass
 
+    monkeypatch.setattr(motherduck_module, "duckdb", MagicMock(connect=lambda *args, **kwargs: _FakeConnection()))
     adapter = MotherDuckAdapter(token="tok", database="benchdb")
-    monkeypatch.setattr(motherduck_module.duckdb, "connect", lambda *args, **kwargs: _FakeConnection())
 
     assert isinstance(adapter.create_connection(), _FakeConnection)
     assert any("SELECT 1" in sql for sql in executed)
