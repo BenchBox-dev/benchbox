@@ -7,6 +7,17 @@
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
   "context": "Reproduced 2026-12-25 on develop with DuckDBAdapter.handle_existing_database: tables orders and customer, output 'Missing tables: lineitem, nation, ...', then the file was gone. Code: benchbox/platforms/base/validation.py _without_benchbox_owned; benchbox/platforms/base/connection_lifecycle.py. Any table with another name in the file prevents the deletion. v0.6.0 has the same kind of rule; not run there. Related, not the same: tuning-notuning-reuse-refusal-false-negatives-20261013.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-25T20:49:31Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialog, 2026-12-25 (native data follow-ups, seven questions)",
+      "text": "Delete only databases that carry a BenchBox marker; otherwise refuse and name --force."
+    }
+  ],
   "description": "Problem: a DuckDB file that holds only a user's own tables is deleted as an incomplete BenchBox database when every table name also belongs to the benchmark. Outcome: BenchBox deletes an existing database file by itself only if the file carries a BenchBox marker. Otherwise it refuses, leaves the file unchanged and names --force.\nDecision gates: choose the marker from what BenchBox already writes (for example its tuning metadata table) before inventing one. If no existing marker is present in databases made by every load path, add one at load time and record that choice here.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
     {
@@ -15,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "0645b8faeb724de18cc7569f5adbc512",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:49:31Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b97f4b788d204f729d75e36e1c838807",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
