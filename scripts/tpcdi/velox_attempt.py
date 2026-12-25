@@ -100,7 +100,8 @@ def main(*argv: str) -> int:
     platform_power.execute_tpcdi_power_test = windowed("power", platform_power.execute_tpcdi_power_test)
     benchmark.run_audit = windowed("audit", benchmark.run_audit)
     try:
-        benchbox_main(list(argv))
+        sys.argv = ["benchbox", *argv]
+        benchbox_main()
     except SystemExit as exc:
         return int(exc.code or 0)
     finally:
