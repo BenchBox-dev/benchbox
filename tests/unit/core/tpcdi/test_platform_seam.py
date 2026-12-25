@@ -151,10 +151,10 @@ def test_a_profile_must_name_all_four_strategies():
 
 def test_duckdb_hooks_are_accepted_for_the_duckdb_adapter_class_only():
     from benchbox.platforms.duckdb import DuckDBAdapter
-    from benchbox.platforms.ducklake import DuckLakeAdapter
+    from benchbox.platforms.motherduck import MotherDuckAdapter
 
     accepted = DuckDBAdapter.__new__(DuckDBAdapter)
-    subclass = DuckLakeAdapter.__new__(DuckLakeAdapter)
+    subclass = MotherDuckAdapter.__new__(MotherDuckAdapter)
 
     assert tpcdi_runtime(accepted).profile is profile_for("duckdb", "sql")
     assert subclass.tpcdi_hooks() is None
@@ -471,10 +471,12 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "cedardb": "v2026-12-02",
         "starrocks": "4.1.8",
         "clickhouse-local": "4.5.0",
+        "clickhouse-server": "26.11",
         "dask": locked["dask"],
         "datafusion": "55.0.0",
         "doris": "4.0.3",
         "duckdb": locked["duckdb"],
+        "ducklake": locked["duckdb"],
         "pandas": "3.0.5",
         "polars": locked["polars"],
         "postgresql": "18.6",

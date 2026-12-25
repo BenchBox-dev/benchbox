@@ -22,9 +22,6 @@ _CLICKHOUSE_SELECTORS = {
     "clickhouse:local": "clickhouse-local",
     "clickhouse:server": "clickhouse-server",
 }
-TPCDI_CLICKHOUSE_SERVER_REFUSAL = (
-    "TPC-DI does not support ClickHouse server mode. Use --platform clickhouse-local (embedded chDB)."
-)
 TPCDI_PHASES_REFUSAL = "TPC-DI supports only the generate, load and power phases."
 TPCDI_ITERATIONS_REFUSAL = "TPC-DI runs once per invocation. --iterations above 1 and warm-up runs are not supported."
 TPCDI_OFFICIAL_REFUSAL = (
@@ -97,8 +94,6 @@ def mode_selector(platform: str, execution_mode: str) -> str | None:
 
 def platform_refusal(platform: str, mode: str | None = None) -> str | None:
     key, execution_mode = tpcdi_selector(platform, mode)
-    if key == "clickhouse-server":
-        return TPCDI_CLICKHOUSE_SERVER_REFUSAL
     supported = [
         candidate
         for candidate in EXECUTION_MODES

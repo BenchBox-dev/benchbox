@@ -15,7 +15,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `clickhouse` | SQL | SQL | family | reuses the clickhouse-local profile; tpcdi-local-family-coverage-20261220 |
 | `clickhouse-cloud` | SQL | SQL | blocked | cloud spend |
 | `clickhouse-local` | SQL | SQL | supported | admitted profile, SQL mode, chdb 4.5.0 |
-| `clickhouse-server` | SQL | SQL | family | reuses the clickhouse-local profile; tpcdi-local-family-coverage-20261220 |
+| `clickhouse-server` | SQL | SQL | supported | admitted profile, SQL mode, server 26.11 |
 | `cudf` | DataFrame | DataFrame | blocked | hardware |
 | `dask` | DataFrame | DataFrame | supported | admitted profile, DataFrame mode, dask 2026.8.0 |
 | `databend` | SQL | SQL | planned | tpcdi-local-family-coverage-20261220 |
@@ -31,7 +31,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `dataproc-serverless` | SQL | SQL, DataFrame | blocked | cloud spend |
 | `doris` | SQL | SQL | supported | admitted profile, SQL mode, server 4.0.3 |
 | `duckdb` | SQL | SQL | supported | admitted profile, SQL mode, duckdb 2.0.1 |
-| `ducklake` | SQL | SQL | family | reuses the duckdb profile; tpcdi-local-family-coverage-20261220 |
+| `ducklake` | SQL | SQL | supported | admitted profile, SQL mode, duckdb 2.0.1 |
 | `emr-serverless` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `emr-serverless` | SQL | SQL, DataFrame | blocked | cloud spend |
 | `fabric-lakehouse` | SQL | SQL | blocked | cloud spend |
