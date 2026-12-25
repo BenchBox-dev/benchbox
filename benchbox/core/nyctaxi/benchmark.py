@@ -18,7 +18,6 @@ from benchbox.core.library_synthetic import (
     file_names,
     library_synthetic_provenance,
     settle_source_binding,
-    synthetic_binding,
 )
 from benchbox.core.nyctaxi.downloader import (
     PINNED_SOURCE_MONTHS,
@@ -194,16 +193,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         return tables
 
     def _synthetic_source(self) -> LibrarySyntheticSource:
-        return LibrarySyntheticSource(
-            "nyctaxi",
-            "NYC Taxi",
-            self.scale_factor,
-            NYC_TAXI_SCHEMA,
-            seed=self.seed,
-            binding=synthetic_binding(self),
-            data_organization=self._data_organization,
-            **self._compression_kwargs,
-        )
+        return LibrarySyntheticSource.for_benchmark(self, "nyctaxi", "NYC Taxi", NYC_TAXI_SCHEMA)
 
     def _generate_synthetic_tables(self, names_before_download: Collection[str]) -> dict[str, Path]:
         if self.year != PINNED_SOURCE_YEAR or (self.months and sorted(self.months) != PINNED_SOURCE_MONTHS):
