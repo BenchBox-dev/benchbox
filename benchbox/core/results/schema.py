@@ -89,6 +89,7 @@ from benchbox.core.results.timing_fields import (
 )
 from benchbox.core.results.tpcdi_audit import is_tpcdi_id
 from benchbox.core.results.vector_search_evidence import vector_search_evidence_problem
+from benchbox.core.tuning.hnsw_settings import HNSW_SETTINGS_MECHANISM
 from benchbox.validation.bundle import REQUIRED_TOP_KEYS
 
 if TYPE_CHECKING:
@@ -1818,6 +1819,8 @@ def _tuning_types_present(tuning_applied: dict[str, Any]) -> list[str]:
             or platform_optimizations.get("clickhouse_query_settings")
         ):
             types_present.add("session_config")
+        if platform_optimizations.get("hnsw_settings"):
+            types_present.add(HNSW_SETTINGS_MECHANISM)
     for table_tuning in (tuning_applied.get("table_tunings") or {}).values():
         if isinstance(table_tuning, dict):
             for clause in ("partitioning", "clustering", "distribution", "sorting"):

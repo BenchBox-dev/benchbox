@@ -82,14 +82,15 @@ tuning-liveness-gate:
 .PHONY: correctness-gate-digests-regen
 correctness-gate-digests-regen:
 	BENCHBOX_CORRECTNESS_GATE_QUERY_IDS=$(CORRECTNESS_GATE_QUERY_IDS) uv run -- python _project/scripts/regenerate_correctness_gate_digests.py
+test-correctness-gate correctness-gate-digests-regen: override CORRECTNESS_GATE_QUERY_IDS := $(call shell_quote,$(value CORRECTNESS_GATE_QUERY_IDS))
 
-LEDGER_SEED_GATE_SUITES := tests/unit/scripts/publication/test_ledger_seed.py \
+export LEDGER_SEED_GATE_SUITES := tests/unit/scripts/publication/test_ledger_seed.py \
 	tests/unit/scripts/publication/test_check_corpus_bijection.py \
 	tests/unit/scripts/test_site_inputs.py
 
 .PHONY: ledger-seed-gates
 ledger-seed-gates:
-	uv run -- pytest -n 0 -q $(LEDGER_SEED_GATE_SUITES)
+	uv run -- pytest -n 0 -q $$LEDGER_SEED_GATE_SUITES
 
 .PHONY: ledger-seed-recut
 ledger-seed-recut:
@@ -103,10 +104,11 @@ ROW_COUNT_REFERENCE_SCRIPT_tpcds_obt := generate_tpcds_obt_row_counts.py
 ROW_COUNT_REFERENCE_SCRIPT_ssb := generate_ssb_row_count_references.py
 
 .PHONY: row-count-references-regen
+row-count-references-regen: export ROW_COUNT_WORK_DIR = $(patsubst ~/%,$(HOME)/%,$(WORK_DIR))
 row-count-references-regen:
 	@test -n "$(ROW_COUNT_REFERENCE_SCRIPT_$(BENCHMARK))" || { echo "usage: make row-count-references-regen BENCHMARK=<tpch|tpcds|tpcds_obt|ssb> SCALE=<scale factor> WORK_DIR=<durable directory>"; exit 2; }
-	@test -n "$(SCALE)" && test -n "$(WORK_DIR)" || { echo "SCALE and WORK_DIR are required"; exit 2; }
-	uv run -- python _project/scripts/$(ROW_COUNT_REFERENCE_SCRIPT_$(BENCHMARK)) --scale-factor $(SCALE) --work-dir $(WORK_DIR) $(if $(DATAGEN_BACKEND),--datagen-backend $(DATAGEN_BACKEND))
+	@test -n "$${SCALE:-}" && test -n "$$ROW_COUNT_WORK_DIR" || { echo "SCALE and WORK_DIR are required"; exit 2; }
+	uv run -- python _project/scripts/$(ROW_COUNT_REFERENCE_SCRIPT_$(BENCHMARK)) --scale-factor $${SCALE:-} --work-dir "$$ROW_COUNT_WORK_DIR" $(if $(DATAGEN_BACKEND),--datagen-backend $${DATAGEN_BACKEND:-})
 
 .PHONY: test-local-matrix
 test-local-matrix:
@@ -130,29 +132,30 @@ test-required-local-cases:
 	exit $$STATUS
 
 .PHONY: joinorder-verify-reference-results
+joinorder-verify-reference-results: export JOINORDER_WORK_DIR = $(JOINORDER_BUILD_DIR)
 joinorder-verify-reference-results:
-	@[ -n "$(JOINORDER_POSTGRES_CONTAINER)" ] || { echo "JOINORDER_POSTGRES_CONTAINER is required"; exit 2; }
+	@[ -n "$${JOINORDER_POSTGRES_CONTAINER:-}" ] || { echo "JOINORDER_POSTGRES_CONTAINER is required"; exit 2; }
 	uv run -- python _project/scripts/build_joinorder_data.py verify-reference-results \
-		--work-dir "$(JOINORDER_BUILD_DIR)" \
-		--container-name "$(JOINORDER_POSTGRES_CONTAINER)" \
-		--database "$(JOINORDER_POSTGRES_DB)" \
-		--user "$(JOINORDER_POSTGRES_USER)" \
-		--queries "$(JOINORDER_QUERIES)" \
-		--reference "$(JOINORDER_REFERENCE)"
+		--work-dir "$$JOINORDER_WORK_DIR" \
+		--container-name "$${JOINORDER_POSTGRES_CONTAINER:-}" \
+		--database "$${JOINORDER_POSTGRES_DB:-}" \
+		--user "$${JOINORDER_POSTGRES_USER:-}" \
+		--queries "$${JOINORDER_QUERIES:-}" \
+		--reference "$${JOINORDER_REFERENCE:-}"
 
 .PHONY: test-marker
 test-marker:
-	@[ -n "$(TEST_MARKER)" ] || { echo 'TEST_MARKER is required, for example TEST_MARKER="tpch or tpcds"' >&2; exit 2; }
-	uv run -- python -m pytest -m "$(TEST_MARKER)" --tb=short
+	@[ -n "$${TEST_MARKER:-}" ] || { echo 'TEST_MARKER is required, for example TEST_MARKER="tpch or tpcds"' >&2; exit 2; }
+	uv run -- python -m pytest -m "$${TEST_MARKER:-}" --tb=short
 
 .PHONY: test-pyspark
 test-pyspark:
 	./scripts/run_pyspark_tests.sh
 
-TPCDS_OBT_EQUIVALENCE_SF ?= 0.01
+export TPCDS_OBT_EQUIVALENCE_SF ?= 0.01
 .PHONY: tpcds-obt-equivalence
 tpcds-obt-equivalence:
-	BENCHBOX_TEST_TIER=t2 BENCHBOX_OBT_EQUIVALENCE_REQUIRED=1 BENCHBOX_OBT_EQUIVALENCE_SF=$(TPCDS_OBT_EQUIVALENCE_SF) uv run -- python -m pytest tests/integration/test_tpcds_obt_equivalence.py --tb=short -n 0 --timeout=3600 $(PYTEST_ARGS)
+	BENCHBOX_TEST_TIER=t2 BENCHBOX_OBT_EQUIVALENCE_REQUIRED=1 BENCHBOX_OBT_EQUIVALENCE_SF=$${TPCDS_OBT_EQUIVALENCE_SF:-} uv run -- python -m pytest tests/integration/test_tpcds_obt_equivalence.py --tb=short -n 0 --timeout=3600 $(PYTEST_ARGS)
 
 .PHONY: test-ci
 test-ci:

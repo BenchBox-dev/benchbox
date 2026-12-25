@@ -22,10 +22,11 @@ docs-generate: prompt-quickstarts-check doc-contracts-check docs-reference-inven
 API_CONTRACT_VENV ?= $(or $(RUNNER_TEMP),$(TMPDIR),/tmp)/benchbox-api-contract-venv
 
 .PHONY: api-contract-check
+api-contract-check: export API_CONTRACT_VENV_DIR = $(API_CONTRACT_VENV)
 api-contract-check:
-	@rm -rf "$(API_CONTRACT_VENV)"
-	@uv run -- python scripts/check_api_contract_symbols.py venv --dir "$(API_CONTRACT_VENV)"
-	@uv run -- python scripts/check_api_contract_symbols.py check --python "$(API_CONTRACT_VENV)/bin/python"
+	@rm -rf "$$API_CONTRACT_VENV_DIR"
+	@uv run -- python scripts/check_api_contract_symbols.py venv --dir "$$API_CONTRACT_VENV_DIR"
+	@uv run -- python scripts/check_api_contract_symbols.py check --python "$$API_CONTRACT_VENV_DIR/bin/python"
 
 .PHONY: docs-check
 docs-check: docs-validate docs-generate
@@ -54,7 +55,7 @@ doc-contracts-check:
 
 .PHONY: docs-contract-diff
 docs-contract-diff:
-	uv run -- python scripts/check_docs_contract_changes.py --base-sha "$(BASE_REF)" --always
+	uv run -- python scripts/check_docs_contract_changes.py --base-sha "$${BASE_REF:-}" --always
 
 .PHONY: docs-reference-inventory
 docs-reference-inventory:
