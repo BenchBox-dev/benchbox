@@ -43,6 +43,5 @@
   {"platform": "questdb", "mode": "sql", "disposition": "planned", "item": "tpcdi-local-family-coverage-20261220"},
   {"platform": "singlestore", "mode": "sql", "disposition": "planned", "item": "tpcdi-local-family-coverage-20261220"},
   {"platform": "spark", "mode": "sql", "disposition": "planned", "item": "tpcdi-local-family-coverage-20261220"},
-  {"platform": "sqlite", "mode": "sql", "disposition": "planned", "item": "tpcdi-local-family-coverage-20261220"},
-  {"platform": "velox", "mode": "sql", "disposition": "planned", "item": "tpcdi-local-family-coverage-20261220"}
+  {"platform": "sqlite", "mode": "sql", "disposition": "planned", "item": "tpcdi-local-family-coverage-20261220"}
 ]

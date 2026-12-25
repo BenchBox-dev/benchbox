@@ -32,6 +32,7 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
     "datafusion": EngineSettings(("datafusion",)),
     "clickhouse-local": EngineSettings(("clickhouse-local",)),
     "pyspark": EngineSettings(("pyspark", "duckdb"), ("table_format=delta",), jvm=True),
+    "velox": EngineSettings(("velox", "duckdb"), ("table_format=delta",)),
     "datafusion-df": EngineSettings(("datafusion", "duckdb", "table-formats")),
     "polars-df": EngineSettings(("polars", "duckdb", "table-formats"), seed_ignore_memory_warnings=True),
     "pandas-df": EngineSettings(("pandas", "duckdb", "table-formats")),

@@ -1,0 +1,17 @@
+services:
+  velox-connect:
+    user: root
+    ports:
+      - "4040:4040"
+    configs:
+      - source: spark_defaults
+        target: /opt/spark/conf/spark-defaults.conf
+configs:
+  spark_defaults:
+    content: |
+      spark.jars.packages io.delta:delta-spark_2.13:4.0.1
+      spark.jars.ivy /tmp/ivy
+      spark.sql.extensions io.delta.sql.DeltaSparkSessionExtension
+      spark.sql.catalog.spark_catalog org.apache.spark.sql.delta.catalog.DeltaCatalog
+      spark.sql.ui.retainedExecutions 1000000
+      spark.sql.maxMetadataStringLength 1000

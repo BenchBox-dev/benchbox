@@ -173,6 +173,13 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
         self._spark_session = None
 
+    def tpcdi_hooks(self) -> Any:
+        if self.deployment != "remote":
+            return None
+        from benchbox.platforms.velox_tpcdi import VeloxTPCDIHooks
+
+        return VeloxTPCDIHooks(self)
+
     @property
     def platform_name(self) -> str:
         return "Velox"
