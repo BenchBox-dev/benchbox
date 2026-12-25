@@ -7,6 +7,7 @@
     "A committed layout spec per case defines organized; at least one case uses Z-order, one Hilbert and one Hive partitioning. The 44 budget rows are committed before host time is spent. The organized SF 1 memory limit stays at 1,024 MiB even though the plain limit for clickbench and vector_search rises to 768 MiB with 0.4.11.",
     "uv.lock resolves benchbox-datagen 0.4.10 in the same pull request; the pull request is merged with hosted review and full CI."
   ],
+  "closing_note": "Merged as #5319 (d69571a119) with hosted review and full CI; uv.lock resolves benchbox-datagen 0.4.10. The harness and the workflow list the same eleven cases at SF 1 and 10. Tests cover every verdict branch and prove that a later sample with a changed, missing or extra file fails and that no sample passes without a full validation of the first. Real hosted smokes before the merge: amplab SF 1 passed, and clickbench and vector_search SF 1 stayed within the 1,024 MiB limit.",
   "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n\nRequire completed transactional multipart integration before harness qualification. The 44-cell dual-host organized Parquet budget remains unchanged; no claim of Delta or Iceberg performance certification.\n\n2026-12-23. Despite the word \"default\" in the ID, this item changes no default; organized output stays opt-in. The need on native-direct-parquet-converters-and-derived was removed by owner decision on 2026-12-23.\n\n2026-12-24: feat/organized-datagen-harness at a2f139d0c9, rebased on feat/native-table-parts 8527167847 and pushed, no PR yet. Expected layouts now leave out the fixed row-group size for vector tables, as BenchBox does; a test compares all 11 cases with build_library_layout. 102 harness tests pass and a real vector_search SF 0.01 case passes layout validation.\n\n\n2026-12-24: validation is done once per cell because output is deterministic: ten SF 10 cases took 9,825 s to validate against 2,708 s to measure.\n\n2026-12-24: PR #5319, head 392ca6c297. The review's one finding (0.4.10 scale evidence) is fixed from datagen-contract run 51635389655.",
   "decisions": [
     {
@@ -217,6 +218,15 @@
       "generation": "71873b319e4147cda9a7868a1ba59428",
       "op": "take",
       "op_id": "cf94ae5e1ae744e5831971a06cd573dd",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-25T09:54:06Z",
+      "client": "omp-coding-agent",
+      "generation": "71873b319e4147cda9a7868a1ba59428",
+      "op": "finish",
+      "op_id": "dc71edc767e24253ba578b0a9655c148",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
