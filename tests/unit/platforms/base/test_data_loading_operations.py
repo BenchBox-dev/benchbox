@@ -6,6 +6,7 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -984,7 +985,7 @@ class TestManifestFileSourceV2:
 class TestManifestFileSourceReadFormatHints:
     def test_returns_empty_when_manifest_missing(self, tmp_path):
         src = ManifestFileSource()
-        result = src.read_format_hints(tmp_path / "_datagen_manifest.json", MagicMock(spec=[]), ["t1"])
+        result = src.read_format_hints(tmp_path / "_datagen_manifest.json", MagicMock(spec=[]), {"t1": []})
         assert result == {}
 
     def test_returns_empty_for_v1_manifest(self, tmp_path):
@@ -995,7 +996,7 @@ class TestManifestFileSourceReadFormatHints:
         }
         (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest_data))
         src = ManifestFileSource()
-        result = src.read_format_hints(tmp_path / "_datagen_manifest.json", MagicMock(spec=[]), ["lineitem"])
+        result = src.read_format_hints(tmp_path / "_datagen_manifest.json", MagicMock(spec=[]), {"lineitem": []})
         assert result == {}
 
     def test_returns_format_for_v2_manifest(self, tmp_path):
@@ -1015,7 +1016,7 @@ class TestManifestFileSourceReadFormatHints:
         }
         (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest_data))
         src = ManifestFileSource()
-        result = src.read_format_hints(tmp_path / "_datagen_manifest.json", MagicMock(spec=[]), ["lineitem"])
+        result = src.read_format_hints(tmp_path / "_datagen_manifest.json", MagicMock(spec=[]), {"lineitem": []})
         assert result == {"lineitem": "tbl"}
 
     def test_read_format_hints_defaults_platform_name_to_duckdb(self, tmp_path):
@@ -1037,7 +1038,7 @@ class TestManifestFileSourceReadFormatHints:
         (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest_data))
         src = ManifestFileSource()
 
-        result = src.read_format_hints(tmp_path / "_datagen_manifest.json", MagicMock(spec=[]), ["customer"])
+        result = src.read_format_hints(tmp_path / "_datagen_manifest.json", MagicMock(spec=[]), {"customer": []})
         assert result == {"customer": "tbl"}
 
     def test_uses_platform_name_for_format_selection(self, tmp_path):
@@ -1060,7 +1061,7 @@ class TestManifestFileSourceReadFormatHints:
         src = ManifestFileSource()
         src._platform_name = "bigquery"
         src._table_mode = "native"
-        result = src.read_format_hints(tmp_path / "_datagen_manifest.json", MagicMock(spec=[]), ["customer"])
+        result = src.read_format_hints(tmp_path / "_datagen_manifest.json", MagicMock(spec=[]), {"customer": []})
 
         assert result.get("customer") == "parquet"
 
@@ -1078,7 +1079,7 @@ class TestManifestFileSourceReadFormatHints:
         }
         (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest_data))
         src = ManifestFileSource()
-        result = src.read_format_hints(tmp_path / "_datagen_manifest.json", MagicMock(spec=[]), ["customer"])
+        result = src.read_format_hints(tmp_path / "_datagen_manifest.json", MagicMock(spec=[]), {"customer": []})
         assert "customer" in result
         assert "orders" not in result
 
@@ -1092,7 +1093,7 @@ class TestManifestFileSourceReadFormatHints:
 
         src = ManifestFileSource()
         monkeypatch.setattr("benchbox.core.manifest.load_manifest", bad_load, raising=False)
-        result = src.read_format_hints(manifest_path, MagicMock(), ["t1"])
+        result = src.read_format_hints(manifest_path, MagicMock(), {"t1": []})
         assert result == {}
 
     def test_skips_requested_tables_without_resolved_format(self, tmp_path, monkeypatch):
@@ -1123,7 +1124,7 @@ class TestManifestFileSourceReadFormatHints:
 
         src = ManifestFileSource()
         monkeypatch.setattr("benchbox.core.manifest.get_preferred_format", fake_get_preferred_format)
-        result = src.read_format_hints(manifest_path, MagicMock(spec=[]), ["DimCustomer", "FactTrade"])
+        result = src.read_format_hints(manifest_path, MagicMock(spec=[]), {"DimCustomer": [], "FactTrade": []})
 
         assert result == {"dimcustomer": "csv"}
 
@@ -1717,3 +1718,25 @@ class TestZstdToolProbe:
         monkeypatch.setattr(data_loading.shutil, "which", lambda _cmd: None)
         handler = FileFormatRegistry.get_compression_handler(tmp_path / "x.dat.zst")
         assert isinstance(handler, ZstdHandler)
+
+
+@pytest.mark.parametrize("platform_name", ["clickhouse", "databricks", "redshift", MagicMock()])
+def test_other_platforms_ignore_the_parquet_entries_they_do_not_load(tmp_path, platform_name):
+    source = tmp_path / "customer.tbl"
+    source.write_text("1|\n", encoding="utf-8")
+    partitioned = "customer/c_nationkey=1/part-0.parquet"
+    manifest = {
+        "version": 2,
+        "benchmark": "tpch",
+        "scale_factor": 1.0,
+        "tables": {"customer": {"formats": {"parquet": [{"path": partitioned, "size_bytes": 4, "row_count": 1}]}}},
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    benchmark = SimpleNamespace(tables={"customer": source})
+    resolver = DataSourceResolver(platform_name=platform_name)
+
+    assert [Path(path) for path in resolver.resolve(benchmark, tmp_path).tables["customer"]] == [source]
+
+    (tmp_path / "_datagen_manifest.json").write_text("{", encoding="utf-8")
+
+    assert [Path(path) for path in resolver.resolve(benchmark, tmp_path).tables["customer"]] == [source]

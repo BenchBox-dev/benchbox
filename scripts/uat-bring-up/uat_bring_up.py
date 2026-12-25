@@ -94,6 +94,16 @@ def _bring_down(
         details = result.error or result.stderr or result.stdout or f"exit {result.returncode}"
         print(f"UAT bring-down failed for {spec.platform}: {details}", file=sys.stderr)
         return result.returncode or 1
+    if remove_volumes:
+        sweep = docker_assets.sweep_leaked_mocker_volumes(project_name, spec, dry_run=dry_run)
+        for volume_name in sweep.removed:
+            print(f"removed volume {volume_name}")
+        if sweep.failures:
+            print(
+                f"UAT bring-down left volumes for {spec.platform}: {'; '.join(sweep.failures)}",
+                file=sys.stderr,
+            )
+            return 1
     if not dry_run:
         matrix.invalidate_reachability_cache_after_lifecycle_change()
     print(f"UAT bring-down OK for {spec.platform} (project={project_name})")

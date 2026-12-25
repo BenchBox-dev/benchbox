@@ -7,7 +7,12 @@ from unittest.mock import Mock
 import pytest
 
 from benchbox.core.expected_results.row_count_references import load_row_count_reference
-from benchbox.core.runner.runner import _ensure_data_generated, _pre_run_data_stamp
+from benchbox.core.runner.runner import (
+    _attach_datagen_version,
+    _ensure_data_generated,
+    _pre_run_data_stamp,
+    _validate_manifest_if_present,
+)
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.validation.stream_checks import QueryGeneration, decide_row_count
 from benchbox.utils.cloud_storage import CloudStagingPath
@@ -783,3 +788,105 @@ def test_populated_tables_matching_current_manifest_reuse_manifest(tmp_path: Pat
 
     assert result == (False, True)
     caller.generate_data.assert_not_called()
+
+
+def _write_tbl_and_alternate_manifest(directory: Path, alternate: str) -> None:
+    (directory / "customer.tbl").write_bytes(b"1|\n")
+    other = directory / ("customer" if alternate == "delta" else "customer.parquet")
+    if alternate == "delta":
+        (other / "_delta_log").mkdir(parents=True)
+        (other / "part-0.parquet").write_bytes(b"PAR1")
+    else:
+        other.write_bytes(b"PAR1")
+    manifest = {
+        "version": 2,
+        "benchmark": "tpch",
+        "scale_factor": 1.0,
+        **current_datagen_stamp("tpch"),
+        "parquet_data_generation_identity_hash": "b" * 64,
+        "format_preference": [alternate, "tbl"],
+        "tables": {
+            "customer": {
+                "formats": {
+                    "tbl": [{"path": "customer.tbl", "size_bytes": 3, "row_count": 1}],
+                    alternate: [
+                        {"path": other.name, "size_bytes": 4, "row_count": 1, "is_directory": alternate == "delta"}
+                    ],
+                }
+            }
+        },
+    }
+    (directory / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def test_result_records_the_format_of_the_loaded_files(tmp_path):
+    from types import SimpleNamespace
+
+    from tests.fixtures.result_dict_fixtures import make_benchmark_results
+
+    _write_tbl_and_alternate_manifest(tmp_path, "parquet")
+    path = tmp_path / "_datagen_manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest.update(parquet_writer="benchbox-pyarrow-streaming-v2", parquet_row_group_size=122_880)
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables={"customer": tmp_path / "customer.parquet"})
+
+    result = _attach_datagen_version(
+        make_benchmark_results(benchmark_id="tpch", benchmark_name="tpch", platform="DuckDB", scale_factor=1.0),
+        benchmark,
+        config=BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={}),
+    )
+
+    assert result.data_generation_hash == "b" * 64
+
+
+def test_reuse_rejects_a_changed_file_the_platform_will_load_instead_of_the_preferred_one(tmp_path):
+    from types import SimpleNamespace
+
+    _write_tbl_and_alternate_manifest(tmp_path, "delta")
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables=None)
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={})
+
+    assert _validate_manifest_if_present(benchmark, config, quiet=True, platform_name="redshift")[0]
+    (tmp_path / "customer.tbl").write_text("changed and longer|\n", encoding="utf-8")
+
+    assert not _validate_manifest_if_present(benchmark, config, quiet=True, platform_name="redshift")[0]
+
+
+def test_reuse_rejects_unstamped_parquet_that_the_run_would_load(tmp_path):
+    from types import SimpleNamespace
+
+    _write_tbl_and_alternate_manifest(tmp_path, "parquet")
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables=None)
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={})
+
+    assert not _validate_manifest_if_present(benchmark, config, quiet=True, platform_name="duckdb")[0]
+
+
+@pytest.mark.parametrize("platform_name", ["motherduck", "snowpark-connect"])
+def test_parquet_only_platforms_check_and_measure_the_parquet_they_load(tmp_path, platform_name):
+    from types import SimpleNamespace
+
+    from benchbox.platforms.base.data_loading import resolve_adapter_data_source
+
+    _write_tbl_and_alternate_manifest(tmp_path, "delta")
+    (tmp_path / "customer.parquet").write_bytes(b"PAR1 data")
+    path = tmp_path / "_datagen_manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest.update(parquet_writer="benchbox-pyarrow-streaming-v2", parquet_row_group_size=122_880)
+    manifest["tables"]["customer"]["formats"]["parquet"] = [
+        {"path": "customer.parquet", "size_bytes": 9, "row_count": 1}
+    ]
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables={"customer": tmp_path / "customer"})
+    adapter = SimpleNamespace(
+        platform_name=platform_name, table_mode="native", platform_config=None, requested_table_format=None
+    )
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=1.0, options={})
+
+    loaded = resolve_adapter_data_source(adapter, benchmark, tmp_path).tables
+
+    assert [Path(p) for p in loaded["customer"]] == [tmp_path / "customer.parquet"]
+    assert _validate_manifest_if_present(benchmark, config, quiet=True, platform_name=platform_name)[0]
+    (tmp_path / "customer.parquet").write_bytes(b"changed and longer")
+    assert not _validate_manifest_if_present(benchmark, config, quiet=True, platform_name=platform_name)[0]

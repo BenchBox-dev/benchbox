@@ -618,3 +618,17 @@ def test_changing_the_format_removes_the_listed_files_of_the_old_one(tmp_path):
     for table_format, kept in ((None, ".tbl"), ("parquet", ".parquet"), (None, ".tbl")):
         generate(tmp_path, None, ROWS, table_format=table_format)
         assert {path.suffix for path in tmp_path.glob("orders.*")} == {kept}
+
+
+@pytest.mark.parametrize("escape", ["relative", "absolute"])
+def test_recorded_paths_outside_the_dataset_do_not_pass_the_digest_check(tmp_path, escape):
+    root = tmp_path / "data"
+    generator, _ = generate(root, layout())
+    recorded = manifest(root)
+    assert generator.manifest_matches_datagen_identity(recorded)
+    entry = recorded["tables"]["orders"]["formats"]["parquet"][0]
+    outside = tmp_path / "outside.parquet"
+    outside.write_bytes((root / entry["path"]).read_bytes())
+    entry["path"] = "../outside.parquet" if escape == "relative" else str(outside)
+
+    assert not generator.manifest_matches_datagen_identity(recorded)

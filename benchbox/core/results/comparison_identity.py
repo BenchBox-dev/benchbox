@@ -13,7 +13,8 @@ NOT_RECORDED = "version not recorded"
 MAX_VERSION_LENGTH = 120
 
 _TRUST_SUFFIX = re.compile(r"[-_]trust[-_](?:ci|community|local|unknown)", re.IGNORECASE)
-_MODE_SUFFIXES = (" (dataframe)", " (sql)")
+_MODE_SUFFIXES = (" (dataframe)", " (sql)", " sql")
+_VENDOR_PREFIX = "apache "
 
 
 @dataclass(frozen=True)
@@ -55,12 +56,15 @@ def _mapping(value: Any) -> Mapping[str, Any]:
     return value if isinstance(value, Mapping) else {}
 
 
-def platform_key(bundle: Mapping[str, Any]) -> str:
-    name = _mapping(bundle.get("platform")).get("name")
+def platform_name_key(name: Any) -> str:
     token = _TRUST_SUFFIX.sub("", str(name or "")).strip().lower()
     for suffix in _MODE_SUFFIXES:
         token = token.removesuffix(suffix)
-    return token.replace(" ", "-")
+    return token.removeprefix(_VENDOR_PREFIX).replace(" ", "-")
+
+
+def platform_key(bundle: Mapping[str, Any]) -> str:
+    return platform_name_key(_mapping(bundle.get("platform")).get("name"))
 
 
 def _read_field(bundle: Mapping[str, Any], path: str) -> str | None:

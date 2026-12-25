@@ -262,7 +262,7 @@ class FileArtifactMixin:
 
             for file_path in file_paths:
                 size = file_path.stat().st_size if file_path.exists() else 0
-                row_count = 0
+                row_count = None
                 try:
                     compression = detect_compression(file_path)
                     if compression == "gzip":
@@ -290,13 +290,12 @@ class FileArtifactMixin:
                             row_count = sum(1 for _ in f)
                 except Exception as exc:
                     logging.getLogger(__name__).debug("row counting failed for %s: %s", file_path, exc)
-                    row_count = 0
 
                 manifest["tables"].setdefault(table, []).append(
                     {
                         "path": file_path.name,
                         "size_bytes": size,
-                        "row_count": row_count,
+                        **({} if row_count is None else {"row_count": row_count}),
                     }
                 )
 

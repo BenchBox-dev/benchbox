@@ -15,6 +15,7 @@ from benchbox.core.ai_primitives.benchmark import AIPrimitivesBenchmark
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, SortOrder
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import _manifest_identity_matches
+from benchbox.core.tpcds.constants import TPCDS_TABLE_NAMES
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.core.tpch_skew.generator import TPCHSkewDataGenerator
@@ -33,6 +34,7 @@ from tests.native_contract_stub import registry_contract_manifest
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 EXPECTED_PARQUET_WRITER = "benchbox-datagen-0"
+TPCH_TABLES = ("customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier")
 ROWS = ["2|A|second|", "1|B|first|", "3|B||", "2|A|second|"]
 
 
@@ -83,6 +85,9 @@ def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS):
         selected = kwargs.get("tables")
         if selected is not None:
             inputs = {k: v for k, v in inputs.items() if k in selected}
+        requested = selected if selected is not None else (TPCDS_TABLE_NAMES if benchmark == "tpcds" else TPCH_TABLES)
+        for name in requested:
+            inputs.setdefault(name, ["1|"])
         table_format = kwargs.get("format", "tbl")
         layout = kwargs.get("layout") or {}
         stats = []

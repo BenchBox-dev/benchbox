@@ -56,8 +56,11 @@ _CONTAINERS = [
 ]
 
 _VOLUMES = [
-    {"name": "benchbox-uat-smoke-postgresql_pgdata", "driver": "local"},
-    {"name": "developer_scratch", "driver": "local"},
+    {
+        "id": "benchbox-uat-smoke-postgresql_pgdata",
+        "configuration": {"name": "benchbox-uat-smoke-postgresql_pgdata", "driver": "local"},
+    },
+    {"id": "developer_scratch", "configuration": {"name": "developer_scratch", "driver": "local"}},
 ]
 
 _NETWORKS = [
@@ -226,7 +229,7 @@ def test_custom_project_prefix_reaches_classification():
             return docker_assets.DockerCommandResult(argv_tuple, 0, "[]", "")
         if argv_tuple == ("container", "system", "df"):
             return docker_assets.DockerCommandResult(argv_tuple, 0, _SYSTEM_DF, "")
-        return docker_assets.DockerCommandResult(argv_tuple, 0, "", "")
+        return docker_assets.DockerCommandResult(argv_tuple, 0, "[]", "")
 
     report = container_cleanup.reclaim_container_usage(mode="owned", apply=False, project_prefix="foo", runner=fake)
     assert _targets_by_kind(report) == {
@@ -259,7 +262,7 @@ def test_image_reference_read_from_display_reference_field():
             return docker_assets.DockerCommandResult(argv_tuple, 0, "[]", "")
         if argv_tuple == ("container", "system", "df"):
             return docker_assets.DockerCommandResult(argv_tuple, 0, _SYSTEM_DF, "")
-        return docker_assets.DockerCommandResult(argv_tuple, 0, "", "")
+        return docker_assets.DockerCommandResult(argv_tuple, 0, "[]", "")
 
     report = container_cleanup.reclaim_container_usage(mode="owned", apply=False, runner=fake)
     assert _targets_by_kind(report) == {"image": {"benchbox/tpc-h-linux-arm64:latest"}}
@@ -492,3 +495,12 @@ def test_non_uat_mocker_project_stays_shared_below_max():
 
     max_report = container_cleanup.reclaim_container_usage(mode="max", apply=False, runner=fake)
     assert "myapp-web-1" in {r.display_name for r in max_report.targets}
+
+
+@pytest.mark.parametrize("output", ["", '{"error": "store locked"}', "null", '[{"id": "data"}]'])
+def test_an_unexpected_volume_listing_is_an_error_not_an_empty_store(output):
+    def run(argv):
+        return docker_assets.DockerCommandResult(tuple(argv), 0, output, "")
+
+    with pytest.raises(container_cleanup.ContainerCleanupError):
+        container_cleanup.volumes_by_name(run)

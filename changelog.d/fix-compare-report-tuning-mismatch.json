@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "benchbox compare now says when two results used different tuning, or when a result does not record its tuning. The warning names both sides in text, JSON, Markdown and HTML output; measurements and exit codes do not change."
+    }
+  ]
+}

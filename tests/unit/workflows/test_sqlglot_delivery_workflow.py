@@ -135,8 +135,68 @@ def test_delivery_checks_run_on_the_schedule_dispatch_and_develop_trunk_pushes_n
     assert bool(evaluate(job(name)["if"], context)) is expected
 
 
-def test_runs_are_serialized_and_queued_rather_than_cancelled() -> None:
-    assert load()["concurrency"] == {"group": "sqlglot-delivery", "cancel-in-progress": False, "queue": "max"}
+def test_runs_are_queued_rather_than_cancelled() -> None:
+    concurrency = load()["concurrency"]
+    assert concurrency["cancel-in-progress"] is False
+    assert concurrency["queue"] == "max"
+
+
+def completed(name: str, event: str, branch: str, conclusion: str = "success", owner: str = "BenchBox-dev") -> dict:
+    return {
+        "name": name,
+        "event": event,
+        "head_branch": branch,
+        "conclusion": conclusion,
+        "head_repository": {"full_name": f"{owner}/BenchBox"},
+    }
+
+
+@pytest.mark.parametrize(
+    ("event", "workflow_run"),
+    [
+        ("schedule", {}),
+        ("workflow_dispatch", {}),
+        ("workflow_run", completed("Trunk", "push", "develop")),
+        ("workflow_run", completed("Trunk", "push", "develop", "failure")),
+        ("workflow_run", completed("Trunk", "push", "develop", owner="someone")),
+        ("workflow_run", completed("Trunk", "schedule", "develop")),
+        ("workflow_run", completed("Trunk", "push", "chore/sqlglot-30.1")),
+        ("workflow_run", completed("CI", "pull_request", "develop")),
+        ("workflow_run", completed("CI", "pull_request", "chore/sqlglot-30.1")),
+        ("workflow_run", completed("CI", "pull_request", "chore/sqlglot-30.1", "failure")),
+        ("workflow_run", completed("CI", "pull_request", "chore/sqlglot-30.1", owner="someone")),
+        ("workflow_run", completed("review-gate", "pull_request_target", "chore/sqlglot-30.1")),
+        ("workflow_run", completed("review-gate", "pull_request_target", "develop")),
+        ("workflow_run", completed("review-verdict", "workflow_run", "chore/sqlglot-30.1")),
+        ("workflow_run", completed("review-verdict", "workflow_run", "chore/sqlglot-30.1", "skipped")),
+    ],
+)
+def test_a_run_shares_the_serialized_group_exactly_when_some_job_can_run(
+    event: str, workflow_run: dict[str, Any]
+) -> None:
+    from tests.unit.workflows.workflow_expressions import evaluate, render
+
+    context = {
+        "github": {
+            "repository": "BenchBox-dev/BenchBox",
+            "ref": "refs/heads/develop",
+            "event_name": event,
+            "event": {"workflow_run": workflow_run},
+            "run_id": "123",
+        },
+        "vars": {"SQLGLOT_DELIVERY_ENABLED": "true"},
+        "inputs": {"dry_run": False},
+        "needs": {"prepare": {"outputs": {"state": "adopt"}}},
+    }
+    runs: dict[str, bool] = {}
+    for name, definition in load()["jobs"].items():
+        needs = definition.get("needs", [])
+        needs = [needs] if isinstance(needs, str) else needs
+        assert not re.search(r"\b(always|failure|cancelled)\(\)", definition["if"])
+        runs[name] = all(runs[need] for need in needs) and bool(evaluate(definition["if"], context))
+
+    group = render(load()["concurrency"]["group"], context)
+    assert group == ("sqlglot-delivery" if any(runs.values()) else "sqlglot-delivery-idle-123")
 
 
 def test_the_prepare_job_holds_no_secret_and_no_write_permission() -> None:

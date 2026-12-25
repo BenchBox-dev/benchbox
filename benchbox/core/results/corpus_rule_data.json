@@ -369,6 +369,9 @@
       "duckdb:sql": [
         []
       ],
+      "pandas:dataframe": [
+        []
+      ],
       "polars:dataframe": [
         []
       ],
@@ -379,6 +382,13 @@
           "aggregate_correlated_scalar_subqueries",
           "decorrelate_aggregate_scalar_subqueries",
           "type_union_null_batch_column"
+        ]
+      ],
+      "starrocks:sql": [
+        [
+          "flag_comparisons_to_boolean",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries"
         ]
       ]
     },
@@ -403,6 +413,7 @@
         "decorrelate_aggregate_scalar_subqueries"
       ],
       "duckdb:sql": [],
+      "pandas:dataframe": [],
       "polars:dataframe": [],
       "postgresql:sql": [
         "flag_comparisons_to_boolean",
@@ -410,6 +421,11 @@
         "aggregate_correlated_scalar_subqueries",
         "decorrelate_aggregate_scalar_subqueries",
         "type_union_null_batch_column"
+      ],
+      "starrocks:sql": [
+        "flag_comparisons_to_boolean",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries"
       ]
     },
     "executed_sql_sha256_by_platform": {
@@ -428,11 +444,17 @@
       "duckdb:sql": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ],
+      "pandas:dataframe": [
+        "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
+      ],
       "polars:dataframe": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ],
       "postgresql:sql": [
         "46687b09c96c6d85a246b77da542935a1594a8aeba683ea0cc6204edb0992a5b"
+      ],
+      "starrocks:sql": [
+        "75ff7a5dea164a42df7c5915100c3b2b5c6da3dc6070b372e75a60cecd50fb55"
       ]
     },
     "roles_by_mode": {
@@ -1056,7 +1078,7 @@
       ],
       "datafusion:dataframe": [
         "9d14b93a4898dd7fa41a842389970d4b9e7f51971856399108ddb568dd48367a",
-        "a19c654a236fa20d152da7712c511261176055afd72c028c678b9ff3c6ae5cdd",
+        "1311b59c5317a44c57113c8f291ec57107abf7f38e29da9db5f19597c5a766e3",
         "061095df3d2d6844df011b5d03cbe1a55ba183506cd0afc227013a7bfb1e7264"
       ],
       "datafusion:sql": [
@@ -1066,16 +1088,23 @@
         "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9",
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
+      "pandas:dataframe": [
+        "d455d4df220b4e119b2dd93d42ab93a85c712b4e69148e9945f71f24cc478f5f",
+        "c43ab154ef9e8451c276fe956a307ee18e044be1f79b8b55fa1c352278511334"
+      ],
       "polars:dataframe": [
         "4f94fd19701fd260f671c5c16940dd8811b1d3431fda8f660a4d8b421d5dc452",
         "89c103970bb93d873471c290d0c9f9901a29bb14b982d63f35626710f1dad14c",
         "cf415bb8cf5a5f11bdfce13242681dc51af4fb2e8ba90eebf776b17d0074b644",
         "669b676be2202f982fabd8fb24d50aaa56c9cc1458f0468872208ad1f6bf4d96",
         "0acd36faae7944c510f7f1e2e2ddec80d17c494e8175689f7b527709ecfe515d",
-        "6284b65afaa677a8ab3c16d739974385db18b080320d27b2ab15ca4c3b3915ad",
+        "cdeea515e07bac71ecdec92bb0fc73ae5e2c33755831036c58dfa4db271b8d6d",
         "e1c12af8b2924107fd70c4046001be574b873e508f60e88315b0c092da394678"
       ],
       "postgresql:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
+      "starrocks:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ]
     },
@@ -1126,6 +1155,14 @@
           "xml": "client_python"
         }
       ],
+      "pandas:dataframe": [
+        {
+          "apply": "delta_commit",
+          "boolean": "boolean",
+          "ingest": "arrow_csv",
+          "xml": "client_python"
+        }
+      ],
       "polars:dataframe": [
         {
           "apply": "delta_commit",
@@ -1145,6 +1182,14 @@
           "apply": "update_insert_transaction",
           "boolean": "boolean",
           "ingest": "copy_from_stdin",
+          "xml": "client_python"
+        }
+      ],
+      "starrocks:sql": [
+        {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "stream_load",
           "xml": "client_python"
         }
       ]

@@ -212,7 +212,7 @@ def test_enumerate_records_dataframe_pruned_mutation_and_maintenance_gates():
         assert pruned[(platform, "write_primitives")].rule_id == (
             f"uat.compat.{platform}.write_primitives.benchmark_gate"
         )
-    tpcdi_dataframe = {"datafusion-df", "polars-df"}
+    tpcdi_dataframe = {"datafusion-df", "pandas-df", "polars-df"}
     assert {c.platform for c in result.cells if c.benchmark == "tpcdi"} == tpcdi_dataframe
     tpcdi_rows = [c for c in result.compatibility_pruned if c.benchmark == "tpcdi"]
     assert tpcdi_rows
@@ -666,7 +666,10 @@ def test_execute_managed_docker_tears_down_platform_before_next_starts(tmp_path)
     assert all("-v" in argv and "--remove-orphans" in argv for argv in down_commands)
 
 
-def test_execute_teardown_sweeps_leaked_mocker_volumes_when_resolved_engine_is_mocker(tmp_path, monkeypatch):
+@pytest.mark.parametrize("removal_works", [True, False])
+def test_execute_teardown_sweeps_leaked_mocker_volumes_when_resolved_engine_is_mocker(
+    removal_works, tmp_path, monkeypatch
+):
     monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, "mocker")
     monkeypatch.setattr(docker_assets, "_which_container_cli", lambda cli: f"/opt/homebrew/bin/{cli}")
     docker_assets.resolve_container_cli.cache_clear()
@@ -691,8 +694,12 @@ def test_execute_teardown_sweeps_leaked_mocker_volumes_when_resolved_engine_is_m
                 return docker_assets.DockerCommandResult(argv_tuple, 0, f"local    {leaked_volume}\n", "")
             if argv_tuple[:3] == ("mocker", "volume", "rm"):
                 volume_calls.append(argv_tuple)
-                return docker_assets.DockerCommandResult(argv_tuple, 0, "", "")
-            return docker_assets.DockerCommandResult(argv_tuple, 0, "", "")
+                return docker_assets.DockerCommandResult(argv_tuple, 0 if removal_works else 1, "", "")
+            if _docker_verb(argv) == "ps":
+                return _healthy_ps_result(argv)
+            if _docker_verb(argv) == "stats":
+                return _healthy_stats_result(argv)
+            return docker_assets.DockerCommandResult(argv_tuple, 0, "[]", "")
 
         def recording_runner(platform, benchmark, scale, **kwargs):
             return CellResult(
@@ -716,10 +723,10 @@ def test_execute_teardown_sweeps_leaked_mocker_volumes_when_resolved_engine_is_m
                 sleep_fn=lambda _s: None,
             )
 
-        assert outcome.aborted is False
+        assert outcome.aborted is not removal_works
         sweep_events = [e for e in outcome.docker_events if e.action == "volume-sweep"]
         assert len(sweep_events) == 1
-        assert sweep_events[0].status == "ok"
+        assert sweep_events[0].status == ("ok" if removal_works else "failed")
         assert leaked_volume in sweep_events[0].message
         assert ("mocker", "volume", "ls") in volume_calls
         assert ("mocker", "volume", "rm", leaked_volume) in volume_calls
@@ -1265,7 +1272,7 @@ def test_execute_starrocks_requires_backend_liveness_and_runtime_memory(monkeypa
             return docker_assets.DockerCommandResult(call, 1, "", "BE heartbeat pending")
         if "stats" in call:
             return _healthy_stats_result(argv, limit="8GiB")
-        return docker_assets.DockerCommandResult(call, 0, "", "")
+        return docker_assets.DockerCommandResult(call, 0, "[]", "")
 
     cfg = _managed_docker_cfg(
         "starrocks readiness",
@@ -1310,7 +1317,7 @@ def test_execute_starrocks_reconciles_mismatched_mocker_runtime(monkeypatch, tmp
         if "stats" in call:
             stats_calls += 1
             return _healthy_stats_result(argv, limit="1GB" if stats_calls == 1 else "8GiB")
-        return docker_assets.DockerCommandResult(call, 0, "", "")
+        return docker_assets.DockerCommandResult(call, 0, "[]", "")
 
     cfg = _managed_docker_cfg(
         "starrocks resource reconcile",

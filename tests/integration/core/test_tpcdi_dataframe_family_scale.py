@@ -106,35 +106,29 @@ def datafusion_sql_calls(monkeypatch) -> list[str]:
 @pytest.fixture
 def this_tree_accepted(monkeypatch) -> None:
     rule = copy.deepcopy(corpus_rule.load_data())
-    digest = _etl_evidence(profile_for("datafusion", "dataframe"))["sql_sha256"]
-    rule["tpcdi_etl"]["accepted_sql_sha256"]["datafusion:dataframe"].append(digest)
+    accepted = rule["tpcdi_etl"]["accepted_sql_sha256"]
+    for platform in ("datafusion", "pandas"):
+        digest = _etl_evidence(profile_for(platform, "dataframe"))["sql_sha256"]
+        accepted.setdefault(f"{platform}:dataframe", []).append(digest)
     monkeypatch.setattr(corpus_rule, "load_data", lambda *_: rule)
 
 
-def test_the_datafusion_dataframe_benchmark_passes_without_any_sql(
-    tmp_path, monkeypatch, datafusion_sql_calls, this_tree_accepted
-):
-    from datafusion import SessionContext
-
-    with pytest.raises(AssertionError, match="ran SQL"):
-        SessionContext().from_pydict({"a": [1]}).filter("a > 0")
-    datafusion_sql_calls.clear()
+def assert_the_dataframe_benchmark_passes(platform: str, engine: str, tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
 
     result = CliRunner().invoke(
         cli,
         [
-            *("run", "--platform", "datafusion-df", "--benchmark", "tpcdi", "--scale", "0.01"),
+            *("run", "--platform", platform, "--benchmark", "tpcdi", "--scale", "0.01"),
             *("--phases", "generate,load,power", "--non-interactive"),
         ],
     )
 
     assert result.exit_code == 0, result.output
-    assert datafusion_sql_calls == []
     (path,) = [path for path in tmp_path.rglob("tpcdi_*.json") if not path.name.endswith(".manifest.json")]
     data = json.loads(path.read_bytes())
     assert data["summary"]["validation"] == "passed"
-    assert data["benchmark"]["tpcdi"]["etl"]["platform"] == "datafusion"
+    assert data["benchmark"]["tpcdi"]["etl"]["platform"] == engine
     assert corpus_rule.tpcdi_execution_mode(data) == "dataframe"
     assert corpus_rule.tpcdi_evidence_problems(data) == ()
 
@@ -156,3 +150,40 @@ def test_the_expression_family_equals_the_canonical_sql_at_scale_factor_001(engi
         for row in table.to_pylist()
     )
     assert produced == alerts
+
+
+def test_the_datafusion_dataframe_benchmark_passes_without_any_sql(
+    tmp_path, monkeypatch, datafusion_sql_calls, this_tree_accepted
+):
+    from datafusion import SessionContext
+
+    with pytest.raises(AssertionError, match="ran SQL"):
+        SessionContext().from_pydict({"a": [1]}).filter("a > 0")
+    datafusion_sql_calls.clear()
+
+    assert_the_dataframe_benchmark_passes("datafusion-df", "datafusion", tmp_path, monkeypatch)
+    assert datafusion_sql_calls == []
+
+
+def test_the_pandas_dataframe_benchmark_passes_without_sql_or_another_engine(tmp_path, monkeypatch, this_tree_accepted):
+    import pandas as pd
+
+    from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
+    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+
+    calls: list[str] = []
+
+    def refuse(owner: object, name: str) -> None:
+        def refused(*args, **kwargs):
+            calls.append(name)
+            raise AssertionError(f"pandas DataFrame mode called {name}")
+
+        monkeypatch.setattr(owner, name, refused)
+
+    for name in ("read_sql", "read_sql_query", "read_sql_table"):
+        refuse(pd, name)
+    for adapter in (PolarsDataFrameAdapter, DataFusionDataFrameAdapter):
+        refuse(adapter, "create_context")
+
+    assert_the_dataframe_benchmark_passes("pandas-df", "pandas", tmp_path, monkeypatch)
+    assert calls == []

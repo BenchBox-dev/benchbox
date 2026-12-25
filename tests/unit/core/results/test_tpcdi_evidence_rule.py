@@ -25,6 +25,7 @@ from benchbox.core.results.database import ResultDatabase
 from benchbox.core.results.loader import ResultLoadError, load_result_file
 from benchbox.core.results.result_outcome import facts_for_result, facts_from_json, facts_to_json
 from benchbox.core.results.schema import SchemaV2Validator, build_result_payload
+from benchbox.core.results.submit_classification import classify_result_path
 from benchbox.core.results.tpcdi_audit import tpcdi_bundle_view
 from benchbox.validation.bundle import validate_bundles
 from tests.fixtures.tpcdi_result import (
@@ -640,6 +641,37 @@ def _write(tmp_path: Path, payload: dict[str, Any], name: str = "result.json") -
 
 def _load(tmp_path: Path, payload: dict[str, Any]) -> Any:
     return load_result_file(_write(tmp_path, payload))[0]
+
+
+@pytest.mark.parametrize(
+    ("scale", "audit_fails", "refusal", "state"),
+    [
+        (0.01, False, corpus_rule.CLASS_SUBSCALE, "unofficial"),
+        (3, False, corpus_rule.TPCDI_DIGEST_NOT_ACCEPTED, "schema_violation"),
+        (0.01, True, f"The audit passed {AUDIT_TESTS - 1} of {AUDIT_TESTS} tests.", "schema_violation"),
+    ],
+)
+def test_an_unaccepted_digest_only_refuses_what_could_be_published(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scale: float, audit_fails: bool, refusal: str, state: str
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    payload = complete_payload(scale)
+    _block(payload)["etl"]["sql_sha256"] = "0" * 64
+    if audit_fails:
+        _fail_audit(payload)
+
+    assert corpus_rule.tpcdi_public_refusal(payload) == refusal
+    assert classify_result_path(_write(tmp_path, payload)).value == state
+
+
+def test_an_unaccepted_digest_is_reported_beside_another_provenance_mismatch() -> None:
+    payload = complete_payload(0.01)
+    _block(payload)["etl"].update(sql_sha256="0" * 64, base="otherbase@0000000")
+
+    assert corpus_rule.tpcdi_evidence_problems(payload) == (
+        "The ETL provenance does not match the shipped TPC-DI profile.",
+        corpus_rule.TPCDI_DIGEST_NOT_ACCEPTED,
+    )
 
 
 def test_a_complete_bundle_has_no_problems() -> None:

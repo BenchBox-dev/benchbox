@@ -34,6 +34,7 @@ from benchbox.utils.datagen_manifest import (
     compute_entry_size,
     directory_sha256,
     get_table_files,
+    manifest_entry_path,
     recorded_sha256,
     require_manifest_files,
     resolve_compression_metadata,
@@ -259,7 +260,7 @@ def write_native_tables(
         threads=threads,
         **({"parts": parts} if (table_format == "tbl" or layout) and parts > 1 else {}),
         **({"part": list(selected_parts)} if selected_parts is not None else {}),
-        **({"digests": True} if table_format == "parquet" else {}),
+        digests=True,
         **library_options,
     )
     extension = DELIMITED_EXTENSIONS[benchmark_key] if table_format == "tbl" else None
@@ -546,6 +547,9 @@ def _write_open_table(
         layout={table: dict(layout)},
     )
     committed = json.loads(module.commit_table(root, [receipt], expected_version=expected_version, replace=replaced))
+    staged = set((root / json.loads(receipt)["directory"]).glob("*.parquet"))
+    for unused in staged - {root / file["path"] for file in committed["files"]}:
+        unused.unlink()
     return NativeTableFile(
         path,
         sum(file["rows"] for file in committed["files"]),
@@ -774,6 +778,22 @@ def _write_organized_open_tables(
     return NativeGeneration(version=version, files=files, output_stamp=output_stamp)
 
 
+def _complete_native_tables(
+    request: NativeLibraryRequest,
+    output_dir: Path,
+    owned: Mapping[str, set[str]],
+    generated: Mapping[str, NativeTableFile],
+    requested: Sequence[str],
+) -> None:
+    if missing := [table for table in requested if table not in generated]:
+        raise DatagenBackendError(
+            f"benchbox-datagen did not produce the requested {request.benchmark} tables {missing} "
+            f"at scale factor {request.scale_factor:g}"
+        )
+    for table, file in generated.items():
+        remove_replaced_files(output_dir, table, owned.get(table, ()), [part.path for part in file.parts])
+
+
 def _write_plain_organization(
     request: NativeLibraryRequest,
     output_dir: Path,
@@ -781,11 +801,11 @@ def _write_plain_organization(
     tables: Sequence[str] | None,
     parts: int,
     owned: Mapping[str, set[str]],
+    requested: Sequence[str],
 ) -> tuple[NativeGeneration, dict[str, Path | list[Path]]]:
     retire_manifest(output_dir, owned)
     generation = write_native_tables(request, output_dir, tables=tables, parts=parts)
-    for table, file in generation.files.items():
-        remove_replaced_files(output_dir, table, owned.get(table, ()), [part.path for part in file.parts])
+    _complete_native_tables(request, output_dir, owned, generation.files, requested)
     return generation, {table: file.part_paths for table, file in generation.files.items()}
 
 
@@ -818,7 +838,9 @@ def write_native_organized_tables(
     for table in parquet_tables:
         owned.setdefault(table, set()).add(f"{table}.parquet")
     if not library_layout:
-        return _write_plain_organization(request, output_dir, tables=tables, parts=plain_parts, owned=owned)
+        return _write_plain_organization(
+            request, output_dir, tables=tables, parts=plain_parts, owned=owned, requested=target_tables
+        )
 
     assert config is not None
     organized_tables = [table for table in target_tables if table in library_layout]
@@ -849,8 +871,7 @@ def write_native_organized_tables(
     combined_files = dict(organized.files)
     if plain_targets:
         combined_files.update(write_native_tables(request, output_dir, tables=plain_targets, parts=plain_parts).files)
-    for table, table_file in combined_files.items():
-        remove_replaced_files(output_dir, table, owned.get(table, ()), [part.path for part in table_file.parts])
+    _complete_native_tables(request, output_dir, owned, combined_files, target_tables)
     ordered_files = {table: combined_files[table] for table in target_tables if table in combined_files}
     return (
         replace(organized, files=ordered_files),
@@ -1000,10 +1021,13 @@ class NativeDatagenMixin(DatagenBackendBinding):
         local_dir = cls._local_output_dir(output_dir)
         if local_dir is None:
             return True
+        try:
+            paths = [manifest_entry_path(local_dir, dict(entry)) for entry in fmt_entries]
+        except ValueError:
+            return False
         if output_format in OPEN_TABLE_FORMATS:
             expected_digest = expected_hash.rsplit(":", 1)[-1]
-            for entry in fmt_entries:
-                table_dir = local_dir / entry["path"]
+            for entry, table_dir in zip(fmt_entries, paths, strict=True):
                 if not table_dir.exists():
                     return False
                 if open_table_commit_digest(output_format, table_dir) != expected_digest:
@@ -1014,8 +1038,8 @@ class NativeDatagenMixin(DatagenBackendBinding):
             return True
         return all(
             entry.get("metadata", {}).get("layout_hash") == expected_hash
-            and matches_digest(local_dir / entry["path"], entry["size_bytes"], recorded_sha256(entry))
-            for entry in fmt_entries
+            and matches_digest(path, entry["size_bytes"], recorded_sha256(entry))
+            for entry, path in zip(fmt_entries, paths, strict=True)
         )
 
     def _layout_hashes_match(self, manifest: Mapping[str, Any], expected_layout: Mapping[str, Any] | None) -> bool:
@@ -1208,6 +1232,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
                     part.path,
                     row_count=part.rows,
                     size_bytes=part.size_bytes,
+                    sha256=part.sha256,
                     metadata=dict(source_metadata) if source_metadata else None,
                 )
             return
