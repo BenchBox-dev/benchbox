@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "The bundle, the Explorer commit and the observed behavior are recorded.",
+    "Unavailable scan and cost figures are shown as unavailable, not as zero.",
+    "Any fix is linked, or the item records that none was needed."
+  ],
+  "context": "Recorded as not proven when redshift-trust-results closed.",
+  "description": "## Problem\nResults now record table_mode and external_format, and comparing native with external runs needs an explicit flag. Explorer lives in BenchBox-dev/benchbox-site and has never been checked with an external result. It could rank an external run beside native ones without saying so.\n\n## Change\nLoad one generated, clearly synthetic external bundle into a local Explorer build. If it loads and is labelled or kept apart, record that and close. Otherwise file the smallest fix in the site repository.\n\n## Decision gates\n- How external results should appear (label, filter or separate ranking) is the owner's choice. Show the current behavior before asking.\n- Publishing any external result is out of scope.\n\n## Verification rubric\nPass: a screenshot and the loaded data show table mode, and the external result is not ranked against native results without a label.\nFail: the bundle is rejected, the mode is missing, or it is mixed in silently.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.\n- Never add the synthetic bundle to the published results.",
+  "links": [
+    "redshift-trust-results",
+    "benchbox/core/results/execution_variant.py"
+  ],
+  "sessions": [
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-25T18:46:31Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f5cb46fee58347d496936105583327fa",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    }
+  ]
+}
