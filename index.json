@@ -56610,6 +56610,15 @@
       "status": "done",
       "title": "Redshift: bring approximate-aggregate + sketch coverage to the natural HLL-only ceiling"
     },
+    "redshift-spectrum-cost-estimate-20261225": {
+      "claim": null,
+      "needs": [
+        "redshift-live-cache-scan-check-20261225"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Decide whether to estimate Redshift Spectrum charges for external runs"
+    },
     "redshift-tpc-h-production-readiness-fixes": {
       "claim": null,
       "needs": [],
