@@ -1,0 +1,22 @@
+name: stream-load-probe
+on:
+  pull_request:
+    paths: ['probe/**', '.github/workflows/zz-stream-load-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [doris, starrocks]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - run: uv sync --group dev --extra ${{ matrix.engine }}
+      - run: |
+          sudo sysctl -w vm.max_map_count=2000000
+          docker compose -f docker/${{ matrix.engine }}/docker-compose.yml up -d --wait --wait-timeout 600
+      - run: PYTHONPATH=. uv run --no-sync -- python probe/probe.py ${{ matrix.engine }}
