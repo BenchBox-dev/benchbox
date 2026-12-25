@@ -137,11 +137,13 @@ def test_sqlite_keeps_the_compound_operator(operator, expected):
     assert _values(plan, "join_type") == []
 
 
-def test_sqlite_index_search_outside_a_join_is_a_filter():
-    plan = SQLiteQueryPlanParser().parse_explain_output("q", "3|0|SEARCH i USING INDEX i_a (a>? AND a<?)")
+def test_sqlite_index_search_outside_a_join_matches_the_same_query_without_the_index():
+    indexed = SQLiteQueryPlanParser().parse_explain_output("q", "3|0|SEARCH i USING INDEX i_a (a>? AND a<?)")
+    unindexed = SQLiteQueryPlanParser().parse_explain_output("q", "3|0|SCAN i")
 
-    assert _values(plan, "filter_expressions") == ["a>? AND a<?"]
-    assert _values(plan, "join_conditions") == []
+    assert _values(indexed, "filter_expressions") == []
+    assert _values(indexed, "join_conditions") == []
+    assert indexed.plan_fingerprint == unindexed.plan_fingerprint
 
 
 def test_questdb_index_scan_column_is_not_taken_for_the_table():

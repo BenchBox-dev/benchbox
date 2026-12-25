@@ -209,9 +209,9 @@ class SQLiteQueryPlanParser(QueryPlanParser):
             kwargs["table_name"] = details["table_name"]
         if details.get("join_type"):
             kwargs["join_type"] = JoinType(details["join_type"])
-        if constraint := details.get("constraint"):
-            joined = op_dict["joined"] or "join_type" in details or text.startswith("BLOOM FILTER")
-            kwargs["join_conditions" if joined else "filter_expressions"] = [constraint]
+        constraint = details.get("constraint")
+        if constraint and (op_dict["joined"] or "join_type" in details or text.startswith("BLOOM FILTER")):
+            kwargs["join_conditions"] = [constraint]
         if logical_type == LogicalOperatorType.SORT or logical_type == LogicalOperatorType.AGGREGATE:
             kwargs["properties"] = {"temp_btree": "TEMP B-TREE" in text.upper()}
 

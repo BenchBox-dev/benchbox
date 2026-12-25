@@ -255,31 +255,5 @@
    }
   }
  },
- "known_gaps": {
-  "aggregate_changed.group_keys": "group keys are printed but left inside the aggregate text",
-  "aggregate_changed.table": "table names keep the database and schema prefix, which carries the scale",
-  "anti.table": "table names keep the database and schema prefix, which carries the scale",
-  "change.filter": "scan filters are not recorded",
-  "change.limit": "a plain LIMIT is not recorded",
-  "filter.filter": "scan filters are printed but not recorded",
-  "filter.table": "table names keep the database and schema prefix, which carries the scale",
-  "filter_changed.filter": "scan filters are printed but not recorded",
-  "filter_changed.table": "table names keep the database and schema prefix, which carries the scale",
-  "group_two_aggregates.group_keys": "group keys are printed but left inside the aggregate text",
-  "group_two_aggregates.table": "table names keep the database and schema prefix, which carries the scale",
-  "inner.table": "table names keep the database and schema prefix, which carries the scale",
-  "left.table": "table names keep the database and schema prefix, which carries the scale",
-  "limit.limit": "a plain LIMIT is printed but not recorded",
-  "limit.table": "table names keep the database and schema prefix, which carries the scale",
-  "limit_changed.limit": "a plain LIMIT is printed but not recorded",
-  "limit_changed.table": "table names keep the database and schema prefix, which carries the scale",
-  "order_by.table": "table names keep the database and schema prefix, which carries the scale",
-  "order_changed.table": "table names keep the database and schema prefix, which carries the scale",
-  "semi.table": "table names keep the database and schema prefix, which carries the scale",
-  "subquery.table": "table names keep the database and schema prefix, which carries the scale",
-  "top_n.filter": "scan filters are printed but not recorded",
-  "top_n.table": "table names keep the database and schema prefix, which carries the scale",
-  "two_column_join.table": "table names keep the database and schema prefix, which carries the scale",
-  "union.table": "table names keep the database and schema prefix, which carries the scale"
- }
+ "known_gaps": {}
 }

@@ -390,7 +390,7 @@ def test_warmup_executions_are_not_captured_or_saved(tmp_path):
     assert [entry["run_type"] for entry in payload["queries"].values()] == ["measurement"]
 
 
-@pytest.mark.parametrize(("platform", "expected"), [("duckdb", []), ("postgresql", None)])
+@pytest.mark.parametrize(("platform", "expected"), [("duckdb", []), ("postgresql", ["limit"]), ("snowflake", None)])
 def test_header_tells_an_empty_field_list_from_an_unknown_one(platform, expected, tmp_path):
     plan = _parse("duckdb", "filter")
     plan.platform = platform

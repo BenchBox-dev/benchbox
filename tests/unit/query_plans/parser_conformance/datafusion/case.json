@@ -236,37 +236,5 @@
    }
   }
  },
- "known_gaps": {
-  "aggregate_changed.aggregates": "aggr=[...] is printed but not recorded",
-  "aggregate_changed.table": "file names are printed but no table name is recorded",
-  "anti.join_type": "join_type= is ignored and mode=CollectLeft is read as a left join",
-  "anti.table": "file names are printed but no table name is recorded",
-  "change.aggregate": "aggregates are not recorded",
-  "change.inner_to_left": "join types are misread",
-  "change.limit": "limits are not recorded",
-  "change.semi_to_anti": "join types are misread",
-  "filter.table": "file names are printed but no table name is recorded",
-  "filter_changed.table": "file names are printed but no table name is recorded",
-  "group_two_aggregates.aggregates": "aggr=[...] is printed but not recorded",
-  "group_two_aggregates.table": "file names are printed but no table name is recorded",
-  "inner.join_type": "join_type= is ignored and mode=CollectLeft is read as a left join",
-  "inner.table": "file names are printed but no table name is recorded",
-  "left.join_type": "join_type= is ignored and mode=CollectLeft is read as a left join",
-  "left.table": "file names are printed but no table name is recorded",
-  "limit.limit": "limit= and TopK(fetch=) are printed but not recorded",
-  "limit.table": "file names are printed but no table name is recorded",
-  "limit_changed.limit": "limit= and TopK(fetch=) are printed but not recorded",
-  "limit_changed.table": "file names are printed but no table name is recorded",
-  "order_by.table": "file names are printed but no table name is recorded",
-  "order_changed.table": "file names are printed but no table name is recorded",
-  "semi.join_type": "join_type= is ignored and mode=CollectLeft is read as a left join",
-  "semi.table": "file names are printed but no table name is recorded",
-  "subquery.aggregates": "aggr=[...] is printed but not recorded",
-  "subquery.table": "file names are printed but no table name is recorded",
-  "top_n.limit": "limit= and TopK(fetch=) are printed but not recorded",
-  "top_n.table": "file names are printed but no table name is recorded",
-  "two_column_join.join_type": "join_type= is ignored and mode=CollectLeft is read as a left join",
-  "two_column_join.table": "file names are printed but no table name is recorded",
-  "union.table": "file names are printed but no table name is recorded"
- }
+ "known_gaps": {}
 }
