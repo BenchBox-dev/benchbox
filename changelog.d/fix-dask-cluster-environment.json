@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Closing a Dask DataFrame run that started a local cluster now restores the thread-count and other environment variables the cluster changed, so later work in the same process is not limited by them."
+      "text": "In earlier releases, a Dask DataFrame run on the default distributed engine left OMP_NUM_THREADS, MKL_NUM_THREADS and OPENBLAS_NUM_THREADS set to 1, along with other variables, so engines run later in the same process could be limited to one thread. Closing the adapter now restores the environment."
     }
   ]
 }
