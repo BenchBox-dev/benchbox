@@ -1,0 +1,39 @@
+name: TPC-DI PySpark DataFrame runs
+
+on:
+  push:
+    branches: [chore/tpcdi-pyspark-dataframe-runs]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tpcdi-pyspark-dataframe-runs
+  cancel-in-progress: true
+
+env:
+  BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+
+jobs:
+  gaps:
+    name: family gaps at scale 0.01
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install
+        run: |
+          uv sync --frozen --group dev --extra duckdb --extra pyspark --extra table-formats --extra polars --extra datafusion --extra dask
+          echo "BENCHBOX_DATA_DIR=$GITHUB_WORKSPACE/benchmark_runs" >> "$GITHUB_ENV"
+      - name: Family transforms on PySpark against DuckDB
+        run: uv run --no-sync -- python scripts/tpcdi/pyspark_family_gaps.py 0.01
