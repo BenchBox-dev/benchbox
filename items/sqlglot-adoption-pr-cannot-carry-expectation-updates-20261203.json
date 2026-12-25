@@ -4,7 +4,7 @@
     "The owner's choice is recorded; for (a) or (b) a replay with a deliberately changed expectation shows the adoption PR passing without a manual PR; for (c) the SQLGlot delivery doc and sqlglot-e2e-first-release-certification describe the manual route and when it applies.",
     "Delivery verification steps are unchanged (diff of the delivery workflow's verification steps shown)."
   ],
-  "context": "From the AdoptSqlglot3036 report (2026-12-02): #4573 closed, #4595 closed, #4599 merged 447aef1d.\n\nAnother instance (2026-12-10): adopting benchbox-sqlglot 30.39.0.1 needed one baseline update, mysql-percentile-decorator (expected SyntheticPercentileDecorator -> UnsupportedError, upstream tobymao/sqlglot#9524), so the App-opened delivery refused adoption and it went through the manual route (item sqlglot-adopt-30-39-0-1-20261210).\n\n2026-12-23: two more adoptions needed a hand-written test edit, which an App PR cannot carry. 30.41.0.2 (#5153) added the 14 TPC-DI batch-2 names to TPCDI_REWRITES in tests/unit/utils/test_apply_rewrite.py and re-recorded the golden corpus. 30.41.0.5 (#5262) added one name, try_cast_to_pattern_check, with no SQL change at all. So include name registries in the inventory, not only SQL expectations: every fork release that adds a rewrite fails this test. Cheapest candidate for option (a): derive the list from the adopted runtime, if the test still catches a rewrite that disappears. 30.41.0.4 (#5236) needed no test edit and was adopted by hand only because the App proposed nothing (sqlglot-delivery-queue-full-20261223).\n\n2026-12-24: 30.41.0.6 (#5294) needed four more names in TPCDI_REWRITES and changed no recorded SQL.",
+  "context": "From the AdoptSqlglot3036 report (2026-12-02): #4573 closed, #4595 closed, #4599 merged 447aef1d.\n\nAnother instance (2026-12-10): adopting benchbox-sqlglot 30.39.0.1 needed one baseline update, mysql-percentile-decorator (expected SyntheticPercentileDecorator -> UnsupportedError, upstream tobymao/sqlglot#9524), so the App-opened delivery refused adoption and it went through the manual route (item sqlglot-adopt-30-39-0-1-20261210).\n\n2026-12-23: two more adoptions needed a hand-written test edit, which an App PR cannot carry. 30.41.0.2 (#5153) added the 14 TPC-DI batch-2 names to TPCDI_REWRITES in tests/unit/utils/test_apply_rewrite.py and re-recorded the golden corpus. 30.41.0.5 (#5262) added one name, try_cast_to_pattern_check, with no SQL change at all. So include name registries in the inventory, not only SQL expectations: every fork release that adds a rewrite fails this test. Cheapest candidate for option (a): derive the list from the adopted runtime, if the test still catches a rewrite that disappears. 30.41.0.4 (#5236) needed no test edit and was adopted by hand only because the App proposed nothing (sqlglot-delivery-queue-full-20261223).\n\n2026-12-24: 30.41.0.6 (#5294) needed four more names in TPCDI_REWRITES and changed no recorded SQL.\n\nPlan 2026-12-25: (1) record the inventory; (2) in tests/unit/utils/test_apply_rewrite.py replace the exact match with 'every listed rewrite is exposed', and prove it both ways: passes with an extra rewrite, fails with one removed; (3) document when and how to adopt by hand; (4) one PR through normal review. Gate: if any other test pins the full rewrite list, stop and report it. Of the last five hand adoptions, #5262, #5294 and #5334 edited only this test.",
   "decisions": [
     {
       "actor": "sqlglot-fork-maintenance",
@@ -64,6 +64,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "5337b51ae5374ff59d0a0a125ced9c25",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-25T17:44:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "906d74124b4e4826b54a8f5d0098f692",
       "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
     }
   ]
