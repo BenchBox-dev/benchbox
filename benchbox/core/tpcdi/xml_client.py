@@ -4,6 +4,7 @@ import re
 import xml.etree.ElementTree as ElementTree
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
@@ -119,6 +120,6 @@ def parse(sql: str, path: str | Path | list[str]) -> Any:
 
     spec = field_spec(sql)
     paths = path if isinstance(path, list) else [path]
-    rows = [row for item in paths for row in parse_rows(spec, item)]
+    rows = list(chain.from_iterable(parse_rows(spec, item) for item in paths))
     columns = list(zip(*rows, strict=True)) if rows else [()] * len(spec.fields)
     return pa.table({name: pa.array(values, type=pa.string()) for name, values in zip(spec.columns, columns)})
