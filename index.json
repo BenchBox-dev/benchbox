@@ -68382,6 +68382,13 @@
       "status": "done",
       "title": "Land the CustomerMgmt XPath fix for SF100 and replace the DuckDB SF5 result under the corrected ETL"
     },
+    "tpcdi-dask-family-slice-near-timeout-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "test_dataframe_family_slice[dask] runs close to its 60 s limit and can fail unrelated PRs"
+    },
     "tpcdi-dataframe-dask-20261220": {
       "claim": null,
       "needs": [

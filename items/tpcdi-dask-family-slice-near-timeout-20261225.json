@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Record where the time goes (setup, ingest, each phase, comparison) from one hosted run.",
+    "Bring the hosted p95 to 35 s or less by removing repeated setup or by moving the test to the tier that fits its cost, with the same assertions still required for changes to the DataFrame ETL.",
+    "Three hosted runs in a row pass within the new time, and no other engine case of the test lost coverage."
+  ],
+  "context": "Not part of the TPC-DI closeout. Related: tpcdi-dataframe-dask-20261220.",
+  "description": "On PR #5361 the core job failed once because test_dataframe_family_slice[dask] passed 60 s; the rerun passed. Its baseline p95 is 46 s, reported by the worker. The test uses the threaded Dask engine, which that PR did not change. It checks real behaviour (Dask matches the canonical SQL), so it must stay.\n\nGuardrails: no higher timeout, retry, skip or weaker comparison as the fix.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-25T23:17:24Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9de2097677c84c94988569caa2d01310",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    }
+  ]
+}
