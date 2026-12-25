@@ -59242,6 +59242,13 @@
       "status": "dropped",
       "title": "Results-publishing coverage work"
     },
+    "results-small-fidelity-gaps-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Keep the seed on reload, label warmup rows in CSV, and reject negative platform figures"
+    },
     "results-validate-skips-non-bundle-json-20261114": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "A round-trip test keeps the seed for a benchmark other than tpcds_obt.",
+    "CSV rows carry run_type in both the local and the cloud writer.",
+    "A negative figure is reported as a problem, and null and zero are still accepted.",
+    "Existing published results still pass validation, with the command recorded."
+  ],
+  "context": "Gaps 2 and 3 were recorded as accepted limits when redshift-trust-results closed. Gap 1 was found by the tests written for that work.",
+  "description": "## Problem\nThree small gaps in benchbox/core/results on develop d15d6bb7e3:\n1. Loading a result and saving it again loses `config.seed` for every benchmark except tpcds_obt (`_execution_receipt` in loader.py).\n2. The detailed CSV export has no run_type column, so warmup rows look like measured rows (`_export_csv_detailed` in exporter.py).\n3. Negative values in `platform_timing.requests[].fields`, such as external_scan_bytes or planning_time, pass validation (`_request_problems` in timing_fields.py). Reproduced on 2026-12-25. It takes a malformed file to matter.\n\n## Change\nRestore the seed like the other run settings, add a run_type column at the end of the CSV, and reject negative figures. One PR.\n\n## Decision gates\n- Check who reads the CSV by column position first. If a published consumer does, ask the owner before adding the column.\n- Check that no platform legitimately reports a negative field. If one does, limit the rule to named byte, row and duration fields.\n- No new result schema version. If a fix seems to need one, stop and ask.\n\n## Verification rubric\nPass: seed survives load, save, load; a warmup row and a measured row differ in the CSV, for local and cloud output; negative figures give a named problem; all published result files still validate.\nFail: any existing valid result is rejected or its recorded values change.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.",
+  "links": [
+    "benchbox/core/results/loader.py",
+    "benchbox/core/results/exporter.py",
+    "benchbox/core/results/timing_fields.py",
+    "redshift-trust-results"
+  ],
+  "sessions": [
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-25T18:46:18Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a545f629370d470aa52d46b3cee2ed44",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    }
+  ]
+}
