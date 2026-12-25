@@ -210,7 +210,7 @@ HELD_LABELS = {
     HELD_KNOWN_DEFECT: "Not ranked: known defect",
     HELD_FAILED_VALIDATION: "Not ranked: validation did not pass",
     HELD_RETIRED_XML_READER: (
-        "Not ranked: measured with an XML reader BenchBox no longer uses; not comparable with current DuckDB results"
+        "Not ranked: measured with an XML reader BenchBox no longer uses; not comparable with current results"
     ),
 }
 

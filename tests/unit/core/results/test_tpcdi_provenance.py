@@ -246,7 +246,7 @@ def test_a_result_measured_with_the_retired_xml_reader_is_accepted_and_not_ranke
     assert (outcome.lanes, outcome.held_reason, outcome.score_source) == ((), "retired_xml_reader", None)
     assert (outcome.public_admission, outcome.maintainer_admission) == (True, True)
     assert outcome.labels[-1] == (
-        "Not ranked: measured with an XML reader BenchBox no longer uses; not comparable with current DuckDB results"
+        "Not ranked: measured with an XML reader BenchBox no longer uses; not comparable with current results"
     )
     polars = as_polars_dataframe(complete_payload())
     assert derive_outcome(facts_from_result(polars)).lanes == (LANE_OWN,)
