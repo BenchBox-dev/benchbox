@@ -27477,12 +27477,17 @@
       "title": "Evaluate and integrate the most useful mattpocock/skills workflows into BenchBox, replacing accreted local skills"
     },
     "adopt-shared-review-config-20261223": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-26T01:51:03Z",
+        "generation": "8572b59359764fd9b65ababff99e0f93",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204"
+      },
       "needs": [
         "retire-claude-5-5-grants-20261222"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Move BenchBox to the new Theseus release and make it the shared review-setting source"
     },
     "adopt-theseus-0-3-14-20261224": {
