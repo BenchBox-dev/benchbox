@@ -8,7 +8,8 @@
   "acceptance_met": [
     "The cause is recorded: an endless cycle or fast growth, with the shrunk query.",
     "A fork test with the shrunk query fails on 30.41.0.4 and passes after the fix, bounded by attempts.",
-    "Output hashes are identical before and after for the TPC-DI audit, validation and visibility scripts on every admitted platform, and for at least 4,000 generated queries that finish today."
+    "Output hashes are identical before and after for the TPC-DI audit, validation and visibility scripts on every admitted platform, and for at least 4,000 generated queries that finish today.",
+    "The fork release is adopted on develop with CI passed and hosted review SHIP; the release and pull request are cited."
   ],
   "context": "2026-12-24: cause is fast growth, not a cycle. Key queries copied filters on other correlated subqueries, and every copy was rewritten again: 2, 3 and 4 sibling filters take 4, 29 and 1,248 rewrites; 5 do not finish in practice. Smallest case: SELECT o.k FROM o WHERE five filters of the form o.vN < (SELECT MAX(t.v) FROM t WHERE t.k = o.k AND t.f = N). The query above does finish, in about 40 s, mostly spent copying the whole statement for each hoist check. Fix: fork PR #281 (30.41.0.7).\n\n2026-12-24: fork PR #281 merged at 22:51 UTC as d4088e31a2ef8b733c1a78213dccac17ad5faa24 (30.41.0.7, also ships #279 and #280). Proof: 28 TPC-DI scripts on 7 admitted profiles and the same scripts on 5 upcoming engine branches are byte-identical; 7,995 generated queries that finished before are identical, 5 earlier timeouts counted separately; both new tests fail on 30.41.0.6; the #266 attempts test passes unchanged. Remaining: delivery and BenchBox adoption.",
   "decisions": [
@@ -67,6 +68,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "064ae54be0954991add417f4d3947725",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-25T04:35:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "81c49bebeeff457aa41bcb4ad97b5c70",
       "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
     }
   ]
