@@ -102,7 +102,7 @@ def recover_abandoned_uat_docker_usage(
             result = run(list(argv))
             results.append(CleanupCommandResult(argv=argv, result=result))
             if not result.succeeded:
-                raise DockerCleanupError(f"Docker cleanup failed: {shlex.join(argv)}: {_result_detail(result)}")
+                raise DockerCleanupError(f"Docker cleanup failed: {shlex.join(argv)}: {result.detail}")
     else:
         results = [CleanupCommandResult(argv=argv) for argv in commands]
 
@@ -349,11 +349,7 @@ def _run_required(run: DockerRunner, argv: list[str]) -> docker_assets.DockerCom
     result = run(argv)
     if result.succeeded:
         return result
-    raise DockerCleanupError(f"Docker inventory command failed: {shlex.join(argv)}: {_result_detail(result)}")
-
-
-def _result_detail(result: docker_assets.DockerCommandResult) -> str:
-    return result.error or result.stderr.strip() or result.stdout.strip() or f"exit code {result.returncode}"
+    raise DockerCleanupError(f"Docker inventory command failed: {shlex.join(argv)}: {result.detail}")
 
 
 def _json_lines(stdout: str) -> list[dict[str, object]]:

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed a killed organized data generation leaving its hidden `.organized-*` folder in the data directory. The next organized generation now removes folders whose run has ended."
+    }
+  ]
+}

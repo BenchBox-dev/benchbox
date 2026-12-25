@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import os
 import time
 import uuid
 from collections.abc import Callable, Iterator, Mapping
@@ -16,7 +17,11 @@ from typing import Any, Literal
 from benchbox.core.benchmark_loader import (
     get_benchmark_instance,
 )
-from benchbox.core.benchmark_registry import get_benchmark_metadata, validate_scale_factor
+from benchbox.core.benchmark_registry import (
+    get_benchmark_id_for_class_name,
+    get_benchmark_metadata,
+    validate_scale_factor,
+)
 from benchbox.core.constants import (
     GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS,
     GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS,
@@ -571,6 +576,7 @@ def _resolve_effective_table_format(
     manifest_path: Any,
     config_options: Mapping[str, Any],
     *,
+    benchmark: Any,
     platform_name: str | None = None,
     platform_config: Mapping[str, Any] | None = None,
 ) -> str | None:
@@ -585,35 +591,65 @@ def _resolve_effective_table_format(
     tables = manifest.get("tables")
     if not isinstance(tables, Mapping) or not tables or manifest_path is None:
         return None
-    try:
-        from benchbox.core.manifest import ManifestV2, get_preferred_format, load_manifest
-
-        loaded_manifest = load_manifest(manifest_path)
-        if not isinstance(loaded_manifest, ManifestV2):
-            return None
-        table_mode = str(config_options.get("table_mode") or "native").strip().lower()
-        prefer_platform_defaults = table_mode == "native"
-        selected_formats = {
-            fmt.strip().lower()
-            for table_name in loaded_manifest.tables
-            if (
-                fmt := get_preferred_format(
-                    loaded_manifest,
-                    table_name,
-                    normalized_platform,
-                    table_mode=table_mode,
-                    platform_config=platform_config,
-                    prefer_platform_defaults=prefer_platform_defaults,
-                )
-            )
-        }
-        if "parquet" in selected_formats:
-            return "parquet"
-        if len(selected_formats) == 1:
-            return next(iter(selected_formats))
-    except Exception as exc:
-        logger.debug("could not resolve platform preferred format from manifest: %s", exc)
+    source = _resolve_loader_source(
+        benchmark, manifest_path.parent, config_options, normalized_platform, platform_config
+    )
+    selected_formats = set(source.table_formats.values()) if source else set()
+    if "parquet" in selected_formats:
+        return "parquet"
+    if len(selected_formats) == 1:
+        return next(iter(selected_formats))
     return None
+
+
+def _resolve_loader_source(
+    benchmark: Any,
+    data_dir: Any,
+    config_options: Mapping[str, Any],
+    platform_name: str,
+    platform_config: Mapping[str, Any] | None,
+) -> Any | None:
+    try:
+        from benchbox.platforms.base.data_loading import DataSourceResolver
+
+        resolver = DataSourceResolver(
+            platform_name=platform_name,
+            table_mode=str(config_options.get("table_mode") or "native").strip().lower(),
+            platform_config=platform_config,
+            requested_format=config_options.get("table_format"),
+        )
+        return resolver.resolve(benchmark, data_dir)
+    except Exception as exc:
+        logger.debug("could not resolve the files the platform loads: %s", exc)
+        return None
+
+
+def _loaded_entries_valid(
+    manifest: dict[str, Any],
+    output_dir: Any,
+    probe: SimpleNamespace,
+    config_options: Mapping[str, Any],
+    platform_name: str | None,
+    platform_config: Mapping[str, Any] | None,
+) -> bool:
+    normalized_platform = str(platform_name or "").strip().lower()
+    if normalized_platform in {"", "data_only"}:
+        return True
+    source = _resolve_loader_source(probe, output_dir, config_options, normalized_platform, platform_config)
+    if source is None:
+        return True
+
+    from benchbox.platforms.base.data_loading import normalize_table_paths
+
+    listed = {
+        os.path.abspath(str(output_dir.joinpath(entry["path"]))): (table_name, entry)
+        for table_name, table_data in (manifest.get("tables") or {}).items()
+        for entry in _collect_all_entries(table_data)
+    }
+    loaded = (os.path.abspath(path) for paths in source.tables.values() for path in normalize_table_paths(paths))
+    return all(
+        _validate_manifest_entry(listed[path][1], output_dir, listed[path][0]) for path in loaded if path in listed
+    )
 
 
 def _manifest_identity_matches(benchmark: Any, manifest: dict[str, Any]) -> bool:
@@ -686,6 +722,7 @@ def _attach_datagen_version(
             manifest,
             manifest_path,
             config_options,
+            benchmark=benchmark,
             platform_name=getattr(result, "platform", None),
             platform_config=platform_config,
         )
@@ -772,8 +809,12 @@ def _attach_query_revisions(result: BenchmarkResults) -> BenchmarkResults:
 
     if result.benchmark_id == "tpchavoc" and (result.execution_metadata or {}).get("mode") == "dataframe":
         return result
+    optimizations = (result.tunings_applied or {}).get("platform_optimizations") or {}
     revisions = current_query_revisions(
-        result.benchmark_id, getattr(result, "vector_search", None), platform=getattr(result, "platform", None)
+        result.benchmark_id,
+        getattr(result, "vector_search", None),
+        platform=getattr(result, "platform", None),
+        hnsw_settings=optimizations.get("hnsw_settings"),
     )
     if revisions and result.benchmark_id == "tpchavoc":
         from benchbox.core.results.query_normalizer import normalize_query_id
@@ -879,7 +920,7 @@ def _has_adapter_runtime_metadata(result: BenchmarkResults) -> bool:
     return has_runtime and has_deployment
 
 
-def _resolve_load_only_tuning(adapter: object) -> tuple[bool, Any, bool]:
+def _resolve_load_only_tuning(adapter: object, benchmark: object) -> tuple[bool, Any, bool]:
     full_lifecycle = callable(getattr(adapter, "_setup_fresh_database_phases", None))
     get_effective_tuning = getattr(adapter, "get_effective_tuning_configuration", None)
     effective_tuning_config = get_effective_tuning() if callable(get_effective_tuning) else None
@@ -893,7 +934,8 @@ def _resolve_load_only_tuning(adapter: object) -> tuple[bool, Any, bool]:
                 "Run the full lifecycle or use --tuning notuning."
             )
         tuning_errors, tuning_warnings = effective_tuning_config.validate_for_platform_detailed(
-            getattr(adapter, "canonical_platform_type", getattr(adapter, "platform_name", ""))
+            getattr(adapter, "canonical_platform_type", getattr(adapter, "platform_name", "")),
+            benchmark_id=get_benchmark_id_for_class_name(type(benchmark).__name__),
         )
         for tuning_warning in tuning_warnings:
             logger.warning("Tuning configuration warning: %s", tuning_warning)
@@ -994,7 +1036,7 @@ def _execute_load_only_mode(
 
     connection_lifecycle = as_connection_lifecycle(adapter)
     adapter._existing_db_decided = False
-    full_lifecycle, effective_tuning_config, tuned_run = _resolve_load_only_tuning(adapter)
+    full_lifecycle, effective_tuning_config, tuned_run = _resolve_load_only_tuning(adapter, benchmark)
     if full_lifecycle:
         adapter._start_applied_tuning_ledger()
     try:
@@ -1091,9 +1133,9 @@ def _execute_load_only_mode(
 
         total_rows = sum(table_stats.values()) if table_stats else 0
         data_size_mb = 0.0
-        if hasattr(benchmark, "output_dir") and hasattr(adapter, "_calculate_data_size"):
+        if hasattr(adapter, "_calculate_data_size"):
             try:
-                data_size_mb = adapter._calculate_data_size(benchmark.output_dir)
+                data_size_mb = adapter._calculate_data_size(benchmark)
             except Exception:
                 data_size_mb = 0.0
 
@@ -2724,10 +2766,13 @@ def _validate_manifest_if_present(
 
         config_options = getattr(config, "options", None) or {}
         bound_backend = resolve_bound_backend(benchmark, config_options)
+        probe = SimpleNamespace(output_dir=output_dir, tables=None)
+        _populate_tables_from_manifest(probe, manifest)
         expected_table_format = _resolve_effective_table_format(
             manifest,
             manifest_path,
             config_options,
+            benchmark=probe,
             platform_name=platform_name,
             platform_config=platform_config,
         )
@@ -2762,6 +2807,9 @@ def _validate_manifest_if_present(
             for entry in get_table_files(manifest, table_name):
                 if not _validate_manifest_entry(entry, output_dir, table_name):
                     return False, None, "present"
+
+        if not _loaded_entries_valid(manifest, output_dir, probe, config_options, platform_name, platform_config):
+            return False, None, "present"
 
         if _check_table_directory_collisions(output_dir, tables):
             return False, None, "present"

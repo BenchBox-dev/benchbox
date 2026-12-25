@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
@@ -406,3 +407,17 @@ def test_parquet_columns_are_cast_to_the_table_schema(tmp_path: Path) -> None:
     assert handler.load_table("T", source, connection, Mock(), Mock()) == 2
     assert ingested[0].schema == target
     assert ingested[0].column("day").to_pylist() == [datetime.date(1996, 1, 2), datetime.date(1996, 3, 4)]
+
+
+def test_generated_rows_leave_out_tables_with_an_unmeasured_count(tmp_path: Path) -> None:
+    entry = {"path": "a.tbl", "size_bytes": 2}
+    manifest = {
+        "benchmark": "tpcds",
+        "scale_factor": 1.0,
+        "tables": {"a": [entry], "b": [{**entry, "path": "b.tbl", "row_count": 3}]},
+    }
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    adapter = HardchargerAdapter(dry_run=True)
+    adapter.benchmark = SimpleNamespace(output_dir=tmp_path)
+
+    assert adapter._generated_rows() == {"b": 3}

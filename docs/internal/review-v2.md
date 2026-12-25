@@ -451,6 +451,10 @@ sweep and health jobs. Steps:
    `chore/seed-corpus-*` branch) to have succeeded, having matched every added file, plans
    included, byte for byte with the artifacts of a `seed-corpus.yml` run on `develop`, from
    the schedule or a dispatch and on any attempt; the guard waits up to 15 minutes for it.
+   Changing a manifest that claimed `ci`, deleting it while its bundle stays, or deleting a
+   `.plans.json` it still lists, needs the same proof. The one exception: a pull request may delete a `.plans.json` companion and remove
+   only that file's `companion_hashes` entry, with the primary bundle and every other manifest
+   field unchanged.
    The guard also fails when an added manifest carries a field or value the stager does not stamp (for example
    `cpu_attestation`, a `funding` other than `unspecified`, or `known_defects` without producer `ci`) or records a `result_source` other than `internal` or `community` (vendor results keep the full review, and any unread addition with a `vendor` path segment is refused), because those values change a published result and the reviewer does not read them.
    A `manual` bundle needs no proof, and its data is attested by the structural validators
@@ -511,7 +515,15 @@ sweep and health jobs. Steps:
    (relative paths from the working directory), so in the change data and file
    priority the brief puts a zero-width space before every `@` followed by a
    character other than whitespace or another `@`; an `@` after that character
-   starts no mention. None of this confines the file tools (see Accepted risk).
+   starts no mention. The reviewer can report that inserted character as a defect
+   in the file. `consumer.verify_invisible_claims` is on, so Theseus withholds two
+   forms of that claim and names them in the summary: at any severity, one that
+   says only that the character makes a Python file invalid, when the file is
+   printable ASCII that Python parses; and at Medium or Low, a narrower set
+   listed in the Theseus consumer policy. The same claim in other words still
+   blocks and needs a dispute. A dispute may contain `@`: Theseus drops the
+   inserted character before it compares the reviewer's restatement. None of this
+   confines the file tools (see Accepted risk).
    PR code never runs.
 7. Disk scan (C4); `drive finalize`, which counts the attempts, re-validates
    this run's artifacts, replays selection and runs the redaction check (C5).
@@ -1050,7 +1062,8 @@ the other's reviewers available. Rationale, including dropping Claude Haiku:
 Other repositories can read these settings instead of keeping copies. A
 repository whose review policy sets `consumer.omp_source` to this repository's
 `develop` branch and `.github/review.yml` uses the `omp` section of that file and
-`.github/review-omp-config.yml` from its next review on. A model change is then
+`.github/review-omp-config.yml` from its next review on. Theseus,
+`benchbox-datagen` and `benchbox-sqlglot` do this. A model change is then
 one pull request here, but a bad one affects every such repository at once. To
 undo it, revert the pull request here, then rerun the gateway host's `gateway`
 step if the set of models changed. An `omp` change still needs the owner's

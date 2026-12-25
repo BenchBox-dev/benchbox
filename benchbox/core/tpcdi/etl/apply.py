@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 
 from benchbox.core.tpcdi.etl.render import SOURCE_DIALECT, execute_statements, render_sql
@@ -13,6 +14,7 @@ TRANSACTION_COMMIT = "COMMIT"
 TRANSACTION_ROLLBACK = "ROLLBACK"
 SHADOW_SUFFIX = "__shadow"
 RETARGET_TABLES = "retarget_tables"
+LOWER_TABLE_REPLACEMENT = "create_or_replace_table_to_drop_create"
 
 
 def written_tables(sql: str) -> list[str]:
@@ -48,7 +50,11 @@ def transaction(
 
 def shadow_statements(sql: str, runtime: TPCDIRuntime) -> tuple[dict[str, str], list[str]]:
     targets = {table: f"{table}{SHADOW_SUFFIX}" for table in written_tables(sql)}
-    return targets, render_sql(sql, runtime.profile, after=[(RETARGET_TABLES, {"tables": targets})])
+    rewrites = list(runtime.profile.etl_rewrites)
+    names = [name for name, _ in rewrites]
+    position = names.index(LOWER_TABLE_REPLACEMENT) if LOWER_TABLE_REPLACEMENT in names else len(rewrites)
+    rewrites.insert(position, (RETARGET_TABLES, {"tables": targets}))
+    return targets, render_sql(sql, replace(runtime.profile, etl_rewrites=tuple(rewrites)))
 
 
 def shadow_swap(connection: Any, sql: str, runtime: TPCDIRuntime, parameters: Mapping[str, Any]) -> None:

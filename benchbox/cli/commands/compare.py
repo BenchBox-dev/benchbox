@@ -24,7 +24,7 @@ from benchbox.cli.billable_guard import ACKNOWLEDGEMENT_FLAG_HELP, enforce_billa
 from benchbox.cli.exit_codes import ExitCode, exit_code_help
 from benchbox.cli.host_lock_optin import host_guarded
 from benchbox.cli.shared import console
-from benchbox.core.results.exporter import ResultExporter
+from benchbox.core.results.exporter import ResultExporter, compatibility_warnings, vector_recall_line
 from benchbox.core.results.fetch_mode import FETCH_MODE_OPTION_HELP, FETCH_MODE_PLATFORMS, FETCH_MODES
 from benchbox.core.results.loader import (
     ResultLoadError,
@@ -1337,12 +1337,11 @@ def _perform_comparison(
         sys.exit(1)
 
     if output_format != "json":
-        generation = comparison.get("generation_compatibility") or {}
-        if generation.get("warning"):
-            if generation.get("status") in {"incompatible", "partial"}:
-                console.print(f"[yellow]Warning: {generation['warning']}[/yellow]")
+        for _, status, warning in compatibility_warnings(comparison):
+            if status in {"incompatible", "partial", "different"}:
+                console.print(f"[yellow]Warning: {escape(warning)}[/yellow]")
             else:
-                console.print(f"[dim]Note: {generation['warning']}[/dim]")
+                console.print(f"[dim]Note: {escape(warning)}[/dim]")
 
     if include_plans:
         plan_comparison = _compare_plans(baseline, current, plan_threshold)
@@ -1609,7 +1608,14 @@ def _append_markdown_missing_and_failed_queries(lines: list[str], comparison: di
     lines.append("")
 
 
-def _append_markdown_summary(lines: list[str], summary: dict[str, Any]) -> None:
+def _append_markdown_summary(lines: list[str], comparison: dict[str, Any]) -> None:
+    _append_markdown_summary_table(lines, comparison.get("summary", {}))
+    recall = vector_recall_line(comparison)
+    if recall:
+        lines.extend([_markdown_cell(recall), ""])
+
+
+def _append_markdown_summary_table(lines: list[str], summary: dict[str, Any]) -> None:
     if not summary:
         return
     rows = [
@@ -1641,17 +1647,10 @@ def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, curre
         "",
     ]
 
-    generation = comparison.get("generation_compatibility") or {}
-    if generation.get("warning"):
-        status = str(generation.get("status") or "unknown")
-        lines.extend(
-            [
-                f"> **Data generation {status}:** {_markdown_cell(str(generation['warning']))}",
-                "",
-            ]
-        )
+    for label, status, warning in compatibility_warnings(comparison):
+        lines.extend([f"> **{label} {status}:** {_markdown_cell(warning)}", ""])
 
-    _append_markdown_summary(lines, comparison.get("summary", {}))
+    _append_markdown_summary(lines, comparison)
 
     performance_changes = comparison.get("performance_changes", {})
     if performance_changes:
@@ -1761,24 +1760,20 @@ def _format_markdown_comparison(comparison: dict[str, Any], baseline: Any, curre
     return "\n".join(lines)
 
 
-def _format_generation_section(lines: list[str], comparison: dict[str, Any]) -> None:
-    generation = comparison.get("generation_compatibility") or {}
-    warning = generation.get("warning")
-    if not warning:
-        return
-    status = str(generation.get("status") or "unknown").upper()
-    lines.append("-" * 80)
-    lines.append(f"DATA GENERATION: {status}")
-    lines.append(str(warning))
-    lines.append("")
+def _format_compatibility_section(lines: list[str], comparison: dict[str, Any]) -> None:
+    for label, status, warning in compatibility_warnings(comparison):
+        lines.extend(["-" * 80, f"{label.upper()}: {status.upper()}", warning, ""])
 
 
 def _format_text_comparison(comparison: dict[str, Any], baseline: Any, current: Any, show_all: bool) -> str:
     lines: list[str] = []
 
     _format_header_section(lines, comparison, baseline)
-    _format_generation_section(lines, comparison)
+    _format_compatibility_section(lines, comparison)
     _format_summary_section(lines, comparison)
+    recall = vector_recall_line(comparison)
+    if recall:
+        lines.extend([recall, ""])
     _format_performance_metrics_section(lines, comparison)
 
     query_comparisons = comparison.get("query_comparisons", [])
@@ -2059,21 +2054,20 @@ def _plan_status_label(plans_identical: bool, similarity: float, is_regression: 
     return "✗ Different"
 
 
-def _append_html_generation_section(html: list[str], comparison: dict[str, Any]) -> None:
-    generation = comparison.get("generation_compatibility") or {}
-    warning = generation.get("warning")
-    if not warning:
-        return
-    status = _escape_html(str(generation.get("status") or "unknown"))
-    html.append(f"<p><strong>Data generation ({status}):</strong> {_escape_html(str(warning))}</p>")
+def _append_html_compatibility_section(html: list[str], comparison: dict[str, Any]) -> None:
+    for label, status, warning in compatibility_warnings(comparison):
+        html.append(f"<p><strong>{label} ({_escape_html(status)}):</strong> {_escape_html(warning)}</p>")
 
 
 def _format_html_comparison(comparison: dict[str, Any], baseline: Any, current: Any) -> str:
     html: list[str] = []
     _append_html_header(html)
     _append_html_metadata(html, comparison, baseline)
-    _append_html_generation_section(html, comparison)
+    _append_html_compatibility_section(html, comparison)
     _append_html_summary_table(html, comparison)
+    recall = vector_recall_line(comparison)
+    if recall:
+        html.append(f"<p>{_escape_html(recall)}</p>")
     _append_html_query_comparison(html, comparison)
     _append_html_missing_and_failed_queries(html, comparison)
     _append_html_incomparable_queries(html, comparison)
