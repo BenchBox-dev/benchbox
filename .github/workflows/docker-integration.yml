@@ -864,7 +864,7 @@ jobs:
 
   report:
     name: "Report scheduled Docker integration result | incidents live=${{ github.event.schedule == '0 6 * * 0' }} deselected=${{ needs.validate-input.outputs.deselected }}"
-    needs: [validate-input, mirror-clickhouse, mirror-trino, mirror-presto, mirror-postgres, mirror-postgres17, mirror-cedardb, postgres, postgres17, clickhouse, trino, presto, singlestore, cedardb, firebolt, gizmosql, hardcharger]
+    needs: [validate-input, mirror-clickhouse, mirror-clickhouse-server, mirror-trino, mirror-presto, mirror-postgres, mirror-postgres17, mirror-cedardb, postgres, postgres17, clickhouse, trino, presto, singlestore, cedardb, firebolt, gizmosql, hardcharger]
     if: ${{ always() && !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
