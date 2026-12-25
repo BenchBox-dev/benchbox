@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "A wait prints the commit it is waiting for before the first poll (test).",
+    "With no report branch after the grace period, it stops with a message naming the commit and both causes (test).",
+    "A failed remote read is retried as now and never counts as a missing branch (test).",
+    "Existing tests in tests/unit/scripts/test_cloud_handoff.py pass unchanged.",
+    "Merged PR with required CI green and hosted review SHIP."
+  ],
+  "description": "## Problem\n`make cloud-handoff ACTION=wait SHA=<sha>` prints nothing when no report branch exists for that commit. It polls for up to 90 minutes, then says \"stalled: no final report\". A wrong commit therefore looks like a slow session.\n\nChecked on develop d15d6bb7e3, for a commit that was never handed off: with a 0.2 minute limit the only output was the stall line, exit code 3.\n\nOn 2026-12-25 a wait on #5323 was started before the new commit existed and polled the old one until it was stopped by hand. On 2026-12-24 another wait gave no output for 56 minutes, although the report for the handed-off commit had been there for 38. That is probably the same mistake, but the commit it was polling was not recorded.\n\n`start` writes \"pending: cloud session started\" for the commit, so a missing branch means a wrong commit, or a report that a finished wait has already read and deleted.\n\n## Change\n- Print the commit being waited for when the wait starts.\n- If its report branch is still missing after a short grace period, stop with a clear message that names the commit and both possible causes.\n\n## Decision gates\n- Before choosing the grace period, check whether any supported flow starts the wait before `start` has pushed its first report. If one does, record it and set the period to cover it.\n- The missing time limit on the script's git calls (`_run`) is a possible second cause of silence, but no hang was shown. Do not add a limit here without a reproduction.\n- `cloud-handoff-progress-heartbeat-20261208` changes the same loop. If it is in progress, deliver both together.\n\n## Verification rubric\nPass: a wait on a commit with no report branch ends within the grace period; a normal wait, and one whose report appears during the grace period, behave as before.\nFail: a failed read of the remote is treated as a missing branch.\n## Guardrails\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip or xfail, loosen a threshold, bypass a check, lift a hold or post a stand-in review.\n- Arm with one `make pr-arm` job, only when required CI is green and the hosted review says SHIP on the exact head.\n- No explanatory comments or docstrings (`make comment-policy-check`).\n- Keep the meaning of exit codes 0, 1 and 3. Never delete a report branch in the new path.",
+  "links": [
+    "scripts/cloud_handoff.py",
+    "tests/unit/scripts/test_cloud_handoff.py",
+    "docs/agent/cloud-builder.md",
+    "cloud-handoff-progress-heartbeat-20261208"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T18:58:21Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0832bb03259e4a468ad6b78c15e1ae9f",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
