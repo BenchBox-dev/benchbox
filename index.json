@@ -69371,7 +69371,7 @@
       "needs": [],
       "priority": "high",
       "status": "open",
-      "title": "TPC-DI on StarRocks: ALTER TABLE SWAP WITH hides a table from another session for a moment"
+      "title": "TPC-DI on StarRocks and Doris: publishing by table swap hides a table from another session for a moment"
     },
     "tpcdi-stream-load-malformed-values-20261224": {
       "claim": null,
