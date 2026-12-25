@@ -70,12 +70,26 @@ class ShadowPublicationHooks(DatabaseAPIHooks):
     def swap_statement(self, table: str, clone: str) -> str:
         return f"CREATE OR REPLACE TABLE {table}{self.table_using} AS SELECT * FROM {clone}"
 
+    def restore_point(self, connection: Any, table: str) -> int:
+        raise NotImplementedError(f"{self.platform} cannot restore {table}")
+
+    def restore_statement(self, table: str, point: int) -> str:
+        raise NotImplementedError(f"{self.platform} cannot restore {table}")
+
     def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
         replaced = [table for table in swaps if table.lower() != SHARED_APPEND_TABLE]
-        for table in sorted(replaced, key=lambda name: PUBLICATION_ORDER.index(name.lower())):
-            self.execute(connection, self.swap_statement(table, swaps[table]))
-        for table, clone in swaps.items():
-            if table.lower() == SHARED_APPEND_TABLE:
-                self.execute(connection, f"INSERT INTO {table} SELECT * FROM {clone}")
+        restorable: list[tuple[str, int]] = []
+        try:
+            for table in sorted(replaced, key=lambda name: PUBLICATION_ORDER.index(name.lower())):
+                point = self.restore_point(connection, table)
+                self.execute(connection, self.swap_statement(table, swaps[table]))
+                restorable.append((table, point))
+            for table, clone in swaps.items():
+                if table.lower() == SHARED_APPEND_TABLE:
+                    self.execute(connection, f"INSERT INTO {table} SELECT * FROM {clone}")
+        except BaseException:
+            for table, point in reversed(restorable):
+                self.execute(connection, self.restore_statement(table, point))
+            raise
         for clone in swaps.values():
             self.drop_table(connection, clone)

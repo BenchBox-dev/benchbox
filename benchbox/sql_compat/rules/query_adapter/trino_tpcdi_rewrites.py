@@ -13,7 +13,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     qualified_version="484",
     companion_packages={"trino": "0.340.0"},
     strategies={
-        "ingest": "insert_values",
+        "ingest": "external_parquet",
         "xml": XML_CLIENT,
         "apply": APPLY_SHADOW_SWAP,
         "boolean": "boolean",

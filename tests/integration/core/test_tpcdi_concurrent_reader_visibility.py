@@ -707,6 +707,31 @@ def test_clickhouse_local_failed_publication_leaves_the_state_unchanged(staging,
         connection.close()
 
 
+def assert_a_failed_append_changes_nothing(
+    warehouse: Warehouse, staging: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hooks = warehouse.hooks
+    publish, execute = hooks.publish, hooks.execute
+    states: list[State] = []
+
+    def failing_append(connection: Any, sql: str, parameters: Any = None) -> Any:
+        if sql.lower().startswith("insert into dimessages select"):
+            raise RuntimeError("injected publication failure")
+        return execute(connection, sql, parameters)
+
+    def publish_with_a_failing_append(connection: Any, swaps: Any) -> None:
+        if "dimessages" not in {table.lower() for table in swaps}:
+            return publish(connection, swaps)
+        states.append(warehouse.read())
+        monkeypatch.setattr(hooks, "execute", failing_append)
+        publish(connection, swaps)
+
+    monkeypatch.setattr(hooks, "publish", publish_with_a_failing_append)
+    with pytest.raises(RuntimeError, match="injected"):
+        warehouse.write(staging)()
+    assert warehouse.read() == states[0]
+
+
 def fail_in_the_third_atomic_step(monkeypatch: pytest.MonkeyPatch) -> None:
     execute_statements = apply.execute_statements
     calls: list[int] = []
@@ -921,27 +946,8 @@ def test_starrocks_reader_sees_each_step_only_before_or_after_a_table_exchange(s
 
 @pytest.mark.live_starrocks
 def test_starrocks_failed_publication_leaves_the_state_unchanged(starrocks, staging, monkeypatch):
-    hooks = starrocks.hooks
     with starrocks.warehouse(staging) as warehouse:
-        publish, execute = hooks.publish, hooks.execute
-        states: list[State] = []
-
-        def failing_append(connection: Any, sql: str, parameters: Any = None) -> Any:
-            if sql.lower().startswith("insert into dimessages select"):
-                raise RuntimeError("injected publication failure")
-            return execute(connection, sql, parameters)
-
-        def publish_with_a_failing_append(connection: Any, swaps: Any) -> None:
-            if "dimessages" not in {table.lower() for table in swaps}:
-                return publish(connection, swaps)
-            states.append(warehouse.read())
-            monkeypatch.setattr(hooks, "execute", failing_append)
-            publish(connection, swaps)
-
-        monkeypatch.setattr(hooks, "publish", publish_with_a_failing_append)
-        with pytest.raises(RuntimeError, match="injected"):
-            warehouse.write(staging)()
-        assert warehouse.read() == states[0]
+        assert_a_failed_append_changes_nothing(warehouse, staging, monkeypatch)
 
 
 @pytest.mark.live_starrocks
@@ -975,6 +981,12 @@ def test_trino_reader_follows_the_specification_between_replacements(trino_stagi
         inside = record_inside_publication(hooks, recorder, [(hooks, "execute")], monkeypatch)
         record_batch(warehouse, trino_staging, recorder)
     assert inside
+
+
+def test_trino_failed_publication_leaves_the_state_unchanged(trino_staging, monkeypatch):
+    hooks, connection = trino_engine()
+    with loaded_warehouse(hooks, connection, trino_staging, extensions=False) as warehouse:
+        assert_a_failed_append_changes_nothing(warehouse, trino_staging, monkeypatch)
 
 
 def test_trino_mid_batch_failure_keeps_the_committed_steps(trino_staging, monkeypatch):
@@ -1031,3 +1043,10 @@ def test_pyspark_reader_follows_the_specification_between_replacements(staging, 
     with capsys.disabled():
         print(f"\npyspark: {len(recorder.snapshots)} reader passes, {len(inside)} inside publications")
     assert inside
+
+
+@pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
+def test_pyspark_failed_publication_leaves_the_state_unchanged(staging, monkeypatch):
+    hooks, connection = pyspark_engine(monkeypatch)
+    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        assert_a_failed_append_changes_nothing(warehouse, staging, monkeypatch)

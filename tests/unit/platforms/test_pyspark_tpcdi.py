@@ -31,7 +31,8 @@ class Session:
         time.sleep(0.02)
         with self._count:
             self.running -= 1
-        return SimpleNamespace(collect=list)
+        rows = [(1,)] if statement.startswith("DESCRIBE HISTORY") else []
+        return SimpleNamespace(collect=lambda: rows)
 
 
 def hooks() -> PySparkTPCDIHooks:
@@ -45,7 +46,8 @@ def test_publication_replaces_each_table_after_the_ones_it_references_and_append
         session, {"factwatches": "fw_new", "dimessages": "m_new", "dimcustomer": "c_new", "dimtrade": "t_new"}
     )
 
-    assert session.statements[:4] == [
+    written = [statement for statement in session.statements if not statement.startswith("DESCRIBE HISTORY")]
+    assert written[:4] == [
         "CREATE OR REPLACE TABLE dimcustomer USING delta AS SELECT * FROM c_new",
         "CREATE OR REPLACE TABLE dimtrade USING delta AS SELECT * FROM t_new",
         "CREATE OR REPLACE TABLE factwatches USING delta AS SELECT * FROM fw_new",

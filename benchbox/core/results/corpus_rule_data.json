@@ -1228,7 +1228,7 @@
       "trino:sql": {
         "apply": "shadow_swap",
         "boolean": "boolean",
-        "ingest": "insert_values",
+        "ingest": "external_parquet",
         "xml": "client_python"
       }
     }

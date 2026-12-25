@@ -192,3 +192,11 @@ class TrinoTPCDIHooks(ShadowPublicationHooks):
         )
         source = Path(table.schema.metadata[SOURCE_PATH_METADATA].decode())
         self._load_external(connection, relation, columns, rows, source.parent)
+
+    def restore_point(self, connection: Any, table: str) -> int:
+        snapshots = f'"{table.lower()}$snapshots"'
+        query = f"SELECT snapshot_id FROM {snapshots} ORDER BY committed_at DESC LIMIT 1"
+        return self.execute(connection, query).fetchone()[0]
+
+    def restore_statement(self, table: str, point: int) -> str:
+        return f"ALTER TABLE {table} EXECUTE rollback_to_snapshot(snapshot_id => {point})"

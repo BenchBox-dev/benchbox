@@ -69,6 +69,12 @@ class SparkSQLTPCDIHooks(ShadowPublicationHooks):
             )
             self.execute(connection, f"INSERT INTO {relation} ({columns}) VALUES {values}")
 
+    def restore_point(self, connection: Any, table: str) -> int:
+        return self.execute(connection, f"DESCRIBE HISTORY {table} LIMIT 1").fetchone()[0]
+
+    def restore_statement(self, table: str, point: int) -> str:
+        return f"RESTORE TABLE {table} TO VERSION AS OF {point}"
+
     def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
         with self._shared_append_lock:
             super().publish(connection, swaps)
