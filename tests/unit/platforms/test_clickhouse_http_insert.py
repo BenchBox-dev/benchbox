@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import threading
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlsplit
 
+import pyarrow as pa
 import pytest
 
 from benchbox.platforms.clickhouse.client import ClickHouseCloudClient, ClickHouseServerConnection
-from benchbox.platforms.clickhouse.http_insert import HttpEndpoint, http_insert
+from benchbox.platforms.clickhouse.http_insert import HttpEndpoint, http_insert, http_select_arrow
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -100,3 +105,75 @@ def test_cloud_client_names_the_file_columns():
     client.insert_stream("t", "Parquet", iter([b"x"]), {}, ["id", "name"])
 
     assert client._client.raw_insert.call_args.kwargs["column_names"] == ["id", "name"]
+
+
+@contextmanager
+def _loopback(status: int, body: bytes):
+    requests: list[tuple[dict[str, list[str]], bytes]] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            sent = self.rfile.read(int(self.headers["Content-Length"]))
+            requests.append((parse_qs(urlsplit(self.path).query), sent))
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            return None
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield (
+            HttpEndpoint(host="127.0.0.1", port=server.server_port, database="bench", username="u", password="p"),
+            requests,
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+def _arrow_stream(table: pa.Table) -> bytes:
+    sink = pa.BufferOutputStream()
+    with pa.ipc.new_stream(sink, table.schema) as writer:
+        writer.write_table(table)
+    return sink.getvalue().to_pybytes()
+
+
+def test_http_select_arrow_sends_the_query_as_the_body_and_reads_the_stream():
+    expected = pa.table({"id": [1, 2]})
+    with _loopback(200, _arrow_stream(expected)) as (endpoint, requests):
+        result = http_select_arrow(endpoint, "SELECT * FROM t", {"a": 1})
+
+    assert result.equals(expected)
+    assert requests == [({"database": ["bench"], "a": ["1"]}, b"SELECT * FROM t FORMAT ArrowStream")]
+
+
+def test_server_connection_execute_arrow_reads_from_the_selected_database():
+    expected = pa.table({"id": [3]})
+    with _loopback(200, _arrow_stream(expected)) as (endpoint, requests):
+        connection = ClickHouseServerConnection(Mock(), endpoint)
+        connection._database = "other"
+        result = connection.execute_arrow("SELECT * FROM t")
+
+    assert result.equals(expected)
+    assert requests[0][0]["database"] == ["other"]
+
+
+def test_server_connection_execute_arrow_reports_a_refused_query():
+    with _loopback(500, b"Code: 60. Unknown table") as (endpoint, _):
+        with pytest.raises(RuntimeError, match="500: Code: 60. Unknown table"):
+            ClickHouseServerConnection(Mock(), endpoint).execute_arrow("SELECT * FROM missing")
+
+
+def test_server_connection_close_disconnects_the_native_client():
+    driver = pytest.importorskip("clickhouse_driver")
+    client = driver.Client(host="127.0.0.1", port=1)
+    with patch.object(client, "disconnect", wraps=client.disconnect) as disconnect:
+        ClickHouseServerConnection(client).close()
+
+    disconnect.assert_called_once_with()

@@ -311,6 +311,17 @@ def duckdb_engine(tmp_path: Path) -> tuple[TPCDIHooks, Any]:
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 
+def ducklake_engine(tmp_path: Path) -> tuple[TPCDIHooks, Any]:
+    pytest.importorskip("duckdb")
+    from benchbox.platforms.ducklake import DuckLakeAdapter
+
+    adapter = DuckLakeAdapter(
+        metadata_path=str(tmp_path / "lake.ducklake"),
+        data_path=str(tmp_path / "lake_data"),
+    )
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
 def server_engine(platform: str) -> tuple[TPCDIHooks, Any]:
     psycopg = pytest.importorskip("psycopg")
     from benchbox.core.platform_registry import PlatformRegistry
@@ -934,3 +945,91 @@ def test_mysql_wire_failed_publication_leaves_the_state_unchanged(mysql_wire, st
 def test_mysql_wire_mid_batch_failure_keeps_the_committed_steps(mysql_wire, staging, monkeypatch):
     with mysql_wire.warehouse(staging) as warehouse:
         fail_mid_batch(warehouse, staging, monkeypatch)
+
+
+def clickhouse_server_engine(platform: str) -> tuple[TPCDIHooks, Any]:
+    from benchbox.platforms.clickhouse_server import ClickHouseServerAdapter
+
+    adapter = ClickHouseServerAdapter(password="benchbox", database=SERVER_DATABASE)
+    try:
+        connection = adapter.create_connection()
+    except Exception as error:
+        if os.environ.get("BENCHBOX_REQUIRE_CLICKHOUSE_SERVER"):
+            raise
+        pytest.skip(f"no {platform} server: {error}")
+    return adapter.tpcdi_hooks(), connection
+
+
+@pytest.mark.parametrize("platform", ["clickhouse-server"])
+def test_server_reader_sees_each_step_only_before_or_after_a_shadow_swap(platform, staging, monkeypatch, capsys):
+    hooks, connection = clickhouse_server_engine(platform)
+    park = Park()
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+            park_before_publication(hooks, park, monkeypatch)
+            observation = observe(warehouse.write(staging), warehouse.read, park)
+    finally:
+        connection.close()
+    report(capsys, platform, observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+@pytest.mark.parametrize("platform", ["clickhouse-server"])
+def test_server_reader_without_the_harness_lock_follows_the_specification_across_swaps(platform, staging, monkeypatch):
+    hooks, connection = clickhouse_server_engine(platform)
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+            recorder = Recorder(warehouse.unlocked_query, lambda: warehouse.session.client.execute(MARKER_INSERT))
+            record_between_steps(recorder, monkeypatch)
+            inside = record_inside_publication(hooks, recorder, [(connection, "execute")], monkeypatch)
+            record_batch(warehouse, staging, recorder)
+    finally:
+        connection.close()
+    assert inside
+
+
+ADMITTED_ENGINES: dict[str, Callable[[Path], tuple[TPCDIHooks, Any]]] = {
+    "clickhouse-server": lambda tmp_path: clickhouse_server_engine("clickhouse-server"),
+    "ducklake": ducklake_engine,
+}
+
+
+@pytest.mark.parametrize("platform", sorted(ADMITTED_ENGINES))
+def test_admitted_engine_mid_batch_failure_keeps_the_committed_steps(platform, staging, tmp_path, monkeypatch):
+    hooks, connection = ADMITTED_ENGINES[platform](tmp_path)
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+            fail_mid_batch(warehouse, staging, monkeypatch)
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize("platform", ["clickhouse-server"])
+def test_server_failed_exchange_leaves_the_state_unchanged(platform, staging, monkeypatch):
+    hooks, connection = clickhouse_server_engine(platform)
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+            execute = connection.execute
+            failed: list[str] = []
+
+            def exchange_fails_once(sql: str, *args: Any, **kwargs: Any) -> Any:
+                if sql.startswith("EXCHANGE TABLES") and not failed:
+                    failed.append(sql)
+                    raise RuntimeError("injected publication failure")
+                return execute(sql, *args, **kwargs)
+
+            monkeypatch.setattr(connection, "execute", exchange_fails_once)
+            assert_a_failed_publication_changes_nothing(warehouse, staging)
+    finally:
+        connection.close()
+
+
+def test_ducklake_reader_sees_each_step_only_before_or_after_a_transaction(staging, tmp_path, monkeypatch, capsys):
+    hooks, connection = ducklake_engine(tmp_path)
+    park = Park()
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+            park_before_commit(hooks, park, monkeypatch)
+            observation = observe(warehouse.write(staging), warehouse.read, park)
+    finally:
+        connection.close()
+    report(capsys, "ducklake", observation, assert_each_step_is_seen_only_before_or_after(observation))

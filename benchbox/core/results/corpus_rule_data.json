@@ -356,6 +356,16 @@
           "statement_timestamp_microseconds"
         ]
       ],
+      "clickhouse-server:sql": [
+        [
+          "cast_message_data_to_bigint",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries",
+          "alias_qualified_projections",
+          "lowercase_identifiers",
+          "statement_timestamp_microseconds"
+        ]
+      ],
       "datafusion:dataframe": [
         []
       ],
@@ -374,6 +384,9 @@
         ]
       ],
       "duckdb:sql": [
+        []
+      ],
+      "ducklake:sql": [
         []
       ],
       "pandas:dataframe": [
@@ -416,6 +429,14 @@
         "lowercase_identifiers",
         "statement_timestamp_microseconds"
       ],
+      "clickhouse-server:sql": [
+        "cast_message_data_to_bigint",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries",
+        "alias_qualified_projections",
+        "lowercase_identifiers",
+        "statement_timestamp_microseconds"
+      ],
       "datafusion:dataframe": [],
       "datafusion:sql": [
         "flag_comparisons_to_boolean",
@@ -428,6 +449,7 @@
         "decorrelate_aggregate_scalar_subqueries"
       ],
       "duckdb:sql": [],
+      "ducklake:sql": [],
       "pandas:dataframe": [],
       "polars:dataframe": [],
       "postgresql:sql": [
@@ -451,6 +473,9 @@
       "clickhouse-local:sql": [
         "84d20aec80f2429dfb4ba45926f49fbbbcfdf2bbfbc37f746cfb9a9797eb2628"
       ],
+      "clickhouse-server:sql": [
+        "84d20aec80f2429dfb4ba45926f49fbbbcfdf2bbfbc37f746cfb9a9797eb2628"
+      ],
       "datafusion:dataframe": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ],
@@ -461,6 +486,9 @@
         "da0620a04a641f12bbdf642bcf42ceff705967899d499b6497718edb29a1d034"
       ],
       "duckdb:sql": [
+        "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
+      ],
+      "ducklake:sql": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ],
       "pandas:dataframe": [
@@ -1098,6 +1126,9 @@
       "clickhouse-local:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
+      "clickhouse-server:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
       "datafusion:dataframe": [
         "9d14b93a4898dd7fa41a842389970d4b9e7f51971856399108ddb568dd48367a",
         "1311b59c5317a44c57113c8f291ec57107abf7f38e29da9db5f19597c5a766e3",
@@ -1111,6 +1142,9 @@
       ],
       "duckdb:sql": [
         "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9",
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
+      "ducklake:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
       "pandas:dataframe": [
@@ -1153,6 +1187,14 @@
           "xml": "client_python"
         }
       ],
+      "clickhouse-server:sql": [
+        {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "http_insert",
+          "xml": "client_python"
+        }
+      ],
       "datafusion:dataframe": [
         {
           "apply": "delta_commit",
@@ -1184,6 +1226,14 @@
           "ingest": "read_csv",
           "xml": "webbed"
         },
+        {
+          "apply": "update_insert_transaction",
+          "boolean": "schema_emit",
+          "ingest": "read_csv",
+          "xml": "client_python"
+        }
+      ],
+      "ducklake:sql": [
         {
           "apply": "update_insert_transaction",
           "boolean": "schema_emit",

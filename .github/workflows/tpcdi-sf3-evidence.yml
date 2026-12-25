@@ -38,6 +38,7 @@ on:
       - 'benchbox/platforms/*_tpcdi.py'
       - 'benchbox/platforms/dataframe/*_tpcdi.py'
       - 'benchbox/sql_compat/rules/query_adapter/*_tpcdi_rewrites.py'
+      - 'docker/clickhouse/**'
       - 'docker/postgresql/**'
       - 'docker/cedardb/**'
       - 'docker/starrocks/**'
@@ -145,18 +146,18 @@ jobs:
             fi
             if [ "$compose" != - ]; then
               mkdir -p "$EVIDENCE/$platform"
-              docker compose -f "$compose" config --images > "$EVIDENCE/$platform/image.txt"
+              COMPOSE_FILE="$compose" docker compose config --images > "$EVIDENCE/$platform/image.txt"
             fi
             status=0
             BENCHBOX_RESULTS_DIR="$EVIDENCE/$platform/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$platform/export" \
               uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale "$SCALE" \
               --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 < /dev/null || status=$?
             if [ "$compose" != - ]; then
-              docker compose -f "$compose" exec -T "$platform" cat /sys/fs/cgroup/memory.peak < /dev/null \
+              COMPOSE_FILE="$compose" docker compose exec -T "${platform%-server}" cat /sys/fs/cgroup/memory.peak < /dev/null \
                 | tee "$EVIDENCE/$platform/memory-peak-bytes.txt" || true
             fi
             [ "$status" = 0 ] || exit "$status"
-            if [ "$compose" != - ]; then docker compose -f "$compose" down -v < /dev/null; fi
+            if [ "$compose" != - ]; then COMPOSE_FILE="$compose" docker compose down -v < /dev/null; fi
           done <<< "$cells"
 
       - name: Check every audit and compare all twenty warehouse tables with DuckDB
