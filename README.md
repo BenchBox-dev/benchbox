@@ -300,6 +300,8 @@ result; not comparable to TPC Benchmark Results."
   | StarRocks, SQL | `starrocks` | 4.1.8 | 3 |
   | pandas, DataFrame | `pandas-df` | 3.0.5 | 3 |
 
+  At scale factor 5 the historical load runs out of CedarDB's working memory in the
+  8 GiB container.
   The ClickHouse Local version is the chDB package version. DataFusion,
   Polars and pandas keep the warehouse in memory, so durability (clause 3.4.6)
   is not claimed for them.
@@ -399,7 +401,8 @@ result; not comparable to TPC Benchmark Results."
   TPC-DI runs once per invocation. `--iterations` above 1, warm-up runs, other
   phases and `--official` are refused.
 - **XML input.** During the timed historical load, every engine reads
-  `CustomerMgmt.xml` with BenchBox's XML reader. A run needs no DuckDB extension.
+  `CustomerMgmt.xml` with BenchBox's XML reader, which needs no DuckDB extension.
+  DataFrame runs still install and load DuckDB's `delta` extension.
 - **Result.** A TPC-DI run writes result schema 2.14 or later. The `benchmark.tpcdi` block
   records the source, timing, audit, visibility and validity evidence, including
   separate hashes for the original audit SQL and the statements the engine ran.

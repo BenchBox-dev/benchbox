@@ -102,6 +102,8 @@ NATIVE_SYNTHETIC_BENCHMARKS: tuple[str, ...] = (
 
 NATIVE_SOURCE_BENCHMARKS: tuple[str, ...] = ("nyctaxi", "flightdata")
 
+STAGED_FROM_TPCH_BENCHMARKS: frozenset[str] = frozenset({"write_primitives", "transaction_primitives", "datavault"})
+
 DIRECT_PARQUET_BENCHMARKS: frozenset[str] = frozenset(
     {
         "tpch",
@@ -113,6 +115,7 @@ DIRECT_PARQUET_BENCHMARKS: frozenset[str] = frozenset(
         "tpchavoc",
         "read_primitives",
         "ai_primitives",
+        *STAGED_FROM_TPCH_BENCHMARKS,
         *NATIVE_SYNTHETIC_BENCHMARKS,
         *NATIVE_SOURCE_BENCHMARKS,
     }
@@ -563,6 +566,7 @@ def resolve_backend_output_dir(
 __all__ = [
     "DEFAULT_DATAGEN_BACKENDS",
     "DEFAULT_PARQUET_CODEC",
+    "STAGED_FROM_TPCH_BENCHMARKS",
     "DIRECT_PARQUET_BENCHMARKS",
     "PARQUET_CODECS",
     "LAST_RELEASE_WITH_PYTHON_TPCDI",

@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
 PathLike = Union[Path, "CloudPath", "DatabricksPath"]
 from benchbox.core.results.models import BenchmarkResults
+from benchbox.core.results.query_workload_policy import vector_recall_text
 from benchbox.core.results.result_outcome import outcome_for_result, outcome_words, supports_spec_metric
 from benchbox.core.results.status import (
     normalize_validation_status,
@@ -292,6 +293,10 @@ class ConsoleResultFormatter:
             for q in failed_queries[:5]:
                 error_msg = q.get("error", "Unknown error")[:100]
                 console.print(f"  [red]Query {q.get('query_id', '?')}:[/red] {error_msg}")
+
+        recall = vector_recall_text(getattr(results, "vector_search", None), getattr(results, "query_revisions", None))
+        if recall:
+            console.print(f"[bold blue]Q5 recall@10:[/bold blue] {recall}")
 
         if successful_queries and len(successful_queries) > 1:
             execution_times = [q["execution_time_seconds"] for q in successful_queries]

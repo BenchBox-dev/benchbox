@@ -805,7 +805,7 @@ class StarRocks:
 
     @contextmanager
     def warehouse(self, staging: Path) -> Iterator[Warehouse]:
-        with loaded_warehouse(self.hooks, self.connection, staging, extensions=False, spell=self.spell) as warehouse:
+        with loaded_warehouse(self.hooks, self.connection, staging, spell=self.spell) as warehouse:
             yield warehouse
 
 

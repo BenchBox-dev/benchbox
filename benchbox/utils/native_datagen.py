@@ -9,9 +9,9 @@ from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from tempfile import mkdtemp
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 from benchbox.utils.datagen_backend import (
     DEFAULT_PARQUET_CODEC,
@@ -19,6 +19,7 @@ from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     NATIVE_SOURCE_BENCHMARKS,
     PARQUET_CODECS,
+    STAGED_FROM_TPCH_BENCHMARKS,
     BoundDatagenBackend,
     DatagenBackendError,
     get_default_datagen_backend,
@@ -34,6 +35,7 @@ from benchbox.utils.datagen_manifest import (
     compute_entry_size,
     directory_sha256,
     get_table_files,
+    layout_requested,
     manifest_entry_path,
     recorded_sha256,
     require_manifest_files,
@@ -77,6 +79,7 @@ OBT_TABLE = "tpcds_sales_returns_obt"
 PARQUET_WRITER_METADATA_KEY = b"benchbox.parquet_writer"
 PARQUET_LAYOUT_HASH_KEY = b"benchbox.layout_hash"
 OPEN_TABLE_FORMATS = frozenset({"delta", "iceberg"})
+DELIMITED_FORMATS = frozenset({"tbl", "dat", "csv"})
 NATIVE_ORGANIZATION_VERSION = 4
 PARQUET_ROW_GROUP_ROWS = 122_880
 VECTOR_TABLES = frozenset({"vectors", "vector_queries"})
@@ -122,14 +125,15 @@ def validate_native_parquet_request(
         )
 
 
-def native_parquet_request(
+def native_output_request(
     benchmark: str,
     options: Mapping[str, Any],
     *,
     scale_factor: float | None = None,
     include_synthetic_fallback: bool = False,
-) -> str | None:
-    if str(options.get("table_format") or "").lower() != "parquet":
+) -> tuple[str, str] | None:
+    table_format = str(options.get("table_format") or "").lower()
+    if table_format != "parquet" and table_format not in OPEN_TABLE_FORMATS:
         return None
     key = benchmark.strip().lower()
     if key not in DIRECT_PARQUET_BENCHMARKS:
@@ -139,8 +143,11 @@ def native_parquet_request(
     may_fall_back = include_synthetic_fallback and key in NATIVE_SOURCE_BENCHMARKS and not partition_cols
     if manifest_backend_name(backend) != NATIVE_BACKEND_NAME and not may_fall_back:
         return None
-    validate_native_parquet_request(partition_cols=partition_cols)
-    return validate_parquet_codec(options.get("table_format_compression"))
+    if table_format in OPEN_TABLE_FORMATS and (partition_cols or key in STAGED_FROM_TPCH_BENCHMARKS):
+        return None
+    if table_format == "parquet":
+        validate_native_parquet_request(partition_cols=partition_cols)
+    return table_format, validate_parquet_codec(options.get("table_format_compression"))
 
 
 def vector_row_group_layout(rows: int, row_groups: int, dimensions: int) -> dict[str, Any] | None:
@@ -419,7 +426,7 @@ def build_library_layout(config: Any, tables: Iterable[str]) -> dict[str, dict[s
         sort_cols = config.get_sort_columns_for_table(table)
         partition_cols = config.get_partition_columns_for_table(table)
         cluster_cols = config.get_cluster_columns_for_table(table)
-        if not (sort_cols or partition_cols or cluster_cols):
+        if not (sort_cols or partition_cols or cluster_cols) and not _written_unorganized(config, table):
             continue
         if sort_cols and cluster_cols:
             raise ValueError(f"Table '{table}' cannot specify both sort and clustering")
@@ -554,7 +561,7 @@ def _write_open_table(
         path,
         sum(file["rows"] for file in committed["files"]),
         compute_entry_size(path),
-        layout_hash=committed["contract"]["layout_hash"],
+        layout_hash=committed["contract"]["layout_hash"] or committed["contract"]["options_hash"],
         table_version=committed["version"],
         data_files=tuple(
             {key: file[key] for key in ("path", "rows", "bytes", "sha256", "modified_ns")}
@@ -879,6 +886,53 @@ def write_native_organized_tables(
     )
 
 
+@dataclass(frozen=True)
+class OpenTableOutput:
+    output_format: str
+    compression: str
+    row_group_size: int = PARQUET_ROW_GROUP_ROWS
+    parts: int = 1
+    converted_tables: frozenset[str] = frozenset()
+
+    def get_sort_columns_for_table(self, table: str) -> list[Any]:
+        return []
+
+    def get_partition_columns_for_table(self, table: str) -> list[str]:
+        return []
+
+    def get_cluster_columns_for_table(self, table: str) -> list[str]:
+        return []
+
+
+def _written_unorganized(config: Any, table: str) -> bool:
+    return isinstance(config, OpenTableOutput) and table not in config.converted_tables
+
+
+def _declares_time(schema: Mapping[str, Any]) -> bool:
+    from benchbox.utils.format_converters.base import normalize_schema_columns
+
+    return any(
+        str(column["type"]).upper().split("(")[0].split()[:1] == ["TIME"]
+        for column in normalize_schema_columns(dict(schema))
+    )
+
+
+def open_output_matches(manifest: Mapping[str, Any], bound: Any) -> bool:
+    recorded = manifest.get("data_organization")
+    if layout_requested(recorded):
+        return True
+    wanted = open_table_output(bound)
+    return (recorded and (recorded["format"], recorded["compression"])) == (
+        wanted and (wanted.output_format, wanted.compression)
+    )
+
+
+def open_table_output(bound: Any) -> OpenTableOutput | None:
+    if isinstance(bound, BoundDatagenBackend) and bound.is_native and bound.table_format in OPEN_TABLE_FORMATS:
+        return OpenTableOutput(bound.table_format, bound.parquet_codec or DEFAULT_PARQUET_CODEC)
+    return None
+
+
 def binding_plain_output(bound: Any) -> tuple[str, str]:
     if isinstance(bound, BoundDatagenBackend) and bound.writes_parquet:
         return "parquet", bound.parquet_codec or DEFAULT_PARQUET_CODEC
@@ -893,11 +947,11 @@ def manifest_matches_plain_output(manifest: Mapping[str, Any], table_format: str
         formats = (data or {}).get("formats") or {}
         if table_format == "parquet":
             entries = formats.get("parquet") or []
-            if set(formats) != {"parquet"} or not entries:
+            if not entries or DELIMITED_FORMATS.intersection(formats):
                 return False
             if any((entry.get("metadata") or {}).get("compression") != codec for entry in entries):
                 return False
-        elif set(formats) == {"parquet"}:
+        elif "parquet" in formats and not DELIMITED_FORMATS.intersection(formats):
             return False
     return True
 
@@ -921,6 +975,18 @@ class NativeDatagenMixin(DatagenBackendBinding):
 
     def native_parquet_codec(self) -> str:
         return binding_plain_output(getattr(self, "datagen_binding", None))[1]
+
+    def native_organization_config(self) -> Any | None:
+        config = getattr(self, "_data_organization_config", None)
+        if config is not None:
+            return config
+        output = open_table_output(getattr(self, "datagen_binding", None))
+        if output is None:
+            return None
+        schemas = self.native_organization_schemas() or {}
+        return replace(
+            output, converted_tables=frozenset(name for name, schema in schemas.items() if _declares_time(schema))
+        )
 
     def should_use_compression(self) -> bool:
         return self.native_table_format() != "parquet" and self.compress_data and self.compression_type != "none"
@@ -958,7 +1024,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
     ) -> Any | None:
         config = getattr(self, "_data_organization_config", None)
         if config is None:
-            return None
+            return self.native_organization_config()
         if schemas is None:
             schemas = self.native_organization_schemas()
         if schemas is None:
@@ -969,7 +1035,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
         return resolved
 
     def _native_layout(self, tables: Iterable[str], *, config: Any | None = None) -> dict[str, Any] | None:
-        config = config if config is not None else getattr(self, "_data_organization_config", None)
+        config = config if config is not None else self.native_organization_config()
         if config is None:
             return None
         layout = {}
@@ -977,7 +1043,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
             sort = config.get_sort_columns_for_table(table)
             partition = config.get_partition_columns_for_table(table)
             cluster = config.get_cluster_columns_for_table(table)
-            if sort or partition or cluster:
+            if sort or partition or cluster or _written_unorganized(config, table):
                 layout[table] = {
                     "sort": [column.to_dict() for column in sort],
                     "partition": partition,
@@ -1068,7 +1134,10 @@ class NativeDatagenMixin(DatagenBackendBinding):
         if not self.uses_native_datagen:
             return manifest.get("data_organization") is None and not data_organization_in_effect(self)
         self.validate_native_organization()
-        expected_layout = self._native_layout(manifest.get("tables", {}))
+        if "part_set" in manifest and getattr(self, "_data_organization_config", None) is None:
+            expected_layout = None
+        else:
+            expected_layout = self._native_layout(manifest.get("tables", {}))
         layout_matches = manifest.get("data_organization") == expected_layout
         parts_match = "part_set" in manifest or manifest.get("native_parts", 1) == self.native_parts()
         if not (layout_matches and parts_match):
@@ -1112,6 +1181,8 @@ class NativeDatagenMixin(DatagenBackendBinding):
                     layout_hashes[table] = f"{file.layout_hash}:{commit_digest}"
             else:
                 layout_hashes[table] = file.layout_hash
+        if not layout_requested(layout):
+            return [output_format], {"data_organization": layout, "layout_hashes": layout_hashes}
         parquet_writer: str | None = None
         table_layouts: dict[str, dict[str, Any]] = {}
         if output_format == "parquet":
@@ -1160,7 +1231,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
 
     def _native_table_paths_from_manifest(self, output_dir: Path) -> dict[str, Path | list[Path]] | None:
         if not self.uses_native_datagen or (
-            getattr(self, "_data_organization_config", None) is None and self.native_table_format() != "parquet"
+            self.native_organization_config() is None and self.native_table_format() != "parquet"
         ):
             return None
         manifest = json.loads((output_dir / MANIFEST_FILENAME).read_text(encoding="utf-8"))
@@ -1183,7 +1254,8 @@ class NativeDatagenMixin(DatagenBackendBinding):
         output_dir = target_dir / "organized" / output_format
         if output_format in ("delta", "iceberg"):
             output_dir.mkdir(parents=True, exist_ok=True)
-            generation_dir = Path(mkdtemp(dir=output_dir))
+            generation_dir = output_dir / f"tmp{uuid4().hex[:8]}"
+            generation_dir.mkdir()
             try:
                 yield generation_dir
             except BaseException:
@@ -1204,7 +1276,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
         *,
         config: Any | None = None,
     ) -> None:
-        config = config if config is not None else getattr(self, "_data_organization_config", None)
+        config = config if config is not None else self.native_organization_config()
         is_organized = config is not None and bool(build_library_layout(config, [table]))
         if not is_organized and self.native_table_format() == "parquet":
             layouts = self.native_parquet_table_layouts({table: file})
@@ -1442,9 +1514,9 @@ def inherit_datagen_binding(child: Any, parent: Any) -> Any:
     return child
 
 
-def bind_native_parquet_output(benchmark: Any, codec: str) -> None:
+def bind_native_output(benchmark: Any, table_format: str, codec: str) -> None:
     bound = resolve_bound_backend(benchmark)
-    output = replace(bound, name=bound.name or "legacy", table_format="parquet", parquet_codec=codec)
+    output = replace(bound, name=bound.name or "legacy", table_format=table_format, parquet_codec=codec)
     seen: set[int] = set()
     for target in (benchmark, benchmark.__dict__.get("_impl")):
         _apply_binding(target, output, seen)
@@ -1532,11 +1604,11 @@ __all__ = [
     "NativeLibraryRequest",
     "NativeObtGeneration",
     "NativeTableFile",
-    "bind_native_parquet_output",
+    "bind_native_output",
     "binding_plain_output",
     "build_library_layout",
     "manifest_matches_plain_output",
-    "native_parquet_request",
+    "native_output_request",
     "recorded_parquet_output",
     "validate_native_parquet_request",
     "validate_parquet_codec",

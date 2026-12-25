@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "A tuning file can set ef_search, m and ef_construction for the Vector Search Q5 index on DuckDB and PostgreSQL through platform_optimizations.hnsw_settings. BenchBox reads each value back from the engine, and results with different settings are never compared or ranked together. Result files use schema 2.16; earlier files stay valid."
+    }
+  ]
+}

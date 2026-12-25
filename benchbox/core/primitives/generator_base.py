@@ -24,6 +24,7 @@ from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, recorded_output_stamp
 from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 from benchbox.utils.datagen_manifest import (
+    PARQUET_SOURCE_FIELDS,
     DataGenerationManifest,
     ManifestTableEntry,
     get_table_files,
@@ -36,7 +37,12 @@ from benchbox.utils.datagen_manifest import (
 from benchbox.utils.file_format import detect_compression
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.hive_paths import hive_key_types, hive_parquet_select, hive_partition_keys, hive_table_root
-from benchbox.utils.native_datagen import data_organization_in_effect
+from benchbox.utils.native_datagen import (
+    PARQUET_ROW_GROUP_ROWS,
+    data_organization_in_effect,
+    manifest_matches_plain_output,
+)
+from benchbox.utils.organized_publication import owned_table_paths, remove_replaced_files
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
@@ -127,6 +133,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         self.parallel = parallel
         self.force_regenerate = force_regenerate
         self._staging_row_counts: dict[str, int] = {}
+        self._staging_parquet_metadata: dict[str, dict[str, Any]] = {}
 
         tpch_kwargs = {
             "scale_factor": scale_factor,
@@ -171,6 +178,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             and not generation_in_progress(self.source_dir)
             and self.tpch_generator.manifest_matches_datagen_identity(source)
             and manifest.get("source_provenance") == self._source_provenance(source)
+            and manifest_matches_plain_output(
+                manifest, self.tpch_generator.native_table_format(), self.tpch_generator.native_parquet_codec()
+            )
         )
 
     @staticmethod
@@ -232,17 +242,23 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         from benchbox.utils.datagen_manifest import resolve_table_source
 
         staging_files: dict[str, Path] = {}
+        self._staging_parquet_metadata = {}
+        parquet = self.tpch_generator.native_table_format() == "parquet"
+        local = isinstance(self.output_dir, Path)
+        owned = owned_table_paths(self.output_dir, read_source_manifest(self.output_dir)) if local else {}
 
-        for source_table, stage_key, stage_filename in (
-            ("orders", "orders_stage", "orders_stage.tbl"),
-            ("lineitem", "lineitem_stage", "lineitem_stage.tbl"),
-        ):
+        for source_table in ("orders", "lineitem"):
+            stage_key = f"{source_table}_stage"
+            stage_filename = f"{stage_key}.{'parquet' if parquet else 'tbl'}"
             resolved = resolve_table_source(Path(str(self.source_dir)), source_table)
             if resolved is None:
                 self.log_verbose(f"No {source_table} data found, skipping {stage_filename} generation")
                 continue
             fmt, paths = resolved
-            if fmt == "tbl":
+            if parquet:
+                self.log_verbose(f"Generating {stage_filename} from {source_table} {fmt} data...")
+                staging_files[stage_key] = self._write_parquet_staging_file(stage_key, source_table, fmt, paths)
+            elif fmt == "tbl":
                 self.log_verbose(f"Generating {stage_filename} from {source_table} data...")
                 staging_files[stage_key] = self._write_staging_file(
                     stage_filename, f"{source_table}.tbl*", source_paths=paths
@@ -252,6 +268,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 staging_files[stage_key] = self._write_staging_file_from_arrow_source(
                     stage_filename, source_table, fmt, paths
                 )
+            if local:
+                written = [staging_files[stage_key]]
+                remove_replaced_files(self.output_dir, stage_key, owned.get(stage_key, ()), written)
 
         return staging_files
 
@@ -315,6 +334,51 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             iter_hive_parquet_batches(paths, hive_columns) if hive_columns else iter_table_source_batches(fmt, paths)
         )
         yield self._iter_top_n(batches, order_keys, int(limit))
+
+    def _write_parquet_staging_file(
+        self, stage_key: str, source_table: str, fmt: str, paths: list[Path], limit: int = 1_000_000
+    ) -> PathLike:
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        output_path = self.output_dir / f"{stage_key}.parquet"
+        codec = self.tpch_generator.native_parquet_codec()
+        written = 0
+        row_groups = 0
+        with (
+            self._ordered_arrow_source_batches(source_table, fmt, paths, limit) as batches,
+            open(output_path, "wb") as sink,
+        ):
+            writer = None
+            pending = None
+            for batch in batches:
+                batch = batch.slice(0, limit - written)
+                written += batch.num_rows
+                if writer is None:
+                    writer = pq.ParquetWriter(sink, batch.schema, compression=codec)
+                    pending = batch.schema.empty_table()
+                pending = pa.concat_tables([pending, pa.Table.from_batches([batch])])
+                while pending.num_rows >= PARQUET_ROW_GROUP_ROWS:
+                    writer.write_table(pending.slice(0, PARQUET_ROW_GROUP_ROWS))
+                    pending = pending.slice(PARQUET_ROW_GROUP_ROWS)
+                    row_groups += 1
+                if written >= limit:
+                    break
+            if writer is not None:
+                if pending.num_rows:
+                    writer.write_table(pending)
+                    row_groups += 1
+                writer.close()
+
+        self._staging_row_counts[stage_key] = written
+        self._staging_parquet_metadata[stage_key] = {
+            "parquet_writer": "pyarrow",
+            "row_group_size": PARQUET_ROW_GROUP_ROWS,
+            "row_groups": row_groups,
+            "compression": codec,
+        }
+        self.log_verbose(f"Generated {output_path} ({written} rows)")
+        return output_path
 
     def _write_staging_file_from_arrow_source(
         self, filename: str, source_table: str, fmt: str, paths: list[Path], limit: int = 1_000_000
@@ -480,6 +544,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             if native
             else {}
         )
+        metadata.update({field: source[field] for field in PARQUET_SOURCE_FIELDS if field in source})
         if layout := source.get("data_organization"):
             metadata.update(
                 data_organization=layout, data_generation_identity_hash=source["data_generation_identity_hash"]
@@ -544,12 +609,14 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
     def _add_manifest_entry(
         self, manifest: DataGenerationManifest, table_name: str, file_path: PathLike, row_count: int
     ) -> None:
+        parquet = getattr(self, "_staging_parquet_metadata", {}).get(table_name)
+        output_format = {"format": "parquet", "metadata": parquet} if parquet else {}
         if is_cloud_path(self.output_dir) or self.source_dir == self.output_dir:
-            manifest.add_entry(table_name, file_path, row_count=row_count)
+            manifest.add_entry(table_name, file_path, row_count=row_count, **output_format)
             return
         resolved = Path(file_path).resolve()
         if resolved.is_relative_to(Path(self.output_dir).resolve()):
-            manifest.add_entry(table_name, file_path, row_count=row_count)
+            manifest.add_entry(table_name, file_path, row_count=row_count, **output_format)
             return
         relative = Path(os.path.relpath(resolved, Path(self.output_dir).resolve())).as_posix()
         manifest.extend(
