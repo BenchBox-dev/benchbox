@@ -7,7 +7,12 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table updated with the version that ran; SF3 result published, its seed cell on, and the recorded largest passing scale updated."
   ],
-  "context": "State 2026-12-23: adapter operations exist; no full run recorded.\n\n2026-12-25 (worker report): SF0.01 on default settings stops in batch 2, because Spark ignores case and the shared transforms hold column pairs that differ only by case (run 51738029347). Decision: rename in the shared code, no spark.sql.caseSensitive setting. With that setting as a diagnostic all tables match in 3 batches except FactMarketHistory (run 51743029458). The date difference fault is pyspark-df-date-difference-zero-20261225.",
+  "acceptance_met": [
+    "The merged PR admits only this engine's DataFrame mode, on the shared family transforms with no per-engine transform code, with completed hosted review and required CI.",
+    "Hosted SF0.01 cell on the merged head equals DuckDB: 0 unaccepted differences, comparison exit status 0.",
+    "Hosted SF3 evidence on the merged head: the unmodified audit over the exported Delta tables is 258 of 258, all 20 tables equal DuckDB, and the reader tests pass."
+  ],
+  "context": "State 2026-12-23: adapter operations exist; no full run recorded.\n\n2026-12-25 (worker report): SF0.01 on default settings stops in batch 2, because Spark ignores case and the shared transforms hold column pairs that differ only by case (run 51738029347). Decision: rename in the shared code, no spark.sql.caseSensitive setting. With that setting as a diagnostic all tables match in 3 batches except FactMarketHistory (run 51743029458). The date difference fault is pyspark-df-date-difference-zero-20261225.\n\n2026-12-25: #5349 merged as f001a363e4 (review SHIP, head 8421875e6c). SF3 green on that head for all nine cells, runs 51827853598 and 51827853743. Largest passed scale 3: the memory check refuses SF5 on the 16 GB runner (needs 18.0 GB, 13.9 available); owner asked whether one override measurement is allowed. Left: confirm the SQL-entry-points-raise run on the merged code, publish the SF3 result.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -83,6 +88,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "17f882cd85e646358ae35a94a6ba8d1d",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-25T20:23:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7405767448964707b56081e313f626d5",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
