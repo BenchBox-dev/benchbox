@@ -1,8 +1,12 @@
 {
   "acceptance": [
     "The document matches observed behaviour, with the evidence linked.",
-    "`make pr-arm` reports a stale cancelled hold run by name and either reruns it or prints the exact command (test with a recorded API fixture)."
+    "`make pr-arm` reports a stale cancelled hold run by name and either reruns it or prints the exact command (test with a recorded API fixture).",
+    "Decision gate: use the same check-run evidence as pr-rerun-ignores-superseded-cancelled-required-check-20261225. Collect it once; if blocked and unblocked cases cannot be told apart, stop and ask the owner.",
+    "Negative check: a pull request with a cancelled run behind a newer success that GitHub does merge is not reported as blocked (test).",
+    "Guardrail: never rerun a hold run while a no-auto-merge label is present, and do not change the ruleset."
   ],
+  "context": "25 Dec 2026: second case: PR 5298 stayed blocked with every check green until the cancelled hold run 51613841933 was rerun, then merged. Division of work: this item owns the document and what pr-arm reports; pr-rerun-ignores-superseded-cancelled-required-check-20261225 owns what pr-rerun repeats. One pull request may close both.",
   "description": "## Problem\ndocs/agent/merge-authority.md says a superseded cancelled run does not block (state UNSTABLE). On PR #4528 (2026-11-25) a stale cancelled `hold` run kept the PR BLOCKED with every check green until `gh run rerun 45700727976`.\n\n## Change\nReproduce or explain the behaviour from the ruleset and check-run API (`commits/<sha>/check-runs?filter=latest`); then either fix the hold workflow so a cancelled run is superseded, or correct the document and teach `make pr-arm` to detect and rerun it.\n\n## Decision gates\n- Rerunning a `hold` run is allowed only when no `no-auto-merge` label is present; never bypass a real hold.\n\n## Guardrails\n- BenchBox work only in a linked worktree (make worktree-create, make agent-write-preflight); the primary clone is read-only.\n- Heavy work only through make heavy-run; never bypass or signal the lock, and never kill processes by name pattern (pkill -f); stop only PIDs you started.\n- Commits as the configured human identity; no agent attribution.\n- A choice between a small and a large implementation path goes to the owner with sizes before work starts.\n- Report only results that were observed; name anything not run.",
   "sessions": [
     {
@@ -20,6 +24,14 @@
       "op": "update",
       "op_id": "44d8999599d547a5ac7d7e15c67648d1",
       "session_id": "f712a0dbd40744a0b61814816d0ceba7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-25T18:12:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cdf5b7cbb6314376909f926415154542",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
 }
