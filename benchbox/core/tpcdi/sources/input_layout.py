@@ -33,7 +33,7 @@ OFFERED = (
     "or Parquet (--table-format parquet, snappy, zstd or none)"
 )
 _CODECS = {"text": ("none", "zstd"), "parquet": ("none", "snappy", "zstd")}
-_FORMAT_PLATFORMS = ("duckdb", "datafusion", "clickhouse-local", "polars")
+_FORMAT_PLATFORMS = ("duckdb", "datafusion", "clickhouse-local", "polars", "pandas")
 _SETTING_NAMES = {
     "partition_by": "partition=",
     "table_partition_configs": "partition=",

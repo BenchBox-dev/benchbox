@@ -342,7 +342,8 @@ result; not comparable to TPC Benchmark Results."
   Parquet (`parquet:zstd`, `parquet:snappy` or `parquet:none` picks the codec), and
   `--compression zstd` loads them as Zstandard text. Both work with
   `--file-layout`, and both make the run non-standard. They are offered on
-  DuckDB, DataFusion, ClickHouse Local and Polars, not on PostgreSQL or CedarDB.
+  DuckDB, DataFusion, ClickHouse Local, Polars and pandas, not on PostgreSQL,
+  CedarDB or StarRocks.
   From Python, pass `data_organization={"output_format": "parquet"}` (`zstd` unless
   `compression` says otherwise) or `{"compression": "zstd"}`. A
   `DataOrganizationConfig` object must name its `output_format`. The load phase converts the files, so `benchbox

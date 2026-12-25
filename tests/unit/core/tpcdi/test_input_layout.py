@@ -241,7 +241,7 @@ def test_generate_then_load_in_another_command_with_the_same_layout(
     ("platform", "output", "record"),
     [
         (platform, ["--table-format", "parquet", "--compression", "zstd"], "format=parquet,compression=zstd")
-        for platform in ("duckdb", "datafusion", "clickhouse-local", "polars-df", "datafusion-df")
+        for platform in ("duckdb", "datafusion", "clickhouse-local", "polars-df", "datafusion-df", "pandas-df")
     ]
     + [(platform, ["--compression", "zstd"], "compression=zstd") for platform in ("datafusion", "clickhouse-local")],
 )
@@ -402,7 +402,7 @@ def test_a_text_config_object_writes_plain_text_on_an_engine_without_converted_i
 
 
 @pytest.mark.medium
-@pytest.mark.parametrize("platform", ["postgresql", "cedardb"])
+@pytest.mark.parametrize("platform", ["postgresql", "cedardb", "starrocks"])
 def test_an_engine_without_a_proven_reader_refuses_parquet_before_copying(staging: Path, platform: str) -> None:
     run = TPCDIBenchmark(
         scale_factor=0.01, output_dir=staging.parents[1], data_organization={"output_format": "parquet"}
