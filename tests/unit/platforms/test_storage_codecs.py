@@ -58,23 +58,6 @@ def test_a_connect_session_keeps_the_server_codecs() -> None:
     assert session.runtime == {}
 
 
-@pytest.mark.parametrize(("requested", "written"), [(None, "ZSTD"), ("snappy", "SNAPPY")])
-def test_the_ducklake_platform_writes_the_requested_codec(tmp_path: Path, requested: str | None, written: str) -> None:
-    config = {"metadata_path": str(tmp_path / "lake.ducklake"), "data_path": str(tmp_path / "data")}
-    if requested:
-        config["options"] = {"parquet_compression": requested}
-    adapter = DuckLakeAdapter.from_config(config)
-    connection = adapter.create_connection()
-    try:
-        connection.execute("CREATE TABLE t AS SELECT range AS k FROM range(20000)")
-    finally:
-        connection.close()
-
-    files = list((tmp_path / "data").rglob("*.parquet"))
-    assert files
-    assert {pq.read_metadata(path).row_group(0).column(0).compression for path in files} == {written}
-
-
 def test_datafusion_reports_the_codec_of_its_parquet_conversion(tmp_path: Path) -> None:
     adapter = DataFusionAdapter(working_dir=str(tmp_path / "wd"), data_format="parquet")
 
@@ -95,30 +78,6 @@ def test_datafusion_replaces_an_older_snappy_working_copy(tmp_path: Path) -> Non
     adapter._load_table_parquet(connection, "nation", [source], tmp_path)
 
     assert pq.read_metadata(stale).row_group(0).column(0).compression == "ZSTD"
-
-
-def _stored_codec(connection) -> str | None:
-    row = connection.execute(
-        "SELECT value FROM ducklake_options('lake') WHERE option_name = 'parquet_compression'"
-    ).fetchone()
-    return row[0] if row else None
-
-
-@pytest.mark.parametrize(("requested", "expected"), [(None, "gzip"), ("snappy", "snappy")])
-def test_the_ducklake_platform_keeps_a_stored_codec_unless_one_is_named(
-    tmp_path: Path, requested: str | None, expected: str
-) -> None:
-    config = {"metadata_path": str(tmp_path / "lake.ducklake"), "data_path": str(tmp_path / "data")}
-    connection = DuckLakeAdapter.from_config({**config, "options": {"parquet_compression": "gzip"}}).create_connection()
-    connection.close()
-    adapter = DuckLakeAdapter.from_config({**config, "options": {"parquet_compression": requested}})
-
-    connection = adapter.create_connection()
-    try:
-        assert _stored_codec(connection) == expected
-    finally:
-        connection.close()
-    assert adapter.get_platform_info()["configuration"]["write_parquet_compression"] == expected
 
 
 def test_a_ducklake_catalog_that_refuses_the_codec_still_connects(

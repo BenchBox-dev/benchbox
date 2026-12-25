@@ -1777,7 +1777,9 @@ class ResultCaptureMixin:
                 "table_mode": self.table_mode if self.table_mode != "native" else None,
                 "external_format": self.external_format,
                 "table_format": run_config.get("table_format"),
-                "table_format_compression": run_config.get("table_format_compression"),
+                "table_format_compression": (
+                    None if self.database_was_reused else run_config.get("table_format_compression")
+                ),
                 "table_format_partition_cols": (
                     run_config.get("table_format_partition_cols") if run_config.get("table_format") else None
                 ),

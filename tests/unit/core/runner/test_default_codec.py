@@ -110,6 +110,17 @@ def test_a_load_run_records_the_codec_of_the_data_it_loads(
     assert _footer_codecs(tmp_path) == {loaded_codec.upper()}
 
 
+def test_a_run_on_a_reused_database_records_no_codec(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BENCHBOX_RESULTS_DIR", str(tmp_path / "results"))
+    first = _benchbox_run(tmp_path, "--phases", "generate,load,power", "--queries", "6", "--table-format", "parquet")
+
+    second = _benchbox_run(tmp_path, "--phases", "load,power", "--queries", "6")
+
+    assert first["table_format_compression"] == "zstd"
+    assert second.get("table_format_compression") is None
+
+
 def test_an_older_vortex_manifest_records_no_codec(tmp_path: Path) -> None:
     source = tmp_path / "orders.vortex"
     source.write_bytes(b"x")

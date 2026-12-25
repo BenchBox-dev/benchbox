@@ -17,7 +17,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "SQL platform results record the codec of the Parquet, Delta Lake or Iceberg data a run loads, including runs that reuse it without `--table-format`, instead of the codec requested. Vortex results record no codec.",
+      "text": "SQL platform results record the codec of the Parquet, Delta Lake or Iceberg data a run loads, including runs that reuse it without `--table-format`, instead of the codec requested. Vortex results and runs on a reused database record no codec.",
       "details": [
         "DataFusion reports the codec it uses to convert delimited files, and DuckLake the codec it writes.",
         "DuckLake keeps a lake's stored codec unless you name one."
