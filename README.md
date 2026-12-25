@@ -312,8 +312,8 @@ result; not comparable to TPC Benchmark Results."
   refused for TPC-DI. Stored
   results that name the `digen` provider keep their provider, tools hash and
   report evidence.
-- **No table tuning.** TPC-DI tables and source data cannot be sorted,
-  partitioned or clustered; remove those settings to run plain TPC-DI.
+- **Data organization.** TPC-DI data cannot be sorted, partitioned or clustered;
+  remove the organization options to generate plain TPC-DI data.
 - **Scale factors.** 3, 5, 10 and 100 are the standard scale factors; 5 is the
   default. 0.01, 0.1 and 1 are test scales: BenchBox derives them from the
   native scale factor 3 output by a seeded, deterministic downsample. For each

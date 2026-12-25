@@ -149,7 +149,9 @@ def test_core_tpc_backend_stays_native_with_data_organization() -> None:
 @pytest.mark.parametrize("requested", [None, "native"])
 def test_organized_tpcdi_fails_naming_plain_generation_as_the_alternative(requested: str | None) -> None:
     kwargs = {"platform_system": "Linux", "platform_machine": "x86_64", "extra_checker": lambda _: True}
-    with pytest.raises(DatagenBackendError, match=r"TPC-DI has no table tuning") as raised:
+    with pytest.raises(
+        DatagenBackendError, match=r"does not support data organization for tpcdi .*plain tpcdi data"
+    ) as raised:
         resolve_datagen_backend("tpcdi", requested=requested, scale_factor=3, data_organization=True, **kwargs)
     assert "legacy" not in str(raised.value)
     plain = resolve_datagen_backend("tpcdi", requested=requested, scale_factor=3, **kwargs)

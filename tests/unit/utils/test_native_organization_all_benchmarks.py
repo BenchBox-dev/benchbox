@@ -349,7 +349,7 @@ def test_native_accepts_data_organization_for_every_covered_benchmark_and_tpcdi_
             benchmark, requested="native", scale_factor=1.0, data_organization=True, extra_checker=lambda _: True
         )
         assert selection.backend == "native"
-    with pytest.raises(DatagenBackendError, match="TPC-DI has no table tuning"):
+    with pytest.raises(DatagenBackendError, match="does not support data organization for tpcdi"):
         resolve_datagen_backend(
             "tpcdi", requested="native", scale_factor=5, data_organization=True, extra_checker=lambda _: True
         )
