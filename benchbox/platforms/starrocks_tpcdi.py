@@ -4,7 +4,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from benchbox.platforms.mysql_wire_tpcdi import MySqlWireTPCDIHooks, sql_literal
+from benchbox.core.tpcdi.database_hooks import sql_literal
+from benchbox.platforms.mysql_wire_tpcdi import MySqlWireTPCDIHooks
 from benchbox.platforms.starrocks.stream_load import StreamLoadTarget, file_chunks, stream_load
 
 

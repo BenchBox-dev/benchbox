@@ -4,6 +4,7 @@ import re
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime, time
 from decimal import Decimal
+from itertools import islice
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.hooks import TPCDIHooks
@@ -81,6 +82,19 @@ def arrow_value(value: Any, sql_type: str) -> Any:
     return value
 
 
+INSERT_BATCH_ROWS = 500
+
+
+def sql_literal(value: Any) -> str:
+    if value is None:
+        return "NULL"
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, (int, Decimal)):
+        return str(value)
+    return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
 class DatabaseAPIHooks(TPCDIHooks):
     quote = '"'
     staging_create = "CREATE TABLE"
@@ -144,6 +158,18 @@ class DatabaseAPIHooks(TPCDIHooks):
     def copy_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:
         for path in paths:
             self.copy_file(connection, relation, spec, path)
+
+    def insert_arrow(self, connection: Any, relation: str, table: pa.Table) -> None:
+        names = [name.lower() for name in table.column_names]
+        self.create_staging_table(connection, relation, [(name, self.text_type) for name in names])
+        columns = ", ".join(self.quoted(name) for name in names)
+        rows = zip(*(column.to_pylist() for column in table.columns), strict=True)
+        while chunk := list(islice(rows, INSERT_BATCH_ROWS)):
+            values = ", ".join(
+                "(" + ", ".join("NULL" if value is None else sql_literal(str(value)) for value in row) + ")"
+                for row in chunk
+            )
+            self.execute(connection, f"INSERT INTO {relation} ({columns}) VALUES {values}")
 
     def drop_table(self, connection: Any, table: str) -> None:
         self.execute(connection, f"DROP TABLE IF EXISTS {table}")

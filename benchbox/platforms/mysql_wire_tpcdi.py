@@ -1,35 +1,20 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping, Sequence
-from decimal import Decimal
-from itertools import islice
+from collections.abc import Mapping, Sequence
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.tpcdi.database_hooks import FILENAME_COLUMN, DatabaseAPIHooks, HookSession, unwrap
+from benchbox.core.tpcdi.database_hooks import FILENAME_COLUMN, DatabaseAPIHooks, HookSession, sql_literal, unwrap
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
 
 if TYPE_CHECKING:
-    import pyarrow as pa
-
     from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
 
 SOURCE_COLUMN_PREFIX = "src_"
-INSERT_BATCH_ROWS = 500
 _SCHEMA_DDL = re.compile(r"^\s*CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\b", re.IGNORECASE)
 _NAMED_PARAMETER = re.compile(r"(?<![:\w]):([A-Za-z_]\w*)")
 _STRING_LITERAL = re.compile(r"'(?:[^'\\]|''|\\.)*'")
-
-
-def sql_literal(value: Any) -> str:
-    if value is None:
-        return "NULL"
-    if isinstance(value, bool):
-        return "TRUE" if value else "FALSE"
-    if isinstance(value, (int, Decimal)):
-        return str(value)
-    return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
 def bind_named_parameters(sql: str, parameters: Mapping[str, Any]) -> str:
@@ -44,11 +29,6 @@ def bind_named_parameters(sql: str, parameters: Mapping[str, Any]) -> str:
         position = literal.end()
     pieces.append(bind(sql[position:]))
     return "".join(pieces)
-
-
-def chunked(rows: Iterator[Any], size: int) -> Iterator[list[Any]]:
-    while chunk := list(islice(rows, size)):
-        yield chunk
 
 
 class VisibilitySession(HookSession):
@@ -136,17 +116,7 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
                 return
         self.stream_load(relation, self.stream_headers(spec, path), path)
 
-    def load_arrow(self, connection: Any, relation: str, table: pa.Table) -> None:
-        names = [name.lower() for name in table.column_names]
-        self.create_staging_table(connection, relation, [(name, self.text_type) for name in names])
-        columns = ", ".join(self.quoted(name) for name in names)
-        rows = zip(*(column.to_pylist() for column in table.columns), strict=True)
-        for chunk in chunked(rows, INSERT_BATCH_ROWS):
-            values = ", ".join(
-                "(" + ", ".join("NULL" if value is None else sql_literal(str(value)) for value in row) + ")"
-                for row in chunk
-            )
-            self.execute(connection, f"INSERT INTO {relation} ({columns}) VALUES {values}")
+    load_arrow = DatabaseAPIHooks.insert_arrow
 
     def clone_table(self, connection: Any, table: str, clone: str) -> None:
         empty = " WHERE 1 = 0" if table.lower() == SHARED_APPEND_TABLE else ""
