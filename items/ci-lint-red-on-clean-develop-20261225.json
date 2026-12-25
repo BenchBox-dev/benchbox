@@ -1,8 +1,8 @@
 {
   "acceptance": [
-    "Decision gate: rerun the three guards on current develop first and drop any that already pass. For QuestDB, choose between skipping by default on a developer machine with a printed notice, and leaving it as it is; prefer the notice, and keep adoption CI running the case.",
+    "Decision gate: rerun the three guards on current develop first and drop any that already pass. Requiring QuestDB unless SKIP_LOCAL_QUESTDB=1 is set is a deliberate choice (PR #4719). Keep it unless the owner approves a change; if kept, the ci-lint summary must name the variable beside the failure.",
     "Decision gate: before archiving the expired shards, check that no open tracker item or config uses them. If one does, ask its owner.",
-    "Pass: make ci-lint exits 0 in a new worktree on macOS and on Linux with no extra variables. Record both runs with the commit.",
+    "Pass: make ci-lint exits 0 in a new worktree on macOS and on Linux, with SKIP_LOCAL_QUESTDB=1 as the only extra variable, or with none if the owner approved the change. Record both runs with the commit.",
     "Pass: the spelling skip list and codespell version have one source, or a test fails when the make target, CI and pre-commit differ.",
     "Pass: the retention guard runs in a CI workflow, or its removal is recorded with a reason. A deliberately expired file makes it fail.",
     "Fail: a guard is made to pass by ignoring its exit code, adding the misspelled fragments to the ignore list, editing the fixture, or raising the 180-day limit.",
@@ -11,7 +11,7 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off. Close with a merged PR, required CI and hosted review."
   ],
   "context": "Reproduced 2026-12-25. Related but separate: preflight-coverage-gap-first-ci-failures-20261205 is about checks that CI runs and preflight misses; this is the reverse.",
-  "description": "Problem: on develop d15d6bb7e3, in a new worktree on macOS, three guards of `make ci-lint` fail without any change. An agent then cannot tell its own failure from these.\n1. spellcheck: the make target skips *.json but not *.jsonl. CI and the pre-commit hook skip both. It reports 4 words in tests/fixtures/review_candidates/omp_candidate/omp_multi_turn_review.jsonl. It also runs an unpinned codespell, while CI pins 2.4.3.\n2. rerun-shard-retention: files in tests/uat/configs/generated-rerun-shards dated 2026-05-05 are past the 180-day limit. No workflow names this guard, so nothing else reports it.\n3. sqlglot-repro-retirement: stops because the QuestDB case needs a running QuestDB. Its message offers SKIP_LOCAL_QUESTDB=1. This is documented behavior, but it makes the default local command fail.\n\nOutcome: `make ci-lint` passes on a clean checkout, and each guard is run by CI or knowingly local.",
+  "description": "Problem: on develop d15d6bb7e3, in a new worktree on macOS, three guards of `make ci-lint` fail without any change. An agent then cannot tell its own failure from these.\n1. spellcheck: the make target skips *.json but not *.jsonl. CI and the pre-commit hook skip both. It reports 4 words in tests/fixtures/review_candidates/omp_candidate/omp_multi_turn_review.jsonl. It also runs an unpinned codespell, while CI pins 2.4.3.\n2. rerun-shard-retention: files in tests/uat/configs/generated-rerun-shards dated 2026-05-05 are past the 180-day limit. No workflow names this guard, so nothing else reports it.\n3. sqlglot-repro-retirement: stops because the QuestDB case needs a running QuestDB. Its message offers SKIP_LOCAL_QUESTDB=1. This is documented behavior, but it makes the default local command fail.\n\nOutcome: `make ci-lint` passes on a clean checkout with at most the documented QuestDB opt-out, and each guard is run by CI or knowingly local.",
   "links": [
     "make/quality.mk",
     ".github/workflows/ci.yml",
@@ -25,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "abf3b693731defbfccaa8a1a7264d120",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T18:45:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "da72c1876e0cf2eb0e8d86819c9566f5",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
