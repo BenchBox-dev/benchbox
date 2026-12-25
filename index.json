@@ -68503,7 +68503,7 @@
         "tpcdi-sql-candidate-profiles-20261220"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "TPC-DI: support Firebolt (local container) in SQL mode"
     },
     "tpcdi-platform-forecast-gate-20261208": {
