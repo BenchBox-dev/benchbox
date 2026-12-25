@@ -6,6 +6,7 @@
     "Verification rubric for (a): a test reproduces the 2026-12-05 sequence (owner record from subagent session B in process P; parent session A in P claims) and A is admitted; a session from a different live process is still refused without takeover; two live subagents of different parents are refused.",
     "Guardrails: never weaken the refusal for a genuinely different live session or process; no automatic takeover; keep the takeover audit record."
   ],
+  "context": "2026-12-25: related test fault. With BENCHBOX_WORKTREE_TAKEOVER=1 exported, tests/unit/test_agent_write_preflight.py:1077 and :1103 fail, because _session_env (:1010) copies the whole environment. Drop the variable there. Test: both pass with it exported.",
   "description": "scripts/worktree_lifecycle_metadata.py claims a worktree for current_session_id() (PI_SESSION_ID first) and treats the owner as live while its recorded harness pid is alive (_claim_locked, line ~262). omp runs subagents in the same process with their own PI_SESSION_ID, so their harness pid is the parent's. On 2026-12-05 a subagent committed in /Users/joe/Developer/worktrees/BenchBox.wt-ci-theseus-0.2.26 and recorded itself as owner (session 01a242d2, pid 4193). After it finished, the parent session (01a1da40, the same pid 4193) was refused by the agent-write-preflight hook with 'owned by live session' and had to use BENCHBOX_WORKTREE_TAKEOVER=1; the subagent hit the same refusal in the other direction. Ownership by a finished in-process subagent never expires while the parent lives, so takeover becomes routine and loses its meaning.",
   "sessions": [
     {
@@ -23,6 +24,14 @@
       "op": "update",
       "op_id": "9cc445b1cd57426d12129eb6b99de7ef",
       "session_id": "2d7cc1d3c0d94330b76343bf24838289"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T21:25:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5b9054a5f9504e4f871c71703fdfb113",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
