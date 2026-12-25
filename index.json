@@ -68457,6 +68457,13 @@
       "status": "done",
       "title": "TPC-DI: distinguish run timestamps from warehouse nondeterminism in DImessages"
     },
+    "tpcdi-duckdb-republish-after-reader-change-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Republish the DuckDB TPC-DI results measured with the new XML reader"
+    },
     "tpcdi-enhanced-parallel-support-decision": {
       "claim": null,
       "needs": [
