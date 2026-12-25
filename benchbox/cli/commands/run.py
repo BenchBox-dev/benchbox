@@ -79,6 +79,7 @@ from benchbox.cli.run_resolution import (
 )
 from benchbox.cli.shared import console, silence_output
 from benchbox.cli.system import SystemProfiler
+from benchbox.cli.tpcdi_inputs import print_tpcdi_notes, resolve_tpcdi_input_layout
 from benchbox.cli.tuning_resolver import (
     TuningMode,
     TuningResolution,
@@ -804,30 +805,12 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
     try:
         platform = resolve_platform_selector(s.platform_key) if s.platform_key else None
         tuning_payload = _build_data_organization_from_tuning(s.loaded_unified_config, platform)
-        file_layout = getattr(s, "file_layout", None)
         if str(s.benchmark or "").lower() == "tpcdi":
-            from benchbox.core.tpcdi.sources import input_layout
-
-            compressing = s.compression_cli_set and s.comp_config.enabled and not _env_disables_compression()
-            codec = s.compression_type if compressing else None
-            if s.table_format_partition_cols:
-                raise ValueError("TPC-DI does not take --table-format partition columns")
-            data_organization_payload = input_layout.cli_payload(
-                tuning_payload,
-                file_layout,
-                s.presort,
-                platform=s.platform_key,
-                table_format=s.table_format_value,
-                codec=s.table_format_compression if s.table_format_value else codec,
-                level=s.compression_level if compressing else None,
-            )
-            s.table_format_value = None
-            if data_organization_payload is not None and not {"load", "power"} & set(s.phases_to_run):
-                console.print("The load phase writes the input layout; this command writes the generated files only.")
+            data_organization_payload = resolve_tpcdi_input_layout(s, tuning_payload, _env_disables_compression())
         else:
             data_organization_payload = _apply_file_layout(
                 _resolve_data_organization_payload(s.benchmark, s.presort, tuning_payload),
-                file_layout,
+                getattr(s, "file_layout", None),
                 platform,
                 _requested_layout_output(s.table_format_value, s.table_format_compression, s.presort),
             )
@@ -1479,15 +1462,7 @@ def _direct_handle_result(
                 )
             else:
                 console.print(f"\n[green]✅ Benchmark completed: {result.validation_status}[/green]")
-            if tpcdi_block := getattr(result, "tpcdi", None):
-                console.print(f"Label: {official_mode_disclaimer('tpcdi')}", soft_wrap=True)
-                if isinstance(tpcdi_block, dict) and (layout := tpcdi_block["source"].get("input_layout")):
-                    console.print(
-                        f"Input layout: {layout['request']}. The ETL read a tuned copy of the source files, so this "
-                        "is not a standard TPC-DI result and reports no TPC_DI_RPS.",
-                        soft_wrap=True,
-                        markup=False,
-                    )
+            print_tpcdi_notes(result)
             for format_name, filepath in exported_files.items():
                 console.print(f"{format_name.upper()}: [dim]{filepath}[/dim]")
             _print_results_location(exported_files)
