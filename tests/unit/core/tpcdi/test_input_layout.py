@@ -28,7 +28,7 @@ from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.schema import TABLES
 from benchbox.core.tpcdi.sources import input_layout
 
-pytestmark = [pytest.mark.unit, pytest.mark.tpcdi]
+pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 LAYOUT = (
     "sort=DailyMarket.dm_s_symb,sort=DailyMarket.dm_date,sort=Trade.t_s_symb,"
@@ -59,7 +59,6 @@ def staging(tmp_path_factory) -> Path:
     return Path(TPCDIBenchmark(scale_factor=0.01, output_dir=output).generate_source_data().output_dir)
 
 
-@pytest.mark.medium
 def test_every_row_is_kept_in_the_requested_order_and_parts(staging: Path, tmp_path: Path) -> None:
     before = tree_digest(staging)
 
@@ -87,7 +86,6 @@ def test_every_row_is_kept_in_the_requested_order_and_parts(staging: Path, tmp_p
     assert xml_client.parse(sql, xml_parts).equals(xml_client.parse(sql, source / "CustomerMgmt.xml"))
 
 
-@pytest.mark.medium
 def test_files_are_copied_where_hard_links_are_not_supported(
     staging: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -117,7 +115,6 @@ def test_files_are_copied_where_hard_links_are_not_supported(
     ],
     ids=["equal-ranges", "a-narrow-range-weighs-as-much-as-a-wide-one"],
 )
-@pytest.mark.fast
 def test_cluster_follows_the_z_curve(columns: dict[str, list[int]], expected: list[tuple[int, int]]) -> None:
     rows = list(zip(columns["a"], columns["b"]))
     random.Random(1).shuffle(rows)
@@ -128,7 +125,6 @@ def test_cluster_follows_the_z_curve(columns: dict[str, list[int]], expected: li
     assert [(row["a"], row["b"]) for row in table.take(order).to_pylist()][:8] == expected
 
 
-@pytest.mark.fast
 def test_the_record_names_only_the_settings_that_apply() -> None:
     assert str(request("cluster=watchhistory.W_C_ID,cluster=WatchHistory.w_s_symb,parts=4")) == (
         "cluster=WatchHistory.w_c_id,cluster=WatchHistory.w_s_symb,parts=4"
@@ -171,7 +167,6 @@ def contents(connection) -> dict[str, list[tuple]]:
     }
 
 
-@pytest.mark.medium
 @pytest.mark.parametrize("warehouse", [duckdb_warehouse, polars_warehouse])
 @pytest.mark.parametrize(
     "output",
@@ -189,7 +184,6 @@ def test_the_laid_out_source_loads_the_same_warehouse(staging: Path, tmp_path: P
         assert laid_out[name] == plain[name], name
 
 
-@pytest.mark.medium
 @pytest.mark.parametrize("platform", ["duckdb", "polars-df"])
 def test_generate_then_load_in_another_command_with_the_same_layout(
     platform: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -236,7 +230,6 @@ def test_generate_then_load_in_another_command_with_the_same_layout(
     assert [layout.directory.exists() for layout in prepared] == [False]
 
 
-@pytest.mark.medium
 @pytest.mark.parametrize(
     ("platform", "output", "record"),
     [
@@ -265,7 +258,6 @@ def test_every_offered_engine_passes_the_audit_on_converted_inputs(
     assert (block["audit"]["tests_ok"], block["audit"]["failed"]) == (block["audit"]["tests_total"], [])
 
 
-@pytest.mark.medium
 @pytest.mark.parametrize("platform", ["duckdb", "polars-df"])
 def test_a_failed_run_removes_its_layout_directory(
     platform: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -292,7 +284,6 @@ def test_a_failed_run_removes_its_layout_directory(
     assert [layout.directory.exists() for layout in prepared] == [False]
 
 
-@pytest.mark.medium
 def test_overlapping_runs_keep_their_own_files_and_leave_the_source_alone(staging: Path) -> None:
     before = tree_digest(staging)
     runs = [
@@ -318,7 +309,6 @@ def test_overlapping_runs_keep_their_own_files_and_leave_the_source_alone(stagin
     assert tree_digest(staging) == before
 
 
-@pytest.mark.medium
 def test_the_seed_workflow_command_for_tpcdi_is_accepted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     workflow = Path(__file__).parents[4] / ".github" / "workflows" / "seed-corpus.yml"
     steps = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]["seed-tpcdi"]["steps"]
@@ -339,7 +329,6 @@ def test_the_seed_workflow_command_for_tpcdi_is_accepted(tmp_path: Path, monkeyp
     assert accepted.exit_code == 0, accepted.output
 
 
-@pytest.mark.fast
 @pytest.mark.parametrize(
     "kwargs",
     [{"compression_type": "none"}, {"compression_level": None}, {"compress_data": False, "compression_type": "zstd"}],
@@ -348,7 +337,6 @@ def test_python_accepts_compression_that_is_off(kwargs: dict, tmp_path: Path) ->
     TPCDIBenchmark(scale_factor=0.01, output_dir=tmp_path / "out", **kwargs)
 
 
-@pytest.mark.fast
 @pytest.mark.parametrize(
     ("arguments", "environment"),
     [(["--compression", "none"], {}), (["--compression", "zstd"], {"BENCHBOX_NO_COMPRESSION": "1"})],
@@ -367,7 +355,6 @@ def test_the_command_line_accepts_compression_that_is_off(
     assert accepted.exit_code == 0, accepted.output
 
 
-@pytest.mark.fast
 @pytest.mark.parametrize(
     ("settings", "record"),
     [
@@ -383,14 +370,12 @@ def test_a_config_object_and_a_dict_ask_for_the_same_files(settings: dict, recor
         assert str(run._layout_request) == record
 
 
-@pytest.mark.fast
 @pytest.mark.parametrize("config", [DataOrganizationConfig(), DataOrganizationConfig(parts=2)])
 def test_a_config_object_without_an_output_format_is_refused(config: DataOrganizationConfig) -> None:
     with pytest.raises(ValueError, match='needs output_format="text" or "parquet"'):
         input_layout.request_from(config)
 
 
-@pytest.mark.medium
 def test_a_text_config_object_writes_plain_text(staging: Path) -> None:
     config = DataOrganizationConfig(table_configs={"Trade": [SortColumn(name="t_id")]}, output_format="text")
     run = TPCDIBenchmark(scale_factor=0.01, output_dir=staging.parents[1], data_organization=config)
@@ -401,7 +386,6 @@ def test_a_text_config_object_writes_plain_text(staging: Path) -> None:
     run.release_input_layout()
 
 
-@pytest.mark.medium
 @pytest.mark.parametrize("platform", ["postgresql", "cedardb", "starrocks"])
 @pytest.mark.parametrize(
     "settings",
@@ -420,7 +404,6 @@ def test_an_engine_that_never_loaded_a_layout_refuses_it_before_copying(
     assert sorted(staging.parent.iterdir()) == before
 
 
-@pytest.mark.medium
 @pytest.mark.parametrize(
     ("settings", "suffix"),
     [({"output_format": "parquet"}, ".parquet"), ({"compression": "zstd"}, ".txt.zst")],
@@ -448,7 +431,6 @@ def test_converted_files_keep_every_row_in_order(staging: Path, tmp_path: Path, 
             assert data.splitlines() == lines(source)
 
 
-@pytest.mark.fast
 def test_datafusion_reads_parquet_text_columns_as_the_declared_string_type(tmp_path: Path) -> None:
     datafusion = pytest.importorskip("datafusion")
     from benchbox.platforms.datafusion_tpcdi import DataFusionTPCDIHooks
@@ -490,7 +472,6 @@ REFUSED_SETTINGS = {
 }
 
 
-@pytest.mark.fast
 @pytest.mark.parametrize("name", sorted(REFUSED_SETTINGS))
 def test_python_refuses_a_setting_it_does_not_offer(name: str, tmp_path: Path) -> None:
     settings, message = REFUSED_SETTINGS[name]
@@ -502,7 +483,6 @@ def test_python_refuses_a_setting_it_does_not_offer(name: str, tmp_path: Path) -
     assert not (tmp_path / "out").exists()
 
 
-@pytest.mark.fast
 @pytest.mark.parametrize(
     ("kwargs", "name"),
     [
@@ -518,7 +498,6 @@ def test_python_refuses_settings_tpcdi_would_ignore(kwargs: dict, name: str, tmp
     assert not (tmp_path / "out").exists()
 
 
-@pytest.mark.fast
 @pytest.mark.parametrize("table_format", ["parquet", "delta", "iceberg", "vortex"])
 def test_the_lifecycle_refuses_a_table_format_for_tpcdi(table_format: str) -> None:
     config = BenchmarkConfig(
@@ -529,7 +508,6 @@ def test_the_lifecycle_refuses_a_table_format_for_tpcdi(table_format: str) -> No
         run_benchmark_lifecycle(config, None, None)
 
 
-@pytest.mark.fast
 @pytest.mark.parametrize(
     ("arguments", "message"),
     [
@@ -557,7 +535,6 @@ def test_the_command_line_refuses_by_name_before_writing(arguments: list[str], m
     assert not (tmp_path / "out").exists()
 
 
-@pytest.mark.fast
 @pytest.mark.parametrize("platform", ["postgresql", "cedardb", "starrocks"])
 @pytest.mark.parametrize(
     "arguments",
@@ -576,7 +553,6 @@ def test_the_command_line_refuses_a_layout_on_an_engine_that_never_loaded_one(
     assert f"not offered on {platform}" in " ".join(refused.output.split())
 
 
-@pytest.mark.fast
 @pytest.mark.parametrize(
     ("arguments", "name"),
     [(["--format", "parquet"], "--format parquet"), (["--compression", "zstd"], "--compression")],
