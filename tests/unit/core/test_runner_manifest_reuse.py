@@ -11,7 +11,7 @@ from benchbox.core.runner.runner import _ensure_data_generated, _pre_run_data_st
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.validation.stream_checks import QueryGeneration, decide_row_count
 from benchbox.utils.cloud_storage import CloudStagingPath
-from benchbox.utils.datagen_backend import BoundDatagenBackend
+from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.datagen_contract import registry_output_stamp
 from benchbox.utils.datagen_version import current_datagen_stamp
 
@@ -531,7 +531,9 @@ def test_directory_entry_validates_successfully(
     assert "Reusing benchmark data" in out
 
 
-def test_directory_entry_size_mismatch_detected(tmp_path: Path, benchmark_config: BenchmarkConfig):
+def test_directory_entry_size_mismatch_refuses_to_replace_unlisted_files(
+    tmp_path: Path, benchmark_config: BenchmarkConfig
+):
     _write_directory_manifest(tmp_path)
 
     (tmp_path / "lineitem" / "extra.parquet").write_bytes(b"w" * 999)
@@ -543,10 +545,11 @@ def test_directory_entry_size_mismatch_detected(tmp_path: Path, benchmark_config
             self.generate_data = Mock()
 
     dummy = DummyBenchmark()
-    result = _ensure_data_generated(dummy, benchmark_config)
+    with pytest.raises(DatagenBackendError, match="does not list it"):
+        _ensure_data_generated(dummy, benchmark_config)
 
-    assert result == (True, False), "Size mismatch in directory should trigger regeneration"
-    dummy.generate_data.assert_called_once()
+    dummy.generate_data.assert_not_called()
+    assert (tmp_path / "lineitem" / "extra.parquet").is_file()
 
 
 def test_table_name_directory_collision_invalidates_manifest(tmp_path: Path, benchmark_config: BenchmarkConfig):

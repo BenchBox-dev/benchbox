@@ -208,28 +208,6 @@ class IcebergConverter(BaseFormatConverter):
         finally:
             self._cleanup_catalog_artifacts(catalog_fd, catalog_db)
 
-    def write_arrow_table(self, table, table_name: str, output_dir: Path, compression: str | None) -> Path:
-        try:
-            importlib.import_module("pyiceberg.catalog.sql")
-        except ImportError as e:
-            raise ConversionError(
-                "Iceberg support requires the 'pyiceberg' package. "
-                "Install it with: uv add pyiceberg --optional table-formats"
-            ) from e
-
-        resolved_dir = Path(output_dir).resolve()
-        iceberg_table_path = resolved_dir / table_name
-        iceberg_table_path.mkdir(parents=True, exist_ok=True)
-        self._write_table_files(
-            table_name,
-            table.schema,
-            table,
-            resolved_dir,
-            iceberg_table_path,
-            ConversionOptions(compression=compression),
-        )
-        return iceberg_table_path
-
     def convert(
         self,
         source_files: list[Path],

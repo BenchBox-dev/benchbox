@@ -97,11 +97,17 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
     def stream_load(self, relation: str, headers: Mapping[str, str], path: str) -> None:
         raise NotImplementedError(f"{self.platform} has no Stream Load endpoint")
 
+    def load_expression(self, column: str, kind: str, value: str, path: str) -> str:
+        return value
+
     def stream_headers(self, spec: IngestSpec, path: str) -> dict[str, str]:
         names = [name.lower() for name, _ in spec.columns]
         sources = [f"{SOURCE_COLUMN_PREFIX}{name}" for name in names]
         marker = sql_literal(spec.null_string or "")
-        mappings = [f"{name}=nullif({source},{marker})" for name, source in zip(names, sources, strict=True)]
+        mappings = [
+            f"{name}={self.load_expression(name, kind, f'nullif({source},{marker})', path)}"
+            for name, source, (_, kind) in zip(names, sources, spec.columns, strict=True)
+        ]
         if spec.filename:
             mappings.append(f"{FILENAME_COLUMN}={sql_literal(path)}")
         headers = {

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -252,23 +253,12 @@ def test_cpu_shortfall_is_reported():
     assert "did not report" in managed_runtime.declared_settings_violations(declared, {})[0]
 
 
-def test_teardown_removes_the_container_and_sweeps_volumes_on_request(mocker_cli):
-    spec = docker_assets.docker_platform_spec("doris")
-    volume_ls = f"DRIVER VOLUME NAME\nlocal {PROJECT}-doris-fe-meta\nlocal {PROJECT}-doris-be-storage\n"
-
-    def script(argv):
-        if argv[:3] == ["mocker", "volume", "ls"]:
-            return docker_assets.DockerCommandResult(tuple(argv), 0, volume_ls, "")
-        return None
-
-    keep = _runner(script)
-    assert mocker_launch.teardown_stack(spec, PROJECT, "containers", runner=keep).succeeded
-    assert keep.calls == [["mocker", "rm", "-f", f"{PROJECT}-doris-1"]]
-
-    wipe = _runner(script)
-    assert mocker_launch.teardown_stack(spec, PROJECT, "volumes", runner=wipe).succeeded
-    removed = [call[-1] for call in wipe.calls if call[:3] == ["mocker", "volume", "rm"]]
-    assert sorted(removed) == [f"{PROJECT}-doris-be-storage", f"{PROJECT}-doris-fe-meta"]
+def test_teardown_removes_the_container(mocker_cli):
+    run = _runner()
+    assert mocker_launch.teardown_stack(
+        docker_assets.docker_platform_spec("doris"), PROJECT, "volumes", runner=run
+    ).succeeded
+    assert run.calls == [["mocker", "rm", "-f", f"{PROJECT}-doris-1"]]
 
 
 def test_teardown_tolerates_an_absent_container_but_not_other_failures(mocker_cli):
@@ -340,25 +330,40 @@ def test_bring_down_removes_the_launched_container(mocker_cli, monkeypatch, caps
     assert "UAT bring-down OK for doris" in capsys.readouterr().out
 
 
-def test_bring_down_with_volumes_removes_them(mocker_cli, monkeypatch):
+@pytest.mark.parametrize(
+    ("platform", "volume"), [("doris", "doris-fe-meta"), ("singlestore", None), ("postgresql", "postgresql18-data")]
+)
+@pytest.mark.parametrize("apple_removal_works", [True, False])
+def test_bring_down_with_volumes_clears_both_stores_or_fails(
+    apple_removal_works, platform, volume, mocker_cli, monkeypatch, capsys
+):
     module = _load_bring_up_module()
+    spec = docker_assets.docker_platform_spec(platform)
+    name = f"p-{volume or docker_assets.compose_declared_volume_names(spec)[0]}"
     calls: list[list[str]] = []
 
     def fake_run(argv, **kwargs):
         calls.append(list(argv))
-        stdout = "local benchbox-manual-doris-doris-fe-meta\n" if argv[:3] == ["mocker", "volume", "ls"] else ""
-        return docker_assets.DockerCommandResult(tuple(argv), 0, stdout, "")
+        stdout = ""
+        if argv[:3] == ["mocker", "volume", "ls"]:
+            stdout = f"local {name}\n"
+        elif argv[:3] == ["container", "volume", "ls"]:
+            stdout = json.dumps([{"configuration": {"name": volume}} for volume in (name, f"other-{name}")])
+        failed = argv[:3] == ["container", "volume", "rm"] and not apple_removal_works
+        return docker_assets.DockerCommandResult(tuple(argv), int(failed), stdout, "in use" if failed else "")
 
     monkeypatch.setattr(module.docker_assets, "run_docker_command", fake_run)
-    project = docker_assets.compose_project_name("manual", "doris")
-    monkeypatch.setattr(
-        mocker_launch.docker_assets,
-        "expected_mocker_volume_names",
-        lambda project_name, spec: ("benchbox-manual-doris-doris-fe-meta",),
-    )
-    assert project
-    assert module.main(["--platform", "doris", "--down", "--remove-volumes"]) == 0
-    assert ["mocker", "volume", "rm", "benchbox-manual-doris-doris-fe-meta"] in calls
+    code = module.main(["--platform", platform, "--project-name", "p", "--down", "--remove-volumes"])
+
+    assert [call[0] for call in calls if call[1:] == ["volume", "rm", name]] == ["mocker", "container"]
+    assert not any(f"other-{name}" in call for call in calls)
+    captured = capsys.readouterr()
+    if apple_removal_works:
+        assert code == 0
+    else:
+        assert code == 1
+        assert name in captured.err
+        assert "bring-down OK" not in captured.out
 
 
 def test_launch_reuses_an_existing_named_volume(mocker_cli):

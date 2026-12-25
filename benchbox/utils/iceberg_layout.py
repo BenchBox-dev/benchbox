@@ -20,6 +20,18 @@ def local_iceberg_location(path: str | Path) -> str:
     return str(local_path.resolve()) if os.name == "nt" else local_path.as_uri()
 
 
+def local_iceberg_properties(metadata_file: Path) -> dict[str, str]:
+    if os.name != "nt" or not str(json.loads(metadata_file.read_bytes()).get("location")).startswith("file:"):
+        return {}
+    return {"py-io-impl": "pyiceberg.io.fsspec.FsspecFileIO"}
+
+
+def open_static_iceberg_table(metadata_file: Path) -> Any:
+    from pyiceberg.table import StaticTable
+
+    return StaticTable.from_metadata(str(metadata_file), local_iceberg_properties(metadata_file))
+
+
 def is_iceberg_directory(path: str | Path) -> bool:
     path = Path(path)
     metadata = path / "metadata"
@@ -166,9 +178,11 @@ def relocate_iceberg_table(
     graph_files[meta_rel] = staging / meta_rel
 
     data_files = sorted(
-        path.relative_to(table_path).as_posix()
-        for path in table_path.rglob("*")
-        if path.is_file() and path.relative_to(table_path).parts[0] != "metadata"
+        relative.as_posix()
+        for path in table_path.rglob("*.parquet")
+        if path.is_file()
+        and (relative := path.relative_to(table_path)).parts[0] != "metadata"
+        and not relative.parts[0].startswith(".")
     )
     return RelocatedIcebergGraph(
         metadata_location=f"{dest_prefix}/{meta_rel}",

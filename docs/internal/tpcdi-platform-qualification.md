@@ -65,6 +65,15 @@ is `datafusion_df_tpcdi_rewrites.py`, separate from the SQL mode's profile, and
 each mode accepts only its own evidence. Publication of DataFusion DataFrame
 results is a separate step.
 
+### pandas (DataFrame mode)
+
+pandas runs the same transforms through `pandas_family_etl.py` and
+`pandas_family_expr.py`, with the same Delta Lake warehouse and
+`duckdb-export` audit. The profile is `pandas_df_tpcdi_rewrites.py`.
+`tests/integration/core/test_tpcdi_dataframe_family_scale.py` runs the
+benchmark with pandas' SQL readers and the other engines' contexts refusing
+every call. Publication of pandas results is a separate step.
+
 An engine whose own audit cannot finish within two hours, after approved
 rewrites and standard tuning, is not supported. There is no DuckDB-export audit
 fallback for SQL engines.
@@ -77,8 +86,8 @@ publish a batch as a whole.
 
 `reader` below is
 `tests/integration/core/test_tpcdi_concurrent_reader_visibility.py`, which runs
-on DuckDB, DataFusion, ClickHouse Local, and the Polars and DataFusion DataFrame
-modes.
+on DuckDB, DataFusion, ClickHouse Local, and the Polars, DataFusion and pandas
+DataFrame modes.
 
 | Guarantee | Clause | Test that fails when it is broken |
 | --- | --- | --- |
@@ -165,7 +174,9 @@ trailing zeros on ClickHouse.
 4. Run SF3 once on the reviewed code through `make heavy-run`, and accept the
    new digests (see [Accepted digests](#accepted-digests)).
 5. Run the audit-modification proof.
-6. Merge, then publish the engine's results and enable its seed cells.
+6. Merge, then publish the engine's results. The engine's `ENGINE_SETTINGS`
+   entry in `benchbox/core/tpcdi/ci_cells.py`, part of the pull request, puts it
+   in the seed matrix.
 
 Engines are delivered in ordinary pull requests of one engine each. When an
 engine gets stuck, try existing approved mechanisms first: registered rewrites,

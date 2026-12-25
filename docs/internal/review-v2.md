@@ -511,7 +511,15 @@ sweep and health jobs. Steps:
    (relative paths from the working directory), so in the change data and file
    priority the brief puts a zero-width space before every `@` followed by a
    character other than whitespace or another `@`; an `@` after that character
-   starts no mention. None of this confines the file tools (see Accepted risk).
+   starts no mention. The reviewer can report that inserted character as a defect
+   in the file. `consumer.verify_invisible_claims` is on, so Theseus withholds two
+   forms of that claim and names them in the summary: at any severity, one that
+   says only that the character makes a Python file invalid, when the file is
+   printable ASCII that Python parses; and at Medium or Low, a narrower set
+   listed in the Theseus consumer policy. The same claim in other words still
+   blocks and needs a dispute. A dispute may contain `@`: Theseus drops the
+   inserted character before it compares the reviewer's restatement. None of this
+   confines the file tools (see Accepted risk).
    PR code never runs.
 7. Disk scan (C4); `drive finalize`, which counts the attempts, re-validates
    this run's artifacts, replays selection and runs the redaction check (C5).
@@ -768,15 +776,20 @@ disputes stay data. Each keyed disputed finding needs an explicit disposition:
 - **Withdraw**, citing an examined head-commit file and line that refutes it.
   Withdrawing grants the rebuttal, so concedes must be set; withdrawing without
   conceding is invalid.
-- **Maintain** as not fixed: restate one shown rebuttal reply exactly, set
-  concedes to the JSON boolean true or false according to whether the rebuttal
-  holds, and cite an examined head-commit file and line that answers it, or an
-  examined reproduction script as `repro: path`. Conceding while keeping the
-  defect not fixed is invalid.
+- **Maintain** as not fixed: set concedes to the JSON boolean true or false
+  according to whether the rebuttal holds, and cite an examined head-commit file
+  and line that answers it, or an examined reproduction script as `repro: path`.
+  Conceding while keeping the defect not fixed is invalid.
+
+Both also name the rebuttal they answer in `claim`. When several replies are
+shown, `claim` must restate one of them exactly. When only one is shown and the
+disposition gives evidence, `claim` may be empty or cut short, but any text in it
+must match the start of that reply, so a rebuttal planted in the change is still
+rejected.
 
 The response template shows concedes as null, correct for an undisputed defect;
 a disputed defect left null is malformed, as is a missing disposition or a claim
-matching no shown reply. A malformed disposition invalidates only a verdict that
+that breaks the rule above. A malformed disposition invalidates only a verdict that
 would ship, and that attempt is classified by Jev (see Rounds). On any other verdict the defect is kept
 open, the problem is published as the defect's evidence, and the decision stands. A maintain or fixed
 disposition whose citation does not verify is not invalid: the defect stays open
@@ -898,7 +911,9 @@ larger bucket), then takes larger buckets' reviewers in size order, skipping any
 whose harness, model and effort match one already in the chain: `trivial` and
 `small` share `@smol`, so a run never spends slots on both. A reviewer absent as
 `incomplete`, `empty` or `error` runs once more before the chain advances, so at
-most two attempts per reviewer and `max_attempts` per run. An `invalid` attempt
+most two counted attempts per reviewer and `max_attempts` per run. An attempt
+that failed on the provider the reviewer was sent to is not counted (see below).
+An `invalid` attempt
 (a reply that fails validation or the dispute contract) is not retried by a fixed
 rule: after it, Jev (TypeSafe `jev-1.14.0`, the session that classifies the
 change) answers one choice question as `retry`, `stop` or `escalate`. Its state
@@ -920,12 +935,14 @@ confidence, or the fallback reason, are stored on the attempt artifact
 contradicts it. The Jev call counts against no reviewer slot. In CI the loop
 holds no judgment key, so it stops after an invalid attempt, a keyed step
 (`recover`) records the recovery, and the loop resumes; locally one process does
-both. A recovery never makes a decision pass. Never retried: a decision; `quota`,
-`auth` or `timeout` absences; a reviewer job that
+both. A recovery never makes a decision pass. A `quota`, `auth` or `error` absence
+from the provider the reviewer was sent to reruns that reviewer on its next
+provider and does not count as one of its two attempts. Never retried: a
+decision; any other `quota` or `auth` absence; a `timeout`; a reviewer job that
 did not finish (`ensure-attempt` records it with the fixed `JOB_FAILURE_DETAIL`
 detail); a reviewer selection would skip (disabled, out of quota, or unable to
 take the brief). Selection and artifact replay share this rule, so a third
-attempt of one reviewer, or any attempt after a decision, is rejected. If every
+counted attempt of one reviewer, or any attempt after a decision, is rejected. If every
 reviewer is absent or skipped, the run stays pending. A SHIP from the first
 reviewer that answers ends the run like any decision.
 
@@ -1021,9 +1038,12 @@ each primary model to its fallback chain (`retry.fallbackChains`). Chains are
 keyed by primary model id, not role: on the pinned OMP build a role-keyed chain
 makes every `--model @role` walk the `default` chain, while a key containing `/`
 matches by model and restores each role's chain. `retry.fallbackOn` is
-`usage-limit`, so only a usage limit walks the chain; a revoked token,
-out-of-scope model or outage fails the attempt rather than silently switching
-model family. Roles and chains change by PR to that file, which must not use
+`usage-limit`, so within an attempt OMP walks the chain only on a usage limit; a
+revoked token, out-of-scope model or outage fails the attempt. Theseus walks the
+same chain between attempts: when the provider the reviewer was sent to fails
+with a usage limit, an authentication error or an outage, the reviewer's next
+attempt starts on the next provider in the chain, and the attempt artifact
+records the model it was sent to. Roles and chains change by PR to that file, which must not use
 role-name keys. A model has at most one chain for its bare id and one for each
 effort. A key that names an effort, such as `anthropic/claude-opus-5-6:max` for
 `@slow`, wins over the key for the bare model, both in OMP and in Theseus's
@@ -1034,6 +1054,16 @@ provider-loss selection. An empty `effort` takes the role's thinking level.
 pool, all other reviewers in `claude`, so a quota absence on one provider leaves
 the other's reviewers available. Rationale, including dropping Claude Haiku:
 `_project/decisions/oracle-small-reviewer-model-2026-10-23.md`.
+
+Other repositories can read these settings instead of keeping copies. A
+repository whose review policy sets `consumer.omp_source` to this repository's
+`develop` branch and `.github/review.yml` uses the `omp` section of that file and
+`.github/review-omp-config.yml` from its next review on. Theseus,
+`benchbox-datagen` and `benchbox-sqlglot` do this. A model change is then
+one pull request here, but a bad one affects every such repository at once. To
+undo it, revert the pull request here, then rerun the gateway host's `gateway`
+step if the set of models changed. An `omp` change still needs the owner's
+candidate evidence on its pull request.
 
 Reviews record the policy's reviewer name, not the answering model. They do not
 exclude the author's model family: the owner chose role-based selection with OMP
@@ -1515,7 +1545,7 @@ and posts nothing to GitHub.
   every finding becomes a prior defect of that first round with the id it had
   locally, and every finding with a rebuttal, a local withdrawal or an adjudication
   becomes a disputed finding, so the CI verdict needs an explicit disposition for it
-  and must restate the claim. Rebuttal text and the adjudication instruction carry as claims. A finding
+  that follows the `claim` rule for disputed findings. Rebuttal text and the adjudication instruction carry as claims. A finding
   the owner maintained, or that was maintained in the escalation limit of local
   rounds, stays a prior defect but is not replayed as a dispute, so it cannot be
   re-argued to a new CI reviewer. The record's status never closes a
@@ -1605,8 +1635,10 @@ which never pass. A quota is the terminal event's structured `errorStatus` 429
 and an authentication failure is `errorStatus` 401; the message text of that
 event never classifies a failure, and the `CALIBRATED_*_PATTERNS` tables apply
 to stderr only. A quota absence records the `provider` of the terminal event,
-which may be a fallback provider. It skips the reviewer's whole pool for the rest
-of the run. In later runs the block lasts at most one hour (`QUOTA_BACKOFF` in
+which may be a fallback provider. If it is the provider the reviewer was sent to,
+only that provider's models in the reviewer's chain are skipped; otherwise the
+whole chain is. A fallback provider's quota never replaces or extends the block
+of the pool's primary provider. In later runs the block lasts at most one hour (`QUOTA_BACKOFF` in
 `selection.py`), and a parsed reset time from the pool's own primary provider
 (`POOL_PROVIDERS`) ends it sooner. Once the hour has passed the next review
 tries the pool again: a quota error records a new block from that moment, and

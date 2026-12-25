@@ -20,7 +20,6 @@ import pytest
 from benchbox.core.manifest.models import ConvertedFileEntry, ManifestV2, TableFormats
 from benchbox.utils.native_datagen import (
     DATA_ORGANIZATION_ENV,
-    ORGANIZED_PARQUET_WRITER,
     PARQUET_ROW_GROUP_ROWS,
     PARQUET_WRITER_METADATA_KEY,
 )
@@ -35,7 +34,10 @@ _spec.loader.exec_module(harness)
 
 _SCHEMA = pa.schema([("key", pa.int64())])
 _SORT = [("key", "asc")]
-_WRITER_STAMP = {PARQUET_WRITER_METADATA_KEY: ORGANIZED_PARQUET_WRITER.encode()}
+_WRITER_STAMP = {
+    PARQUET_WRITER_METADATA_KEY: harness.EXPECTED_PARQUET_WRITER.encode(),
+    b"benchbox.layout_hash": b"a" * 64,
+}
 
 
 @pytest.mark.parametrize(
@@ -52,6 +54,7 @@ _WRITER_STAMP = {PARQUET_WRITER_METADATA_KEY: ORGANIZED_PARQUET_WRITER.encode()}
         ("extra", "unexpected Parquet output"),
         ("hidden", "unexpected Parquet output"),
         ("writer", "missing organized writer stamp"),
+        ("other writer", "missing organized writer stamp"),
     ],
 )
 def test_rejects_invalid_parquet(tmp_path: Path, defect: str, reason: str) -> None:
@@ -62,7 +65,9 @@ def test_rejects_invalid_parquet(tmp_path: Path, defect: str, reason: str) -> No
         values = [1, 3, 2] if defect == "sort" else [1, 2, 3]
         arrow = pa.table({"key": pa.array(values, type=pa.int32() if defect == "schema" else pa.int64())})
         if defect != "writer":
-            arrow = arrow.replace_schema_metadata(_WRITER_STAMP)
+            suffix = b"+pyarrow-time32" if defect == "other writer" else b""
+            stamp = _WRITER_STAMP[PARQUET_WRITER_METADATA_KEY] + suffix
+            arrow = arrow.replace_schema_metadata(_WRITER_STAMP | {PARQUET_WRITER_METADATA_KEY: stamp})
         pq.write_table(
             arrow,
             path,
@@ -500,22 +505,21 @@ def test_ssb_comparison_matches_the_specification_part_domain_at_ten() -> None:
 
 
 @pytest.mark.parametrize(
-    ("case", "scale", "rows", "memory_cap", "budget"),
+    ("case", "scale", "rows", "budget"),
     [
-        ("ssb", 1, PARQUET_ROW_GROUP_ROWS, None, (12, 1024)),
-        ("ssb", 10, PARQUET_ROW_GROUP_ROWS, None, (120, 2048)),
-        ("tpch_skew", 10, PARQUET_ROW_GROUP_ROWS, None, (200, 4096)),
-        ("amplab", 1, PARQUET_ROW_GROUP_ROWS, None, (20, 1024)),
-        ("joinorder_synthetic", 10, PARQUET_ROW_GROUP_ROWS, None, (200, 2048)),
-        ("ssb", 0.01, PARQUET_ROW_GROUP_ROWS, None, None),
-        ("ssb", 1, 8, None, None),
-        ("ssb", 1, PARQUET_ROW_GROUP_ROWS, "10", None),
+        ("ssb", 1, PARQUET_ROW_GROUP_ROWS, (12, 1024)),
+        ("ssb", 10, PARQUET_ROW_GROUP_ROWS, (120, 2048)),
+        ("tpch_skew", 10, PARQUET_ROW_GROUP_ROWS, (200, 4096)),
+        ("amplab", 1, PARQUET_ROW_GROUP_ROWS, (20, 1024)),
+        ("joinorder_synthetic", 10, PARQUET_ROW_GROUP_ROWS, (200, 2048)),
+        ("ssb", 0.01, PARQUET_ROW_GROUP_ROWS, None),
+        ("ssb", 1, 8, None),
     ],
 )
 def test_budget_applies_once_to_canonical_plain_rows_for_default_layout(
-    case: str, scale: float, rows: int, memory_cap: str | None, budget: tuple[float, int] | None
+    case: str, scale: float, rows: int, budget: tuple[float, int] | None
 ) -> None:
-    assert harness._budget(case, scale, rows, memory_cap) == budget
+    assert harness._budget(case, scale, rows) == budget
 
 
 def test_budget_host_requires_actual_maintainer_or_hosted_workflow_context() -> None:
@@ -543,7 +547,6 @@ def test_qualification_refuses_an_unapproved_host_before_sampling(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.delenv("ARROW_DEFAULT_MEMORY_POOL", raising=False)
-    monkeypatch.delenv(harness.MEMORY_CAP_ENV, raising=False)
     workdir = tmp_path / "uncreated"
     monkeypatch.setattr(harness, "_budget_host", lambda *args: False)
     monkeypatch.setattr(sys, "argv", ["measure", "--workdir", str(workdir), "--released-wheel", "released.whl"])
@@ -559,7 +562,6 @@ def test_explicit_default_layout_cannot_qualify(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.delenv("ARROW_DEFAULT_MEMORY_POOL", raising=False)
-    monkeypatch.delenv(harness.MEMORY_CAP_ENV, raising=False)
     command = ["measure", "--workdir", str(tmp_path), "--released-wheel", "released.whl", "--row-group-rows", "122880"]
     monkeypatch.setattr(sys, "argv", command)
     with pytest.raises(SystemExit) as exc:
@@ -601,7 +603,6 @@ def test_unapproved_scratch_retains_diagnostics_but_cannot_pass_absolute_gate(
     monkeypatch.setattr(harness, "_host_cpu_count", lambda: 4)
     for row in paired_samples:
         row["cpu_scope"] = {"available_cpus": 4, "affinity": [0, 1, 2, 3], "cpu_capacity": 4}
-    monkeypatch.delenv(harness.MEMORY_CAP_ENV, raising=False)
     monkeypatch.delenv("ARROW_DEFAULT_MEMORY_POOL", raising=False)
     samples = {(sample["backend"], sample["repetition"]): sample for sample in paired_samples}
 
@@ -624,29 +625,16 @@ def test_unapproved_scratch_retains_diagnostics_but_cannot_pass_absolute_gate(
 
 
 @pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
-def test_coffeeshop_pair_requires_temporal_output(tmp_path: Path, paired_samples: list[dict[str, Any]]) -> None:
-    samples = [
-        harness._sample("coffeeshop", 0.01, tmp_path, backend, 90, PARQUET_ROW_GROUP_ROWS, 0)
-        for backend in ("legacy", "native")
-    ]
-    legacy, native = samples
+def test_coffeeshop_pair_requires_temporal_output(tmp_path: Path) -> None:
+    native = harness._sample("coffeeshop", 0.01, tmp_path, "native", 90, PARQUET_ROW_GROUP_ROWS, 0)
+    legacy = harness._sample("coffeeshop", 0.01, tmp_path, "legacy", 90, PARQUET_ROW_GROUP_ROWS, 0)
+    assert "failed" not in native, native.get("failed")
     assert "failed" not in legacy, legacy.get("failed")
+    assert "order_time: time32[ms]" in native["schema"]
     assert "order_time: time32[ms]" in legacy["schema"]
-    assert legacy["pyarrow"] == pa.__version__
-    assert legacy["rows"] > 0
-    if "failed" in native:
-        assert "unexpected Parquet schema" in native["failed"] and "order_time: string" in native["failed"]
-        for sample in paired_samples:
-            sample["schema"] = legacy["schema"]
-        assert harness._compare(paired_samples, 3, (12, 1024))["comparable"]
-        paired_samples[1]["failed"] = native["failed"]
-        assert harness._compare(paired_samples, 3, (12, 1024)) == {
-            "comparable": False,
-            "reason": "missing or failed samples",
-        }
-    else:
-        assert legacy["schema"] == native["schema"]
-        assert legacy["table_rows"] == native["table_rows"]
+    assert native["rows"] == legacy["rows"] > 0
+    assert legacy["legacy_comparator"].startswith("duckdb-")
+    assert legacy["legacy_memory_limit"] == harness.LEGACY_MEMORY_LIMIT
 
 
 def test_parent_cpu_quota_restricts_all_workers(tmp_path: Path, paired_samples: list[dict[str, Any]]) -> None:
@@ -814,18 +802,16 @@ def test_tsbs_worker_includes_host_generation_in_measured_work(tmp_path: Path, m
     assert receipt["table_rows"]["cpu"] == 4
 
 
-def test_worker_removes_both_rayon_overrides_but_preserves_memory_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_worker_removes_thread_and_layout_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RAYON_NUM_THREADS", "2")
     monkeypatch.setenv("RAYON_RS_NUM_CPUS", "3")
     monkeypatch.setenv("DSS_DIST", "custom.dss")
-    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "42")
     monkeypatch.setenv(DATA_ORGANIZATION_ENV, "override")
     env = harness._worker_env()
     assert "RAYON_NUM_THREADS" not in env
     assert "RAYON_RS_NUM_CPUS" not in env
     assert "DSS_DIST" not in env
     assert env[DATA_ORGANIZATION_ENV] == ""
-    assert env["BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES"] == "42"
 
 
 @pytest.mark.parametrize("key", ["MallocScribble", "PYTHONMALLOC", "MALLOC_CONF", "GLIBC_TUNABLES", "LD_PRELOAD"])

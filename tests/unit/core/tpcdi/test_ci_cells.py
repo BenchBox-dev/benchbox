@@ -88,17 +88,37 @@ def test_compose_cell_engines_have_a_healthcheck(engine: str) -> None:
     assert "healthcheck:" in compose
 
 
-@pytest.mark.parametrize(
-    ("workflow", "job"),
-    [("ci.yml", "tpcdi-engine"), ("tpcdi-sf3-evidence.yml", "sf3-evidence")],
-)
-def test_container_cells_take_their_images_from_the_mirror_step(workflow: str, job: str) -> None:
+def _steps(workflow: str, job: str) -> list[dict]:
     jobs = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8"))["jobs"]
-    scripts = [step.get("run", "") for step in jobs[job]["steps"]]
+    return jobs[job]["steps"]
+
+
+def _assert_mirrors_before_starting(steps: list[dict]) -> None:
+    scripts = [step.get("run", "") for step in steps]
     mirrored = next(index for index, script in enumerate(scripts) if "--mirror-env" in script)
     started = next(index for index, script in enumerate(scripts) if "docker compose" in script)
 
     assert mirrored < started
+
+
+def test_ci_container_cells_take_their_images_from_the_mirror_step() -> None:
+    _assert_mirrors_before_starting(_steps("ci.yml", "tpcdi-engine"))
+
+
+def test_engine_action_takes_its_images_from_the_mirror_step() -> None:
+    action = REPO_ROOT / ".github" / "actions" / "tpcdi-engine" / "action.yml"
+    _assert_mirrors_before_starting(yaml.safe_load(action.read_text(encoding="utf-8"))["runs"]["steps"])
+
+
+@pytest.mark.parametrize(
+    ("workflow", "job"),
+    [("tpcdi-sf3-evidence.yml", "sf3-evidence"), ("seed-corpus.yml", "seed-tpcdi")],
+)
+def test_cell_jobs_start_servers_only_through_the_engine_action(workflow: str, job: str) -> None:
+    steps = _steps(workflow, job)
+
+    assert [step for step in steps if step.get("uses") == "./.github/actions/tpcdi-engine"]
+    assert not [step for step in steps if "docker compose" in step.get("run", "") and " up " in step.get("run", "")]
 
 
 def test_every_mirrored_image_has_a_mirror_case_a_seeding_job_and_the_compose_digest() -> None:
@@ -193,3 +213,31 @@ def test_ci_step_skips_unrelated_paths() -> None:
 def test_cell_key_pairs_platform_with_execution_mode() -> None:
     keys = {cell.key for cell in ci_cells.ci_cells((*sql_keys("duckdb", "datafusion"), ("datafusion", "dataframe")))}
     assert keys == {("duckdb", "sql"), ("datafusion", "sql"), ("datafusion", "dataframe")}
+
+
+def test_every_admitted_engine_has_a_settings_entry() -> None:
+    missing = ci_cells.engines_without_settings(ci_cells.admitted_ci_cells())
+
+    assert not missing, f"add entries to benchbox.core.tpcdi.ci_cells.ENGINE_SETTINGS for: {', '.join(missing)}"
+
+
+def test_an_engine_without_a_settings_entry_is_named() -> None:
+    cell = ci_cells.CiCell("newdb", "newdb", "sql", None, ())
+
+    with pytest.raises(ValueError, match="ENGINE_SETTINGS has no entry for 'newdb'"):
+        ci_cells.seed_matrix([cell])
+
+
+def test_seed_matrix_is_exactly_the_admitted_profiles_plus_the_larger_reference_scale() -> None:
+    from benchbox.cli.platform_hooks import PlatformHookRegistry
+
+    cells = ci_cells.admitted_ci_cells()
+    rows = ci_cells.seed_matrix(cells)
+    published = [(row["platform"], row["scale_factor"]) for row in rows]
+
+    assert sorted(published) == sorted([(cell.run_platform, "3") for cell in cells] + [("duckdb", "5")])
+    for row in rows:
+        assert row["timeout_minutes"] == (120 if row["platform"] in ci_cells.CI_COMPOSE_ENGINES else 60)
+        PlatformHookRegistry.parse_options(
+            row["platform"], [tuple(option.split("=", 1)) for option in row["platform_options"].split()]
+        )

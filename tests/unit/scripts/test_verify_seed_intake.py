@@ -890,7 +890,8 @@ def test_cell_the_workflow_runs_without_capture_publishes_its_primary_alone(tmp_
 def test_only_official_and_explicitly_uncaptured_cells_may_omit_plans() -> None:
     workflow = (Path(verifier.__file__).resolve().parents[1] / verifier.SEED_WORKFLOW).read_bytes()
     cells = verifier._uncaptured_cells(workflow)
-    assert ("tpcdi", "duckdb", "5") in cells
+    assert verifier._may_omit_plans(("tpcdi", "cedardb", "3"), cells)
+    assert not verifier._may_omit_plans(("tpcds", "duckdb", "1"), cells)
     assert ("tpch", "clickhouse-local", "1.0") in cells
     assert ("tpch", "duckdb", "0.01") not in cells
     assert ("tpch", "duckdb", "1.0") not in cells

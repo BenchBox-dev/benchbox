@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from abc import ABC, abstractmethod
@@ -14,8 +15,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from benchbox.core.exceptions import ConfigurationError
+from benchbox.platforms.base.data_loading import is_table_format_dir
 from benchbox.platforms.base.dataset_upload import upload_dataset
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files
 from benchbox.utils.dependencies import get_package_install_message
+from benchbox.utils.hive_paths import require_hive_parquet_support
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +34,23 @@ def _is_table_file_name(name: str, table: str) -> bool:
     return rest[0] in "_-" and rest[1:2].isdigit()
 
 
+def _recorded_table_files(source_dir: Path, table: str, file_format: str) -> list[Path]:
+    manifest_path = source_dir / MANIFEST_FILENAME
+    if not manifest_path.is_file():
+        return []
+    entries = get_table_files(json.loads(manifest_path.read_bytes()), table, file_format)
+    paths = [source_dir / entry["path"] for entry in entries]
+    missing = [str(path) for path in paths if not path.exists()]
+    if missing:
+        raise ConfigurationError(
+            f"The dataset manifest lists files for table '{table}' that are missing: {missing[:5]}"
+        )
+    return paths
+
+
 def resolve_table_source_files(source_dir: Path, table: str, file_format: str | None = None) -> list[Path]:
+    if file_format and (recorded := _recorded_table_files(source_dir, table, file_format)):
+        return recorded
     matches = sorted(path for path in source_dir.iterdir() if _is_table_file_name(path.name, table))
     if file_format:
         suffix = f".{file_format}"
@@ -231,15 +252,22 @@ class CloudSparkStaging(ABC):
         force: bool = False,
     ) -> dict[str, str]:
         explicit = None if data_files is None else self._normalize_data_files(data_files)
-        table_files = {
-            table: self._expand_explicit_table_files(
-                table,
-                resolve_table_source_files(source_dir, table, file_format)
-                if explicit is None
-                else explicit.get(table, []),
-            )
+        sources = {
+            table: resolve_table_source_files(source_dir, table, file_format)
+            if explicit is None
+            else explicit.get(table, [])
             for table in tables
         }
+        table_files = {table: self._expand_explicit_table_files(table, paths) for table, paths in sources.items()}
+        if explicit is None:
+            require_hive_parquet_support(
+                "Spark cloud staging",
+                {
+                    table: [path for path, _ in table_files[table]]
+                    for table, paths in sources.items()
+                    if not any(is_table_format_dir(path) for path in paths)
+                },
+            )
         locations, _ = upload_dataset(
             self,
             root_uri=self.config.uri,

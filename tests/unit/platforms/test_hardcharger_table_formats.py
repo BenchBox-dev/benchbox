@@ -64,7 +64,8 @@ def test_parquet_sources_become_views_over_read_parquet(tmp_path: Path) -> None:
     adapter = adapter_with(server)
     counts, _, _ = adapter.create_external_tables(stub_benchmark({"nation": part}), Mock(), tmp_path)
     assert counts == {"nation": 25}
-    assert views(server) == [f"CREATE OR REPLACE VIEW \"nation\" AS SELECT * FROM read_parquet('{part}')"]
+    source = f"read_parquet('{part}', hive_partitioning=false)"
+    assert views(server) == [f'CREATE OR REPLACE VIEW "nation" AS SELECT * FROM {source}']
     assert not any(sql.startswith(("LOAD", "INSTALL")) for sql in server.sent)
     assert adapter.external_format == "parquet"
 

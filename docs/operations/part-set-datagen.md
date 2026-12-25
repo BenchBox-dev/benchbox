@@ -56,6 +56,38 @@ benchbox datagen --benchmark tpcds --scale 1000 --datagen-part 9-16/32 --output 
 
 The union of all nodes' output is the single-machine `N`-part run, byte for byte.
 
+## Delta Lake and Iceberg parts
+
+Add `--format delta` or `--format iceberg` to write each part as Parquet files for that table format:
+
+```bash
+benchbox datagen --benchmark tpch --scale 100 --format iceberg --datagen-part 3/8 --output ./data/tpch_sf100
+benchbox datagen --verify-parts ./data/tpch_sf100
+benchbox run --platform duckdb --benchmark tpch --scale 100 --table-format iceberg --output ./data/tpch_sf100
+```
+
+Workers only write data files and a receipt for each one. No table exists until one `--verify-parts` run has checked
+every part. That run commits each table and writes `_datagen_manifest.json` last. Committing registers the files as
+they are; it does not read or rewrite them. Each table is committed separately, so do not read the directory until the
+command succeeds.
+
+- Every worker must write to the same local or shared POSIX directory. Unlike delimited parts, these files cannot be
+  gathered by copying, and a verified dataset cannot be moved or used with `benchbox replace-part-set`. Object stores
+  and catalogs are not supported.
+- To choose a codec, use `benchbox run --phases generate --table-format iceberg:zstd --datagen-part 3/8`. All parts must
+  use the same format and codec.
+- Parts keep the generator's row order. To sort, cluster or partition a table, generate the whole dataset in one run.
+- Delta Lake has no time-of-day type, so `coffeeshop` parts need Iceberg.
+
+If `--verify-parts` reports a missing or damaged file, run that part again and then verify again. Only the damaged file
+is replaced, as a new table version. If `--verify-parts` is interrupted, run it again: it finishes the same version. If
+table metadata was changed by another tool, verification fails and leaves the table alone. Generate into a new
+directory in that case.
+
+Replaced files and older table versions stay on disk, because earlier snapshots still refer to them. BenchBox does not
+delete them. Allow for the extra space when you repair parts, and do not vacuum or expire snapshots in a directory you
+intend to repair again.
+
 ## What is refused
 
 `--datagen-part` fails with an explicit error for the legacy backend, for benchmarks the library generates as source
@@ -67,7 +99,7 @@ Supported benchmarks are `tpch`, `tpcds`, `ssb`, `tpch_skew` (moderate), `h2odb`
 (128 dimensions), `coffeeshop`, `clickbench`, `joinorder_synthetic`, `amplab`, `tsbs_devops` and
 synthetic `flightdata` below scale 0.1. Only `tsbs_devops` and `flightdata` accept a generation seed.
 NYC Taxi and larger FlightData runs normally download source files. Part mode does not substitute synthetic
-data for downloads. Use the default benchmark options and uncompressed delimited output.
+data for downloads. Use the default benchmark options. Delimited output is uncompressed.
 
 Finish writing before
 verification and loading. A range produces one stamp per part, so a retry of `3/8` after `1-4/8` works independently.
