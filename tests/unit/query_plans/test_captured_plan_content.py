@@ -161,6 +161,55 @@ def test_semi_and_anti_joins_keep_their_type(engine):
     assert _values(engine, "anti", "join_type") == [JoinType.ANTI]
 
 
+_CLICKHOUSE_MERGED_AGGREGATE = """MergingAggregated
+Keys: __table1.a
+Aggregates:
+    sum(__table1.b)
+      Function: sum(Int32) → Int64
+      Arguments: __table1.b
+    count()
+      Function: count() → UInt64
+      Arguments: none
+  Union
+    Aggregating
+    Keys: __table1.a
+    Aggregates:
+        sum(__table1.b)
+          Function: sum(Int32) → Int64
+          Arguments: __table1.b
+        count()
+          Function: count() → UInt64
+          Arguments: none
+    Skip merging: 0
+      ReadFromMergeTree (default.t)
+      ReadType: Default
+      Parts: 1
+      Granules: 1
+    ReadFromRemote (Read from remote replica)
+"""
+
+
+def test_clickhouse_keeps_the_steps_below_a_merged_aggregate():
+    root = ClickHouseQueryPlanParser().parse_explain_output("q", _CLICKHOUSE_MERGED_AGGREGATE).logical_root
+
+    assert root.aggregation_functions == ["sum(__table1.b)", "count()"]
+    (union,) = root.children
+    assert union.operator_type == LogicalOperatorType.UNION
+    local, remote = union.children
+    assert local.aggregation_functions == ["sum(__table1.b)", "count()"]
+    assert [child.table_name for child in local.children] == ["default.t"]
+    assert remote.operator_type == LogicalOperatorType.SCAN
+
+
+def test_clickhouse_fill_description_is_not_a_step():
+    raw = "Filling\n__table1.b ASC WITH FILL\n  Sorting (Sorting for ORDER BY)\n  Sort description: __table1.b ASC WITH FILL\n    ReadFromMergeTree (default.t)"
+    root = ClickHouseQueryPlanParser().parse_explain_output("q", raw).logical_root
+
+    (sort,) = root.children
+    assert sort.operator_type == LogicalOperatorType.SORT
+    assert [child.table_name for child in sort.children] == ["default.t"]
+
+
 def test_clickhouse_window_functions_stay_on_the_window_step():
     nodes = _nodes(_parse("clickhouse", "window").logical_root)
     window = next(node for node in nodes if node.operator_type == LogicalOperatorType.WINDOW)

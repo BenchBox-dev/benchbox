@@ -6,7 +6,7 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
-from benchbox.core.query_plans.parsers.text import sort_key
+from benchbox.core.query_plans.parsers.text import bracketed, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -164,7 +164,7 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
                 name_keys = re.search(r"\)\[([^\]]*)\]\s*$", name)
                 keys = name_keys.group(1) if name_keys else None
             if keys:
-                kwargs["group_by_keys"] = [k.strip() for k in re.split(r"[,\s]+", keys.strip("[] ")) if k.strip()]
+                kwargs["group_by_keys"] = split_top_level(bracketed(keys))
 
         if logical_type in (LogicalOperatorType.SORT, LogicalOperatorType.LIMIT) or name.lower() == "offset":
             kwargs.update(self._extract_ordering(node, name, logical_type))
@@ -198,9 +198,8 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
         if count and count.isdigit():
             fields["offset_count" if name.lower() == "offset" else "limit_count"] = int(count)
         sort_keys = []
-        for entry in (order or "").strip("[] ").split(","):
-            if entry := entry.strip():
-                sort_keys.append(sort_key(_JOINED_ORDER_RE.sub(lambda match: match.group().replace("_", " "), entry)))
+        for entry in split_top_level(bracketed(order or "")):
+            sort_keys.append(sort_key(_JOINED_ORDER_RE.sub(lambda match: match.group().replace("_", " "), entry)))
         if sort_keys:
             fields["sort_keys"] = sort_keys
         return fields

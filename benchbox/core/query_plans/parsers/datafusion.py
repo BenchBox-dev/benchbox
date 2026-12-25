@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser, strip_estimates
-from benchbox.core.query_plans.parsers.text import sort_key
+from benchbox.core.query_plans.parsers.text import bracket_content, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -47,28 +47,6 @@ def _bracketed(details: str, key: str) -> str | None:
                     return content[1:-1]
                 return content
     return None
-
-
-def _split_top_level(text: str) -> list[str]:
-    parts: list[str] = []
-    depth = 0
-    quote = ""
-    start = 0
-    for index, char in enumerate(text):
-        if quote:
-            if char == quote:
-                quote = ""
-        elif char in "\"'":
-            quote = char
-        elif char in "([{":
-            depth += 1
-        elif char in ")]}":
-            depth -= 1
-        elif char == "," and depth == 0:
-            parts.append(text[start:index])
-            start = index + 1
-    parts.append(text[start:])
-    return [part.strip() for part in parts if part.strip()]
 
 
 _FILE_GROUPS_RE = re.compile(r"file_groups=\{[^\[]*\[\[([^\],]+?)(?::\d+\.\.\d+)?[\],]")
@@ -345,26 +323,25 @@ class DataFusionQueryPlanParser(QueryPlanParser):
 
     @staticmethod
     def _extract_sort_info(node: dict[str, Any], details: str) -> None:
-        sort_match = re.search(r"\[([^\]]+)\]", details)
-        if sort_match:
-            node["sort_keys"] = sort_match.group(1)
+        keys = _bracketed(details, "expr") or (bracket_content(details) if details.lstrip().startswith("[") else None)
+        if keys:
+            node["sort_keys"] = keys
         elif node["operator"].lower() == "sort" and details:
             node["sort_keys"] = re.sub(r",\s*fetch=\d+$", "", details)
 
     @staticmethod
     def _extract_projection_info(node: dict[str, Any], details: str) -> None:
-        expr_match = re.search(r"expr=\[([^\]]+)\]", details)
-        if expr_match:
-            node["projection_exprs"] = expr_match.group(1)
+        if expressions := _bracketed(details, "expr"):
+            node["projection_exprs"] = expressions
 
     @staticmethod
     def _extract_aggregate_info(node: dict[str, Any], details: str) -> None:
         group_by = _bracketed(details, "gby") or _bracketed(details, "groupBy")
         if group_by:
-            node["group_by"] = _split_top_level(group_by)
+            node["group_by"] = split_top_level(group_by)
         aggregates = _bracketed(details, "aggr")
         if aggregates:
-            node["aggregates"] = _split_top_level(aggregates)
+            node["aggregates"] = split_top_level(aggregates)
 
     @staticmethod
     def _extract_limit_info(node: dict[str, Any], details: str) -> None:
@@ -423,7 +400,7 @@ class DataFusionQueryPlanParser(QueryPlanParser):
 
         elif logical_type == LogicalOperatorType.SORT:
             if node.get("sort_keys"):
-                kwargs["sort_keys"] = [sort_key(key) for key in node["sort_keys"].split(",")]
+                kwargs["sort_keys"] = [sort_key(key) for key in split_top_level(node["sort_keys"])]
 
         elif logical_type == LogicalOperatorType.FILTER:
             if node.get("filter_expression"):

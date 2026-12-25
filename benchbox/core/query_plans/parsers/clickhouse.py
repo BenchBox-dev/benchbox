@@ -67,7 +67,7 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
     _DETAIL_LINE = re.compile(
         r"^(?:(?P<key>[A-Za-z][\w -]*):(?:\s+(?P<value>.*))?$"
         r"|(?P<counter>Limit|Offset|Length) (?P<count>\d+)$"
-        r"|(?:Prewhere|Row level filter|Per-stream|Virtual row conversions)\b.*)"
+        r"|(?:Prewhere|Row level filter|Per-stream|Virtual row conversions)\b.*|.*\bWITH FILL\b.*)"
     )
     _LITERAL_TYPE = re.compile(
         r"(?<![A-Za-z0-9_.])(-?\d+(?:\.\d+)?|'(?:[^'\\]|\\.)*')"
@@ -111,7 +111,7 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
                     continue
                 functions_indent = None
             if aggregates_indent is not None:
-                if indent > aggregates_indent:
+                if indent > aggregates_indent + 2:
                     if indent == aggregates_indent + 4:
                         parsed[-1]["aggregates"].append(content)
                     continue

@@ -170,6 +170,30 @@ def test_trino_and_presto_limit_and_sort_keys_change_the_fingerprint(name, key, 
     assert _parse(parser, _trino_top_n(name, **{key: other})).plan_fingerprint != first
 
 
+def test_commas_inside_sort_expressions_do_not_split_the_key():
+    datafusion = _parse(
+        DataFusionQueryPlanParser(),
+        "physical_plan | SortExec: expr=[substr(t.s,Int64(1),Int64(2))@1 DESC, a[1]@0 ASC NULLS LAST], preserve_partitioning=[false]",
+    )
+    trino = _parse(
+        PrestoTrinoQueryPlanParser(), _trino_top_n("Sort", descriptor={"orderBy": "[substr(s, 1, 2) DESC, a ASC]"})
+    )
+
+    assert datafusion.logical_root.sort_keys == [
+        {"expr": "substr(t.s,Int64(1),Int64(2))@1", "direction": "DESC"},
+        {"expr": "a[1]@0 NULLS LAST", "direction": "ASC"},
+    ]
+    (trino_sort,) = _of_type(trino, LogicalOperatorType.SORT)
+    assert trino_sort.sort_keys == [{"expr": "substr(s, 1, 2)", "direction": "DESC"}, {"expr": "a", "direction": "ASC"}]
+
+
+def test_datafusion_window_projection_is_not_cut_at_its_first_bracket():
+    expression = "a@0 as a, row_number() PARTITION BY [t.a] ORDER BY [t.b DESC NULLS FIRST]@2 as r"
+    plan = _parse(DataFusionQueryPlanParser(), f"physical_plan | ProjectionExec: expr=[{expression}]")
+
+    assert plan.logical_root.projection_expressions == [expression]
+
+
 @pytest.mark.parametrize("reader", ["read_parquet", "read_csv"])
 def test_duckdb_file_function_scans_keep_their_filters(reader, tmp_path):
     duckdb = pytest.importorskip("duckdb")
