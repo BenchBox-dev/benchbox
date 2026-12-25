@@ -1,5 +1,13 @@
 {
-  "description": "Promoted from deferral 1 on native-direct-parquet-converters-and-derived: Found in independent review on 2026-12-24; present on develop or too large for the converter pull requests, and no result or user file is lost.",
+  "acceptance": [
+    "Killing a run at each point above, then running again, leaves one generation (one test per case).",
+    "A live run's folder survives a second run in the same dataset (test with two processes).",
+    "Changing sort keys, cluster keys or codec removes the replaced table after the new one is recorded (test).",
+    "A user's own file in any of these folders survives every case (test).",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "Code on develop 2026-12-25: benchbox/utils/native_datagen.py:1241-1248; utils/organized_publication.py:275 (skips tables with a requested layout), :299, _remove_recorded_tables, _only_library_files; core/runner/runner.py:2421, :2472, :2494. Cases 1-3 were found in independent review; the code agrees. Rename a table before deleting it, so an interrupted deletion can be recognized. Estimated size: 35 to 45 lines plus tests.",
+  "description": "Problem: native Delta and Iceberg generation leaves old data on disk that nothing removes. (1) A run killed before the new manifest leaves its whole organized/<format>/tmp folder, up to a full copy of the dataset. (2) A run killed while deleting a replaced table leaves the rest of it. (3) Two runs that switch format at once leave one unused generation. (4) Direct generate_data() calls never clean up. (5) Each change of sort, cluster or codec leaves the replaced table. No result is wrong and no user file is lost. Outcome: after the next successful run, one generation remains and every file BenchBox did not write is kept.\nDecision gates: recording the folder alone is unsafe, because a second run could delete one still being written. Record it before writing and hold a lock for that generation; reuse the lock agreed for native-datagen-multipart-output-20261212-deferral-1 rather than adding another. If ownership of a file cannot be shown, keep it and report it.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -7,6 +15,14 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "e0e532ad8e2243b88f7a1fca1b81b243",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:53:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "330aa22fa137480db0945cdeea8b2d27",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]

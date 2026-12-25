@@ -49561,9 +49561,9 @@
     "native-direct-parquet-converters-and-derived-deferral-1": {
       "claim": null,
       "needs": [],
-      "priority": "low",
+      "priority": "medium",
       "status": "open",
-      "title": "Remove the unused organized folder left by a killed Delta or Iceberg generation"
+      "title": "Remove Delta and Iceberg data left by replaced or interrupted generations"
     },
     "native-direct-parquet-single-pass": {
       "claim": null,
