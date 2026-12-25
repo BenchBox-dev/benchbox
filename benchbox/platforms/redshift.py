@@ -2386,6 +2386,9 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             plan_rows = cursor.fetchall()
             return "\n".join([row[0] for row in plan_rows]) if plan_rows else None
         except Exception as e:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(e)
             self.logger.debug(f"Could not get query plan: {e}")
             return None
         finally:

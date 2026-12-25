@@ -17,6 +17,7 @@ from typing import Any, Callable, cast
 from urllib.parse import urlparse, urlunparse
 
 from benchbox.core.transactional.staging_keys import leading_key_columns
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.dialect_utils import create_table_shape, is_create_table, translate_ddl
 
 from ..utils.dependencies import (
@@ -764,7 +765,7 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
                 chunk_num += 1
                 chunk_table = pa.Table.from_batches([batch])
                 buffer = io.BytesIO()
-                pq.write_table(chunk_table, buffer, compression="snappy")
+                pq.write_table(chunk_table, buffer, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE)
                 chunk_bytes = buffer.getvalue()
                 self.log_verbose(
                     f"Stream Load Parquet chunk {chunk_num} for {table_name}: {len(chunk_bytes):,} bytes ({len(chunk_table):,} rows)"

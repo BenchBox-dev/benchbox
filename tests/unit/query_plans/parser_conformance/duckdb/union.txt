@@ -1,0 +1,28 @@
+[
+    {
+        "name": "UNION",
+        "children": [
+            {
+                "name": "SEQ_SCAN",
+                "children": [],
+                "extra_info": {
+                    "Table": "memory.main.orders",
+                    "Type": "Sequential Scan",
+                    "Projections": "o_id",
+                    "Estimated Cardinality": "1000"
+                }
+            },
+            {
+                "name": "SEQ_SCAN",
+                "children": [],
+                "extra_info": {
+                    "Table": "memory.main.customers",
+                    "Type": "Sequential Scan",
+                    "Projections": "c_id",
+                    "Estimated Cardinality": "100"
+                }
+            }
+        ],
+        "extra_info": {}
+    }
+]

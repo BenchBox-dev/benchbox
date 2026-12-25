@@ -151,7 +151,7 @@ class TestPySparkDataFrameAdapter:
 
         adapter.close()
 
-    def test_arrow_tables_are_read_from_disk_and_keep_their_values(self, adapter):
+    def test_arrow_tables_are_read_from_disk_and_keep_their_values(self):
         pa = pytest.importorskip("pyarrow")
         table = pa.table(
             {
@@ -161,13 +161,16 @@ class TestPySparkDataFrameAdapter:
                 "name": pa.array(["", None, "a,b"], pa.string()),
             }
         )
-        ctx = adapter.create_context()
 
-        frame = ctx.from_arrow(table)
+        with PySparkDataFrameAdapter(
+            master="local[2]", app_name="BenchBox-Tests", driver_memory="1g", shuffle_partitions=2
+        ) as adapter:
+            ctx = adapter.create_context()
+            frame = ctx.from_arrow(table)
 
-        assert frame.native.inputFiles()
-        assert ctx.to_arrow(frame).sort_by("name").equals(table.sort_by("name"))
-        assert ctx.to_arrow(ctx.from_arrow(table.slice(0, 0))).equals(table.slice(0, 0))
+            assert frame.native.inputFiles()
+            assert ctx.to_arrow(frame).sort_by("name").equals(table.sort_by("name"))
+            assert ctx.to_arrow(ctx.from_arrow(table.slice(0, 0))).equals(table.slice(0, 0))
 
 
 @pytest.mark.skipif(_SKIP_PYSPARK, reason=_SKIP_REASON)

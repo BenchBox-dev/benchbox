@@ -168,13 +168,7 @@ def warehouse(tmp_path):
         (batch / name).write_text(text, encoding="utf-8")
     connection = duckdb.connect()
     TPCDISchemaManager().create_schema(connection, "duckdb")
-    staging.load_batch(
-        connection,
-        tmp_path,
-        1,
-        steps=[STEPS_BY_NAME[name] for name in INGEST],
-        allow_third_party_extensions=False,
-    )
+    staging.load_batch(connection, tmp_path, 1, steps=[STEPS_BY_NAME[name] for name in INGEST])
     connection.executemany("INSERT INTO FinWire VALUES (?, ?, ?, ?)", FINWIRE)
     connection.execute(f"CREATE TABLE CustomerMgmtRaw ({CUSTOMER_MGMT_COLUMNS})")
     for row in ACTIONS:

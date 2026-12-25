@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import statistics
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -14,6 +16,8 @@ class NormalizedQuery:
     execution_time_ms: float | None = None
     rows_returned: int | None = None
     status: str = "UNKNOWN"
+    run_type: str | None = None
+    test_type: str | None = None
 
 
 @dataclass
@@ -113,6 +117,8 @@ def _normalize_v2(
                 execution_time_ms=q.get("ms"),
                 rows_returned=q.get("rows"),
                 status=q.get("status", "UNKNOWN"),
+                run_type=q.get("run_type"),
+                test_type=q.get("test_type"),
             )
         )
 
@@ -188,6 +194,8 @@ def _normalize_v1(
                 execution_time_ms=q.get("execution_time_ms"),
                 rows_returned=q.get("rows_returned"),
                 status=q.get("status", "UNKNOWN"),
+                run_type=q.get("run_type"),
+                test_type=q.get("test_type"),
             )
         )
 
@@ -223,6 +231,35 @@ def _parse_timestamp(value: str | None) -> datetime | None:
         return None
 
 
+def is_failed_query_status(status: str | None) -> bool:
+    normalized = str(status or "").strip().upper()
+    return bool(normalized) and normalized not in {"SUCCESS", "UNKNOWN", "SKIPPED"}
+
+
+def representative_query_runs(
+    queries: Iterable[NormalizedQuery], key: Callable[[NormalizedQuery], str] = lambda query: query.query_id
+) -> dict[str, list[float]]:
+    ranked: dict[str, dict[int, list[float]]] = {}
+    for query in queries:
+        status = str(query.status or "UNKNOWN").strip().upper()
+        if query.execution_time_ms is None or status not in {"SUCCESS", "UNKNOWN"}:
+            continue
+        if query.run_type == "warmup":
+            rank = 2
+        elif query.test_type == "power":
+            rank = 0
+        else:
+            rank = 1
+        ranked.setdefault(key(query), {}).setdefault(rank, []).append(float(query.execution_time_ms))
+    return {query_id: times[min(times)] for query_id, times in ranked.items()}
+
+
+def representative_query_times(
+    queries: Iterable[NormalizedQuery], key: Callable[[NormalizedQuery], str] = lambda query: query.query_id
+) -> dict[str, float]:
+    return {query_id: statistics.median(runs) for query_id, runs in representative_query_runs(queries, key).items()}
+
+
 def get_query_map(normalized: NormalizedResultDict) -> dict[str, NormalizedQuery]:
     return {q.query_id: q for q in normalized.queries}
 
@@ -231,6 +268,9 @@ __all__ = [
     "NormalizedQuery",
     "NormalizedResultDict",
     "detect_schema_version",
+    "is_failed_query_status",
     "normalize_result_dict",
+    "representative_query_runs",
+    "representative_query_times",
     "get_query_map",
 ]

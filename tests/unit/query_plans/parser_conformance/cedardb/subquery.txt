@@ -1,0 +1,74 @@
+{
+ "plan":{
+  "operator":"planroot",
+  "physicalOperator":"planroot",
+  "cardinality":250,
+  "operatorId":1,
+  "input":{
+   "operator":"join",
+   "physicalOperator":"singletonjoin",
+   "cardinality":250,
+   "operatorId":2,
+   "left":{
+    "operator":"select",
+    "physicalOperator":"select",
+    "cardinality":1,
+    "operatorId":3,
+    "input":{
+     "operator":"groupby",
+     "physicalOperator":"ungroupedaggregation",
+     "cardinality":1,
+     "operatorId":4,
+     "input":{
+      "operator":"tablescan",
+      "physicalOperator":"tablescan",
+      "cardinality":1000,
+      "operatorId":5,
+      "attributes":[{"name":"o_id", "iu":"o_id", "column":0}, {"name":"o_cust", "iu":"o_cust", "column":1}, {"name":"o_region", "iu":"o_region", "column":2}, {"name":"o_total", "iu":"o_total", "column":3}, {"name":"o_status", "iu":"o_status", "column":4}],
+      "restrictions":[{"attribute":3, "mode":"isnotnull", "estimatedSelectivity":1, "collate":""}],
+      "residuals":[],
+      "tid":"tid",
+      "tableoid":"tableoid",
+      "rowstate":"rowstate",
+      "table":{"type":"table", "id":0},
+      "tableSize":1000,
+      "tablename":"orders"
+     },
+     "values":[{"expression":"iuref", "iu":"o_total"}],
+     "key":[],
+     "groupingmode":"regular",
+     "aggregates":[{"op":"avg", "arg":0, "collate":"", "iu":"avg(o_total)", "distinctkeys":[]}],
+     "orders":[],
+     "groupingsets":[],
+     "considerspooling":false,
+     "hasminspoolinglimit":true
+    },
+    "condition":{"expression":"isnotnull", "input":{"expression":"iuref", "iu":"avg(o_total)"}}
+   },
+   "right":{
+    "operator":"tablescan",
+    "physicalOperator":"tablescan",
+    "cardinality":500,
+    "operatorId":6,
+    "attributes":[{"name":"o_id", "iu":"o_id10", "column":0}, {"name":"o_cust", "iu":"o_cust11", "column":1}, {"name":"o_region", "iu":"o_region12", "column":2}, {"name":"o_total", "iu":"o_total13", "column":3}, {"name":"o_status", "iu":"o_status14", "column":4}],
+    "restrictions":[{"attribute":3, "mode":"joinsingle>", "op":2, "estimatedSelectivity":0.5, "collate":""}, {"attribute":3, "mode":"isnotnull", "estimatedSelectivity":1, "collate":""}],
+    "residuals":[],
+    "tid":"tid15",
+    "tableoid":"tableoid16",
+    "rowstate":"rowstate17",
+    "table":{"type":"table", "id":0},
+    "tableSize":1000,
+    "tablename":"orders"
+   },
+   "condition":{"expression":"compare", "left":{"expression":"iuref", "iu":"o_total13"}, "right":{"expression":"iuref", "iu":"avg(o_total)"}, "direction":">", "collate":""},
+   "type":"inner"
+  },
+  "output":[{"name":"o_id", "value":{"expression":"iuref", "iu":"o_id10"}, "sourceTable":{"type":"table", "id":0}, "sourceColumn":1}]
+ },
+ "ius":[{"iu":"o_id10", "outerNull":false, "type":{"type":"int32", "nullable":true}}, {"iu":"o_cust11", "outerNull":false, "type":{"type":"int32", "nullable":true}}, {"iu":"o_region12", "outerNull":false, "type":{"type":"int32", "nullable":true}}, {"iu":"o_total13", "outerNull":false, "type":{"type":"float64"}}, {"iu":"o_status14", "outerNull":false, "type":{"type":"text", "scale":2, "nullable":true}}, {"iu":"tid15", "outerNull":false, "type":{"type":"int64"}}, {"iu":"tableoid16", "outerNull":false, "type":{"type":"int32"}}, {"iu":"rowstate17", "outerNull":false, "type":{"type":"int64"}}, {"iu":"o_id", "outerNull":false, "type":{"type":"int32", "nullable":true}}, {"iu":"o_cust", "outerNull":false, "type":{"type":"int32", "nullable":true}}, {"iu":"o_region", "outerNull":false, "type":{"type":"int32", "nullable":true}}, {"iu":"o_total", "outerNull":false, "type":{"type":"float64"}}, {"iu":"o_status", "outerNull":false, "type":{"type":"text", "scale":2, "nullable":true}}, {"iu":"tid", "outerNull":false, "type":{"type":"int64"}}, {"iu":"tableoid", "outerNull":false, "type":{"type":"int32"}}, {"iu":"rowstate", "outerNull":false, "type":{"type":"int64"}}, {"iu":"avg(o_total)", "outerNull":false, "type":{"type":"float64", "nullable":true}}],
+ "type":"select",
+ "query":true,
+ "hasParameters":false,
+ "queryOptimized":true,
+ "permissions":{"planPermissions":[{"object":{"type":"table", "id":0}, "role":16384, "permissions":{"value":2, "grantMask":0}}, {"object":{"type":"schema", "id":3}, "role":16384, "permissions":{"value":256, "grantMask":0}}], "fileReaders":[], "fileWriters":[], "objectsToLock":[]}
+}

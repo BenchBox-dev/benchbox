@@ -400,18 +400,15 @@ def capture_polars_plan(lazy_frame: Any) -> QueryPlan:
 
 
 def capture_datafusion_plan(df: Any) -> QueryPlan:
-    if hasattr(df, "logical_plan"):
-        plan = str(df.logical_plan())
-    elif hasattr(df, "explain"):
-        plan = df.explain()
-    else:
-        raise TypeError(f"{type(df).__name__} exposes neither logical_plan nor explain")
+    first, *rest = df.execution_plan().display_indent().rstrip("\n").split("\n")
+    header = "physical_plan"
+    plan = "\n".join([f"{header} | {first}", *(f"{' ' * len(header)} | {line}" for line in rest)])
 
     hints = _analyze_datafusion_plan(plan)
 
     return QueryPlan(
         platform="datafusion",
-        plan_type="logical",
+        plan_type="physical",
         plan_text=plan,
         optimization_hints=hints,
     )
@@ -520,16 +517,10 @@ def _analyze_polars_plan(plan: str) -> list[str]:
 
 
 def _analyze_datafusion_plan(plan: str) -> list[str]:
-    hints = []
-    plan_lower = plan.lower()
-
-    if "tablescan" in plan_lower and "projection" not in plan_lower:
-        hints.append("Full table scan without projection - select specific columns")
-
-    if "HashJoin" in plan and "Build" not in plan:
-        hints.append("Hash join detected - ensure smaller table is on build side")
-
-    return hints
+    scans = [line for line in plan.split("\n") if "DataSourceExec" in line]
+    if any("projection=" not in line for line in scans):
+        return ["Full table scan without projection - select specific columns"]
+    return []
 
 
 def _analyze_pyspark_plan(plan: str) -> list[str]:

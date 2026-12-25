@@ -17,6 +17,7 @@ from benchbox.core.config_inheritance import resolve_dialect_for_query_translati
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION, deployment_class, select_adapter_deployment
 from benchbox.platforms.base.data_loading import escape_sql_string_literal
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.dialect_utils import translate_ddl
 
 from .duckdb import DuckDBAdapter, DuckDBConnectionWrapper
@@ -301,7 +302,7 @@ class DuckLakeAdapter(DuckDBAdapter):
         if catalog is not None:
             adapter_config["catalog"] = catalog
 
-        for key in ("pg_host", "pg_port", "pg_database", "pg_user", "pg_password"):
+        for key in ("pg_host", "pg_port", "pg_database", "pg_user", "pg_password", "parquet_compression"):
             value = _resolve_option(key)
             if value is not None:
                 adapter_config[key] = value
@@ -342,6 +343,8 @@ class DuckLakeAdapter(DuckDBAdapter):
             data_path = data_path or str(fallback_dir / "ducklake_data" / "default")
 
         self.catalog = self._validate_catalog(config.get("catalog", "duckdb"))
+        self.parquet_compression: str | None = config.get("parquet_compression")
+        self.write_parquet_compression: str | None = None
 
         self.metadata_path = Path(metadata_path)
         if self.catalog == "sqlite" and self.metadata_path.suffix == ".ducklake":
@@ -733,6 +736,7 @@ class DuckLakeAdapter(DuckDBAdapter):
             attach_target = self._build_catalog_attach_target()
             escaped_attach_target = escape_sql_string_literal(attach_target)
             setup_conn.execute(f"ATTACH 'ducklake:{escaped_attach_target}' AS lake (DATA_PATH '{escaped_data_path}')")
+            self.write_parquet_compression = self._choose_parquet_compression(setup_conn)
             setup_conn.execute("USE lake")
             if self.catalog == "postgres":
                 self._resolve_postgres_catalog_reuse(setup_conn)
@@ -815,6 +819,22 @@ class DuckLakeAdapter(DuckDBAdapter):
 
         return metadata
 
+    def _choose_parquet_compression(self, connection: Any) -> str | None:
+        stored = None
+        try:
+            row = connection.execute(
+                "SELECT value FROM ducklake_options('lake') WHERE option_name = 'parquet_compression'"
+            ).fetchone()
+            stored = row[0] if row else None
+            if self.parquet_compression or stored is None:
+                codec = self.parquet_compression or DEFAULT_OUTPUT_COMPRESSION_TYPE
+                codec = "uncompressed" if codec == "none" else codec
+                connection.execute(f"CALL lake.set_option('parquet_compression', '{escape_sql_string_literal(codec)}')")
+                stored = codec
+        except Exception as exc:
+            logger.warning("DuckLake Parquet codec was not set; the lake writes with its own: %s", exc)
+        return "none" if stored == "uncompressed" else stored
+
     def get_platform_info(self, connection: Any = None) -> dict[str, Any]:
         platform_info = super().get_platform_info(connection)
 
@@ -828,6 +848,7 @@ class DuckLakeAdapter(DuckDBAdapter):
         platform_info["configuration"]["metadata_path"] = str(self.metadata_path)
         platform_info["configuration"]["data_path"] = str(self.data_path)
         platform_info["configuration"]["data_path_is_cloud"] = self._data_path_is_cloud
+        platform_info["configuration"]["write_parquet_compression"] = self.write_parquet_compression
         if self.catalog == "postgres":
             platform_info["configuration"]["pg_host"] = self.pg_host
             platform_info["configuration"]["pg_port"] = self.pg_port

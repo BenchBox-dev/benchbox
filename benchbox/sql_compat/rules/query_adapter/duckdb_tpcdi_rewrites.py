@@ -3,7 +3,7 @@ from __future__ import annotations
 from benchbox.core.tpcdi.platform_profile import (
     APPLY_TRANSACTION,
     INGEST_NATIVE,
-    XML_NATIVE,
+    XML_CLIENT,
     TPCDIPlatformProfile,
 )
 
@@ -16,7 +16,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     qualified_version="2.0.1",
     strategies={
         "ingest": INGEST_NATIVE,
-        "xml": XML_NATIVE,
+        "xml": XML_CLIENT,
         "apply": APPLY_TRANSACTION,
         "boolean": "schema_emit",
     },

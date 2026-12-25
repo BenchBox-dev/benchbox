@@ -429,7 +429,7 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      and layout identity live only in `parquet_data_generation_identity_hash`.
      `vector_search` also records `parquet_table_layouts` for byte-capped row
      groups, derived from the reported row and row-group counts.
-   - **Codec and refusals.** The Parquet codec is `snappy` by default;
+   - **Codec and refusals.** The Parquet codec is `zstd` by default;
      `--table-format parquet:<codec>` or an explicit `--compression <codec>`
      (`snappy`, `gzip`, `zstd`, `none`) selects another one. Delimited-file
      compression defaults from configuration never change it. Conflicting

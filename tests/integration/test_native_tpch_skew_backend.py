@@ -16,6 +16,7 @@ from benchbox.core.tpch_skew.skew_config import AttributeSkewConfig, SkewConfigu
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.utils.format_converters import ConversionOptions
 from tests.native_contract_stub import assert_manifest_records_registry_contract
 
 if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
@@ -119,7 +120,11 @@ def test_api_default_matches_release_goldens(scale: float, tmp_path: Path) -> No
     assert benchmark.manifest_matches_datagen_identity(tbl_manifest)
 
     FormatConversionOrchestrator().convert_benchmark_tables(
-        tmp_path / MANIFEST_FILENAME, tmp_path, "parquet", benchmark.get_schema()
+        tmp_path / MANIFEST_FILENAME,
+        tmp_path,
+        "parquet",
+        benchmark.get_schema(),
+        ConversionOptions(compression="snappy"),
     )
     parquet_manifest = _assert_output(tmp_path, scale, "parquet")
     assert benchmark.manifest_matches_datagen_identity(parquet_manifest)

@@ -1149,6 +1149,9 @@ class GizmoSQLAdapter(PlatformAdapter):
             cursor.execute(f"EXPLAIN ({options}) {query}")
             return extract_explain_json(cursor.fetchall())
         except Exception as exc:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(self._redact(str(exc)))
             self.logger.warning("Could not get GizmoSQL query plan: %s", self._redact(str(exc)))
             return None
         finally:

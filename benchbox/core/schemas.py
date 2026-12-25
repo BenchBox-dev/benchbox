@@ -130,7 +130,7 @@ class RunConfig(BaseModel):
     link_probe: bool = True
 
     table_format: Optional[str] = None
-    table_format_compression: str = "snappy"
+    table_format_compression: str | None = None
     table_format_partition_cols: list[str] = Field(default_factory=list)
 
     @field_validator("scale_factor")

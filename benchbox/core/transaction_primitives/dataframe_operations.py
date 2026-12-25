@@ -17,6 +17,7 @@ from benchbox.core.dataframe.maintenance_interface import (
     get_maintenance_operations_for_platform,
 )
 from benchbox.core.dataframe_manager_factory import get_dataframe_manager, get_spark_maintenance_operations
+from benchbox.utils.delta_export import delta_writer_properties
 from benchbox.utils.iceberg_layout import is_iceberg_directory
 
 logger = logging.getLogger(__name__)
@@ -509,7 +510,7 @@ class DataFrameTransactionOperationsManager:
         from deltalake.writer import write_deltalake
 
         arrow_table = self._arrow_table_from_dataframe(dataframe)
-        write_deltalake(table_path, arrow_table, mode=mode)
+        write_deltalake(table_path, arrow_table, mode=mode, writer_properties=delta_writer_properties())
         return arrow_table.num_rows if count_rows else None
 
     def _read_transaction_table_count(self, table_path: str) -> int:

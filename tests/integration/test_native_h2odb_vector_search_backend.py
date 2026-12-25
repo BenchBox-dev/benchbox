@@ -21,6 +21,7 @@ from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendEr
 from benchbox.utils.datagen_contract import recorded_output_stamp, registry_output_stamp
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
+from benchbox.utils.format_converters import ConversionOptions
 from tests.native_contract_stub import assert_manifest_records_registry_contract
 
 if os.environ.get("BENCHBOX_REQUIRE_NATIVE_DATAGEN") == "1":
@@ -146,7 +147,11 @@ def test_h2odb_default_matches_release_goldens(scale: float, tmp_path: Path) -> 
     assert {Path(path).name for path in paths.values()} == {"trips.tbl"}
     _assert_output(tmp_path, "h2odb", "h2odb", scale, "tbl")
     FormatConversionOrchestrator().convert_benchmark_tables(
-        tmp_path / MANIFEST_FILENAME, tmp_path, "parquet", benchmark.get_schema()
+        tmp_path / MANIFEST_FILENAME,
+        tmp_path,
+        "parquet",
+        benchmark.get_schema(),
+        ConversionOptions(compression="snappy"),
     )
     _assert_output(tmp_path, "h2odb", "h2odb", scale, "parquet")
 
@@ -162,7 +167,11 @@ def test_vector_search_default_matches_release_goldens(scale: float, dimensions:
     assert manifest["native_options"] == {"dimensions": dimensions}
     assert manifest["tables"]["vectors"]["formats"]["tbl"][0]["metadata"]["csv_has_header"] is True
     FormatConversionOrchestrator().convert_benchmark_tables(
-        tmp_path / MANIFEST_FILENAME, tmp_path, "parquet", benchmark.get_schema()
+        tmp_path / MANIFEST_FILENAME,
+        tmp_path,
+        "parquet",
+        benchmark.get_schema(),
+        ConversionOptions(compression="snappy"),
     )
     _assert_output(tmp_path, "vector_search", key, scale, "parquet", dimensions)
     embedding = pq.read_schema(tmp_path / "vectors.parquet").field("embedding").type

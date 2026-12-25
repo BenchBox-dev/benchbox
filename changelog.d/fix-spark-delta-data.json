@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed Spark failing to load data generated with `--table-format delta` into its default Parquet tables. Spark still needs the Delta package that matches its version, for example through `spark.jars.packages`."
+    }
+  ]
+}

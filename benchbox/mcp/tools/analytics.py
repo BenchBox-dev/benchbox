@@ -15,7 +15,7 @@ from mcp.types import ToolAnnotations
 from benchbox.core.query_plans.insights import compute_complexity_score
 from benchbox.core.query_plans.visualization import render_plan
 from benchbox.core.results import analytics as _core_analytics
-from benchbox.core.results.loader import _index_plan_entries
+from benchbox.core.results.loader import _index_plan_entries, _parse_saved_polars_plan
 from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.query_plan_models import QueryPlanDAG
 from benchbox.mcp.errors import ErrorCode, make_error, make_not_found_error
@@ -226,8 +226,9 @@ def _resolve_plans_path(file_path: Path) -> Path | None:
     return plans_path if plans_path.exists() else None
 
 
-def _rehydrate_plan(query_plan: dict) -> QueryPlanDAG:
-    return QueryPlanDAG.from_dict(query_plan, verify_fingerprint=False)
+def _rehydrate_plan(query_plan: dict, query_id: str) -> QueryPlanDAG:
+    parsed = _parse_saved_polars_plan(query_plan, query_id)
+    return parsed if parsed is not None else QueryPlanDAG.from_dict(query_plan, verify_fingerprint=False)
 
 
 def _summarize_plan(plan: QueryPlanDAG) -> dict[str, Any]:
@@ -260,7 +261,7 @@ def _format_plan_response(query_plan: dict, format_lower: str, normalized_id: st
         return response
 
     try:
-        plan = _rehydrate_plan(query_plan)
+        plan = _rehydrate_plan(query_plan, normalized_id)
         if format_lower == "summary":
             response["summary"] = _summarize_plan(plan)
         else:
