@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from benchbox.core.tpcdi.platform_profile import APPLY_TRANSACTION, XML_CLIENT, TPCDIPlatformProfile
+from benchbox.core.tpcdi.platform_profile import APPLY_SHADOW_SWAP, XML_CLIENT, TPCDIPlatformProfile
 from benchbox.core.tpcdi.profile_columns import staged_columns, table_column_types
 
 TPCDI_PROFILE = TPCDIPlatformProfile(
@@ -14,7 +14,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     strategies={
         "ingest": "stage_load",
         "xml": XML_CLIENT,
-        "apply": APPLY_TRANSACTION,
+        "apply": APPLY_SHADOW_SWAP,
         "boolean": "boolean",
     },
     etl_rewrites=(

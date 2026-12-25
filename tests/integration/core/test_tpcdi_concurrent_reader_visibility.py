@@ -981,7 +981,19 @@ def test_ducklake_reader_sees_each_step_only_before_or_after_a_transaction(stagi
     report(capsys, "ducklake", observation, assert_each_step_is_seen_only_before_or_after(observation))
 
 
-@pytest.mark.parametrize("engine", [firebolt_engine, databend_engine])
+def test_databend_reader_sees_each_step_only_before_or_after_a_shadow_swap(staging, monkeypatch, capsys):
+    hooks, connection = databend_engine()
+    park = Park()
+    try:
+        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+            park_before_publication(hooks, park, monkeypatch)
+            observation = observe(warehouse.write(staging), warehouse.read, park)
+    finally:
+        connection.close()
+    report(capsys, "databend", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+@pytest.mark.parametrize("engine", [firebolt_engine])
 def test_local_server_reader_sees_each_step_only_before_or_after_a_transaction(engine, staging, monkeypatch, capsys):
     hooks, connection = engine()
     park = Park()

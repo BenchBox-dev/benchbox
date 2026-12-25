@@ -3,10 +3,11 @@ from __future__ import annotations
 import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from threading import Lock
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.database_hooks import FILENAME_COLUMN, DatabaseAPIHooks, unwrap
-from benchbox.platforms.mysql_wire_tpcdi import bind_named_parameters, sql_literal
+from benchbox.platforms.mysql_wire_tpcdi import MySqlWireTPCDIHooks, bind_named_parameters, sql_literal
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -26,14 +27,25 @@ class _Rows(list):
 
 class DatabendTPCDIHooks(DatabaseAPIHooks):
     platform = PLATFORM
+    clone_table = MySqlWireTPCDIHooks.clone_table
+    publish = MySqlWireTPCDIHooks.publish
+    visibility_session = MySqlWireTPCDIHooks.visibility_session
+    execute = MySqlWireTPCDIHooks.execute
+
+    def __init__(self, adapter: Any) -> None:
+        super().__init__(adapter)
+        self._visibility_lock = Lock()
+
+    def swap_statement(self, table: str, clone: str) -> str:
+        return f"ALTER TABLE {table} SWAP WITH {clone}"
 
     def open_visibility_connection(self, connection: Any) -> Any:
         adapter: Any = self._adapter
         return adapter.open_session()
 
-    def execute(self, connection: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
+    def _run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None) -> Any:
         bound = bind_named_parameters(sql, parameters) if parameters else sql
-        return _Rows(row.values() for row in unwrap(connection).query_iter(bound))
+        return _Rows(row.values() for row in raw.query_iter(bound))
 
     def load_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:
         if not paths:
