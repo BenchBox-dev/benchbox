@@ -7,6 +7,17 @@
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
   "context": "Code: benchbox/core/dataframe/data_loader.py:766-774 (warning only, since #5271).",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-25T20:51:36Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialog, 2026-12-25 (native data follow-ups, seven questions)",
+      "text": "Implement the three DataFrame write settings, instead of refusing them."
+    }
+  ],
   "description": "Problem: three DataFrame write settings are accepted, but BenchBox only warns that it ignores them. Outcome: each setting changes the written files as its name says, and the result records what was applied.\nDecision gates: settle the meaning of each setting first and write it here: which platforms honour it, how it combines with sort_by and with native --file-layout, and what happens on conflict. A combination that cannot be honoured is refused before writing. Use the existing Parquet writers; no new dependency.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
     {
@@ -15,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "08666b3b9a2240f4999e69d679aa23a5",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:51:36Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d4d49141afbe44aabc17ceacfb29e84b",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
