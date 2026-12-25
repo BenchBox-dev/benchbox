@@ -4,7 +4,7 @@
     "Old-against-new comparison reports not comparable; output recorded.",
     "Live check on fresh plans from each of the three engines recorded."
   ],
-  "context": "PR mapping: #5315 closed as superseded; its commits are in #5326 (head 4e2c22c790). Close this item on the #5326 merge SHA.",
+  "context": "PR mapping: #5315 closed as superseded; its commits are in #5326 (head 4e2c22c790). Close this item on the #5326 merge SHA.\n\n#5326 merged as 6d28b5705f on 2026-12-25; hosted review SHIP, no open findings. Trees compared with the engines own plans: DuckDB 24 of 24, DataFusion 24 of 24. Old against new: DuckDB SF 0.1 (older fingerprint) is reported as not comparable, no regression. Left: a live check on a real Trino server.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
@@ -40,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e34e4c5a657045eb812ffebab850a6f6",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-25T16:02:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9f5257ef4aa046db8832b5f36f25bf31",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
