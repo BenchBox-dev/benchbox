@@ -4,6 +4,9 @@
     "build_fast_duration_baseline.py medium-refresh builds weights with the chosen statistic, covered by a unit test, and the weekly medium job uses it",
     "The fixture is refreshed with it; across the first three Trunk runs on develop after merge, busiest/mean medium shard junit time averages at most 1.15, with run ids listed"
   ],
+  "acceptance_met": [
+    "A hold-out comparison over at least three Trunk runs not used to build the weights reports busiest/mean for p95 and at least one alternative (for example median or mean of the runs), and the chosen statistic is recorded with that evidence"
+  ],
   "context": "Found 2026-11-01 when measuring criterion 5 of medium-shard-durations-deleted-tests-20261031 after it closed.\n\n2026-12-07: #4647 normalized the medium trend against committed p95 per shard; it did not change the estimator or prove scheduler balance. Weekly refresh is already in service. In the existing ≥3-Trunk-run holdout, cite the current fixture and runs, report predicted vs observed per shard and compare the existing p95 to an alternative; distinguish a scheduler issue from runner/collection effects. Retain p95 with measured evidence if no alternative improves the outcome; do not change the trend alarm, per-PR budgets or test tiers to make the target pass. Cross-check ci-rebalance-medium-shards for the independent PR metric.\n\n2026-12-24: refresh PR #5289 (ca3dd19477, still p95) rebuilt the weights from Trunk runs 51438837419, 51435229394, 51426295961, 51420004550 and 51412982410. It reports busiest/mean 1.143 measured before and 1.027 projected after. The projection is not evidence: compare it with at least three Trunk runs on develop created after 2026-12-24T03:36:25Z before choosing a statistic.\n\nDecision gate: change the statistic only if an alternative beats p95 on the hold-out; otherwise record the comparison and close with p95 kept. Guardrails: never edit the durations fixture by hand; no change to shard count, test tiers, time limits, the trend alarm or per-PR budgets; use existing Trunk runs, none dispatched for this.\n\n2026-12-24 hold-out. Not closed; owner asked for detail first.\n19 Trunk runs with the #5289 fixture, 51501853969 to 51604331188 (2026-12-24), none used to build the weights. Observed busiest/mean: average 1.183, range 1.083 to 1.300, over 1.15 in 12 of 19. #5289 projected 1.027.\nCause: runner speed. Speed per shard, estimated from the same tests across runs, varies by up to 1.6 times (1.04 to 1.70). With it removed the committed weights give 1.046. Perfect weights would still average 1.178 from speed alone, and only 24% of three-run averages would be at or under 1.15 (20% observed). The target cannot be met reliably by any weights.\nThe refresh projection is too low by design: it moves tests between shards but keeps times from different machines, which averages the speeds.\nStatistics, built from the five #5289 source runs with no hysteresis. Projected ratio: p95 1.052, median 1.038, mean 1.042; median beats p95 in 14 of 19. Speed-adjusted: p95 1.032, median 1.014, mean 1.023, committed 1.040. So median does beat p95 (criterion 1), by about 2%, or 20 s of a 1,076 s shard.\nOver-prediction remains: 1,309 s predicted per shard, 1,064, 1,096, 1,132 and 1,014 s observed.\nOptions: (a) keep p95 and close, dropping criterion 3 as unreachable; (b) switch to median for about 2%, and replace criterion 3 with a speed-adjusted target.",
   "decisions": [
     {
@@ -72,6 +75,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "7e3c9a33fe4df259867f25d4fab1ab96",
+      "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-25T18:47:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "584ec863fb95d92fa9444a921b4825dd",
       "session_id": "f8505fb915824917a16a43451d3245e1"
     }
   ]
