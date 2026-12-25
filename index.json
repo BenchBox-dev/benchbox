@@ -69142,12 +69142,7 @@
         "tpcdi-ranking-host-mix-20261223",
         "tpcdi-reference-warehouses-datagen-045-check-20261219",
         "tpcdi-release-canary-release-gate-20261216",
-        "tpcdi-scale-evidence-and-limits-20261223",
-        "tpcdi-scale-limit-warning-20261223",
-        "tpcdi-scope-table-20261220",
-        "tpcdi-sql-candidate-profiles-20261220",
-        "tpcdi-sql-discovery-run-20261220",
-        "tpcdi-visibility-concurrent-reader-20261220"
+        "tpcdi-starrocks-swap-hides-table-20261225"
       ],
       "priority": "high",
       "status": "open",
