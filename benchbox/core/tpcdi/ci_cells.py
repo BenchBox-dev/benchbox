@@ -70,9 +70,13 @@ class CiCell:
         return (self.platform, self.execution_mode)
 
     @property
-    def needs_own_job(self) -> bool:
+    def needs_jvm(self) -> bool:
         settings = ENGINE_SETTINGS.get(self.run_platform)
-        return self.compose_file is not None or (settings is not None and settings.jvm)
+        return settings is not None and settings.jvm
+
+    @property
+    def needs_own_job(self) -> bool:
+        return self.compose_file is not None or self.needs_jvm
 
 
 def cli_platform(platform: str, execution_mode: str) -> str:

@@ -1761,6 +1761,12 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Set up Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
 
@@ -1925,19 +1931,11 @@ jobs:
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
 
-      - name: Authenticate to GHCR and point the compose images at it
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
-          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --mirror-env >> "$GITHUB_ENV"
-
-      - name: Start the engine server
-        if: ${{ hashFiles(format('docker/{0}/docker-compose.yml', matrix.engine)) != '' }}
-        run: |
-          set -euo pipefail
-          sudo sysctl -w vm.max_map_count=2000000
-          docker compose -f "docker/$ENGINE/docker-compose.yml" up -d --wait --wait-timeout 600
+      - name: Start the engine's server
+        uses: ./.github/actions/tpcdi-engine
+        with:
+          engine: ${{ matrix.engine }}
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Prove a TPC-DI reader sees each step only before or after it on this engine
         run: |

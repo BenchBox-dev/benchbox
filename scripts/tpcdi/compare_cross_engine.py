@@ -121,6 +121,9 @@ def main(argv: list[str]) -> int:
     if argv == ["--engines"]:
         print(json.dumps(compared_engines()))
         return 0
+    if argv[:1] == ["--needs-jvm"] and len(argv) == 2:
+        print(json.dumps(any(cell.needs_jvm for cell in cells_for(argv[1]))))
+        return 0
     if argv == ["--own-job-engines"]:
         print(json.dumps(own_job_engines()))
         return 0
