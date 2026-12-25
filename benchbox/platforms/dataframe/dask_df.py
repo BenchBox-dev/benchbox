@@ -303,6 +303,10 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
 
                 self._cluster = LocalCluster(**cluster_kwargs)
                 self._client = Client(self._cluster)
+                if self._memory_limit is None and hasattr(self._client, "scheduler_info"):
+                    workers = self._client.scheduler_info()["workers"].values()
+                    applied = min((worker["memory_limit"] for worker in workers), default=None)
+                    self._memory_limit = f"{applied / 2**30:.2f}GiB" if applied else None
                 deadline = current_run_deadline()
                 if deadline is not None:
                     deadline.register_diagnostic(self, "dask cluster state", self._cluster_state)

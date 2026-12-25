@@ -404,7 +404,7 @@ def load_dask_resource_envelope() -> DaskResourceEnvelope:
     )
 
 
-def _validate_dask_options(normalized: Mapping[str, object]) -> None:
+def _validate_dask_options(normalized: dict[str, object]) -> None:
     envelope = load_dask_resource_envelope()
 
     workers = normalized.get("n_workers", _DASK_DEFAULT_WORKERS)
@@ -420,9 +420,11 @@ def _validate_dask_options(normalized: Mapping[str, object]) -> None:
         raise MCPValidationError("Dask 'n_workers' x 'threads_per_worker' exceeds the server's total thread budget")
 
     memory_limit = normalized.get("memory_limit")
-    per_worker_bytes = (
-        _memory_size_bytes(str(memory_limit)) if memory_limit is not None else psutil.virtual_memory().total / workers
-    )
+    if memory_limit is None:
+        if psutil.virtual_memory().total > envelope.max_total_memory_bytes:
+            normalized["memory_limit"] = f"{int(envelope.max_total_memory_bytes // workers)}B"
+        return
+    per_worker_bytes = _memory_size_bytes(str(memory_limit))
     if per_worker_bytes is None:
         raise MCPValidationError("Platform option 'memory_limit' must use a bounded memory size")
     if workers * per_worker_bytes > envelope.max_total_memory_bytes:

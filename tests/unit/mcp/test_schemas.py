@@ -3,6 +3,7 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -402,6 +403,13 @@ class TestDaskResourceEnvelope:
     def test_an_in_range_memory_override_is_still_honoured(self, monkeypatch):
         monkeypatch.setenv(MCP_DASK_MAX_TOTAL_MEMORY_ENV, "16TB")
         assert load_dask_resource_envelope().max_total_memory_bytes == float(16 << 40)
+
+    @pytest.mark.parametrize(("host_gib", "expected"), [(16, None), (256, f"{32 << 30}B")])
+    def test_an_omitted_memory_limit_is_bounded_only_on_a_host_above_the_budget(self, monkeypatch, host_gib, expected):
+        monkeypatch.delenv(MCP_DASK_MAX_TOTAL_MEMORY_ENV, raising=False)
+        monkeypatch.setattr("benchbox.mcp.schemas.psutil.virtual_memory", lambda: SimpleNamespace(total=host_gib << 30))
+
+        assert validate_platform_options("dask", {}).get("memory_limit") == expected
 
     def test_an_omitted_request_is_held_to_the_same_envelope_as_an_empty_one(self, monkeypatch):
         monkeypatch.setenv(MCP_DASK_MAX_WORKERS_ENV, "1")
