@@ -1095,16 +1095,12 @@ def test_pyspark_sql_keeps_a_spring_gap_wall_time_outside_utc(tmp_path, monkeypa
     assert found == ("2024-03-10 02:30:00",)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="FINWIRE rects parses through the Spark session zone until benchbox-sqlglot has a zone-free strptime rule",
-)
-def test_pyspark_sql_parses_a_spring_gap_finwire_time_outside_utc(monkeypatch):
+def test_pyspark_sql_keeps_same_day_finwire_records_in_order_across_a_spring_gap(monkeypatch):
     hooks, connection = pyspark_engine(monkeypatch)
     connection.conf.set("spark.sql.session.timeZone", "America/New_York")
     (statement,) = render_sql(
-        "SELECT CAST(CAST(strptime('20240310-023000', '%Y%m%d-%H%M%S') AS TIMESTAMP) AS VARCHAR) AS rects",
+        "SELECT CAST(rects AS VARCHAR) FROM (SELECT CAST(strptime(line, '%Y%m%d-%H%M%S') AS TIMESTAMP) AS rects "
+        "FROM (VALUES ('20240310-030000'), ('20240310-023000')) AS finwire(line)) AS parsed ORDER BY rects",
         profile_for("pyspark"),
     )
-    assert hooks.execute(connection, statement).fetchone() == ("2024-03-10 02:30:00",)
+    assert hooks.execute(connection, statement).fetchall() == [("2024-03-10 02:30:00",), ("2024-03-10 03:00:00",)]
