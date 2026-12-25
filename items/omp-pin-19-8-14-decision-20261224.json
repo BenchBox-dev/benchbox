@@ -1,13 +1,13 @@
 {
   "acceptance": [
-    "Decision gate: do nothing until adopt-shared-review-config-20261223 is done in benchbox-datagen and benchbox-sqlglot. Then the owner chooses: merge, close, or change how often the workflow proposes a version.",
+    "Decision gate: the owner chooses to merge PR 5300, close it, or change how often the workflow proposes a version. Take no step before that.",
     "Verify: before merging, the 32 candidate checks pass on the exact head for every pinned platform, and an unedited contract=2 evidence line is posted for that head, pin and overlay.",
     "Verify: after merging, restart the gateway while no review is running, confirm it serves every model in the chains, then confirm one ordinary review in each of the four repositories.",
     "Verify: the rollback is written down first: revert the pull request in BenchBox and restart the gateway on 19.8.9.",
     "Guardrail: change only the omp section. If any repository's review fails after the merge, stop and ask the owner."
   ],
-  "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.",
-  "description": "The daily workflow opened PR 5300 to pin omp 19.8.14. The owner closed the earlier one, PR 5263 for 19.8.11, because 19.8.9 supports every model in use and because benchbox-datagen and benchbox-sqlglot would have stayed on another version. Once those two read BenchBox's settings, the second reason no longer applies: one merge moves all four repositories, with no pull request in the other three.",
+  "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.\n\n25 Dec 2026: the prerequisite is met. PR 5300, head 0a983524d3: the hosted review says SHIP; the review gate refuses it because the owner evidence line is missing. That refusal is correct and is not a fault to work around.",
+  "description": "PR 5300 pins omp 19.8.14. The owner closed the earlier proposal, PR 5263 for 19.8.11, because 19.8.9 supports every model in use and because benchbox-datagen and benchbox-sqlglot would have stayed on another version. The second reason no longer applies: all four repositories now read BenchBox's settings, so one merge moves all of them, with no pull request in the other three.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5300",
     "https://github.com/BenchBox-dev/BenchBox/pull/5263"
@@ -19,6 +19,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "adfa94a7efc24e10a7b419ca8664ccbc",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-25T18:13:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f36360d5ac2e44c1aab89ff4f32a7b11",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
