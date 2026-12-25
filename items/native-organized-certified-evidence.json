@@ -5,7 +5,7 @@
     "A failed cell is diagnosed and rerun once with both reports kept. If it still misses it is published as failed, listed in the guide input and given a follow-up item.",
     "Reports and a summary of limits and measured plain-to-organized ratios are published by pull request with hosted review."
   ],
-  "context": "Wheel 0.4.10 throughout. One real cell per host, all SF 1, then SF 10; Linux first. One watcher; no retry loop.",
+  "context": "2026-12-26 00:00 UTC: 33 of 44 done, all pass, at d25c285cec (chore/organized-datagen-cert-0-4-10-b). Linux 22/22, Mac SF 1 11/11, Mac SF 10 running. Files are Snappy; say that the default is now Zstandard. Reports: ~/.cache/ntp/cert (first round: cert-first). Publish from chore/organized-datagen-evidence.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -415,6 +415,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ed40bbd6d77645c99545204fb7674f47",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T21:56:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7609b7a7fa8e4e488170c75e48ac9fe2",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
