@@ -2,14 +2,15 @@
   "acceptance": [
     "The owner decision to fix or drop is recorded.",
     "Tests on real DuckDB files cover a user view, a BenchBox view from the same folder and one from another folder.",
-    "MotherDuck and Hardcharger are confirmed as covered by the same code, or listed as separate gaps."
+    "MotherDuck and Hardcharger each have a test for the user-view case."
   ],
   "context": "Found by reading code during the external table audit; not reproduced.",
-  "description": "## Problem\nIn external mode DuckDB runs CREATE OR REPLACE VIEW for each benchmark table (benchbox/platforms/duckdb.py). If the database holds a user's own view called, for example, orders, it is replaced without warning. MotherDuck and Hardcharger are recorded as sharing this. The owner's rule is that BenchBox never drops or replaces what it did not create. Only the view definition is lost, not data. Real tables are already protected.\n\n## Change\nBefore replacing a view, check that BenchBox could have made it; otherwise stop and name it. Prefer the refusal pattern already used for ClickHouse Cloud and DuckLake.\n\n## Decision gates\n- Owner: confirm that this limit, accepted on 2026-12-23, should now be fixed. If not, drop this item with that reason.\n- The check must be able to recognise BenchBox's own views from earlier versions. If it cannot without a marker, show the owner the choice between a marker and requiring --force.\n\n## Verification rubric\nPass: a user view with a benchmark table name is left unchanged and the run stops with its name; a second BenchBox external run, and one with a new data folder, still work without extra flags.\nFail: any user view changes, or normal repeat runs start failing.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.",
+  "description": "## Problem\nIn external mode DuckDB runs CREATE OR REPLACE VIEW for each benchmark table (benchbox/platforms/duckdb.py). If the database holds a user's own view called, for example, orders, it is replaced without warning. MotherDuck uses the same function. Hardcharger has its own `_replace_view` with the same effect. The owner's rule is that BenchBox never drops or replaces what it did not create. Only the view definition is lost, not data. Real tables are already protected.\n\n## Change\nBefore replacing a view, check that BenchBox could have made it; otherwise stop and name it. Prefer the pattern of `_refuse_unreplaceable_views` in clickhouse_cloud.py.\n\n## Decision gates\n- Owner: confirm that this limit, accepted on 2026-12-23, should now be fixed. If not, drop this item with that reason.\n- The check must be able to recognise BenchBox's own views from earlier versions. If it cannot without a marker, show the owner the choice between a marker and requiring --force.\n\n## Verification rubric\nPass: a user view with a benchmark table name is left unchanged and the run stops with its name; a second BenchBox external run, and one with a new data folder, still work without extra flags.\nFail: any user view changes, or normal repeat runs start failing.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.",
   "links": [
     "benchbox/platforms/duckdb.py",
+    "benchbox/platforms/motherduck.py",
+    "benchbox/platforms/hardcharger.py",
     "benchbox/platforms/clickhouse_cloud.py",
-    "benchbox/platforms/ducklake.py",
     "external-dataset-identity"
   ],
   "sessions": [
@@ -19,6 +20,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "1615ec1dc42d43c1ad9de241567ea4bb",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-25T18:56:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b7c5b81f511e4b02b28684dd11465fe0",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
