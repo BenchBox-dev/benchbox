@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "BenchBox now installs benchbox-datagen 0.4.10, which sorts, clusters and partitions generated tables much faster: sorted H2ODB at SF 10 takes tens of seconds instead of about 20 minutes on a four-core Linux machine. The data is unchanged, so existing datasets stay valid."
+    }
+  ]
+}

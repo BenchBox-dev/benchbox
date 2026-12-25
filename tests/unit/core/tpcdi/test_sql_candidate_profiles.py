@@ -130,3 +130,12 @@ def test_adapter_subclasses_do_not_inherit_the_hooks_of_the_engine_they_extend()
     from benchbox.platforms.timescaledb import TimescaleDBAdapter
 
     assert TimescaleDBAdapter.__new__(TimescaleDBAdapter).tpcdi_hooks() is None
+
+
+@pytest.mark.parametrize("step", ["historical:fact_market_history", "incremental:fact_market_history"])
+def test_cedardb_frames_the_market_history_year_on_a_numeric_date_key(step):
+    sql = render_etl_step(dict(STEPS)[step], "cedardb")()
+
+    assert "EXTRACT(YEAR FROM dm_date) * 372" in sql
+    assert "RANGE BETWEEN 371 PRECEDING AND CURRENT ROW" in sql
+    assert "__w0" not in sql

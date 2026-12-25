@@ -19,7 +19,10 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         "boolean": "boolean",
     },
     etl_rewrites=(
-        ("range_windows_to_self_join", {"partition_null_safe": False}),
+        (
+            "year_range_frames_to_numeric_key",
+            {"columns": {"DailyMarketRaw": {"dm_date": "DATE"}, "DimDate": {"DateValue": "DATE"}}},
+        ),
         ("ignore_nulls_to_running_group_max", {"dialect": "postgres"}),
         ("try_cast_to_pattern_check", {}),
         ("regexp_extract_to_regexp_match", {}),

@@ -16,6 +16,8 @@ from typing import Callable, Iterable, Sequence
 
 import yaml
 
+from tests.uat.timeouts import EXIT_TIMEOUT, run_with_timeout
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 DOCKER_PLATFORM_SWITCH_MODES: tuple[str, ...] = ("off", "containers", "volumes", "images")
@@ -960,20 +962,21 @@ def run_docker_command(
     if env:
         command_env.update(env)
     try:
-        completed = subprocess.run(
+        completed = run_with_timeout(
             argv,
+            timeout_s,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             cwd=str(cwd or REPO_ROOT),
             env=command_env,
-            text=True,
-            capture_output=True,
-            timeout=timeout_s,
-            check=False,
         )
         return DockerCommandResult(
             argv=argv_tuple,
-            returncode=completed.returncode,
-            stdout=completed.stdout,
-            stderr=completed.stderr,
+            returncode=EXIT_TIMEOUT if completed.timed_out else completed.exit_code,
+            stdout=(completed.stdout or b"").decode("utf-8", errors="replace"),
+            stderr=(completed.stderr or b"").decode("utf-8", errors="replace"),
+            timed_out=completed.timed_out,
+            error=f"docker command timed out after {timeout_s}s" if completed.timed_out else None,
         )
     except FileNotFoundError as exc:
         return DockerCommandResult(
@@ -982,17 +985,6 @@ def run_docker_command(
             stdout="",
             stderr=str(exc),
             error="docker command not found",
-        )
-    except subprocess.TimeoutExpired as exc:
-        stdout = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-        stderr = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
-        return DockerCommandResult(
-            argv=argv_tuple,
-            returncode=124,
-            stdout=stdout,
-            stderr=stderr,
-            timed_out=True,
-            error=f"docker command timed out after {timeout_s}s",
         )
     except subprocess.SubprocessError as exc:
         return DockerCommandResult(
