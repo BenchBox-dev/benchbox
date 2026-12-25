@@ -1,3 +1,4 @@
+import faulthandler
 import socket
 import subprocess
 import sys
@@ -14,6 +15,7 @@ E = sys.argv[1]
 CF = f"docker/{E}/docker-compose.yml"
 FE_SQL = 19031 if E == "doris" else 19030
 BE_HTTP = 18040
+faulthandler.dump_traceback_later(100, repeat=True)
 AUTH = ("root", "")
 DB = "probe_db"
 
@@ -73,7 +75,7 @@ def raw_put(name, body, label=None, extra=None, base=None):
     if label:
         headers["label"] = label
     url = f"http://127.0.0.1:{BE_HTTP}/api/{DB}/{name}/_stream_load"
-    r = s.put(url, data=body, headers=headers, auth=AUTH, timeout=300, allow_redirects=False)
+    r = s.put(url, data=body, headers=headers, auth=AUTH, timeout=90, allow_redirects=False)
     print("PUT", name, label, "->", r.status_code, " ".join(r.text.split()), flush=True)
     return r
 
@@ -167,7 +169,7 @@ def lost_response():
                 password="",
                 database=DB,
             )
-            url = f"http://127.0.0.1:{proxy.port}/api/{DB}/lost/_stream_load"
+            url = f"http://127.0.0.1:18030/api/{DB}/lost/_stream_load"
             resp = adapter._stream_load_put(url, body, adapter._stream_load_headers(format_name="csv", delimiter=","))
             result = adapter._handle_stream_load_response(resp, context="probe")
             print("LOADER RESULT", result, flush=True)
@@ -188,7 +190,24 @@ def labels():
     body = b"1,a\n2,b\n"
     run = f"r{int(time.time())}"
     r = raw_put("lab", body, f"{run}-ok")
+    if E == "starrocks":
+        sql(
+            f"SELECT LABEL, STATE, SINK_ROWS, FILTERED_ROWS, JOB_ID FROM information_schema.loads WHERE label = '{run}-ok'",
+            True,
+        )
+        sql(f"SHOW STREAM LOAD FROM {DB}", True)
+        x = requests.get(
+            f"http://127.0.0.1:{BE_HTTP}/api/{DB}/get_load_state", params={"label": f"{run}-ok"}, auth=AUTH, timeout=20
+        )
+        print("get_load_state on BE ->", x.status_code, x.text[:300], flush=True)
     raw_put("lab", body, f"{run}-ok")
+    if E == "starrocks":
+        time.sleep(20)
+        sql(
+            f"SELECT LABEL, STATE, SINK_ROWS, FILTERED_ROWS, JOB_ID FROM information_schema.loads WHERE label = '{run}-ok'",
+            True,
+        )
+        sql(f"SELECT LABEL, STATE, SINK_ROWS, JOB_ID FROM _statistics_.loads_history WHERE label = '{run}-ok'", True)
     evidence(f"{run}-ok", r.json().get("TxnId"))
     r = raw_put("lab", b"x,a\n", f"{run}-bad", {"strict_mode": "true"})
     evidence(f"{run}-bad", r.json().get("TxnId"))
