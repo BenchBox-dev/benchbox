@@ -1164,19 +1164,20 @@ def _tpcdi_provenance_problems(
     digest = etl.get("sql_sha256")
     if not isinstance(digest, str) or re.fullmatch("[0-9a-f]{64}", digest) is None:
         problems.append("The ETL provenance is missing or incomplete.")
-    elif not (
-        profile
-        and agreed
-        and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect"))
-        and expected
-        and all(strategies.get(key) == value for key, value in expected.items())
-        and isinstance(departures, list)
-        and all(isinstance(departure, str) for departure in departures)
-        and sorted(departures) == sorted(profile["departures_kept"])
-    ):
-        problems.append("The ETL provenance does not match the shipped TPC-DI profile.")
-    elif digest not in _accepted_for(profile.get("accepted_sql_sha256"), recorded or named, mode):
-        problems.append(TPCDI_DIGEST_NOT_ACCEPTED)
+    else:
+        if not (
+            profile
+            and agreed
+            and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect"))
+            and expected
+            and all(strategies.get(key) == value for key, value in expected.items())
+            and isinstance(departures, list)
+            and all(isinstance(departure, str) for departure in departures)
+            and sorted(departures) == sorted(profile["departures_kept"])
+        ):
+            problems.append("The ETL provenance does not match the shipped TPC-DI profile.")
+        if digest not in _accepted_for(profile.get("accepted_sql_sha256"), recorded or named, mode):
+            problems.append(TPCDI_DIGEST_NOT_ACCEPTED)
     key = _mapping(block.get("answer_key"))
     recorded_defects, recorded_corrections = key.get("defects"), key.get("corrections")
     if not isinstance(recorded_defects, list) or not isinstance(recorded_corrections, list):

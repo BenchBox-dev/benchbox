@@ -663,6 +663,16 @@ def test_an_unaccepted_digest_only_refuses_what_could_be_published(
     assert classify_result_path(_write(tmp_path, payload)).value == state
 
 
+def test_an_unaccepted_digest_is_reported_beside_another_provenance_mismatch() -> None:
+    payload = complete_payload(0.01)
+    _block(payload)["etl"].update(sql_sha256="0" * 64, base="otherbase@0000000")
+
+    assert corpus_rule.tpcdi_evidence_problems(payload) == (
+        "The ETL provenance does not match the shipped TPC-DI profile.",
+        corpus_rule.TPCDI_DIGEST_NOT_ACCEPTED,
+    )
+
+
 def test_a_complete_bundle_has_no_problems() -> None:
     assert corpus_rule.tpcdi_evidence_problems(complete_payload()) == ()
 
