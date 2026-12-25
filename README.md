@@ -274,8 +274,9 @@ result; not comparable to TPC Benchmark Results."
 
 - **Platform and status.** TPC-DI is in beta. It runs in SQL mode on DuckDB,
   DataFusion, ClickHouse Local (chDB), PostgreSQL, CedarDB, StarRocks, Trino and PySpark, and in DataFrame mode on Polars
-  (`--platform polars-df`), DataFusion 55.0.0 (`--platform datafusion-df`) and
-  pandas 3.0.5 (`--platform pandas-df`). A
+  (`--platform polars-df`), DataFusion 55.0.0 (`--platform datafusion-df`),
+  pandas 3.0.5 (`--platform pandas-df`) and PySpark 4.2.0
+  (`--platform pyspark-df`, which needs Java 17 or 21). A
   DataFrame run implements the ETL in the engine's DataFrame API, writes the
   warehouse to Delta Lake at each commit point inside the timed phases, and runs
   the unmodified audit in DuckDB over the Delta tables (audit engine
@@ -301,11 +302,13 @@ result; not comparable to TPC Benchmark Results."
   | pandas, DataFrame | `pandas-df` | 3.0.5 | 3 |
   | Trino, SQL | `trino` | 484 | 3 |
   | PySpark, SQL | `pyspark --mode sql` | 4.2.0 | 3 |
+  | PySpark, DataFrame | `pyspark-df` | 4.2.0 | 3 |
 
   At scale factor 5 the historical load runs out of CedarDB's working memory in the
-  8 GiB container.
+  8 GiB container, and BenchBox's memory check refuses PySpark, which it
+  estimates to need 18 GB.
   The ClickHouse Local version is the chDB package version. DataFusion,
-  Polars and pandas keep the warehouse in memory, so durability (clause 3.4.6)
+  Polars, pandas and PySpark DataFrame mode keep the warehouse in memory, so durability (clause 3.4.6)
   is not claimed for them.
 - **Trino settings.** Trino needs three things: an Iceberg catalog for the
   warehouse (`--platform-option catalog=iceberg`), a Hive catalog through which
@@ -313,7 +316,7 @@ result; not comparable to TPC Benchmark Results."
   BenchBox data directory mounted into the server at the same path as on the
   client. It runs the audit's checks as separate statements.
 - **PySpark SQL settings.** Run it with `--platform pyspark --mode sql
-  --platform-option table_format=delta` on Java 17, with the Delta Lake jar on
+  --platform-option table_format=delta` on Java 17 or 21, with the Delta Lake jar on
   Spark's classpath, for example `PYSPARK_SUBMIT_ARGS="--packages
   io.delta:delta-spark_4.2_2.13:4.5.0 pyspark-shell"`. It is tested with Delta
   Lake 4.5.0. Other table formats are refused.

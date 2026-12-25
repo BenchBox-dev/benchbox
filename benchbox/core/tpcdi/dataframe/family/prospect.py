@@ -9,7 +9,7 @@ from benchbox.core.dataframe.window_spec import OrderKey
 from benchbox.core.tpcdi.dataframe.common import ACTIVE_STATUS, table_schema
 from benchbox.core.tpcdi.dataframe.family.context import FamilyContext
 from benchbox.core.tpcdi.dataframe.family.customer import _NAME_KEYS, name_keys
-from benchbox.core.tpcdi.dataframe.family.staging import PROSPECT_RAW, SEQUENCE
+from benchbox.core.tpcdi.dataframe.family.staging import PROSPECT_RAW, SEQUENCE, source_column
 from benchbox.core.tpcdi.dataframe.family.steps import PhaseInputs, TableChange, _target
 
 _TABLE = "Prospect"
@@ -57,11 +57,13 @@ def _count_message(ctx: FamilyContext, rows: Any, inputs: PhaseInputs, text: str
 
 def _insert(ctx: FamilyContext, rows: Any, inputs: PhaseInputs) -> Any:
     col, lit = ctx.col, ctx.lit
-    header = (col("agencyid"), col("date_id"), col("date_id"), lit(inputs.batch_id), lit(False))
+    header = (col(source_column("agencyid")), col("date_id"), col("date_id"), lit(inputs.batch_id), lit(False))
     return rows.select(
         *[
             _target(ctx, value, _TABLE, name)
-            for name, value in zip(_COLUMNS, (*header, *(col(name.lower()) for name in _FIELDS)), strict=True)
+            for name, value in zip(
+                _COLUMNS, (*header, *(col(source_column(name.lower())) for name in _FIELDS)), strict=True
+            )
         ]
     )
 
@@ -78,14 +80,17 @@ def incremental(ctx: FamilyContext, inputs: PhaseInputs) -> list[TableChange]:
     stored = ctx.get_table(_TABLE)
     comparison_fields = tuple(f"stored_{name}" for name in _FIELDS)
     keys = stored.select(
-        col("AgencyID").alias("agencyid"),
+        col("AgencyID").alias(source_column("agencyid")),
         lit(True).alias("known"),
         *[col(name).alias(other) for name, other in zip(_FIELDS, comparison_fields, strict=True)],
     )
-    compared = _with_date(ctx, incoming, inputs).join(keys, on="agencyid", how="left")
+    compared = _with_date(ctx, incoming, inputs).join(keys, on=source_column("agencyid"), how="left")
     different = reduce(
         or_,
-        (~col(name.lower()).eq_null_safe(col(other)) for name, other in zip(_FIELDS, comparison_fields, strict=True)),
+        (
+            ~col(source_column(name.lower())).eq_null_safe(col(other))
+            for name, other in zip(_FIELDS, comparison_fields, strict=True)
+        ),
     )
     changes = compared.with_columns(
         ctx.when(col("known").is_null())
@@ -99,19 +104,21 @@ def incremental(ctx: FamilyContext, inputs: PhaseInputs) -> list[TableChange]:
     order = (OrderKey(SEQUENCE, descending=True),)
 
     def latest(rows: Any) -> Any:
-        return rows.with_columns(ctx.ordered_row_number(order, ("agencyid",)).alias("rank")).filter(col("rank") == 1)
+        return rows.with_columns(ctx.ordered_row_number(order, (source_column("agencyid"),)).alias("rank")).filter(
+            col("rank") == 1
+        )
 
     updated = _insert(ctx, latest(changed), inputs)
-    record_dates = latest(seen).select(col("agencyid"), col("date_id").alias("record_date"))
+    record_dates = latest(seen).select(col(source_column("agencyid")), col("date_id").alias("record_date"))
     registrations = ctx.concat(
         [
             updated.select(col("AgencyID").alias("seen_id")),
-            record_dates.select(col("agencyid").alias("seen_id")),
+            record_dates.select(col(source_column("agencyid")).alias("seen_id")),
         ]
     ).unique()
     untouched = stored.join(registrations, left_on="AgencyID", right_on="seen_id", how="anti")
     seen_rows = (
-        stored.join(record_dates, left_on="AgencyID", right_on="agencyid")
+        stored.join(record_dates, left_on="AgencyID", right_on=source_column("agencyid"))
         .with_columns(col("record_date").alias("SK_RecordDateID"))
         .select(*_COLUMNS)
     )

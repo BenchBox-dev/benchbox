@@ -27,7 +27,7 @@ pytestmark = [
     pytest.mark.tpcdi,
 ]
 
-DATAFRAME_ENGINES = ["polars", "datafusion", "pandas"]
+DATAFRAME_ENGINES = ["polars", "datafusion", "pandas", "pyspark"]
 
 SCALE = 0.01
 BATCH = 2
@@ -72,6 +72,11 @@ MARKER_INSERT = (
 )
 State = tuple[tuple[Any, ...], ...]
 Query = Callable[[str], tuple[Any, ...]]
+
+
+@pytest.fixture(autouse=True)
+def own_spark_environment(spark_runtime_environment):
+    return None
 
 
 def read_state(query: Query) -> State:
@@ -550,6 +555,10 @@ def dataframe_context(engine: str) -> Any:
         from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 
         return PandasDataFrameAdapter().create_etl_context()
+    if engine == "pyspark":
+        from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
+
+        return PySparkDataFrameAdapter().create_context()
     from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 
     return DataFusionDataFrameAdapter().create_context()
@@ -1019,7 +1028,7 @@ def pyspark_reader(connection: Any) -> Query:
 
 
 @pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
-def test_pyspark_reader_sees_each_step_only_before_or_after_a_replacement(staging, monkeypatch, capsys):
+def test_pyspark_sql_reader_sees_each_step_only_before_or_after_a_replacement(staging, monkeypatch, capsys):
     hooks, connection = pyspark_engine(monkeypatch)
     park = Park()
     with loaded_warehouse(hooks, connection, staging) as warehouse:
@@ -1030,7 +1039,7 @@ def test_pyspark_reader_sees_each_step_only_before_or_after_a_replacement(stagin
 
 
 @pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
-def test_pyspark_reader_follows_the_specification_between_replacements(staging, monkeypatch, capsys):
+def test_pyspark_sql_reader_follows_the_specification_between_replacements(staging, monkeypatch, capsys):
     hooks, connection = pyspark_engine(monkeypatch)
     with loaded_warehouse(hooks, connection, staging) as warehouse:
         query = pyspark_reader(connection)
@@ -1044,7 +1053,7 @@ def test_pyspark_reader_follows_the_specification_between_replacements(staging, 
 
 
 @pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
-def test_pyspark_failed_publication_leaves_the_state_unchanged(staging, monkeypatch):
+def test_pyspark_sql_failed_publication_leaves_the_state_unchanged(staging, monkeypatch):
     hooks, connection = pyspark_engine(monkeypatch)
     with loaded_warehouse(hooks, connection, staging) as warehouse:
         assert_a_failed_append_changes_nothing(warehouse, staging, monkeypatch)

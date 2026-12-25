@@ -35,6 +35,7 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
     "datafusion-df": EngineSettings(("datafusion", "duckdb", "table-formats")),
     "polars-df": EngineSettings(("polars", "duckdb", "table-formats"), seed_ignore_memory_warnings=True),
     "pandas-df": EngineSettings(("pandas", "duckdb", "table-formats")),
+    "pyspark-df": EngineSettings(("pyspark", "duckdb", "table-formats"), jvm=True),
     "postgresql": _server("postgresql", "postgres:18", "username=benchbox", "password=benchbox"),
     "cedardb": _server(
         "postgresql",
@@ -64,11 +65,19 @@ class CiCell:
     compose_file: str | None
     platform_options: tuple[str, ...]
     mode: str | None = None
-    jvm: bool = False
 
     @property
     def key(self) -> tuple[str, str]:
         return (self.platform, self.execution_mode)
+
+    @property
+    def needs_jvm(self) -> bool:
+        settings = ENGINE_SETTINGS.get(self.run_platform)
+        return settings is not None and settings.jvm
+
+    @property
+    def needs_own_job(self) -> bool:
+        return self.compose_file is not None or self.needs_jvm
 
 
 def cli_platform(platform: str, execution_mode: str) -> str:
@@ -95,7 +104,6 @@ def _cell(platform: str, execution_mode: str) -> CiCell:
     from benchbox.core.tpcdi.run_gate import mode_selector
 
     run_platform = cli_platform(platform, execution_mode)
-    settings = ENGINE_SETTINGS.get(run_platform)
     return CiCell(
         platform,
         run_platform,
@@ -103,7 +111,6 @@ def _cell(platform: str, execution_mode: str) -> CiCell:
         COMPOSE_TEMPLATE.format(platform=platform) if run_platform in CI_COMPOSE_ENGINES else None,
         CI_PLATFORM_OPTIONS.get(run_platform, ()),
         execution_mode if mode_selector(platform, execution_mode) is None else None,
-        settings is not None and settings.jvm,
     )
 
 

@@ -52,9 +52,9 @@ def test_cell_lines_carry_platform_compose_file_and_option(monkeypatch: pytest.M
         compare_cross_engine, "admitted_ci_cells", lambda: ci_cells.ci_cells(sql_keys("datafusion", "duckdb", engine))
     )
     assert compare_cross_engine.cell_lines() == [
-        "duckdb - - - -",
-        "datafusion - - - -",
-        f"{engine} docker/{engine}/docker-compose.yml {','.join(ci_cells.CI_PLATFORM_OPTIONS[engine])} - -",
+        "duckdb - - -",
+        "datafusion - - -",
+        f"{engine} docker/{engine}/docker-compose.yml {','.join(ci_cells.CI_PLATFORM_OPTIONS[engine])} -",
     ]
 
 
@@ -101,10 +101,6 @@ def _assert_mirrors_before_starting(steps: list[dict]) -> None:
     assert mirrored < started
 
 
-def test_ci_container_cells_take_their_images_from_the_mirror_step() -> None:
-    _assert_mirrors_before_starting(_steps("ci.yml", "tpcdi-engine"))
-
-
 def test_engine_action_takes_its_images_from_the_mirror_step() -> None:
     action = REPO_ROOT / ".github" / "actions" / "tpcdi-engine" / "action.yml"
     _assert_mirrors_before_starting(yaml.safe_load(action.read_text(encoding="utf-8"))["runs"]["steps"])
@@ -112,7 +108,7 @@ def test_engine_action_takes_its_images_from_the_mirror_step() -> None:
 
 @pytest.mark.parametrize(
     ("workflow", "job"),
-    [("tpcdi-sf3-evidence.yml", "sf3-evidence"), ("seed-corpus.yml", "seed-tpcdi")],
+    [("ci.yml", "tpcdi-engine"), ("tpcdi-sf3-evidence.yml", "sf3-evidence"), ("seed-corpus.yml", "seed-tpcdi")],
 )
 def test_cell_jobs_start_servers_only_through_the_engine_action(workflow: str, job: str) -> None:
     steps = _steps(workflow, job)
@@ -162,7 +158,7 @@ def test_dataframe_profile_runs_under_its_dataframe_alias() -> None:
     with pytest.raises(ValueError, match="no --platform selector"):
         ci_cells.cli_platform("postgresql", "dataframe")
     (cell,) = [c for c in ci_cells.ci_cells(sql_keys("duckdb", "pyspark")) if c.run_platform == "pyspark"]
-    assert (cell.mode, cell.jvm) == ("sql", True)
+    assert (cell.mode, cell.needs_jvm) == ("sql", True)
 
 
 def test_cell_platform_options_are_accepted_by_their_platform() -> None:
@@ -243,3 +239,13 @@ def test_seed_matrix_is_exactly_the_admitted_profiles_plus_the_larger_reference_
         PlatformHookRegistry.parse_options(
             row["platform"], [tuple(option.split("=", 1)) for option in row["platform_options"].split()]
         )
+
+
+def test_the_engine_action_sets_up_java_only_for_a_jvm_engine() -> None:
+    action = yaml.safe_load(
+        (REPO_ROOT / ".github" / "actions" / "tpcdi-engine" / "action.yml").read_text(encoding="utf-8")
+    )
+    (java,) = [step for step in action["runs"]["steps"] if "setup-java" in step.get("uses", "")]
+
+    assert java["if"] == "steps.runtime.outputs.jvm == 'true'"
+    assert [cell.run_platform for cell in ci_cells.admitted_ci_cells() if cell.needs_jvm] == ["pyspark-df", "pyspark"]

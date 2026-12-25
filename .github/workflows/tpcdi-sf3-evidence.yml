@@ -32,6 +32,9 @@ on:
       - 'benchbox/platforms/dataframe/pandas_df.py'
       - 'benchbox/platforms/dataframe/pandas_family_etl.py'
       - 'benchbox/platforms/dataframe/pandas_family_expr.py'
+      - 'benchbox/platforms/dataframe/pyspark_df.py'
+      - 'benchbox/platforms/pyspark/session.py'
+      - 'benchbox/platforms/_spark_helpers.py'
       - 'benchbox/core/tpcdi/hooks.py'
       - 'benchbox/platforms/*_tpcdi.py'
       - 'benchbox/platforms/dataframe/*_tpcdi.py'
@@ -177,7 +180,7 @@ jobs:
         env:
           BENCHBOX_REQUIRE_PYSPARK: '1'
         run: >
-          uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v -s -k pyspark
+          uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v -s -k pyspark_sql
           tests/integration/core/test_tpcdi_concurrent_reader_visibility.py
 
       - name: Save the server log and container state
