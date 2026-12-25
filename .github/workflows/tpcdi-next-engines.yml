@@ -8,27 +8,26 @@ permissions:
   contents: read
 
 jobs:
-  pair:
-    name: ${{ matrix.engine }} at SF0.01 and SF3
+  sweep:
+    name: velox statement sweep
     runs-on: ubuntu-latest
-    timeout-minutes: 330
-    permissions:
-      contents: read
-      packages: read
-    strategy:
-      fail-fast: false
-      matrix:
-        engine: [hardcharger, gizmosql]
+    timeout-minutes: 60
     env:
-      ENGINE: ${{ matrix.engine }}
-      SCALE: '3'
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
-      EVIDENCE: ${{ github.workspace }}/evidence
     steps:
-      - name: Checkout the pair branch
+      - name: Checkout the PySpark SQL support branch with this sweep
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: feat/tpcdi-admit-hardcharger-gizmosql
+          ref: feat/tpcdi-pyspark-support
+
+      - name: Add the sweep scripts
+        run: |
+          set -euo pipefail
+          git fetch --depth 1 origin "$GITHUB_SHA"
+          git checkout "$GITHUB_SHA" -- scripts/tpcdi/sweep_statements.py scripts/tpcdi/sweep_velox.py scripts/tpcdi/velox_sweep.compose.yml benchbox/_vendor
+          git show "$GITHUB_SHA:benchbox/utils/dialect_utils.py" > scripts/tpcdi/branch_dialect_utils.py
+          git fetch --depth 1 origin develop
+          git checkout FETCH_HEAD -- docker/velox/entrypoint.sh
 
       - name: Set up Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -38,150 +37,43 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
 
-      - name: Install the qualified engine versions
+      - name: Build and start the Velox server
         run: |
           set -euo pipefail
-          uv sync
-          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras "$ENGINE")"
-          uv sync "${extras[@]}"
-          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
-          uv pip install -r "$RUNNER_TEMP/di-engines.txt"
+          uv sync --extra duckdb --extra velox
+          uv pip install "pyspark[connect]==4.0.2"
+          export BENCHBOX_DATA_DIR="$RUNNER_TEMP/bbdata"
+          export VELOX_DEFAULTS="$RUNNER_TEMP/spark-defaults.conf"
+          mkdir -p evidence "$BENCHBOX_DATA_DIR"
+          printf '%s\n' \
+            'spark.jars.packages io.delta:delta-spark_2.13:4.0.1' \
+            'spark.jars.ivy /tmp/ivy' \
+            'spark.sql.extensions io.delta.sql.DeltaSparkSessionExtension' \
+            'spark.sql.catalog.spark_catalog org.apache.spark.sql.delta.catalog.DeltaCatalog' \
+            'spark.sql.ui.retainedExecutions 1000000' \
+            'spark.sql.maxMetadataStringLength 1000' > "$VELOX_DEFAULTS"
+          git rev-parse HEAD > evidence/commit.txt
+          echo "$GITHUB_SHA" >> evidence/commit.txt
+          compose=(docker compose -f docker/velox/docker-compose.yml -f scripts/tpcdi/velox_sweep.compose.yml)
+          "${compose[@]}" build velox-connect
+          "${compose[@]}" up -d --wait --wait-timeout 600 velox-connect || { "${compose[@]}" logs velox-connect | tee evidence/server.log; exit 1; }
+          docker image inspect benchbox-velox:dev --format '{{.Id}}' | tee evidence/image.txt
 
-      - name: Accept this tree's digests in the throwaway checkout
-        id: accept
+      - name: Run every ETL and audit unit on Velox
         run: |
-          set -euo pipefail
-          uv run --no-sync python scripts/generate_corpus_rule_data.py --accept
-          mkdir -p "$EVIDENCE"
-          git diff -- benchbox/core/results/corpus_rule_data.json > "$EVIDENCE/unaccepted-digests.diff"
-          if [ -s "$EVIDENCE/unaccepted-digests.diff" ]; then echo "suffix=-unaccepted" >> "$GITHUB_OUTPUT"; fi
+          set -o pipefail
+          export TMPDIR="$RUNNER_TEMP/bbdata"
+          uv run --no-sync python scripts/tpcdi/sweep_velox.py evidence/sweep.json 2>&1 | tee evidence/sweep.log
 
-      - name: Start the engine's server
-        uses: ./.github/actions/tpcdi-engine
-        with:
-          engine: ${{ matrix.engine }}
-          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Keep the server log
+        if: always()
+        run: docker logs "$(docker ps -aqf name=velox-connect)" > evidence/server.log 2>&1 || true
 
-      - name: Prove a TPC-DI reader sees each step only before or after it on this engine
-        run: |
-          set -euo pipefail
-          required="${ENGINE^^}"
-          export "BENCHBOX_REQUIRE_${required//-/_}=1"
-          uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v -s tests/integration/core/test_tpcdi_concurrent_reader_visibility.py -k "$ENGINE" 2>&1 | tee "$GITHUB_WORKSPACE/reader.log"
-
-      - name: SF0.01 generate, load and power on each engine
-        env:
-          SCALE: '0.01'
-          EVIDENCE: ${{ github.workspace }}/evidence/sf0.01
-          BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run-0.01
-        run: |
-          set -euo pipefail
-          cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
-          echo "$cells"
-          while read -r platform compose platform_options; do
-            option=()
-            if [ "$platform_options" != - ]; then
-              IFS=, read -r -a pairs <<< "$platform_options"
-              for pair in "${pairs[@]}"; do option+=(--platform-option "$pair"); done
-            fi
-            if [ "$compose" != - ]; then
-              mkdir -p "$EVIDENCE/$platform"
-              COMPOSE_FILE="$compose" docker compose config --images > "$EVIDENCE/$platform/image.txt"
-            fi
-            status=0
-            BENCHBOX_RESULTS_DIR="$EVIDENCE/$platform/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$platform/export" \
-              uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale "$SCALE" \
-              --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 < /dev/null || status=$?
-            if [ "$compose" != - ]; then
-              COMPOSE_FILE="$compose" docker compose exec -T "$platform" cat /sys/fs/cgroup/memory.peak < /dev/null \
-                | tee "$EVIDENCE/$platform/memory-peak-bytes.txt" || true
-            fi
-            [ "$status" = 0 ] || exit "$status"
-            if [ "$compose" != - ]; then COMPOSE_FILE="$compose" docker compose down -v < /dev/null; fi
-          done <<< "$cells"
-
-      - name: SF0.01 audit and twenty-table comparison
-        env:
-          SCALE: '0.01'
-          EVIDENCE: ${{ github.workspace }}/evidence/sf0.01
-          BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run-0.01
-        run: |
-          set -euo pipefail
-          git rev-parse HEAD > "$EVIDENCE/commit.txt"
-          uv run --no-sync python scripts/tpcdi/check_sf3_evidence.py "$EVIDENCE" "$SCALE" "$ENGINE" | tee "$EVIDENCE/results.log"
-          cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
-          exports=()
-          while read -r platform _; do
-            exports+=("$EVIDENCE/$platform/export")
-          done <<< "$cells"
-          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "${exports[@]}" | tee "$EVIDENCE/comparison.log"
-
-      - name: Start the engine's server again for SF3
-        uses: ./.github/actions/tpcdi-engine
-        with:
-          engine: ${{ matrix.engine }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: SF3 generate, load and power on each engine
-        env:
-          SCALE: '3'
-          EVIDENCE: ${{ github.workspace }}/evidence/sf3
-          BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run-3
-        run: |
-          set -euo pipefail
-          cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
-          echo "$cells"
-          while read -r platform compose platform_options; do
-            option=()
-            if [ "$platform_options" != - ]; then
-              IFS=, read -r -a pairs <<< "$platform_options"
-              for pair in "${pairs[@]}"; do option+=(--platform-option "$pair"); done
-            fi
-            if [ "$compose" != - ]; then
-              mkdir -p "$EVIDENCE/$platform"
-              COMPOSE_FILE="$compose" docker compose config --images > "$EVIDENCE/$platform/image.txt"
-            fi
-            status=0
-            BENCHBOX_RESULTS_DIR="$EVIDENCE/$platform/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$platform/export" \
-              uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale "$SCALE" \
-              --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 < /dev/null || status=$?
-            if [ "$compose" != - ]; then
-              COMPOSE_FILE="$compose" docker compose exec -T "$platform" cat /sys/fs/cgroup/memory.peak < /dev/null \
-                | tee "$EVIDENCE/$platform/memory-peak-bytes.txt" || true
-            fi
-            [ "$status" = 0 ] || exit "$status"
-            if [ "$compose" != - ]; then COMPOSE_FILE="$compose" docker compose down -v < /dev/null; fi
-          done <<< "$cells"
-
-      - name: SF3 audit and twenty-table comparison
-        env:
-          SCALE: '3'
-          EVIDENCE: ${{ github.workspace }}/evidence/sf3
-          BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run-3
-        run: |
-          set -euo pipefail
-          git rev-parse HEAD > "$EVIDENCE/commit.txt"
-          uv run --no-sync python scripts/tpcdi/check_sf3_evidence.py "$EVIDENCE" "$SCALE" "$ENGINE" | tee "$EVIDENCE/results.log"
-          cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
-          exports=()
-          while read -r platform _; do
-            exports+=("$EVIDENCE/$platform/export")
-          done <<< "$cells"
-          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "${exports[@]}" | tee "$EVIDENCE/comparison.log"
-
-      - name: Upload results, comparison log and commit
+      - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: tpcdi-pair-${{ matrix.engine }}
-          overwrite: true
-          path: |
-            reader.log
-            evidence/*.diff
-            evidence/sf*/*.txt
-            evidence/sf*/*.log
-            evidence/sf*/*/image.txt
-            evidence/sf*/*/memory-peak-bytes.txt
-            evidence/sf*/*/results
-            evidence/sf*/*/export/manifest.json
+          name: tpcdi-next-sweep-velox
+          path: evidence
+          retention-days: 14
           if-no-files-found: warn
