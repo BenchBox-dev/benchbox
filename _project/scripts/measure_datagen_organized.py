@@ -74,6 +74,7 @@ REPO = Path(__file__).resolve().parents[2]
 MIB = 1 << 20
 VALIDATION_MEMORY_SHARE = 0.6
 VALIDATION_MEMORY_CEILING_MIB = 3072
+VALIDATION_SLICE_BYTES = 512 * MIB
 WARMUP_SCALE = 0.01
 KEY_BATCH_ROWS = 65_536
 BYTECODE_NOTE = (
@@ -306,6 +307,21 @@ def _validation_memory_mib() -> int:
     return min(share, VALIDATION_MEMORY_CEILING_MIB)
 
 
+def _slices(paths: Sequence[Path]) -> int:
+    return -(-sum(path.stat().st_size for path in paths) // VALIDATION_SLICE_BYTES)
+
+
+def _missing_rows(connection: Any, left: str, right: str, slices: int) -> int:
+    missing = 0
+    for index in range(slices):
+        rows, others = (
+            f"SELECT * FROM ({side}) AS side WHERE hash(side) % {slices} = {index}" for side in (left, right)
+        )
+        ((count,),) = connection.execute(f"SELECT count(*) FROM (({rows}) EXCEPT ALL ({others}))").fetchall()
+        missing += count
+    return missing
+
+
 def _check_content(
     case: Case, plain: Mapping[str, Sequence[Path]], organized: Mapping[str, Sequence[Path]], scratch: Path
 ) -> dict[str, int]:
@@ -337,11 +353,11 @@ def _check_content(
             try:
                 (plain_counts,) = connection.execute(f"SELECT {present} FROM ({left})").fetchall()
                 (organized_counts,) = connection.execute(f"SELECT {present} FROM ({right})").fetchall()
-                ((missing,),) = connection.execute(f"SELECT count(*) FROM (({left}) EXCEPT ALL ({right}))").fetchall()
-                ((extra,),) = connection.execute(f"SELECT count(*) FROM (({right}) EXCEPT ALL ({left}))").fetchall()
+                missing = _missing_rows(connection, left, right, _slices([*paths, *organized[table]]))
             except duckdb.ConversionException as exc:
                 raise ContentMismatch(f"{table}: {exc}") from exc
             counts[table] = plain_counts[0]
+            extra = organized_counts[0] - plain_counts[0] + missing
             if missing or extra or not counts[table] or plain_counts != organized_counts:
                 mismatches.append(
                     f"{table}: {plain_counts} plain and {organized_counts} organized row and value counts, "
