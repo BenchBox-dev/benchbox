@@ -47284,7 +47284,8 @@
       "claim": null,
       "needs": [
         "new-platform-tpch-smoke-20261006",
-        "vendor-benchmark-publication-conditions-20261022"
+        "vendor-benchmark-publication-conditions-20261022",
+        "redshift-live-cache-scan-check-20261225"
       ],
       "priority": "high",
       "status": "open",

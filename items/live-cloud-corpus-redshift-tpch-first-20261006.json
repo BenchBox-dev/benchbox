@@ -8,7 +8,7 @@
     "Cells stay inside 6h per cell and the recorded Redshift spend discipline; anything outside needs approval stating command, maximum runtime, log path, and stop condition",
     "Held bundles cleared by rerun, not override"
   ],
-  "context": "Mirrors first-live-cloud-benchmark-run-and-publish (TPC-H on Snowflake, Databricks, BigQuery). Cluster reachability from the run host is owned by approx-survey-remaining-legs; this item runs only once reachable. Serverless workgroup paused when idle; storage draws from the same credit. Tuned runs deferred until tuning-portable-metadata-store-20261001 lands.\n\nRevalidated 2026-11-11: still required; needs unchanged and still unmet (new-platform-tpch-smoke-20261006, vendor-benchmark-publication-conditions-20261022 are open). Correction to the context above: tuning-portable-metadata-store-20261001 is done, so tuned runs are no longer waiting on it (this item stays notuning). Redshift reachability is still owned by approx-survey-remaining-legs (open). RedshiftAdapter has platform timing capture (redshift.py:1922-1960: sys_query_history for serverless, stl tables otherwise), which is only fake-driver tested; see schema-24-platform-timing-cloud-adapters-unverified-20261111. Live runs are not approved by the owner.\n\n2026-12-25: the timing note above is out of date. Since PR 5214 every Redshift deployment uses sys_query_history, not STL tables. Do not start before redshift-live-cache-scan-check-20261225 passes, because the figures this item would publish depend on it. Reachability is still open: another item records that the saved endpoint no longer exists. Live runs are still not approved.",
+  "context": "Mirrors first-live-cloud-benchmark-run-and-publish (TPC-H on Snowflake, Databricks, BigQuery). Cluster reachability from the run host is owned by approx-survey-remaining-legs; this item runs only once reachable. Serverless workgroup paused when idle; storage draws from the same credit. Tuned runs deferred until tuning-portable-metadata-store-20261001 lands.\n\nRevalidated 2026-11-11: still required; needs unchanged and still unmet (new-platform-tpch-smoke-20261006, vendor-benchmark-publication-conditions-20261022 are open). Correction to the context above: tuning-portable-metadata-store-20261001 is done, so tuned runs are no longer waiting on it (this item stays notuning). Redshift reachability is still owned by approx-survey-remaining-legs (open). RedshiftAdapter has platform timing capture (redshift.py:1922-1960: sys_query_history for serverless, stl tables otherwise), which is only fake-driver tested; see schema-24-platform-timing-cloud-adapters-unverified-20261111. Live runs are not approved by the owner.\n\n2026-12-25: the timing note above is out of date. Since PR 5214 every Redshift deployment uses sys_query_history, not STL tables. Do not start before redshift-live-cache-scan-check-20261225 passes, because the figures this item would publish depend on it. Reachability is still open: another item records that the saved endpoint no longer exists. Live runs are still not approved.\n\nDecision gates (owner): the exact runs with time and spending limits; whether trial capacity may be used; publication, which is separate from running.\nVerification rubric: pass when each bundle meets every criterion above and its query IDs, cache flags and scan figures come from sys_query_history for that run. Fail on any failed query, unexpected cache hit, or missing capacity disclosure.\nGuardrails: approval is for one named set of runs; stop at either limit; no credentials, account names or endpoint addresses in this public tracker; rerun a held bundle, never override it.",
   "description": "Run and publish the first live Redshift Serverless corpus: TPC-H at SF 0.1, 1.0, 10.0, notuning, on current develop. Record the RPU base and region per bundle per trial-capacity-disclosure-bundles-20261006. No live runs outside campaign limits without explicit approval stating command, maximum runtime, log path, and stop condition.",
   "sessions": [
     {
@@ -41,6 +41,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d36fde859f6a485daea4ab3031ffa602",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-25T18:59:44Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fd8f60dfe1e94cefab5807912d23b72a",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
