@@ -81,16 +81,19 @@ def arrow_value(value: Any, sql_type: str) -> Any:
     return value
 
 
-def quoted(name: str) -> str:
-    return '"' + name.replace('"', '""') + '"'
-
-
 class DatabaseAPIHooks(TPCDIHooks):
+    quote = '"'
     staging_create = "CREATE TABLE"
     text_type = "VARCHAR"
 
     def __init__(self, adapter: Any) -> None:
         self._adapter = adapter
+
+    def quoted(self, name: str) -> str:
+        return self.quote + name.replace(self.quote, self.quote * 2) + self.quote
+
+    def staging_suffix(self, columns: Sequence[str]) -> str:
+        return ""
 
     def open_visibility_connection(self, connection: Any) -> Any:
         return self._adapter.new_stream_connection(connection, benchmark_type=TPCDI_BENCHMARK_ID)
@@ -118,8 +121,9 @@ class DatabaseAPIHooks(TPCDIHooks):
         return columns
 
     def create_staging_table(self, connection: Any, relation: str, columns: Sequence[tuple[str, str]]) -> None:
-        definitions = ", ".join(f"{quoted(name)} {column_type}" for name, column_type in columns)
-        self.execute(connection, f"{self.staging_create} {relation} ({definitions})")
+        definitions = ", ".join(f"{self.quoted(name)} {column_type}" for name, column_type in columns)
+        suffix = self.staging_suffix([name for name, _ in columns])
+        self.execute(connection, f"{self.staging_create} {relation} ({definitions}){suffix}")
 
     def copy_file(self, connection: Any, relation: str, spec: IngestSpec, path: str) -> None:
         raise NotImplementedError(f"{self.platform} cannot copy {path}")
@@ -138,7 +142,7 @@ class DatabaseAPIHooks(TPCDIHooks):
         import pyarrow as pa
 
         columns = next(spec["columns"] for spec in CORE_TABLES.values() if spec["name"] == table)
-        select = ", ".join(quoted(column["name"].lower()) for column in columns)
+        select = ", ".join(self.quoted(column["name"].lower()) for column in columns)
         rows = self.execute(connection, f"SELECT {select} FROM {table}").fetchall()
         arrays = [
             pa.array(

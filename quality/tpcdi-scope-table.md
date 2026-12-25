@@ -67,7 +67,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `spark` | SQL | SQL | planned | tpcdi-local-family-coverage-20261220 |
 | `sqlite` | SQL | SQL | planned | tpcdi-local-family-coverage-20261220 |
 | `starburst` | SQL | SQL | blocked | cloud spend |
-| `starrocks` | SQL | SQL | planned | tpcdi-23-platform-starrocks-20261120 |
+| `starrocks` | SQL | SQL | supported | admitted profile, SQL mode, server 4.1.8 |
 | `synapse` | SQL | SQL | blocked | cloud spend |
 | `synapse-spark` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `synapse-spark` | SQL | SQL, DataFrame | blocked | cloud spend |

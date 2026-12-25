@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "The bundled SQLGlot runtime moves from 30.41.0.6 to 30.41.0.7 (fork commit `d4088e31a2ef`), a verified delivery of the benchbox-sqlglot fork. Turning correlated subqueries into joins now finishes on queries with many subquery filters, which could previously hang. It also adds TPC-DI translation options for Firebolt, Databend and CedarDB."
+    }
+  ]
+}

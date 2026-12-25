@@ -37,6 +37,7 @@ on:
       - 'benchbox/sql_compat/rules/query_adapter/*_tpcdi_rewrites.py'
       - 'docker/postgresql/**'
       - 'docker/cedardb/**'
+      - 'docker/starrocks/**'
       - 'benchbox/_vendor/sqlglot.json'
 
 concurrency:

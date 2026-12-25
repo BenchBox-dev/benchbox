@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A TPC-DI DataFrame run below the standard scale factor whose ETL digest is not yet accepted now validates and is classed as unofficial, like a SQL run, instead of being rejected."
+    }
+  ]
+}

@@ -788,7 +788,9 @@ def _require_layout_applied(
     for paths in converted_files.values():
         for path in paths if isinstance(paths, list) else [paths]:
             written.update(pq.read_schema(path).names)
-    missing = [column.name for column in write_config.sort_by if column.name not in written]
+    requested = [column.name for column in write_config.sort_by]
+    requested += [*write_config.dictionary_columns, *write_config.skip_dictionary_columns]
+    missing = [name for name in dict.fromkeys(requested) if name not in written]
     if missing:
         raise WriteLayoutError(f"Cannot apply the requested write layout: no table has column {', '.join(missing)}")
 

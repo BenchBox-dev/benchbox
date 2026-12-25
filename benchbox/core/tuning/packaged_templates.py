@@ -14,7 +14,7 @@ TEMPLATE_PLATFORM_KEYS = {
 
 def template_platform_key(platform: str) -> str:
     base = platform.lower().split(":", 1)[0]
-    return TEMPLATE_PLATFORM_KEYS.get(base, platform.lower())
+    return TEMPLATE_PLATFORM_KEYS.get(base, base)
 
 
 def packaged_template_path(platform: str, benchmark: str) -> Path:

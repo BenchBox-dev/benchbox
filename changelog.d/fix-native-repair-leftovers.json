@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed the repair of a damaged Delta or Iceberg table leaving Parquet files behind that no table version uses."
+    }
+  ]
+}
