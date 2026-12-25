@@ -6,6 +6,17 @@
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
   "context": "Probed 2026-12-25: Parquet conversion replaced a user's region.parquet; the other writers were read, not run. Code: benchbox/utils/format_converters/parquet_converter.py:217-225, vortex_converter.py:143, core/runner/conversion.py:210-215, core/tpcds_obt/benchmark.py:216-221, utils/native_datagen.py:351-363.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-25T20:50:01Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialog, 2026-12-25 (native data follow-ups, seven questions)",
+      "text": "Apply the same refusal to every writer."
+    }
+  ],
   "description": "Problem: native Parquet output refuses when a file with a table's name was not written by BenchBox, but other writers replace such a file without warning. Outcome: every writer applies the same refusal before writing.\nDecision gates: reuse refuse_unowned_files; no second ownership rule. Old datasets that BenchBox wrote without a record must stay replaceable with --force; prove that with a dataset from v0.6.0.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
     {
@@ -14,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "292f76b1398f4f62ab03cd6e05b4405a",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:50:01Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d18f09b676f9433f8827fe204ec7080b",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
