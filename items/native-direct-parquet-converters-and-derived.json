@@ -258,6 +258,15 @@
       "op": "defer",
       "op_id": "9e0dde5fb78143c4a38b05b867b6ad70",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-25T09:53:57Z",
+      "client": "omp-coding-agent",
+      "generation": "d0841889ec17444e83869ecfcf4aa3c9",
+      "op": "release",
+      "op_id": "900b6e20a19946d0ab262489102c33c3",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
 }

@@ -49364,18 +49364,13 @@
       "title": "Concurrent-writer safety for native datagen output: threat model, then lock or immutable generations"
     },
     "native-direct-parquet-converters-and-derived": {
-      "claim": {
-        "expires_at": "2026-12-26T05:02:07Z",
-        "generation": "d0841889ec17444e83869ecfcf4aa3c9",
-        "renewals": 0,
-        "worker": "native-organized-delivery-20261223"
-      },
+      "claim": null,
       "needs": [
         "native-direct-parquet-single-pass",
         "native-result-fault-fixes"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Support Parquet-only sources in format converters, platform capabilities, and derived benchmarks"
     },
     "native-direct-parquet-single-pass": {
