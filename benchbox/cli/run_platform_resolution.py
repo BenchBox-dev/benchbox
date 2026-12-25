@@ -28,7 +28,8 @@ from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.platforms import is_dataframe_platform, list_available_dataframe_platforms
 from benchbox.platforms.adapter_factory import _reject_removed_platform
-from benchbox.utils.datagen_backend import DEFAULT_PARQUET_CODEC, PARQUET_CODECS
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
+from benchbox.utils.datagen_backend import PARQUET_CODECS
 from benchbox.utils.hive_paths import HIVE_PARQUET_PLATFORMS, supports_hive_parquet
 from benchbox.utils.native_datagen import native_output_request
 
@@ -593,37 +594,66 @@ def _apply_file_layout(
     return merged
 
 
-def _writes_native_parquet(s: types.SimpleNamespace) -> bool:
-    options = {"table_format": "parquet", "datagen_backend": s.datagen_backend}
+def _writes_tables_directly(s: types.SimpleNamespace) -> bool:
+    if s.table_format is None:
+        return False
     if s.benchmark is None:
-        return True
+        return s.table_format.format == "parquet"
+    options = {
+        "table_format": s.table_format.format,
+        "table_format_partition_cols": s.table_format.partition_cols,
+        "datagen_backend": s.datagen_backend,
+    }
     return native_output_request(normalize_benchmark_name(s.benchmark), options, scale_factor=s.scale) is not None
 
 
-def _resolve_table_format_compression(s: types.SimpleNamespace) -> str:
-    table_format = s.table_format
-    compression = s.compression
+def _explicit_parquet_codec(table_format: Any, compression: Any) -> str | None:
     cli_codec = compression.type if compression is not None else None
-    if table_format is None or table_format.format != "parquet":
-        if cli_codec in {"snappy", "bzip2", "xz"}:
-            raise click.BadParameter(
-                f"Invalid compression type '{cli_codec}'. Valid types: zstd, gzip, none", param_hint="--compression"
-            )
-        return table_format.compression if table_format else DEFAULT_PARQUET_CODEC
-    explicit = {
-        codec for codec in (table_format.compression if table_format.compression_explicit else None, cli_codec) if codec
-    }
+    named = table_format.compression if table_format is not None and table_format.compression_explicit else None
+    explicit = {codec for codec in (named, cli_codec) if codec}
     supported = ", ".join(PARQUET_CODECS)
     if len(explicit) > 1:
         raise click.BadParameter(
             f"Conflicting Parquet codecs {sorted(explicit)}; choose one of: {supported}", param_hint="--compression"
         )
-    codec = next(iter(explicit), DEFAULT_PARQUET_CODEC)
-    if codec not in PARQUET_CODECS:
+    codec = next(iter(explicit), None)
+    if codec is not None and codec not in PARQUET_CODECS:
         raise click.BadParameter(
             f"Parquet compression '{codec}' is not supported; supported Parquet codecs: {supported}",
             param_hint="--compression",
         )
-    if compression is not None and compression.level is not None and _writes_native_parquet(s):
-        raise click.BadParameter(f"Parquet codecs ({supported}) take no compression level", param_hint="--compression")
+    return codec
+
+
+def _compression_level_refusal() -> click.BadParameter:
+    return click.BadParameter(
+        f"Parquet codecs ({', '.join(PARQUET_CODECS)}) take no compression level", param_hint="--compression"
+    )
+
+
+def _organized_codec(table_format: Any, compression: Any) -> str | None:
+    codec = _explicit_parquet_codec(table_format, compression)
+    if compression is not None and compression.level is not None:
+        raise _compression_level_refusal()
+    return codec
+
+
+def _refuse_parquet_codec_for_delimited_files(s: types.SimpleNamespace) -> None:
+    codec = s.requested_compression.type if s.requested_compression is not None else None
+    writes_parquet = s.table_format is not None and s.table_format.format == "parquet"
+    if codec in {"snappy", "bzip2", "xz"} and not writes_parquet and not _writes_tables_directly(s):
+        raise click.BadParameter(
+            f"Invalid compression type '{codec}'. Valid types: zstd, gzip, none", param_hint="--compression"
+        )
+
+
+def _resolve_table_format_compression(s: types.SimpleNamespace) -> str:
+    table_format = s.table_format
+    compression = s.compression
+    direct = _writes_tables_directly(s)
+    if not direct and (table_format is None or table_format.format != "parquet"):
+        return table_format.compression if table_format else DEFAULT_OUTPUT_COMPRESSION_TYPE
+    codec = _explicit_parquet_codec(table_format, compression) or DEFAULT_OUTPUT_COMPRESSION_TYPE
+    if direct and compression is not None and compression.level is not None:
+        raise _compression_level_refusal()
     return codec

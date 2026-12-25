@@ -14,7 +14,6 @@ from typing import Any
 from benchbox.core.native_dialects import native_entry_metadata
 from benchbox.core.native_organization import pop_data_organization_config
 from benchbox.core.native_table_parts import (
-    DEFAULT_TABLE_CODEC,
     PartSetError,
     PartUsageError,
     check_staged_file,
@@ -26,6 +25,7 @@ from benchbox.core.native_table_parts import (
     staged_file_is_healthy,
 )
 from benchbox.core.part_source import skew_settings, source_metadata
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.datagen_backend import (
     FLIGHTDATA_SYNTHETIC_BELOW_SCALE_FACTOR,
     NATIVE_BACKEND_NAME,
@@ -318,7 +318,7 @@ def generate_part_slice(
     if pop_data_organization_config({}, __name__) is not None:
         raise PartUsageError("--datagen-part cannot guarantee global order; generate the full organized table instead")
     if table_format is not None:
-        compression = compression or DEFAULT_TABLE_CODEC
+        compression = compression or DEFAULT_OUTPUT_COMPRESSION_TYPE
         check_table_request(table_format, compression)
     key = benchmark.strip().lower()
     backend = resolve_datagen_backend(key, requested_backend, scale_factor=scale_factor).backend

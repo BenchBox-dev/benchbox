@@ -1,10 +1,16 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
+import click
 import pytest
 
+from benchbox.cli.commands.run import DATA_ORGANIZATION_ENV, _resolve_data_organization
+from benchbox.cli.composite_params import CompressionConfig, TableFormatConfig
 from benchbox.cli.config import ConfigManager
+from benchbox.cli.run_interactive import _interactive_prompt_output_and_format
 from benchbox.cli.run_platform_resolution import (
     _apply_file_layout,
     _build_data_organization_from_tuning,
@@ -321,3 +327,50 @@ def test_formats_a_file_layout_cannot_use_are_refused():
     with pytest.raises(ValueError, match="Vortex files cannot be sorted"):
         _apply_file_layout(None, "partition=orders.o_orderstatus", "duckdb", vortex)
     assert _apply_file_layout(None, None, "duckdb", vortex) is None
+
+
+def _sorted_run(**request: Any) -> SimpleNamespace:
+    return SimpleNamespace(
+        loaded_unified_config=UnifiedTuningConfiguration(),
+        sorted_ingestion_mode=None,
+        sorted_ingestion_method=None,
+        parsed_platform_options={},
+        benchmark="tpch",
+        presort="parquet-sorted",
+        platform="duckdb",
+        platform_key="duckdb",
+        file_layout=None,
+        **request,
+    )
+
+
+def test_a_table_codec_named_with_the_format_reaches_the_sorted_tables(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(DATA_ORGANIZATION_ENV, "")
+    state = _sorted_run(
+        table_format=TableFormatConfig(format="parquet"),
+        table_format_value="parquet",
+        table_format_compression="snappy",
+    )
+
+    _resolve_data_organization(state, resolve_dataframe=False)
+
+    assert state.data_organization_payload["compression"] == "snappy"
+
+
+def test_the_wizards_table_codec_reaches_the_sorted_tables_or_conflicts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(DATA_ORGANIZATION_ENV, "")
+    state = _sorted_run(
+        output="out",
+        table_format=None,
+        table_format_value=None,
+        table_format_compression="zstd",
+        database_config=SimpleNamespace(type="duckdb"),
+    )
+    _interactive_prompt_output_and_format(state, None, lambda platform: ("parquet", "snappy"))
+
+    _resolve_data_organization(state, resolve_dataframe=False)
+    assert state.data_organization_payload["compression"] == state.table_format_compression == "snappy"
+
+    state.requested_compression = CompressionConfig.parse("gzip")
+    with pytest.raises(click.BadParameter, match="Conflicting Parquet codecs"):
+        _resolve_data_organization(state, resolve_dataframe=False)

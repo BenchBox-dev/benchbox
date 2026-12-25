@@ -374,7 +374,7 @@ class TestCLIDataLoadModes:
                     "--seed",
                     "99",
                     "--compression",
-                    "gzip:6",
+                    "gzip",
                     "--presort",
                     "parquet-sorted",
                 ],
@@ -392,11 +392,12 @@ class TestCLIDataLoadModes:
         assert config.test_execution_type == "throughput"
         assert config.compress_data is True
         assert config.compression_type == "gzip"
-        assert config.compression_level == 6
+        assert config.compression_level is None
         assert config.options["seed"] == 99
         assert config.options["tuning_enabled"] is False
         assert config.options["unified_tuning_configuration"] is not None
         assert config.options["data_organization"]["table_configs"]
+        assert config.options["data_organization"]["compression"] == "gzip"
         assert "df_tuning_config" not in config.options
         assert database_config is mocks["db_mgr"].return_value.create_config.return_value
         assert mocks["db_mgr"].return_value.create_config.call_args.args[0] == "duckdb"
@@ -477,7 +478,7 @@ class TestCLIDataLoadModes:
 
     @pytest.mark.parametrize(
         ("table_format", "codec"),
-        [("parquet", "snappy"), ("parquet:zstd", "zstd")],
+        [("parquet", "zstd"), ("parquet:snappy", "snappy")],
     )
     def test_quick_restart_keeps_the_parquet_codec_of_the_command_line(self, table_format, codec):
         saved = {
