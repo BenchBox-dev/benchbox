@@ -300,6 +300,8 @@ result; not comparable to TPC Benchmark Results."
   | StarRocks, SQL | `starrocks` | 4.1.8 | 3 |
   | pandas, DataFrame | `pandas-df` | 3.0.5 | 3 |
 
+  At scale factor 5 the historical load runs out of CedarDB's working memory in the
+  8 GiB container.
   The ClickHouse Local version is the chDB package version. DataFusion,
   Polars and pandas keep the warehouse in memory, so durability (clause 3.4.6)
   is not claimed for them.

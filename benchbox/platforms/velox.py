@@ -280,18 +280,8 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                 self.logger.debug(f"Could not read Spark version: {e}")
                 platform_info["platform_version"] = None
 
-            try:
-                explain_df = spark.sql("EXPLAIN SELECT count(*) FROM range(10)")
-                plan_text = "\n".join(str(row[0]) for row in explain_df.collect())
-                platform_info["velox_active"] = "VeloxColumnar" in plan_text
-                platform_info["velox_probe_plan"] = plan_text[:500]
-            except Exception as e:
-                self.logger.debug(f"Velox active probe failed: {e}")
-                platform_info["velox_active"] = None
-                platform_info["velox_probe_plan"] = None
         else:
             platform_info["platform_version"] = None
-            platform_info["velox_active"] = None
 
         receipt = ExecutionEngineReceipt(
             requested=DEFAULT_EXECUTION_ENGINE,
@@ -299,13 +289,28 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             applied_class=None,
             resolution="platform_default",
         )
-        platform_info["configuration"]["execution_engine"] = self.finalize_query_engine_observation(
-            asdict(receipt), connection
-        )
+        platform_info["execution_engine"] = self.finalize_query_engine_observation(asdict(receipt), connection)
         return platform_info
 
+    def _determine_overall_validation_status(self, validation_phase) -> str:
+        if {observation for observation in getattr(self, "_engine_observations", []) if observation} == {"standard"}:
+            message = "Velox executed no query natively; every observed plan ran on vanilla Spark"
+            self.logger.error(message)
+            validation_phase.validation_details = {
+                **(validation_phase.validation_details or {}),
+                "execution_engine": message,
+            }
+            return "FAILED"
+        return super()._determine_overall_validation_status(validation_phase)
+
     def observe_execution_engine(self, lazy: QueryObservationTarget) -> str | None:
-        rows = lazy.connection.sql(f"EXPLAIN EXTENDED {lazy.query}").collect()
+        session = lazy.connection
+        adaptive = session.conf.get("spark.sql.adaptive.enabled")
+        session.conf.set("spark.sql.adaptive.enabled", "false")
+        try:
+            rows = session.sql(f"EXPLAIN EXTENDED {lazy.query}").collect()
+        finally:
+            session.conf.set("spark.sql.adaptive.enabled", adaptive)
         observed = classify_physical_plan("\n".join(str(row[0]) for row in rows))
         if observed is None:
             raise ObservationNotRecognizedError("physical plan not recognized")
@@ -317,6 +322,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
     def _get_spark_conf(self) -> dict[str, str]:
         conf: dict[str, str] = {
             "spark.app.name": self.app_name,
+            "spark.sql.ansi.enabled": "false",
         }
 
         conf.update(
@@ -468,7 +474,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             return False
 
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
-        keys = ["spark.app.name", "spark.sql.inMemoryColumnarStorage.enabled"]
+        keys = ["spark.app.name", "spark.sql.ansi.enabled", "spark.sql.inMemoryColumnarStorage.enabled"]
         if self.deployment == "local":
             keys.extend(
                 (
@@ -510,6 +516,16 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             raise
 
         return elapsed_seconds(start_time)
+
+    def load_data(
+        self, benchmark: Any, connection: Any, data_dir: Path
+    ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+        query_setting = connection.conf.get("spark.sql.ansi.enabled")
+        connection.conf.set("spark.sql.ansi.enabled", "true")
+        try:
+            return super().load_data(benchmark, connection, data_dir)
+        finally:
+            connection.conf.set("spark.sql.ansi.enabled", query_setting)
 
     def get_query_plan(self, connection: Any, query: str) -> str | None:
         import re
