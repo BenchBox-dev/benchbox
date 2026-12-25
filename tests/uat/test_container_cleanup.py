@@ -509,9 +509,13 @@ def test_an_unexpected_volume_listing_is_an_error_not_an_empty_store(output):
 
 @pytest.mark.skipif(os.name == "nt", reason="the refusing commands are POSIX scripts")
 @pytest.mark.parametrize("cli", ["container", "docker", "mocker"])
-def test_uat_tests_cannot_start_a_real_container_command(cli):
-    ran = docker_assets.run_docker_command([cli, "--version"])
-    assert ran.returncode == 127 and "UAT tests cannot run" in ran.stderr
+def test_uat_tests_cannot_start_a_real_container_command(cli, tmp_path):
+    real = tmp_path / cli
+    real.write_text("#!/bin/sh\necho reached\n", encoding="utf-8")
+    real.chmod(0o755)
+    for program in (cli, str(real)):
+        ran = docker_assets.run_docker_command([program, "--version"])
+        assert ran.returncode == 127 and "UAT tests cannot run" in ran.stderr
     for argv in ([cli, "--version"], ["sh", "-c", f"true; {cli} --version"], ["env", cli, "--version"]):
         refused = subprocess.run(argv, capture_output=True, text=True, check=False)
         assert refused.returncode == 127 and "UAT tests cannot run" in refused.stderr

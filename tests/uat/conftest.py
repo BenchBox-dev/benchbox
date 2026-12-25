@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from contextlib import contextmanager
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -63,6 +64,14 @@ def refusing_container_clis(tmp_path_factory):
 @pytest.fixture(autouse=True)
 def refuse_real_container_commands(monkeypatch, refusing_container_clis):
     monkeypatch.setenv("PATH", str(refusing_container_clis), prepend=os.pathsep)
+    run = docker_assets.run_with_timeout
+
+    def run_refusing_container_clis(argv, *args, **kwargs):
+        name = Path(argv[0]).name
+        program = str(refusing_container_clis / name) if name in CONTAINER_CLIS else argv[0]
+        return run([program, *argv[1:]], *args, **kwargs)
+
+    monkeypatch.setattr(docker_assets, "run_with_timeout", run_refusing_container_clis)
 
 
 @pytest.fixture(autouse=True)
