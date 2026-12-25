@@ -318,7 +318,6 @@ def ducklake_engine(tmp_path: Path) -> tuple[TPCDIHooks, Any]:
     adapter = DuckLakeAdapter(
         metadata_path=str(tmp_path / "lake.ducklake"),
         data_path=str(tmp_path / "lake_data"),
-        allow_third_party_extensions=True,
     )
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
@@ -954,7 +953,7 @@ def test_server_reader_sees_each_step_only_before_or_after_a_shadow_swap(platfor
     hooks, connection = clickhouse_server_engine(platform)
     park = Park()
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             park_before_publication(hooks, park, monkeypatch)
             observation = observe(warehouse.write(staging), warehouse.read, park)
     finally:
@@ -966,7 +965,7 @@ def test_server_reader_sees_each_step_only_before_or_after_a_shadow_swap(platfor
 def test_server_reader_without_the_harness_lock_follows_the_specification_across_swaps(platform, staging, monkeypatch):
     hooks, connection = clickhouse_server_engine(platform)
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             recorder = Recorder(warehouse.unlocked_query, lambda: warehouse.session.client.execute(MARKER_INSERT))
             record_between_steps(recorder, monkeypatch)
             inside = record_inside_publication(hooks, recorder, [(connection, "execute")], monkeypatch)
@@ -976,18 +975,17 @@ def test_server_reader_without_the_harness_lock_follows_the_specification_across
     assert inside
 
 
-ADMITTED_ENGINES: dict[str, tuple[Callable[[Path], tuple[TPCDIHooks, Any]], bool]] = {
-    "clickhouse-server": (lambda tmp_path: clickhouse_server_engine("clickhouse-server"), False),
-    "ducklake": (ducklake_engine, True),
+ADMITTED_ENGINES: dict[str, Callable[[Path], tuple[TPCDIHooks, Any]]] = {
+    "clickhouse-server": lambda tmp_path: clickhouse_server_engine("clickhouse-server"),
+    "ducklake": ducklake_engine,
 }
 
 
 @pytest.mark.parametrize("platform", sorted(ADMITTED_ENGINES))
 def test_admitted_engine_mid_batch_failure_keeps_the_committed_steps(platform, staging, tmp_path, monkeypatch):
-    factory, extensions = ADMITTED_ENGINES[platform]
-    hooks, connection = factory(tmp_path)
+    hooks, connection = ADMITTED_ENGINES[platform](tmp_path)
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=extensions) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             fail_mid_batch(warehouse, staging, monkeypatch)
     finally:
         connection.close()
@@ -997,7 +995,7 @@ def test_admitted_engine_mid_batch_failure_keeps_the_committed_steps(platform, s
 def test_server_failed_exchange_leaves_the_state_unchanged(platform, staging, monkeypatch):
     hooks, connection = clickhouse_server_engine(platform)
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             execute = connection.execute
             failed: list[str] = []
 
@@ -1017,7 +1015,7 @@ def test_ducklake_reader_sees_each_step_only_before_or_after_a_transaction(stagi
     hooks, connection = ducklake_engine(tmp_path)
     park = Park()
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=True) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             park_before_commit(hooks, park, monkeypatch)
             observation = observe(warehouse.write(staging), warehouse.read, park)
     finally:
