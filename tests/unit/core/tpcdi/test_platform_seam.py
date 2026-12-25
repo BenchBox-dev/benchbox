@@ -22,6 +22,7 @@ from benchbox.core.tpcdi.etl.render import default_profile
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, STEPS_BY_NAME
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import (
+    SPLIT_AUDIT_MODIFICATION,
     TPCDIPlatformProfile,
     admitted_keys,
     profile_for,
@@ -198,7 +199,8 @@ def test_audit_modifications_are_a_registry_and_duckdb_uses_none():
     )
     assert "type_union_null_batch_column" in AUDIT_MODIFICATIONS
     for key in admitted_keys():
-        assert set(profile_for(*key).approved_modifications) <= AUDIT_MODIFICATIONS.keys()
+        rewrites = set(profile_for(*key).approved_modifications) - {SPLIT_AUDIT_MODIFICATION}
+        assert rewrites <= AUDIT_MODIFICATIONS.keys()
     assert load_appendix_sql("audit", "duckdb").modifications == ()
 
 
@@ -485,6 +487,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "pandas": "3.0.5",
         "polars": locked["polars"],
         "postgresql": "18.6",
+        "trino": "484",
     }
     assert tpcdi_profiles()["starrocks", "sql"].qualified_requirements == (f"pymysql=={locked['pymysql']}",)
     for wire_client in ("cedardb", "postgresql"):

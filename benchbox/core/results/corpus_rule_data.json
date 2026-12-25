@@ -390,6 +390,18 @@
           "aggregate_correlated_scalar_subqueries",
           "decorrelate_aggregate_scalar_subqueries"
         ]
+      ],
+      "trino:sql": [
+        [
+          "flag_comparisons_to_boolean",
+          "cast_message_data_to_bigint",
+          "date_integer_arithmetic_to_interval",
+          "cast_compared_dates",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries",
+          "insert_select_cast_to_target",
+          "split_audit_union_branches"
+        ]
       ]
     },
     "approved_modifications": {
@@ -426,6 +438,16 @@
         "flag_comparisons_to_boolean",
         "aggregate_correlated_scalar_subqueries",
         "decorrelate_aggregate_scalar_subqueries"
+      ],
+      "trino:sql": [
+        "flag_comparisons_to_boolean",
+        "cast_message_data_to_bigint",
+        "date_integer_arithmetic_to_interval",
+        "cast_compared_dates",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries",
+        "insert_select_cast_to_target",
+        "split_audit_union_branches"
       ]
     },
     "executed_sql_sha256_by_platform": {
@@ -455,6 +477,9 @@
       ],
       "starrocks:sql": [
         "75ff7a5dea164a42df7c5915100c3b2b5c6da3dc6070b372e75a60cecd50fb55"
+      ],
+      "trino:sql": [
+        "ecaebc7d86ff0de890af83d930e739097df4c4a2bfbe88dd8c8a191dc2aa7b2e"
       ]
     },
     "roles_by_mode": {
@@ -1103,6 +1128,9 @@
       ],
       "starrocks:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
+      "trino:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ]
     },
     "base": "databricks-tpc-di@8e0f944",
@@ -1171,6 +1199,12 @@
         "apply": "shadow_swap",
         "boolean": "boolean",
         "ingest": "stream_load",
+        "xml": "client_python"
+      },
+      "trino:sql": {
+        "apply": "shadow_swap",
+        "boolean": "boolean",
+        "ingest": "insert_values",
         "xml": "client_python"
       }
     }

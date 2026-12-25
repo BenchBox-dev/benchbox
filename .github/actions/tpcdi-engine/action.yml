@@ -18,6 +18,9 @@ runs:
         set -euo pipefail
         printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
         uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --mirror-env >> "$GITHUB_ENV"
+        data_dir="${BENCHBOX_DATA_DIR:-${BENCHBOX_OUTPUT_DIR:-$RUNNER_TEMP}}"
+        mkdir -p "$data_dir"
+        echo "BENCHBOX_DATA_DIR=$data_dir" >> "$GITHUB_ENV"
     - name: Raise the memory map limit that some servers require
       shell: bash
       run: sudo sysctl -w vm.max_map_count=2000000

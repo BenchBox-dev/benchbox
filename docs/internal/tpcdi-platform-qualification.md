@@ -78,6 +78,16 @@ An engine whose own audit cannot finish within two hours, after approved
 rewrites and standard tuning, is not supported. There is no DuckDB-export audit
 fallback for SQL engines.
 
+### Trino
+
+Trino 484 runs TPC-DI in SQL mode on an Iceberg catalog. Staging data is loaded
+as Parquet through external tables in a Hive catalog
+(`source_catalog=hive`), so the server must read the BenchBox data directory at
+the same absolute path as the client. The audit's UNION checks run as separate
+statements (`split_audit_union_branches`). The 52-week market history window
+takes a per-row day offset, because Trino rejects an interval that mixes months
+and days. The largest scale factor tested is 3.
+
 ## Data visibility
 
 While an incremental update runs, a reader can see part of a batch: some steps

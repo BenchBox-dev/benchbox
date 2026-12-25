@@ -38,6 +38,7 @@ on:
       - 'docker/postgresql/**'
       - 'docker/cedardb/**'
       - 'docker/starrocks/**'
+      - 'docker/trino/**'
       - 'benchbox/_vendor/sqlglot.json'
 
 concurrency:
@@ -92,6 +93,7 @@ jobs:
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
       BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
       EVIDENCE: ${{ github.workspace }}/evidence
+      BENCHBOX_DATA_DIR: ${{ github.workspace }}/evidence
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -131,6 +133,7 @@ jobs:
       - name: Run generate, load and power on each engine from one generated source
         run: |
           set -euo pipefail
+          mkdir -p "$EVIDENCE"
           cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
           echo "$cells"
           while read -r platform compose platform_options; do
@@ -167,6 +170,17 @@ jobs:
           done <<< "$cells"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "${exports[@]}" | tee "$EVIDENCE/comparison.log"
 
+      - name: Save the server log and container state
+        if: failure()
+        run: |
+          compose="docker/$ENGINE/docker-compose.yml"
+          [ -f "$compose" ] || exit 0
+          mkdir -p "$EVIDENCE/$ENGINE/server"
+          docker compose -f "$compose" logs --no-color --tail 2000 > "$EVIDENCE/$ENGINE/server/server.log" 2>&1 || true
+          docker compose -f "$compose" ps -aq \
+            | xargs -r docker inspect --format '{{json .State}} restarts={{.RestartCount}} limit={{.HostConfig.Memory}}' \
+            | tee "$EVIDENCE/$ENGINE/server/inspect.txt"
+
       - name: Upload results, comparison log and commit
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -182,4 +196,5 @@ jobs:
             evidence/*/memory-peak-bytes.txt
             evidence/*/results
             evidence/*/export/manifest.json
+            evidence/*/server
           if-no-files-found: warn

@@ -84,6 +84,13 @@ class TrinoAdapter(PrestoTrinoAdapterBase):
 
         self._init_connection_config(config)
 
+    def tpcdi_hooks(self) -> Any:
+        if type(self) is not TrinoAdapter:
+            return None
+        from benchbox.platforms.trino_tpcdi import TrinoTPCDIHooks
+
+        return TrinoTPCDIHooks(self)
+
     @property
     def platform_name(self) -> str:
         return "Trino"
