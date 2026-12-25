@@ -74452,6 +74452,13 @@
       "status": "open",
       "title": "Resolve TypeScript and node_modules discovery in linked worktrees for JS comment syntax tests"
     },
+    "worktrees-folder-loose-files-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Clear old loose files from the shared worktree folder"
+    },
     "wrapper-update-verb-capability-declaration-handoff": {
       "claim": null,
       "needs": [],
