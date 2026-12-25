@@ -7,7 +7,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table updated with the version that ran; SF3 result published, its seed cell on, and the recorded largest passing scale updated."
   ],
-  "context": "State 2026-12-23: adapter operations exist; no full run recorded.",
+  "context": "State 2026-12-23: adapter operations exist; no full run recorded.\n\n2026-12-25 (worker report): SF0.01 on default settings stops in batch 2, because Spark ignores case and the shared transforms hold column pairs that differ only by case (run 51738029347). Decision: rename in the shared code, no spark.sql.caseSensitive setting. With that setting as a diagnostic all tables match in 3 batches except FactMarketHistory (run 51743029458). The date difference fault is pyspark-df-date-difference-zero-20261225.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -75,6 +75,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a8f1566779e94cd6b6a15cbf64880604",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-25T07:28:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "17f882cd85e646358ae35a94a6ba8d1d",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
