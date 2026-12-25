@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
+      BENCHBOX_ACKNOWLEDGE_BILLABLE_PLATFORM: '1'
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
       BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
       COMPOSE: docker/databend/docker-compose.yml
