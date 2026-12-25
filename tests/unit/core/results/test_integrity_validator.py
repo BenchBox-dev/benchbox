@@ -1177,7 +1177,7 @@ def test_unknown_future_native_vector_version_is_not_verified() -> None:
     assert next(c for c in report.checks if c.name == "vector_dimensions").status == CheckStatus.FAIL
 
 
-@pytest.mark.parametrize("release", ["0.4.7", "0.4.9"])
+@pytest.mark.parametrize("release", ["0.4.7", "0.4.9", "0.4.10"])
 def test_adopted_releases_have_scale_evidence(release: str) -> None:
     from benchbox.utils.datagen_scale_evidence import RELEASE_SCALE_EVIDENCE, UNCHANGED_SOURCE_EVIDENCE
 
@@ -1209,6 +1209,7 @@ def test_a_release_that_was_never_adopted_has_no_scale_evidence() -> None:
         ("0.4.7", 1.0, "covered", False),
         ("0.4.8", 1.0, "unchanged_source", False),
         ("0.4.9", 1.0, "unchanged_source", True),
+        ("0.4.10", 1.0, "unchanged_source", True),
     ],
 )
 def test_native_vector_bundle_evidence_class_must_match_its_scale_and_release(

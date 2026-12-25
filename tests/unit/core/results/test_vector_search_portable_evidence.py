@@ -16,6 +16,7 @@ from benchbox.core.results.query_workload_policy import (
     bundle_query_workload_tag,
     check_query_workload_compatibility,
     current_query_revisions,
+    find_query_revision_transitions,
     find_results_query_revision_transitions,
     stored_query_workload_tag,
 )
@@ -230,3 +231,93 @@ def test_engines_are_separated_in_comparison_and_ranking_cohorts() -> None:
         "vector_search", {"query_revisions": postgresql["benchmark"]["query_revisions"]}
     ) == ("q5-postgresql-pgvector-hnsw")
     assert check_query_workload_compatibility(postgresql, copy.deepcopy(postgresql))["status"] == "compatible"
+
+
+TUNED = {"platform_optimizations": {"hnsw_settings": {"ef_search": 512, "m": 32}}}
+OTHER = {"platform_optimizations": {"hnsw_settings": {"ef_search": 64, "m": 32}}}
+
+
+@pytest.mark.parametrize(
+    ("platform", "evidence", "base"),
+    [
+        ("DuckDB", DUCKDB_EVIDENCE, VECTOR_SEARCH_Q5_REVISION_HNSW),
+        ("PostgreSQL", POSTGRESQL_EVIDENCE, VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW),
+    ],
+)
+def test_hnsw_settings_survive_the_round_trip_and_never_share_a_cohort(platform, evidence, base) -> None:
+    validator = Draft202012Validator(json.loads(DEFAULT_OUTPUT.read_text(encoding="utf-8")))
+    untuned = _payload(platform, evidence)
+    assert untuned["benchmark"]["query_revisions"] == {"Q5": base}
+    tuned, other = (
+        build_result_payload(_result(platform, evidence, tunings_applied=tunings)) for tunings in (TUNED, OTHER)
+    )
+    assert tuned["benchmark"]["query_revisions"] == {"Q5": f"{base}-ef_search-512-m-32"}
+    for payload in (tuned, other):
+        SchemaV2Validator().validate(payload)
+        assert validator.is_valid(payload)
+        loaded = reconstruct_benchmark_results(json.loads(json.dumps(payload)))
+        assert loaded.query_revisions == payload["benchmark"]["query_revisions"]
+        assert loaded.vector_search == evidence
+    assert len({bundle_query_workload_tag(payload) for payload in (untuned, tuned, other)}) == 3
+    for current in (untuned, other):
+        compared = check_query_workload_compatibility(tuned, current)
+        assert compared["separated_queries"] == ["Q5"]
+        assert "different HNSW settings" in find_query_revision_transitions(tuned, current)["Q5"]["reason"]
+    assert check_query_workload_compatibility(tuned, copy.deepcopy(tuned))["status"] == "compatible"
+
+
+@pytest.mark.parametrize(
+    ("version", "suffix"),
+    [("2.15", "-ef_search-512"), ("2.16", "-ef_search-0"), ("2.16", "-m-32-ef_search-512"), ("2.16", "-tuned")],
+)
+def test_postgresql_settings_need_schema_2_16_and_the_canonical_form(version, suffix) -> None:
+    payload = _payload("PostgreSQL", POSTGRESQL_EVIDENCE)
+    payload["version"] = payload["result_schema_version"] = version
+    payload["benchmark"]["query_revisions"]["Q5"] += suffix
+    with pytest.raises(SchemaV2ValidationError, match="vector_search"):
+        SchemaV2Validator().validate(payload)
+    assert not Draft202012Validator(json.loads(DEFAULT_OUTPUT.read_text(encoding="utf-8"))).is_valid(payload)
+
+
+def test_stored_2_15_evidence_stays_valid() -> None:
+    validator = Draft202012Validator(json.loads(DEFAULT_OUTPUT.read_text(encoding="utf-8")))
+    for platform, evidence in (("DuckDB", DUCKDB_EVIDENCE), ("PostgreSQL", POSTGRESQL_EVIDENCE)):
+        payload = _payload(platform, evidence)
+        payload["version"] = payload["result_schema_version"] = "2.15"
+        SchemaV2Validator().validate(payload)
+        assert validator.is_valid(payload)
+
+
+def test_the_run_summary_shows_recall_with_a_tuned_q5_latency() -> None:
+    from benchbox.core.visualization.post_run_summary import generate_post_run_summary
+
+    result = _result("DuckDB", DUCKDB_EVIDENCE, tunings_applied=TUNED)
+    result.query_results[0]["execution_time_ms"] = 10.0
+    chart = generate_post_run_summary(result, color=False).query_histogram
+    assert "Q5 recall@10: 90.0% (duckdb-hnsw-ef_search-512-m-32)" in chart
+
+
+@pytest.mark.parametrize("output_format", ["text", "markdown", "html", "json"])
+def test_compare_shows_recall_with_tuned_q5_latency(output_format, tmp_path) -> None:
+    from click.testing import CliRunner
+
+    from benchbox.cli.app import cli
+
+    slower = {**DUCKDB_EVIDENCE, "recall_at_10": 0.4}
+    paths = []
+    for name, evidence in (("b.json", slower), ("c.json", DUCKDB_EVIDENCE)):
+        path = tmp_path / name
+        path.write_text(json.dumps(build_result_payload(_result("DuckDB", evidence, tunings_applied=TUNED))))
+        paths.append(str(path))
+    report = tmp_path / "report"
+    result = CliRunner().invoke(cli, ["compare", *paths, "--format", output_format, "--output", str(report)])
+    assert result.exit_code == 0, result.output
+    text = report.read_text(encoding="utf-8")
+    revision = "duckdb-hnsw-ef_search-512-m-32"
+    if output_format == "json":
+        assert json.loads(text)["vector_recall"] == {
+            "baseline": f"40.0% ({revision})",
+            "current": f"90.0% ({revision})",
+        }
+    else:
+        assert f"Q5 recall@10: baseline 40.0% ({revision}); current 90.0% ({revision})" in text
