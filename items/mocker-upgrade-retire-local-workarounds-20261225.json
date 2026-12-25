@@ -9,6 +9,7 @@
     "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off. Close with a merged PR, required CI and hosted review."
   ],
+  "blocked_reason": "Waiting for the owner to approve a host-wide mocker upgrade (open question on this item).",
   "context": "Checked 2026-12-25: mocker --version 0.7.2, container 1.1.0, latest release v0.9.10 (2026-10-28). Nothing has been tested on a newer version. mocker-compose-up-wait-ignores-healthcheck-20261205 covers the healthcheck wait: test it here first, because the upgrade may make that code change unnecessary.",
   "decisions": [
     {
@@ -44,6 +45,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "cf1e39a3d615327987a9b199efdb2517",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T18:42:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b7891bf86549ae13ec5e4d9584bd41da",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
