@@ -20,6 +20,7 @@ class EngineSettings:
     mirrored_image: str | None = None
     seed_timeout_minutes: int = 60
     seed_ignore_memory_warnings: bool = False
+    jvm: bool = False
 
 
 def _server(extra: str, image: str, *platform_options: str) -> EngineSettings:
@@ -33,6 +34,7 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
     "datafusion-df": EngineSettings(("datafusion", "duckdb", "table-formats")),
     "polars-df": EngineSettings(("polars", "duckdb", "table-formats"), seed_ignore_memory_warnings=True),
     "pandas-df": EngineSettings(("pandas", "duckdb", "table-formats")),
+    "pyspark-df": EngineSettings(("pyspark", "duckdb", "table-formats"), jvm=True),
     "postgresql": _server("postgresql", "postgres:18", "username=benchbox", "password=benchbox"),
     "cedardb": _server(
         "postgresql",
@@ -64,6 +66,15 @@ class CiCell:
     @property
     def key(self) -> tuple[str, str]:
         return (self.platform, self.execution_mode)
+
+    @property
+    def needs_jvm(self) -> bool:
+        settings = ENGINE_SETTINGS.get(self.run_platform)
+        return settings is not None and settings.jvm
+
+    @property
+    def needs_own_job(self) -> bool:
+        return self.compose_file is not None or self.needs_jvm
 
 
 def cli_platform(platform: str, execution_mode: str) -> str:

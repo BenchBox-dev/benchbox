@@ -26,7 +26,7 @@ pytestmark = [
     pytest.mark.tpcdi,
 ]
 
-DATAFRAME_ENGINES = ["polars", "datafusion", "pandas"]
+DATAFRAME_ENGINES = ["polars", "datafusion", "pandas", "pyspark"]
 
 SCALE = 0.01
 BATCH = 2
@@ -71,6 +71,11 @@ MARKER_INSERT = (
 )
 State = tuple[tuple[Any, ...], ...]
 Query = Callable[[str], tuple[Any, ...]]
+
+
+@pytest.fixture(autouse=True)
+def own_spark_environment(spark_runtime_environment):
+    return None
 
 
 def read_state(query: Query) -> State:
@@ -517,6 +522,10 @@ def dataframe_context(engine: str) -> Any:
         from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 
         return PandasDataFrameAdapter().create_etl_context()
+    if engine == "pyspark":
+        from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
+
+        return PySparkDataFrameAdapter().create_context()
     from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 
     return DataFusionDataFrameAdapter().create_context()

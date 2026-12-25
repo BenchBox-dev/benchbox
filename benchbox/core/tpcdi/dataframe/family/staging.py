@@ -9,7 +9,7 @@ import pyarrow.compute as pc
 import pyarrow.csv as pacsv
 
 from benchbox.core.tpcdi import xml_client
-from benchbox.core.tpcdi.dataframe.common import arrow_type
+from benchbox.core.tpcdi.dataframe.common import arrow_type, table_schema
 from benchbox.core.tpcdi.dataframe.family.context import FamilyContext
 from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, IngestSpec, parse_ingest_spec, resolve_paths
 from benchbox.core.tpcdi.etl.staging import INGEST_DIR, IngestStep
@@ -52,6 +52,15 @@ PHONE_PREFIXES = ("phone1", "phone2", "phone3")
 PHONE_FIELDS = tuple(f"{prefix}_{part}" for prefix in PHONE_PREFIXES for part in ("ctry", "area", "local", "ext"))
 
 IngestResult = tuple[str, str, int]
+
+
+def source_column(name: str) -> str:
+    return f"src_{name}"
+
+
+def staged_name(name: str, table: str) -> str:
+    feeds = {column.lower() for column in table_schema(table).names}
+    return source_column(name) if name in feeds else name
 
 
 def _sequenced(table: pa.Table, batch_id: int | None) -> pa.Table:
@@ -145,7 +154,7 @@ def _phones(ctx: FamilyContext) -> list[Any]:
             ctx.when(local.is_not_null())
             .then(country_code.concat_str(area_code, local, ctx.coalesce(ext, lit(""))))
             .otherwise(lit(None))
-            .alias(prefix)
+            .alias(staged_name(prefix, "DimCustomer"))
         )
     return result
 
@@ -153,7 +162,7 @@ def _phones(ctx: FamilyContext) -> list[Any]:
 def typed_customer(ctx: FamilyContext, table: pa.Table, columns: Sequence[tuple[str, str]]) -> Any:
     raw = ctx.from_arrow(table)
     projected = [
-        ctx.parse_text(ctx.col(name), arrow_type(sql_type)).alias(name)
+        ctx.parse_text(ctx.col(name), arrow_type(sql_type)).alias(staged_name(name, "DimCustomer"))
         for name, sql_type in columns
         if name not in PHONE_FIELDS
     ]
@@ -177,7 +186,12 @@ def register_prospect(ctx: FamilyContext, batch_dir: Path, batch_id: int) -> Ing
     prospect = typed(ctx, table, columns).with_columns(
         ctx.when(nameplate == lit("")).then(lit(None)).otherwise(nameplate).alias("marketingnameplate")
     )
-    ctx.register_table(PROSPECT_RAW, prospect.native)
+    staged = [*(name for name, _ in columns), "marketingnameplate"]
+    extras = [col(name) for name in (SEQUENCE, "batchid")]
+    ctx.register_table(
+        PROSPECT_RAW,
+        prospect.select(*[col(name).alias(staged_name(name, "Prospect")) for name in staged], *extras).native,
+    )
     return "prospect", PROSPECT_RAW, table.num_rows
 
 
