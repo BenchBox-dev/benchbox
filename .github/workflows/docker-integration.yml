@@ -255,6 +255,16 @@ jobs:
     with:
       images: '["clickhouse"]'
 
+  mirror-clickhouse-server:
+    needs: validate-input
+    if: ${{ needs.validate-input.outputs.run_clickhouse == 'true' }}
+    uses: ./.github/workflows/mirror-ci-images.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      images: '["clickhouse-server"]'
+
   mirror-trino:
     needs: validate-input
     if: ${{ needs.validate-input.outputs.run_trino == 'true' }}
