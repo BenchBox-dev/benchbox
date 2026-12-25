@@ -109,10 +109,37 @@ def datafusion_sql_calls(monkeypatch) -> list[str]:
 
 
 @pytest.fixture
+def spark_sql_calls(monkeypatch) -> list[str]:
+    pytest.importorskip("pyspark")
+    from pyspark.sql import SparkSession, functions
+    from pyspark.sql.classic.dataframe import DataFrame
+
+    calls: list[str] = []
+
+    def refuse(owner: object, name: str, *, only_text: bool = False) -> None:
+        original = getattr(owner, name)
+
+        def refused(*args, **kwargs):
+            if only_text and not isinstance(args[1], str):
+                return original(*args, **kwargs)
+            calls.append(name)
+            raise AssertionError(f"PySpark DataFrame mode ran SQL through {name}")
+
+        monkeypatch.setattr(owner, name, refused)
+
+    refuse(SparkSession, "sql")
+    refuse(functions, "expr")
+    refuse(DataFrame, "selectExpr")
+    for name in ("filter", "where"):
+        refuse(DataFrame, name, only_text=True)
+    return calls
+
+
+@pytest.fixture
 def this_tree_accepted(monkeypatch) -> None:
     rule = copy.deepcopy(corpus_rule.load_data())
     accepted = rule["tpcdi_etl"]["accepted_sql_sha256"]
-    for platform in ("datafusion", "pandas"):
+    for platform in ("datafusion", "pandas", "pyspark"):
         digest = _etl_evidence(profile_for(platform, "dataframe"))["sql_sha256"]
         accepted.setdefault(f"{platform}:dataframe", []).append(digest)
     monkeypatch.setattr(corpus_rule, "load_data", lambda *_: rule)
@@ -222,3 +249,16 @@ def test_the_pandas_dataframe_benchmark_passes_without_sql_or_another_engine(tmp
 
     assert_the_dataframe_benchmark_passes("pandas-df", "pandas", tmp_path, monkeypatch)
     assert calls == []
+
+
+def test_the_pyspark_dataframe_benchmark_passes_without_any_sql(
+    tmp_path, monkeypatch, spark_sql_calls, this_tree_accepted
+):
+    from pyspark.sql import functions
+
+    with pytest.raises(AssertionError, match="ran SQL"):
+        functions.expr("1")
+    spark_sql_calls.clear()
+
+    assert_the_dataframe_benchmark_passes("pyspark-df", "pyspark", tmp_path, monkeypatch)
+    assert spark_sql_calls == []
