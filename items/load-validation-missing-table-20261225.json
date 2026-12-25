@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Statistics that omit one expected table give FAILED and name it (test; PASSED on develop).",
+    "A run with a deliberate table subset still passes (test).",
+    "snowpark_connect.py and influxdb/adapter.py, which still skip tables silently, report the skip or fail (tests).",
+    "TPC-H, TPC-DS, SSB, TPC-DI and one synthetic benchmark at SF 0.01 on DuckDB still pass.",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "Probed 2026-12-25 on develop: statistics holding only orders return PASSED. Code: benchbox/platforms/base/phase_tracking.py:255-300; no benchmark defines expected_row_counts, so the minimum-row branch never runs. The MotherDuck and Snowpark faults that exposed it are fixed; the check is not.",
+  "description": "Problem: if a loader leaves a table out of its statistics, load validation reports PASSED although the table is empty, so queries can return wrong results. Outcome: validation compares the loaded tables with the benchmark's expected tables and fails, naming each missing one.\nDecision gates: deliberate table subsets (selected tables, maintenance and derived benchmarks) must stay valid; take the expected list from the run's own table selection. If a platform cannot report its tables, report 'not checked', never PASSED.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:49:42Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f9ed589630e74d818d11f83535101bb3",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

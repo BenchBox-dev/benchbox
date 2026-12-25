@@ -47349,6 +47349,13 @@
       "status": "done",
       "title": "test_high_concurrency fails by chance when no stream starts within 0.5 s"
     },
+    "load-validation-missing-table-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Fail load validation when an expected table was never loaded"
+    },
     "loader-dialect-source-and-pandas-null-groups": {
       "claim": null,
       "needs": [
