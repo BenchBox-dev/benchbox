@@ -42,8 +42,8 @@ def cells_for(engine: str | None = None) -> list[CiCell]:
     return [cell for cell in cells if cell.run_platform in (REFERENCE_PLATFORM, engine)]
 
 
-def server_engines() -> list[str]:
-    return [cell.run_platform for cell in admitted_ci_cells() if cell.compose_file]
+def own_job_engines() -> list[str]:
+    return [cell.run_platform for cell in admitted_ci_cells() if cell.needs_own_job]
 
 
 def compared_engines() -> list[str]:
@@ -121,8 +121,8 @@ def main(argv: list[str]) -> int:
     if argv == ["--engines"]:
         print(json.dumps(compared_engines()))
         return 0
-    if argv == ["--server-engines"]:
-        print(json.dumps(server_engines()))
+    if argv == ["--own-job-engines"]:
+        print(json.dumps(own_job_engines()))
         return 0
     if len(argv) < 2:
         print("usage: compare_cross_engine.py REFERENCE_EXPORT OTHER_EXPORT...", file=sys.stderr)

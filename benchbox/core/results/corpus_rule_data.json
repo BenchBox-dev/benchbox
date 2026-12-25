@@ -384,6 +384,9 @@
           "type_union_null_batch_column"
         ]
       ],
+      "pyspark:dataframe": [
+        []
+      ],
       "starrocks:sql": [
         [
           "flag_comparisons_to_boolean",
@@ -422,6 +425,7 @@
         "decorrelate_aggregate_scalar_subqueries",
         "type_union_null_batch_column"
       ],
+      "pyspark:dataframe": [],
       "starrocks:sql": [
         "flag_comparisons_to_boolean",
         "aggregate_correlated_scalar_subqueries",
@@ -452,6 +456,9 @@
       ],
       "postgresql:sql": [
         "46687b09c96c6d85a246b77da542935a1594a8aeba683ea0cc6204edb0992a5b"
+      ],
+      "pyspark:dataframe": [
+        "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ],
       "starrocks:sql": [
         "75ff7a5dea164a42df7c5915100c3b2b5c6da3dc6070b372e75a60cecd50fb55"
@@ -1101,6 +1108,9 @@
       "postgresql:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
+      "pyspark:dataframe": [
+        "8cd340160d64a8d16c1a38cdf926dea4fa4ee17d6eb3dd421714c30d55515bdf"
+      ],
       "starrocks:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ]
@@ -1165,6 +1175,12 @@
         "apply": "update_insert_transaction",
         "boolean": "boolean",
         "ingest": "copy_from_stdin",
+        "xml": "client_python"
+      },
+      "pyspark:dataframe": {
+        "apply": "delta_commit",
+        "boolean": "boolean",
+        "ingest": "arrow_csv",
         "xml": "client_python"
       },
       "starrocks:sql": {
