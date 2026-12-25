@@ -2,7 +2,9 @@
   "acceptance": [
     "A real failed run is re-run with --failed and a run with a cancelled job is re-run in full, with output recorded",
     "Refusal paths (running CI, shared head, retarget) shown live or marked untestable",
-    "Any field mismatch fixed with a test"
+    "Any field mismatch fixed with a test",
+    "Decision gate: prefer real failures as they occur. Use the approved throwaway pull request only for a path that has not occurred by itself, and close it unmerged.",
+    "Guardrail: never rerun to turn a real test failure into a pass, and never touch another session's pull request to get evidence."
   ],
   "context": "Gap from closing out PR #3109; its unit tests alone do not prove the live behaviour.\n\nOwner decision 2026-11-24 (choice dialog): included in the follow-up feature set; a throwaway PR on real GitHub is allowed (no cloud spend).\n\n25 Dec 2026: partial live evidence for criterion 1: on PR 5298, make pr-rerun repeated a run with a cancelled job in full (run 51613842173, attempt 2, 57 jobs, passed). It also reported nothing to rerun for a cancelled required check; see pr-rerun-ignores-superseded-cancelled-required-check-20261225. The --failed path and the refusal paths are still unproven here.",
   "description": "scripts/pr_rerun.py was merged with 24 unit tests against a fake gh. It was never run against a real failed CI run: the REST fields (path, head_repository.full_name, base_ref_changed timeline events, job conclusions) and the rerun / rerun --failed calls are unverified live. The 'not-a-text-edit-run' rule relies on ci-paths being skipped, which was only observed on the probe PR.",
@@ -29,6 +31,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "006e078bc8594ac69c4daa9635489cf7",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-25T18:15:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2f1f770e9c78438d80f5f40ee9228fb9",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
