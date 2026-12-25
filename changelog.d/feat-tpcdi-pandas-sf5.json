@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "TPC-DI in DataFrame mode on pandas has now passed scale factor 5, so runs at that scale no longer warn."
+      "text": "TPC-DI in DataFrame mode on pandas and in SQL mode on Apache Doris has now passed scale factor 5, so runs at that scale no longer warn."
     }
   ]
 }

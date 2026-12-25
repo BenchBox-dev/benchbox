@@ -42,6 +42,7 @@ on:
       - 'docker/postgresql/**'
       - 'docker/cedardb/**'
       - 'docker/starrocks/**'
+      - 'docker/doris/**'
       - 'benchbox/_vendor/sqlglot.json'
 
 concurrency:

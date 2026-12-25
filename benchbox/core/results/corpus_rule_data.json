@@ -369,6 +369,13 @@
           "decorrelate_aggregate_scalar_subqueries"
         ]
       ],
+      "doris:sql": [
+        [
+          "flag_comparisons_to_boolean",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries"
+        ]
+      ],
       "duckdb:sql": [
         []
       ],
@@ -419,6 +426,11 @@
         "aggregate_correlated_scalar_subqueries",
         "decorrelate_aggregate_scalar_subqueries"
       ],
+      "doris:sql": [
+        "flag_comparisons_to_boolean",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries"
+      ],
       "duckdb:sql": [],
       "pandas:dataframe": [],
       "polars:dataframe": [],
@@ -451,6 +463,9 @@
       ],
       "datafusion:sql": [
         "a4f3860dfcd16d1e5b78dbd1108871b3edf5df92ded8ddf841327787a65a97ac"
+      ],
+      "doris:sql": [
+        "da0620a04a641f12bbdf642bcf42ceff705967899d499b6497718edb29a1d034"
       ],
       "duckdb:sql": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
@@ -1091,7 +1106,7 @@
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
       "dask:dataframe": [
-        "bea357907648f18ec2a217fdc290d957e4a35d9ad396ef4cdf9783fc51994d9b"
+        "93d088fdd19d8396fa3a9501123869ce7641f40b22adb85c6991d44c8d2a1f69"
       ],
       "datafusion:dataframe": [
         "9d14b93a4898dd7fa41a842389970d4b9e7f51971856399108ddb568dd48367a",
@@ -1099,6 +1114,9 @@
         "20df43c5e1802d1775dcfbc8d7e9f696e7279703ec922b90207bd6adb054ec5f"
       ],
       "datafusion:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
+      "doris:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
       "duckdb:sql": [
@@ -1167,6 +1185,14 @@
           "apply": "shadow_swap",
           "boolean": "boolean",
           "ingest": "datafusion_csv",
+          "xml": "client_python"
+        }
+      ],
+      "doris:sql": [
+        {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "stream_load",
           "xml": "client_python"
         }
       ],

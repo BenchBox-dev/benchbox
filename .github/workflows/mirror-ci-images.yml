@@ -47,6 +47,7 @@ jobs:
             presto) compose=docker/presto/docker-compose.yml; service=presto ;;
             cedardb) compose=docker/cedardb/docker-compose.yml; service=cedardb ;;
             starrocks) compose=docker/starrocks/docker-compose.yml; service=starrocks ;;
+            doris) compose=docker/doris/docker-compose.yml; service=doris ;;
             postgres)
               compose=docker/postgresql/docker-compose.yml
               service=postgresql

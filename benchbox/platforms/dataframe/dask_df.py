@@ -7,7 +7,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import re
 import shutil
 import tempfile
 from collections import Counter
@@ -73,7 +72,6 @@ _RESOURCE_ENVELOPE_PATTERNS = (
     "memory budget",
     "memoryerror",
 )
-_DEFAULT_LOCAL_MEMORY_LIMIT = "2GB"
 _DEFAULT_LOCAL_WORKER_CAP = 2
 _DEFAULT_LOCAL_THREADS_PER_WORKER_CAP = 2
 _SINGLE_PARTITION_MAX_INPUT_BYTES = 64 * 1024 * 1024
@@ -100,19 +98,6 @@ def _restore_partition_types(part: Any, declared: dict[str, Any]) -> Any:
 
 class DaskResourceEnvelopeError(RuntimeError):
     pass
-
-
-def _cap_default_memory_limit(memory_limit: str) -> str:
-    match = re.match(r"^\s*(\d+(?:\.\d+)?)\s*(gib|gb)\s*$", memory_limit, re.IGNORECASE)
-    if match is None:
-        return memory_limit
-
-    value = float(match.group(1))
-    if value < 1:
-        return "1GB"
-    if value > 2:
-        return _DEFAULT_LOCAL_MEMORY_LIMIT
-    return memory_limit
 
 
 _LOCAL_SCHEDULER_ENGINES = {
@@ -276,9 +261,6 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
                 _DEFAULT_LOCAL_THREADS_PER_WORKER_CAP,
             )
 
-        if not self._memory_limit_configured and defaults.memory.memory_limit is not None:
-            self._memory_limit = _cap_default_memory_limit(defaults.memory.memory_limit)
-
         if defaults.memory.spill_to_disk:
             self._spill_to_disk = True
 
@@ -343,6 +325,10 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
                     self._cluster_environment = {
                         key: (before.get(key), value) for key, value in os.environ.items() if before.get(key) != value
                     }
+                if self._memory_limit is None and hasattr(self._client, "scheduler_info"):
+                    workers = self._client.scheduler_info()["workers"].values()
+                    applied = min((worker["memory_limit"] for worker in workers), default=None)
+                    self._memory_limit = f"{applied / 2**30:.2f}GiB" if applied else None
                 deadline = current_run_deadline()
                 if deadline is not None:
                     deadline.register_diagnostic(self, "dask cluster state", self._cluster_state)
@@ -589,7 +575,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
             f"use_distributed={self.use_distributed}, "
             f"n_workers={self.n_workers}, "
             f"threads_per_worker={self.threads_per_worker}, "
-            f"memory_limit={getattr(self, '_memory_limit', None) or 'unbounded'}, "
+            f"memory_limit={getattr(self, '_memory_limit', None) or 'dask default'}, "
             f"spill_to_disk={getattr(self, '_spill_to_disk', False)}, "
             "spill_directory="
             f"{getattr(self, '_spill_directory', None) or getattr(self, '_configured_spill_directory', None) or 'default'}"

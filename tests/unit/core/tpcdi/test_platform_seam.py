@@ -473,13 +473,15 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "clickhouse-local": "4.5.0",
         "dask": locked["dask"],
         "datafusion": "55.0.0",
+        "doris": "4.0.3",
         "duckdb": locked["duckdb"],
         "pandas": "3.0.5",
         "polars": locked["polars"],
         "postgresql": "18.6",
         "pyspark": locked["pyspark"],
     }
-    assert tpcdi_profiles()["starrocks", "sql"].qualified_requirements == (f"pymysql=={locked['pymysql']}",)
+    for server in ("doris", "starrocks"):
+        assert tpcdi_profiles()[server, "sql"].qualified_requirements == (f"pymysql=={locked['pymysql']}",)
     for wire_client in ("cedardb", "postgresql"):
         assert tpcdi_profiles()[wire_client, "sql"].qualified_requirements == (
             f"psycopg=={locked['psycopg']}",

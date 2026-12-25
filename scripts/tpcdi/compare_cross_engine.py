@@ -112,6 +112,10 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["--extras"] and len(argv) <= 2:
         print(" ".join(sync_extras(cells_for(*argv[1:]))))
         return 0
+    if argv[:1] == ["--seed-options"] and len(argv) == 2:
+        (cell,) = [cell for cell in admitted_ci_cells() if cell.run_platform == argv[1]]
+        print(" ".join(cell.platform_options))
+        return 0
     if argv == ["--seed-matrix"]:
         print(json.dumps(seed_matrix(admitted_ci_cells())))
         return 0

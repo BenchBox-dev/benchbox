@@ -250,7 +250,7 @@ def test_apply_tuning_and_setup_distributed_paths(monkeypatch, tmp_path):
     assert fake_config_calls
 
 
-def test_local_resource_envelope_defaults_are_capped(monkeypatch):
+def test_local_defaults_cap_workers_and_leave_memory_to_dask(monkeypatch):
     adapter = _make_adapter()
     adapter.use_distributed = True
     defaults = SimpleNamespace(
@@ -265,7 +265,7 @@ def test_local_resource_envelope_defaults_are_capped(monkeypatch):
 
     assert adapter.n_workers == 2
     assert adapter.threads_per_worker == 2
-    assert adapter._memory_limit == "2GB"
+    assert adapter._memory_limit is None
     assert adapter._spill_to_disk is True
 
 
