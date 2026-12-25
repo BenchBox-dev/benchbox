@@ -155,7 +155,6 @@ def seed_matrix(cells: Iterable[CiCell]) -> list[dict[str, object]]:
                     "extras": " --extra ".join(settings.extras),
                     "official": False,
                     "capture_plans": False,
-                    "platform_options": " ".join(cell.platform_options),
                     "ignore_memory_warnings": settings.seed_ignore_memory_warnings,
                     "timeout_minutes": settings.seed_timeout_minutes,
                 }
