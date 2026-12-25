@@ -162,6 +162,7 @@ MISSING_STREAMS = "streams"
 MISSING_TPCDI_RULE = "tpcdi_admission_rule"
 
 TPCDI_RESULT_BLOCK_MISSING = "The benchmark.tpcdi block is missing."
+TPCDI_DIGEST_NOT_ACCEPTED = "The ETL provenance digest is not accepted for the shipped TPC-DI profile yet."
 TPCDI_SCALE_MISSING = "The scale factor is missing."
 TPCDI_CLOSED_REFUSAL = "TPC-DI results are not accepted until BenchBox reopens TPC-DI."
 TPCDI_BUNDLE_REFUSAL = "TPC-DI bundles are not accepted while BenchBox reworks TPC-DI."
@@ -1163,18 +1164,20 @@ def _tpcdi_provenance_problems(
     digest = etl.get("sql_sha256")
     if not isinstance(digest, str) or re.fullmatch("[0-9a-f]{64}", digest) is None:
         problems.append("The ETL provenance is missing or incomplete.")
-    elif not (
-        profile
-        and agreed
-        and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect"))
-        and digest in _accepted_for(profile.get("accepted_sql_sha256"), recorded or named, mode)
-        and expected
-        and all(strategies.get(key) == value for key, value in expected.items())
-        and isinstance(departures, list)
-        and all(isinstance(departure, str) for departure in departures)
-        and sorted(departures) == sorted(profile["departures_kept"])
-    ):
-        problems.append("The ETL provenance does not match the shipped TPC-DI profile.")
+    else:
+        if not (
+            profile
+            and agreed
+            and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect"))
+            and expected
+            and all(strategies.get(key) == value for key, value in expected.items())
+            and isinstance(departures, list)
+            and all(isinstance(departure, str) for departure in departures)
+            and sorted(departures) == sorted(profile["departures_kept"])
+        ):
+            problems.append("The ETL provenance does not match the shipped TPC-DI profile.")
+        if digest not in _accepted_for(profile.get("accepted_sql_sha256"), recorded or named, mode):
+            problems.append(TPCDI_DIGEST_NOT_ACCEPTED)
     key = _mapping(block.get("answer_key"))
     recorded_defects, recorded_corrections = key.get("defects"), key.get("corrections")
     if not isinstance(recorded_defects, list) or not isinstance(recorded_corrections, list):
@@ -1186,6 +1189,14 @@ def _tpcdi_provenance_problems(
     if defects is None or defects != corrections:
         problems.append("The answer-key defects and applied corrections do not match one-to-one on approved targets.")
     return problems
+
+
+def _digest_refusal_last(problems: list[str], scale: float | None, rule: Mapping[str, Any]) -> tuple[str, ...]:
+    others = [problem for problem in problems if problem != TPCDI_DIGEST_NOT_ACCEPTED]
+    subscale = _mapping(_mapping(rule.get("scales")).get("tpcdi")).get("test", ())
+    if len(others) == len(problems) or (not others and scale in subscale):
+        return tuple(others)
+    return (*others, TPCDI_DIGEST_NOT_ACCEPTED)
 
 
 def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any] | None = None) -> tuple[str, ...]:
@@ -1274,7 +1285,7 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
         )
     if block.get("label") != TPCDI_RESULT_LABEL:
         problems.append("The result label is not the TPC-DI derived-result label.")
-    return tuple(problems)
+    return _digest_refusal_last(problems, _scale_value(benchmark.get("scale_factor")), rule)
 
 
 def tpcdi_open(rule_data: Mapping[str, Any] | None = None) -> bool:
