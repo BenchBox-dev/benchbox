@@ -14,6 +14,17 @@
     "actionlint reports nothing new on the workflow. The known exception is the 'queue' key, which the current actionlint does not recognise."
   ],
   "context": "Related: ci-queue-throughput-delays-arming-20261101 (runner shortage makes each run slower), sqlglot-delivery-workflow-run-unfiltered-20261112 (done; earlier trigger filter), sqlglot-e2e-first-release-certification.\n\nBefore the fix, 2026-12-19 to 2026-12-24 15:50 UTC (owner's count 1,598 runs; recount 1,595): 1,276 (80%) skipped every job after a median 81-minute wait; 151 were rejected, all with at least 100 earlier runs unfinished, from 2026-12-23 01:08 to 2026-12-24 03:44, including manual run 51299266760 and scheduled run 51463723875. By trigger (skipped/rejected/ran a job): review-gate 730/72/10; review-verdict 537/56/13; Trunk 0/19/123; schedule 0/1/14; CI 6/1/7; dispatch 0/1/1; unmatched 3/1/0. Triggers are inferred from completion times; 301 runs had more than one candidate. 30.41.0.4 to 30.41.0.6 were adopted by hand.\n\nFix: BenchBox #5320, merged 2026-12-24T23:48:54Z as 24742bb23a65e4378b00392774757ef6a2f69901 (CI green, SHIP at 2133d827f1). The concurrency group is an expression: schedules, manual runs, Trunk pushes on develop and successful runs on chore/sqlglot-* share sqlglot-delivery, so writes stay serialized; every other run gets its own group. Unclear cases stay shared. Chosen over moving concurrency onto the jobs because it leaves the write path alone. Reads retry on 5xx up to 4 attempts; writes and 4xx never. The group test fails 7 cases on the old workflow; a read survives one 502; actionlint reports only the known 'queue' key.\n\nAfter the fix: manual dry run 51689129658 completed successfully. By 2026-12-25 04:35 UTC, 81 idle runs had skipped at once and none was rejected. The old backlog was left to drain and reached 4 pending at 01:30.\n\nNOT MET: 6 runs were pending at 2026-12-25 04:30 (limit 5). All 6 are Trunk pushes on develop, which can do work. The active run 51699273629 was created at 01:08 and started its first job at 04:07 for lack of a runner. Each develop push queues a run, although only the newest matters.\nOwner decision needed: accept the limit as met in substance, or collapse waiting Trunk runs so only the newest stays.\n\nStill to show: an adoption PR arms after CI and review; no rejection by 2026-12-26T23:48:54Z. Query: gh api --paginate \"repos/BenchBox-dev/BenchBox/actions/workflows/sqlglot-delivery.yml/runs?created=2026-12-24T23:48:54Z..2026-12-26T23:48:54Z&per_page=100\" --jq '.workflow_runs[]|select(.conclusion==\"failure\")|\"\\(.id) \\(.created_at)\"'; a failed run with no jobs was rejected (confirm \"Queue is full\" on its page).",
+  "decisions": [
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-25T17:44:06Z",
+      "session": "0eb8480a57cf4f55bdc2060b4a3a5347",
+      "source": "Owner, choice dialog, 2026-12-25",
+      "text": "Accept that the pending count passed 5. Close the item after the 48-hour check if no run was rejected for a full queue. Do not collapse waiting Trunk runs."
+    }
+  ],
   "description": "## Problem\n.github/workflows/sqlglot-delivery.yml puts every run in one workflow-level concurrency group (sqlglot-delivery, cancel-in-progress false, queue max). It is triggered by each completed CI, review-verdict, review-gate and Trunk run on develop and chore/sqlglot-**. Runs arrive faster than they finish.\n\nObserved 2026-12-23 13:47 UTC: 1 run active, 84 pending. The active run (51287705431) was created 08:33 and was still waiting for a runner for its publish job. A rejected run fails within 2 seconds with no jobs, and its page says \"Queue is full for concurrency group 'sqlglot-delivery'\". Of 78 failed runs between 04:12 and 11:08 UTC, 76 had no jobs; 8 of those were opened and all showed that message. The same commits also have successful runs, so the workflow file is valid even though gh suggests \"a workflow file issue\".\n\nThe other 2 failures (51264092515, 51252690311) were real: one GitHub API read returned HTTP 502 and the script did not retry, which wasted the whole run.\n\nEffect: the App opened no adoption PR for 30.41.0.4 or 30.41.0.5; both were adopted by hand (#5236, #5262). Scheduled and manual runs can be rejected too.\n\n## Expected outcome\nA delivered wheel gets an adoption proposal without waiting behind redundant runs, and a manual dispatch is never rejected because of backlog.\n\n## Change\n1. Classify the pending runs by trigger and by which jobs they would run. Record how many could change nothing.\n2. Pick the smallest fix. Candidates: narrow the workflow_run triggers; collapse pending runs so only the newest waits; move the concurrency group from the workflow to the jobs that write.\n3. Retry read-only GitHub requests a few times on HTTP 5xx, reusing the existing retry helper from #4311 if it fits.\n4. Clear or let drain the existing backlog, and record which.\n\n## Decision gates\n- Any design that lets two writing jobs overlap is rejected. Publication and arming stay serialized.\n- Dropping a trigger needs evidence that another trigger still arms adoption PRs after CI and review complete (see #4075, #4233, #4756).\n- Never retry a write or a 4xx answer.\n- Cancelling runs other than superseded sqlglot-delivery runs needs owner approval.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work in a linked worktree (make worktree-create). Commit as Joe Harris <joeharris76@gmail.com>, stage paths explicitly, never git add -A.\n- Publish through make pr-preflight or make cloud-handoff, then make pr-arm on green required CI and a passing review-gate. No bypasses. Never post Stand-in review, Review adjudication or Review backoff reset; settings and rulesets are owner-only.\n- A failed gate is reported to the owner, never re-scoped. Report only observed results and name anything not run.\n- Keep the read-only verification, provenance and wheel-hash checks from #5070 unchanged.",
   "links": [
     ".github/workflows/sqlglot-delivery.yml",
@@ -95,6 +106,14 @@
       "op": "update",
       "op_id": "2aecb41eeb354176b5f563082a1188b3",
       "session_id": "2514d23b03904730aff9362a5ab4f80e"
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-25T17:44:06Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "70fbe8addb98462a933bd0747af937ad",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
     }
   ]
 }
