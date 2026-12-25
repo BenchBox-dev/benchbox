@@ -1,0 +1,30 @@
+{
+  "acceptance": [
+    "Decision gate: reproduce first, using one committed throwaway branch, once from a shell and once as a service. Compare exit status, environment names, PATH, HOME, login access and raw output size. If it no longer fails in three service runs, record that, improve only the error message, and close.",
+    "Decision gate: if the cause is in the claude CLI or the service supervisor and not in BenchBox, do not work around it with retries. Refuse early with a message that says to use an ordinary shell, and record the cause here.",
+    "Pass: either three of three hand-offs run as a service print a session ID, or the command refuses before it contacts the cloud and names the fix.",
+    "Pass: on failure the message states whether claude exited (with its status) or was still running, and says that a session may exist. Unit tests cover exited, silent and waiting-for-input cases.",
+    "Fail: the timeout is only made longer, a hand-off is retried automatically, or a failure can leave an unreported cloud session running.",
+    "Guardrails: start no more than six cloud sessions in total, and account for each one. Print environment variable names only, never values. Do not change the report-branch protocol, and never use claude --teleport.",
+    "Guardrails: open PR #5087 (cloud-handoff-provider-contract-20261214) edits the same script and tests. Keep the change small and record on that item what it must keep.",
+    "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
+    "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off. Close with a merged PR, required CI and hosted review."
+  ],
+  "context": "Failed: three service runs on 2026-12-24 (items for PRs #5313 and #5317), claude CLI 2.1.355, the last one with MODEL=sonnet EFFORT=medium. Worked: shell runs session_01XSrqkExutEj4kLMfmM4149 and session_01XSrqkE3rG9hdQ4DvK4Dsv9. PR #5310 already prints the session link before the report is pushed; that is a different fault and is fixed. The logs were temporary and are gone.",
+  "description": "Problem: on 2026-12-24 `make cloud-handoff` ran three times as an o2ctl background service. Each time it exited with `claude --cloud printed no session id within 180s; last output:` and an empty last output. Twice from an ordinary shell, on the same Mac and scripts, it returned a session ID. Agents are told to hand off when the host lock is busy and often run it in the background, so this blocks the documented path.\n\nThe cause is unknown. create_session in scripts/cloud_handoff.py starts claude on its own pseudo-terminal, so a missing terminal alone does not explain it. A second problem is that the error cannot separate `claude printed nothing`, `claude exited early` and `claude is waiting for input`. Whether any of the three failures did start a cloud session was not established.\n\nOutcome: background hand-offs work, or are refused at once with the reason.",
+  "links": [
+    "scripts/cloud_handoff.py",
+    "docs/agent/cloud-builder.md",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5310"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T18:42:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "2da594be27475464fee41ca835f04a86",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

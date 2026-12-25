@@ -32986,6 +32986,13 @@
       "status": "done",
       "title": "Make a cloud-handoff local review DO NOT SHIP actionable by showing its findings"
     },
+    "cloud-handoff-no-session-id-as-service-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "make cloud-handoff gets no session ID when it runs as a supervised background service"
+    },
     "cloud-handoff-operational-readiness-20261214": {
       "claim": null,
       "needs": [
