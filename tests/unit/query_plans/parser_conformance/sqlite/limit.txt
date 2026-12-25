@@ -1,0 +1,2 @@
+QUERY PLAN
+3|0|SCAN orders

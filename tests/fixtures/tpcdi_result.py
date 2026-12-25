@@ -258,8 +258,6 @@ def build_complete_payload(
     native: bool = False,
 ) -> dict[str, Any]:
     class Target:
-        allow_third_party_extensions = False
-
         def get_target_dialect(self) -> str:
             return "duckdb"
 
@@ -297,7 +295,6 @@ def build_complete_payload(
         mock.patch.object(phases, "verify_staging", lambda _path: manifest),
         mock.patch.object(result_block, "_source_evidence", _stored_digen_source_evidence),
         mock.patch.object(benchmark_module, "source_generator", _stored_digen_source_generator),
-        mock.patch.object(benchmark_module, "prepare_xml_reader", lambda *_args, **_kwargs: None),
         mock.patch.object(benchmark_module, "run_initialization", lambda *_args, **_kwargs: initialization),
         tempfile.TemporaryDirectory() as output,
     ):
@@ -344,7 +341,7 @@ def as_polars_dataframe(payload: dict[str, Any]) -> dict[str, Any]:
     block = payload["benchmark"]["tpcdi"]
     etl, audit, key = block["etl"], block["audit"], "polars:dataframe"
     etl["platform"] = "polars"
-    etl["strategies"] = dict(rule["tpcdi_etl"]["strategies"][key])
+    etl["strategies"] = dict(rule["tpcdi_etl"]["accepted_strategies"][key][-1])
     etl["sql_sha256"] = rule["tpcdi_etl"]["accepted_sql_sha256"][key][-1]
     audit["engine"] = "duckdb-export"
     audit["approved_modifications"] = list(rule["tpcdi_audit"]["approved_modifications"][key])

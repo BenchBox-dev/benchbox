@@ -1,0 +1,7 @@
+logical_plan | Projection: orders.o_id
+             |   Sort: orders.o_total DESC NULLS FIRST, fetch=5
+             |     TableScan: orders projection=[o_id, o_total]
+physical_plan | ProjectionExec: expr=[o_id@0 as o_id]
+              |   SortExec: TopK(fetch=5), expr=[o_total@1 DESC], preserve_partitioning=[false]
+              |     DataSourceExec: file_groups={1 group: [[data/orders.parquet]]}, projection=[o_id, o_total], file_type=parquet, predicate=DynamicFilter [ empty ], sort_order_for_reorder=[o_total@1 DESC], reverse_row_groups=true, dynamic_rg_pruning=eligible
+              |

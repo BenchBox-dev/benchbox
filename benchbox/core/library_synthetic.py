@@ -86,6 +86,21 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
         self.schemas = schemas
         self.seed = seed
 
+    @classmethod
+    def for_benchmark(
+        cls, benchmark: Any, name: str, label: str, schemas: Mapping[str, Mapping[str, Any]]
+    ) -> LibrarySyntheticSource:
+        return cls(
+            name,
+            label,
+            benchmark.scale_factor,
+            schemas,
+            seed=benchmark.seed,
+            binding=synthetic_binding(benchmark),
+            data_organization=benchmark._data_organization,
+            **benchmark._compression_kwargs,
+        )
+
     def generate(
         self,
         output_dir: Path,

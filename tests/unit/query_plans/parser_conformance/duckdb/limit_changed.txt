@@ -1,0 +1,21 @@
+[
+    {
+        "name": "STREAMING_LIMIT",
+        "children": [
+            {
+                "name": "SEQ_SCAN",
+                "children": [],
+                "extra_info": {
+                    "Table": "memory.main.orders",
+                    "Type": "Sequential Scan",
+                    "Projections": "o_id",
+                    "Estimated Cardinality": "1000"
+                }
+            }
+        ],
+        "extra_info": {
+            "Limit": "7",
+            "Estimated Cardinality": "0"
+        }
+    }
+]

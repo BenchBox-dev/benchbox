@@ -21,7 +21,7 @@ from .workload import ClickHouseWorkloadMixin
 logger = logging.getLogger(__name__)
 
 _DEFAULT_EXPLAIN_PLAN = "EXPLAIN PLAN"
-_CLASSIC_EXPLAIN_PLAN = f"{_DEFAULT_EXPLAIN_PLAN} actions = 0, pretty = 0, compact = 0"
+_CLASSIC_EXPLAIN_PLAN = f"{_DEFAULT_EXPLAIN_PLAN} actions = 1, pretty = 0, compact = 0"
 _UNSUPPORTED_CLASSIC_EXPLAIN_OPTION_RE = re.compile(
     r'Unknown setting ["\']?(?:actions|pretty|compact)["\']? for EXPLAIN PLAN query',
     re.IGNORECASE,
@@ -136,6 +136,9 @@ class ClickHouseAdapter(
         try:
             result = connection.execute(f"{_CLASSIC_EXPLAIN_PLAN} {query}")
         except Exception as exc:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(exc)
             if not _is_unsupported_classic_explain_option_error(exc):
                 self.logger.debug("Could not get ClickHouse query plan with %s: %s", _CLASSIC_EXPLAIN_PLAN, exc)
                 return None
@@ -147,6 +150,9 @@ class ClickHouseAdapter(
             try:
                 result = connection.execute(f"{_DEFAULT_EXPLAIN_PLAN} {query}")
             except Exception as fallback_exc:
+                from benchbox.platforms.base.result_capture import note_explain_error
+
+                note_explain_error(fallback_exc)
                 self.logger.debug(
                     "Could not get ClickHouse query plan with %s: %s", _DEFAULT_EXPLAIN_PLAN, fallback_exc
                 )
@@ -155,6 +161,9 @@ class ClickHouseAdapter(
         try:
             return join_explain_rows(list(result)) if result else None
         except Exception as exc:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(exc)
             self.logger.debug("Could not format ClickHouse query plan rows: %s", exc)
             return None
 

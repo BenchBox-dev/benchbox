@@ -645,7 +645,7 @@ class TestDisplayInteractivePreviewAllParams:
             compress_data=True,
             compression_type="zstd",
             compression_level=9,
-            options={"table_format": "delta", "table_format_compression": "zstd"},
+            options={"table_format": "delta", "table_format_compression": "snappy"},
         )
 
         display_interactive_preview(
@@ -683,7 +683,7 @@ class TestDisplayInteractivePreviewAllParams:
         assert "--tuning tuned" in result
         assert "--seed 42" in result
         assert "--table-mode external" in result
-        assert "--table-format delta:zstd" in result
+        assert "--table-format delta:snappy" in result
         assert "--compression zstd:9" in result
         assert "--force all" in result
         assert "--official" in result
@@ -744,7 +744,7 @@ class TestDisplayInteractivePreviewAllParams:
             display_name="TPC-H",
             scale_factor=0.01,
             compress_data=False,
-            options={"table_format": "iceberg", "table_format_compression": "zstd"},
+            options={"table_format": "iceberg", "table_format_compression": "snappy"},
         )
 
         display_interactive_preview(
@@ -755,7 +755,7 @@ class TestDisplayInteractivePreviewAllParams:
         )
 
         result = re.sub(r"\x1b\[[0-9;]*m", "", output.getvalue())
-        assert "--table-format iceberg:zstd" in result
+        assert "--table-format iceberg:snappy" in result
 
 
 class TestPromptPhases:
@@ -1212,7 +1212,7 @@ class TestPromptTableFormat:
         mock_prompt.side_effect = ["2", "2"]
         fmt, compression = prompt_table_format("duckdb")
         assert fmt == "parquet"
-        assert compression == "zstd"
+        assert compression == "snappy"
 
     @patch("benchbox.cli.benchmarks.Prompt.ask")
     @patch("benchbox.cli.benchmarks.Confirm.ask")
@@ -1232,7 +1232,7 @@ class TestPromptTableFormat:
         mock_prompt.side_effect = ["4", "1"]
         fmt, compression = prompt_table_format("databricks")
         assert fmt == "delta"
-        assert compression == "snappy"
+        assert compression == "zstd"
 
     @patch("benchbox.cli.benchmarks.Prompt.ask")
     @patch("benchbox.cli.benchmarks.Confirm.ask")
@@ -1252,7 +1252,7 @@ class TestPromptTableFormat:
         mock_prompt.side_effect = ["2", "4"]
         fmt, compression = prompt_table_format("duckdb")
         assert fmt == "parquet"
-        assert compression is None
+        assert compression == "none"
 
     @patch("benchbox.cli.benchmarks.Prompt.ask")
     @patch("benchbox.cli.benchmarks.Confirm.ask")

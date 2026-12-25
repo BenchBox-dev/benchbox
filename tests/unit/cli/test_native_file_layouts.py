@@ -155,3 +155,74 @@ def test_partitioned_and_plain_tables_share_the_requested_codec(tmp_path: Path) 
     files = list((tmp_path / "out").rglob("*.parquet"))
     assert {path.parent.name for path in files} > {"o_orderstatus=F"}
     assert {pq.read_metadata(path).row_group(0).column(0).compression for path in files} == {"GZIP"}
+
+
+def _invoke(output: Path, suite: str, *extra: str) -> Result:
+    command = ["run", "--platform", "duckdb", "--benchmark", suite, "--scale", "0.01", "--phases", "generate"]
+    return CliRunner().invoke(cli, [*command, "--output", str(output), "--non-interactive", "--no-progress", *extra])
+
+
+@pytest.mark.parametrize(
+    ("layout", "codec"),
+    [
+        (("--presort", "parquet-sorted"), "gzip"),
+        (("--file-layout", "partition=orders.o_orderstatus"), "none"),
+        (("--presort", "delta-sorted"), "snappy"),
+        (("--presort", "iceberg-sorted", "--table-format", "iceberg"), "gzip"),
+    ],
+)
+def test_organized_files_use_the_requested_codec(tmp_path: Path, layout: tuple[str, ...], codec: str) -> None:
+    result = _invoke(tmp_path / "organized", "tpch", *layout, "--compression", codec)
+
+    assert result.exit_code == 0, result.output
+    manifest = _manifest(tmp_path / "organized")
+    assert manifest["data_organization"]["compression"] == codec
+    files = [path for path in (tmp_path / "organized").rglob("*.parquet") if "_delta_log" not in path.parts]
+    written = {pq.ParquetFile(path).metadata.row_group(0).column(0).compression for path in files}
+    assert written == {"UNCOMPRESSED" if codec == "none" else codec.upper()}
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        (("--presort", "parquet-sorted", "--compression", "zstd:9"), "take no compression level"),
+        (("--presort", "delta-sorted", "--compression", "gzip:5"), "take no compression level"),
+        (("--file-layout", "partition=orders.o_orderstatus", "--compression", "xz"), "snappy, gzip, zstd, none"),
+        (
+            ("--presort", "iceberg-sorted", "--table-format", "iceberg:zstd", "--compression", "gzip"),
+            "Conflicting Parquet codecs",
+        ),
+    ],
+)
+def test_a_codec_that_organized_files_cannot_use_is_refused_before_writing(
+    tmp_path: Path, extra: tuple[str, ...], message: str
+) -> None:
+    result = _invoke(tmp_path / "organized", "tpch", *extra)
+
+    assert result.exit_code != 0
+    assert message in " ".join(result.output.split())
+    assert not [path for path in (tmp_path / "organized").rglob("*") if path.is_file()]
+
+
+def test_datavault_says_its_own_tables_are_not_organized(tmp_path: Path) -> None:
+    result = _invoke(tmp_path / "vault", "datavault", "--file-layout", "partition=orders.o_orderstatus")
+
+    assert result.exit_code == 0, result.output
+    assert "the Data Vault tables are not organized" in " ".join(result.output.split())
+
+
+@pytest.mark.parametrize("sorted_tables", [True, False])
+def test_a_tuning_file_that_sorts_tables_takes_a_parquet_codec(tmp_path: Path, sorted_tables: bool) -> None:
+    tuning = tmp_path / "tuning.yaml"
+    sorting = "    sorting: [{name: o_orderkey, type: INTEGER, order: 1}]\n" if sorted_tables else ""
+    tuning.write_text(f"table_tunings:\n  orders:\n    table_name: orders\n{sorting}", encoding="utf-8")
+    command = ["run", "--platform", "duckdb", "--benchmark", "tpch", "--scale", "0.01", "--phases", "generate"]
+    options = ["--tuning", str(tuning), "--compression", "snappy", "--non-interactive", "--no-progress"]
+    result = CliRunner().invoke(cli, [*command, *options, "--output", str(tmp_path / "out")])
+    if not sorted_tables:
+        assert result.exit_code == 2, result.output
+        assert "Invalid compression type 'snappy'" in result.output
+        assert not (tmp_path / "out").exists()
+        return
+    assert result.exit_code == 0, result.output
+    assert _manifest(tmp_path / "out")["data_organization"]["compression"] == "snappy"

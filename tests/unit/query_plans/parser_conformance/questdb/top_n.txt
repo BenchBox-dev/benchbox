@@ -1,0 +1,7 @@
+SelectedRecord
+    Async Top K lo: 5 workers: 10
+      filter: null
+      keys: [o_total desc]
+        PageFrame
+            Row forward scan
+            Frame forward scan on: orders

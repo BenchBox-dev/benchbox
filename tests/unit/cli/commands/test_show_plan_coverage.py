@@ -204,3 +204,26 @@ def test_show_plan_prints_measured_values_from_saved_bundle(tmp_path: Path) -> N
 
     assert result.exit_code == 0, result.output
     assert "actual: rows=100, time=" in result.output
+
+
+def test_show_plan_keeps_bracketed_plan_text(tmp_path: Path) -> None:
+    scan = LogicalOperator(
+        operator_type=LogicalOperatorType.SCAN,
+        operator_id="scan_1",
+        table_name="t",
+        filter_expressions=["[col] > 1"],
+    )
+    root = LogicalOperator(
+        operator_type=LogicalOperatorType.AGGREGATE,
+        operator_id="agg_1",
+        aggregation_functions=["sum(x)"],
+        children=[scan],
+    )
+    main_path = _write_real_bundle(tmp_path, plan=QueryPlanDAG(query_id="1", platform="duckdb", logical_root=root))
+
+    mod = importlib.import_module("benchbox.cli.commands.show_plan")
+    result = CliRunner().invoke(mod.show_plan, ["--run", str(main_path), "--query-id", "1"])
+
+    assert result.exit_code == 0, result.output
+    assert "aggs=[sum(x)]" in result.output
+    assert "filter='[col] > 1'" in result.output

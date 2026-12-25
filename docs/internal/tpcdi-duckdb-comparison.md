@@ -255,14 +255,12 @@ audit on DuckDB in one invocation, through the DuckDB adapter:
 
 ```bash
 uv run -- python scripts/tpcdi/run_phases.py --scale-factor 3 \
-  --staging <DIGen output> --database <new .duckdb> --output <result .json> \
-  --allow-third-party-extensions
+  --staging <DIGen output> --database <new .duckdb> --output <result .json>
 ```
 
 The CLI was closed during this comparison. The adapter's load phase first checks the staging
 manifest, refusing staging that changed or was generated at another scale
-factor, and loads the extension that reads CustomerMgmt.xml; neither step is
-timed. It then runs initialization: it drops and
+factor; that step is not timed. It then runs initialization: it drops and
 recreates the warehouse and the raw staging tables, runs Appendix B for BatchID
 0 and stores the completion record's timestamp and the monotonic time taken
 when it commits. The power phase refuses to start unless initialization ran in

@@ -187,26 +187,23 @@ class QueryPlanParser(ABC):
         normalized = re.sub(r"[^a-z0-9]+", "_", operator_type.lower())
         return f"{normalized}_{self._operator_id_counter}"
 
-    def _harmonize_join_type(self, native_join_type: str) -> JoinType:
-        normalized = native_join_type.lower().strip()
-
-        if "inner" in normalized:
-            return JoinType.INNER
-        elif "left" in normalized or "left outer" in normalized:
-            return JoinType.LEFT
-        elif "right" in normalized or "right outer" in normalized:
-            return JoinType.RIGHT
-        elif "full" in normalized or "full outer" in normalized:
-            return JoinType.FULL
-        elif "cross" in normalized:
-            return JoinType.CROSS
-        elif "semi" in normalized:
-            return JoinType.SEMI
-        elif "anti" in normalized:
-            return JoinType.ANTI
-        else:
-            logger.debug("Unknown join type '%s', defaulting to INNER", native_join_type)
-            return JoinType.INNER
+    def _harmonize_join_type(self, native_join_type: str) -> JoinType | None:
+        normalized = native_join_type.lower()
+        for keyword, join_type in (
+            ("semi", JoinType.SEMI),
+            ("anti", JoinType.ANTI),
+            ("mark", JoinType.MARK),
+            ("single", JoinType.SINGLE),
+            ("inner", JoinType.INNER),
+            ("left", JoinType.LEFT),
+            ("right", JoinType.RIGHT),
+            ("full", JoinType.FULL),
+            ("cross", JoinType.CROSS),
+        ):
+            if keyword in normalized:
+                return join_type
+        logger.debug("Unknown join type '%s'", native_join_type)
+        return None
 
     def _harmonize_operator_type(self, native_operator: str) -> LogicalOperatorType:
         normalized = native_operator.lower().strip()

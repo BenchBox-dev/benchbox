@@ -8,6 +8,8 @@ on:
         type: choice
         required: true
         options:
+          - tpch
+          - tpcds
           - ssb
           - tpch_skew
           - h2odb
@@ -18,7 +20,7 @@ on:
           - amplab
           - tsbs_devops
       scale:
-        description: Scale factor (Join Order synthetic is limited to 1 on this runner)
+        description: Scale factor
         type: choice
         required: true
         options: ['1', '10']
@@ -32,11 +34,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
-      - name: Check legacy generator memory requirements
-        if: inputs.benchmark == 'joinorder_synthetic' && inputs.scale == '10'
+      - name: Free disk space
         run: |
-          echo "::error::Legacy Join Order synthetic SF 10 exceeds the hosted runner's memory. Select SF 1."
-          exit 1
+          df -h / /mnt
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force >/dev/null || true
+          df -h / /mnt
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
@@ -58,7 +61,8 @@ jobs:
           PY
           )
           curl --fail --silent --show-error --proto '=https' "$url" -o "$RUNNER_TEMP/${url##*/}"
-      - name: Compare native and legacy output on the same host
+      - name: Compare native plain and organized output on the same host
+        timeout-minutes: 330
         env:
           GH_TOKEN: ${{ github.token }}
           BENCHMARK: ${{ inputs.benchmark }}
@@ -67,10 +71,13 @@ jobs:
           set -euo pipefail
           uv run --no-sync -- python -m _project.scripts.measure_datagen_organized \
             --released-wheel "$RUNNER_TEMP"/benchbox_datagen-*.whl --workdir "$RUNNER_TEMP/organized" \
-            --case "$BENCHMARK" --scales "$SCALE" --runs 3 --timeout 2100 --legacy-timeout 4500 \
-            > "$RUNNER_TEMP/comparison.json"
+            --case "$BENCHMARK" --scales "$SCALE" --runs 3 --timeout 900 --validation-timeout 3600 \
+            --report "$RUNNER_TEMP/comparison.json"
+      - name: Require a report
+        if: always()
+        run: test -s "$RUNNER_TEMP/comparison.json"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always() && !(inputs.benchmark == 'joinorder_synthetic' && inputs.scale == '10')
+        if: always()
         with:
           name: organized-datagen-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/comparison.json

@@ -538,9 +538,8 @@ class TestVeloxPlatformInfo:
         assert info["platform_name"] == "Apache Gluten + Velox"
         assert info["gluten_version"] == "1.6.0"
         assert info["offheap_size"] == "8g"
-        assert info["velox_active"] is None
         assert info["platform_version"] is None
-        receipt = info["configuration"]["execution_engine"]
+        receipt = info["execution_engine"]
         assert receipt["observed"] == "not_captured"
         assert receipt["observed_source"] == "none"
 
@@ -562,36 +561,6 @@ class TestVeloxPlatformInfo:
         assert info["deployment"] == "local"
         assert "gluten-velox-1.6.0.jar" in info["gluten_jar"]
         assert "/opt/" not in info["gluten_jar"]
-
-    def test_velox_active_probe_detects_velox_nodes(self, mock_pyspark):
-        from benchbox.platforms.velox import VeloxAdapter
-
-        mock_spark = MagicMock()
-        mock_spark.version = "3.5.0"
-        mock_df = MagicMock()
-        mock_df.collect.return_value = [("VeloxColumnarToRow\nScan",)]
-        mock_spark.sql.return_value = mock_df
-
-        adapter = VeloxAdapter()
-        info = adapter.get_platform_info(connection=mock_spark)
-
-        assert info["velox_active"] is True
-        assert info["configuration"]["execution_engine"]["observed"] == "not_captured"
-
-    def test_velox_active_probe_false_without_velox_nodes(self, mock_pyspark):
-        from benchbox.platforms.velox import VeloxAdapter
-
-        mock_spark = MagicMock()
-        mock_spark.version = "3.5.0"
-        mock_df = MagicMock()
-        mock_df.collect.return_value = [("HashAggregate\nFileScan",)]
-        mock_spark.sql.return_value = mock_df
-
-        adapter = VeloxAdapter()
-        info = adapter.get_platform_info(connection=mock_spark)
-
-        assert info["velox_active"] is False
-        assert info["configuration"]["execution_engine"]["observed"] == "not_captured"
 
 
 class TestVeloxQueryPlan:

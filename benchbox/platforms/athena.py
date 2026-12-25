@@ -20,6 +20,7 @@ from benchbox.core.results.timer_scope import (
 )
 from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import (
@@ -124,7 +125,7 @@ class AthenaAdapter(PlatformAdapter):
 
         self.data_format = (config.get("data_format") or "parquet").lower()
         self.default_format = config.get("default_format") or "PARQUET"
-        self.compression = config.get("compression") or "SNAPPY"
+        self.compression = config.get("compression") or DEFAULT_OUTPUT_COMPRESSION_TYPE.upper()
         self.cleanup_staging = config.get("cleanup_staging", True)
 
         self._total_data_scanned_bytes = 0

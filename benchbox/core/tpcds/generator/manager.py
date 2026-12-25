@@ -164,7 +164,9 @@ class TPCDSDataGenerator(
             target_dir,
             self.force_regenerate,
             expected_backend=bound_backend.name,
-            expected_compression=resolve_compression_metadata(self) if self._data_organization_config is None else None,
+            expected_compression=resolve_compression_metadata(self)
+            if self.native_organization_config() is None
+            else None,
         )
 
         if not should_regenerate and self.uses_native_datagen:
@@ -262,7 +264,7 @@ class TPCDSDataGenerator(
     def native_parts(self) -> int:
         return (
             1
-            if self._data_organization_config is not None or self.native_table_format() == "parquet"
+            if self.native_organization_config() is not None or self.native_table_format() == "parquet"
             else self.parallel
         )
 

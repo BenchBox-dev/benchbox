@@ -92,7 +92,7 @@ from benchbox.utils.native_datagen import OPEN_TABLE_FORMATS
     default=None,
     metavar="CODEC",
     help=(
-        "Parquet codec with --format parquet, delta or iceberg (snappy, gzip, zstd, none; default: snappy); "
+        "Parquet codec with --format parquet, delta or iceberg (snappy, gzip, zstd, none; default: zstd); "
         "otherwise delimited compression."
     ),
 )
