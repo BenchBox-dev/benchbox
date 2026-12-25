@@ -273,7 +273,7 @@ Every TPC-DI result carries this label: "Derived from TPC-DI. Not an audited TPC
 result; not comparable to TPC Benchmark Results."
 
 - **Platform and status.** TPC-DI is in beta. It runs in SQL mode on DuckDB,
-  DataFusion, ClickHouse Local (chDB), ClickHouse server, PostgreSQL, CedarDB, StarRocks and DuckLake, and in DataFrame mode on Polars
+  DataFusion, ClickHouse Local (chDB), ClickHouse server, PostgreSQL, CedarDB, StarRocks, Doris and DuckLake, and in DataFrame mode on Polars
   (`--platform polars-df`), DataFusion 55.0.0 (`--platform datafusion-df`),
   pandas 3.0.5 (`--platform pandas-df`) and PySpark 4.2.0
   (`--platform pyspark-df`, which needs Java 17 or 21). A
@@ -301,6 +301,7 @@ result; not comparable to TPC Benchmark Results."
   | PostgreSQL, SQL | `postgresql` | 18.6 | 3 |
   | CedarDB, SQL | `cedardb` | v2026-12-02 | 3 |
   | StarRocks, SQL | `starrocks` | 4.1.8 | 3 |
+  | Doris, SQL | `doris` | 4.0.3 | 3 |
   | pandas, DataFrame | `pandas-df` | 3.0.5 | 3 |
   | PySpark, DataFrame | `pyspark-df` | 4.2.0 | 3 |
 
@@ -365,7 +366,10 @@ result; not comparable to TPC Benchmark Results."
   on CedarDB v2026-12-02 only. For StarRocks, use `--platform starrocks` with
   `--platform-option port=19030 --platform-option http_port=18040` for the
   bundled `docker/starrocks/docker-compose.yml`; TPC-DI has run on StarRocks
-  4.1.8 only.
+  4.1.8 only. For Apache Doris, use `--platform doris` with, for the bundled
+  `docker/doris/docker-compose.yml`, `--platform-option port=19031
+  --platform-option http_port=18030 --platform-option be_http_port=18040`; TPC-DI
+  has run on Doris 4.0.3 only.
   For a ClickHouse server, use `--platform clickhouse:server` with
   `--platform-option password=...`. TPC-DI needs version 26.11 or newer and
   refuses an older server before loading anything;

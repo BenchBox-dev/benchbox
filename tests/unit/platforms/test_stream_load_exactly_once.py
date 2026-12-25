@@ -11,6 +11,7 @@ import pytest
 
 from benchbox.platforms import stream_load_labels
 from benchbox.platforms.doris import DorisAdapter
+from benchbox.platforms.doris_tpcdi import DorisTPCDIHooks
 from benchbox.platforms.starrocks import _dependencies
 from benchbox.platforms.starrocks.stream_load import StreamLoadTarget, stream_load
 
@@ -250,6 +251,15 @@ class TestDoris:
         assert _doris_load(adapter, b"1\n", label="mine") == 1
         assert server.stored == [b"1\n"]
         assert server.labels == ["mine", "mine"]
+
+    @pytest.mark.parametrize("faults", [("lost",), (("publish-timeout", "COMMITTED", "VISIBLE"),)])
+    def test_tpcdi_stream_load_stores_a_file_once(self, doris, tmp_path, faults):
+        adapter, server = doris(*faults)
+        staged = tmp_path / "staged.csv"
+        staged.write_bytes(b"1\n2\n")
+        DorisTPCDIHooks(adapter).stream_load("DimTrade", {"format": "csv"}, str(staged))
+        assert server.stored == [b"1\n2\n"]
+        assert len(set(server.labels)) == 1
 
     def test_publish_timeout_waits_for_visibility(self, doris, clock):
         adapter, _ = doris(("publish-timeout", "COMMITTED", "COMMITTED", "VISIBLE"), unreadable_states=1)
