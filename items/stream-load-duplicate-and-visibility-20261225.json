@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Each load of one file or chunk sends one unique label and every retry reuses it. A test on a real server drops the connection after the commit and proves the rows are loaded exactly once on both engines, including the answer that the label already exists.",
+    "After Publish Timeout the loader waits, within a limit, until the transaction is visible, and fails with a clear error if it is not. It never reports a load as done while its rows cannot be read.",
+    "A label that belongs to a failed or aborted load does not block a legitimate reload, and loading the same file into a fresh table in a second run works.",
+    "The existing loader tests and one TPC-H SF0.01 run on each engine pass with unchanged row counts; load time is not measurably slower. Changelog fragment included; completed hosted review and required CI.",
+    "#5340 (Doris TPC-DI) uses the fixed functions, and its two findings are answered with this change."
+  ],
+  "description": "Found by the review of #5340. benchbox/platforms/doris.py (_stream_load_put, _handle_stream_load_response) and benchbox/platforms/starrocks/stream_load.py retry after a connection error, timeout or HTTP 5xx without sending a load label. If the server had committed the first attempt, the retry loads the same rows again. Both also accept the status Publish Timeout as success, although the rows are committed but not yet visible, so a following query can miss them. Every benchmark on these engines uses these loaders; TPC-DI calls the same functions. No Doris or StarRocks result is published as of 2026-12-25.\n\nGates\n- Reproduce both on a real server first (Doris 4.0.3 and StarRocks 4.1.8 from our compose files). If the server already prevents one of them, record how and drop that part.\n- No new user option and no longer default timeouts.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5340"
+  ],
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-25T06:08:42Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ab084558401846138b4afdea94080b1f",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    }
+  ]
+}

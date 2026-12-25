@@ -65160,6 +65160,13 @@
       "status": "done",
       "title": "Stream connection capability is declared twice (class attribute vs manifest) and maintenance skips the gate"
     },
+    "stream-load-duplicate-and-visibility-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Doris and StarRocks: a retried Stream Load can load a file twice, and unpublished rows are treated as readable"
+    },
     "streamline-pytest-run-profiles": {
       "claim": null,
       "needs": [],
