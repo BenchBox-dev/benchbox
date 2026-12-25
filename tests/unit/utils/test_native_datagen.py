@@ -14,6 +14,7 @@ import pytest
 from benchbox import TPCDS, TPCH
 from benchbox.core.clickbench.generator import ClickBenchDataGenerator
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
+from benchbox.core.tpcds.constants import TPCDS_TABLE_NAMES
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
@@ -34,8 +35,12 @@ pytestmark = [
     pytest.mark.fast,
 ]
 
-TPCH_ROWS = {"nation": 25, "region": 5}
-TPCDS_ROWS = {"item": 18_000, "store": 12}
+TPCH_ROWS = {
+    **dict.fromkeys(("customer", "lineitem", "orders", "part", "partsupp", "supplier"), 1),
+    "nation": 25,
+    "region": 5,
+}
+TPCDS_ROWS = {**dict.fromkeys(TPCDS_TABLE_NAMES, 1), "item": 18_000, "store": 12}
 
 
 def _fake_rows(start: int, stop: int) -> bytes:
@@ -148,11 +153,10 @@ def test_tpcds_delimited_files_use_the_dat_extension(monkeypatch: pytest.MonkeyP
     generation = write_native_tables(NativeLibraryRequest("tpcds", 1.0), tmp_path)
     assert generation.version == "0.1.0"
     assert {table: file.path.name for table, file in generation.files.items()} == {
-        "item": "item.dat",
-        "store": "store.dat",
+        table: f"{table}.dat" for table in TPCDS_ROWS
     }
     assert generation.files["item"].rows == 18_000
-    assert sorted(path.name for path in tmp_path.iterdir()) == ["item.dat", "store.dat"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(f"{table}.dat" for table in TPCDS_ROWS)
 
 
 def test_tpch_generator_records_backend_and_version_in_manifest(
@@ -168,10 +172,7 @@ def test_tpch_generator_records_backend_and_version_in_manifest(
     tables = generator.generate()
 
     assert calls == [{"benchmark": "tpch", "format": "tbl", "compression": None, "threads": None}]
-    assert {table: Path(path).name for table, path in tables.items()} == {
-        "nation": "nation.tbl",
-        "region": "region.tbl",
-    }
+    assert {table: Path(path).name for table, path in tables.items()} == {table: f"{table}.tbl" for table in TPCH_ROWS}
     manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
     assert manifest["generator_backend"] == "benchbox-datagen"
     assert manifest["generator_backend_version"] == "0.1.0"
@@ -227,8 +228,8 @@ def test_native_binding_replaces_legacy_data_at_an_unverified_scale_and_then_reu
 @pytest.mark.parametrize(
     ("generator_class", "rows", "names"),
     [
-        (TPCHDataGenerator, TPCH_ROWS, {"nation": "nation.tbl.zst", "region": "region.tbl.zst"}),
-        (TPCDSDataGenerator, TPCDS_ROWS, {"item": ["item.dat.zst"], "store": ["store.dat.zst"]}),
+        (TPCHDataGenerator, TPCH_ROWS, {table: f"{table}.tbl.zst" for table in TPCH_ROWS}),
+        (TPCDSDataGenerator, TPCDS_ROWS, {table: [f"{table}.dat.zst"] for table in TPCDS_ROWS}),
     ],
 )
 def test_native_compression_keeps_codec_and_level_in_the_request_names_and_manifest(
@@ -268,12 +269,9 @@ def test_native_compression_uses_the_codec_default_level_and_removes_other_codec
     generator.generate()
 
     assert [call["compression"] for call in calls] == [{"codec": "zstd", "level": 3}]
-    assert sorted(path.name for path in tmp_path.iterdir()) == [
-        "_datagen_manifest.json",
-        "keep.tbl.gz",
-        "nation.tbl.zst",
-        "region.tbl.zst",
-    ]
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(
+        ["_datagen_manifest.json", "keep.tbl.gz", *(f"{table}.tbl.zst" for table in TPCH_ROWS)]
+    )
 
 
 def test_native_compression_applies_to_tables_outside_the_layout(
@@ -304,8 +302,7 @@ def test_tpcds_generator_records_backend_and_row_counts_in_manifest(
 
     assert calls == [{"benchmark": "tpcds", "format": "tbl", "compression": None, "threads": None}]
     assert {table: [path.name for path in paths] for table, paths in tables.items()} == {
-        "item": ["item.dat"],
-        "store": ["store.dat"],
+        table: [f"{table}.dat"] for table in TPCDS_ROWS
     }
     manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
     assert manifest["generator_backend"] == "benchbox-datagen"
@@ -321,7 +318,7 @@ def test_tpcds_native_subscale_generates_through_the_library(monkeypatch: pytest
     generator.datagen_binding = BoundDatagenBackend("native", None)
     generator.generate()
     assert [call["benchmark"] for call in calls] == ["tpcds"]
-    assert sorted(path.name for path in tmp_path.glob("*.dat")) == ["item.dat", "store.dat"]
+    assert sorted(path.name for path in tmp_path.glob("*.dat")) == sorted(f"{table}.dat" for table in TPCDS_ROWS)
 
 
 def test_bind_datagen_backend_reaches_wrapper_implementation_and_generator() -> None:
@@ -492,7 +489,7 @@ def test_native_parquet_checks_explicit_count_when_enabled(monkeypatch, tmp_path
     options = ConversionOptions(validate_row_count=validate_rows, expected_row_count=0)
     orchestrator = FormatConversionOrchestrator()
     if validate_rows:
-        with pytest.raises(RuntimeError, match="expected 0, found (5|25) in Parquet"):
+        with pytest.raises(RuntimeError, match="expected 0, found (1|5|25) in Parquet"):
             orchestrator.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas={}, options=options)
         assert "parquet" not in json.loads(manifest_path.read_text(encoding="utf-8"))["formats"]
     else:
@@ -919,3 +916,15 @@ def test_manifest_part_entries_resolve_to_every_part_for_loaders(
     manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
 
     assert generator._paths_from_manifest(tmp_path, manifest) == tables
+
+
+def test_a_requested_table_the_library_does_not_return_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    rows = {table: count for table, count in TPCH_ROWS.items() if table != "orders"}
+    _fake_library(monkeypatch, rows)
+    generator = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path)
+    generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
+
+    with pytest.raises(DatagenBackendError, match="orders"):
+        generator.generate()

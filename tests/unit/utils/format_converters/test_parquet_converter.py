@@ -965,7 +965,7 @@ class TestParquetStreamingAndBenchmarkCompatibility:
 
         legacy_pq_dir = tmp_path / "legacy_mixed_pq"
         legacy_pq_dir.mkdir()
-        (legacy_pq_dir / "nation.tbl").write_text("0|ALGERIA|\n", encoding="utf-8")
+        (legacy_pq_dir / "nation.tbl").write_bytes(b"0|ALGERIA|\n")
         (legacy_pq_dir / "nation.parquet").write_bytes(b"PAR1")
         (legacy_pq_dir / "_datagen_manifest.json").write_text(
             json.dumps(
@@ -999,7 +999,7 @@ class TestParquetStreamingAndBenchmarkCompatibility:
         )
         assert _validate_manifest_if_present(_LegacyMixedBench(), cfg_no_fmt, quiet=True, platform_name="duckdb")[
             ::2
-        ] == (True, "present")
+        ] == (False, "present")
         assert _validate_manifest_if_present(_LegacyMixedBench(), cfg_no_fmt, quiet=True, platform_name="lakesail")[
             ::2
         ] == (False, "present")
@@ -1007,6 +1007,13 @@ class TestParquetStreamingAndBenchmarkCompatibility:
             False,
             "present",
         )
+
+        manifest_file = legacy_pq_dir / "_datagen_manifest.json"
+        tbl_first = json.loads(manifest_file.read_text(encoding="utf-8")) | {"format_preference": ["tbl", "parquet"]}
+        manifest_file.write_text(json.dumps(tbl_first), encoding="utf-8")
+        assert _validate_manifest_if_present(_LegacyMixedBench(), cfg_no_fmt, quiet=True, platform_name="duckdb")[
+            ::2
+        ] == (True, "present")
 
     def test_pre_streaming_parquet_manifest_is_stale_for_parquet_runs(self, tmp_path):
         from benchbox.core.tpch_skew.generator import TPCHSkewDataGenerator

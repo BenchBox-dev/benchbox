@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed DataFrame platforms logging CSV parse errors for data that mixes Parquet and text tables, such as a partitioned layout. Parquet tables are now used as they are."
+    }
+  ]
+}
