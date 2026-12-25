@@ -62,6 +62,7 @@ ALLOWED_INTERNAL_CLI_FILES = {
     "benchbox/cli/platform_defaults.py",
     "benchbox/cli/platform.py",
     "benchbox/cli/run_resolution.py",
+    "benchbox/cli/tpcdi_inputs.py",
     "benchbox/cli/run_platform_resolution.py",
     "benchbox/cli/run_interactive.py",
     "benchbox/cli/preferences.py",
