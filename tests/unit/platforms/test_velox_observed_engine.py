@@ -161,6 +161,14 @@ def test_full_fallback_is_exported_as_standard_and_fails_validation(velox_adapte
     assert velox_adapter._determine_overall_validation_status(_passing_validation()) == "FAILED"
 
 
+def test_full_fallback_fails_validation_even_when_one_plan_is_unreadable(velox_adapter):
+    spark = _spark_returning({"select 1": PLANS["vanilla"], "select 2": PLANS["no_physical_section"]})
+    velox_adapter.record_query_engine_observation(spark, "select 1", "q1")
+    velox_adapter.record_query_engine_observation(spark, "select 2", "q2")
+    velox_adapter.get_platform_info(spark)
+    assert velox_adapter._determine_overall_validation_status(_passing_validation()) == "FAILED"
+
+
 def test_partial_fallback_keeps_the_validation_verdict(velox_adapter):
     spark = _spark_returning({"select 1": PLANS["offloaded"], "select 2": PLANS["vanilla"]})
     velox_adapter.record_query_engine_observation(spark, "select 1", "q1")
