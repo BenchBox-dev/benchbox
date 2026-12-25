@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The cause is identified: BenchBox, PySpark or this machine.",
+    "Ten local TPC-H power runs in a row at scale 0.01 on the locked Spark version finish with 22 of 22 queries, or the limitation is documented and the supported Spark versions say so."
+  ],
+  "context": "Seen 2026-12-25 on develop 54537664f8. 10 of 11 local runs failed on Spark 4.2.0: 8 of 8 with a Delta package, 1 of 1 with an unrelated package, 1 of 2 with plain Parquet and no package. Raising the driver to 4 GB and using Delta 4.5.0 made no difference. Spark 4.1.x passed 3 of 3 runs. The same null DAGScheduler message had a BenchBox cause once before: a temporary connection stopped the shared session (#3977), so check that first.",
+  "description": "On Spark 4.2.0 with JDK 17 (macOS arm64), a local TPC-H power run at scale 0.01 often fails partway. One query fails with 'DAGScheduler.cleanupQueryJobs ... SparkContext.dagScheduler() is null', then every later query gets 'Connection refused', so the Spark process has gone. The failing query differs each time. The command exits 1, so no wrong result is published.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T14:35:08Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fa14122ed49a49b5b4b7b323a6746be4",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

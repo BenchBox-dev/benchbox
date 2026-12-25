@@ -62988,6 +62988,13 @@
       "status": "done",
       "title": "Widen the auto-merge soundness-review surface to cover oracle-adjacent assets"
     },
+    "spark-4-2-session-dies-mid-power-run": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Spark 4.2 stops partway through a local TPC-H power run"
+    },
     "spark-adapter-create-connection-jdk17-dagscheduler": {
       "claim": null,
       "needs": [
