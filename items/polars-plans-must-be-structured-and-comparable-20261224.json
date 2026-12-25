@@ -4,6 +4,7 @@
     "PR merged with the rubric tests; hosted review SHIP; merge SHA recorded.",
     "compare output for two published Polars results recorded from develop."
   ],
+  "closing_note": "#5326 merged as 6d28b5705f on 2026-12-25; hosted review SHIP, no open findings. All 200 published Polars plans parse into trees. compare on the published SSB SF 0.01 results 568420f0 and d5fc7790 reports 13 plans compared, 13 unchanged. The MCP plan tool also reads saved Polars text.",
   "context": "PR mapping: #5318 closed as superseded; its commits are in #5326 (head 4e2c22c790). That PR also makes the MCP plan tool read saved Polars text, which failed with KeyError query_id before. Checked on both published TPC-H Polars plan files.",
   "decisions": [
     {
@@ -49,6 +50,15 @@
       "generation": "2050db15ee0f4727b2a53279997e93f6",
       "op": "take",
       "op_id": "c745f20aad9344279c665285652c0e95",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-25T16:02:06Z",
+      "client": "omp-coding-agent",
+      "generation": "2050db15ee0f4727b2a53279997e93f6",
+      "op": "finish",
+      "op_id": "6c41925951ad48979ce0e34a947ecacd",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
