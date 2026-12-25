@@ -134,7 +134,7 @@
       "text": "'Keep waiting; nothing after it closes until all 44 are done.' No Linux-only closeout."
     }
   ],
-  "description": "Problem: no native organized output has been certified on either host. Outcome: 44 cells (11 benchmarks, SF 1 and 10, two hosts), each with three matched samples, pass or fail against the budgets, published with their limits.\nDecision gates: needs the merged harness and released wheel. Before the first counted cell, create a branch at the frozen merged revision: dispatch every Linux cell on it and run every Mac cell from a clean checkout of it, never develop. Keep it until the reports are merged. If the harness must change, freeze again and rerun every cell. If the Mac still refuses admission after the approved cleanup, tell the owner which resource blocks it and keep waiting.\nGuardrails: standard Actions minutes and the locked local host only; at least 50 GiB free disk; budgets never change.",
+  "description": "Problem: no native organized output has been certified on either host. Outcome: 44 cells (11 benchmarks, SF 1 and 10, two hosts), three matched samples each, pass or fail against the budgets, published with their limits.\nDecision gates: count only cells from the frozen merged revision, run from its own branch, never develop. If the harness must change, freeze again and rerun every cell. If the Mac refuses admission, keep waiting (owner, 2026-12-24).\nGuardrails: standard Actions minutes and the locked local host only; at least 50 GiB free disk; budgets never change.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -408,6 +408,14 @@
       "op": "take",
       "op_id": "ba1f2cb5bb1d49bfacfcb4275550aa47",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T21:56:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ed40bbd6d77645c99545204fb7674f47",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
