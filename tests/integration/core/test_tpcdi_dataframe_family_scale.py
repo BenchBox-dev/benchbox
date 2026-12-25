@@ -75,7 +75,7 @@ def adapter_context(engine: str):
     if engine == "dask":
         from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
 
-        return DaskDataFrameAdapter(execution_engine="threaded").create_etl_context()
+        return DaskDataFrameAdapter().create_etl_context()
     from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 
     return DataFusionDataFrameAdapter().create_context()

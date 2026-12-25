@@ -293,9 +293,9 @@ result; not comparable to TPC Benchmark Results."
   | ClickHouse Local, SQL | `clickhouse-local` | 4.5.0 | 10 |
   | Polars, DataFrame | `polars-df` | 2.1.0 | 10 |
   | DataFusion, DataFrame | `datafusion-df` | 55.0.0 | 5 |
+  | pandas, DataFrame | `pandas-df` | 3.0.5 | 5 |
   | PostgreSQL, SQL | `postgresql` | 18.6 | 3 |
   | CedarDB, SQL | `cedardb` | v2026-12-02 | 3 |
-  | pandas, DataFrame | `pandas-df` | 3.0.5 | 3 |
 
   The ClickHouse Local version is the chDB package version. DataFusion,
   Polars and pandas keep the warehouse in memory, so durability (clause 3.4.6)

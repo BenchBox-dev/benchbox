@@ -325,7 +325,9 @@ def _guarded_subset(benchmark, scale_factor, platform, queries, available):
 
 
 class TestTpcdiEstimate:
-    @pytest.mark.parametrize(("platform", "scale_factor"), [("polars", 3.0), ("polars", 5.0), ("pandas", 3.0)])
+    @pytest.mark.parametrize(
+        ("platform", "scale_factor"), [("polars", 3.0), ("polars", 5.0), ("pandas", 3.0), ("pandas", 5.0)]
+    )
     def test_estimate_stays_above_each_measured_peak_by_the_margin(self, platform, scale_factor):
         measured = MEASURED_PEAKS[(TPCDI_POWER, "tpcdi", platform, scale_factor)]
 
