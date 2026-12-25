@@ -41253,6 +41253,13 @@
       "status": "done",
       "title": "Switch DuckDB plan capture to use EXPLAIN ANALYZE by default for actual per-operator timing"
     },
+    "duckdb-external-user-view-replacement-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop DuckDB external mode from replacing a view BenchBox did not create"
+    },
     "duckdb-floor-allows-versions-with-old-round-semantics-20261205": {
       "claim": null,
       "needs": [],
