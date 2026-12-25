@@ -1053,9 +1053,9 @@ def test_pyspark_failed_publication_leaves_the_state_unchanged(staging, monkeypa
 def velox_engine() -> tuple[TPCDIHooks, Any]:
     if not os.environ.get("BENCHBOX_REQUIRE_VELOX"):
         pytest.skip("set BENCHBOX_REQUIRE_VELOX=1 with a Delta-enabled Velox Connect server")
-    from benchbox.platforms.velox import VeloxAdapter
+    from benchbox.platforms import get_platform_adapter
 
-    adapter = VeloxAdapter(deployment="remote", table_format="delta")
+    adapter = get_platform_adapter("velox:remote", table_format="delta", benchmark="tpcdi", scale_factor=0.01)
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 
