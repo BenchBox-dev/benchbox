@@ -1,4 +1,6 @@
 ifndef shell_quote
+LITERAL_VALUE_GOALS := pr-arm pr-arm-auto-merge pr-arm-remote pr-conflict-scan pr-landing-ready pr-landing-remote \
+	pr-landing-start pr-landing-withdraw pr-open pr-ready pr-refresh pr-rerun pr-status trunk-revert trunk-status
 include $(dir $(lastword $(value MAKEFILE_LIST)))command-line-values.mk
 endif
 
@@ -629,9 +631,10 @@ pr-review-followups:
 dev-loop-metrics:
 	uv run -- python _project/scripts/dev_loop_pr_metrics.py --comparison --days "$${DEV_LOOP_METRICS_DAYS:-}" $(DEV_LOOP_METRICS_ARGS)
 
-export CI_USAGE_OUTPUT ?= .cache/ci-usage-report/report-$(CI_USAGE_SINCE)_$(CI_USAGE_UNTIL).json
+CI_USAGE_OUTPUT ?= .cache/ci-usage-report/report-$(CI_USAGE_SINCE)_$(CI_USAGE_UNTIL).json
 
 .PHONY: ci-usage-report
+ci-usage-report: export CI_USAGE_REPORT_PATH = $(CI_USAGE_OUTPUT)
 ci-usage-report:
 	@test -n "$${CI_USAGE_SINCE:-}" -a -n "$${CI_USAGE_UNTIL:-}" || { echo "usage: make ci-usage-report CI_USAGE_SINCE=YYYY-MM-DD CI_USAGE_UNTIL=YYYY-MM-DD [CI_USAGE_OUTPUT=path] [CI_USAGE_ARGS=...]"; exit 2; }
-	uv run -- python _project/scripts/dev_loop_pr_metrics.py --usage-report --since "$${CI_USAGE_SINCE:-}" --until "$${CI_USAGE_UNTIL:-}" --output "$${CI_USAGE_OUTPUT:-}" $(CI_USAGE_ARGS)
+	uv run -- python _project/scripts/dev_loop_pr_metrics.py --usage-report --since "$${CI_USAGE_SINCE:-}" --until "$${CI_USAGE_UNTIL:-}" --output "$$CI_USAGE_REPORT_PATH" $(CI_USAGE_ARGS)

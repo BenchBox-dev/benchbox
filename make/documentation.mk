@@ -19,13 +19,14 @@ prompt-quickstarts-check:
 .PHONY: docs-generate
 docs-generate: prompt-quickstarts-check doc-contracts-check docs-reference-inventory-check
 
-export API_CONTRACT_VENV ?= $(or $(RUNNER_TEMP),$(TMPDIR),/tmp)/benchbox-api-contract-venv
+API_CONTRACT_VENV ?= $(or $(RUNNER_TEMP),$(TMPDIR),/tmp)/benchbox-api-contract-venv
 
 .PHONY: api-contract-check
+api-contract-check: export API_CONTRACT_VENV_DIR = $(API_CONTRACT_VENV)
 api-contract-check:
-	@rm -rf "$${API_CONTRACT_VENV:-}"
-	@uv run -- python scripts/check_api_contract_symbols.py venv --dir "$${API_CONTRACT_VENV:-}"
-	@uv run -- python scripts/check_api_contract_symbols.py check --python "$${API_CONTRACT_VENV:-}/bin/python"
+	@rm -rf "$$API_CONTRACT_VENV_DIR"
+	@uv run -- python scripts/check_api_contract_symbols.py venv --dir "$$API_CONTRACT_VENV_DIR"
+	@uv run -- python scripts/check_api_contract_symbols.py check --python "$$API_CONTRACT_VENV_DIR/bin/python"
 
 .PHONY: docs-check
 docs-check: docs-validate docs-generate

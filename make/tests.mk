@@ -82,14 +82,15 @@ tuning-liveness-gate:
 .PHONY: correctness-gate-digests-regen
 correctness-gate-digests-regen:
 	BENCHBOX_CORRECTNESS_GATE_QUERY_IDS=$(CORRECTNESS_GATE_QUERY_IDS) uv run -- python _project/scripts/regenerate_correctness_gate_digests.py
+test-correctness-gate correctness-gate-digests-regen: override CORRECTNESS_GATE_QUERY_IDS := $(call shell_quote,$(value CORRECTNESS_GATE_QUERY_IDS))
 
-LEDGER_SEED_GATE_SUITES := tests/unit/scripts/publication/test_ledger_seed.py \
+export LEDGER_SEED_GATE_SUITES := tests/unit/scripts/publication/test_ledger_seed.py \
 	tests/unit/scripts/publication/test_check_corpus_bijection.py \
 	tests/unit/scripts/test_site_inputs.py
 
 .PHONY: ledger-seed-gates
 ledger-seed-gates:
-	uv run -- pytest -n 0 -q $(LEDGER_SEED_GATE_SUITES)
+	uv run -- pytest -n 0 -q $$LEDGER_SEED_GATE_SUITES
 
 .PHONY: ledger-seed-recut
 ledger-seed-recut:
@@ -131,10 +132,11 @@ test-required-local-cases:
 	exit $$STATUS
 
 .PHONY: joinorder-verify-reference-results
+joinorder-verify-reference-results: export JOINORDER_WORK_DIR = $(JOINORDER_BUILD_DIR)
 joinorder-verify-reference-results:
 	@[ -n "$${JOINORDER_POSTGRES_CONTAINER:-}" ] || { echo "JOINORDER_POSTGRES_CONTAINER is required"; exit 2; }
 	uv run -- python _project/scripts/build_joinorder_data.py verify-reference-results \
-		--work-dir "$${JOINORDER_BUILD_DIR:-}" \
+		--work-dir "$$JOINORDER_WORK_DIR" \
 		--container-name "$${JOINORDER_POSTGRES_CONTAINER:-}" \
 		--database "$${JOINORDER_POSTGRES_DB:-}" \
 		--user "$${JOINORDER_POSTGRES_USER:-}" \

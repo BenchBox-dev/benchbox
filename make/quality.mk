@@ -357,7 +357,7 @@ security-audit:
 	fi
 	@echo "✅ Security audit passed"
 
-SPELLCHECK_SKIP_GLOBS := *.pyc,*.json,*.lock,*.svg,*.min.js,*.min.css,*.tpl,*.dst,*.tbl,*.dat,*.pdf
+export SPELLCHECK_SKIP_GLOBS := *.pyc,*.json,*.lock,*.svg,*.min.js,*.min.css,*.tpl,*.dst,*.tbl,*.dat,*.pdf
 SPELLCHECK_EXCLUDE_PATHS := \
 	':(exclude,glob).*'             ':(exclude,glob).*/**' \
 	':(exclude,glob)**/.*'          ':(exclude,glob)**/.*/**' \
@@ -369,7 +369,7 @@ SPELLCHECK_EXCLUDE_PATHS := \
 spellcheck:
 	@echo "Running spellcheck..."
 	git ls-files -z -- $(SPELLCHECK_EXCLUDE_PATHS) \
-		| xargs -0 uvx codespell --ignore-words=.codespell-ignore.txt --skip="$(SPELLCHECK_SKIP_GLOBS)"
+		| xargs -0 uvx codespell --ignore-words=.codespell-ignore.txt --skip="$$SPELLCHECK_SKIP_GLOBS"
 	@echo "✅ Spellcheck passed"
 
 .PHONY: test-package
@@ -430,8 +430,8 @@ ci-local:
 	@echo "✅ All CI checks passed!"
 	@echo "========================================"
 
-export CI_LINUX_MACHINE ?= $(or $(BENCHBOX_HEAVY_LINUX_MACHINE),benchbox-agent)
-export CI_LINUX_CMD ?= make test-correctness-gate
+CI_LINUX_MACHINE ?= $(or $(BENCHBOX_HEAVY_LINUX_MACHINE),benchbox-agent)
+CI_LINUX_CMD ?= make test-correctness-gate
 export CI_LINUX_NEED_GIB ?= 2
 HOST_LOCK_CLI = uv run -- python -m benchbox.utils.host_lock
 CI_LINUX_ENV = -e BENCHBOX_TEST_LOCK_DIR=/tmp/benchbox-lock -e BENCHBOX_HEAVY_ADMIT_MIN_GIB=1.5 -e BENCHBOX_HEAVY_MIN_FREE_DISK_GIB=2
@@ -439,7 +439,7 @@ CI_LINUX_ENV = -e BENCHBOX_TEST_LOCK_DIR=/tmp/benchbox-lock -e BENCHBOX_HEAVY_AD
 ci-linux: export CI_LINUX_CMD := $(CI_LINUX_CMD)
 ci-linux: export BENCHBOX_HEAVY_LINUX_MACHINE := $(CI_LINUX_MACHINE)
 ci-linux:
-	@case "$$CI_LINUX_MACHINE" in ""|*[!A-Za-z0-9._-]*) echo "CI_LINUX_MACHINE must be a machine name" >&2; exit 2 ;; esac; \
+	@case "$$BENCHBOX_HEAVY_LINUX_MACHINE" in ""|*[!A-Za-z0-9._-]*) echo "CI_LINUX_MACHINE must be a machine name" >&2; exit 2 ;; esac; \
 	case "$$CI_LINUX_NEED_GIB" in ""|*[!0-9.]*) echo "CI_LINUX_NEED_GIB must be a number" >&2; exit 2 ;; esac; \
 	if [ "$$(uname -s)" != "Darwin" ] || [ "$$(uname -m)" != "arm64" ]; then \
 		echo "ci-linux: skipped -- Apple silicon macOS only (host $$(uname -s)/$$(uname -m)); no-op."; \
@@ -453,15 +453,15 @@ ci-linux:
 		echo "ci-linux: Apple 'container' not installed -> 'brew install container'."; \
 		exit 1; \
 	fi; \
-	if ! container machine list 2>/dev/null | awk 'NR>1{print $$1}' | grep -Fqx "$${CI_LINUX_MACHINE:-}"; then \
-		echo "ci-linux: machine '$${CI_LINUX_MACHINE:-}' not found. One-time setup:"; \
+	if ! container machine list 2>/dev/null | awk 'NR>1{print $$1}' | grep -Fqx "$$BENCHBOX_HEAVY_LINUX_MACHINE"; then \
+		echo "ci-linux: machine '$$BENCHBOX_HEAVY_LINUX_MACHINE' not found. One-time setup:"; \
 		echo "  container system start"; \
 		echo "  container build --arch arm64 --tag local/benchbox-agent docker/benchbox-agent"; \
-		echo "  container machine create local/benchbox-agent --name $${CI_LINUX_MACHINE:-} --home-mount rw --cpus 4 --memory 6G"; \
-		echo "  container machine stop $${CI_LINUX_MACHINE:-}"; \
+		echo "  container machine create local/benchbox-agent --name $$BENCHBOX_HEAVY_LINUX_MACHINE --home-mount rw --cpus 4 --memory 6G"; \
+		echo "  container machine stop $$BENCHBOX_HEAVY_LINUX_MACHINE"; \
 		exit 1; \
 	fi; \
-	echo "==> ci-linux: '$${CI_LINUX_CMD:-}' inside container machine '$${CI_LINUX_MACHINE:-}'"; \
+	echo "==> ci-linux: '$${CI_LINUX_CMD:-}' inside container machine '$$BENCHBOX_HEAVY_LINUX_MACHINE'"; \
 	mkdir -p "$$HOME/.cache"; \
 	CMD_FILE=$$(mktemp "$$HOME/.cache/benchbox-ci-linux-cmd.XXXXXX"); \
 	trap 'rm -f "$$CMD_FILE"' EXIT; \
@@ -469,7 +469,7 @@ ci-linux:
 	echo "==> ci-linux: the host lock and watchdog cover host memory pressure and disk; the VM footprint is reported separately and bounded by its own allowance (BENCHBOX_HEAVY_VM_ALLOWANCE_GIB); the machine is stopped after the run unless BENCHBOX_KEEP_LINUX_MACHINE=1 or another run uses it, and the sentinel stops it when idle" >&2; \
 	NEED_GIB=$$($(HOST_LOCK_CLI) machine-need --machine $(CI_LINUX_MACHINE) --fallback-gib $(CI_LINUX_NEED_GIB)) || NEED_GIB=""; \
 	NEED_GIB=$${NEED_GIB:-$${CI_LINUX_NEED_GIB:-}}; \
-	$(HOST_LOCK_CLI) run --phase ci-linux --gate ci-linux --admit --need-gib "$$NEED_GIB" --guard -- bash scripts/linux_machine_run.sh $${CI_LINUX_MACHINE:-} $(CI_LINUX_ENV) -- bash -l "$$CMD_FILE"
+	$(HOST_LOCK_CLI) run --phase ci-linux --gate ci-linux --admit --need-gib "$$NEED_GIB" --guard -- bash scripts/linux_machine_run.sh $$BENCHBOX_HEAVY_LINUX_MACHINE $(CI_LINUX_ENV) -- bash -l "$$CMD_FILE"
 
 .PHONY: typecheck
 typecheck:

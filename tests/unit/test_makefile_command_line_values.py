@@ -208,3 +208,54 @@ def test_the_landing_file_keeps_its_defaults_and_safety_under_an_older_makefile(
     assert "[--limit][20]" in status.stdout
     assert '--branch "feat/x"' in planned.stdout
     assert not ran.exists()
+
+
+@pytest.mark.parametrize("value", ["fix: keep $HOME", "a $$ b $(date) $$$HOME", "plain $$HOME"])
+def test_a_sub_make_of_the_same_makefile_reads_the_exact_value(value: str, tmp_path: Path) -> None:
+    ran = tmp_path / "ran"
+    entry = tmp_path / "entry.mk"
+    entry.write_text(
+        f"include {ROOT}/Makefile\n"
+        "inner: export RECEIVED = $(value TITLE)\n"
+        "inner:\n\t@printf '%s' \"$$RECEIVED\"\n"
+        f"outer:\n\t@$(MAKE) -s --no-print-directory -f {entry} inner\n",
+        encoding="utf-8",
+    )
+
+    result = _make("-f", str(entry), "outer", f"TITLE={value}", f"ZZZ=$(shell touch {ran})")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == value
+    assert not ran.exists()
+
+
+def test_an_older_makefile_keeps_its_own_treatment_of_values_outside_the_landing_goals(tmp_path: Path) -> None:
+    ran, landing_ran = tmp_path / "ran", tmp_path / "landing-ran"
+    older = tmp_path / "older.mk"
+    older.write_text(
+        f'include {ROOT}/make/pr-landing.mk\nolder-check:\n\t@echo "version=$(VERSION)"\n', encoding="utf-8"
+    )
+    fake_bin = _fake_commands(tmp_path / "bin")
+
+    check = _make("-f", str(older), "older-check", f"VERSION=$(touch {ran})")
+    _make("-f", str(older), "pr-status", f"ZZZ=$(shell touch {landing_ran})", fake_bin=fake_bin)
+
+    assert check.stdout == "version=\n"
+    assert not ran.exists()
+    assert not landing_ran.exists()
+
+
+def test_a_nested_run_derives_its_own_default_output(tmp_path: Path) -> None:
+    fake_bin = _fake_commands(tmp_path / "bin", 'printf "[%s]" "$@"')
+    entry = tmp_path / "entry.mk"
+    entry.write_text(
+        f"include {ROOT}/Makefile\nouter:\n\t@env > {tmp_path}/env\n"
+        f"\t@$(MAKE) -s -C {ROOT} site-inputs-candidate SITE_INPUTS_CANDIDATE=candidate5\n",
+        encoding="utf-8",
+    )
+
+    result = _make("-f", str(entry), "outer", f"ZZZ=$(shell touch {tmp_path}/ran)", fake_bin=fake_bin)
+
+    assert "[--out][site-inputs-candidate5]" in result.stdout
+    assert "site-inputs-candidate6" not in (tmp_path / "env").read_text(encoding="utf-8")
+    assert not (tmp_path / "ran").exists()

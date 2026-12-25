@@ -1,12 +1,12 @@
-LIVE_PLATFORMS := databricks snowflake bigquery redshift athena firebolt firebolt-core starburst motherduck \
+export LIVE_PLATFORMS := databricks snowflake bigquery redshift athena firebolt firebolt-core starburst motherduck \
 	pg-duckdb pg-mooncake cedardb gizmosql hardcharger
 LIVE_SERIAL_PLATFORMS := firebolt-core cedardb gizmosql hardcharger
 
 .PHONY: test-live
 test-live: export LIVE_PLATFORM_MARKER = $(subst -,_,$(LIVE_PLATFORM))
 test-live:
-	@if [ -n "$${LIVE_PLATFORM:-}" ] && ! printf ' %s ' $(LIVE_PLATFORMS) | grep -q " $${LIVE_PLATFORM:-} "; then \
-		echo "Unknown LIVE_PLATFORM '$${LIVE_PLATFORM:-}'; choose one of: $(LIVE_PLATFORMS)" >&2; \
+	@if [ -n "$${LIVE_PLATFORM:-}" ] && ! printf ' %s ' $$LIVE_PLATFORMS | grep -q " $${LIVE_PLATFORM:-} "; then \
+		echo "Unknown LIVE_PLATFORM '$${LIVE_PLATFORM:-}'; choose one of: $$LIVE_PLATFORMS" >&2; \
 		exit 2; \
 	fi
 	@echo "Running live tests for $${LIVE_PLATFORM:-every platform} (requires that platform's credentials or local service; see .env.example)"
