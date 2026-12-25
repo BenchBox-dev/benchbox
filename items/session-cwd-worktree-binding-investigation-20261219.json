@@ -6,7 +6,7 @@
     "No tracked file in any repository changes, and no omp setting is written."
   ],
   "closing_note": "Done 2026-12-19. Report only; no tracked file or omp setting changed; probes ran in scratch repositories under /tmp (deleted). omp 19.8.4 findings: a shell `cd` lasts one bash call; non-isolated subagents inherit the parent session folder and the task tool has no cwd field; only the operator can move a session (`--cwd` at launch, `/move`, standalone `!cd`, `/wt`); extensions cannot. `/wt` and `worktree.onStart` create linked worktrees under ~/.omp/wt (or worktree.base) from the local HEAD with no fetch or upstream, carry dirty changes, name branches wt/*, cannot run a custom command, and skip identity pinning and lifecycle metadata; ~/.omp is included in Time Machine. Pointing worktree.base at ~/Developer/worktrees would make `omp worktree clear --all` treat every BenchBox worktree as managed (dry run listed a dirty one). task.isolation gives each subagent a throwaway copy with its own .git and applies patches back to the parent folder, so a primary-clone parent still receives the patch. Claude Code 2.1.323: `--worktree` creates worktrees inside the repo (.claude/worktrees); WorktreeCreate/WorktreeRemove hooks could call make worktree-create (from binary strings, untested); its Agent tool accepts cwd. Codex 0.177.3: `-C/--cd` sets the root; `--worktree` has no custom-creation hook. Checked against make worktree-create guarantees (Conventional branch name, fresh origin/develop base with upstream, ~/Developer/worktrees location, linked worktree, worktree-scoped identity pin plus preflight marker, lifecycle metadata, creation lock with rollback, backup exclusion by location): only launching omp with `--cwd <WORKTREE_PATH>` after make worktree-create (option B), or the operator running `/move` after the agent creates the worktree (option C), keeps all of them; /wt, onStart, worktree.base and task.isolation each break several. Probes confirmed that with --cwd or /move into a make-created worktree, both main-agent and subagent relative writes land in the worktree. Recommendation: option B, a launcher that runs make worktree-create then `omp --cwd <WORKTREE_PATH>`; for write work that arises mid-session, the agent creates the worktree, asks the operator to /move, and uses absolute paths until then. Keep worktree.onStart off, do not use /wt for BenchBox, do not point worktree.base at ~/Developer/worktrees. Unverified: Arq exclusion (root-only plan database), the onStart skip and !cd relocation (source only), and whether running subagents keep their old folder after /move. Implementation needs a new owner decision.",
-  "context": "Decision gate: implementation of any option needs a later owner decision; record it as a new item. Guardrails: probes run only in a scratch repository under /tmp, never against BenchBox clones.",
+  "context": "Decision gate: implementation of any option needs a later owner decision; record it as a new item. Guardrails: probes run only in a scratch repository under /tmp, never against BenchBox clones.\n\n2026-12-23 outcome: no option was built. The worktree launcher and the mid-session /move prompt were dropped: most sessions create a worktree only hours in, absolute paths are already required, and the write guard enforces them. Reopen the idea only with evidence of repeated wrong-folder writes that the guard misses.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:7b7760e566bd8ab148713321",
@@ -53,6 +53,14 @@
       "op": "finish",
       "op_id": "e8c36233b8fb4abaa9fb492d78faf948",
       "session_id": "764e06c52bb24b63b6b3119e9d935744"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T18:49:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "92efdb60b2d640d1bf96be35e1c9e64f",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
