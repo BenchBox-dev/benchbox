@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Callable, Iterator, Sequence
+import re
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from benchbox.core.query_catalog_base import QuerySkippedError
 from benchbox.core.results.vector_search_evidence import LATENCY_MIN_SAMPLES, RECALL_PROBES
+from benchbox.core.tuning.applied_ledger import PHASE_POST_LOAD, PHASE_SESSION
 from benchbox.core.vector_search.metrics import (
     latency_percentiles,
     queries_per_second,
@@ -48,6 +50,28 @@ class AnnProbe:
 
     def score(self, rows: Sequence[Sequence[Any]]) -> float:
         return recall_at_k(self.reference, _neighbor_ids(rows), _K)
+
+
+@dataclass(frozen=True)
+class HnswTuning:
+    settings: Mapping[str, int] = field(default_factory=dict)
+    record: Callable[[str, str], None] = lambda _statement, _phase: None
+
+    @property
+    def ef_search(self) -> int | None:
+        return self.settings.get("ef_search")
+
+    def build_options(self, engine_names: Mapping[str, str]) -> list[str]:
+        return [f"{engine_names[name]} = {value}" for name, value in self.settings.items() if name in engine_names]
+
+    def require(self, reported: Mapping[str, object]) -> None:
+        for name, value in self.settings.items():
+            if str(reported.get(name)) != str(value):
+                raise ValueError(f"Q5 requested HNSW {name}={value}, but the engine reports {reported.get(name)}")
+
+
+UNTUNED = HnswTuning()
+_DUCKDB_BUILD_OPTIONS = {"ef_construction": "ef_construction", "m": "M"}
 
 
 def score_probes(connection: Any, select: Callable[[int], tuple[str, str]]) -> list[float]:
@@ -121,19 +145,45 @@ def select_probe(connection: Any, candidate: str, probe_id: int) -> None:
         raise QuerySkippedError("Q5 skipped: DuckDB did not select an HNSW_INDEX_SCAN")
 
 
+def verify_duckdb_settings(connection: Any, tuning: HnswTuning) -> None:
+    if not tuning.settings:
+        return
+    ddl = connection.execute(
+        "SELECT sql FROM duckdb_indexes() WHERE index_name = 'benchbox_vector_hnsw' AND database_name = 'temp'"
+    ).fetchone()[0]
+    ef_search = connection.execute("SELECT value FROM duckdb_settings() WHERE name = 'hnsw_ef_search'").fetchone()
+    reported = {"ef_search": ef_search and ef_search[0]}
+    for name, option in _DUCKDB_BUILD_OPTIONS.items():
+        match = re.search(rf"\b{option}\s*=\s*(\d+)", ddl)
+        reported[name] = match and match[1]
+    tuning.require(reported)
+
+
 @contextmanager
-def ann_index(connection: Any) -> Iterator[tuple[float, float]]:
+def ann_index(connection: Any, tuning: HnswTuning = UNTUNED) -> Iterator[tuple[float, float]]:
+    build_options = tuning.build_options(_DUCKDB_BUILD_OPTIONS)
+    options = ", ".join(["metric = 'cosine'", *build_options])
+    create_index = (
+        f"CREATE INDEX benchbox_vector_hnsw ON temp.main.benchbox_vector_ann USING HNSW (embedding) WITH ({options})"
+    )
     start = mono_time()
     connection.execute("CREATE TEMP TABLE benchbox_vector_ann AS SELECT id, embedding FROM vectors")
     try:
         copy_seconds = elapsed_seconds(start)
         start = mono_time()
-        connection.execute(
-            "CREATE INDEX benchbox_vector_hnsw ON temp.main.benchbox_vector_ann USING HNSW (embedding) "
-            "WITH (metric = 'cosine')"
-        )
-        yield copy_seconds, elapsed_seconds(start)
+        connection.execute(create_index)
+        build_seconds = elapsed_seconds(start)
+        if build_options:
+            tuning.record(create_index, PHASE_POST_LOAD)
+        if tuning.ef_search is not None:
+            set_ef_search = f"SET hnsw_ef_search = {tuning.ef_search}"
+            connection.execute(set_ef_search)
+            tuning.record(set_ef_search, PHASE_SESSION)
+        verify_duckdb_settings(connection, tuning)
+        yield copy_seconds, build_seconds
     finally:
+        if tuning.ef_search is not None:
+            connection.execute("RESET hnsw_ef_search")
         connection.execute("RESET VARIABLE benchbox_vector_probe")
         connection.execute("DROP TABLE temp.main.benchbox_vector_ann")
 
@@ -144,7 +194,7 @@ def reference_ids(connection: Any, rows: Sequence[Sequence[Any]]) -> list[int]:
 
 
 @contextmanager
-def prepare_ann(connection: Any, candidate: str, exact: str) -> Iterator[AnnProbe]:
+def prepare_ann(connection: Any, candidate: str, exact: str, tuning: HnswTuning = UNTUNED) -> Iterator[AnnProbe]:
     load_vss(connection)
     verify_exact_scan(connection, exact)
     reference = reference_ids(connection, connection.execute(exact).fetchall())
@@ -155,12 +205,16 @@ def prepare_ann(connection: Any, candidate: str, exact: str) -> Iterator[AnnProb
         select_probe(connection, candidate, probe_id)
         return query, candidate
 
-    with ann_index(connection) as (copy_seconds, build_seconds):
+    def probe_recalls() -> list[float]:
+        verify_duckdb_settings(connection, tuning)
+        return score_probes(connection, select)
+
+    with ann_index(connection, tuning) as (copy_seconds, build_seconds):
         select_probe(connection, candidate, QUERIES["Q5"].probe_id)
         yield AnnProbe(
             candidate,
             reference,
             copy_seconds=copy_seconds,
             build_seconds=build_seconds,
-            probe_recalls=lambda: score_probes(connection, select),
+            probe_recalls=probe_recalls,
         )
