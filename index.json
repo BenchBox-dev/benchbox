@@ -43281,13 +43281,18 @@
       "title": "Verify a scheduled fast-tier refresh merges on a summary-only review"
     },
     "fast-baseline-refresh-anchor-coverage-20261207": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-26T01:28:24Z",
+        "generation": "6a204376ebc6495ca8d3c04a2a6eb301",
+        "renewals": 0,
+        "worker": "release-simplification-20261222"
+      },
       "needs": [
         "fast-gate-calibration-power-scaling",
         "fast-tier-ceiling-reset-schema2"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Keep fast-baseline refresh reproducible when the ceiling’s CPU anchor is scarce"
     },
     "fast-baseline-refresh-closeout-gaps-20261224": {
