@@ -5,7 +5,7 @@
     "Verify: with the tracker servers running, uv cache prune completes, or the servers are started in a way that does not hold the cache lock; record the space it frees.",
     "Guardrail: never use uv cache prune --force while uv processes run, never lower the free-space floor, and never delete run output or evidence named by an open item."
   ],
-  "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.",
+  "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.\n\n25 Dec 2026: free space is back to 200 GiB, so nothing is blocked today. The two causes are not fixed and will fill the disk again.",
   "description": "On 24 December free space fell to 36 GiB and make pr-preflight refused to run below its 50 GiB floor, which delayed one pull request for hours. Two causes are not covered by benchmark-run-output-retention-20261201. (1) Killed pytest runs leave folders under the user temp directory's pytest-of-<user>; three were 7.5, 2.1 and 0.9 GiB, two days old. (2) uv cache prune could not run: long-lived tractable-mcp processes started through uv hold the 57 GiB cache's lock for as long as they run.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5298"
@@ -17,6 +17,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "ef347f8bcfb84147b40d0dbccc8991a0",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-25T18:13:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0a5b94f23a8d4552998d308f3f128ddb",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
