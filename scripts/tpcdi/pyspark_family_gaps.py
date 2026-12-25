@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
+import traceback
 from pathlib import Path
 
 import pyarrow as pa
@@ -44,6 +46,34 @@ def report(batch: int, name: str, actual: pa.Table, expected: pa.Table) -> bool:
     return False
 
 
+def watch_case_collisions(spark) -> None:
+    frame_type = type(spark.range(1))
+    seen: set[tuple] = set()
+
+    def wrap(name):
+        original = getattr(frame_type, name)
+
+        def wrapped(self, *args, **kwargs):
+            result = original(self, *args, **kwargs)
+            lowered = [column.lower() for column in result.columns]
+            pairs = tuple(sorted(column for column in result.columns if lowered.count(column.lower()) > 1))
+            if pairs:
+                sites = [
+                    f"{Path(frame.filename).name}:{frame.lineno}"
+                    for frame in traceback.extract_stack()
+                    if "tpcdi/dataframe" in frame.filename
+                ]
+                if (key := (pairs, sites[-1] if sites else "")) not in seen:
+                    seen.add(key)
+                    print("CASE-PAIR", name, pairs, sites[-2:])
+            return result
+
+        setattr(frame_type, name, wrapped)
+
+    for name in ("select", "join", "withColumn"):
+        wrap(name)
+
+
 def main(scale: str) -> int:
     with tempfile.TemporaryDirectory() as directory:
         staging = Path(
@@ -52,7 +82,11 @@ def main(scale: str) -> int:
         phases, alerts = canonical.__wrapped__(staging)
         emitted: list[pa.Table] = []
         warehouse = Warehouse(sink=emitted.append, tables={name: empty_table(name) for name in DELTA_TABLES})
-        run = FamilyRun(adapter_context("pyspark"), warehouse, staging, lambda tables, pending: None)
+        context = adapter_context("pyspark")
+        spark = context._adapter.spark
+        spark.conf.set("spark.sql.caseSensitive", os.environ["DIAGNOSTIC_CASE_SENSITIVE"])
+        watch_case_collisions(spark)
+        run = FamilyRun(context, warehouse, staging, lambda tables, pending: None)
         matched = True
         for batch in BATCHES:
             results = run.historical() if batch == 1 else run.incremental(batch)

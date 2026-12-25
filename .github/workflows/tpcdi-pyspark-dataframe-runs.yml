@@ -35,5 +35,10 @@ jobs:
         run: |
           uv sync --frozen --group dev --extra duckdb --extra pyspark --extra table-formats --extra polars --extra datafusion --extra dask
           echo "BENCHBOX_DATA_DIR=$GITHUB_WORKSPACE/benchmark_runs" >> "$GITHUB_ENV"
+      - name: PySpark unified frame operations
+        run: uv run --no-sync -- python -m pytest tests/unit/platforms/dataframe/test_pyspark_unified_frame_ops.py -k pyspark -n 0 -q -o addopts= -p no:cacheprovider
       - name: Family transforms on PySpark against DuckDB
-        run: uv run --no-sync -- python scripts/tpcdi/pyspark_family_gaps.py 0.01
+        if: always()
+        env:
+          DIAGNOSTIC_CASE_SENSITIVE: 'true'
+        run: uv run --no-sync -- python -u scripts/tpcdi/pyspark_family_gaps.py 0.01
