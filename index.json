@@ -74624,12 +74624,17 @@
       "title": "pytest worker aborts with gilstate_tss_set fatal error when utils+runner+cli suites run together"
     },
     "zstd-default-output-compression": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-26T17:07:06Z",
+        "generation": "83e16cbc82f9421392ed4990405ee5ef",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
+      },
       "needs": [
         "native-result-fault-fixes"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Make Zstandard the default for every compressed output"
     },
     "zz-schema-probe-20260801": {
