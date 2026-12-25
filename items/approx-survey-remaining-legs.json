@@ -1,5 +1,10 @@
 {
-  "context": "2026-12-25, Redshift leg: the endpoint that timed out is recorded in read-primitives-topn-live-cloud-check as no longer existing, so this leg needs a new endpoint and owner approval, not a network fix. redshift-live-cache-scan-check-20261225 has the same need.",
+  "acceptance": [
+    "Each of the three legs has a recorded result, or a recorded owner decision not to run it.",
+    "Each live leg has owner approval with time and spending limits recorded before it starts.",
+    "Every query result is recorded as passed, failed or unsupported with the error text, and each new defect has its own item."
+  ],
+  "context": "2026-12-25, Redshift leg: the endpoint that timed out is recorded in read-primitives-topn-live-cloud-check as no longer existing, so this leg needs a new endpoint and owner approval, not a network fix. redshift-live-cache-scan-check-20261225 has the same need.\n\nDecision gates (owner): which legs are still wanted; approval for each live leg; whether to create a Redshift endpoint.\nVerification rubric: pass when the row count is checked before querying (the BigQuery tables were empty) and each approximate result is compared with the exact answer. Fail if an empty table counts as a pass.\nGuardrails: no live run without approval in the current task; no credentials or endpoint addresses in this public tracker; do not raise the registered scale limits here.",
   "description": "The 2026-09-25 approx survey completed Snowflake + Databricks (read SF=0.01/0.1, sketch SF=0.1/1.0). Remaining legs need operator setup: (1) BigQuery gzip reload of TPC-H data (datasets exist, 0 rows; shared cache is zstd-only); (2) Redshift cluster reachable from the run host (credentials valid, connection timed out); (3) credentials for ClickHouse Cloud, Firebolt, Starburst/Trino, MotherDuck (absent from ~/.benchbox/credentials.yaml). Also note the registry caps read_primitives at SF 0.01/0.1 and write_primitives at 0.01/0.1/1.0, so the original SF=10 target needs a registry scale-option expansion first.",
   "sessions": [
     {
@@ -24,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b3adc431ca334758b34288df3e5cfd58",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-25T18:59:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "35ba8baf10974f8d8c79f7fca235e3bf",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
