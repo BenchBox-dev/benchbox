@@ -371,6 +371,7 @@ jobs:
             --compression zstd:9)
           read -r -a options <<< "$SEED_PLATFORM_OPTIONS"
           for option in "${options[@]}"; do command+=(--platform-option "$option"); done
+          if [ -n "${{ matrix.mode }}" ]; then command+=(--mode "${{ matrix.mode }}"); fi
           if [ "${{ matrix.ignore_memory_warnings }}" = "true" ]; then
             command+=(--ignore-memory-warnings)
           fi

@@ -52,9 +52,9 @@ def test_cell_lines_carry_platform_compose_file_and_option(monkeypatch: pytest.M
         compare_cross_engine, "admitted_ci_cells", lambda: ci_cells.ci_cells(sql_keys("datafusion", "duckdb", engine))
     )
     assert compare_cross_engine.cell_lines() == [
-        "duckdb - allow_third_party_extensions=true",
-        "datafusion - -",
-        f"{engine} docker/{engine}/docker-compose.yml {','.join(ci_cells.CI_PLATFORM_OPTIONS[engine])}",
+        "duckdb - allow_third_party_extensions=true - -",
+        "datafusion - - - -",
+        f"{engine} docker/{engine}/docker-compose.yml {','.join(ci_cells.CI_PLATFORM_OPTIONS[engine])} - -",
     ]
 
 
@@ -160,7 +160,9 @@ def test_dataframe_profile_runs_under_its_dataframe_alias() -> None:
     assert ci_cells.cli_platform("datafusion", "sql") == "datafusion"
     assert ci_cells.cli_platform("datafusion", "dataframe") == "datafusion-df"
     with pytest.raises(ValueError, match="no --platform selector"):
-        ci_cells.cli_platform("pyspark", "sql")
+        ci_cells.cli_platform("postgresql", "dataframe")
+    (cell,) = [c for c in ci_cells.ci_cells(sql_keys("duckdb", "pyspark")) if c.run_platform == "pyspark"]
+    assert (cell.mode, cell.jvm) == ("sql", True)
 
 
 def test_cell_platform_options_are_accepted_by_their_platform() -> None:

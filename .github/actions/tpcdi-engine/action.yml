@@ -10,6 +10,16 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Set up the Java runtime that PySpark runs on
+      if: inputs.engine == 'pyspark'
+      uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+      with:
+        distribution: temurin
+        java-version: '17'
+    - name: Add the Delta Lake jar to PySpark
+      if: inputs.engine == 'pyspark'
+      shell: bash
+      run: echo "PYSPARK_SUBMIT_ARGS=--packages io.delta:delta-spark_4.2_2.13:4.5.0 pyspark-shell" >> "$GITHUB_ENV"
     - name: Authenticate to GHCR and point the compose images at it
       shell: bash
       env:

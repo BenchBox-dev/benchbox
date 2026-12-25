@@ -488,6 +488,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "polars": locked["polars"],
         "postgresql": "18.6",
         "trino": "484",
+        "pyspark": locked["pyspark"],
     }
     assert tpcdi_profiles()["starrocks", "sql"].qualified_requirements == (f"pymysql=={locked['pymysql']}",)
     for wire_client in ("cedardb", "postgresql"):
@@ -495,6 +496,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
             f"psycopg=={locked['psycopg']}",
             f"psycopg-binary=={locked['psycopg-binary']}",
         )
+    assert tpcdi_profiles()["pyspark", "sql"].companion_packages == {"delta-spark": locked["delta-spark"]}
     assert all(tpcdi_profiles()[key].engine_package for key in admitted_keys())
     polars = tpcdi_profiles()["polars", "dataframe"]
     assert polars.companion_packages == {"deltalake": locked["deltalake"], "duckdb": locked["duckdb"]}
@@ -505,3 +507,14 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "numpy": "2.4.4",
         "pyarrow": locked["pyarrow"],
     }
+
+
+def test_no_spark_etl_rewrite_follows_the_one_that_writes_the_statement_out() -> None:
+    final = "insert_cte_inside_query"
+    spark = {
+        key: [name for name, _ in profile.etl_rewrites]
+        for key, profile in tpcdi_profiles().items()
+        if profile.dialect == "spark" and profile.etl_rewrites
+    }
+    assert ("pyspark", "sql") in spark
+    assert not [key for key, names in spark.items() if final in names and names.index(final) != len(names) - 1]

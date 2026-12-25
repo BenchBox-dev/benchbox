@@ -43,7 +43,7 @@ def cells_for(engine: str | None = None) -> list[CiCell]:
 
 
 def server_engines() -> list[str]:
-    return [cell.run_platform for cell in admitted_ci_cells() if cell.compose_file]
+    return [cell.run_platform for cell in admitted_ci_cells() if cell.compose_file or cell.jvm]
 
 
 def compared_engines() -> list[str]:
@@ -52,7 +52,8 @@ def compared_engines() -> list[str]:
 
 def cell_lines(engine: str | None = None) -> list[str]:
     return [
-        f"{cell.run_platform} {cell.compose_file or '-'} {','.join(cell.platform_options) or '-'}"
+        f"{cell.run_platform} {cell.compose_file or '-'} {','.join(cell.platform_options) or '-'} "
+        f"{cell.mode or '-'} {'jvm' if cell.jvm else '-'}"
         for cell in cells_for(engine)
     ]
 

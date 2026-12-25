@@ -97,7 +97,7 @@ def test_supported_matrix_has_at_least_three_local_identities_per_ranked_cohort(
     assert len(entries) == len(cells) == 20
 
 
-def test_tpcdi_cells_run_the_gated_workload_without_java() -> None:
+def test_tpcdi_cells_run_the_gated_workload() -> None:
     from benchbox.cli.platform_hooks import PlatformHookRegistry
     from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 
@@ -113,7 +113,11 @@ def test_tpcdi_cells_run_the_gated_workload_without_java() -> None:
     assert "--phases generate,load,power" in run["run"]
     assert "--ignore-memory-warnings" in run["run"]
     for cell in seed_matrix(admitted_ci_cells()):
-        assert tpcdi_refusal(platform=cell["platform"], phases=["generate", "load", "power"], official=False) is None
+        mode = cell["mode"] or None
+        assert (
+            tpcdi_refusal(platform=cell["platform"], mode=mode, phases=["generate", "load", "power"], official=False)
+            is None
+        )
         PlatformHookRegistry.parse_options(
             cell["platform"], [tuple(option.split("=", 1)) for option in cell["platform_options"].split()]
         )

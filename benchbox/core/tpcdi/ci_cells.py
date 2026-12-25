@@ -22,6 +22,7 @@ class EngineSettings:
     seed_options: tuple[str, ...] = ()
     seed_timeout_minutes: int = 60
     seed_ignore_memory_warnings: bool = False
+    jvm: bool = False
 
 
 def _server(extra: str, image: str, *platform_options: str) -> EngineSettings:
@@ -32,6 +33,7 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
     "duckdb": EngineSettings(("duckdb",), (_THIRD_PARTY,)),
     "datafusion": EngineSettings(("datafusion",), seed_options=(_THIRD_PARTY,)),
     "clickhouse-local": EngineSettings(("clickhouse-local",)),
+    "pyspark": EngineSettings(("pyspark", "duckdb"), ("table_format=delta",), jvm=True),
     "datafusion-df": EngineSettings(("datafusion", "duckdb", "table-formats")),
     "polars-df": EngineSettings(("polars", "duckdb", "table-formats"), seed_ignore_memory_warnings=True),
     "pandas-df": EngineSettings(("pandas", "duckdb", "table-formats")),
@@ -63,6 +65,8 @@ class CiCell:
     execution_mode: str
     compose_file: str | None
     platform_options: tuple[str, ...]
+    mode: str | None = None
+    jvm: bool = False
 
     @property
     def key(self) -> tuple[str, str]:
@@ -70,12 +74,15 @@ class CiCell:
 
 
 def cli_platform(platform: str, execution_mode: str) -> str:
+    from benchbox.core.platform_registry import PlatformRegistry
     from benchbox.core.tpcdi.run_gate import mode_selector
 
     selector = mode_selector(platform, execution_mode)
-    if selector is None:
+    if selector is not None:
+        return selector
+    if not PlatformRegistry.supports_mode(platform, execution_mode):
         raise ValueError(f"no --platform selector runs {platform} in {execution_mode} mode")
-    return selector
+    return platform
 
 
 def ci_cells(admitted: Iterable[tuple[str, str]]) -> list[CiCell]:
@@ -87,13 +94,18 @@ def ci_cells(admitted: Iterable[tuple[str, str]]) -> list[CiCell]:
 
 
 def _cell(platform: str, execution_mode: str) -> CiCell:
+    from benchbox.core.tpcdi.run_gate import mode_selector
+
     run_platform = cli_platform(platform, execution_mode)
+    settings = ENGINE_SETTINGS.get(run_platform)
     return CiCell(
         platform,
         run_platform,
         execution_mode,
         COMPOSE_TEMPLATE.format(platform=platform) if run_platform in CI_COMPOSE_ENGINES else None,
         CI_PLATFORM_OPTIONS.get(run_platform, ()),
+        execution_mode if mode_selector(platform, execution_mode) is None else None,
+        settings is not None and settings.jvm,
     )
 
 
@@ -132,6 +144,7 @@ def seed_matrix(cells: Iterable[CiCell]) -> list[dict[str, object]]:
                 {
                     "benchmark": "tpcdi",
                     "platform": cell.run_platform,
+                    "mode": cell.mode or "",
                     "scale_factor": scale,
                     "extras": " --extra ".join(settings.extras),
                     "official": False,

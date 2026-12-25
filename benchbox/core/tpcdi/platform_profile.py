@@ -49,6 +49,7 @@ class TPCDIPlatformProfile:
     largest_scale_passed: float | None = None
     server_engine: bool = False
     split_audit: bool = False
+    table_format: str = ""
 
     def __post_init__(self) -> None:
         missing = [key for key in STRATEGY_KEYS if not self.strategies.get(key)]

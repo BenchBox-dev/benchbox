@@ -55,7 +55,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `postgresql` | SQL | SQL | supported | admitted profile, SQL mode, server 18.6 |
 | `presto` | SQL | SQL | planned | tpcdi-26-platform-presto-20261120; deferred by owner |
 | `pyspark` | DataFrame | SQL, DataFrame | planned | tpcdi-dataframe-pyspark-20261220 |
-| `pyspark` | SQL | SQL, DataFrame | planned | tpcdi-platform-pyspark-sql-20261220 |
+| `pyspark` | SQL | SQL, DataFrame | supported | admitted profile, SQL mode, pyspark 4.2.0 |
 | `quanton` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `quanton` | SQL | SQL, DataFrame | blocked | cloud spend |
 | `questdb` | SQL | SQL | planned | tpcdi-local-family-coverage-20261220 |

@@ -16,14 +16,14 @@ from benchbox.core.tpcdi.platform_profile import admitted_keys, tpcdi_profiles
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 README = Path(__file__).resolve().parents[4] / "README.md"
-README_ROW = re.compile(r"^\s*\| [^|]+ \| `([a-z-]+)` \| ([v\d.-]+) \| (\d+) \|$", re.MULTILINE)
+README_ROW = re.compile(r"^\s*\| [^|]+ \| `([a-z-]+)(?: --mode ([a-z]+))?` \| ([v\d.-]+) \| (\d+) \|$", re.MULTILINE)
 WARNING = "has passed up to scale factor 3"
 
 
 def _readme_rows() -> dict[tuple[str, str], tuple[str, float]]:
     return {
-        run_gate.tpcdi_selector(selector): (version, float(limit))
-        for selector, version, limit in README_ROW.findall(README.read_text(encoding="utf-8"))
+        run_gate.tpcdi_selector(selector, mode or None): (version, float(limit))
+        for selector, mode, version, limit in README_ROW.findall(README.read_text(encoding="utf-8"))
     }
 
 

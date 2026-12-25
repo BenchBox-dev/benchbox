@@ -19,6 +19,7 @@ on:
       - '.github/workflows/tpcdi-sf3-evidence.yml'
       - '.github/actions/tpcdi-engine/**'
       - 'scripts/tpcdi/check_sf3_evidence.py'
+      - 'tests/integration/core/test_tpcdi_concurrent_reader_visibility.py'
       - 'scripts/tpcdi/check_subscale_result.py'
       - 'benchbox/core/tpcdi/etl/**'
       - 'benchbox/core/tpcdi/dataframe/**'
@@ -136,12 +137,13 @@ jobs:
           mkdir -p "$EVIDENCE"
           cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
           echo "$cells"
-          while read -r platform compose platform_options; do
+          while read -r platform compose platform_options mode _; do
             option=()
             if [ "$platform_options" != - ]; then
               IFS=, read -r -a pairs <<< "$platform_options"
               for pair in "${pairs[@]}"; do option+=(--platform-option "$pair"); done
             fi
+            if [ "$mode" != - ]; then option+=(--mode "$mode"); fi
             if [ "$compose" != - ]; then
               mkdir -p "$EVIDENCE/$platform"
               docker compose -f "$compose" config --images > "$EVIDENCE/$platform/image.txt"
@@ -169,6 +171,14 @@ jobs:
             exports+=("$EVIDENCE/$platform/export")
           done <<< "$cells"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "${exports[@]}" | tee "$EVIDENCE/comparison.log"
+
+      - name: Prove a TPC-DI reader sees each step only before or after it on PySpark
+        if: matrix.engine == 'pyspark'
+        env:
+          BENCHBOX_REQUIRE_PYSPARK: '1'
+        run: >
+          uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v -s -k pyspark
+          tests/integration/core/test_tpcdi_concurrent_reader_visibility.py
 
       - name: Save the server log and container state
         if: failure()
