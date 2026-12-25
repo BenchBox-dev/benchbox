@@ -69080,15 +69080,10 @@
       "title": "TPC-DI test-scale audit profile: keep each audit check's intent without forcing large samples"
     },
     "tpcdi-uat-slice-digest-acceptance-20261224": {
-      "claim": {
-        "expires_at": "2026-12-26T18:44:07Z",
-        "generation": "1bd49251edbe49d2a2b3c5ad34a43d6b",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI DataFrame cells fail the UAT slice because the ETL digest is not accepted there"
     },
     "tpcdi-validator-admission-and-results-database-20261121": {

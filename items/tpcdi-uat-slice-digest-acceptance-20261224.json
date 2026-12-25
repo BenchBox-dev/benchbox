@@ -5,6 +5,7 @@
     "Both DataFrame cells pass in the UAT slice of the fixing PR, with no digest acceptance step in it.",
     "Merged PR with required CI and hosted review."
   ],
+  "closing_note": "Fixed by PR #5327, merged 2026-12-25 05:16Z as 267676f05b with required CI and hosted review. Closed from a status check, not by the author.\n\n- A subscale DataFrame run whose only problem is an unaccepted ETL digest is now unofficial. Tests cover that case, the same result at SF3 (refused with the digest reason) and a subscale result with a failing audit (refused with the audit reason).\n- The PR states that class, admission and refusal of every published bundle are identical before and after. That comparison was not repeated for this closure.\n- Both DataFrame cells passed in the PR's own UAT slice: run 51713124096, job 159882540262, polars_df and datafusion_df both submit_terminal_state=unofficial. The earlier digest acceptance step was removed.\n- Later slices pass as well, for example PR #5354, job 160151574167.",
   "context": "Owner of the change: the author of #5292.",
   "description": "Since #5292 (f51f61f5be) a DataFrame run whose ETL digest is not accepted reports not_validated. In the UAT slice polars-df and datafusion-df TPC-DI at scale 0.01 then fail with schema_violation on every PR, although both pass 258/258 (run 51625993067). Cause: corpus_rule.public_refusal_for_facts returns the digest problem before it tests for a subscale run, so a result that can never be published is called invalid instead of unofficial.",
   "sessions": [
@@ -31,6 +32,15 @@
       "generation": "1bd49251edbe49d2a2b3c5ad34a43d6b",
       "op": "take",
       "op_id": "4051825233d0262146aab882ecf82b0e",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T18:44:12Z",
+      "client": "omp-coding-agent",
+      "generation": "1bd49251edbe49d2a2b3c5ad34a43d6b",
+      "op": "finish",
+      "op_id": "1f640359a1cdaab461ff7785c761150d",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
