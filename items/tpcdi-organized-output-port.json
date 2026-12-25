@@ -41,7 +41,9 @@
       "from_item": "tpcdi-organized-output-port",
       "id": 1,
       "reason": "Refused on those engines until run for real. On 2026-12-25 a private PostgreSQL 18 with 6 GB ran out of memory in the plain SF 1 run, so no layout was compared.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-25T20:53:16Z",
+      "resolved_item": "tpcdi-input-options-more-engines-and-scales-20261225",
       "summary": "Check sorted, clustered and split TPC-DI inputs on PostgreSQL, CedarDB and StarRocks, then offer them there"
     }
   ],
@@ -101,6 +103,14 @@
       "client": "omp-coding-agent",
       "op": "defer",
       "op_id": "948e67f62f144f00b8cd874a171dc43d",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:53:17Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "02db03a6624f41c298e15ce2e3956af8",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
