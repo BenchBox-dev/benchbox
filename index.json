@@ -68385,8 +68385,8 @@
         "native-organized-hive-repair"
       ],
       "priority": "high",
-      "status": "blocked",
-      "title": "Refuse organized TPC-DI output everywhere and record that no table is eligible"
+      "status": "open",
+      "title": "Refuse TPC-DI input layouts that no engine check supports, and record the file inventory"
     },
     "tpcdi-nonwhole-scale-wording-20261204": {
       "claim": null,

@@ -1,11 +1,10 @@
 {
   "acceptance": [
-    "The inventory of all generated TPC-DI files, with the reason each is not eligible, is recorded here.",
-    "Sort, cluster and partition requests for TPC-DI fail before any file is written, through the command line and through the Python API, naming plain generation as the alternative (tests).",
+    "The inventory of all generated TPC-DI files, with what each file supports and why others are left alone, is recorded here.",
+    "A layout, format or engine that was not run for real is refused before any file is written, through the command line and the Python API, and the message names what is supported (tests).",
     "Ordinary TPC-DI output and manifest are byte-identical before and after at SF 3.",
     "Pull request merged with required CI and hosted review."
   ],
-  "blocked_reason": "The owner wants organized TPC-DI inputs as an opt-in tuning option (2026-12-24), so a blanket refusal is no longer the goal. Branch fix/tpcdi-refuse-organized-output stays unpublished until the design in tpcdi-organized-output-port settles what is still refused.",
   "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\n2026-12-21 gates: the owner decided on 2026-12-20 to organize only eligible typed generated TPC-DI tables with explicit keys, separately from the eleven-case certification. No library item yet gives the DIGen write path a layout (layout-sorted-output covers TPC-H, TPC-DS, SSB and the synthetics).",
   "decisions": [
     {
@@ -54,7 +53,7 @@
       "text": "Verbatim: 'whether the sorting or clustering of TPC-DI inputs is allowed by the spec is irrelevant. this is an additional tuning option for users to evaluate how it impacts etl - not an official version'"
     }
   ],
-  "description": "Problem: no TPC-DI table qualifies for organized output (inventory and independent review, 2026-12-24), but only the command line refuses the request; direct Python use ignores it. Outcome: both refuse with the same named error and this item closes as 'no eligible table'. A later port has its own item, tpcdi-organized-output-port.\nDecision gate: if a typed, generated, non-audit table with an explicit supported key is found, stop and record it on the port item instead of building it here.\nGuardrails: ordinary TPC-DI generation, manifests, audit files, batch order and companions are unchanged.",
+  "description": "Problem: TPC-DI once refused every file layout. On 2026-12-24 the owner chose to offer sorted, clustered and split inputs as an opt-in way to study ETL, never as an official result (tpcdi-organized-output-port). Outcome: the option accepts only layouts and engines that were run for real, and refuses the rest before any file is written.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -167,6 +166,14 @@
       "op": "update",
       "op_id": "0594350ccdc5462eb74a94bc962d9f5b",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T16:03:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "534d5c40907b4e8a9e895c4c05a2ba2e",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
