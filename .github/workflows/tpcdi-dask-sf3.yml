@@ -151,7 +151,7 @@ jobs:
       - name: Run the concurrent reader tests on Dask
         if: always()
         run: |
-          uv run --no-sync python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py -k dask -m '' -n 0 -v -rE
+          uv run --no-sync python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py tests/integration/core/test_tpcdi_dataframe_family_scale.py -k dask -m '' -n 0 -v -rE
 
       - name: Upload results and measurements
         if: always()
