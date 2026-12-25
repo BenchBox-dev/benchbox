@@ -60,7 +60,9 @@
       "from_item": "native-direct-parquet-converters-and-derived",
       "id": 2,
       "reason": "Found in independent review on 2026-12-24; present on develop or too large for the converter pull requests, and no result or user file is lost.",
-      "resolution": "open",
+      "resolution": "dismissed",
+      "resolved_at": "2026-12-25T14:34:40Z",
+      "resolved_reason": "Fixed by BenchBox #5353 (merged as eaaef2f839): DataFusion reads Iceberg tables from their own metadata, with tests.",
       "summary": "DataFusion with Iceberg data fails: datafusion.py opens a new empty catalog in the table folder and never registers the table"
     },
     {
@@ -267,6 +269,14 @@
       "op": "release",
       "op_id": "900b6e20a19946d0ab262489102c33c3",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T14:34:40Z",
+      "client": "omp-coding-agent",
+      "op": "dismiss",
+      "op_id": "b72bfd8853e341fca01933423301962c",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
