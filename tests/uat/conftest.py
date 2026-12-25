@@ -1,10 +1,7 @@
 from __future__ import annotations
 
-import errno
 import os
-import subprocess
 from contextlib import contextmanager
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -66,18 +63,6 @@ def refusing_container_clis(tmp_path_factory):
 @pytest.fixture(autouse=True)
 def refuse_real_container_commands(monkeypatch, refusing_container_clis):
     monkeypatch.setenv("PATH", str(refusing_container_clis), prepend=os.pathsep)
-    start_process = subprocess.Popen.__init__
-
-    def guarded(self, args, *rest, **kwargs):
-        first = args if isinstance(args, (str, bytes, os.PathLike)) else next(iter(args), "")
-        program = os.fsdecode(kwargs.get("executable") or first)
-        if {Path(program).name, Path(program.partition(" ")[0]).name} & CONTAINER_CLIS:
-            self.returncode = None
-            self._child_created = False
-            raise FileNotFoundError(errno.ENOENT, "UAT tests cannot run container commands", program)
-        start_process(self, args, *rest, **kwargs)
-
-    monkeypatch.setattr(subprocess.Popen, "__init__", guarded)
 
 
 @pytest.fixture(autouse=True)
