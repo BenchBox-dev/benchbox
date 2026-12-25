@@ -29,6 +29,7 @@ from benchbox.core.results.query_status import (
 )
 from benchbox.core.results.query_workload_policy import (
     VECTOR_SEARCH_POSTGRESQL_BACKEND,
+    VECTOR_SEARCH_Q5_PGVECTOR_PATTERN,
     VECTOR_SEARCH_Q5_QUERY_ID,
     VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW,
 )
@@ -37,6 +38,7 @@ from benchbox.core.results.schema_policy import (
     CURRENT_SCHEMA_VERSION,
     KNOWN_SCHEMA_V2_VERSIONS,
     supports_capture_and_vendor_fields,
+    supports_hnsw_settings_revision,
     supports_native_tpcdi_source,
     supports_qualification_receipt,
     supports_round_trip_timing_fields,
@@ -113,18 +115,16 @@ _NON_NEGATIVE_NUMBER = {"type": "number", "minimum": 0}
 _NON_NEGATIVE_INT = {"type": "integer", "minimum": 0}
 
 
+def _requires(name: str, rule: dict[str, Any]) -> dict[str, Any]:
+    return {"required": [name], "properties": {name: rule}}
+
+
 def _version_in(versions: list[str]) -> dict[str, Any]:
+    listed = {"enum": versions}
     return {
         "anyOf": [
-            {
-                "required": ["result_schema_version"],
-                "properties": {"result_schema_version": {"enum": versions}},
-            },
-            {
-                "not": {"required": ["result_schema_version"]},
-                "required": ["version"],
-                "properties": {"version": {"enum": versions}},
-            },
+            _requires("result_schema_version", listed),
+            {"not": {"required": ["result_schema_version"]}, **_requires("version", listed)},
         ]
     }
 
@@ -416,6 +416,10 @@ def _vector_search_version_gates() -> list[dict[str, Any]]:
     return _unsupported_gate(supports_vector_search_metrics, forbidden)
 
 
+def _q5_revision(rule: dict[str, Any]) -> dict[str, Any]:
+    return _requires("benchmark", _requires("query_revisions", _requires(VECTOR_SEARCH_Q5_QUERY_ID, rule)))
+
+
 def _vector_search_pair_gates() -> list[dict[str, Any]]:
     has_backend = {
         "properties": {
@@ -426,20 +430,7 @@ def _vector_search_pair_gates() -> list[dict[str, Any]]:
         },
         "required": ["benchmark"],
     }
-    has_pgvector_revision = {
-        "properties": {
-            "benchmark": {
-                "properties": {
-                    "query_revisions": {
-                        "required": [VECTOR_SEARCH_Q5_QUERY_ID],
-                        "properties": {VECTOR_SEARCH_Q5_QUERY_ID: {"const": VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW}},
-                    }
-                },
-                "required": ["query_revisions"],
-            }
-        },
-        "required": ["benchmark"],
-    }
+    has_pgvector_revision = _q5_revision({"type": "string", "pattern": VECTOR_SEARCH_Q5_PGVECTOR_PATTERN})
     has_cohort = {
         "properties": {
             "benchmark": {
@@ -467,6 +458,10 @@ def _vector_search_pair_gates() -> list[dict[str, Any]]:
             },
             "then": False,
         },
+        *_unsupported_gate(
+            supports_hnsw_settings_revision,
+            {"if": has_backend, "then": _q5_revision({"const": VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW})},
+        ),
         {"if": has_backend, "then": {"allOf": [has_pgvector_revision, on_postgres]}},
         {
             "if": {"allOf": [has_vector_block, {"not": has_backend}]},
