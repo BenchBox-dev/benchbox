@@ -42,6 +42,8 @@ a matching `<benchmark>_notuning.yaml`):
   so a tuning file cannot change query results, the cache controls or the run budget
   (`max_memory_usage`, `max_execution_time`, set with `--platform-option`). Benchmark keys must name
   a BenchBox benchmark. Other platforms record both maps as dropped
+- `platform_optimizations.hnsw_settings` has no template. See
+  [Tune the Q5 index](../use_cases/vector_search.md#6-tune-the-q5-index)
 - `starrocks/` - `tpch`, `ssb`. Sets a date-leading `ORDER BY` sort key on
   `LINEITEM` (TPC-H) and `lineorder` (SSB) and keeps the order-key hash
   distribution. All constraints are disabled, so tables use the duplicate key model

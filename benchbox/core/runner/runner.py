@@ -16,7 +16,11 @@ from typing import Any, Literal
 from benchbox.core.benchmark_loader import (
     get_benchmark_instance,
 )
-from benchbox.core.benchmark_registry import get_benchmark_metadata, validate_scale_factor
+from benchbox.core.benchmark_registry import (
+    get_benchmark_id_for_class_name,
+    get_benchmark_metadata,
+    validate_scale_factor,
+)
 from benchbox.core.constants import (
     GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS,
     GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS,
@@ -772,8 +776,12 @@ def _attach_query_revisions(result: BenchmarkResults) -> BenchmarkResults:
 
     if result.benchmark_id == "tpchavoc" and (result.execution_metadata or {}).get("mode") == "dataframe":
         return result
+    optimizations = (result.tunings_applied or {}).get("platform_optimizations") or {}
     revisions = current_query_revisions(
-        result.benchmark_id, getattr(result, "vector_search", None), platform=getattr(result, "platform", None)
+        result.benchmark_id,
+        getattr(result, "vector_search", None),
+        platform=getattr(result, "platform", None),
+        hnsw_settings=optimizations.get("hnsw_settings"),
     )
     if revisions and result.benchmark_id == "tpchavoc":
         from benchbox.core.results.query_normalizer import normalize_query_id
@@ -879,7 +887,7 @@ def _has_adapter_runtime_metadata(result: BenchmarkResults) -> bool:
     return has_runtime and has_deployment
 
 
-def _resolve_load_only_tuning(adapter: object) -> tuple[bool, Any, bool]:
+def _resolve_load_only_tuning(adapter: object, benchmark: object) -> tuple[bool, Any, bool]:
     full_lifecycle = callable(getattr(adapter, "_setup_fresh_database_phases", None))
     get_effective_tuning = getattr(adapter, "get_effective_tuning_configuration", None)
     effective_tuning_config = get_effective_tuning() if callable(get_effective_tuning) else None
@@ -893,7 +901,8 @@ def _resolve_load_only_tuning(adapter: object) -> tuple[bool, Any, bool]:
                 "Run the full lifecycle or use --tuning notuning."
             )
         tuning_errors, tuning_warnings = effective_tuning_config.validate_for_platform_detailed(
-            getattr(adapter, "canonical_platform_type", getattr(adapter, "platform_name", ""))
+            getattr(adapter, "canonical_platform_type", getattr(adapter, "platform_name", "")),
+            benchmark_id=get_benchmark_id_for_class_name(type(benchmark).__name__),
         )
         for tuning_warning in tuning_warnings:
             logger.warning("Tuning configuration warning: %s", tuning_warning)
@@ -994,7 +1003,7 @@ def _execute_load_only_mode(
 
     connection_lifecycle = as_connection_lifecycle(adapter)
     adapter._existing_db_decided = False
-    full_lifecycle, effective_tuning_config, tuned_run = _resolve_load_only_tuning(adapter)
+    full_lifecycle, effective_tuning_config, tuned_run = _resolve_load_only_tuning(adapter, benchmark)
     if full_lifecycle:
         adapter._start_applied_tuning_ledger()
     try:

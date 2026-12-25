@@ -711,6 +711,18 @@ class PlatformAdapter(
                 report["parameters"] = revenue_inputs()
             return results, elapsed, report
 
+    def _validate_tuning_for_run(self, effective_tuning_config: Any, benchmark: Any) -> None:
+        quiet_console.print("Validating unified tuning configuration...")
+        tuning_errors, tuning_warnings = effective_tuning_config.validate_for_platform_detailed(
+            self.canonical_platform_type,
+            benchmark_id=get_benchmark_id_for_class_name(type(benchmark).__name__),
+        )
+        for warning in tuning_warnings:
+            self.logger.warning(f"Tuning configuration warning: {warning}")
+        if tuning_errors:
+            raise ValueError(f"Invalid tuning configuration: {'; '.join(tuning_errors)}")
+        quiet_console.print("✅ Unified tuning configuration validated")
+
     def run_enhanced_benchmark(self, benchmark, **run_config) -> EnhancedBenchmarkResults:
         start_time = mono_time()
         execution_id = str(uuid.uuid4())[:8]
@@ -732,15 +744,7 @@ class PlatformAdapter(
 
             effective_tuning_config = self.get_effective_tuning_configuration()
             if self.tuning_enabled and effective_tuning_config:
-                quiet_console.print("Validating unified tuning configuration...")
-                tuning_errors, tuning_warnings = effective_tuning_config.validate_for_platform_detailed(
-                    self.canonical_platform_type
-                )
-                for warning in tuning_warnings:
-                    self.logger.warning(f"Tuning configuration warning: {warning}")
-                if tuning_errors:
-                    raise ValueError(f"Invalid tuning configuration: {'; '.join(tuning_errors)}")
-                quiet_console.print("✅ Unified tuning configuration validated")
+                self._validate_tuning_for_run(effective_tuning_config, benchmark)
 
             self._start_applied_tuning_ledger()
             enter_run_phase("load")

@@ -35,6 +35,7 @@ from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.normalizer import normalize_result_dict
 from benchbox.core.results.plans_companion import plans_companion_text
 from benchbox.core.results.platform_options import REDACTED_VALUE, _is_username_key
+from benchbox.core.results.query_workload_policy import bundle_vector_recall
 from benchbox.core.results.result_outcome import outcome_for_result, outcome_words
 from benchbox.core.results.schema import (
     SchemaV2ValidationError,
@@ -84,6 +85,26 @@ def compatibility_warnings(comparison: dict[str, Any]) -> list[tuple[str, str, s
         for label, check in recorded
         if check.get("warning")
     ]
+
+
+def vector_recall_line(comparison: dict[str, Any]) -> str | None:
+    recall = comparison.get("vector_recall")
+    if not recall:
+        return None
+    return "Q5 recall@10: " + "; ".join(
+        f"{side} {recall.get(side) or 'not recorded'}" for side in ("baseline", "current")
+    )
+
+
+def _comparison_notices_html(comparison: dict[str, Any]) -> str:
+    warnings_html = "".join(
+        '<div class="metric regressed" style="margin-bottom: 20px;">'
+        f"<h3>{label} warning</h3>"
+        f"<p>{html_escape(warning, quote=True)}</p></div>"
+        for label, _, warning in compatibility_warnings(comparison)
+    )
+    recall = vector_recall_line(comparison)
+    return warnings_html + (f"<p>{html_escape(recall, quote=True)}</p>" if recall else "")
 
 
 class ResultExporter:
@@ -966,6 +987,10 @@ class ResultExporter:
             "query_comparisons": [],
         }
 
+        recall = [bundle_vector_recall(data) for data in (baseline_data, current_data)]
+        if any(recall):
+            comparison["vector_recall"] = dict(zip(("baseline", "current"), recall, strict=True))
+
         baseline_queries = self._extract_query_map(baseline_data)
         current_queries = self._extract_query_map(current_data)
         query_comparisons, incomparable_queries, missing_queries, failed_queries, transitions = (
@@ -1124,12 +1149,6 @@ class ResultExporter:
         summary = comparison.get("summary", {})
         performance_changes = comparison.get("performance_changes", {})
         query_comparisons = comparison.get("query_comparisons", [])
-        compatibility_warnings_html = "".join(
-            '<div class="metric regressed" style="margin-bottom: 20px;">'
-            f"<h3>{label} warning</h3>"
-            f"<p>{html_escape(warning, quote=True)}</p></div>"
-            for label, _, warning in compatibility_warnings(comparison)
-        )
         total_queries_compared = html_escape(str(summary.get("total_queries_compared", 0)), quote=True)
         improved_queries = html_escape(str(summary.get("improved_queries", 0)), quote=True)
         regressed_queries = html_escape(str(summary.get("regressed_queries", 0)), quote=True)
@@ -1183,7 +1202,7 @@ class ResultExporter:
             <h1>Performance Comparison Report</h1>
             <p>Generated: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}</p>
         </div>
-        {compatibility_warnings_html}
+        {_comparison_notices_html(comparison)}
         <div class="summary">
             <div class="metric neutral">
                 <h3>Queries Compared</h3>
