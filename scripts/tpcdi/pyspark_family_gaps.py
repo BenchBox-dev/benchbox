@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import os
 import sys
 import tempfile
-import traceback
 from pathlib import Path
 
 import pyarrow as pa
@@ -13,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.dataframe.common import Warehouse, empty_table
 from benchbox.core.tpcdi.dataframe.delta_warehouse import DELTA_TABLES
+from benchbox.core.tpcdi.dataframe.family import steps
 from benchbox.core.tpcdi.dataframe.family.runner import FamilyRun
 from tests.integration.core.test_tpcdi_dataframe_family_scale import BATCHES, adapter_context, canonical, ordered
 
@@ -46,32 +45,28 @@ def report(batch: int, name: str, actual: pa.Table, expected: pa.Table) -> bool:
     return False
 
 
-def watch_case_collisions(spark) -> None:
-    frame_type = type(spark.range(1))
-    seen: set[tuple] = set()
+def watch_market_history() -> None:
+    original = steps._with_quarterly_earnings
 
-    def wrap(name):
-        original = getattr(frame_type, name)
+    def counted(ctx, priced):
+        print("FMH priced", priced.native.count())
+        staged = original(ctx, priced)
+        print("FMH staged", staged.native.count())
+        col = ctx.col
+        epoch = ctx.lit(steps.EPOCH_1800)
+        placed = staged.with_columns(
+            epoch.dt.offset_days(col("high_days")).alias("high_date"),
+            epoch.dt.offset_days(col("low_days")).alias("low_date"),
+        )
+        staged.native.select("dm_date", "high_days", "low_days").show(3, False)
+        dates = ctx.get_table("DimDate")
+        print("FMH DimDate", dates.native.count())
+        for day, key in (("dm_date", "trade_sk"), ("high_date", "high_sk"), ("low_date", "low_sk")):
+            placed = placed.join(dates.select(col("SK_DateID").alias(key), col("DateValue").alias(day)), on=day)
+            print("FMH after", day, placed.native.count())
+        return staged
 
-        def wrapped(self, *args, **kwargs):
-            result = original(self, *args, **kwargs)
-            lowered = [column.lower() for column in result.columns]
-            pairs = tuple(sorted(column for column in result.columns if lowered.count(column.lower()) > 1))
-            if pairs:
-                sites = [
-                    f"{Path(frame.filename).name}:{frame.lineno}"
-                    for frame in traceback.extract_stack()
-                    if "tpcdi/dataframe" in frame.filename
-                ]
-                if (key := (pairs, sites[-1] if sites else "")) not in seen:
-                    seen.add(key)
-                    print("CASE-PAIR", name, pairs, sites[-2:])
-            return result
-
-        setattr(frame_type, name, wrapped)
-
-    for name in ("select", "join", "withColumn"):
-        wrap(name)
+    steps._with_quarterly_earnings = counted
 
 
 def main(scale: str) -> int:
@@ -83,9 +78,7 @@ def main(scale: str) -> int:
         emitted: list[pa.Table] = []
         warehouse = Warehouse(sink=emitted.append, tables={name: empty_table(name) for name in DELTA_TABLES})
         context = adapter_context("pyspark")
-        spark = context._adapter.spark
-        spark.conf.set("spark.sql.caseSensitive", os.environ["DIAGNOSTIC_CASE_SENSITIVE"])
-        watch_case_collisions(spark)
+        watch_market_history()
         run = FamilyRun(context, warehouse, staging, lambda tables, pending: None)
         matched = True
         for batch in BATCHES:

@@ -33,12 +33,15 @@ jobs:
           java-version: '21'
       - name: Install
         run: |
-          uv sync --frozen --group dev --extra duckdb --extra pyspark --extra table-formats --extra polars --extra datafusion --extra dask
+          uv sync --frozen --group dev --extra duckdb --extra pyspark --extra table-formats --extra polars --extra datafusion --extra dask --extra clickhouse-local
           echo "BENCHBOX_DATA_DIR=$GITHUB_WORKSPACE/benchmark_runs" >> "$GITHUB_ENV"
       - name: PySpark unified frame operations
         run: uv run --no-sync -- python -m pytest tests/unit/platforms/dataframe/test_pyspark_unified_frame_ops.py -k pyspark -n 0 -q -o addopts= -p no:cacheprovider
+      - name: Family transforms on Polars, DataFusion and pandas against DuckDB, with the case-only column guard
+        if: always()
+        run: >
+          uv run --no-sync -- python -m pytest tests/integration/core/test_tpcdi_dataframe_family_scale.py
+          -k "scale_factor_001 and (polars or datafusion or pandas)" -n 0 -v -o addopts= -p no:cacheprovider
       - name: Family transforms on PySpark against DuckDB
         if: always()
-        env:
-          DIAGNOSTIC_CASE_SENSITIVE: 'true'
         run: uv run --no-sync -- python -u scripts/tpcdi/pyspark_family_gaps.py 0.01
