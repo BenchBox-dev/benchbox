@@ -42,8 +42,6 @@ from benchbox.utils.datagen_manifest import (
 from benchbox.utils.native_datagen import (
     binding_plain_output,
     load_benchbox_datagen,
-    manifest_matches_plain_output,
-    open_output_matches,
     open_table_output,
 )
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
@@ -182,10 +180,8 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
     def _synthetic_provenance(self) -> dict[str, Any]:
         return synthetic_provenance(self.scale_factor)
 
-    def _synthetic_tables(
-        self, *, reuse: bool, names_before_download: Collection[str] | None = None
-    ) -> dict[str, Path | list[Path]]:
-        source = LibrarySyntheticSource(
+    def _synthetic_source(self) -> LibrarySyntheticSource:
+        return LibrarySyntheticSource(
             "flightdata",
             "Flight Data",
             self.scale_factor,
@@ -195,6 +191,11 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
             data_organization=self._data_organization,
             **self._compression_kwargs,
         )
+
+    def _synthetic_tables(
+        self, *, reuse: bool, names_before_download: Collection[str] | None = None
+    ) -> dict[str, Path | list[Path]]:
+        source = self._synthetic_source()
         tables = list(FLIGHT_SCHEMA)
         provenance = self._synthetic_provenance()
         paths = source.reusable_tables(self.output_dir, tables, self._synthetic_manifest_matches) if reuse else None
@@ -222,15 +223,14 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
 
     def _synthetic_manifest_matches(self, manifest: dict[str, Any]) -> bool:
         provenance = manifest.get("source_provenance")
-        table_format, codec = binding_plain_output(getattr(self, "datagen_binding", None))
+        table_format, _ = binding_plain_output(getattr(self, "datagen_binding", None))
         return (
             isinstance(provenance, dict)
             and provenance.get("source") == "synthetic"
             and provenance.get("synthetic_months") == self._synthetic_months()
             and manifest.get("native_seed") == self.seed
             and (self._library_only or self.allow_synthetic_fallback)
-            and manifest_matches_plain_output(manifest, table_format, codec)
-            and open_output_matches(manifest, getattr(self, "datagen_binding", None))
+            and self._synthetic_source().manifest_matches_datagen_identity(manifest)
             and (
                 table_format == "parquet"
                 or open_table_output(getattr(self, "datagen_binding", None)) is not None
