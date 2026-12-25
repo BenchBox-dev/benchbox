@@ -5,7 +5,7 @@
     "The item records whether a real run could reach the mix."
   ],
   "context": "Found on 2026-12-23 while adding tests for the external table work.",
-  "description": "## Problem\n`table_source_files` in benchbox/platforms/base/dataset_upload.py picks the first Delta or Iceberg folder and ignores every other path for that table. The table is then uploaded with rows missing and no error. Reproduced on develop d15d6bb7e3 on 2026-12-25: a Delta folder plus extra.parquet returned only the Delta files.\nNot known: whether any BenchBox generator or manifest can produce such a mix.\n\n## Change\nRaise an error naming the table and the files that would be left out. Cover two table-format folders for one table as well.\n\n## Decision gates\n- First trace whether the callers can pass a mix. If none can, record the evidence and make the check a plain error in this one function; do not add checks elsewhere.\n- Do not merge the sources. Supporting a mix would be a new feature and needs the owner.\n\n## Verification rubric\nPass: tests fail on the old code and pass on the new for Delta plus Parquet, Iceberg plus Parquet, and two table-format folders; the error comes before any upload.\nFail: any file is left out without an error, or a valid single-format table is refused.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.",
+  "description": "## Problem\n`table_source_files` in benchbox/platforms/base/dataset_upload.py picks the first Delta or Iceberg folder and ignores every other path for that table. The table is then uploaded with rows missing and no error. Reproduced on develop d15d6bb7e3 on 2026-12-25: a Delta folder plus extra.parquet returned only the Delta files.\nThe callers are BigQuery and Redshift external mode. Not known: whether any BenchBox generator or manifest can produce such a mix.\n\n## Change\nRaise an error naming the table and the files that would be left out. Cover two table-format folders for one table as well.\n\n## Decision gates\n- First trace whether the callers can pass a mix. If none can, record the evidence and make the check a plain error in this one function; do not add checks elsewhere.\n- Do not merge the sources. Supporting a mix would be a new feature and needs the owner.\n\n## Verification rubric\nPass: tests fail on the old code and pass on the new for Delta plus Parquet, Iceberg plus Parquet, and two table-format folders; the error comes before any upload.\nFail: any file is left out without an error, or a valid single-format table is refused.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.",
   "links": [
     "benchbox/platforms/base/dataset_upload.py",
     "external-upload-manifest"
@@ -17,6 +17,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "f5956b90adb8470db872aad59dae96c0",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-25T18:56:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "91d8740617144b51bd4b722c9eafcd0e",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
