@@ -176,6 +176,15 @@ def datagen(
         )
     if datagen_part is None and data_format in OPEN_TABLE_FORMATS:
         raise click.UsageError(f"--format {data_format} requires --datagen-part.")
+    if benchmark.lower() == "tpcdi":
+        refused = ["--format parquet"] if data_format == "parquet" else []
+        if compression is not None and compression.enabled:
+            refused.append("--compression")
+        if refused:
+            raise click.UsageError(
+                f"TPC-DI datagen writes only the generator's text files and does not take {' or '.join(refused)}. "
+                "Pass it to 'benchbox run', whose load phase converts the files."
+            )
 
     console.print("[bold blue]Running data generation...[/bold blue]")
     console.print(f"Benchmark: {benchmark}, Scale: {scale}")

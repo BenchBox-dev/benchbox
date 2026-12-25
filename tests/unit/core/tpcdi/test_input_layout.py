@@ -543,3 +543,21 @@ def test_the_command_line_refuses_a_format_postgresql_cannot_load(arguments: lis
 
     assert refused.exit_code != 0
     assert "not offered on postgresql" in " ".join(refused.output.split())
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize(
+    ("arguments", "name"),
+    [(["--format", "parquet"], "--format parquet"), (["--compression", "zstd"], "--compression")],
+)
+def test_datagen_refuses_a_conversion_only_the_load_phase_can_make(
+    arguments: list[str], name: str, tmp_path: Path
+) -> None:
+    command = ["datagen", "--benchmark", "tpcdi", "--scale", "0.01", *arguments]
+
+    refused = CliRunner().invoke(cli, [*command, "--output", str(tmp_path / "out")])
+
+    output = " ".join(refused.output.split())
+    assert refused.exit_code != 0
+    assert f"does not take {name}" in output and "benchbox run" in output
+    assert not (tmp_path / "out").exists()
