@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from benchbox.core.results.query_normalizer import format_query_id, normalize_query_id
+from benchbox.core.results.query_workload_policy import vector_recall_text
 from benchbox.core.visualization.ascii_api import (
     BarChart,
     BarData,
@@ -146,13 +147,18 @@ def generate_post_run_summary(
         )
         histogram_text = histogram_chart.render()
 
-    charts = [summary_box_text, histogram_text]
+    histogram_text += _vector_recall_note(result)
 
     return PostRunSummary(
         summary_box=summary_box_text,
         query_histogram=histogram_text,
-        charts=charts,
+        charts=[summary_box_text, histogram_text],
     )
+
+
+def _vector_recall_note(result: BenchmarkResults) -> str:
+    recall = vector_recall_text(getattr(result, "vector_search", None), getattr(result, "query_revisions", None))
+    return f"\nQ5 recall@10: {recall}" if recall else ""
 
 
 _HORIZONTAL_LABEL_THRESHOLD = 6

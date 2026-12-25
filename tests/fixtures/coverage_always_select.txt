@@ -180,6 +180,7 @@ tests/unit/test_heavy_choke_points.py
 tests/unit/test_heavy_session_guard.py
 tests/unit/test_leak_detector.py
 tests/unit/test_ledger_coverage.py
+tests/unit/test_makefile_command_line_values.py
 tests/unit/test_makefile_docker_data_dir_guard.py
 tests/unit/test_marker_strategy.py
 tests/unit/test_measurement_workflow_medium.py

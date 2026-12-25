@@ -125,7 +125,37 @@ data falls as the data grows, because the vectors point in random directions and
 the index settings stay at their defaults. Real embeddings usually have more
 structure, so measure recall on your own data.
 
-## 6. Did a DuckDB upgrade cause a regression?
+## 6. Tune the Q5 index
+
+A tuning file can set three HNSW values for Q5 on DuckDB and PostgreSQL. Save
+this as `hnsw.yaml` and pass `--tuning hnsw.yaml`:
+
+```yaml
+primary_keys: {enabled: false}
+foreign_keys: {enabled: false}
+platform_optimizations:
+  hnsw_settings:
+    ef_search: 512
+    m: 32
+    ef_construction: 200
+```
+
+| Setting | Effect | DuckDB range | PostgreSQL range |
+| --- | --- | --- | --- |
+| `ef_search` | Candidates examined per search | 1 to 10,000 | 1 to 1,000 |
+| `m` | Links per vector in the index | 2 to 100 | 2 to 100 |
+| `ef_construction` | Candidates examined while building | 1 to 10,000 | 4 to 1,000, and at least twice `m` |
+
+Higher values usually raise recall and cost time. Set only the values you want
+to change; the engine keeps its default for the rest. Keep primary keys disabled
+as shown, because a tuning file otherwise enables them and changes Q1 to Q4 and
+Q6 as well.
+
+BenchBox reads each value back from the engine and fails Q5 if it differs. The
+Q5 revision in the result names the settings, so `benchbox compare` never mixes
+runs that used different ones. Read every Q5 latency with its own recall.
+
+## 7. Did a DuckDB upgrade cause a regression?
 
 Run the same command in two isolated environments, one for each DuckDB version,
 with the matching VSS build. Use `--iterations 20`. Change nothing else. Save
