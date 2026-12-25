@@ -59364,6 +59364,13 @@
       "status": "done",
       "title": "Make Results Explorer Vitest an enforced develop-PR merge gate"
     },
+    "results-keep-table-format-and-codec-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Record the table format and codec on DataFrame results, and keep both when a result is exported again"
+    },
     "results-machine-index-decision-20261113": {
       "claim": null,
       "needs": [

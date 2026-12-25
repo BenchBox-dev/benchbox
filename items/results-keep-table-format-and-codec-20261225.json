@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "A polars-df and a datafusion-df run on Snappy Parquet record parquet and snappy (tests).",
+    "Loading and exporting a result keeps table_format, table_format_compression and table_format_partition_cols (test; dropped on develop).",
+    "compare warns once when the two results used different codecs (test).",
+    "Published bundles still validate unchanged.",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "Round trip probed 2026-12-25: only table_mode survived. The DataFrame part was read. Code: benchbox/platforms/dataframe/benchmark_mixin.py:260-272; core/runner/runner.py:1507-1515, :2183; core/results/loader.py:286-295; core/results/execution_variant.py:308-313.",
+  "description": "Problem: DataFrame results do not say which table format and codec were loaded, so Snappy and Zstandard runs look the same. Exporting a saved result again drops both fields from the copy. Outcome: both fields are recorded and survive a round trip.\nDecision gates: when the DataFrame cache converts the source first, record what the engine actually read. compare prints a warning when codecs differ; it does not refuse. Do not add fields to published bundles after the fact.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T20:51:24Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d33b3ed648c24af2a3135d5db1e2ee87",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
