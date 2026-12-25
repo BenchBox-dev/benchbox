@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Data and plan checks passed before the first billed query; the evidence is recorded.",
+    "Each of the three runs has no failed query and includes 1_v7; variation counts are reconciled with the 220 loaded.",
+    "Total spend, from bytes billed, is recorded and under USD 20.",
+    "All three bundles pass scripts/validate_submission.py with 0 errors and are on develop through a merged PR with hosted SHIP.",
+    "Temporary datasets are gone."
+  ],
+  "context": "Approved: owner chose to rerun the three results, choice dialog, 2026-12-25. The dialog did not state the cost; the cap was set afterwards and reported to the owner. Related: live-cloud-benchmark-tpc-variants-experimental owns the wider campaign.",
+  "description": "## Problem\nThe published BigQuery TPC-Havoc results at SF 0.1 (143d6f5e), SF 1 (53fc08cb) and SF 10 (ad5f29c8) were run while 1_v7 was skipped. #5224 removed that skip. All three also carry the known defect defective-macdbgen-addresses.\n\n## Outcome\nComplete results at the three scales, run on released or develop code, published through the normal corpus route.\n\n## Steps\n1. Confirm the generated data is canonical (no macdbgen defect) and that the plan includes 1_v7, without any BigQuery query.\n2. Run SF 0.1 with the same settings as before (power phase, 3 iterations, same tuning and location). Check it, then SF 1, then SF 10.\n3. Validate each bundle with scripts/validate_submission.py and publish all three in one PR. Handle the old bundles as results-data/CORPUS_NOTES.md and the corpus docs require.\n\n## Decision gates\n- Total spend cap USD 20 across all attempts, counted from bytes billed. Last time: 0.20 + 1.29 + 12.77 = 14.25. Before each scale, continue only if spent so far plus 1.2 times that scale's last cost stays under the cap.\n- SF 0.1 has a failed query, lacks 1_v7, or carries a data defect: stop, do not start SF 1.\n- At most 2 attempts per scale, 6 hours per run.\n- The new result is over 25% slower or faster than the old one: publish nothing until the cause is known.\n\n## Guardrails\n- Use the existing BigQuery project and location. Never print credentials. Drop only datasets these runs created, and confirm they are gone.\n- Never edit a bundle by hand or remove a known-defect flag without evidence.\n- Follow BenchBox AGENTS.md: linked worktree from make worktree-create, commit as Joe Harris <joeharris76@gmail.com>, stage named paths only. Publish through make pr-preflight or make cloud-handoff, then make pr-arm on green required CI and hosted SHIP at the exact head. Never bypass a check, skip a test or post a stand-in review. Report only observed results and name anything not run.",
+  "sessions": [
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-25T17:44:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "02500265a1544d7b887ce34e937e690e",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    }
+  ]
+}
