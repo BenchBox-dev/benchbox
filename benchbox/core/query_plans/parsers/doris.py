@@ -4,8 +4,8 @@ import logging
 import re
 from typing import Any
 
-from benchbox.core.query_plans.parsers._fields import bracket_content, sort_key, split_list
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.text import bracket_content, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -166,7 +166,7 @@ class DorisQueryPlanParser(QueryPlanParser):
         elif logical_type == LogicalOperatorType.SORT:
             for line in lines:
                 if line.startswith("order by:"):
-                    kwargs["sort_keys"] = [sort_key(key) for key in split_list(line.removeprefix("order by:"))]
+                    kwargs["sort_keys"] = [sort_key(key) for key in split_top_level(line.removeprefix("order by:"))]
         elif logical_type == LogicalOperatorType.JOIN:
             for line in lines:
                 join_op = self._VERBOSE_JOIN_RE.match(line)
@@ -177,9 +177,9 @@ class DorisQueryPlanParser(QueryPlanParser):
         elif logical_type == LogicalOperatorType.AGGREGATE:
             for line in lines:
                 if line.startswith("group by:"):
-                    kwargs["group_by_keys"] = split_list(line.removeprefix("group by:"))
+                    kwargs["group_by_keys"] = split_top_level(line.removeprefix("group by:"))
                 elif line.startswith("output:"):
-                    kwargs["aggregation_functions"] = split_list(line.removeprefix("output:"))
+                    kwargs["aggregation_functions"] = split_top_level(line.removeprefix("output:"))
         for line in lines:
             bound = re.fullmatch(r"(limit|offset): (\d+)", line)
             if bound and (bound.group(1) == "limit" or int(bound.group(2))):

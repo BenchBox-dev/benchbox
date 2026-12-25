@@ -5,8 +5,8 @@ import logging
 import re
 from typing import Any
 
-from benchbox.core.query_plans.parsers._fields import sort_key
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.text import sort_key
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,

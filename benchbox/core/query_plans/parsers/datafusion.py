@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser, strip_estimates
+from benchbox.core.query_plans.parsers.text import sort_key
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -422,14 +423,7 @@ class DataFusionQueryPlanParser(QueryPlanParser):
 
         elif logical_type == LogicalOperatorType.SORT:
             if node.get("sort_keys"):
-                sort_keys = []
-                for key in node["sort_keys"].split(","):
-                    key = key.strip()
-                    ordering = re.search(r"\s+(ASC|DESC)(?:\s+NULLS\s+(?:FIRST|LAST))?$", key, flags=re.IGNORECASE)
-                    direction = ordering.group(1).upper() if ordering else "ASC"
-                    expr = key[: ordering.start()].strip() if ordering else key
-                    sort_keys.append({"expr": expr, "direction": direction})
-                kwargs["sort_keys"] = sort_keys
+                kwargs["sort_keys"] = [sort_key(key) for key in node["sort_keys"].split(",")]
 
         elif logical_type == LogicalOperatorType.FILTER:
             if node.get("filter_expression"):

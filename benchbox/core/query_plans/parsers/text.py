@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import re
+
 _OPENING = "([{"
 _CLOSING = ")]}"
+_SORT_DIRECTION_RE = re.compile(r"\s+(ASC|DESC)((?:\s+[\w'\"]+)*)$", re.IGNORECASE)
 
 
 def split_top_level(text: str, separator: str = ",", quotes: str = "'\"`") -> list[str]:
@@ -35,11 +38,31 @@ def bracketed(text: str) -> str:
     return text
 
 
+def bracket_content(text: str, start: int = 0) -> str | None:
+    depth = 0
+    quote = ""
+    begin = -1
+    for index in range(start, len(text)):
+        char = text[index]
+        if quote:
+            if char == quote:
+                quote = ""
+        elif char in "'\"`" and begin >= 0:
+            quote = char
+        elif char in _OPENING:
+            if begin < 0:
+                begin = index
+            depth += 1
+        elif char in _CLOSING and depth:
+            depth -= 1
+            if depth == 0:
+                return text[begin + 1 : index]
+    return None
+
+
 def sort_key(text: str) -> dict[str, str]:
-    expr, direction, suffix = text.strip(), "ASC", ""
-    words = expr.split(" ")
-    for index in range(len(words) - 1, 0, -1):
-        if words[index] in ("ASC", "DESC"):
-            expr, direction, suffix = " ".join(words[:index]), words[index], " ".join(words[index + 1 :])
-            break
-    return {"expr": f"{expr} {suffix}".strip(), "direction": direction}
+    text = text.strip()
+    match = _SORT_DIRECTION_RE.search(text)
+    if not match:
+        return {"expr": text, "direction": "ASC"}
+    return {"expr": " ".join([text[: match.start()], *match.group(2).split()]), "direction": match.group(1).upper()}

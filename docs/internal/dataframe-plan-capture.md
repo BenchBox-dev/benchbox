@@ -4,7 +4,7 @@
 
 | Engine | Capability | Source | Row fields | Plans companion `plan_format` |
 | --- | --- | --- | --- | --- |
-| DataFusion | `dag` | `df.logical_plan()` text, parsed by the DataFusion parser | `query_plan` (`QueryPlanDAG`), `plan_fingerprint`, `plan_capture_time_ms` | `dag` |
+| DataFusion | `dag` | `df.execution_plan().display_indent()` physical plan text, parsed by the DataFusion parser | `query_plan` (`QueryPlanDAG`), `plan_fingerprint`, `plan_capture_time_ms` | `dag` |
 | PySpark | `dag` | `df.explain(extended=True)` text, parsed by the Spark parser (`pyspark` resolves to it) | same as DataFusion | `dag` |
 | LakeSail | `dag` | PySpark capture over Spark Connect, Spark parser | same as DataFusion | `dag` |
 | Databricks (DataFrame mode) | `dag` | PySpark capture on the Databricks Connect result frame, Spark parser | same as DataFusion | `dag` |
@@ -13,7 +13,7 @@
 
 `plan_fingerprint_normalized` is added to DAG rows when `--normalize-plan-literals` is set.
 
-The Polars parser builds the same operator tree as the other parsers from what `explain()` prints. Polars shortens long column and `is_in` lists, so queries that differ only in the omitted part have the same fingerprint. Text saved by earlier runs is parsed when the result is loaded and gets the tree's structural fingerprint; the files are not rewritten. Unparsed text is shown as stored by `benchbox show-plan` and skipped by `compare --include-plans`. The MCP `get_query_plan` tool reads the companion file directly, so it does not build a tree from saved text. The `raw_text` capability means a companion may hold text. Strict plan capture raises `PlanCaptureError` with reason `unsupported` on Pandas, Dask and cuDF.
+The Polars parser builds the same operator tree as the other parsers from what `explain()` prints. Polars shortens long column and `is_in` lists, so queries that differ only in the omitted part have the same fingerprint. Text saved by earlier runs is parsed when the result is loaded and gets the tree's structural fingerprint; the files are not rewritten. Unparsed text is shown as stored by `benchbox show-plan` and skipped by `compare --include-plans`. The MCP `get_query_plan` tool also builds a tree from saved Polars text when the parser understands it; its `json` format returns the entry as stored. The `raw_text` capability means a companion may hold text. Strict plan capture raises `PlanCaptureError` with reason `unsupported` on Pandas, Dask and cuDF.
 
 Expression-family engines (Polars, DataFusion, PySpark, LakeSail) capture after the query is collected, so planning work that the engine caches on the frame (Spark analysis and optimization) is paid by the measured collect and not moved into `plan_capture_time_ms`. Capture time is reported in `plan_capture_time_ms` and subtracted from the measured execution time. Strict capture therefore raises after one execution of the query. SDK imports stay lazy: LakeSail and Databricks reuse the PySpark helper and import nothing from their client packages during capture.
 
@@ -25,7 +25,7 @@ Accepted limit: the private-path detector matches only its known roots (`~`, `/U
 
 ## Text fingerprints
 
-A captured plan that cannot be structured into a `QueryPlanDAG` (unparsed Polars text, or any DataFrame engine without a parser) but has non-empty plan text gets `plan_fingerprint` set to the SHA-256 hex digest of the UTF-8 plan text. The text is hashed after local-path redaction, so the digest does not depend on a machine path. The companion entry records `fingerprint_kind: "text"` whenever an entry has a fingerprint and its plan is stored as text; structural fingerprints carry `fingerprint_version` and `fingerprint_kind: "structural"`. A text entry has no `fingerprint_version`, because its fingerprint is not built from the plan tree, so a reader must not compare it with a structural fingerprint. The companion header key `fields_not_printed` lists the fields the engines of its plans do not print, or print only in some cases (SQLite prints conditions on indexed columns but not on others); `[]` means they always print all of them and `null` means this is not known.
+A captured plan that cannot be structured into a `QueryPlanDAG` (unparsed Polars text, or any DataFrame engine without a parser) but has non-empty plan text gets `plan_fingerprint` set to the SHA-256 hex digest of the UTF-8 plan text. The text is hashed after local-path redaction, so the digest does not depend on a machine path. The companion entry records `fingerprint_kind: "text"` whenever an entry has a fingerprint and its plan is stored as text; structural fingerprints carry `fingerprint_version` and `fingerprint_kind: "structural"`. A text entry has no `fingerprint_version`, because its fingerprint is not built from the plan tree, so a reader must not compare it with a structural fingerprint. The companion header key `fields_not_printed` lists the fields the engines of its plans do not print, or print only in some cases (SQLite prints conditions on indexed columns but not on others); `[]` means they always print all of them and `null` means this is not known. A sort key keeps the NULLS order the engine prints as part of its expression; DuckDB 2.0.1 prints no NULLS order, so its sorts that differ only there have the same fingerprint.
 
 Limits:
 

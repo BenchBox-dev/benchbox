@@ -4,8 +4,8 @@ import logging
 import re
 from typing import Any
 
-from benchbox.core.query_plans.parsers._fields import bracket_content, sort_key, split_list
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.text import bracket_content, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -145,8 +145,8 @@ class SingleStoreQueryPlanParser(QueryPlanParser):
             if condition:
                 kwargs["filter_expressions"] = [condition]
         elif logical_type == LogicalOperatorType.AGGREGATE:
-            aggregates = split_list(self._labelled_list(content, f"{name} ") or "")
-            groups = split_list(self._labelled_list(content, "groups:") or "")
+            aggregates = split_top_level(self._labelled_list(content, f"{name} ") or "")
+            groups = split_top_level(self._labelled_list(content, "groups:") or "")
             if aggregates:
                 kwargs["aggregation_functions"] = aggregates
             if groups:
@@ -157,7 +157,7 @@ class SingleStoreQueryPlanParser(QueryPlanParser):
                 kwargs["limit_count"] = int(limit)
             if logical_type == LogicalOperatorType.SORT:
                 keys = re.sub(r"limit:\s*\[[^\]]*\]", "", content)
-                items = split_list(bracket_content(keys) or "")
+                items = split_top_level(bracket_content(keys) or "")
                 if items:
                     kwargs["sort_keys"] = [sort_key(item) for item in items]
 

@@ -153,6 +153,8 @@ def _trino_top_n(name: str, **fields: object) -> str:
         ("TopN", "descriptor", {"count": "10", "orderBy": "[total DESC NULLS LAST]"}, {"count": "11"}),
         ("TopN", "descriptor", {"count": "10", "orderBy": "[total DESC NULLS LAST]"}, {"orderBy": "[total ASC]"}),
         ("Sort", "descriptor", {"orderBy": "[total ASC_NULLS_LAST]"}, {"orderBy": "[total DESC_NULLS_LAST]"}),
+        ("Sort", "descriptor", {"orderBy": "[total ASC_NULLS_LAST]"}, {"orderBy": "[total ASC_NULLS_FIRST]"}),
+        ("TopN", "descriptor", {"count": "10", "orderBy": "[a DESC NULLS LAST]"}, {"orderBy": "[a DESC NULLS FIRST]"}),
         ("Limit", "descriptor", {"count": "5"}, {"count": "6"}),
         ("DistinctLimit", "descriptor", {"limit": "5"}, {"limit": "6"}),
         ("TopN", "identifier", "[10 by (total DESC_NULLS_LAST)]", "[11 by (total DESC_NULLS_LAST)]"),
@@ -301,7 +303,7 @@ def test_datafusion_raw_logical_plan_keeps_tree_group_keys_and_sort_keys(text):
 
     (sort,) = _of_type(plan, LogicalOperatorType.SORT)
     (aggregate,) = sort.children
-    assert sort.sort_keys == [{"expr": "t.a", "direction": "ASC"}]
+    assert sort.sort_keys == [{"expr": "t.a NULLS LAST", "direction": "ASC"}]
     assert aggregate.group_by_keys == ["t.a"]
     assert [child.table_name for child in aggregate.children] == ["t"]
 
@@ -313,7 +315,7 @@ def test_datafusion_sort_keys_keep_column_names_containing_a_direction():
     )
 
     assert plan.logical_root.sort_keys == [
-        {"expr": "description@0", "direction": "ASC"},
+        {"expr": "description@0 NULLS LAST", "direction": "ASC"},
         {"expr": "ascii@1", "direction": "DESC"},
     ]
 

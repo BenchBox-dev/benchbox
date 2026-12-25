@@ -290,6 +290,41 @@ def test_entry_survives_save_public_export_and_reload(engine, tmp_path):
         assert _fields(row["query_plan"]) == _fields(_parse(engine, entry["plan"]["query_id"])), key
 
 
+def _with_null_order(engine: str, placement: str):
+    text = _raw(engine, "order_by")
+    if engine == "cedardb":
+        text = re.sub(
+            r'"descending":\s*true', f'"descending":true,"nullsAreInfimum":{str(placement == "LAST").lower()}', text
+        )
+    else:
+        text = re.sub(r"\b(DESC)\b(?: NULLS (?:FIRST|LAST))?", rf"\1 NULLS {placement}", text, flags=re.IGNORECASE)
+    return get_parser_for_platform(CASES[engine]["platform"]).parse_explain_output(placement, text)
+
+
+@pytest.mark.parametrize("engine", sorted(name for name in CASES if "sort_keys" not in CASES[name]["not_printed"]))
+def test_null_order_changes_the_fingerprint_and_passes_seed_intake(engine, tmp_path):
+    plans = [_with_null_order(engine, placement) for placement in ("FIRST", "LAST")]
+    rows = [_row(plan.query_id, query_plan=plan, plan_fingerprint=plan.plan_fingerprint) for plan in plans]
+
+    primary, companion, _ = _export(tmp_path, CASES[engine]["platform"], rows, (2, 0, []))
+
+    check_plans(primary, companion)
+    assert plans[0].plan_fingerprint != plans[1].plan_fingerprint
+    assert [direction for _, direction in _fields(plans[1])["sort_keys"]][0] == "DESC"
+
+
+def test_cedardb_string_literals_are_normalized_in_filters_and_lists():
+    raw = (CASE_ROOT.parents[2] / "fixtures" / "query_plans" / "cedardb_captured_tpcds41.txt").read_text(
+        encoding="utf-8"
+    )
+    parser = get_parser_for_platform("cedardb")
+    before = parser.parse_explain_output("q", raw)
+    after = parser.parse_explain_output("q", raw.replace('"petite"', '"it\'s"').replace('"Men"', '"Women"'))
+
+    assert before.plan_fingerprint != after.plan_fingerprint
+    assert before.normalized_fingerprint == after.normalized_fingerprint
+
+
 def _duckdb():
     duckdb = pytest.importorskip("duckdb")
     return DuckDBAdapter(database_path=":memory:", capture_plans=True), duckdb.connect()

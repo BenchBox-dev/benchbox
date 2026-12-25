@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.text import sort_key
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -14,6 +15,8 @@ from benchbox.core.results.query_plan_models import (
 )
 
 logger = logging.getLogger(__name__)
+
+_JOINED_ORDER_RE = re.compile(r"[ _](?:ASC|DESC)(?:[ _]NULLS[ _](?:FIRST|LAST))?$")
 
 
 class PrestoTrinoQueryPlanParser(QueryPlanParser):
@@ -196,9 +199,8 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             fields["offset_count" if name.lower() == "offset" else "limit_count"] = int(count)
         sort_keys = []
         for entry in (order or "").strip("[] ").split(","):
-            key = re.match(r"(.+?)(?:[ _](ASC|DESC)(?:[ _]NULLS[ _](?:FIRST|LAST))?)?$", entry.strip())
-            if key:
-                sort_keys.append({"expr": key.group(1), "direction": key.group(2) or "ASC"})
+            if entry := entry.strip():
+                sort_keys.append(sort_key(_JOINED_ORDER_RE.sub(lambda match: match.group().replace("_", " "), entry)))
         if sort_keys:
             fields["sort_keys"] = sort_keys
         return fields

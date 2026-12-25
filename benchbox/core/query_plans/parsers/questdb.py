@@ -4,8 +4,8 @@ import logging
 import re
 from typing import Any
 
-from benchbox.core.query_plans.parsers._fields import bracket_content, sort_key, split_list
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.text import bracket_content, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -200,7 +200,7 @@ class QuestDBQueryPlanParser(QueryPlanParser):
                 fields["limit_count"] = int(value)
             elif key in self._LIST_KEYS:
                 inner = bracket_content(value)
-                if items := split_list(inner) if inner is not None else []:
+                if items := split_top_level(inner) if inner is not None else []:
                     self._add_list(fields, logical_type, key, items)
 
         if key_functions := fields.pop("key_functions", None):

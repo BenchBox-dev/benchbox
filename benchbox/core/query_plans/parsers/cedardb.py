@@ -125,6 +125,8 @@ class CedarDBQueryPlanParser(QueryPlanParser):
         if not isinstance(value, dict):
             return json.dumps(value)
         kind = value.get("expression")
+        if kind is None and "value" in value and isinstance(value.get("type"), dict):
+            return self._render_constant(value)
         if kind == "iuref":
             return value["iu"]
         if kind == "const":
@@ -152,7 +154,8 @@ class CedarDBQueryPlanParser(QueryPlanParser):
             value = None
         elif data_type.get("type") == "float64" and isinstance(value, int):
             value = struct.unpack(">d", (value & _UINT64).to_bytes(8, "big"))[0]
-        return f"{json.dumps(value)}::{type_name}"
+        literal = "'" + value.replace("'", "''") + "'" if isinstance(value, str) else json.dumps(value)
+        return f"{literal}::{type_name}"
 
     def _conjuncts(self, expression: dict[str, Any]) -> list[str]:
         if expression.get("expression") == "and":
@@ -253,15 +256,13 @@ class CedarDBQueryPlanParser(QueryPlanParser):
         fields: dict[str, Any] = {}
         keys = []
         for item in node.get("order", []):
-            key = {
-                "expr": self._render(item["value"]),
-                "direction": "DESC" if item.get("descending") else "ASC",
-            }
-            if item.get("nullsAreInfimum"):
-                key["nulls_are_infimum"] = True
+            descending = bool(item.get("descending"))
+            expr = self._render(item["value"])
             if item.get("collate"):
-                key["collate"] = item["collate"]
-            keys.append(key)
+                expr += f" COLLATE {item['collate']}"
+            if item.get("nullsAreInfimum"):
+                expr += " NULLS LAST" if descending else " NULLS FIRST"
+            keys.append({"expr": expr, "direction": "DESC" if descending else "ASC"})
         if keys:
             fields["sort_keys"] = keys
         for bound, field in (("limit", "limit_count"), ("offset", "offset_count")):

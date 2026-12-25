@@ -10,6 +10,7 @@ from benchbox.core.query_plans.parsers.base import (
     strip_estimate_keys,
     strip_estimates,
 )
+from benchbox.core.query_plans.parsers.text import sort_key
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -32,7 +33,6 @@ _DECLARED_JOIN_TYPES: dict[str, JoinType] = {
     "MARK": JoinType.MARK,
     "SINGLE": JoinType.SINGLE,
 }
-_SORT_KEY_RE = re.compile(r"^(?P<expr>.*?)\s+(?P<direction>ASC|DESC)(?:\s+NULLS\s+(?:FIRST|LAST))?$", re.DOTALL)
 
 
 def extract_explain_json(rows: Any) -> str | None:
@@ -287,11 +287,7 @@ class DuckDBQueryPlanParser(QueryPlanParser):
                 key = line.strip()
                 if not key:
                     continue
-                match = _SORT_KEY_RE.match(key)
-                if match:
-                    sort_keys.append({"expr": match.group("expr").strip(), "direction": match.group("direction")})
-                else:
-                    sort_keys.append({"expr": key, "direction": "ASC"})
+                sort_keys.append(sort_key(key))
         return sort_keys
 
     @staticmethod
@@ -481,15 +477,7 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             sort_keys = []
             for detail in details:
                 if "ASC" in detail or "DESC" in detail:
-                    direction = "ASC" if "ASC" in detail else "DESC"
-                    expr = (
-                        detail.replace("ASC", "")
-                        .replace("DESC", "")
-                        .replace("NULLS LAST", "")
-                        .replace("NULLS FIRST", "")
-                        .strip()
-                    )
-                    sort_keys.append({"expr": expr, "direction": direction})
+                    sort_keys.append(sort_key(detail))
             if sort_keys:
                 kwargs["sort_keys"] = sort_keys
 
