@@ -78,6 +78,14 @@
       "reason": "Found in independent review on 2026-12-24; present on develop or too large for the converter pull requests, and no result or user file is lost.",
       "resolution": "open",
       "summary": "FlightData: after a sorted dataset, a request for another format fails and a plain run silently reuses the sorted files"
+    },
+    {
+      "created_at": "2026-12-25T00:24:13Z",
+      "from_item": "native-direct-parquet-converters-and-derived",
+      "id": 5,
+      "reason": "Found in independent review on 2026-12-24; present on develop or too large for the converter pull requests, and no result or user file is lost.",
+      "resolution": "open",
+      "summary": "run --table-format delta or iceberg with --compression CODEC and no layout ignores the codec and writes Zstandard"
     }
   ],
   "description": "Problem: once plain native --table-format parquet stops writing delimited files, downstream consumers break or still emit delimited intermediates: BaseFormatConverter.iter_record_batches calls pyarrow.csv.open_csv on .parquet files (crashing Parquet-only -> Delta/Iceberg/Vortex/DuckLake), format_capabilities.py omits polars, DataFrame platforms, and Parquet-capable SQL adapters, DataFrameDataLoader passes Parquet into CSV conversion when sort_by is set, and derived benchmarks (write_primitives, transaction_primitives, datavault) still emit .tbl intermediates. Outcome: every format converter, Parquet-capable platform, and derived benchmark works directly on Parquet-only sources with zero intermediate .tbl files, and the benchbox-site launch blog removes the delimited-retention caveat.\nDecision gates: start only after native-direct-parquet-single-pass merges. Never mark a platform Parquet-capable unless its loader reads Parquet. Keep DataFrame default Float64 -> decimal128 series change on dataframe-loads-native-parquet-decimal-20261212.\nGuardrails: preserve legacy delimited paths and DataVault hash parity; zero regressions on non-Parquet platforms; site blog update goes via PR on BenchBox-dev/benchbox-site.",
@@ -184,6 +192,14 @@
       "client": "omp-coding-agent",
       "op": "defer",
       "op_id": "1b6a47a0bde940159cdb34bc357f5fa4",
+      "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "native-organized-delivery-20261223",
+      "at": "2026-12-25T00:24:13Z",
+      "client": "omp-coding-agent",
+      "op": "defer",
+      "op_id": "fac56e1c33b84b9785201aafdb53b8e1",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
     }
   ]
