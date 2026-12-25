@@ -930,7 +930,7 @@ def open_output_matches(manifest: Mapping[str, Any], bound: Any) -> bool:
 
 def open_table_output(bound: Any) -> OpenTableOutput | None:
     if isinstance(bound, BoundDatagenBackend) and bound.is_native and bound.table_format in OPEN_TABLE_FORMATS:
-        return OpenTableOutput(bound.table_format, bound.parquet_codec or DEFAULT_PARQUET_CODEC)
+        return OpenTableOutput(bound.table_format, bound.parquet_codec or DEFAULT_OUTPUT_COMPRESSION_TYPE)
     return None
 
 
