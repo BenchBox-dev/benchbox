@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "tests/unit/scripts/test_preflight_targets.py shows that make/quality.mk selects test_check_complexity.py and test_vm_admission_sizing.py, and that every make file selects test_makefile_command_line_values.py.",
+    "A test shows that a make file added later is covered without editing a list.",
+    "Adding a test file selects test_coverage_selection_shadow_guard.py (test).",
+    "Added serial time for the three make files is measured and recorded here, with the owner's decision if any exceeds 5 minutes.",
+    "CI's required test selection is unchanged; merged PR with hosted review SHIP."
+  ],
+  "description": "## Problem\n`make pr-preflight` passes on a make change that breaks tests of that make file. `EXTRA_TEST_MAP` in `_project/scripts/preflight_targets.py` maps make files to a fixed list of three interface tests, plus the worktree tests for `Makefile` and `make/worktrees.mk`. Seven of the make files, including `make/command-line-values.mk`, get only the document-reader index check.\n\nMeasured on develop d15d6bb7e3 with `map_tests(..., doc_readers=True)`:\n- 63 test files mention make files (a text search, so an upper bound). A change to `make/quality.mk` selects 4 test entries and leaves out 60 of those 63.\n- No make file selects tests/unit/test_makefile_command_line_values.py, test_makefile_heavy_run_cmd.py or scripts/test_gh_wait_make.py. The first holds the tests that stop command-line text from running.\n\nCost on #5323: preflight passed while tests/unit/scripts/test_check_complexity.py and tests/unit/test_vm_admission_sizing.py were broken. A review found both. Later, required CI failed on tests/unit/scripts/test_coverage_selection_shadow_guard.py, because the new test file was not in tests/fixtures/coverage_always_select.txt. Each miss cost another push and review.\n\n## Change\n1. For a changed make file, select the tests that read that file or run its targets. Prefer a derived rule to a longer fixed list, so new files are covered.\n2. For an added test file, also select the guard for coverage_always_select.txt.\n\n## Decision gates\n- Measure the added serial test time for `make/quality.mk`, `make/pr-landing.mk` and `Makefile` first. If any adds more than about 5 minutes, bring the owner the options: run a smaller set, or leave the rest to CI and say so in the output.\n- Settle the matching rule together with `pr-preflight-workflow-selection-cost-20261101`, which reports the opposite problem for workflow files. Do not add a second, different rule.\n\n## Verification rubric\nPass: undoing the #5323 fix for either broken test makes preflight's selection include that test; a new make file is covered with no list edit; the added time is recorded.\nFail: only the files named here are added by hand, or CI's own selection becomes smaller.\n## Guardrails\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip or xfail, loosen a threshold, bypass a check, lift a hold or post a stand-in review.\n- Arm with one `make pr-arm` job, only when required CI is green and the hosted review says SHIP on the exact head.\n- No explanatory comments or docstrings (`make comment-policy-check`).\n- Heavy test runs go through `make heavy-run` or another lock-taking target.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/pull/5323",
+    "_project/scripts/preflight_targets.py",
+    "tests/unit/scripts/test_preflight_targets.py",
+    "pr-preflight-workflow-selection-cost-20261101"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T18:58:17Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a082f1fb8b5b432082da2499027737f7",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

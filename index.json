@@ -53739,6 +53739,13 @@
       "status": "done",
       "title": "`make pr-preflight` selects no tests when a PR changes a CI workflow file"
     },
+    "pr-preflight-misses-make-reader-tests-20261225": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make pr-preflight run the tests that read or run the make file being changed"
+    },
     "pr-preflight-misses-shipped-docs-urls-test-20261114": {
       "claim": null,
       "needs": [],
