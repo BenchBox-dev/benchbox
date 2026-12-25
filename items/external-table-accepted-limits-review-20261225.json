@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Each of the five limits has an owner decision with its source.",
+    "Each limit to be fixed has its own item with a test that would have caught it."
+  ],
+  "context": "The DuckDB view limit has its own item because it conflicts with an owner rule: duckdb-external-user-view-replacement-20261225.",
+  "description": "## Problem\nThe external table work closed with limits that were accepted by the implementing agent, not decided one by one by the owner:\n1. Reusing an upload compares file names and sizes, not content. A changed file of the same size would be reused.\n2. Snowflake reads column names from the first Parquet file of each table. Files with a different column set are not noticed.\n3. Synapse credential names are derived from the secret, so each rotated key leaves an old credential behind.\n4. An unreadable DuckDB file now stops the run instead of being recreated. That is safer, but differs from the approved criterion.\n5. About eight platform-specific checks answer the same question: did BenchBox create this object?\n\nAll were found by reading code or in review; none has a reported failure.\n\n## Change\nPut the five to the owner with a recommendation each, then file one small item for each limit they want fixed. No code changes here.\n\n## Decision gates\n- One recorded owner decision per limit: accept or fix.\n- Recommendation: accept 3 and 4; consider 1 and 2 if external results are to be published; do 5 only when a platform check next needs changing.\n\n## Verification rubric\nPass: five recorded decisions, and one linked item for each limit to be fixed.\nFail: a limit is marked accepted without an owner source.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.",
+  "links": [
+    "benchbox/platforms/base/dataset_upload.py",
+    "benchbox/platforms/snowflake.py",
+    "benchbox/platforms/azure_synapse.py",
+    "external-upload-rollout",
+    "snowflake-external-columns"
+  ],
+  "sessions": [
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-25T18:46:45Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b039f4da388e4bc49305d0d8e0e38f85",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    }
+  ]
+}
