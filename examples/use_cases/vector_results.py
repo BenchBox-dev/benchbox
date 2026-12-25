@@ -10,7 +10,11 @@ from benchbox.core.results.comparison_modes import bundle_mode_differences
 from benchbox.core.results.integrity_validator import vector_count_contract
 from benchbox.core.results.loader import ResultLoadError, load_result_file
 from benchbox.core.results.metrics import percentile_ms
-from benchbox.core.results.query_workload_policy import VECTOR_SEARCH_Q5_REVISION_HNSW, effective_query_revisions
+from benchbox.core.results.query_workload_policy import (
+    VECTOR_SEARCH_Q5_REVISION_HNSW,
+    ann_engine_revision,
+    effective_query_revisions,
+)
 from benchbox.core.results.schema import SchemaV2Validator
 
 
@@ -22,7 +26,7 @@ def summarize(bundle: dict[str, Any]) -> Decimal | None:
     print(f"Data identity: {benchmark.get('data_generation_hash', 'unknown')}")
     times: dict[str, list[float]] = {}
     revisions, _ = effective_query_revisions(bundle)
-    indexed = revisions.get("Q5") == VECTOR_SEARCH_Q5_REVISION_HNSW
+    indexed = ann_engine_revision(revisions.get("Q5")) == VECTOR_SEARCH_Q5_REVISION_HNSW
     paired = True
     for row in bundle["queries"]:
         if row.get("run_type") != "measurement":
@@ -48,7 +52,7 @@ def summarize(bundle: dict[str, Any]) -> Decimal | None:
         raise ValueError("Q5 measurements disagree with the query rows")
     probes = ann.get("recall_probes", 1)
     print(
-        f"{ann['operator']}: mean recall@10 {ann['recall_at_10']:.1%} over {probes} probe(s), "
+        f"{ann['operator']} ({revisions['Q5']}): mean recall@10 {ann['recall_at_10']:.1%} over {probes} probe(s), "
         f"{ann['queries_per_second']:.1f} serial queries/s"
     )
     if "recall_probes" in ann:

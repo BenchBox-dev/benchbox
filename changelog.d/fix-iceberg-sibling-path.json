@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed Iceberg conversion of tables stored in another data folder, such as split primitives data: the manifest now records the path that was written."
+    }
+  ]
+}

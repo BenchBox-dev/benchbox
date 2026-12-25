@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed ClickHouse local bulk loading so that it reads exactly the listed files. Extra shards sharing a name prefix are no longer loaded, `*`, `?` or `{}` in a folder name no longer select other files, and a comma in a folder or file name does not break the load."
+    }
+  ]
+}

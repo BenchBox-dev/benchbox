@@ -10,7 +10,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `athena-spark` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `athena-spark` | SQL | SQL, DataFrame | blocked | cloud spend |
 | `bigquery` | SQL | SQL | blocked | cloud spend; tpcdi-28-platform-bigquery-20261120 |
-| `cedardb` | SQL | SQL | planned | tpcdi-24-platform-cedardb-20261120 |
+| `cedardb` | SQL | SQL | supported | admitted profile, SQL mode, server v2026-12-02 |
 | `citus` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
 | `clickhouse` | SQL | SQL | family | reuses the clickhouse-local profile; tpcdi-local-family-coverage-20261220 |
 | `clickhouse-cloud` | SQL | SQL | blocked | cloud spend |
@@ -47,7 +47,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `lakesail` | DataFrame | SQL, DataFrame | planned | tpcdi-dataframe-lakesail-20261220 |
 | `lakesail` | SQL | SQL, DataFrame | planned | tpcdi-27-platform-lakesail-20261120 |
 | `motherduck` | SQL | SQL | blocked | cloud spend |
-| `pandas` | DataFrame | DataFrame | planned | tpcdi-dataframe-pandas-20261121 |
+| `pandas` | DataFrame | DataFrame | supported | admitted profile, DataFrame mode, pandas 3.0.5 |
 | `paradedb` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
 | `pg-duckdb` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
 | `pg-mooncake` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
@@ -67,7 +67,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `spark` | SQL | SQL | planned | tpcdi-local-family-coverage-20261220 |
 | `sqlite` | SQL | SQL | planned | tpcdi-local-family-coverage-20261220 |
 | `starburst` | SQL | SQL | blocked | cloud spend |
-| `starrocks` | SQL | SQL | planned | tpcdi-23-platform-starrocks-20261120 |
+| `starrocks` | SQL | SQL | supported | admitted profile, SQL mode, server 4.1.8 |
 | `synapse` | SQL | SQL | blocked | cloud spend |
 | `synapse-spark` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `synapse-spark` | SQL | SQL, DataFrame | blocked | cloud spend |

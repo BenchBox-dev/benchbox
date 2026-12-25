@@ -3,9 +3,13 @@ from __future__ import annotations
 import os
 import re
 import shlex
+import shutil
+import subprocess
+import tempfile
 import time
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import yaml
@@ -13,7 +17,9 @@ import yaml
 from tests.uat import docker_assets
 
 MOCKER_CLI = "mocker"
-MOCKER_LAUNCH_PLATFORMS = frozenset({"doris", "lakesail", "singlestore"})
+BUILD_CONTEXT_ROOT = Path.home() / ".benchbox" / "build-contexts"
+ABANDONED_BUILD_CONTEXT_AGE_S = 24 * 3600
+MOCKER_LAUNCH_PLATFORMS = frozenset({"doris", "lakesail", "singlestore", "velox"})
 COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
 COMPOSE_SERVICE_LABEL = "com.docker.compose.service"
 
@@ -36,7 +42,7 @@ class MockerService:
     environment: tuple[tuple[str, str], ...] = ()
     volumes: tuple[str, ...] = ()
     tmpfs: tuple[str, ...] = ()
-    buildable: bool = False
+    build: tuple[str, ...] = ()
     named_volumes: tuple[str, ...] = ()
     privileged: bool = False
     restart: str | None = None
@@ -158,6 +164,63 @@ _SUPPORTED_KEYS = frozenset(
 )
 
 
+def _build_arguments(raw: object, env: Mapping[str, str]) -> tuple[str, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, dict) or set(raw) - {"context", "dockerfile", "args"} or raw.get("context") != "../..":
+        raise docker_assets.DockerAssetError(f"mocker launch cannot translate compose build settings: {raw!r}")
+    arguments = [item for pair in _environment(raw.get("args"), env) for item in ("--build-arg", "=".join(pair))]
+    return ("-f", _expand(raw["dockerfile"], env), *arguments)
+
+
+def stage_build_context(target: Path) -> None:
+    listed = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+    try:
+        names = subprocess.run(listed, cwd=docker_assets.REPO_ROOT, check=True, capture_output=True, text=True).stdout
+        for name in filter(None, names.split("\0")):
+            source = docker_assets.REPO_ROOT / name
+            if source.is_file():
+                (target / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target / name)
+    except (OSError, subprocess.SubprocessError) as exc:
+        reason = getattr(exc, "stderr", None) or exc
+        raise docker_assets.DockerAssetError(f"cannot stage the image build context: {reason}") from exc
+
+
+@contextmanager
+def _staged_checkout() -> Iterator[Path]:
+    BUILD_CONTEXT_ROOT.mkdir(parents=True, exist_ok=True)
+    for abandoned in BUILD_CONTEXT_ROOT.glob("build-*"):
+        if time.time() - abandoned.stat().st_mtime > ABANDONED_BUILD_CONTEXT_AGE_S:
+            shutil.rmtree(abandoned, ignore_errors=True)
+    with tempfile.TemporaryDirectory(prefix="build-", dir=BUILD_CONTEXT_ROOT) as staged:
+        stage_build_context(Path(staged))
+        yield Path(staged)
+
+
+def build_images(
+    spec: docker_assets.DockerPlatformSpec,
+    project_name: str,
+    *,
+    env: Mapping[str, str] | None = None,
+    runner: docker_assets.DockerRunner = docker_assets.run_docker_command,
+    timeout_s: int = 300,
+    dry_run: bool = False,
+) -> docker_assets.DockerCommandResult | None:
+    services = [service for service in build_services(spec, project_name, env=env) if service.build]
+    if not services:
+        return None
+    result = None
+    with nullcontext(docker_assets.REPO_ROOT) if dry_run else _staged_checkout() as context:
+        for service in services:
+            platform = ("--platform", service.platform) if service.platform else ()
+            argv = [MOCKER_CLI, "build", *platform, *service.build, "-t", service.image, "."]
+            result = runner(argv, dry_run=dry_run, timeout_s=timeout_s, cwd=context, env=dict(env) if env else None)
+            if not result.succeeded:
+                return _failure(result, f"mocker build of {service.image} failed")
+    return result
+
+
 def _volume_arg(
     project_name: str, raw: object, declared_volumes: frozenset[str], env: Mapping[str, str]
 ) -> tuple[str, str | None]:
@@ -218,7 +281,7 @@ def build_services(
                     environment=_environment(service.get("environment"), environment),
                     volumes=tuple(volumes),
                     tmpfs=tuple(_expand(path, environment) for path in service.get("tmpfs") or ()),
-                    buildable="build" in service,
+                    build=_build_arguments(service.get("build"), environment),
                     named_volumes=tuple(named),
                     privileged=_truthy(service.get("privileged"), environment) if "privileged" in service else False,
                     restart=_expand(restart, environment) if restart else None,
@@ -294,15 +357,7 @@ def _summary(argv: Sequence[str], limit: int = 160) -> str:
 
 
 def _failure(result: docker_assets.DockerCommandResult, label: str) -> docker_assets.DockerCommandResult:
-    detail = result.error or result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
-    return docker_assets.DockerCommandResult(
-        argv=result.argv,
-        returncode=result.returncode or 1,
-        stdout=result.stdout,
-        stderr=f"{label}: {detail}",
-        timed_out=result.timed_out,
-        error=result.error,
-    )
+    return replace(result, returncode=result.returncode or 1, stderr=f"{label}: {result.detail}")
 
 
 def launch_stack(
@@ -326,10 +381,11 @@ def launch_stack(
         commands.append(argv)
         return runner(argv, dry_run=dry_run, timeout_s=int(step_timeout), cwd=work_dir, env=run_env)
 
-    if any(service.buildable for service in services):
-        built = call(docker_assets.compose_build_command(spec, project_name), step_timeout=timeout_s)
+    built = build_images(spec, project_name, env=env, runner=runner, timeout_s=timeout_s, dry_run=dry_run)
+    if built is not None:
         if not built.succeeded:
-            return _failure(built, "compose build failed")
+            return built
+        commands.append(list(built.argv))
 
     for service in services:
         call([MOCKER_CLI, "rm", "-f", service.container_name], step_timeout=60)
@@ -351,12 +407,11 @@ def launch_stack(
             if last.succeeded:
                 break
             if monotonic() >= deadline:
-                detail = last.error or last.stderr.strip() or last.stdout.strip() or f"exit {last.returncode}"
                 return docker_assets.DockerCommandResult(
                     argv=tuple(commands[-1]),
                     returncode=1,
                     stdout="",
-                    stderr=f"service {service.service} did not become healthy within {timeout_s}s: {detail}",
+                    stderr=f"service {service.service} did not become healthy within {timeout_s}s: {last.detail}",
                 )
             sleep(service.health_interval_s)
 
@@ -398,8 +453,6 @@ def teardown_stack(
         absent = "not found" in f"{result.stderr} {result.stdout}".lower() or "no such" in f"{result.stderr}".lower()
         if not result.succeeded and not absent:
             return result
-    if cleanup_mode in {"volumes", "images"}:
-        docker_assets.sweep_leaked_mocker_volumes(project_name, spec, runner=runner, dry_run=dry_run)
     return docker_assets.DockerCommandResult(
         argv=tuple(commands[-1]),
         returncode=0,

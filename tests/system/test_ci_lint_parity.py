@@ -196,6 +196,20 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "python -m pytest "
         "-m resource_heavy -n 0 tests/integration/core/test_tpcdi_concurrent_reader_visibility.py'."
     ),
+    ("ci.yml", "tpcdi-engine", "Prove a TPC-DI reader sees each step only before or after it on this engine"): (
+        "Needs the engine's server from docker/<engine>/docker-compose.yml. With it running, run locally with "
+        "make heavy-run CMD='uv run -- python -m pytest -m resource_heavy -n 0 "
+        "tests/integration/core/test_tpcdi_concurrent_reader_visibility.py -k <engine>'."
+    ),
+    ("ci.yml", "tpcdi-engine", "Check that values that cannot be converted fail the Stream Load"): (
+        "Needs the engine's server from docker/<engine>/docker-compose.yml. With it running, run locally with "
+        'make heavy-run CMD=\'uv run -- python -m pytest -m "" -n 0 '
+        "tests/integration/platforms/test_tpcdi_stream_load_values_live.py -k <engine>'."
+    ),
+    ("ci.yml", "tpcdi-engine", "Run TPC-DI at scale 0.01 on this engine and compare the warehouse with DuckDB"): (
+        "Needs the engine's server from docker/<engine>/docker-compose.yml. With it running, run TPC-DI at scale "
+        "0.01 and pass the export to scripts/tpcdi/compare_cross_engine.py."
+    ),
     (
         "ci.yml",
         "native-datagen-parity",

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import importlib
 import os
-import shutil
 import tempfile
 from pathlib import Path
 from typing import Any, Callable
@@ -16,6 +15,7 @@ from benchbox.utils.format_converters.base import (
     normalize_schema_columns,
 )
 from benchbox.utils.iceberg_layout import local_iceberg_location
+from benchbox.utils.organized_publication import removing_new_files_on_failure
 
 
 class IcebergConverter(BaseFormatConverter):
@@ -202,33 +202,9 @@ class IcebergConverter(BaseFormatConverter):
         except ConversionError:
             raise
         except Exception as e:
-            if iceberg_table_path.exists():
-                shutil.rmtree(iceberg_table_path, ignore_errors=True)
             raise ConversionError(f"Failed to write Iceberg table: {e}") from e
         finally:
             self._cleanup_catalog_artifacts(catalog_fd, catalog_db)
-
-    def write_arrow_table(self, table, table_name: str, output_dir: Path, compression: str | None) -> Path:
-        try:
-            importlib.import_module("pyiceberg.catalog.sql")
-        except ImportError as e:
-            raise ConversionError(
-                "Iceberg support requires the 'pyiceberg' package. "
-                "Install it with: uv add pyiceberg --optional table-formats"
-            ) from e
-
-        resolved_dir = Path(output_dir).resolve()
-        iceberg_table_path = resolved_dir / table_name
-        iceberg_table_path.mkdir(parents=True, exist_ok=True)
-        self._write_table_files(
-            table_name,
-            table.schema,
-            table,
-            resolved_dir,
-            iceberg_table_path,
-            ConversionOptions(compression=compression),
-        )
-        return iceberg_table_path
 
     def convert(
         self,
@@ -257,7 +233,7 @@ class IcebergConverter(BaseFormatConverter):
         if progress_callback:
             progress_callback(f"Starting Iceberg conversion for {table_name}", 0.0)
 
-        arrow_schema = self._build_arrow_schema_safely(schema)
+        self._build_arrow_schema_safely(schema)
 
         source_rows = [0]
         combined_table = self.read_tbl_files(
@@ -269,31 +245,27 @@ class IcebergConverter(BaseFormatConverter):
             options=opts,
             source_line_counter=source_rows,
         )
-        combined_table = combined_table.cast(arrow_schema)
+        arrow_schema = combined_table.schema
 
         column_names = [col["name"] for col in normalize_schema_columns(schema)]
         output_dir = self._resolve_output_dir(opts, source_files)
         iceberg_table_path = output_dir / table_name
-        iceberg_table_path.mkdir(parents=True, exist_ok=True)
+        with removing_new_files_on_failure(iceberg_table_path):
+            iceberg_table_path.mkdir(parents=True, exist_ok=True)
 
-        self._write_table_files(
-            table_name, arrow_schema, combined_table, output_dir, iceberg_table_path, opts, progress_callback
-        )
+            self._write_table_files(
+                table_name, arrow_schema, combined_table, output_dir, iceberg_table_path, opts, progress_callback
+            )
 
-        source_size = self.calculate_file_size(source_files)
-        row_count = combined_table.num_rows
+            source_size = self.calculate_file_size(source_files)
+            row_count = combined_table.num_rows
 
-        if opts.validate_row_count:
-            try:
+            if opts.validate_row_count:
                 self._verify_inline_row_count(
                     expected_rows=opts.expected_row_count if opts.expected_row_count is not None else source_rows[0],
                     written_rows=row_count,
                     table_name=table_name,
                 )
-            except ConversionError:
-                if iceberg_table_path.exists():
-                    shutil.rmtree(iceberg_table_path, ignore_errors=True)
-                raise
 
         output_size = sum(f.stat().st_size for f in iceberg_table_path.rglob("*") if f.is_file())
         metadata = self._build_iceberg_metadata(opts, combined_table, column_names, iceberg_table_path)

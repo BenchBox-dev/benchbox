@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
+from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, SortOrder
 from benchbox.core.data_organization.validation import resolve_data_organization
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
@@ -35,13 +35,13 @@ def _resolve(tables=None, **kwargs):
 
 def test_references_resolve_to_the_declared_table_and_column_names():
     resolved = _resolve(
-        table_configs={"events": [SortColumn("eventdate")]},
+        table_configs={"OTHER": [SortColumn("NAME")]},
         table_partition_configs={"OTHER": ["ID"]},
         table_cluster_configs={"events": ["userid", "FLAG"]},
         table_clustering_methods={"events": "hilbert"},
     )
 
-    assert [column.name for column in resolved.get_sort_columns_for_table("Events")] == ["EventDate"]
+    assert [column.name for column in resolved.get_sort_columns_for_table("other")] == ["name"]
     assert resolved.get_partition_columns_for_table("other") == ["id"]
     assert resolved.get_cluster_columns_for_table("Events") == ["UserID", "Flag"]
     assert resolved.get_clustering_method_for_table("EVENTS") == "hilbert"
@@ -68,13 +68,14 @@ def test_a_global_column_missing_from_a_table_in_scope_is_refused_but_not_out_of
         ({"table_configs": {"other": [SortColumn("nope")]}}, "Unknown column 'nope'"),
         ({"table_configs": {"Events": [SortColumn("UserId2")]}}, "ambiguous"),
         ({"table_configs": {"other": [SortColumn("id")], "OTHER": [SortColumn("id")]}}, "ambiguous"),
-        ({"table_cluster_configs": {"Events": ["EventDate"]}}, "integer/boolean columns only"),
-        ({"table_cluster_configs": {"Events": ["Score"]}}, "integer/boolean columns only"),
-        ({"table_cluster_configs": {"Events": ["UserID"]}, "clustering_method": "hilbert"}, "exactly 2"),
         (
-            {"table_cluster_configs": {"Events": ["UserID", "Flag", "EventDate"]}},
-            "at most 2 columns",
+            {
+                "table_configs": {"Events": [SortColumn("EventDate")]},
+                "table_cluster_configs": {"Events": ["UserID", "Flag"]},
+            },
+            "cannot specify both sort and clustering",
         ),
+        ({"table_cluster_configs": {"Events": ["UserID"]}, "clustering_method": "hilbert"}, "at least 2 columns"),
         (
             {"table_cluster_configs": {"Events": ["UserID"]}, "table_clustering_methods": {"Events": "morton"}},
             "Invalid clustering_method: 'morton'",
@@ -133,9 +134,17 @@ def test_shared_native_generation_refuses_an_invalid_layout_before_writing(monke
     ("generator_type", "table", "bad_layout"),
     [
         (TPCHDataGenerator, "region", {"table_configs": {"region": [{"name": "r_nope"}]}}),
-        (TPCHDataGenerator, "nation", {"table_cluster_configs": {"nation": ["n_name", "n_nationkey"]}}),
+        (
+            TPCHDataGenerator,
+            "nation",
+            {"table_cluster_configs": {"nation": ["n_nationkey"]}, "clustering_method": "hilbert"},
+        ),
         (TPCDSDataGenerator, "reason", {"table_configs": {"reason": [{"name": "r_nope"}]}}),
-        (TPCDSDataGenerator, "item", {"table_cluster_configs": {"item": ["i_item_desc"]}}),
+        (
+            TPCDSDataGenerator,
+            "item",
+            {"table_cluster_configs": {"item": ["i_item_desc"]}, "clustering_method": "hilbert"},
+        ),
     ],
 )
 def test_tpc_native_generation_refuses_an_invalid_layout_before_any_output(
@@ -211,3 +220,44 @@ def test_native_synthetic_benchmark_refuses_an_invalid_layout_before_any_output(
         benchmark.generate_data()
 
     assert not list((tmp_path / "out").glob("*"))
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"table_configs": {"Orders": [], "ORDERS": []}},
+        {"table_clustering_methods": {"orders": "liquid_clustering"}},
+        {"cluster_by": "orderkey"},
+        {"sort_columns": [{"name": "a", "direction": "desc"}]},
+        {"sort_columns": [{"name": "a", "order": "up"}]},
+        {"partition_by": ["key", "KEY"]},
+        {"row_group_size": True},
+        {"row_group_size": 0},
+        {"parts": 0},
+        {"physical_partitioning": "yes"},
+        {"compression": "brotli"},
+        {"table_config": {"orders": []}},
+    ],
+)
+def test_an_invalid_layout_request_is_refused_instead_of_giving_plain_output(settings):
+    with pytest.raises(ValueError):
+        DataOrganizationConfig.from_dict(settings)
+
+
+def test_a_layout_request_survives_serialization():
+    config = DataOrganizationConfig(
+        sort_columns=[SortColumn("a"), SortColumn("b", SortOrder.DESC)],
+        partition_by=["p"],
+        clustering_method="hilbert",
+        output_format="delta",
+        row_group_size=50_000,
+        compression="snappy",
+        physical_partitioning=True,
+        parts=3,
+        max_partitions=7,
+        table_configs={"lineitem": [SortColumn("l_shipdate")]},
+        table_partition_configs={"lineitem": ["l_returnflag"]},
+        table_cluster_configs={"orders": ["o_orderkey", "o_custkey"]},
+        table_clustering_methods={"orders": "z_order"},
+    )
+    assert DataOrganizationConfig.from_dict(config.to_dict()) == config

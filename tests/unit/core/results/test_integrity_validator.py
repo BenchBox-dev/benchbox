@@ -1177,15 +1177,20 @@ def test_unknown_future_native_vector_version_is_not_verified() -> None:
     assert next(c for c in report.checks if c.name == "vector_dimensions").status == CheckStatus.FAIL
 
 
-def test_datagen_scale_evidence_0_4_7_mappings() -> None:
+@pytest.mark.parametrize("release", ["0.4.7", "0.4.9", "0.4.10"])
+def test_adopted_releases_have_scale_evidence(release: str) -> None:
     from benchbox.utils.datagen_scale_evidence import RELEASE_SCALE_EVIDENCE, UNCHANGED_SOURCE_EVIDENCE
 
-    assert RELEASE_SCALE_EVIDENCE[("tpch", "0.4.7")] == frozenset({1.0, 10.0})
-    assert RELEASE_SCALE_EVIDENCE[("tpcds", "0.4.7")] == frozenset({0.009, 0.05, 0.25, 0.5, 10.0})
+    assert RELEASE_SCALE_EVIDENCE[("tpch", release)] == frozenset({1.0, 10.0})
+    assert RELEASE_SCALE_EVIDENCE[("tpcds", release)] == frozenset({0.009, 0.05, 0.25, 0.5, 10.0})
+    assert set(UNCHANGED_SOURCE_EVIDENCE[("tpcds_obt", release)]) == {1.0, 10.0}
+    assert set(UNCHANGED_SOURCE_EVIDENCE[("vector_search", release)]) == {None}
+
+
+def test_a_release_that_was_never_adopted_has_no_scale_evidence() -> None:
+    from benchbox.utils.datagen_scale_evidence import RELEASE_SCALE_EVIDENCE, UNCHANGED_SOURCE_EVIDENCE
+
     assert ("tpch", "0.4.8") not in RELEASE_SCALE_EVIDENCE
-    assert set(UNCHANGED_SOURCE_EVIDENCE[("tpcds_obt", "0.4.7")]) == {1.0, 10.0}
-    assert 0.01 not in UNCHANGED_SOURCE_EVIDENCE[("tpcds_obt", "0.4.7")]
-    assert set(UNCHANGED_SOURCE_EVIDENCE[("vector_search", "0.4.7")]) == {None}
     assert ("vector_search", "0.4.8") not in UNCHANGED_SOURCE_EVIDENCE
 
 
@@ -1203,6 +1208,8 @@ def test_datagen_scale_evidence_0_4_7_mappings() -> None:
         ("0.4.7", 10.0, "unchanged_source", True),
         ("0.4.7", 1.0, "covered", False),
         ("0.4.8", 1.0, "unchanged_source", False),
+        ("0.4.9", 1.0, "unchanged_source", True),
+        ("0.4.10", 1.0, "unchanged_source", True),
     ],
 )
 def test_native_vector_bundle_evidence_class_must_match_its_scale_and_release(

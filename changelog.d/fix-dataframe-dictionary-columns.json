@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed DataFrame runs recording dictionary column settings as applied when no table has those columns. The load now fails and names the missing columns."
+    }
+  ]
+}

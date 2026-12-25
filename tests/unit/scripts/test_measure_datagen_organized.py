@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import base64
-import importlib.util
+import argparse
 import json
 import os
 import select
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -14,508 +14,407 @@ from typing import Any
 
 import psutil
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import pytest
+import yaml
 
-from benchbox.core.manifest.models import ConvertedFileEntry, ManifestV2, TableFormats
-from benchbox.utils.native_datagen import (
-    DATA_ORGANIZATION_ENV,
-    ORGANIZED_PARQUET_WRITER,
-    PARQUET_ROW_GROUP_ROWS,
-    PARQUET_WRITER_METADATA_KEY,
-)
+from _project.scripts import measure_datagen_organized as harness, organized_datagen_cases as cases
+from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV, build_library_layout
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-_SCRIPT = Path(__file__).resolve().parents[3] / "_project" / "scripts" / "measure_datagen_organized.py"
-_spec = importlib.util.spec_from_file_location("measure_datagen_organized", _SCRIPT)
-assert _spec is not None and _spec.loader is not None
-harness = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(harness)
+REPO = Path(__file__).resolve().parents[3]
+posix_only = pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
 
-_SCHEMA = pa.schema([("key", pa.int64())])
-_SORT = [("key", "asc")]
-_WRITER_STAMP = {PARQUET_WRITER_METADATA_KEY: ORGANIZED_PARQUET_WRITER.encode()}
+
+def _samples(**organized: Any) -> list[dict[str, Any]]:
+    samples = []
+    for repetition in range(3):
+        for arm in harness.ARMS:
+            sample = {"arm": arm, "repetition": repetition, "wall_s": 5.0, "peak_rss_mib": 100.0}
+            if arm == "organized":
+                sample |= {"validation": {}} | organized
+            samples.append(sample)
+    return samples
 
 
 @pytest.mark.parametrize(
-    ("defect", "reason"),
+    ("samples", "budget", "verdict"),
     [
-        ("missing", "missing, empty or out-of-tree"),
-        ("empty", "missing, empty or out-of-tree"),
-        ("partial", "Parquet magic bytes"),
-        ("schema", "unexpected Parquet schema"),
-        ("rows", "wrong Parquet row count"),
-        ("sort", "not globally sorted"),
-        ("codec", "unexpected Parquet compression"),
-        ("layout", "unexpected Parquet row-group layout"),
-        ("extra", "unexpected Parquet output"),
-        ("hidden", "unexpected Parquet output"),
-        ("writer", "missing organized writer stamp"),
+        (_samples(), (5.0, 100), "pass"),
+        (_samples(wall_s=5.1), (5.0, 100), "wall"),
+        (_samples(peak_rss_mib=101.0), (5.0, 100), "memory"),
+        (_samples(), None, "missing budget"),
+        (_samples(), (0.0, 100), "invalid budget"),
+        (_samples(), (float("nan"), 100), "invalid budget"),
+        (_samples(), (5.0,), "invalid budget"),
+        (_samples(failure="timeout", detail="late"), (5.0, 100), "timeout"),
+        (_samples(failure="crash", detail="died"), (5.0, 100), "crash"),
+        (_samples(failure="missing sample", detail="stale"), (5.0, 100), "missing sample"),
+        (_samples()[:-1], (5.0, 100), "missing sample"),
+        (_samples(wall_s=None), (5.0, 100), "missing sample"),
+        (_samples(wall_s=float("nan")), (5.0, 100), "missing sample"),
+        (_samples(wall_s=0.0), (5.0, 100), "missing sample"),
+        (_samples(wall_s=-1.0), (5.0, 100), "missing sample"),
+        (_samples(peak_rss_mib=0.0), (5.0, 100), "missing sample"),
+        (_samples(peak_rss_mib=float("nan")), (5.0, 100), "missing sample"),
+        (_samples(validation={"content_mismatch": "x"}), (5.0, 100), "content mismatch"),
+        (_samples(validation={"invalid_layout": "x"}), None, "invalid layout"),
     ],
 )
-def test_rejects_invalid_parquet(tmp_path: Path, defect: str, reason: str) -> None:
-    path = tmp_path / "table.parquet"
-    if defect in {"empty", "partial"}:
-        path.write_bytes(b"PAR1truncated" if defect == "partial" else b"")
-    elif defect != "missing":
-        values = [1, 3, 2] if defect == "sort" else [1, 2, 3]
-        arrow = pa.table({"key": pa.array(values, type=pa.int32() if defect == "schema" else pa.int64())})
-        if defect != "writer":
-            arrow = arrow.replace_schema_metadata(_WRITER_STAMP)
-        pq.write_table(
-            arrow,
-            path,
-            compression="snappy" if defect == "codec" else "none",
-            row_group_size=3 if defect == "layout" else 2,
-        )
-        if defect == "extra":
-            (tmp_path / "extra.PARQUET").touch()
-        if defect == "hidden":
-            (tmp_path / ".parquet").touch()
-    with pytest.raises((ValueError, OSError), match=reason):
-        harness._validate(tmp_path, path.name, 4 if defect == "rows" else 3, _SCHEMA, _SORT, 2, (0, 0))
+def test_every_verdict(samples: list[dict[str, Any]], budget: tuple | None, verdict: str) -> None:
+    assert harness.judge(samples, budget, 3)[0] == verdict
 
 
-@pytest.mark.skipif(os.name != "posix", reason="requires symlinks")
-def test_failed_sample_diagnostics_ignore_dangling_and_aliased_outputs(tmp_path: Path) -> None:
-    valid = tmp_path / "table.Parquet"
-    valid.write_bytes(b"PAR1")
-    (tmp_path / "missing.parquet").symlink_to(tmp_path / "deleted")
-    (tmp_path / "alias.parquet").symlink_to(valid)
-    (tmp_path / ".parquet").write_bytes(b"abc")
-    assert harness._observed_bytes(tmp_path) == 7
+def test_one_sample_over_the_memory_limit_fails_the_cell() -> None:
+    samples = _samples()
+    samples[-1]["peak_rss_mib"] = 101.0
+    assert harness.judge(samples, (5.0, 100), 3)[0] == "memory"
 
 
-def test_rejects_empty_group_after_full_group(tmp_path: Path) -> None:
-    path = tmp_path / "table.parquet"
-    table = pa.table({"key": [1, 2]}).replace_schema_metadata(_WRITER_STAMP)
-    with pq.ParquetWriter(path, table.schema, compression="none") as writer:
-        writer.write_table(table)
-        writer.write_table(table.slice(2))
-    with pytest.raises(ValueError, match="unexpected Parquet row-group layout"):
-        harness._validate(tmp_path, path.name, 2, _SCHEMA, _SORT, 2, (0, 0))
+def test_an_unvalidated_organized_sample_cannot_pass() -> None:
+    samples = _samples()
+    del samples[-1]["validation"]
+    assert harness.judge(samples, (5.0, 100), 3)[0] == "missing sample"
 
 
-def test_detects_sort_inversion_between_batches(tmp_path: Path) -> None:
-    path = tmp_path / "table.parquet"
-    values = [*range(4096), -1]
-    arrow = pa.table({"key": values}).replace_schema_metadata(_WRITER_STAMP)
-    pq.write_table(arrow, path, compression="none", row_group_size=4096)
-    with pytest.raises(ValueError, match="not globally sorted"):
-        harness._validate(tmp_path, path.name, len(values), _SCHEMA, _SORT, 4096, (0, 0))
+@pytest.mark.parametrize(
+    ("defect", "verdict", "full_validations"),
+    [
+        (None, "pass", 1),
+        ("changed", "content mismatch", 1),
+        ("missing", "content mismatch", 1),
+        ("extra", "content mismatch", 1),
+        ("manifest", "content mismatch", 1),
+        ("first_invalid", "invalid layout", 3),
+        ("first_crashed", "crash", 1),
+    ],
+)
+def test_one_sample_is_fully_validated_and_later_ones_must_repeat_its_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, defect: str | None, verdict: str, full_validations: int
+) -> None:
+    validations = []
+
+    def sample(case, scale, root, arm, timeout, repetition, *args):
+        data = root / "data"
+        data.mkdir(parents=True)
+        files = {"a.parquet": arm, "b.parquet": arm}
+        manifest = {"created_at": str(repetition), "rows": 1}
+        if arm == "organized" and repetition == 2:
+            if defect == "changed":
+                files["a.parquet"] = "other"
+            elif defect == "missing":
+                del files["b.parquet"]
+            elif defect == "extra":
+                files["c.parquet"] = arm
+            elif defect == "manifest":
+                manifest["rows"] = 2
+        for name, content in files.items():
+            (data / name).write_text(content)
+        (data / harness.MANIFEST_FILENAME).write_text(json.dumps(manifest))
+        result = {"arm": arm, "repetition": repetition, "data": "data", "wall_s": 1.0, "peak_rss_mib": 1.0}
+        if defect == "first_crashed" and arm == "organized" and repetition == 0:
+            result |= {"failure": "crash", "detail": "exit 1"}
+        return result
+
+    def validate(*args):
+        validations.append(args)
+        invalid = {"invalid_layout": "bad order"} if defect == "first_invalid" else {}
+        return {"validation": {"method": "full"} | invalid}
+
+    monkeypatch.setattr(harness, "_sample", sample)
+    monkeypatch.setattr(harness, "_bounded_validation", validate)
+    args = argparse.Namespace(runs=3, timeout=1, validation_timeout=1)
+    samples: list[dict[str, Any]] = []
+    harness._run_cell("ssb", 0.01, args, None, tmp_path, tmp_path, samples, {}, lambda: None)
+
+    assert harness.judge(samples, (5.0, 100), 3)[0] == verdict
+    assert len(validations) == full_validations
 
 
-@pytest.mark.parametrize("corrupt", [False, True])
-def test_payload_validation_compares_multisets_including_duplicate_keys(tmp_path: Path, corrupt: bool) -> None:
-    path = tmp_path / "table.parquet"
-    schema = pa.schema([("key", pa.int64()), ("embedding", pa.list_(pa.float32(), 2))])
-    original = pa.table({"key": [2, 1, 1], "embedding": [[2, 0], [1, 0], [1, 0]]}, schema=schema)
-    sorted_data = pa.table(
-        {"key": [1, 1, 2], "embedding": [[1, 0], [0, 0] if corrupt else [1, 0], [2, 0]]}, schema=schema
-    ).replace_schema_metadata(_WRITER_STAMP)
-    pq.write_table(sorted_data, path, compression="none", row_group_size=2)
-    expected = harness._payload_fingerprint(original.to_batches(max_chunksize=1))
-    if corrupt:
-        with pytest.raises(ValueError, match="changed the input payload"):
-            harness._validate(tmp_path, path.name, 3, schema, _SORT, 2, expected)
+def test_an_untimed_plain_sample_cannot_pass() -> None:
+    samples = _samples()
+    del samples[0]["wall_s"]
+    assert harness.judge(samples, (5.0, 100), 3)[0] == "missing sample"
+
+
+ADR_PLAIN_BUDGETS = """
+tpch                 4 1536  40 2048   5 1536  40 2048
+tpcds                4 1024  40 2048   5 1024  40 2048
+ssb                  6  512  60 1024   6  512  60 1024
+h2odb                6  512  60 1024   6  512  60 1024
+tsbs_devops          6  512  60 1024   6  512  60 1024
+clickbench           6  512  60 1024   6  512  60 1024
+coffeeshop           6  512  60 1024   6  512  60 1024
+vector_search        6  512  60 1024   8  512  80 1024
+tpch_skew           10 1536 100 2048  10 1536 100 2048
+amplab              10  512 100 1024  10  512 100 1024
+joinorder_synthetic 10  512 100 1024  10  512 100 1024
+"""
+
+
+def test_organized_limits_are_twice_the_adr_plain_budgets() -> None:
+    rows = [line.split() for line in ADR_PLAIN_BUDGETS.strip().splitlines()]
+    assert sorted(row[0] for row in rows) == sorted(cases.CASES)
+    for case, *values in rows:
+        numbers = iter(int(value) for value in values)
+        for host in ("macos-arm64", "linux-x86_64"):
+            for scale in (1.0, 10.0):
+                wall, rss = next(numbers), next(numbers)
+                assert cases.organized_budget(case, scale, host) == (2 * wall, 2 * rss), (case, host, scale)
+    assert cases.organized_budget("tpch", 0.01, "linux-x86_64") is None
+
+
+def test_workflow_worst_case_fits_inside_the_step_limit() -> None:
+    workflow = yaml.safe_load((REPO / ".github/workflows/organized-datagen-budgets.yml").read_text(encoding="utf-8"))
+    (step,) = (step for step in workflow["jobs"]["compare"]["steps"] if "--validation-timeout" in step.get("run", ""))
+    words = step["run"].split()
+    runs, worker, validation = (
+        int(words[words.index(option) + 1]) for option in ("--runs", "--timeout", "--validation-timeout")
+    )
+    warm_ups = len(harness.ARMS)
+    worst = (warm_ups + len(harness.ARMS) * runs) * worker + runs * validation
+    assert worst < step["timeout-minutes"] * 60 < workflow["jobs"]["compare"]["timeout-minutes"] * 60
+    assert worker > max(cases.organized_budget(case, 10.0, "linux-x86_64")[0] for case in cases.CASES)
+
+
+def test_layout_modes_cover_the_committed_spread() -> None:
+    modes = [case.mode for case in cases.CASES.values()]
+    assert {mode: modes.count(mode) for mode in set(modes)} == {"hive": 2, "z_order": 2, "hilbert": 2, "sort": 5}
+
+
+@pytest.mark.parametrize("name", sorted(cases.CASES))
+def test_expected_row_groups_match_what_benchbox_requests(name: str) -> None:
+    case = cases.CASES[name]
+    requested = build_library_layout(case.config(), [case.table])[case.table]
+    assert case.layout_spec().get("parquet") == requested.get("parquet")
+
+
+def test_workflow_offers_exactly_the_committed_cases_and_scales() -> None:
+    workflow = yaml.safe_load((REPO / ".github/workflows/organized-datagen-budgets.yml").read_text(encoding="utf-8"))
+    triggers = workflow[True]
+    assert list(triggers) == ["workflow_dispatch"]
+    inputs = triggers["workflow_dispatch"]["inputs"]
+    assert sorted(inputs["benchmark"]["options"]) == sorted(cases.CASES)
+    assert [float(scale) for scale in inputs["scale"]["options"]] == list(cases.SCALES)
+
+
+@posix_only
+def test_real_command_line_smoke_validates_without_certifying(tmp_path: Path) -> None:
+    report_path = tmp_path / "report.json"
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "--case",
+            "amplab",
+            "--scales",
+            "0.01",
+            "--runs",
+            "1",
+            "--workdir",
+            str(tmp_path / "work"),
+            "--report",
+            str(report_path),
+        ],
+        cwd=REPO,
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert completed.returncode == 1, completed.stderr
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["complete"] and not report["warmup_failures"]
+    (result,) = report["results"]
+    assert result["verdict"] == "missing budget", result["detail"]
+    organized = next(sample for sample in result["samples"] if sample["arm"] == "organized")
+    assert organized["validation"]["table_rows"]["uservisits"] > 0
+    assert organized["validation"]["memory_limit_mib"] > 0
+    assert organized["validation"]["spill_directory"]
+
+
+@pytest.fixture(scope="module")
+def generated(tmp_path_factory: pytest.TempPathFactory):
+    pairs: dict[str, tuple[Path, Path, dict[str, list[str]]]] = {}
+
+    def pair(name: str) -> tuple[Path, Path, dict[str, list[str]]]:
+        if name not in pairs:
+            root = tmp_path_factory.mktemp(name)
+            samples = [
+                harness._sample(name, 0.01, root / arm, arm, 120, 0, root / "pycache", warm=arm == harness.ARMS[0])
+                for arm in harness.ARMS
+            ]
+            assert not any("failure" in sample for sample in samples), samples
+            plain, organized = (root / sample["arm"] / sample["data"] for sample in samples)
+            pairs[name] = (plain, organized, samples[1]["columns"])
+        return pairs[name]
+
+    return pair
+
+
+def _rewrite(path: Path, change) -> None:
+    table = pq.read_table(path, partitioning=None)
+    stamps = {key: value for key, value in pq.read_metadata(path).metadata.items() if key != b"ARROW:schema"}
+    pq.write_table(
+        change(table).replace_schema_metadata(stamps),
+        path,
+        compression="zstd",
+        row_group_size=harness.PARQUET_ROW_GROUP_ROWS,
+    )
+
+
+def _swap_ends(table: pa.Table) -> pa.Table:
+    order = list(range(table.num_rows))
+    order[0], order[-1] = order[-1], order[0]
+    return table.take(order)
+
+
+def _set_first(column: str, value: Any):
+    def change(table: pa.Table) -> pa.Table:
+        index = table.schema.get_field_index(column)
+        values = table.column(index).to_pylist()
+        values[0] = value(values[0])
+        return table.set_column(index, table.schema.field(index), pa.array(values, table.schema.field(index).type))
+
+    return change
+
+
+def _damage(defect: str, files: list[Path]) -> None:
+    if defect == "disorder":
+        _rewrite(files[0], _swap_ends)
+    elif defect == "wrong_directory":
+        moved = pq.read_table(files[0], partitioning=None).slice(0, 1)
+        _rewrite(files[0], lambda table: table.slice(1))
+        _rewrite(files[1], lambda table: pa.concat_tables([table, moved.cast(table.schema)]))
+    elif defect == "changed_row":
+        _rewrite(files[0], _set_first("quantity", lambda value: value + 1))
     else:
-        assert harness._validate(tmp_path, path.name, 3, schema, _SORT, 2, expected)["rows"] == 3
+        _rewrite(files[0], _set_first("order_time", lambda value: value.replace(second=(value.second + 1) % 60)))
 
 
-def test_typed_conversion_packs_across_parser_blocks(tmp_path: Path) -> None:
-    source = tmp_path / "input.csv"
-    output = tmp_path / "output.parquet"
-    rows = 80_000
-    source.write_bytes(b"12345,12:34:56\n" * rows)
-    schema = pa.schema([("id", pa.int64()), ("order_time", pa.time32("ms"))])
-    harness._coffeeshop_parquet(source, output, schema, 50_000)
-    metadata = pq.read_metadata(output)
-    assert [metadata.row_group(i).num_rows for i in range(metadata.num_row_groups)] == [50_000, 30_000]
+@posix_only
+@pytest.mark.parametrize(
+    ("name", "defects", "key", "message"),
+    [
+        ("joinorder_synthetic", ["disorder"], "invalid_layout", "z_order order"),
+        ("tsbs_devops", ["disorder"], "invalid_layout", "hilbert order"),
+        ("coffeeshop", ["wrong_directory", "changed_row", "changed_time"], "content_mismatch", "order_lines"),
+    ],
+)
+def test_real_output_validates_and_damaged_output_is_rejected(
+    generated, tmp_path: Path, name: str, defects: list[str], key: str, message: str
+) -> None:
+    plain, organized, columns = generated(name)
+    case = cases.CASES[name]
+    intact = harness._validation(case, plain, organized, columns, tmp_path / "scratch")["validation"]
+    assert intact["table_rows"][case.table] > 0
+    assert not {"content_mismatch", "invalid_layout"} & intact.keys(), intact
+    for defect in defects:
+        damaged = tmp_path / defect
+        shutil.copytree(organized, damaged)
+        _damage(defect, sorted((damaged / case.table).rglob("*.parquet")) or [damaged / f"{case.table}.parquet"])
+        result = harness._validation(case, plain, damaged, columns, tmp_path / "scratch")
+        assert message in result["validation"][key], (defect, result)
 
 
-@pytest.fixture
-def paired_samples() -> list[dict[str, Any]]:
-    return [
+def test_hive_order_holds_across_the_files_of_a_directory(tmp_path: Path) -> None:
+    case = cases.Case("unused", "t", sort=("day",), partition=("region",))
+    paths = []
+    for name, day in (("region=West/part-0", 9), ("region=West/part-1", 1), ("region=East/part-0", 1)):
+        paths.append(tmp_path / f"{name}.parquet")
+        paths[-1].parent.mkdir(exist_ok=True)
+        pq.write_table(pa.table({"day": [day]}), paths[-1])
+    harness._check_order(case, [paths[0], paths[2]])
+    harness._check_order(case, [paths[1], paths[0], paths[2]])
+    with pytest.raises(harness.InvalidLayout):
+        harness._check_order(case, paths)
+
+
+@pytest.mark.parametrize(
+    ("plain_types", "organized_types", "accepted"),
+    [
+        ((pa.string(), pa.int64()), (pa.time32("ms"), pa.int64()), True),
+        ((pa.time32("ms"), pa.int64()), (pa.string(), pa.int64()), False),
+        ((pa.string(), pa.int64()), (pa.string(), pa.int64()), False),
+        ((pa.string(), pa.int64()), (pa.time64("us"), pa.int64()), False),
+        ((pa.string(), pa.int64()), (pa.time32("ms"), pa.int32()), False),
+    ],
+)
+def test_only_the_declared_schema_difference_is_accepted(
+    tmp_path: Path, plain_types: tuple, organized_types: tuple, accepted: bool
+) -> None:
+    case = cases.CASES["coffeeshop"]
+    columns = {"order_lines": ["order_time", "quantity", "region"]}
+    arms = {}
+    for arm, types in (("plain", plain_types), ("organized", organized_types)):
+        fields = list(zip(columns["order_lines"], (*types, pa.string()), strict=True))
+        if arm == "organized":
+            fields.pop()
+        path = tmp_path / f"{arm}.parquet"
+        pq.write_table(pa.schema(fields).empty_table(), path)
+        arms[arm] = {"order_lines": [path]}
+    if accepted:
+        harness._check_schemas(case, arms["plain"], arms["organized"], columns)
+    else:
+        with pytest.raises(harness.ContentMismatch):
+            harness._check_schemas(case, arms["plain"], arms["organized"], columns)
+
+
+@pytest.mark.parametrize(
+    ("times", "accepted"),
+    [(["10:00:00", None], True), (["10:00:00", "not a time"], False), (["10:00:00", "10:00:01"], False)],
+)
+def test_declared_time_difference_compares_values_with_a_strict_cast(
+    tmp_path: Path, times: list, accepted: bool
+) -> None:
+    case = cases.Case("unused", "order_lines", differences=cases.CASES["coffeeshop"].differences)
+    typed = pa.array([36_000_000, None], pa.time32("ms"))
+    paths = {}
+    for arm, values in (("plain", pa.array(times, pa.string())), ("organized", typed)):
+        paths[arm] = tmp_path / f"{arm}.parquet"
+        pq.write_table(pa.table({"order_time": values}), paths[arm])
+    arguments = (case, {"order_lines": [paths["plain"]]}, {"order_lines": [paths["organized"]]}, tmp_path / "scratch")
+    if accepted:
+        assert harness._check_content(*arguments) == {"order_lines": 2}
+    else:
+        with pytest.raises(harness.ContentMismatch):
+            harness._check_content(*arguments)
+
+
+@pytest.mark.parametrize("method", ["z_order", "hilbert"])
+def test_clustering_keys_follow_the_curve(method: str) -> None:
+    points = [(x, y) for x in range(4) for y in range(4)]
+    batch = pa.table(
         {
-            "backend": backend,
-            "repetition": repetition,
-            "rows": 2,
-            "schema": "key: int64",
-            "row_groups": [2],
-            "cpu_scope": {"available_cpus": 10, "affinity": None},
-            "pyarrow": pa.__version__,
-            "reported_parallel": None if backend == "native" else 1,
-            "payload": (2, 1 if backend == "native" else 2),
-            "secondary_payloads": {"other": (6, 4)},
-            "table_rows": {"table": 2, "other": 6},
-            "wall_s": (1 if backend == "native" else 10) + repetition,
-            "sampled_tree_peak_rss_mib": (2 if backend == "native" else 20) + repetition,
-            "worker_setup_peak_rss_mib": 0.5,
-            "worker_peak_rss_mib": (1 if backend == "native" else 19) + repetition,
-            "parquet_bytes": 100,
-            "backend_version": "1.0.0" if backend == "native" else None,
-            "backend_module": "/wheel/benchbox_datagen/__init__.py" if backend == "native" else None,
+            "x": pa.array([x << 62 for x, _ in points], pa.uint64()),
+            "y": pa.array([y << 62 for _, y in points], pa.uint64()),
         }
-        for repetition in range(3)
-        for backend in ("legacy", "native")
+    )
+    keys = harness._clustering_keys(batch, ["x", "y"], method)
+    path = [
+        points[index]
+        for index in pc.sort_indices(
+            pa.table({str(word): keys[word] for word in range(len(keys))}),
+            sort_keys=[(str(word), "ascending") for word in range(len(keys))],
+        ).to_pylist()
     ]
-
-
-@pytest.mark.parametrize(
-    ("budget", "meets"),
-    [((2, 4), True), ((1, 4), False), ((2, 3), False), (None, None)],
-)
-def test_valid_pairs_score_measured_median_and_peak(
-    paired_samples: list[dict[str, Any]], budget: tuple[float, int] | None, meets: bool | None
-) -> None:
-    assert harness._compare(paired_samples, 3, budget) == {
-        "comparable": True,
-        "native_beats_legacy": True,
-        "native_meets_budget": meets,
-        "summaries": {
-            "native": {
-                "median_wall_s": 2,
-                "order_balanced_wall_s": 2,
-                "max_sampled_tree_rss_mib": 4,
-                "max_worker_rss_mib": 3,
-            },
-            "legacy": {
-                "median_wall_s": 11,
-                "order_balanced_wall_s": 11,
-                "max_sampled_tree_rss_mib": 22,
-                "max_worker_rss_mib": 21,
-            },
-        },
-    }
-
-
-@pytest.mark.parametrize("affinity", [None, [1, 3], [0, 1, 2, 3]])
-def test_standard_runner_affinity_controls_qualification(
-    paired_samples: list[dict[str, Any]], affinity: list[int] | None
-) -> None:
-    for sample in paired_samples:
-        sample["cpu_scope"] = {"available_cpus": len(affinity or []), "affinity": affinity, "cpu_capacity": 4}
-    result = harness._compare(paired_samples, 3, (2, 4), expected_linux_cpus=4)
-    assert result["comparable"]
-    assert result["native_beats_legacy"]
-    if affinity == [0, 1, 2, 3]:
-        assert result["native_meets_budget"] is True
+    if method == "z_order":
+        assert path[:4] == [(0, 0), (1, 0), (0, 1), (1, 1)]
     else:
-        assert result["native_meets_budget"] is None
-        assert result["native_budget"] is None
-        assert "affinity" in result["qualification_reason"]
+        steps = [abs(a - c) + abs(b - d) for (a, b), (c, d) in zip(path, path[1:], strict=False)]
+        assert steps == [1] * 15
 
 
-def test_setup_peak_cannot_win_or_fail_a_comparison(paired_samples: list[dict[str, Any]]) -> None:
-    paired_samples[0]["worker_setup_peak_rss_mib"] = paired_samples[0]["worker_peak_rss_mib"] = 100
-    result = harness._compare(paired_samples, 3, (2, 4))
-    assert result["native_beats_legacy"] is None and result["native_meets_budget"] is None
-
-
-def test_skew_rejects_matching_but_undersized_workloads() -> None:
-    counts = {
-        "nation": 24,
-        "region": 5,
-        "supplier": 10000,
-        "customer": 150000,
-        "part": 200000,
-        "partsupp": 800000,
-        "orders": 1500000,
-        "lineitem": 6001215,
-    }
-    with pytest.raises(ValueError, match="TPC-H Skew"):
-        harness._check_skew_rows(1.0, counts)
-
-
-def test_larger_runner_or_different_checkout_cannot_qualify() -> None:
-    job = {"runner_name": "host", "status": "in_progress", "head_sha": "abc", "labels": ["ubuntu-latest"]}
-    assert harness._standard_runner([job], "host", "abc")
-    assert not harness._standard_runner([job], "host", "xyz")
-    assert not harness._standard_runner([{**job, "labels": ["large-ubuntu"]}], "host", "abc")
-
-
-def test_worker_high_water_rejects_a_peak_missed_by_the_sampler(paired_samples: list[dict[str, Any]]) -> None:
-    paired_samples[1]["worker_peak_rss_mib"] = 23
-    result = harness._compare(paired_samples, 3, (2, 4))
-    assert result["native_beats_legacy"] is False
-    assert result["native_meets_budget"] is False
-
-
-@pytest.mark.parametrize("index", [0, 1])
-def test_correctness_only_run_can_validate_work_too_short_to_sample(
-    paired_samples: list[dict[str, Any]], index: int
-) -> None:
-    paired_samples[index]["sampled_tree_peak_rss_mib"] = None
-    result = harness._compare(paired_samples, 3, (2, 4))
-    assert result["comparable"]
-    assert result["native_beats_legacy"] is None
-    assert result["native_meets_budget"] is None
-
-
-def test_second_slot_speedup_is_not_a_backend_win(paired_samples: list[dict[str, Any]]) -> None:
-    for sample in paired_samples:
-        first = "legacy" if sample["repetition"] % 2 == 0 else "native"
-        sample["wall_s"] = 15 if sample["backend"] == first else 10
-    result = harness._compare(paired_samples, 3, (30, 30))
-    assert result["native_beats_legacy"] is False
-
-
-@pytest.mark.parametrize(("field", "value"), [("wall_s", 11), ("sampled_tree_peak_rss_mib", 22)])
-def test_matching_legacy_is_not_an_improvement(paired_samples: list[dict[str, Any]], field: str, value: int) -> None:
-    for sample in paired_samples:
-        if sample["backend"] == "native":
-            sample[field] = value
-    result = harness._compare(paired_samples, 3, (30, 30))
-    assert result["comparable"] and result["native_meets_budget"]
-    assert result["native_beats_legacy"] is False
-
-
-@pytest.mark.parametrize(
-    "defect",
-    [
-        "failed",
-        "duplicate",
-        "zero_bytes",
-        "wrong_rows",
-        "wrong_secondary",
-        "missing",
-        "wrong_cpu",
-        "wrong_parallel",
-        "wrong_arrow",
-        "no_arrow",
-    ],
-)
-def test_invalid_pairs_never_report_comparative_or_absolute_success(
-    defect: str, paired_samples: list[dict[str, Any]]
-) -> None:
-    samples = paired_samples
-    if defect == "missing":
-        samples.pop()
-    else:
-        samples[0].update(
-            {
-                "failed": {"failed": "exit -9"},
-                "duplicate": {"repetition": 1},
-                "zero_bytes": {"parquet_bytes": 0},
-                "wrong_rows": {"rows": 3},
-                "wrong_secondary": {"table_rows": {"table": 2, "other": 5}},
-                "wrong_cpu": {"cpu_scope": {"available_cpus": 4, "affinity": None}},
-                "wrong_parallel": {"reported_parallel": 2},
-                "wrong_arrow": {"pyarrow": "different"},
-                "no_arrow": {"pyarrow": None},
-            }[defect]
-        )
-    result = harness._compare(samples, 3, (5, 5))
-    assert not result["comparable"]
-    assert "native_beats_legacy" not in result
-    assert "native_meets_budget" not in result
-
-
-@pytest.mark.parametrize("defect", [None, "missing", "short", "aliased", "hardlink", "wrong_header", "extra_parquet"])
-def test_recounts_generated_files_and_requires_full_benchmark_inventory(tmp_path: Path, defect: str | None) -> None:
-    header = "value,key" if defect == "wrong_header" else "key,value"
-    csv_data = f'{header}\n1,"one\ntwo"\n' + ("" if defect == "short" else "2,three\n")
-    csv_path = tmp_path / ("mem.parquet" if defect == "extra_parquet" else "other.csv")
-    csv_path.write_text(csv_data, encoding="utf-8")
-    table_path = tmp_path / "table.parquet"
-    pq.write_table(pa.table({"key": [1]}), table_path)
-    parquet_file = ConvertedFileEntry(table_path.name, table_path.stat().st_size, 1)
-    csv_file = ConvertedFileEntry(csv_path.name, csv_path.stat().st_size, 2, metadata={"csv_has_header": True})
-    csv_files = [csv_file, csv_file] if defect == "aliased" else [csv_file]
-    if defect == "hardlink":
-        link = tmp_path / "second.csv"
-        link.hardlink_to(csv_path)
-        csv_files.append(ConvertedFileEntry(link.name, link.stat().st_size, 2, metadata={"csv_has_header": True}))
-    tables = {"table": TableFormats({"parquet": [parquet_file]})}
-    if defect != "missing":
-        tables["other"] = TableFormats({"csv": csv_files})
-    manifest = ManifestV2(
-        benchmark="test", scale_factor=1, tables=tables, extra_fields={"row_counts_source": "measured"}
-    )
-    columns = {"table": ["key"], "other": ["key", "value"]}
-    if defect is None:
-        assert harness._generated_rows(tmp_path, manifest, columns, "table") == {"table": 1, "other": 2}
-    else:
-        with pytest.raises(
-            ValueError,
-            match={
-                "missing": "missing .*other",
-                "short": "wrong generated row count for other",
-                "aliased": "duplicate",
-                "hardlink": "duplicate",
-                "wrong_header": "wrong CSV header for other",
-                "extra_parquet": "unexpected Parquet output",
-            }[defect],
-        ):
-            harness._generated_rows(tmp_path, manifest, columns, "table")
-
-
-@pytest.mark.parametrize("secondary", [True, False])
-def test_repeated_backend_payload_must_be_stable(paired_samples: list[dict[str, Any]], secondary: bool) -> None:
-    if secondary:
-        paired_samples[2]["secondary_payloads"]["other"] = (6, 5)
-    else:
-        paired_samples[2]["payload"] = (2, 3)
-    result = harness._compare(paired_samples, 3, (5, 5))
-    assert not result["comparable"] and "legacy payload" in result["reason"]
-
-
-def test_invalid_utf8_in_a_full_width_tbl_record_fails(tmp_path: Path) -> None:
-    path = tmp_path / "nation.tbl"
-    path.write_bytes(b"1|\xff|\n")
-    manifest = ManifestV2(
-        benchmark="tpch_skew",
-        scale_factor=0.01,
-        tables={"nation": TableFormats({"tbl": [ConvertedFileEntry(path.name, path.stat().st_size, 1)]})},
-    )
-    with pytest.raises(UnicodeDecodeError):
-        harness._generated_rows(tmp_path, manifest, {"nation": ["key", "name"]}, None)
-
-
-@pytest.mark.parametrize("digest", [None, "b" * 64])
-def test_no_skew_comparison_without_one_legacy_binary(paired_samples: list[dict[str, Any]], digest: str | None) -> None:
-    for sample in paired_samples:
-        if sample["backend"] == "legacy":
-            sample["generator_binary_sha256"] = "a" * 64
-    paired_samples[2]["generator_binary_sha256"] = digest
-    result = harness._compare(paired_samples, 3, (5, 5), require_dbgen=True)
-    assert not result["comparable"] and "dbgen" in result["reason"]
-
-
-def test_skew_rejects_a_consistent_but_defective_dbgen(paired_samples: list[dict[str, Any]]) -> None:
-    from benchbox.utils.datagen_version import _DEFECTIVE_GENERATOR_BINARIES
-
-    for sample in paired_samples:
-        if sample["backend"] == "legacy":
-            sample["generator_binary_sha256"] = next(iter(_DEFECTIVE_GENERATOR_BINARIES["dbgen"]))
-    result = harness._compare(paired_samples, 3, (5, 5), require_dbgen=True)
-    assert not result["comparable"] and "known-defective dbgen" in result["reason"]
-
-
-@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -float("inf")])
-def test_reference_and_parquet_fingerprints_reject_nonfinite_cpu_metrics(bad):
-    batch = pa.record_batch([pa.array([0.0, None, bad], type=pa.float64())], names=["usage_user"])
-    assert harness._payload_fingerprint([batch.slice(0, 2)])[0] == 2
-    with pytest.raises(ValueError, match="non-finite value in usage_user"):
-        harness._payload_fingerprint([batch])
-
-
-@pytest.mark.parametrize("bad", [None, float("nan"), float("inf"), -float("inf")])
-def test_native_embedding_fingerprint_rejects_invalid_components(bad):
-    vectors = pa.array([[1.0, 0.0], [0.25, bad]], type=pa.list_(pa.float32(), 2))
-    batch = pa.record_batch([vectors], names=["embedding"])
-    assert harness._payload_fingerprint([batch.slice(0, 1)])[0] == 1
-    with pytest.raises(ValueError, match="invalid vector values in embedding"):
-        harness._payload_fingerprint([batch.slice(1)])
-
-
-@pytest.mark.parametrize("invalid", ["[0.25]", "null", "[0.25,null]", "[0.25,NaN]"])
-def test_secondary_vector_requires_the_requested_dimensions(tmp_path: Path, invalid: str) -> None:
-    from benchbox.core.vector_search.schema import TABLES
-
-    path = tmp_path / "vector_queries.csv"
-    path.write_bytes(b"1|[0.25,0.5]\n")
-    manifest = ManifestV2(
-        benchmark="vector_search",
-        scale_factor=0.01,
-        tables={"vector_queries": TableFormats({"csv": [ConvertedFileEntry(path.name, path.stat().st_size, 1)]})},
-        extra_fields={"csv_delimiter": "|"},
-    )
-    schema = harness._output_schema("vector_search", SimpleNamespace(dimensions=2), TABLES["vector_queries"])
-    (batch,) = harness._legacy_batches("vector_search", "vector_queries", tmp_path, manifest, schema)
-    assert batch.column(1).to_pylist() == [[0.25, 0.5]]
-    path.write_text(f"1|{invalid}\n", encoding="utf-8")
-    with pytest.raises(ValueError):
-        list(harness._legacy_batches("vector_search", "vector_queries", tmp_path, manifest, schema))
-
-
-def test_secondary_memory_metrics_require_integer_bytes(tmp_path: Path) -> None:
-    from benchbox.core.tsbs_devops.schema import TSBS_DEVOPS_SCHEMA
-
-    schema = harness._output_schema("tsbs_devops", None, TSBS_DEVOPS_SCHEMA["mem"])
-    path = tmp_path / "mem.csv"
-    header = ";".join(schema.names)
-    row = "2026-01-01 00:00:00;host;16;12;4;10;2;0;25.0;75.0"
-    path.write_text(f"{header}\n{row}\n", encoding="utf-8")
-    manifest = ManifestV2(
-        benchmark="tsbs_devops",
-        scale_factor=0.01,
-        tables={"mem": TableFormats({"csv": [ConvertedFileEntry(path.name, path.stat().st_size, 1)]})},
-        extra_fields={"csv_has_header": True, "csv_delimiter": ";"},
-    )
-    (batch,) = harness._legacy_batches("tsbs_devops", "mem", tmp_path, manifest, schema)
-    assert batch.column("total").to_pylist() == [16]
-    path.write_text(f"{header}\n{row.replace(';16;', ';xx;')}\n", encoding="utf-8")
-    with pytest.raises(pa.ArrowInvalid, match="xx"):
-        harness._payload_fingerprint(harness._legacy_batches("tsbs_devops", "mem", tmp_path, manifest, schema))
-
-
-def test_unquoted_fields_preserve_literal_quotes(tmp_path: Path) -> None:
-    path = tmp_path / "rankings.csv"
-    path.write_bytes(b'"word"\n')
-    manifest = ManifestV2(
-        benchmark="amplab",
-        scale_factor=0.01,
-        tables={"rankings": TableFormats({"csv": [ConvertedFileEntry(path.name, path.stat().st_size, 1)]})},
-        extra_fields={"csv_quote": None},
-    )
-    schema = pa.schema([("word", pa.string())])
-    (batch,) = harness._legacy_batches("amplab", "rankings", tmp_path, manifest, schema)
-    assert batch.to_pylist() == [{"word": '"word"'}]
-
-
-def test_legacy_row_estimates_do_not_replace_physical_counts(tmp_path: Path) -> None:
-    path = tmp_path / "nation.tbl"
-    path.write_bytes(b"1|a|\n2|b|\n")
-    manifest = ManifestV2(
-        benchmark="tpch_skew",
-        scale_factor=0.01,
-        tables={"nation": TableFormats({"tbl": [ConvertedFileEntry(path.name, path.stat().st_size, 0)]})},
-    )
-    assert harness._generated_rows(tmp_path, manifest, {"nation": ["key", "name"]}, None) == {"nation": 2}
-
-
-@pytest.mark.parametrize(("fmt", "content"), [("tbl", b"1|a|\n2|\n"), ("csv", b"1,a\n2\n")])
-def test_truncated_secondary_record_fails_even_when_count_matches(tmp_path: Path, fmt: str, content: bytes) -> None:
-    path = tmp_path / f"nation.{fmt}"
-    path.write_bytes(content)
-    manifest = ManifestV2(
-        benchmark="tpch_skew",
-        scale_factor=0.01,
-        tables={"nation": TableFormats({fmt: [ConvertedFileEntry(path.name, len(content), 2)]})},
-        extra_fields={"row_counts_source": "measured"},
-    )
-    with pytest.raises(ValueError, match="width for nation"):
-        harness._generated_rows(tmp_path, manifest, {"nation": ["key", "name"]}, None)
-
-
-def test_ssb_comparison_matches_the_specification_part_domain_at_ten() -> None:
-    from benchbox.core.ssb.generator import SSBDataGenerator
-
-    generator = SSBDataGenerator(scale_factor=10)
-    harness._match_ssb_domains(generator, 10)
-    assert len(generator._date_objects()) == 2556
-    assert int(generator.base_parts * generator.scale_factor) == 800_000
-
-
-@pytest.mark.parametrize(
-    ("case", "scale", "rows", "memory_cap", "budget"),
-    [
-        ("ssb", 1, PARQUET_ROW_GROUP_ROWS, None, (12, 1024)),
-        ("ssb", 10, PARQUET_ROW_GROUP_ROWS, None, (120, 2048)),
-        ("tpch_skew", 10, PARQUET_ROW_GROUP_ROWS, None, (200, 4096)),
-        ("amplab", 1, PARQUET_ROW_GROUP_ROWS, None, (20, 1024)),
-        ("joinorder_synthetic", 10, PARQUET_ROW_GROUP_ROWS, None, (200, 2048)),
-        ("ssb", 0.01, PARQUET_ROW_GROUP_ROWS, None, None),
-        ("ssb", 1, 8, None, None),
-        ("ssb", 1, PARQUET_ROW_GROUP_ROWS, "10", None),
-    ],
-)
-def test_budget_applies_once_to_canonical_plain_rows_for_default_layout(
-    case: str, scale: float, rows: int, memory_cap: str | None, budget: tuple[float, int] | None
-) -> None:
-    assert harness._budget(case, scale, rows, memory_cap) == budget
+def test_sort_order_is_checked_across_files_with_nulls_last(tmp_path: Path) -> None:
+    paths = []
+    for index, values in enumerate(([1, 3], [2, None])):
+        paths.append(tmp_path / f"{index}.parquet")
+        pq.write_table(pa.table({"key": pa.array(values, pa.int64())}), paths[-1])
+    harness._check_sorted(paths[1:], ["key"])
+    with pytest.raises(harness.InvalidLayout):
+        harness._check_sorted(paths, ["key"])
 
 
 def test_budget_host_requires_actual_maintainer_or_hosted_workflow_context() -> None:
@@ -538,15 +437,26 @@ def test_budget_host_requires_actual_maintainer_or_hosted_workflow_context() -> 
     assert not harness._budget_host("linux", "x86_64", {**hosted, "GITHUB_EVENT_NAME": "pull_request"}, 0, False)
 
 
-@pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
+@posix_only
 def test_qualification_refuses_an_unapproved_host_before_sampling(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.delenv("ARROW_DEFAULT_MEMORY_POOL", raising=False)
-    monkeypatch.delenv(harness.MEMORY_CAP_ENV, raising=False)
     workdir = tmp_path / "uncreated"
     monkeypatch.setattr(harness, "_budget_host", lambda *args: False)
-    monkeypatch.setattr(sys, "argv", ["measure", "--workdir", str(workdir), "--released-wheel", "released.whl"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "measure",
+            "--workdir",
+            str(workdir),
+            "--report",
+            str(tmp_path / "r.json"),
+            "--released-wheel",
+            "released.whl",
+        ],
+    )
     with pytest.raises(SystemExit) as exc:
         harness.main()
     assert exc.value.code == 2
@@ -554,18 +464,27 @@ def test_qualification_refuses_an_unapproved_host_before_sampling(
     assert not workdir.exists()
 
 
-@pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
-def test_explicit_default_layout_cannot_qualify(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@posix_only
+@pytest.mark.parametrize(("options", "value"), [("--scales", "0.01"), ("--runs", "1")])
+def test_a_smoke_configuration_cannot_be_certified(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], options: str, value: str
 ) -> None:
-    monkeypatch.delenv("ARROW_DEFAULT_MEMORY_POOL", raising=False)
-    monkeypatch.delenv(harness.MEMORY_CAP_ENV, raising=False)
-    command = ["measure", "--workdir", str(tmp_path), "--released-wheel", "released.whl", "--row-group-rows", "122880"]
+    command = [
+        "measure",
+        "--workdir",
+        str(tmp_path),
+        "--report",
+        "r.json",
+        "--released-wheel",
+        "released.whl",
+        options,
+        value,
+    ]
     monkeypatch.setattr(sys, "argv", command)
     with pytest.raises(SystemExit) as exc:
         harness.main()
     assert exc.value.code == 2
-    assert "default layout" in capsys.readouterr().err
+    assert "certification requires" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -585,71 +504,135 @@ def test_scratch_qualification_uses_local_backing_filesystem(
     assert harness._approved_scratch(storage, system, reference) is approved
 
 
-@pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
-def test_unapproved_scratch_retains_diagnostics_but_cannot_pass_absolute_gate(
-    tmp_path: Path,
-    paired_samples: list[dict[str, Any]],
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    wheel = {"version": "0.4.1", "module": "/released/benchbox_datagen/__init__.py"}
-    mount = {"fstype": "tmpfs", "source": "tmpfs", "id": 7, "maj:min": "0:7"}
+def _qualified_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *selected: str) -> Path:
+    wheel = {"archive": "w.whl", "sha256": "a" * 64, "version": "0.4.9", "module": "/released/__init__.py"}
+    monkeypatch.delenv("ARROW_DEFAULT_MEMORY_POOL", raising=False)
     monkeypatch.setattr(harness, "_budget_host", lambda *args: True)
     monkeypatch.setattr(harness, "_require_qualified_checkout", lambda *args: None)
     monkeypatch.setattr(harness, "_verified_wheel", lambda *args: wheel)
-    monkeypatch.setattr(harness, "_storage_provenance", lambda *args: mount)
+    monkeypatch.setattr(harness, "_storage_provenance", lambda *args: {})
+    monkeypatch.setattr(harness, "_approved_scratch", lambda *args: True)
     monkeypatch.setattr(harness, "_host_cpu_count", lambda: 4)
-    for row in paired_samples:
-        row["cpu_scope"] = {"available_cpus": 4, "affinity": [0, 1, 2, 3], "cpu_capacity": 4}
-    monkeypatch.delenv(harness.MEMORY_CAP_ENV, raising=False)
-    monkeypatch.delenv("ARROW_DEFAULT_MEMORY_POOL", raising=False)
-    samples = {(sample["backend"], sample["repetition"]): sample for sample in paired_samples}
+    monkeypatch.setattr(harness, "_host_key", lambda *args: "macos-arm64")
+    monkeypatch.setattr(harness, "_affinity_reason", lambda samples: None)
 
-    def sample(
-        case: str, scale: float, root: Path, backend: str, timeout: float, rows: int, repeat: int, wheel_root: Path
-    ) -> dict:
-        return {**samples[backend, repeat], "backend_version": wheel["version"], "backend_module": wheel["module"]}
+    def sample(case, scale, root, arm, timeout, repetition, cache, wheel_root=None, *, warm=False):
+        return {
+            "arm": arm,
+            "repetition": repetition,
+            "wall_s": 1.0,
+            "peak_rss_mib": 10.0,
+            "data": "data",
+            "columns": {},
+            "backend_version": wheel["version"],
+            "backend_module": wheel["module"],
+        }
 
     monkeypatch.setattr(harness, "_sample", sample)
-    monkeypatch.setattr(
-        sys, "argv", ["measure", "--case", "coffeeshop", "--workdir", str(tmp_path), "--released-wheel", "released.whl"]
-    )
+    monkeypatch.setattr(harness, "_bounded_validation", lambda *args: {"validation": {}})
+    report = tmp_path / "report.json"
+    command = ["measure", "--workdir", str(tmp_path), "--report", str(report), "--released-wheel", "released.whl"]
+    monkeypatch.setattr(sys, "argv", [*command, *(word for name in selected for word in ("--case", name))])
+    return report
+
+
+@posix_only
+@pytest.mark.parametrize(("approved", "verdict"), [(True, "pass"), (False, "missing budget")])
+def test_only_a_qualified_run_can_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, approved: bool, verdict: str
+) -> None:
+    report = _qualified_run(tmp_path, monkeypatch, "ssb")
+    monkeypatch.setattr(harness, "_approved_scratch", lambda *args: approved)
+    assert harness.main() == (0 if approved else 1)
+    result = json.loads(report.read_text(encoding="utf-8"))["results"][0]
+    assert result["verdict"] == verdict
+    assert [sample["arm"] for sample in result["samples"]][:4] == ["plain", "organized", "organized", "plain"]
+    assert result["samples"][0]["evidence"]["wheel"]["sha256"] == "a" * 64
+
+
+@posix_only
+def test_a_stopped_run_keeps_finished_cells_and_marks_the_rest_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = _qualified_run(tmp_path, monkeypatch, "ssb", "amplab")
+    measure = harness._sample
+
+    def stop_in_second_cell(case, scale, root, arm, timeout, repetition, *args, **kwargs):
+        if case == "amplab" and repetition == 1:
+            raise SystemExit(143)
+        return measure(case, scale, root, arm, timeout, repetition, *args, **kwargs)
+
+    monkeypatch.setattr(harness, "_sample", stop_in_second_cell)
+    with pytest.raises(SystemExit):
+        harness.main()
+    saved = json.loads(report.read_text(encoding="utf-8"))
+    assert not saved["complete"] and not saved["ok"]
+    finished, stopped = saved["results"]
+    assert finished["verdict"] == "pass"
+    assert stopped["verdict"] == "missing sample"
+    assert len(stopped["samples"]) == 2
+
+
+@posix_only
+def test_a_failed_checkout_check_blocks_every_pass_and_keeps_the_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = _qualified_run(tmp_path, monkeypatch, "ssb", "amplab")
+    checks = iter([None, None, ValueError("checkout changed")])
+
+    def check(head: str) -> None:
+        if failure := next(checks):
+            raise failure
+
+    monkeypatch.setattr(harness, "_require_qualified_checkout", check)
     assert harness.main() == 1
-    report = json.loads(capsys.readouterr().out)
-    assert report["host"]["storage"]["fstype"] == "tmpfs"
-    assert "scratch filesystem" in report["settings"]["qualification_reason"]
-    assert report["settings"]["qualification"] == "diagnostic"
-    assert report["results"][0]["comparable"] is True
-    assert report["results"][0]["native_budget"] is None
+    saved = json.loads(report.read_text(encoding="utf-8"))
+    assert "checkout changed" in saved["run_failures"][0]
+    assert [result["verdict"] for result in saved["results"]] == ["missing budget"] * 2
 
 
-@pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
-def test_coffeeshop_pair_requires_temporal_output(tmp_path: Path, paired_samples: list[dict[str, Any]]) -> None:
-    samples = [
-        harness._sample("coffeeshop", 0.01, tmp_path, backend, 90, PARQUET_ROW_GROUP_ROWS, 0)
-        for backend in ("legacy", "native")
-    ]
-    legacy, native = samples
-    assert "failed" not in legacy, legacy.get("failed")
-    assert "order_time: time32[ms]" in legacy["schema"]
-    assert legacy["pyarrow"] == pa.__version__
-    assert legacy["rows"] > 0
-    if "failed" in native:
-        assert "unexpected Parquet schema" in native["failed"] and "order_time: string" in native["failed"]
-        for sample in paired_samples:
-            sample["schema"] = legacy["schema"]
-        assert harness._compare(paired_samples, 3, (12, 1024))["comparable"]
-        paired_samples[1]["failed"] = native["failed"]
-        assert harness._compare(paired_samples, 3, (12, 1024)) == {
-            "comparable": False,
-            "reason": "missing or failed samples",
-        }
-    else:
-        assert legacy["schema"] == native["schema"]
-        assert legacy["table_rows"] == native["table_rows"]
+@posix_only
+@pytest.mark.parametrize(
+    ("option", "path", "message"),
+    [
+        ("--report", "existing", "already exists"),
+        ("--report", "checkout", "outside the checkout"),
+        ("--workdir", "checkout", "outside the checkout"),
+    ],
+)
+def test_unsafe_output_paths_are_refused_before_sampling(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    option: str,
+    path: str,
+    message: str,
+) -> None:
+    existing = tmp_path / "old.json"
+    existing.write_text('{"ok": true}', encoding="utf-8")
+    options = {"--report": str(tmp_path / "new.json"), "--workdir": str(tmp_path / "work")}
+    options[option] = str(existing if path == "existing" else REPO / "unsafe-output")
+    monkeypatch.setattr(sys, "argv", ["measure", *(word for item in options.items() for word in item)])
+    with pytest.raises(SystemExit) as exc:
+        harness.main()
+    assert exc.value.code == 2
+    assert message in capsys.readouterr().err
+    assert existing.read_text(encoding="utf-8") == '{"ok": true}'
 
 
-def test_parent_cpu_quota_restricts_all_workers(tmp_path: Path, paired_samples: list[dict[str, Any]]) -> None:
+@posix_only
+def test_validation_past_its_deadline_is_a_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    launch = harness._managed_worker
+    monkeypatch.setattr(
+        harness,
+        "_managed_worker",
+        lambda cmd, **kw: launch([sys.executable, "-c", "import time; time.sleep(10)"], **kw),
+    )
+    result = harness._bounded_validation("ssb", tmp_path, tmp_path, {}, tmp_path / "validation", 0.05)
+    assert result["failure"] == "timeout"
+
+
+def test_parent_cpu_quota_disqualifies_the_hosted_runner(tmp_path: Path) -> None:
     leaf = tmp_path / "parent" / "worker"
     leaf.mkdir(parents=True)
     (leaf / "cgroup.procs").write_text(f"{os.getpid()}\n", encoding="ascii")
@@ -663,9 +646,10 @@ def test_parent_cpu_quota_restricts_all_workers(tmp_path: Path, paired_samples: 
     assert harness._linux_cpu_capacity(tmp_path, "0::/parent/worker") == os.cpu_count()
     (leaf / "cgroup.procs").write_text("", encoding="ascii")
     assert harness._linux_cpu_capacity(tmp_path, "0::/parent/worker") is None
-    for row in paired_samples:
-        row["cpu_scope"] = {"available_cpus": 4, "affinity": [0, 1, 2, 3], "cpu_capacity": capacity}
-    assert harness._compare(paired_samples, 3, (2, 4), expected_linux_cpus=4)["native_budget"] is None
+    scope = {"affinity": [0, 1, 2, 3], "cpu_capacity": 4}
+    assert harness._affinity_reason([{"cpu_scope": scope}]) is None
+    assert harness._affinity_reason([{"cpu_scope": scope | {"cpu_capacity": 0.5}}])
+    assert harness._affinity_reason([{"cpu_scope": scope | {"affinity": [0, 1]}}])
 
 
 @pytest.mark.skipif(os.name != "posix", reason="organized comparison requires POSIX")
@@ -673,7 +657,19 @@ def test_nondefault_arrow_allocator_cannot_qualify(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("ARROW_DEFAULT_MEMORY_POOL", "system")
-    monkeypatch.setattr(sys, "argv", ["measure", "--workdir", str(tmp_path), "--released-wheel", "released.whl"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "measure",
+            "--workdir",
+            str(tmp_path),
+            "--report",
+            str(tmp_path / "r.json"),
+            "--released-wheel",
+            "released.whl",
+        ],
+    )
     with pytest.raises(SystemExit) as exc:
         harness.main()
     assert exc.value.code == 2
@@ -765,22 +761,6 @@ def test_ignored_compiled_generator_prevents_qualification(
     assert harness._checkout_dirty()
 
 
-def test_mixed_native_builds_cannot_be_pooled(paired_samples: list[dict[str, Any]]) -> None:
-    next(s for s in paired_samples if s["backend"] == "native" and s["repetition"] == 1)["backend_version"] = "1.0.1"
-    assert harness._compare(paired_samples, 3, None) == {
-        "comparable": False,
-        "reason": "missing or inconsistent native build identity",
-    }
-
-
-@pytest.mark.parametrize("field", ["backend_version", "backend_module"])
-def test_native_build_identity_is_required(paired_samples: list[dict[str, Any]], field: str) -> None:
-    for sample in paired_samples:
-        if sample["backend"] == "native":
-            sample[field] = None
-    assert harness._compare(paired_samples, 3, None)["comparable"] is False
-
-
 def test_wheel_label_alone_does_not_verify_released_build(tmp_path: Path) -> None:
     lock = tomllib.loads((harness.REPO / "uv.lock").read_text(encoding="utf-8"))
     pin = next(package for package in lock["package"] if package["name"] == "benchbox-datagen")
@@ -807,25 +787,22 @@ def test_tsbs_worker_includes_host_generation_in_measured_work(tmp_path: Path, m
 
     monkeypatch.setattr(benchmark, "TSBSDevOpsBenchmark", SmallTSBS)
     monkeypatch.setattr(TSBSDevOpsDataGenerator, "_generate_host_metadata", observe_hosts)
-    harness._measure("tsbs_devops", 0.01, tmp_path, "legacy", 2)
+    harness._measure("tsbs_devops", 0.01, tmp_path, "plain")
     receipt = json.loads((tmp_path / "receipt.json").read_text(encoding="utf-8"))
     assert boundaries == [(True, False)]
-    assert receipt["table_rows"]["tags"] == 2
-    assert receipt["table_rows"]["cpu"] == 4
+    assert set(receipt["columns"]) >= {"tags", "cpu"}
 
 
-def test_worker_removes_both_rayon_overrides_but_preserves_memory_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_worker_removes_thread_and_layout_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RAYON_NUM_THREADS", "2")
     monkeypatch.setenv("RAYON_RS_NUM_CPUS", "3")
     monkeypatch.setenv("DSS_DIST", "custom.dss")
-    monkeypatch.setenv("BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES", "42")
     monkeypatch.setenv(DATA_ORGANIZATION_ENV, "override")
     env = harness._worker_env()
     assert "RAYON_NUM_THREADS" not in env
     assert "RAYON_RS_NUM_CPUS" not in env
     assert "DSS_DIST" not in env
     assert env[DATA_ORGANIZATION_ENV] == ""
-    assert env["BENCHBOX_DATA_ORG_MAX_IN_MEMORY_BYTES"] == "42"
 
 
 @pytest.mark.parametrize("key", ["MallocScribble", "PYTHONMALLOC", "MALLOC_CONF", "GLIBC_TUNABLES", "LD_PRELOAD"])
@@ -856,40 +833,40 @@ def test_finished_worker_requires_completion_evidence(tmp_path):
     assert failure == "missing worker completion timestamp"
 
 
-@pytest.mark.parametrize(("even", "odd"), [(10, 16), (13, 9)])
-def test_absolute_wall_budget_uses_the_overall_median(paired_samples, even, odd):
-    for sample in paired_samples:
-        first = sample["repetition"] % 2
-        sample["wall_s"] = (odd if first else even) if sample["backend"] == "native" else 20
-    result = harness._compare(paired_samples, 3, (12, 10))
-    assert result["native_beats_legacy"]
-    assert result["summaries"]["native"]["median_wall_s"] == even
-    assert result["summaries"]["native"]["order_balanced_wall_s"] == (even + odd) / 2
-    assert result["native_meets_budget"] is (even <= 12)
-
-
-def test_skew_rejects_modified_distributions(paired_samples, tmp_path, monkeypatch):
-    monkeypatch.setattr(harness, "REPO", tmp_path)
-    binary = tmp_path / "benchbox" / "_binaries" / "tpc-h" / f"{sys.platform}-{harness.platform.machine()}" / "dbgen"
-    binary.parent.mkdir(parents=True)
-    binary.write_bytes(b"binary")
-    binary.with_name("dists.dss").write_bytes(b"approved")
-    for sample in paired_samples:
-        if sample["backend"] == "legacy":
-            sample.update(harness._dbgen_inputs(binary))
-    assert harness._compare(paired_samples, 3, (5, 5), require_dbgen=True)["comparable"]
-    paired_samples[0]["distributions_sha256"] = "f" * 64
-    assert not harness._compare(paired_samples, 3, (5, 5), require_dbgen=True)["comparable"]
-
-
 @pytest.mark.skipif(os.name != "posix", reason="requires POSIX signals")
 @pytest.mark.parametrize("code,status", [("pass", 0), ("import os; os.kill(os.getpid(), 9)", -9)])
 def test_missing_completion_keeps_worker_exit_status(tmp_path, monkeypatch, code, status):
     launch = harness._managed_worker
     monkeypatch.setattr(harness, "_managed_worker", lambda cmd, **kw: launch([sys.executable, "-c", code], **kw))
-    sample = harness._sample("ssb", 0.01, tmp_path, "native", 5, 2, 0)
-    assert "missing worker completion timestamp" in sample["failed"]
+    sample = harness._sample("ssb", 0.01, tmp_path / "sample", "plain", 5, 0, tmp_path / "cache")
+    assert sample["failure"] == "crash"
+    assert "missing worker completion timestamp" in sample["detail"]
     assert sample["worker_returncode"] == status
+
+
+@posix_only
+def test_a_worker_past_its_deadline_is_a_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    launch = harness._managed_worker
+    monkeypatch.setattr(
+        harness,
+        "_managed_worker",
+        lambda cmd, **kw: launch([sys.executable, "-c", "import time; time.sleep(10)"], **kw),
+    )
+    sample = harness._sample("ssb", 0.01, tmp_path / "sample", "plain", 0.05, 0, tmp_path / "cache")
+    assert sample["failure"] == "timeout"
+
+
+def test_output_older_than_the_work_window_is_reported(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    data.mkdir()
+    for name in ("old.parquet", "new.parquet", harness.MANIFEST_FILENAME):
+        (data / name).touch()
+    (tmp_path / harness.WORK_START).touch()
+    started = (tmp_path / harness.WORK_START).stat().st_mtime_ns
+    os.utime(data / "old.parquet", ns=(started - 1, started - 1))
+    for name in ("new.parquet", harness.MANIFEST_FILENAME):
+        os.utime(data / name, ns=(started, started))
+    assert harness._stale_outputs(tmp_path, data) == ["old.parquet"]
 
 
 def test_late_exit_does_not_bypass_deadline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -920,37 +897,6 @@ def test_process_tree_peak_excludes_worker_setup_and_validation(tmp_path: Path) 
     assert harness._observe(tmp_path, 1, parent) == (65, None)
 
 
-@pytest.mark.skipif(os.name != "posix", reason="requires symlinks")
-def test_sample_reports_output_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    observe_worker = harness._observe
-
-    def observe(root, timeout, parent, completion, start):
-        output = root / "loop.parquet"
-        output.symlink_to(output)
-        receipt = {
-            "expected_schema": base64.b64encode(_SCHEMA.serialize()).decode(),
-            "output": output.name,
-            "expected_rows": 1,
-            "expected_payload": [1, 2],
-        }
-        (root / "receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
-        return observe_worker(root, timeout, parent, completion, start)
-
-    launch = harness._managed_worker
-
-    def complete(cmd, **kwargs):
-        code = (
-            "import socket, sys; from benchbox.utils.clock import mono_time; "
-            "socket.socket(fileno=int(sys.argv[1])).send(str(mono_time()).encode())"
-        )
-        return launch([sys.executable, "-c", code, cmd[-1]], **kwargs)
-
-    monkeypatch.setattr(harness, "_managed_worker", complete)
-    monkeypatch.setattr(harness, "_observe", observe)
-    result = harness._sample("coffeeshop", 0.01, tmp_path, "legacy", 5, 2, 0)
-    assert "loop.parquet" in result["failed"]
-
-
 @pytest.mark.skipif(os.name != "posix", reason="requires POSIX process groups")
 def test_qualified_worker_skips_user_site_startup_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = tmp_path / "home"
@@ -978,20 +924,10 @@ def test_qualified_worker_skips_user_site_startup_code(tmp_path: Path, monkeypat
 
     monkeypatch.setattr(harness, "_managed_worker", inspect)
     monkeypatch.setattr(harness, "_observe", lambda *args: (0, None))
-    workdir = tmp_path / "work"
-    workdir.mkdir()
-    marker = []
-    real_run = harness.tempfile.TemporaryDirectory
-
-    class Recording(real_run):
-        def __exit__(self, *exc):
-            seen_file = Path(self.name, "seen")
-            marker.append(seen_file.read_text(encoding="utf-8") if seen_file.exists() else None)
-            return super().__exit__(*exc)
-
-    monkeypatch.setattr(harness.tempfile, "TemporaryDirectory", Recording)
-    harness._sample("coffeeshop", 0.01, workdir, "native", 5, 2, 0, wheel_root=tmp_path / "wheel")
-    assert marker == ["False"]
+    harness._sample(
+        "coffeeshop", 0.01, tmp_path / "sample", "plain", 5, 0, tmp_path / "cache", wheel_root=tmp_path / "wheel"
+    )
+    assert (tmp_path / "sample" / "seen").read_text(encoding="utf-8") == "False"
     assert not {"PYTHONSTARTUP", "PYTHONHOME"} & seen["env"].keys()
 
 
@@ -1002,6 +938,7 @@ def test_exited_worker_leaves_no_descendant_holding_the_pipe(status: int, tmp_pa
     with harness._managed_worker(command, stdout=subprocess.PIPE, start_new_session=True) as worker:
         assert harness._observe(tmp_path, 3, psutil.Process(worker.pid))[1] is None
     assert worker.returncode == status
+    assert worker.stdout is not None
     with worker.stdout as stream:
         readable, _, _ = select.select([stream], [], [], 2)
         assert readable and stream.read() == b""

@@ -324,36 +324,45 @@ class TestAggregateStateSourceConversion:
         assert files == [shard_1, shard_2]
 
     def test_resolve_aggregate_source_path_uses_actual_gzip_match_and_duckdb_infers_compression(self, wp, tmp_path):
+        import gzip
+
+        import pyarrow.parquet as pq
+
         wp.scale_factor = 0.01
         output_dir = tmp_path / "run"
         output_dir.mkdir()
         datagen_root = tmp_path / "datagen" / "tpch_sf001"
         datagen_root.mkdir(parents=True)
+        row = "1|2|3|4|5.00|6.00|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|\n"
         gz_file = datagen_root / "lineitem.tbl.1.gz"
-        gz_file.write_bytes(b"not read by mocked duckdb")
-        conn = MagicMock()
+        gz_file.write_bytes(gzip.compress(row.encode("utf-8")))
 
-        with patch("duckdb.connect", return_value=conn):
-            result = wp._resolve_aggregate_source_path("lineitem", adapter=None, output_dir=output_dir, spark=None)
+        result = wp._resolve_aggregate_source_path("lineitem", adapter=None, output_dir=output_dir, spark=None)
 
-        assert result == output_dir / "_aggregate_state_sources" / "lineitem"
-        sql = conn.execute.call_args.args[0]
-        assert "read_csv([" in sql
-        assert "lineitem.tbl.1.gz" in sql
-        assert "compression='zstd'" not in sql
+        assert result.parent == output_dir / "_aggregate_state_sources" / "lineitem"
+        out_parquet = result / "data.parquet"
+        assert out_parquet.is_file()
+        table = pq.read_table(out_parquet)
+        assert table.num_rows == 1
+        assert table.column("l_orderkey").to_pylist() == [1]
 
 
 class TestAggregateSourceInDataDir:
     def test_resolve_aggregate_source_path_reads_tbl_from_benchmark_data_dir(self, wp, tmp_path):
+        import pyarrow.parquet as pq
+
         wp.scale_factor = 0.01
-        (tmp_path / "lineitem.tbl").write_text("1|", encoding="utf-8")
-        conn = MagicMock()
+        row = "7|2|3|4|5.00|6.00|0.01|0.02|N|O|1996-01-01|1996-01-02|1996-01-03|NONE|AIR|c|\n"
+        (tmp_path / "lineitem.tbl").write_text(row, encoding="utf-8")
 
-        with patch("duckdb.connect", return_value=conn):
-            result = wp._resolve_aggregate_source_path("lineitem", adapter=None, output_dir=tmp_path, spark=None)
+        result = wp._resolve_aggregate_source_path("lineitem", adapter=None, output_dir=tmp_path, spark=None)
 
-        assert result == tmp_path / "_aggregate_state_sources" / "lineitem"
-        assert "/lineitem.tbl" in conn.execute.call_args.args[0]
+        assert result.parent == tmp_path / "_aggregate_state_sources" / "lineitem"
+        out_parquet = result / "data.parquet"
+        assert out_parquet.is_file()
+        table = pq.read_table(out_parquet)
+        assert table.num_rows == 1
+        assert table.column("l_orderkey").to_pylist() == [7]
 
 
 class TestDataFrameParityDialect:

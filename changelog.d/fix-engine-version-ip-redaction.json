@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed exported results showing `[REDACTED]` instead of four-part engine versions, such as those ClickHouse reports.",
+      "platforms": ["clickhouse-local"]
+    }
+  ]
+}

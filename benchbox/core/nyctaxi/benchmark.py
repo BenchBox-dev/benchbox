@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import importlib
 import logging
+from collections.abc import Collection
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
@@ -14,8 +15,10 @@ from typing import TYPE_CHECKING, Any, Union
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
 from benchbox.core.library_synthetic import (
     LibrarySyntheticSource,
+    file_names,
     library_synthetic_provenance,
     settle_source_binding,
+    synthetic_binding,
 )
 from benchbox.core.nyctaxi.downloader import (
     PINNED_SOURCE_MONTHS,
@@ -36,7 +39,12 @@ from benchbox.core.query_catalog_base import TranslatableQueryMixin
 from benchbox.utils.compression_mixin import extract_compression_kwargs
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.datagen_manifest import DataGenerationManifest, resolve_compression_metadata
-from benchbox.utils.native_datagen import load_benchbox_datagen
+from benchbox.utils.native_datagen import (
+    binding_plain_output,
+    load_benchbox_datagen,
+    manifest_matches_plain_output,
+    open_output_matches,
+)
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 if TYPE_CHECKING:
@@ -154,12 +162,13 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         )
 
         self._synthetic_stats = None
+        names_before_download = file_names(Path(self.output_dir))
         try:
             self.tables = self._download_tables()
         except TripSourceUnavailable:
             if not self.allow_synthetic_fallback:
                 raise
-            self.tables = self._generate_synthetic_tables()
+            self.tables = self._generate_synthetic_tables(names_before_download)
             settle_source_binding(self, synthetic=True)
             return list(self.tables.values())
 
@@ -187,7 +196,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
 
         return tables
 
-    def _generate_synthetic_tables(self) -> dict[str, Path]:
+    def _generate_synthetic_tables(self, names_before_download: Collection[str]) -> dict[str, Path]:
         if self.year != PINNED_SOURCE_YEAR or (self.months and sorted(self.months) != PINNED_SOURCE_MONTHS):
             raise ValueError(
                 "allow_synthetic_fallback generates calendar year "
@@ -203,6 +212,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
             self.scale_factor,
             NYC_TAXI_SCHEMA,
             seed=self.seed,
+            binding=synthetic_binding(self),
             data_organization=self._data_organization,
             **self._compression_kwargs,
         )
@@ -214,6 +224,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
             extra_metadata={
                 "source_provenance": {table: provenance for table in active if table != "taxi_zones"},
             },
+            names_before_download=names_before_download,
         )
         row_counts = load_benchbox_datagen().row_counts("nyctaxi", float(self.scale_factor))
         self._synthetic_stats = {
@@ -429,6 +440,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         provenance = manifest.get("source_provenance")
         sources = {entry.get("source") for entry in provenance.values()} if isinstance(provenance, dict) else set()
         if sources & {"synthetic", "mixed"}:
+            binding = getattr(self, "datagen_binding", None)
             return (
                 manifest.get("generator_backend") == NATIVE_BACKEND_NAME
                 and self.year == PINNED_SOURCE_YEAR
@@ -437,6 +449,8 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
                 and sources == {"synthetic"}
                 and manifest.get("native_seed") == self.seed
                 and set(manifest.get("tables", {})) == set(self._get_active_tables())
+                and manifest_matches_plain_output(manifest, *binding_plain_output(binding))
+                and open_output_matches(manifest, binding)
             )
         return True
 

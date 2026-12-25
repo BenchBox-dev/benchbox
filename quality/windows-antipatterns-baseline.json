@@ -152,7 +152,6 @@
       "WA007": 1
     },
     "tests/uat/orchestrator.py": {
-      "WA002": 2,
       "WA007": 1
     },
     "tests/uat/test_docker_assets.py": {
@@ -171,7 +170,7 @@
       "WA002": 2
     },
     "tests/uat/test_sweep_durability.py": {
-      "WA002": 7
+      "WA002": 4
     },
     "tests/unit/benchmarks/test_write_primitives_generator.py": {
       "WA003": 1
@@ -246,7 +245,7 @@
       "WA003": 1
     },
     "tests/unit/core/tpcds/generator/test_manager.py": {
-      "WA003": 3
+      "WA003": 1
     },
     "tests/unit/core/tpcds/test_q51_q53_q63_template_fidelity.py": {
       "WA003": 1

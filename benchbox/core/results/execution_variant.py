@@ -13,7 +13,11 @@ from benchbox.core.execution_variant import (
     manifest_default_deployment,
     resolve_variant_platform_id,
 )
-from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
+from benchbox.core.platform_manifest import (
+    DEFAULT_EXECUTION_ENGINE,
+    get_all_platform_aliases,
+    get_platform_manifest_entry,
+)
 from benchbox.utils.environment import EXECUTION_CLASSES
 
 UNKNOWN = "unknown"
@@ -72,6 +76,9 @@ def _is_true(value: Any) -> bool:
     if isinstance(value, bool):
         return value
     return isinstance(value, str) and value.strip().lower() in _TRUE_STRINGS
+
+
+MODE_VARIANT_SUFFIXES = {"dataframe": "df", "sql": "sql"}
 
 
 def _legacy_streaming_requested(bundle: Mapping[str, Any]) -> bool:
@@ -184,9 +191,19 @@ def read_execution_class(bundle: Mapping[str, Any], bundle_path: Path | None = N
     return read_execution_environment(bundle, bundle_path)["execution_class"]
 
 
+def non_default_execution_mode(bundle: Mapping[str, Any]) -> str | None:
+    config = _mapping(bundle.get("config"))
+    mode = config.get("execution_mode") or config.get("mode")
+    platform = _variant_platform_id(bundle)
+    entry = get_platform_manifest_entry(get_all_platform_aliases().get(platform, platform)) if platform else None
+    default = entry.capabilities.get("default_mode") if entry else None
+    return mode if mode in MODE_VARIANT_SUFFIXES and default and mode != default else None
+
+
 def published_variant_id(bundle: Mapping[str, Any], base: str, bundle_path: Path | None = None) -> str:
+    mode = non_default_execution_mode(bundle)
     return append_variant_suffix(
-        base,
+        f"{base}-{MODE_VARIANT_SUFFIXES[mode]}" if mode else base,
         _variant_platform_id(bundle),
         *read_requested_variant(bundle),
         read_execution_class(bundle, bundle_path),

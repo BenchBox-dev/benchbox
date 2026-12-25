@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pyarrow as pa
@@ -171,3 +172,41 @@ def test_format_detection_ignores_other_tables(tmp_path):
     (source / "part.tbl").write_text("1|x|\n", encoding="utf-8")
 
     assert SparkExternalTableMixin._detect_table_source_format(source, "part") == "tbl"
+
+
+def _write_manifest(source, table, file_format, paths):
+    entries = [{"path": path, "size_bytes": 1, "row_count": 1} for path in paths]
+    manifest = {"version": 2, "tables": {table: {"formats": {file_format: entries}}}, "formats": [file_format]}
+    (source / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def test_recorded_files_are_staged_instead_of_files_with_matching_names(tmp_path):
+    source = tmp_path / "source"
+    recorded = ["organized/sales/part-00001.parquet", "organized/sales/part-00002.parquet"]
+    for path in (*recorded, "sales.parquet"):
+        (source / path).parent.mkdir(parents=True, exist_ok=True)
+        _write_parquet(source / path, 3)
+    _write_manifest(source, "sales", "parquet", recorded)
+
+    folder = _stage(tmp_path / "staging", ["sales"], source, "parquet")["sales"]
+
+    assert sorted(path.name for path in folder.glob("*.parquet")) == ["part-00001.parquet", "part-00002.parquet"]
+
+    (source / recorded[0]).unlink()
+    with pytest.raises(ConfigurationError, match="missing"):
+        _stage(tmp_path / "staging", ["sales"], source, "parquet")
+
+
+def test_partitioned_delta_is_staged_but_hive_parquet_is_refused(tmp_path):
+    source = tmp_path / "source"
+    for path in ("sales/year=2024/part-0.parquet", "events/year=2024/part-0.parquet"):
+        (source / path).parent.mkdir(parents=True)
+        _write_parquet(source / path, 1)
+    (source / "sales/_delta_log").mkdir()
+    (source / "sales/_delta_log/00000000000000000000.json").write_text("{}", encoding="utf-8")
+
+    folder = _stage(tmp_path / "staging", ["sales"], source, "delta")["sales"]
+
+    assert (folder / "year=2024/part-0.parquet").is_file()
+    with pytest.raises(ValueError, match="Hive-partitioned"):
+        _stage(tmp_path / "staging", ["events"], source, "parquet")

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed a failed or killed Delta Lake or Iceberg conversion leaving the data folder unusable. Each converted table is now recorded as it finishes, a failure removes only the files that attempt wrote, and the next run replaces a table folder left half written."
+    }
+  ]
+}

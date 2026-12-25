@@ -24,6 +24,7 @@ duckdb: Any = None
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_platform_config_builder
+from .base.data_loading import parquet_loader_files
 from .duckdb import _build_duckdb_ctas_sort_sql, _create_duckdb_external_views
 
 if TYPE_CHECKING:
@@ -332,13 +333,17 @@ class MotherDuckAdapter(PlatformAdapter):
         row_counts: dict[str, int] = {}
         effective_tuning = self.unified_tuning_configuration if self.tuning_enabled else None
 
-        for table_file in data_dir.glob("*.parquet"):
-            table_name = table_file.stem
+        tables = parquet_loader_files("motherduck", data_dir, ())
+        missing = sorted(table for table, files in tables.items() if not files)
+        if missing:
+            raise ValueError(f"MotherDuck loads only Parquet files, and {data_dir} has none for: {', '.join(missing)}")
 
-            logger.info(f"Loading {table_name} from {table_file}")
+        for table_name, table_files in tables.items():
+            logger.info(f"Loading {table_name} from {len(table_files)} file(s)")
+            sources = ", ".join("'" + str(path).replace("'", "''") + "'" for path in table_files)
             connection.execute(f"""
                 INSERT INTO {table_name}
-                SELECT * FROM read_parquet('{table_file}')
+                SELECT * FROM read_parquet([{sources}], hive_partitioning=false)
             """)
 
             result = connection.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()

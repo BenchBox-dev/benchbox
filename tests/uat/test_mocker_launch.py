@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -23,8 +26,10 @@ HEALTHY_PROBE = (
 
 
 @pytest.fixture
-def mocker_cli(monkeypatch):
+def mocker_cli(monkeypatch, tmp_path):
     monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, "mocker")
+    monkeypatch.setattr(mocker_launch, "stage_build_context", lambda target: None)
+    monkeypatch.setattr(mocker_launch, "BUILD_CONTEXT_ROOT", tmp_path / "build-contexts")
     docker_assets.resolve_container_cli.cache_clear()
     yield
     docker_assets.resolve_container_cli.cache_clear()
@@ -57,6 +62,120 @@ def test_applies_only_to_mocker_launch_platforms(mocker_cli, monkeypatch):
     monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, "docker")
     docker_assets.resolve_container_cli.cache_clear()
     assert not mocker_launch.applies(docker_assets.docker_platform_spec("doris"))
+
+
+def test_velox_runs_on_the_platform_its_compose_file_declares(mocker_cli, monkeypatch):
+    monkeypatch.delenv("VELOX_DOCKER_PLATFORM", raising=False)
+    spec = docker_assets.docker_platform_spec("velox")
+    assert mocker_launch.applies(spec)
+    run = _runner()
+    result = mocker_launch.launch_stack(
+        spec, PROJECT, env={"BENCHBOX_DATA_DIR": "/runs"}, runner=run, sleep=lambda s: None
+    )
+    assert result.succeeded
+    (argv,) = [call for call in run.calls if call[:3] == ["mocker", "run", "-d"]]
+    assert _flag_values(argv, "--platform") == ["linux/amd64"]
+    assert run.calls[0] == [
+        "mocker",
+        "build",
+        "--platform",
+        "linux/amd64",
+        "-f",
+        "docker/velox/Dockerfile",
+        "--build-arg",
+        "GLUTEN_VERSION=1.6.0",
+        "-t",
+        "benchbox-velox:dev",
+        ".",
+    ]
+    assert argv[-2:] == ["benchbox-velox:dev", "connect"]
+
+
+def test_the_build_runs_from_a_staged_copy_that_is_removed_afterwards(mocker_cli):
+    root = mocker_launch.BUILD_CONTEXT_ROOT
+    abandoned = root / "build-abandoned"
+    recent = root / "build-in-use"
+    abandoned.mkdir(parents=True)
+    recent.mkdir()
+    os.utime(abandoned, (0, 0))
+    built_from = []
+
+    def run(argv, **kwargs):
+        assert kwargs["cwd"].is_dir()
+        built_from.append(kwargs["cwd"])
+        return docker_assets.DockerCommandResult(tuple(argv), 0, "", "")
+
+    spec = docker_assets.docker_platform_spec("velox")
+    mocker_launch.build_images(spec, PROJECT, env={"BENCHBOX_DATA_DIR": "/runs"}, runner=run)
+    assert [context.parent for context in built_from] == [root]
+    assert list(root.iterdir()) == [recent]
+
+
+def test_build_contexts_live_where_the_macos_builder_can_read_them():
+    assert mocker_launch.BUILD_CONTEXT_ROOT.is_relative_to(Path.home())
+
+
+def test_a_dry_run_or_an_image_without_a_build_stages_nothing(mocker_cli):
+    env = {"BENCHBOX_DATA_DIR": "/runs"}
+    run = _runner()
+    mocker_launch.build_images(docker_assets.docker_platform_spec("velox"), PROJECT, env=env, runner=run, dry_run=True)
+    assert len(run.calls) == 1
+    assert mocker_launch.build_images(docker_assets.docker_platform_spec("doris"), PROJECT, env=env, runner=run) is None
+    assert len(run.calls) == 1 and not mocker_launch.BUILD_CONTEXT_ROOT.exists()
+
+
+def test_staging_outside_a_git_checkout_names_the_reason(tmp_path, monkeypatch):
+    monkeypatch.setattr(docker_assets, "REPO_ROOT", tmp_path)
+    with pytest.raises(docker_assets.DockerAssetError, match="not a git repository"):
+        mocker_launch.stage_build_context(tmp_path / "staged")
+
+
+@pytest.mark.parametrize(
+    ("cli", "platform", "expected"),
+    [
+        ("mocker", "velox", [("mocker", "build")]),
+        ("mocker", "postgresql", [("mocker", "compose"), ("mocker", "compose")]),
+        ("docker", "velox", [("docker", "compose"), ("docker", "compose")]),
+    ],
+)
+def test_prepull_builds_directly_only_for_images_mocker_must_build(cli, platform, expected, mocker_cli, monkeypatch):
+    monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, cli)
+    docker_assets.resolve_container_cli.cache_clear()
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(tuple(argv[:2]))
+        return docker_assets.DockerCommandResult(tuple(argv), 0, "", "")
+
+    monkeypatch.setattr(docker_assets, "run_docker_command", run)
+    module = _load_bring_up_module()
+    assert module.main(["--platform", platform, "--prepull-only"]) == 0
+    assert calls == expected
+
+
+def test_the_staged_build_context_holds_the_checkout_without_ignored_files(tmp_path, monkeypatch):
+    checkout = tmp_path / "checkout"
+    (checkout / "docker").mkdir(parents=True)
+    subprocess.run(["git", "init", "--quiet", str(checkout)], check=True)
+    for name, text in {
+        ".gitignore": ".venv/\n",
+        "docker/Dockerfile": "FROM x\n",
+        "gone.txt": "",
+        "new.py": "1\n",
+    }.items():
+        (checkout / name).write_text(text)
+    subprocess.run(["git", "add", ".gitignore", "docker/Dockerfile", "gone.txt"], cwd=checkout, check=True)
+    (checkout / "gone.txt").unlink()
+    (checkout / ".venv").mkdir()
+    (checkout / ".venv" / "big").write_text("x")
+    monkeypatch.setattr(docker_assets, "REPO_ROOT", checkout)
+    staged = tmp_path / "staged"
+    mocker_launch.stage_build_context(staged)
+    assert sorted(str(p.relative_to(staged)) for p in staged.rglob("*") if p.is_file()) == [
+        ".gitignore",
+        "docker/Dockerfile",
+        "new.py",
+    ]
 
 
 def test_doris_translation_carries_memory_entrypoint_ports_and_labels(mocker_cli):
@@ -107,7 +226,7 @@ def test_lakesail_translation_carries_memory_tmpfs_data_mount_and_port(mocker_cl
     assert _flag_values(argv, "-v") == ["/runs:/runs:ro"]
     assert _flag_values(argv, "-p") == ["50051:50051"]
     assert argv[argv.index("benchbox-lakesail:dev") + 1 :] == ["spark", "server", "--ip", "0.0.0.0", "--port", "50051"]
-    assert service.buildable
+    assert service.build[:2] == ("-f", "docker/lakesail/Dockerfile")
 
 
 def test_lakesail_memory_limit_is_overridable(mocker_cli):
@@ -124,7 +243,7 @@ def test_launch_builds_a_buildable_service_before_running_it(mocker_cli):
         spec, "benchbox-uat-lakesail", env={"BENCHBOX_DATA_DIR": "/runs"}, runner=run, sleep=lambda s: None
     )
     assert result.succeeded
-    assert run.calls[0][1:3] == ["compose", "-p"] and run.calls[0][-2:] == ["build", "lakesail-connect"]
+    assert run.calls[0][:2] == ["mocker", "build"] and run.calls[0][-2:] == ["benchbox-lakesail:dev", "."]
     assert [call[1] for call in run.calls].index("run") > 0
 
 
@@ -140,7 +259,7 @@ def test_launch_stops_when_the_build_fails(mocker_cli):
     result = mocker_launch.launch_stack(
         spec, "benchbox-uat-lakesail", env={"BENCHBOX_DATA_DIR": "/runs"}, runner=run, sleep=lambda s: None
     )
-    assert not result.succeeded and "compose build failed" in result.stderr
+    assert not result.succeeded and "boom" in result.stderr
     assert not [call for call in run.calls if call[1] == "run"]
 
 
@@ -252,23 +371,12 @@ def test_cpu_shortfall_is_reported():
     assert "did not report" in managed_runtime.declared_settings_violations(declared, {})[0]
 
 
-def test_teardown_removes_the_container_and_sweeps_volumes_on_request(mocker_cli):
-    spec = docker_assets.docker_platform_spec("doris")
-    volume_ls = f"DRIVER VOLUME NAME\nlocal {PROJECT}-doris-fe-meta\nlocal {PROJECT}-doris-be-storage\n"
-
-    def script(argv):
-        if argv[:3] == ["mocker", "volume", "ls"]:
-            return docker_assets.DockerCommandResult(tuple(argv), 0, volume_ls, "")
-        return None
-
-    keep = _runner(script)
-    assert mocker_launch.teardown_stack(spec, PROJECT, "containers", runner=keep).succeeded
-    assert keep.calls == [["mocker", "rm", "-f", f"{PROJECT}-doris-1"]]
-
-    wipe = _runner(script)
-    assert mocker_launch.teardown_stack(spec, PROJECT, "volumes", runner=wipe).succeeded
-    removed = [call[-1] for call in wipe.calls if call[:3] == ["mocker", "volume", "rm"]]
-    assert sorted(removed) == [f"{PROJECT}-doris-be-storage", f"{PROJECT}-doris-fe-meta"]
+def test_teardown_removes_the_container(mocker_cli):
+    run = _runner()
+    assert mocker_launch.teardown_stack(
+        docker_assets.docker_platform_spec("doris"), PROJECT, "volumes", runner=run
+    ).succeeded
+    assert run.calls == [["mocker", "rm", "-f", f"{PROJECT}-doris-1"]]
 
 
 def test_teardown_tolerates_an_absent_container_but_not_other_failures(mocker_cli):
@@ -340,25 +448,40 @@ def test_bring_down_removes_the_launched_container(mocker_cli, monkeypatch, caps
     assert "UAT bring-down OK for doris" in capsys.readouterr().out
 
 
-def test_bring_down_with_volumes_removes_them(mocker_cli, monkeypatch):
+@pytest.mark.parametrize(
+    ("platform", "volume"), [("doris", "doris-fe-meta"), ("singlestore", None), ("postgresql", "postgresql18-data")]
+)
+@pytest.mark.parametrize("apple_removal_works", [True, False])
+def test_bring_down_with_volumes_clears_both_stores_or_fails(
+    apple_removal_works, platform, volume, mocker_cli, monkeypatch, capsys
+):
     module = _load_bring_up_module()
+    spec = docker_assets.docker_platform_spec(platform)
+    name = f"p-{volume or docker_assets.compose_declared_volume_names(spec)[0]}"
     calls: list[list[str]] = []
 
     def fake_run(argv, **kwargs):
         calls.append(list(argv))
-        stdout = "local benchbox-manual-doris-doris-fe-meta\n" if argv[:3] == ["mocker", "volume", "ls"] else ""
-        return docker_assets.DockerCommandResult(tuple(argv), 0, stdout, "")
+        stdout = ""
+        if argv[:3] == ["mocker", "volume", "ls"]:
+            stdout = f"local {name}\n"
+        elif argv[:3] == ["container", "volume", "ls"]:
+            stdout = json.dumps([{"configuration": {"name": volume}} for volume in (name, f"other-{name}")])
+        failed = argv[:3] == ["container", "volume", "rm"] and not apple_removal_works
+        return docker_assets.DockerCommandResult(tuple(argv), int(failed), stdout, "in use" if failed else "")
 
     monkeypatch.setattr(module.docker_assets, "run_docker_command", fake_run)
-    project = docker_assets.compose_project_name("manual", "doris")
-    monkeypatch.setattr(
-        mocker_launch.docker_assets,
-        "expected_mocker_volume_names",
-        lambda project_name, spec: ("benchbox-manual-doris-doris-fe-meta",),
-    )
-    assert project
-    assert module.main(["--platform", "doris", "--down", "--remove-volumes"]) == 0
-    assert ["mocker", "volume", "rm", "benchbox-manual-doris-doris-fe-meta"] in calls
+    code = module.main(["--platform", platform, "--project-name", "p", "--down", "--remove-volumes"])
+
+    assert [call[0] for call in calls if call[1:] == ["volume", "rm", name]] == ["mocker", "container"]
+    assert not any(f"other-{name}" in call for call in calls)
+    captured = capsys.readouterr()
+    if apple_removal_works:
+        assert code == 0
+    else:
+        assert code == 1
+        assert name in captured.err
+        assert "bring-down OK" not in captured.out
 
 
 def test_launch_reuses_an_existing_named_volume(mocker_cli):

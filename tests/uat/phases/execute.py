@@ -803,7 +803,7 @@ def _run_docker_teardown(
         config.cleanup.docker_platform_switch in {"volumes", "images"}
         and docker_assets.resolve_container_cli() == "mocker"
     ):
-        removed_volumes = docker_assets.sweep_leaked_mocker_volumes(
+        sweep = docker_assets.sweep_leaked_mocker_volumes(
             docker_state.project_name,
             docker_state.spec,
             runner=docker_runner,
@@ -814,14 +814,23 @@ def _run_docker_teardown(
             log_dir=log_dir,
             platform=platform,
             action="volume-sweep",
-            status="ok",
+            status="failed" if sweep.failures else "ok",
             project_name=docker_state.project_name,
-            message=(
-                f"removed {len(removed_volumes)} leaked mocker named volume(s): {', '.join(removed_volumes)}"
-                if removed_volumes
-                else "no leaked mocker named volumes found"
+            message="; ".join(
+                (
+                    f"removed {len(sweep.removed)} leaked mocker named volume(s): {', '.join(sweep.removed)}"
+                    if sweep.removed
+                    else "no leaked mocker named volumes removed",
+                    *sweep.failures,
+                )
             ),
         )
+        if down_result.succeeded and sweep.failures:
+            return (
+                "failed",
+                f"UAT-managed volume cleanup failed for {platform} project {docker_state.project_name}: "
+                f"{'; '.join(sweep.failures)}",
+            )
     if down_result.succeeded:
         return cleanup_status, None
     return (

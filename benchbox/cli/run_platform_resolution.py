@@ -17,12 +17,20 @@ from benchbox.cli.platform import (
 from benchbox.cli.platform_hooks import PlatformHookRegistry, PlatformOptionError
 from benchbox.cli.shared import console, set_quiet_output
 from benchbox.cli.verbose_logging import setup_verbose_logging
-from benchbox.core.benchmark_registry import get_benchmark_default_scale
+from benchbox.core.benchmark_registry import (
+    get_benchmark_default_scale,
+    get_presort_table_configs,
+    presort_capable_benchmarks,
+)
+from benchbox.core.data_organization.config import parse_file_layout
 from benchbox.core.execution_engine import UnsupportedExecutionEngineError, resolve_requested
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.platforms import is_dataframe_platform, list_available_dataframe_platforms
 from benchbox.platforms.adapter_factory import _reject_removed_platform
+from benchbox.utils.datagen_backend import DEFAULT_PARQUET_CODEC, PARQUET_CODECS
+from benchbox.utils.hive_paths import HIVE_PARQUET_PLATFORMS, supports_hive_parquet
+from benchbox.utils.native_datagen import native_output_request
 
 BENCHMARK_ALIASES: dict[str, str] = {
     "tpc-h": "tpch",
@@ -422,6 +430,7 @@ def _interactive_resolve_mode_for_selected_platform(s: types.SimpleNamespace) ->
 
 _DATABASE_INGESTION_METHODS = {"ctas", "vacuum_sort", "liquid_clustering"}
 _FILE_CLUSTERING_METHODS = {"z_order", "hilbert"}
+_DATABASE_CLUSTERING_PLATFORMS = {"timescaledb"}
 _SORT_DIRECTIONS = ("asc", "desc")
 
 
@@ -442,14 +451,15 @@ def _is_database_liquid_clustering(platform_opts: Any) -> bool:
     )
 
 
-def _build_data_organization_from_tuning(unified_tuning: Any) -> dict[str, Any] | None:
+def _build_data_organization_from_tuning(unified_tuning: Any, platform: str | None = None) -> dict[str, Any] | None:
     if unified_tuning is None:
         return None
 
     platform_opts = getattr(unified_tuning, "platform_optimizations", None)
     method = str(getattr(platform_opts, "sorted_ingestion_method", "auto") or "auto").strip().lower()
     database_clustering = method in _DATABASE_INGESTION_METHODS or (
-        method not in _FILE_CLUSTERING_METHODS and _is_database_liquid_clustering(platform_opts)
+        method not in _FILE_CLUSTERING_METHODS
+        and (_is_database_liquid_clustering(platform_opts) or platform in _DATABASE_CLUSTERING_PLATFORMS)
     )
 
     table_configs: dict[str, list[dict[str, str]]] = {}
@@ -465,6 +475,8 @@ def _build_data_organization_from_tuning(unified_tuning: Any) -> dict[str, Any] 
         partitioning = sorted(getattr(table_tuning, "partitioning", []) or [], key=lambda c: c.order)
         clustering = sorted(getattr(table_tuning, "clustering", []) or [], key=lambda c: c.order)
 
+        if sorting and clustering and not database_clustering:
+            raise ValueError(f"Table '{table_name}' cannot specify both sorting and file clustering")
         if sorting:
             table_configs[table_name] = [
                 {"name": c.name, "order": _normalized_sort_direction(table_name, c)} for c in sorting
@@ -483,3 +495,130 @@ def _build_data_organization_from_tuning(unified_tuning: Any) -> dict[str, Any] 
         "table_cluster_configs": table_cluster_configs,
         "clustering_method": "z_order" if method == "auto" or method in _DATABASE_INGESTION_METHODS else method,
     }
+
+
+def _resolve_data_organization_payload(
+    benchmark_name: str | None,
+    presort: str | None,
+    tuning_payload: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    if presort not in {"parquet-sorted", "delta-sorted", "iceberg-sorted"}:
+        return tuning_payload
+
+    if tuning_payload is not None:
+        if presort in {"delta-sorted", "iceberg-sorted"}:
+            payload = dict(tuning_payload)
+            payload["output_format"] = "delta" if presort == "delta-sorted" else "iceberg"
+            return payload
+        return tuning_payload
+
+    benchmark_key = (benchmark_name or "").lower()
+    output_format_map = {
+        "parquet-sorted": "parquet",
+        "delta-sorted": "delta",
+        "iceberg-sorted": "iceberg",
+    }
+    output_format = output_format_map[presort]
+
+    table_configs = get_presort_table_configs(benchmark_key) if benchmark_key else None
+    if table_configs:
+        return {"table_configs": table_configs, "output_format": output_format}
+
+    if benchmark_key:
+        supported = ", ".join(sorted(presort_capable_benchmarks()))
+        raise ValueError(f"--presort sorted modes are currently supported for {supported} benchmarks")
+    return tuning_payload
+
+
+def _sorts_led_by_partition_hints(
+    payload: dict[str, Any], file_partitions: dict[str, list[str]]
+) -> dict[str, list[dict[str, str]]]:
+    table_configs = dict(payload.get("table_configs", {}))
+    for table, columns in payload.get("table_partition_configs", {}).items():
+        in_path = {column.casefold() for column in file_partitions.get(table, ())}
+        hints = {column.casefold(): column for column in columns if column.casefold() not in in_path}
+        if hints:
+            table_configs[table] = [{"name": column, "order": "asc"} for column in hints.values()] + [
+                column for column in table_configs.get(table, []) if column["name"].casefold() not in hints
+            ]
+    return table_configs
+
+
+def _requested_layout_output(table_format: str | None, codec: str | None, presort: str | None) -> dict[str, Any]:
+    if table_format is None:
+        return {}
+    presort_format = (presort or "").removesuffix("-sorted")
+    if presort_format in {"parquet", "delta", "iceberg"} and presort_format != table_format:
+        raise ValueError(
+            f"--presort {presort} writes {presort_format} files but --table-format asks for {table_format}; "
+            "name the same format in both"
+        )
+    return {"output_format": table_format, "compression": codec}
+
+
+def _with_layout_output(payload: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
+    if output.get("output_format") == "vortex":
+        raise ValueError(
+            "Vortex files cannot be sorted, clustered or partitioned during generation; "
+            "use --table-format parquet, delta or iceberg, or remove the file layout"
+        )
+    return {**payload, **output}
+
+
+def _apply_file_layout(
+    payload: dict[str, Any] | None,
+    file_layout: str | None,
+    platform: str | None,
+    output: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    if file_layout is None:
+        return payload and _with_layout_output(payload, output or {})
+    settings = parse_file_layout(file_layout)
+    partitions = settings.get("table_partition_configs", {})
+    if payload is None and not partitions:
+        raise ValueError("--file-layout parts=N needs --presort, a tuning file with file ordering, or partition=")
+    merged = {**_with_layout_output(payload or {}, output or {}), **settings}
+    if partitions:
+        merged["table_configs"] = _sorts_led_by_partition_hints(payload or {}, partitions)
+        if merged.get("output_format", "parquet") == "parquet" and not supports_hive_parquet(platform):
+            raise ValueError(
+                f"{platform} cannot load Hive-partitioned Parquet; use one of "
+                f"{', '.join(sorted(HIVE_PARQUET_PLATFORMS))}, or add --presort delta-sorted or iceberg-sorted"
+            )
+    return merged
+
+
+def _writes_native_parquet(s: types.SimpleNamespace) -> bool:
+    options = {"table_format": "parquet", "datagen_backend": s.datagen_backend}
+    if s.benchmark is None:
+        return True
+    return native_output_request(normalize_benchmark_name(s.benchmark), options, scale_factor=s.scale) is not None
+
+
+def _resolve_table_format_compression(s: types.SimpleNamespace) -> str:
+    table_format = s.table_format
+    compression = s.compression
+    cli_codec = compression.type if compression is not None else None
+    if table_format is None or table_format.format != "parquet":
+        if cli_codec in {"snappy", "bzip2", "xz"}:
+            raise click.BadParameter(
+                f"Invalid compression type '{cli_codec}'. Valid types: zstd, gzip, none", param_hint="--compression"
+            )
+        return table_format.compression if table_format else DEFAULT_PARQUET_CODEC
+    explicit = {
+        codec for codec in (table_format.compression if table_format.compression_explicit else None, cli_codec) if codec
+    }
+    supported = ", ".join(PARQUET_CODECS)
+    if len(explicit) > 1:
+        raise click.BadParameter(
+            f"Conflicting Parquet codecs {sorted(explicit)}; choose one of: {supported}", param_hint="--compression"
+        )
+    codec = next(iter(explicit), DEFAULT_PARQUET_CODEC)
+    if codec not in PARQUET_CODECS:
+        raise click.BadParameter(
+            f"Parquet compression '{codec}' is not supported; supported Parquet codecs: {supported}",
+            param_hint="--compression",
+        )
+    if compression is not None and compression.level is not None and _writes_native_parquet(s):
+        raise click.BadParameter(f"Parquet codecs ({supported}) take no compression level", param_hint="--compression")
+    return codec

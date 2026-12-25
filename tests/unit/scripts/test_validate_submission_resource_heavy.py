@@ -83,7 +83,7 @@ def _copy_slim_validator(repo_root: Path, slim_root: Path) -> None:
         repo_root / "benchbox" / "core" / "results" / "subscale_policy.py",
         slim_root / "benchbox" / "core" / "results" / "subscale_policy.py",
     )
-    for name in ("corpus_rule.py", "corpus_rule_data.json"):
+    for name in ("corpus_rule.py", "corpus_rule_data.json", "comparison_identity.py", "comparison_identity.json"):
         shutil.copy2(
             repo_root / "benchbox" / "core" / "results" / name, slim_root / "benchbox" / "core" / "results" / name
         )

@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import os
 import time
 import uuid
 from collections.abc import Callable, Iterator, Mapping
@@ -16,7 +17,11 @@ from typing import Any, Literal
 from benchbox.core.benchmark_loader import (
     get_benchmark_instance,
 )
-from benchbox.core.benchmark_registry import get_benchmark_metadata, validate_scale_factor
+from benchbox.core.benchmark_registry import (
+    get_benchmark_id_for_class_name,
+    get_benchmark_metadata,
+    validate_scale_factor,
+)
 from benchbox.core.constants import (
     GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS,
     GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS,
@@ -84,6 +89,7 @@ from benchbox.platforms.dataframe.benchmark_mixin import (
 from benchbox.utils.cloud_storage import CloudStagingPath, create_path_handler, is_cloud_path
 from benchbox.utils.datagen_backend import NATIVE_SYNTHETIC_BENCHMARKS, resolve_bound_backend
 from benchbox.utils.datagen_contract import bundle_contract_record
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, layout_requested, load_manifest
 from benchbox.utils.dialect_utils import (
     SqlTranslationOutcome,
     sql_translation_context,
@@ -91,6 +97,15 @@ from benchbox.utils.dialect_utils import (
 )
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
+from benchbox.utils.native_datagen import recorded_parquet_output
+from benchbox.utils.organized_publication import (
+    owned_table_paths,
+    record_replaceable_files,
+    record_superseded_tables,
+    refuse_unowned_files,
+    remove_replaced_tables,
+    remove_superseded_tables,
+)
 from benchbox.utils.printing import emit
 from benchbox.utils.query_generation import resolve_query_generator_provenance
 from benchbox.utils.run_deadline import enter_run_phase
@@ -563,6 +578,7 @@ def _resolve_effective_table_format(
     manifest_path: Any,
     config_options: Mapping[str, Any],
     *,
+    benchmark: Any,
     platform_name: str | None = None,
     platform_config: Mapping[str, Any] | None = None,
 ) -> str | None:
@@ -577,35 +593,65 @@ def _resolve_effective_table_format(
     tables = manifest.get("tables")
     if not isinstance(tables, Mapping) or not tables or manifest_path is None:
         return None
-    try:
-        from benchbox.core.manifest import ManifestV2, get_preferred_format, load_manifest
-
-        loaded_manifest = load_manifest(manifest_path)
-        if not isinstance(loaded_manifest, ManifestV2):
-            return None
-        table_mode = str(config_options.get("table_mode") or "native").strip().lower()
-        prefer_platform_defaults = table_mode == "native"
-        selected_formats = {
-            fmt.strip().lower()
-            for table_name in loaded_manifest.tables
-            if (
-                fmt := get_preferred_format(
-                    loaded_manifest,
-                    table_name,
-                    normalized_platform,
-                    table_mode=table_mode,
-                    platform_config=platform_config,
-                    prefer_platform_defaults=prefer_platform_defaults,
-                )
-            )
-        }
-        if "parquet" in selected_formats:
-            return "parquet"
-        if len(selected_formats) == 1:
-            return next(iter(selected_formats))
-    except Exception as exc:
-        logger.debug("could not resolve platform preferred format from manifest: %s", exc)
+    source = _resolve_loader_source(
+        benchmark, manifest_path.parent, config_options, normalized_platform, platform_config
+    )
+    selected_formats = set(source.table_formats.values()) if source else set()
+    if "parquet" in selected_formats:
+        return "parquet"
+    if len(selected_formats) == 1:
+        return next(iter(selected_formats))
     return None
+
+
+def _resolve_loader_source(
+    benchmark: Any,
+    data_dir: Any,
+    config_options: Mapping[str, Any],
+    platform_name: str,
+    platform_config: Mapping[str, Any] | None,
+) -> Any | None:
+    try:
+        from benchbox.platforms.base.data_loading import DataSourceResolver
+
+        resolver = DataSourceResolver(
+            platform_name=platform_name,
+            table_mode=str(config_options.get("table_mode") or "native").strip().lower(),
+            platform_config=platform_config,
+            requested_format=config_options.get("table_format"),
+        )
+        return resolver.resolve(benchmark, data_dir)
+    except Exception as exc:
+        logger.debug("could not resolve the files the platform loads: %s", exc)
+        return None
+
+
+def _loaded_entries_valid(
+    manifest: dict[str, Any],
+    output_dir: Any,
+    probe: SimpleNamespace,
+    config_options: Mapping[str, Any],
+    platform_name: str | None,
+    platform_config: Mapping[str, Any] | None,
+) -> bool:
+    normalized_platform = str(platform_name or "").strip().lower()
+    if normalized_platform in {"", "data_only"}:
+        return True
+    source = _resolve_loader_source(probe, output_dir, config_options, normalized_platform, platform_config)
+    if source is None:
+        return True
+
+    from benchbox.platforms.base.data_loading import normalize_table_paths
+
+    listed = {
+        os.path.abspath(str(output_dir.joinpath(entry["path"]))): (table_name, entry)
+        for table_name, table_data in (manifest.get("tables") or {}).items()
+        for entry in _collect_all_entries(table_data)
+    }
+    loaded = (os.path.abspath(path) for paths in source.tables.values() for path in normalize_table_paths(paths))
+    return all(
+        _validate_manifest_entry(listed[path][1], output_dir, listed[path][0]) for path in loaded if path in listed
+    )
 
 
 def _manifest_identity_matches(benchmark: Any, manifest: dict[str, Any]) -> bool:
@@ -614,8 +660,34 @@ def _manifest_identity_matches(benchmark: Any, manifest: dict[str, Any]) -> bool
     for owner in (benchmark, implementation, generator):
         check = getattr(owner, "manifest_matches_datagen_identity", None)
         if callable(check):
-            return bool(check(manifest))
+            with recorded_parquet_output(benchmark, manifest):
+                return bool(check(manifest))
     return True
+
+
+def _cached_format_unusable(
+    manifest: Mapping[str, Any],
+    config_options: Mapping[str, Any],
+    platform_name: str | None,
+    platform_config: Mapping[str, Any] | None,
+    *,
+    compressed_delimited: bool = False,
+) -> str | None:
+    if "parquet_compression" not in manifest:
+        return None
+    if str(config_options.get("table_format") or "").strip():
+        return None
+    if compressed_delimited:
+        return "cached Parquet data does not use the requested file compression; regenerating delimited files"
+    if not platform_name or str(platform_name).strip().lower() in {"", "data_only"}:
+        return "cached Parquet data does not hold the requested delimited files; regenerating them"
+    from benchbox.platforms.base.format_capabilities import get_supported_formats
+
+    table_mode = str(config_options.get("table_mode") or "native").strip().lower()
+    supported = get_supported_formats(platform_name, table_mode=table_mode, platform_config=platform_config)
+    if not supported or "parquet" in supported:
+        return None
+    return f"cached Parquet data cannot be loaded by {platform_name}; regenerating delimited files"
 
 
 def _attach_datagen_version(
@@ -649,6 +721,7 @@ def _attach_datagen_version(
             manifest,
             manifest_path,
             config_options,
+            benchmark=benchmark,
             platform_name=getattr(result, "platform", None),
             platform_config=platform_config,
         )
@@ -669,7 +742,7 @@ def _attach_datagen_version(
         )
         if getattr(result, "benchmark_id", None) == "vector_search":
             result.vector_dimensions = manifest["data_generation_configuration"]["options"]["dimensions"]
-            fields = ["data_organization"]
+            fields = ["data_organization"] if layout_requested(manifest.get("data_organization")) else []
             if result.data_generation_hash == manifest.get("parquet_data_generation_identity_hash"):
                 fields.extend(("parquet_writer", "parquet_row_group_size", "parquet_table_layouts"))
             result.vector_layout = {key: manifest[key] for key in fields if key in manifest} or None
@@ -735,8 +808,12 @@ def _attach_query_revisions(result: BenchmarkResults) -> BenchmarkResults:
 
     if result.benchmark_id == "tpchavoc" and (result.execution_metadata or {}).get("mode") == "dataframe":
         return result
+    optimizations = (result.tunings_applied or {}).get("platform_optimizations") or {}
     revisions = current_query_revisions(
-        result.benchmark_id, getattr(result, "vector_search", None), platform=getattr(result, "platform", None)
+        result.benchmark_id,
+        getattr(result, "vector_search", None),
+        platform=getattr(result, "platform", None),
+        hnsw_settings=optimizations.get("hnsw_settings"),
     )
     if revisions and result.benchmark_id == "tpchavoc":
         from benchbox.core.results.query_normalizer import normalize_query_id
@@ -842,7 +919,7 @@ def _has_adapter_runtime_metadata(result: BenchmarkResults) -> bool:
     return has_runtime and has_deployment
 
 
-def _resolve_load_only_tuning(adapter: object) -> tuple[bool, Any, bool]:
+def _resolve_load_only_tuning(adapter: object, benchmark: object) -> tuple[bool, Any, bool]:
     full_lifecycle = callable(getattr(adapter, "_setup_fresh_database_phases", None))
     get_effective_tuning = getattr(adapter, "get_effective_tuning_configuration", None)
     effective_tuning_config = get_effective_tuning() if callable(get_effective_tuning) else None
@@ -856,7 +933,8 @@ def _resolve_load_only_tuning(adapter: object) -> tuple[bool, Any, bool]:
                 "Run the full lifecycle or use --tuning notuning."
             )
         tuning_errors, tuning_warnings = effective_tuning_config.validate_for_platform_detailed(
-            getattr(adapter, "canonical_platform_type", getattr(adapter, "platform_name", ""))
+            getattr(adapter, "canonical_platform_type", getattr(adapter, "platform_name", "")),
+            benchmark_id=get_benchmark_id_for_class_name(type(benchmark).__name__),
         )
         for tuning_warning in tuning_warnings:
             logger.warning("Tuning configuration warning: %s", tuning_warning)
@@ -957,7 +1035,7 @@ def _execute_load_only_mode(
 
     connection_lifecycle = as_connection_lifecycle(adapter)
     adapter._existing_db_decided = False
-    full_lifecycle, effective_tuning_config, tuned_run = _resolve_load_only_tuning(adapter)
+    full_lifecycle, effective_tuning_config, tuned_run = _resolve_load_only_tuning(adapter, benchmark)
     if full_lifecycle:
         adapter._start_applied_tuning_ledger()
     try:
@@ -1054,9 +1132,9 @@ def _execute_load_only_mode(
 
         total_rows = sum(table_stats.values()) if table_stats else 0
         data_size_mb = 0.0
-        if hasattr(benchmark, "output_dir") and hasattr(adapter, "_calculate_data_size"):
+        if hasattr(adapter, "_calculate_data_size"):
             try:
-                data_size_mb = adapter._calculate_data_size(benchmark.output_dir)
+                data_size_mb = adapter._calculate_data_size(benchmark)
             except Exception:
                 data_size_mb = 0.0
 
@@ -1431,8 +1509,10 @@ def _run_data_generation_phase(
         manifest_result = _run_manifest_validation(benchmark, benchmark_config)
         validation_records.append(("post_generation_manifest", manifest_result))
 
-    if phases.generate:
-        _run_format_conversion(benchmark, benchmark_config)
+    converted = _run_format_conversion(benchmark, benchmark_config) if phases.generate else None
+    table_format = (getattr(benchmark_config, "options", None) or {}).get("table_format")
+    if table_format and (converted or freshly_generated or manifest_reused):
+        _populate_tables_from_manifest(benchmark, table_format=str(table_format).lower())
 
     return time.monotonic() - datagen_start, freshly_generated, manifest_reused
 
@@ -2280,6 +2360,8 @@ def _ensure_data_generated(
     populated_tables_invalid = False
     output_dir = getattr(benchmark, "output_dir", None)
     part_set = _guard_part_set(output_dir, force_regenerate_flag)
+    if isinstance(output_dir, Path):
+        remove_superseded_tables(output_dir)
 
     if getattr(benchmark, "tables", None) and not force_regenerate_flag:
         tables_usable, tables_reuse_manifest = _populated_tables_are_valid(
@@ -2328,6 +2410,9 @@ def _ensure_data_generated(
     if manifest_presence != "missing" and not manifest_valid:
         emit("⚠️ Manifest validation failed; regenerating benchmark data")
 
+    replaced = _replaceable_tables(output_dir)
+    if isinstance(output_dir, Path):
+        record_superseded_tables(output_dir)
     if before_generate is not None:
         before_generate()
     announce_generation_estimate(DATA_GENERATION, config.name, config.scale_factor)
@@ -2346,6 +2431,10 @@ def _ensure_data_generated(
     )
     with _temporary_force_regenerate(benchmark, should_force_regen):
         benchmark.generate_data()
+    if replaced:
+        remove_replaced_tables(output_dir, replaced, load_manifest(output_dir / MANIFEST_FILENAME))
+    if isinstance(output_dir, Path):
+        remove_superseded_tables(output_dir)
     if native_backend and config.name == "tpcdi":
         from benchbox.core.tpcdi.phases import check_staging
 
@@ -2358,6 +2447,21 @@ def _ensure_data_generated(
             raise RuntimeError("Native data generation produced a missing or stale manifest")
     emit(f"✅ Data generation completed in {time.monotonic() - _gen_start:.2f}s")
     return True, False
+
+
+def _replaceable_tables(output_dir: Any) -> dict[str, set[str]]:
+    if not isinstance(output_dir, Path):
+        return {}
+    try:
+        manifest = load_manifest(output_dir / MANIFEST_FILENAME)
+    except (OSError, ValueError):
+        manifest = None
+    owned = owned_table_paths(output_dir, manifest)
+    refuse_unowned_files(output_dir, owned, owned)
+    if not any(owned.values()):
+        return {}
+    record_replaceable_files(output_dir, owned)
+    return owned
 
 
 def _guard_part_set(output_dir: Any, force_regenerate: bool) -> bool:
@@ -2438,7 +2542,9 @@ def _normalize_table_mapping(value: Any) -> Any:
     return str(value)
 
 
-def _populate_tables_from_manifest(benchmark: Any, manifest: dict | None = None) -> dict[str, Any] | None:
+def _populate_tables_from_manifest(
+    benchmark: Any, manifest: dict | None = None, *, table_format: str | None = None
+) -> dict[str, Any] | None:
     try:
         from benchbox.utils.datagen_manifest import get_table_files
 
@@ -2451,7 +2557,7 @@ def _populate_tables_from_manifest(benchmark: Any, manifest: dict | None = None)
         tbl_map: dict[str, Any] = {}
         total_files = 0
         for table in (manifest_data.get("tables") or {}).keys():
-            entries = get_table_files(manifest_data, table)
+            entries = get_table_files(manifest_data, table, table_format) or get_table_files(manifest_data, table)
             if not entries:
                 continue
             total_files += len(entries)
@@ -2665,29 +2771,34 @@ def _validate_manifest_if_present(
             logger.warning("Cached data holds only the tables %s; regenerating", manifest["native_table_selection"])
             return False, None, "present"
 
-        from benchbox.utils.datagen_version import describe_datagen_staleness, manifest_datagen_is_current
+        from benchbox.utils.datagen_version import describe_datagen_staleness
 
         config_options = getattr(config, "options", None) or {}
         bound_backend = resolve_bound_backend(benchmark, config_options)
+        probe = SimpleNamespace(output_dir=output_dir, tables=None)
+        requested_format = str(config_options.get("table_format") or "").lower() or None
+        _populate_tables_from_manifest(probe, manifest, table_format=requested_format)
         expected_table_format = _resolve_effective_table_format(
             manifest,
             manifest_path,
             config_options,
+            benchmark=probe,
             platform_name=platform_name,
             platform_config=platform_config,
         )
-        if not manifest_datagen_is_current(
+        reason = describe_datagen_staleness(
             manifest,
             benchmark=manifest_benchmark,
             expected_backend=bound_backend.name,
             expected_table_format=expected_table_format,
-        ):
-            reason = describe_datagen_staleness(
-                manifest,
-                benchmark=manifest_benchmark,
-                expected_backend=bound_backend.name,
-                expected_table_format=expected_table_format,
-            )
+        ) or _cached_format_unusable(
+            manifest,
+            config_options,
+            platform_name,
+            platform_config,
+            compressed_delimited=getattr(config, "compress_data", False) and config.compression_type != "none",
+        )
+        if reason is not None:
             logger.warning("Datagen manifest is stale (%s); regenerating benchmark data", reason)
             if not quiet:
                 emit(f"\u26a0\ufe0f Cached data is stale ({reason}); regenerating (as if --force datagen)")
@@ -2703,9 +2814,13 @@ def _validate_manifest_if_present(
 
         tables = manifest.get("tables", {}) or {}
         for table_name in tables.keys():
-            for entry in get_table_files(manifest, table_name):
+            entries = get_table_files(manifest, table_name, requested_format) or get_table_files(manifest, table_name)
+            for entry in entries:
                 if not _validate_manifest_entry(entry, output_dir, table_name):
                     return False, None, "present"
+
+        if not _loaded_entries_valid(manifest, output_dir, probe, config_options, platform_name, platform_config):
+            return False, None, "present"
 
         if _check_table_directory_collisions(output_dir, tables):
             return False, None, "present"

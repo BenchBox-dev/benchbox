@@ -5,14 +5,15 @@ import importlib
 import json
 import logging
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.utils.cloud_storage import DatabricksPath, create_path_handler
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.file_format import detect_compression
 from benchbox.utils.version import get_package_version
 
@@ -25,6 +26,8 @@ _CLOUD_PATH_TYPE: type[Any] | None = None
 PathLike = Union[str, Path, "CloudPath"]
 
 MANIFEST_FILENAME = "_datagen_manifest.json"
+REPLACED_FILES_FILENAME = "_datagen_replaced_files.json"
+SUPERSEDED_TABLES_FILENAME = "_datagen_superseded_tables.json"
 
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 _DIGEST_WORKERS = 8
@@ -265,8 +268,12 @@ class DataGenerationManifest:
         )
         return table_count, file_count
 
+    def _direct_native_parquet(self) -> bool:
+        return "parquet_compression" in self._extra_metadata and self._generator_backend == NATIVE_BACKEND_NAME
+
     def _datagen_stamp(self) -> dict[str, Any]:
         datagen_stamp: dict[str, Any] = {}
+        direct_parquet = self._direct_native_parquet()
         if self._stamp:
             try:
                 from benchbox.utils.datagen_contract import recorded_output_stamp
@@ -287,7 +294,11 @@ class DataGenerationManifest:
                 formats_lower = {str(fmt).strip().lower() for fmt in self._formats if str(fmt).strip()}
                 parquet_only = "parquet" in formats_lower and not bool(formats_lower & {"tbl", "csv", "dat"})
                 has_parquet_metadata = self._parquet_writer is not None or self._parquet_row_group_size is not None
-                if has_parquet_metadata and "parquet_data_generation_identity_hash" not in self._extra_metadata:
+                if (
+                    has_parquet_metadata
+                    and not direct_parquet
+                    and "parquet_data_generation_identity_hash" not in self._extra_metadata
+                ):
                     datagen_stamp["parquet_data_generation_identity_hash"] = compute_datagen_identity_hash(
                         self._benchmark,
                         backend=self._generator_backend,
@@ -297,7 +308,7 @@ class DataGenerationManifest:
                         scale_factor=self._scale_factor,
                         output_stamp=output_stamp,
                     )
-                if parquet_only:
+                if parquet_only and not direct_parquet:
                     byte_identical = is_byte_identical_backend_output(
                         self._benchmark,
                         backend_version=self._generator_backend_version,
@@ -397,6 +408,16 @@ class DataGenerationManifest:
 
         manifest.update(datagen_stamp)
 
+        if self._direct_native_parquet() and "parquet_data_generation_identity_hash" not in manifest:
+            from benchbox.utils.datagen_version import native_parquet_identity
+
+            manifest["parquet_data_generation_identity_hash"] = native_parquet_identity(
+                manifest,
+                parquet_writer=manifest["parquet_writer"],
+                parquet_row_group_size=manifest.get("parquet_row_group_size"),
+                table_layouts=manifest.get("parquet_table_layouts"),
+            )
+
         if (
             "generator_binary_sha256" in self._extra_metadata
             and self._extra_metadata["generator_binary_sha256"] is None
@@ -418,7 +439,38 @@ class DataGenerationManifest:
             json.dump(manifest, fh, indent=2, sort_keys=False)
             fh.write("\n")
 
+        if isinstance(target, Path):
+            forget_replaced_files(target.parent, manifest)
         return target
+
+
+def forget_replaced_files(output_dir: Path, manifest: dict[str, Any]) -> None:
+    record = output_dir / REPLACED_FILES_FILENAME
+    if record.is_symlink():
+        return
+    try:
+        replaced = json.loads(record.read_bytes())
+    except FileNotFoundError:
+        return
+    listed = {str(entry.get("path")) for entry in file_entries(manifest, None)}
+    remaining = {
+        table: kept
+        for table, names in replaced.items()
+        if (
+            kept := [
+                name
+                for name in names
+                if listed.isdisjoint({name, *(parent.as_posix() for parent in PurePosixPath(name).parents)})
+                and (output_dir / name.removesuffix("/**")).exists()
+            ]
+        )
+    }
+    if remaining:
+        from benchbox.utils.part_publication import publish_json
+
+        publish_json(record, remaining)
+    else:
+        record.unlink(missing_ok=True)
 
 
 def summarise_manifest(manifest: dict[str, Any]) -> tuple[int, int]:
@@ -461,6 +513,9 @@ def read_source_generator(source_dir: PathLike) -> tuple[str | None, str | None]
     )
 
 
+PARQUET_SOURCE_FIELDS = ("parquet_writer", "parquet_row_group_size", "parquet_compression")
+
+
 def file_sha256(path: Path) -> str:
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -473,7 +528,7 @@ def recorded_sha256(entry: dict[str, Any]) -> str | None:
     return value
 
 
-def _file_entries(manifest: dict[str, Any], tables: Iterable[str] | None) -> Iterator[dict[str, Any]]:
+def file_entries(manifest: dict[str, Any], tables: Iterable[str] | None) -> Iterator[dict[str, Any]]:
     selected = manifest.get("tables", {})
     names = list(selected) if tables is None else list(tables)
     for name in names:
@@ -491,13 +546,35 @@ def _file_entries(manifest: dict[str, Any], tables: Iterable[str] | None) -> Ite
                 yield entry
 
 
-def _entry_path(root: Path, entry: dict[str, Any]) -> Path:
+def manifest_entry_path(root: Path, entry: dict[str, Any]) -> Path:
     path = root / str(entry.get("path", ""))
     kind_ok = path.is_dir() if entry.get("is_directory") else path.is_file()
     if not _is_subpath(path.resolve(), root.resolve()) or path.is_symlink() or not kind_ok:
         kind = "directory" if entry.get("is_directory") else "regular file"
         raise ValueError(f"Manifest entry is not a {kind} under {root}: {entry.get('path')}")
     return path
+
+
+def directory_file_states(directory: Path) -> dict[str, tuple[int, int, int]]:
+    states = {}
+    for path in directory.rglob("*"):
+        if path.is_file() and not path.is_symlink():
+            stat = path.stat()
+            states[path.relative_to(directory).as_posix()] = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+    return states
+
+
+def layout_requested(layout: Mapping[str, Any] | None) -> bool:
+    return any(
+        table.get("sort") or table.get("partition") or table.get("cluster")
+        for table in ((layout or {}).get("tables") or {}).values()
+    )
+
+
+def recorded_entry_files(entry: Mapping[str, Any]) -> list[str]:
+    path = str(entry.get("path", ""))
+    inside = (entry.get("metadata") or {}).get("directory_files")
+    return [path] if inside is None else [f"{path}/{name}" for name in inside]
 
 
 def _tree_files(directory: Path) -> list[Path]:
@@ -507,22 +584,36 @@ def _tree_files(directory: Path) -> list[Path]:
     return [member for member in members if member.is_file()]
 
 
+def _tree_digest(directory: Path, digests: Mapping[Path, str]) -> str:
+    listing = "".join(f"{file.relative_to(directory).as_posix()}\0{digest}\n" for file, digest in digests.items())
+    return hashlib.sha256(listing.encode("utf-8")).hexdigest()
+
+
+def directory_sha256(directory: Path, known: Mapping[str, str]) -> str:
+    return _tree_digest(
+        directory,
+        {
+            file: known.get(file.relative_to(directory).as_posix()) or file_sha256(file)
+            for file in _tree_files(directory)
+        },
+    )
+
+
 def _digests(root: Path, entries: list[dict[str, Any]]) -> list[str]:
-    paths = [_entry_path(root, entry) for entry in entries]
+    paths = [manifest_entry_path(root, entry) for entry in entries]
     trees = {path: _tree_files(path) for path in paths if path.is_dir()}
     files = [path for path in paths if path not in trees] + [file for tree in trees.values() for file in tree]
     with ThreadPoolExecutor(max_workers=min(_DIGEST_WORKERS, len(files) or 1)) as pool:
         digests = dict(zip(files, pool.map(file_sha256, files), strict=True))
     for directory, members in trees.items():
-        listing = "".join(f"{member.relative_to(directory).as_posix()}\0{digests[member]}\n" for member in members)
-        digests[directory] = hashlib.sha256(listing.encode("utf-8")).hexdigest()
+        digests[directory] = _tree_digest(directory, {member: digests[member] for member in members})
     return [digests[path] for path in paths]
 
 
 def stamp_file_digests(manifest: dict[str, Any], root: Path) -> None:
     base = root.resolve()
     pending = []
-    for entry in _file_entries(manifest, None):
+    for entry in file_entries(manifest, None):
         path = root / str(entry.get("path", ""))
         if recorded_sha256(entry) is not None or "checksum" in entry or not _is_subpath(path.resolve(), base):
             continue
@@ -542,7 +633,7 @@ def write_generated_manifest(manifest: dict[str, Any], output_dir: Path) -> Path
 
 
 def verify_file_digests(manifest: dict[str, Any], root: Path, tables: Iterable[str] | None = None) -> None:
-    entries = list(_file_entries(manifest, tables))
+    entries = list(file_entries(manifest, tables))
     if not entries:
         raise ValueError("No manifest entries to verify")
     expected = [recorded_sha256(entry) for entry in entries]
@@ -630,3 +721,91 @@ def get_available_formats(manifest: dict[str, Any], table_name: str | None = Non
 
     formats = manifest.get("formats") or []
     return list(formats) if formats else ["tbl"]
+
+
+def resolve_table_source(source_dir: Path, table_name: str) -> tuple[str, list[Path]] | None:
+    source_root = source_dir.resolve()
+    manifest = read_source_manifest(source_dir)
+    if manifest:
+        table_entry = (manifest.get("tables") or {}).get(table_name)
+        formats_section = table_entry.get("formats") if isinstance(table_entry, dict) else None
+        if isinstance(formats_section, dict) and any(formats_section.values()):
+            for fmt in ("tbl", "parquet", "delta", "iceberg"):
+                entries = formats_section.get(fmt) or []
+                if not entries:
+                    continue
+                paths: list[Path] = []
+                for entry in entries:
+                    if not isinstance(entry, dict) or not entry.get("path"):
+                        return None
+                    candidate = (source_dir / entry["path"]).resolve()
+                    if not candidate.is_relative_to(source_root):
+                        raise ValueError(f"Manifest path escapes source directory: {entry['path']!r}")
+                    if not candidate.exists():
+                        return None
+                    paths.append(candidate)
+                if paths:
+                    return fmt, paths
+            return None
+    delimited = re.compile(rf"{re.escape(table_name)}\.tbl(?P<shard>\.\d+)?(?P<codec>\.(?:zst|gz|bz2|xz))?")
+    groups: dict[tuple[bool, bool, str], list[Path]] = {}
+    for candidate in sorted(source_dir.glob(f"{table_name}.tbl*")):
+        match = delimited.fullmatch(candidate.name)
+        if match is not None and candidate.is_file():
+            codec = match["codec"] or ""
+            groups.setdefault((not codec, match["shard"] is None, codec), []).append(candidate)
+    if groups:
+        return "tbl", groups[min(groups)]
+    parquet_path = source_dir / f"{table_name}.parquet"
+    if parquet_path.is_file():
+        return "parquet", [parquet_path]
+    for delta_candidate in (source_dir / "organized" / "delta" / table_name, source_dir / table_name):
+        if (delta_candidate / "_delta_log").is_dir():
+            return "delta", [delta_candidate]
+    for iceberg_candidate in (source_dir / "organized" / "iceberg" / table_name, source_dir / table_name):
+        if (iceberg_candidate / "metadata").is_dir():
+            return "iceberg", [iceberg_candidate]
+    return None
+
+
+def iter_table_source_batches(fmt: str, paths: list[Path]) -> Iterator[Any]:
+    if fmt == "parquet":
+        import pyarrow.parquet as pq
+
+        for path in paths:
+            with pq.ParquetFile(path) as parquet:
+                yield from parquet.iter_batches(batch_size=65_536)
+    elif fmt == "delta":
+        from deltalake import DeltaTable
+
+        yield from DeltaTable(str(paths[0])).to_pyarrow_dataset().to_batches()
+    elif fmt == "iceberg":
+        yield from _iceberg_scan(paths[0]).to_arrow_batch_reader()
+    else:
+        raise ValueError(f"Unsupported Arrow table source format: {fmt!r}")
+
+
+def _iceberg_scan(table_dir: Path) -> Any:
+    from benchbox.utils.iceberg_layout import open_static_iceberg_table, resolve_iceberg_metadata_file
+
+    metadata = resolve_iceberg_metadata_file(table_dir)
+    if metadata is None:
+        raise FileNotFoundError(f"Iceberg metadata not found in {table_dir}")
+    return open_static_iceberg_table(metadata).scan()
+
+
+def read_table_source_arrow(fmt: str, paths: list[Path]) -> Any:
+    import pyarrow as pa
+
+    if fmt == "parquet":
+        import pyarrow.parquet as pq
+
+        tables = [pq.read_table(path, partitioning=None) for path in paths]
+        return pa.concat_tables(tables) if len(tables) > 1 else tables[0]
+    if fmt == "delta":
+        from deltalake import DeltaTable
+
+        return DeltaTable(str(paths[0])).to_pyarrow_table()
+    if fmt == "iceberg":
+        return _iceberg_scan(paths[0]).to_arrow()
+    raise ValueError(f"Unsupported Arrow table source format: {fmt!r}")

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Union
 
@@ -23,11 +24,15 @@ from benchbox.utils.datagen_backend import (
     resolve_bound_backend,
 )
 from benchbox.utils.datagen_contract import recorded_output_stamp
+from benchbox.utils.datagen_manifest import layout_requested
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
+    NativeTableFile,
     bind_default_datagen_backend,
     generate_native_benchmark_tables,
+    table_path_strings,
+    vector_row_group_layout,
 )
 
 try:
@@ -125,7 +130,7 @@ class VectorSearchDataGenerator(
         self.quiet = bool(quiet)
         bind_default_datagen_backend(self, "vector_search")
 
-    def generate_data(self, tables: list[str] | None = None) -> dict[str, str]:
+    def generate_data(self, tables: list[str] | None = None) -> dict[str, str | list[str]]:
         bound = resolve_bound_backend(self)
         reject_legacy_backend_request("vector_search", bound.name if not bound.is_native else None)
         table_paths = self._handle_cloud_or_local_generation(
@@ -133,11 +138,18 @@ class VectorSearchDataGenerator(
             lambda output_dir: self._generate_local(output_dir, tables),
             False,
         )
-        return {t: str(p) for t, p in table_paths.items()}
+        return table_path_strings(table_paths)
 
     @property
     def native_options(self) -> dict[str, int]:
         return {"dimensions": self.dimensions}
+
+    def native_parquet_table_layouts(self, files: Mapping[str, NativeTableFile]) -> dict[str, dict[str, Any]]:
+        vectors = files.get("vectors")
+        if vectors is None or vectors.row_groups is None:
+            return {}
+        layout = vector_row_group_layout(vectors.rows, vectors.row_groups, self.dimensions)
+        return {"vectors": layout} if layout is not None else {}
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         if "native_seed" in manifest:
@@ -158,7 +170,7 @@ class VectorSearchDataGenerator(
             return False
         if not super().manifest_matches_datagen_identity(manifest):
             return False
-        if layout := manifest.get("data_organization"):
+        if layout_requested(layout := manifest.get("data_organization")):
             configuration["data_organization"] = layout
         backend = NATIVE_BACKEND_NAME
         version = manifest.get("generator_backend_version")
@@ -191,7 +203,7 @@ class VectorSearchDataGenerator(
     def _expected_rows(self) -> dict[str, int]:
         return {"vectors": vector_count(self.scale_factor, self.dimensions), "vector_queries": NUM_QUERY_VECTORS}
 
-    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
+    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path | list[Path]]:
         return generate_native_benchmark_tables(
             self,
             "vector_search",
@@ -208,6 +220,6 @@ class VectorSearchDataGenerator(
         self,
         output_dir: Path,
         tables: list[str] | None = None,
-    ) -> dict[str, str]:
+    ) -> dict[str, str | list[str]]:
         output_dir.mkdir(parents=True, exist_ok=True)
-        return {table: str(path) for table, path in self._generate_native(output_dir, tables).items()}
+        return table_path_strings(self._generate_native(output_dir, tables))

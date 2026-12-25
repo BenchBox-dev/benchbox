@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import threading
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +12,11 @@ from benchbox.core.part_guard import refuse_part_set_rewrite, verified_part_set_
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend, resolve_bound_backend
+from benchbox.utils.datagen_backend import (
+    NATIVE_BACKEND_NAME,
+    DatagenBackendError,
+    resolve_bound_backend,
+)
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
@@ -22,7 +27,7 @@ from benchbox.utils.datagen_manifest import (
 )
 from benchbox.utils.file_format import is_tpc_format
 from benchbox.utils.generation_marker import track_generation
-from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
+from benchbox.utils.native_datagen import NativeDatagenMixin
 from benchbox.utils.printing import emit
 
 from ..compliance import TpcdsComplianceClass, validate_tpcds_scale
@@ -146,6 +151,11 @@ class TPCDSDataGenerator(
     def _generate_local(self, output_dir: Path | None = None) -> dict[str, list[Path]]:
         if self.uses_native_datagen:
             self.validate_native_organization()
+        elif self._data_organization_config is not None:
+            raise DatagenBackendError(
+                "Data organization requires the native datagen backend (--datagen-backend native); "
+                "legacy generators do not support organized output."
+            )
         target_dir = self._prepare_output_dir(output_dir)
 
         part_set = verified_part_set_in(target_dir)
@@ -154,7 +164,9 @@ class TPCDSDataGenerator(
             target_dir,
             self.force_regenerate,
             expected_backend=bound_backend.name,
-            expected_compression=resolve_compression_metadata(self) if self._data_organization_config is None else None,
+            expected_compression=resolve_compression_metadata(self)
+            if self.native_organization_config() is None
+            else None,
         )
 
         if not should_regenerate and self.uses_native_datagen:
@@ -175,11 +187,14 @@ class TPCDSDataGenerator(
             if bound_backend.is_native:
                 manifest = load_manifest(target_dir / MANIFEST_FILENAME)
                 return {
-                    table: [target_dir / entry["path"] for entry in get_table_files(manifest, table, "tbl")]
+                    table: [target_dir / entry["path"] for entry in get_table_files(manifest, table)]
                     for table in manifest["tables"]
                 }
             if self._data_organization_config is not None:
-                return self._apply_organization_to_existing(target_dir)
+                raise DatagenBackendError(
+                    "Data organization requires the native datagen backend (--datagen-backend native); "
+                    "legacy generators do not support organized output."
+                )
             return self._gather_existing_table_files(target_dir)
 
         self._log_regeneration_reason(validation_result)
@@ -201,18 +216,18 @@ class TPCDSDataGenerator(
 
         if self.uses_native_datagen:
             return self._generate_native(target_dir)
+        if self._data_organization_config is not None:
+            raise DatagenBackendError(
+                "Data organization requires the native datagen backend (--datagen-backend native); "
+                "legacy generators do not support organized output."
+            )
         sample_dir = self._get_sample_data_dir()
         if sample_dir is not None:
             result = self._generate_from_sample(sample_dir, target_dir)
             if result is not None:
-                if self._data_organization_config is not None:
-                    return self._apply_organization_to_existing(target_dir)
                 return result
 
         self._run_dsdgen_native(target_dir)
-
-        if self._data_organization_config is not None:
-            return self._apply_organization_to_existing(target_dir)
 
         self._compress_raw_dat_files(target_dir)
 
@@ -226,74 +241,8 @@ class TPCDSDataGenerator(
 
         return table_paths
 
-    def _tables_with_organization(self) -> set[str]:
-        config = self._data_organization_config
-        organized = set()
-        for table_name in self._known_table_names():
-            if (
-                config.get_sort_columns_for_table(table_name)
-                or config.get_partition_columns_for_table(table_name)
-                or config.get_cluster_columns_for_table(table_name)
-            ):
-                organized.add(table_name)
-        return organized
-
-    def _ensure_raw_sort_inputs(self, target_dir: Path, tables: set[str]) -> None:
-        if not tables or not self.should_use_compression():
-            return
-        raw_paths = self._gather_existing_table_files(target_dir, use_compression=False)
-        if all(raw_paths.get(table) for table in tables):
-            return
-        compressed_paths = self._gather_existing_table_files(target_dir, use_compression=True)
-        compressor = self.get_compressor()
-        for table in sorted(tables):
-            if raw_paths.get(table):
-                continue
-            for source in compressed_paths.get(table, []):
-                compressor.decompress_file(source)
-
-    def _apply_organization_to_existing(self, target_dir: Path) -> dict[str, list[Path]]:
-        organized_tables = self._tables_with_organization()
-        self._ensure_raw_sort_inputs(target_dir, organized_tables)
-        raw_table_paths = self._gather_existing_table_files(target_dir, use_compression=False)
-        table_paths = self._apply_data_organization(target_dir, raw_table_paths)
-        if self.should_use_compression():
-            compressed_paths = self._gather_existing_table_files(target_dir, use_compression=True)
-            for table, files in compressed_paths.items():
-                if table not in organized_tables:
-                    table_paths[table] = files
-        self._write_manifest(target_dir, table_paths)
-        return table_paths
-
-    def _apply_data_organization(
-        self,
-        target_dir: Path,
-        table_paths: dict[str, list[Path]],
-    ) -> dict[str, list[Path]]:
-        from benchbox.core.data_organization.sorting import SortedParquetWriter
-
-        config = self._data_organization_config
-        writer = SortedParquetWriter(config, schema_registry=self._build_schema_registry())
-        result = dict(table_paths)
-
-        for table_name, source_files in table_paths.items():
-            sort_columns = config.get_sort_columns_for_table(table_name)
-            partition_columns = config.get_partition_columns_for_table(table_name)
-            cluster_columns = config.get_cluster_columns_for_table(table_name)
-            if not sort_columns and not partition_columns and not cluster_columns:
-                continue
-
-            parquet_path = writer.write_sorted_parquet(
-                table_name=table_name,
-                source_files=source_files,
-                output_dir=target_dir,
-            )
-            result[table_name] = [parquet_path]
-
-        return result
-
     def native_organization_schemas(self) -> dict[str, dict[str, Any]]:
-        return self._build_schema_registry()
+        return {table: schema for table, schema in self._build_schema_registry().items() if table != "dbgen_version"}
 
     def _build_schema_registry(self) -> dict[str, dict[str, Any]]:
         from benchbox.core.tpcds.schema import TABLES
@@ -313,20 +262,45 @@ class TPCDSDataGenerator(
         return schema_registry
 
     def native_parts(self) -> int:
-        return 1 if self._data_organization_config is not None else self.parallel
-
-    def _generate_native(self, target_dir: Path) -> dict[str, list[Path]]:
-        (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
-        parts = self.native_parts()
-        generation = write_native_tables(
-            "tpcds", self.scale_factor, target_dir, compression=self.native_compression(), parts=parts
+        return (
+            1
+            if self.native_organization_config() is not None or self.native_table_format() == "parquet"
+            else self.parallel
         )
-        self.datagen_binding = BoundDatagenBackend(resolve_bound_backend(self).name or "native", generation.version)
-        formats, layout_metadata = self._native_layout_metadata("tpcds", self.scale_factor, generation)
-        paths = {table: [part.path for part in file.parts] for table, file in generation.files.items()}
-        if layout_metadata:
-            with self._native_organization_dir(target_dir, formats[0]) as organization_dir:
-                paths = self._apply_data_organization(organization_dir, paths)
+
+    def _generate_native(
+        self, target_dir: Path, *, tables: list[str] | None = None, config: Any | None = None
+    ) -> dict[str, list[Path]]:
+        from benchbox.utils.native_datagen import NativeLibraryRequest, write_native_organized_tables
+
+        resolved_config = config if config is not None else self.validate_native_organization(tables=tables)
+        parts = self.native_parts()
+        output_format = resolved_config.output_format if resolved_config is not None else "tbl"
+        with self._native_organization_dir(target_dir, output_format) as organization_dir:
+            generation, raw_paths = write_native_organized_tables(
+                NativeLibraryRequest(
+                    "tpcds",
+                    self.scale_factor,
+                    table_format=self.native_table_format(),
+                    compression=self.native_compression(),
+                ),
+                target_dir,
+                config=resolved_config,
+                all_tables=list(self.native_organization_schemas()),
+                tables=tables,
+                parts=parts,
+                organization_dir=organization_dir,
+                organization_identity=self._native_layout(
+                    tables or list(self.native_organization_schemas()), config=resolved_config
+                ),
+            )
+        self.datagen_binding = replace(
+            resolve_bound_backend(self), name=resolve_bound_backend(self).name or "native", version=generation.version
+        )
+        formats, layout_metadata = self._native_layout_metadata(
+            "tpcds", self.scale_factor, generation, config=resolved_config
+        )
+        paths = {table: (p if isinstance(p, list) else [p]) for table, p in raw_paths.items()}
         manifest = DataGenerationManifest(
             output_dir=target_dir,
             benchmark="tpcds",
@@ -338,6 +312,7 @@ class TPCDSDataGenerator(
                 "row_counts_source": "measured",
                 "table_count": len(generation.files),
                 "excluded_tables": ["dbgen_version"],
+                **({"native_table_selection": list(tables)} if tables is not None else {}),
                 **({"native_parts": parts} if parts > 1 else {}),
                 **generation.output_stamp,
                 **layout_metadata,
@@ -349,7 +324,7 @@ class TPCDSDataGenerator(
             parquet_row_group_size=layout_metadata.get("data_organization", {}).get("row_group_size"),
         )
         for table, table_file in generation.files.items():
-            self._add_native_manifest_entry(manifest, table, table_file, paths[table][0], formats[0])
+            self._add_native_manifest_entry(manifest, table, table_file, formats[0], config=resolved_config)
         require_manifest_files(manifest.file_counts()[1], label="TPC-DS", output_dir=target_dir)
         manifest.write()
         return paths
@@ -411,13 +386,31 @@ class TPCDSDataGenerator(
         return self._handle_cloud_or_local_generation(self.output_dir, self._generate_local, self.verbose)
 
     def generate_tables(self, table_names: list[str]) -> dict[str, list[Path]]:
-        if not self.dsdgen_available:
-            self._raise_missing_dsdgen()
-
         known_tables = set(self._known_table_names())
         invalid_tables = [t for t in table_names if t not in known_tables]
         if invalid_tables:
             raise ValueError(f"Invalid table names: {invalid_tables}. Valid TPC-DS tables are: {sorted(known_tables)}")
+
+        if not table_names:
+            return {}
+        if self.uses_native_datagen:
+            if "dbgen_version" in table_names:
+                raise DatagenBackendError(
+                    "benchbox-datagen does not generate dbgen_version; select it with --datagen-backend legacy"
+                )
+            resolved_config = self.validate_native_organization(tables=table_names)
+            target_dir = self._prepare_output_dir(self.output_dir)
+            if verified_part_set_in(target_dir):
+                refuse_part_set_rewrite(target_dir, ["cannot overwrite a verified part set with subset generation"])
+            with track_generation(target_dir):
+                return self._generate_native(target_dir, tables=table_names, config=resolved_config)
+        if self._data_organization_config is not None:
+            raise DatagenBackendError(
+                "Data organization requires the native datagen backend (--datagen-backend native); "
+                "legacy generators do not support organized output."
+            )
+        if not self.dsdgen_available:
+            self._raise_missing_dsdgen()
 
         target_dir = self.output_dir
         try:

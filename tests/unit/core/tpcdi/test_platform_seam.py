@@ -6,10 +6,14 @@ from typing import Any
 
 import pytest
 
+from benchbox import platforms
+from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.core.results import corpus_rule
 from benchbox.core.run_service import RunRefusedError
 from benchbox.core.tpcdi import run_gate
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit_modifications import AUDIT_MODIFICATIONS
+from benchbox.core.tpcdi.ci_cells import cli_platform
 from benchbox.core.tpcdi.etl import apply, staging
 from benchbox.core.tpcdi.etl.historical import TransformStep
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS, INCREMENTAL_STEPS
@@ -385,7 +389,7 @@ def test_shadow_swap_runs_against_clones_and_publishes_once(monkeypatch):
     seen: list[Any] = []
 
     def render(sql, profile, *, before=(), after=()):
-        seen.append(list(after))
+        seen.append(list(profile.etl_rewrites))
         return ["INSERT INTO DimCustomer__shadow SELECT 1"]
 
     monkeypatch.setattr(apply, "render_sql", render)
@@ -396,7 +400,7 @@ def test_shadow_swap_runs_against_clones_and_publishes_once(monkeypatch):
     assert [event[0] for event in hooks.events] == ["clone", "clone", "execute", "publish"]
     swaps = {"DImessages": "DImessages__shadow", "DimCustomer": "DimCustomer__shadow"}
     assert hooks.events[-1][1] == swaps
-    assert seen[0] == [(apply.RETARGET_TABLES, {"tables": swaps})]
+    assert seen[0][-1] == (apply.RETARGET_TABLES, {"tables": swaps})
 
 
 def test_a_failed_shadow_swap_drops_its_clones_and_publishes_nothing(monkeypatch):
@@ -446,6 +450,24 @@ def test_an_unknown_apply_strategy_is_refused():
         apply.run(Counting(), "", [], runtime, {})
 
 
+def _adapter_class(platform: str, mode: str) -> type:
+    if mode == "sql":
+        return PlatformRegistry.get_adapter_class(platform)
+    name = platforms._DATAFRAME_PLATFORM_INFO[cli_platform(platform, mode)][0]
+    adapter_class = platforms._load_lazy_adapter(name)
+    assert adapter_class is not None
+    return adapter_class
+
+
+@pytest.mark.parametrize("key", sorted(tpcdi_profiles()), ids="-".join)
+def test_the_adapter_name_in_a_result_resolves_to_the_profile_platform(key):
+    platform, mode = key
+    adapter_class = _adapter_class(platform, mode)
+    name = adapter_class.platform_name.fget(adapter_class.__new__(adapter_class))
+
+    assert corpus_rule._platform_key(name) == corpus_rule._platform_key(platform)
+
+
 def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_on():
     import tomllib
     from pathlib import Path
@@ -455,17 +477,28 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
     qualified = {key[0]: tpcdi_profiles()[key].qualified_version for key in admitted_keys()}
 
     assert qualified == {
+        "cedardb": "v2026-12-02",
+        "starrocks": "4.1.8",
         "clickhouse-local": "4.5.0",
         "datafusion": "55.0.0",
         "duckdb": locked["duckdb"],
+        "pandas": "3.0.5",
         "polars": locked["polars"],
         "postgresql": "18.6",
     }
-    postgresql = tpcdi_profiles()["postgresql", "sql"]
-    assert postgresql.qualified_requirements == (
-        f"psycopg=={locked['psycopg']}",
-        f"psycopg-binary=={locked['psycopg-binary']}",
-    )
+    assert tpcdi_profiles()["starrocks", "sql"].qualified_requirements == (f"pymysql=={locked['pymysql']}",)
+    for wire_client in ("cedardb", "postgresql"):
+        assert tpcdi_profiles()[wire_client, "sql"].qualified_requirements == (
+            f"psycopg=={locked['psycopg']}",
+            f"psycopg-binary=={locked['psycopg-binary']}",
+        )
     assert all(tpcdi_profiles()[key].engine_package for key in admitted_keys())
     polars = tpcdi_profiles()["polars", "dataframe"]
     assert polars.companion_packages == {"deltalake": locked["deltalake"], "duckdb": locked["duckdb"]}
+    pandas = tpcdi_profiles()["pandas", "dataframe"]
+    assert pandas.companion_packages == {
+        "deltalake": locked["deltalake"],
+        "duckdb": locked["duckdb"],
+        "numpy": "2.4.4",
+        "pyarrow": locked["pyarrow"],
+    }
