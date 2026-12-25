@@ -18,7 +18,8 @@ def step(label: str, command: list[str], environment: dict[str, str] | None = No
     return status == 0
 
 
-def report(out: Path, platform: str) -> None:
+def report(out: Path, platform: str) -> bool:
+    audited = False
     for path in glob.glob(f"{out}/results/*.json"):
         if path.endswith(".manifest.json"):
             continue
@@ -26,7 +27,10 @@ def report(out: Path, platform: str) -> None:
         block = data["benchmark"]["tpcdi"]
         audit = block["audit"]
         print("AUDIT", platform, audit["tests_ok"], "of", audit["tests_total"], audit["excluded"], audit["failed"])
-        print("TPCDI-BLOCK", platform, json.dumps({key: value for key, value in block.items() if key != "audit"}))
+        audited = audit["tests_ok"] == 258 and audit["tests_total"] == 258 and data["summary"]["validation"] == "passed"
+        print("VALIDATION", platform, data["summary"]["validation"])
+        print("TIMING", platform, json.dumps(block["timing"]["monotonic_seconds"]), block.get("row_counts"))
+    return audited
 
 
 def main(scale: str) -> int:
@@ -43,8 +47,9 @@ def main(scale: str) -> int:
         run = [BENCHBOX, "run", "--platform", platform, "--benchmark", "tpcdi", "--scale", scale]
         run += ["--phases", "generate,load,power", *extra, "--non-interactive"]
         passed &= step(f"RUN {platform}", [PYTHON, str(SCRIPTS / "peak_memory.py"), *run], environment)
-        passed &= step(f"RESULT CHECK {platform}", [PYTHON, str(SCRIPTS / "check_subscale_result.py"), str(out)])
-        report(out, platform)
+        if float(scale) < 1:
+            passed &= step(f"RESULT CHECK {platform}", [PYTHON, str(SCRIPTS / "check_subscale_result.py"), str(out)])
+        passed &= report(out, platform)
     passed &= step("COMPARE", [PYTHON, str(SCRIPTS / "compare_cross_engine.py"), *exports])
     return 0 if passed else 1
 

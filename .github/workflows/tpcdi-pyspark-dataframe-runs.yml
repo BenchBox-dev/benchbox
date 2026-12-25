@@ -16,7 +16,7 @@ env:
 
 jobs:
   sf3:
-    name: scale 3 attempt 1
+    name: scale 3 attempt 2
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -36,5 +36,12 @@ jobs:
           uv sync --frozen --group dev --extra duckdb --extra pyspark --extra table-formats --extra polars --extra datafusion --extra dask --extra clickhouse-local
           echo "BENCHBOX_DATA_DIR=$GITHUB_WORKSPACE/benchmark_runs" >> "$GITHUB_ENV"
           uv run --no-sync -- python scripts/generate_corpus_rule_data.py --accept
+      - name: Gate at scale 0.01
+        run: uv run --no-sync -- python -u scripts/tpcdi/pyspark_gate.py 0.01
       - name: Full run, audit and 20-table comparison
         run: uv run --no-sync -- python -u scripts/tpcdi/pyspark_gate.py 3
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: pyspark-dataframe-results
+          path: ${{ runner.temp }}/gate-*/out-*/results/**
