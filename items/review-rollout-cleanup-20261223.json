@@ -15,6 +15,15 @@
       "session": "aa13c9e8b2d041e98ac54822bc2330de",
       "source": "Owner decision form, answered and confirmed by the owner on 23 December 2026",
       "text": "Close the replaced drafts, keep their branches, and remove only worktrees made for this rollout that hold no uncommitted or unpushed work."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-25T13:58:57Z",
+      "session": "aa13c9e8b2d041e98ac54822bc2330de",
+      "source": "Owner decision form, answered 25 December 2026",
+      "text": "Remove the 20 clean, pushed worktrees from this rollout and the scripts and logs shown to be made by it. Keep theseus.wt-fit-fallbacks, whose commits from closed PR 189 were never pushed. Keep every branch."
     }
   ],
   "description": "Close Theseus #188 and #175, BenchBox #5202, benchbox-datagen #98 and benchbox-sqlglot #263, then remove this rollout's temporary scripts and worktrees.",
@@ -57,6 +66,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "87bcd177bfa3445d96e38da4f2e6dc61",
+      "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:ff715ddcac6c664040875204",
+      "at": "2026-12-25T13:58:57Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "8135a6e480b94f6a974b52c3171db265",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
     }
   ]
