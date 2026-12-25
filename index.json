@@ -47752,7 +47752,7 @@
         "external-upload-manifest"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Load Delta and Iceberg tables correctly on managed Spark"
     },
     "manifest-hash-gate-dormant-while-corpus-has-no-sidecars": {
