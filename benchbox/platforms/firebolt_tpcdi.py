@@ -17,6 +17,18 @@ if TYPE_CHECKING:
 PLATFORM = "firebolt"
 _UPLOAD_TIMEOUT_S = 1800
 _PYFORMAT_PARAMETER = re.compile(r"%\((\w+)\)s")
+_FIRST_GOOD_RELEASE = (5, 0, 0)
+_TESTED_IMAGE = "ghcr.io/firebolt-db/engine@sha256:c1cb63ad18f300de44fccc7258023d4cb42442fca966c2e0fe7d3015ff4d47fe"
+_PROBE_TABLE = "benchbox_tpcdi_update_probe"
+_UPDATE_PROBE = (
+    f"DROP TABLE IF EXISTS {_PROBE_TABLE}",
+    f"CREATE TABLE {_PROBE_TABLE} (k INT, v INT)",
+    f"INSERT INTO {_PROBE_TABLE} VALUES (1, 0), (2, 0)",
+    "BEGIN TRANSACTION",
+    f"UPDATE {_PROBE_TABLE} SET v = 1 WHERE k = 1",
+    f"UPDATE {_PROBE_TABLE} SET v = 2 WHERE k = 2",
+    "COMMIT",
+)
 _COLUMN_TYPES = {"SMALLINT": "INTEGER", "TIME": "TEXT", "VARCHAR": "TEXT"}
 
 
@@ -27,6 +39,24 @@ class FireboltTPCDIHooks(DatabaseAPIHooks):
     def __init__(self, adapter: Any) -> None:
         super().__init__(adapter)
         self._transactions: dict[int, Any] = {}
+
+    def prepare_session(self, connection: Any) -> None:
+        from benchbox.core.run_service import RunRefusedError
+
+        found = str(self.execute(connection, "SELECT version()").fetchone()[0])
+        release = tuple(int(part) for part in found.split("-")[0].split("."))
+        remedy = f"Start the tested server with FIREBOLT_IMAGE={_TESTED_IMAGE} for docker/firebolt/docker-compose.yml."
+        if release < _FIRST_GOOD_RELEASE:
+            raise RunRefusedError(f"TPC-DI on Firebolt needs server version 5.0.0 or newer; found {found}. {remedy}")
+        for statement in _UPDATE_PROBE:
+            self.execute(connection, statement)
+        rows = self.execute(connection, f"SELECT k, v FROM {_PROBE_TABLE} ORDER BY k, v").fetchall()
+        self.execute(connection, f"DROP TABLE {_PROBE_TABLE}")
+        if [tuple(row) for row in rows] != [(1, 1), (2, 2)]:
+            raise RunRefusedError(
+                f"TPC-DI is refused on Firebolt {found}: two UPDATE statements on one table in one transaction "
+                f"returned {[tuple(row) for row in rows]} instead of [(1, 1), (2, 2)]. {remedy}"
+            )
 
     def open_visibility_connection(self, connection: Any) -> Any:
         adapter: Any = self._adapter

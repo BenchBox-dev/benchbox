@@ -19,6 +19,7 @@ jobs:
     env:
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
       COMPOSE: docker/${{ matrix.engine }}/docker-compose.yml
+      FIREBOLT_IMAGE: ghcr.io/firebolt-db/engine@sha256:c1cb63ad18f300de44fccc7258023d4cb42442fca966c2e0fe7d3015ff4d47fe
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
