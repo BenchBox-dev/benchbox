@@ -333,8 +333,10 @@ def test_the_seed_workflow_command_for_tpcdi_is_accepted(tmp_path: Path, monkeyp
     "kwargs",
     [{"compression_type": "none"}, {"compression_level": None}, {"compress_data": False, "compression_type": "zstd"}],
 )
-def test_python_accepts_compression_that_is_off(kwargs: dict, tmp_path: Path) -> None:
-    TPCDIBenchmark(scale_factor=0.01, output_dir=tmp_path / "out", **kwargs)
+def test_python_loads_the_generated_files_when_compression_is_off(kwargs: dict, tmp_path: Path) -> None:
+    benchmark = TPCDIBenchmark(scale_factor=0.01, output_dir=tmp_path / "out", **kwargs)
+
+    assert benchmark.etl_source_dir == benchmark.source_staging_dir
 
 
 @pytest.mark.parametrize(
