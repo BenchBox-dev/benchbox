@@ -68478,18 +68478,13 @@
       "title": "TPC-DI: support pandas in DataFrame mode"
     },
     "tpcdi-dataframe-pyspark-20261220": {
-      "claim": {
-        "expires_at": "2026-12-26T23:44:30Z",
-        "generation": "a52536ed330c4b43936bcac7fcb0f280",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-dataframe-datafusion-20261220",
         "tpcdi-digest-acceptance-20261223"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: support PySpark in DataFrame mode"
     },
     "tpcdi-dedicated-audit-check-automatic-20261204": {

@@ -15,6 +15,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table updated with the version that ran; SF3 result published, its seed cell on, and the recorded largest passing scale updated."
   ],
+  "closing_note": "Supported by #5349 (f001a363e4, review SHIP) on the shared family transforms. SF3 on the merged head: runs 51827853598 and 51827853743, 258/258, equal to DuckDB. No SQL fallback: test_the_pyspark_dataframe_benchmark_passes_without_any_sql, passed in run 51827853743. SF5: the memory check refuses it on a 16 GB runner (18.0 GB needed, 13.9 available); the README names SF3 as the limit with that reason. SF3 result published by #5365. Daylight-saving times proven unchanged by #5360 and a full run under America/New_York, 51847656729.",
   "context": "State 2026-12-23: adapter operations exist; no full run recorded.\n\n2026-12-25 (worker report): SF0.01 on default settings stops in batch 2, because Spark ignores case and the shared transforms hold column pairs that differ only by case (run 51738029347). Decision: rename in the shared code, no spark.sql.caseSensitive setting. With that setting as a diagnostic all tables match in 3 batches except FactMarketHistory (run 51743029458). The date difference fault is pyspark-df-date-difference-zero-20261225.\n\n2026-12-25: #5349 merged as f001a363e4 (review SHIP, head 8421875e6c). SF3 green on that head for all nine cells, runs 51827853598 and 51827853743. Largest passed scale 3: the memory check refuses SF5 on the 16 GB runner (needs 18.0 GB, 13.9 available); owner asked whether one override measurement is allowed. Left: confirm the SQL-entry-points-raise run on the merged code, publish the SF3 result.",
   "decisions": [
     {
@@ -116,6 +117,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "58f7dc7410ce4539a2fab810ac24d429",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-25T23:44:38Z",
+      "client": "omp-coding-agent",
+      "generation": "a52536ed330c4b43936bcac7fcb0f280",
+      "op": "finish",
+      "op_id": "96671895f01c4dc784e2187dab316724",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
