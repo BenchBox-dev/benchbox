@@ -34601,10 +34601,15 @@
       "title": "compare judges each query by one arbitrary run and mislabels plan results"
     },
     "compare-warn-on-tuning-mismatch-20261223": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-26T01:24:33Z",
+        "generation": "741497f141eb4f54861e554a2f2186ac",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "benchbox compare does not say when the two results used different tuning"
     },
     "comparison-engine-multi-platform-result-analysis": {
