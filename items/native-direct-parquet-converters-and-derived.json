@@ -80,7 +80,9 @@
       "from_item": "native-direct-parquet-converters-and-derived",
       "id": 4,
       "reason": "Found in independent review on 2026-12-24; present on develop or too large for the converter pull requests, and no result or user file is lost.",
-      "resolution": "open",
+      "resolution": "dismissed",
+      "resolved_at": "2026-12-25T16:00:18Z",
+      "resolved_reason": "Fixed by #5354 (80e6572626): Flight Data and synthetic NYC Taxi compare the requested layout before reuse, with tests. The failure for another format no longer occurs.",
       "summary": "FlightData: after a sorted dataset, a request for another format fails and a plain run silently reuses the sorted files"
     },
     {
@@ -286,6 +288,14 @@
       "client": "omp-coding-agent",
       "op": "dismiss",
       "op_id": "038d4134e0714720b4544c996efdde36",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T16:00:18Z",
+      "client": "omp-coding-agent",
+      "op": "dismiss",
+      "op_id": "8ad00f4c24de44a0a2851d6250a5afda",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
