@@ -75,6 +75,7 @@ MIB = 1 << 20
 VALIDATION_MEMORY_SHARE = 0.6
 VALIDATION_MEMORY_CEILING_MIB = 3072
 VALIDATION_SLICE_BYTES = 512 * MIB
+VALIDATION_THREADS = 4
 WARMUP_SCALE = 0.01
 KEY_BATCH_ROWS = 65_536
 BYTECODE_NOTE = (
@@ -331,6 +332,7 @@ def _check_content(
     mismatches = []
     config = {
         "memory_limit": f"{_validation_memory_mib()}MiB",
+        "threads": VALIDATION_THREADS,
         "temp_directory": str(scratch),
         "preserve_insertion_order": False,
     }
