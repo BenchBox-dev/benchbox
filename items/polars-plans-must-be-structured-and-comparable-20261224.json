@@ -4,6 +4,7 @@
     "PR merged with the rubric tests; hosted review SHIP; merge SHA recorded.",
     "compare output for two published Polars results recorded from develop."
   ],
+  "context": "PR mapping: #5318 closed as superseded; its commits are in #5326 (head 4e2c22c790). That PR also makes the MCP plan tool read saved Polars text, which failed with KeyError query_id before. Checked on both published TPC-H Polars plan files.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
@@ -31,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "a695acae3f6f461f855cf33c10734fbc",
+      "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
+      "at": "2026-12-25T00:09:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "af01b4c1545f48d78ef8c67061ec5138",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
     }
   ]
