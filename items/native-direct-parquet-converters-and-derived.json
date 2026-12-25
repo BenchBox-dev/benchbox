@@ -92,7 +92,9 @@
       "from_item": "native-direct-parquet-converters-and-derived",
       "id": 5,
       "reason": "Found in independent review on 2026-12-24; present on develop or too large for the converter pull requests, and no result or user file is lost.",
-      "resolution": "open",
+      "resolution": "dismissed",
+      "resolved_at": "2026-12-25T17:05:35Z",
+      "resolved_reason": "Fixed by #5352 (2ec07cf1e8): directly written Delta and Iceberg tables use the codec --compression names, checked in the written files.",
       "summary": "run --table-format delta or iceberg with --compression CODEC and no layout ignores the codec and writes Zstandard"
     },
     {
@@ -306,6 +308,14 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "e0e532ad8e2243b88f7a1fca1b81b243",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-25T17:05:35Z",
+      "client": "omp-coding-agent",
+      "op": "dismiss",
+      "op_id": "7e7b1fc45488431c9d559ff0309d0337",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
