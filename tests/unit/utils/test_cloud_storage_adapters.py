@@ -3,9 +3,10 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 import os
+from io import BytesIO
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, Mock, create_autospec, patch
 
 import pytest
 
@@ -256,45 +257,38 @@ class TestDatabricksVolumeAdapter:
         assert adapter._ws is workspace_client
         workspace_client_cls.assert_called_once_with(host="https://workspace.cloud.databricks.com", token="tok")
 
-    def test_file_exists_returns_true_when_sdk_finds_file(self):
-        workspace_client = Mock()
-        workspace_client.files.get.return_value = {"path": "/Volumes/catalog/schema/volume/file.txt"}
-        workspace_client_cls = Mock()
+    def _files_client(self):
+        files = pytest.importorskip("databricks.sdk.service.files")
+        return files, SimpleNamespace(files=create_autospec(files.FilesAPI, instance=True))
 
-        with patch.dict("sys.modules", self._sdk_modules(workspace_client_cls)):
-            adapter = DatabricksVolumeAdapter(workspace_client=workspace_client)
+    def test_file_exists_and_size_come_from_metadata_only(self):
+        files, client = self._files_client()
+        client.files.get_metadata.return_value = files.GetMetadataResponse(content_length="7")
+        adapter = DatabricksVolumeAdapter(workspace_client=client)
 
         assert adapter.file_exists("dbfs:/Volumes/catalog/schema/volume/file.txt") is True
-        workspace_client.files.get.assert_called_once_with("/Volumes/catalog/schema/volume/file.txt")
+        assert adapter.get_file_size("dbfs:/Volumes/catalog/schema/volume/file.txt") == 7
+        client.files.get_metadata.assert_called_with("/Volumes/catalog/schema/volume/file.txt")
+        client.files.download.assert_not_called()
 
     def test_file_exists_returns_false_on_sdk_errors(self):
-        workspace_client = Mock()
-        workspace_client.files.get.side_effect = RuntimeError("missing")
-        workspace_client_cls = Mock()
-
-        with patch.dict("sys.modules", self._sdk_modules(workspace_client_cls)):
-            adapter = DatabricksVolumeAdapter(workspace_client=workspace_client)
+        _files, client = self._files_client()
+        client.files.get_metadata.side_effect = RuntimeError("missing")
+        adapter = DatabricksVolumeAdapter(workspace_client=client)
 
         assert adapter.file_exists("dbfs:/Volumes/catalog/schema/volume/file.txt") is False
 
-    def test_read_file_supports_bytes_and_stream_results(self):
-        workspace_client = Mock()
-        workspace_client.files.download.side_effect = [b"raw", MagicMock(read=Mock(return_value=b"stream"))]
-        workspace_client_cls = Mock()
+    def test_read_file_reads_the_response_contents(self):
+        files, client = self._files_client()
+        client.files.download.return_value = files.DownloadResponse(contents=BytesIO(b"stream"))
+        adapter = DatabricksVolumeAdapter(workspace_client=client)
 
-        with patch.dict("sys.modules", self._sdk_modules(workspace_client_cls)):
-            adapter = DatabricksVolumeAdapter(workspace_client=workspace_client)
-
-        assert adapter.read_file("dbfs:/Volumes/catalog/schema/volume/raw.txt") == b"raw"
         assert adapter.read_file("dbfs:/Volumes/catalog/schema/volume/stream.txt") == b"stream"
 
     def test_read_file_wraps_sdk_errors(self):
-        workspace_client = Mock()
-        workspace_client.files.download.side_effect = RuntimeError("boom")
-        workspace_client_cls = Mock()
-
-        with patch.dict("sys.modules", self._sdk_modules(workspace_client_cls)):
-            adapter = DatabricksVolumeAdapter(workspace_client=workspace_client)
+        _files, client = self._files_client()
+        client.files.download.side_effect = RuntimeError("boom")
+        adapter = DatabricksVolumeAdapter(workspace_client=client)
 
         with pytest.raises(RuntimeError, match="Failed to read remote file"):
             adapter.read_file("dbfs:/Volumes/catalog/schema/volume/file.txt")
@@ -318,24 +312,17 @@ class TestDatabricksVolumeAdapter:
             adapter.write_file("dbfs:/Volumes/catalog/schema/volume/file.txt", b"payload")
 
     def test_list_files_filters_names_and_returns_empty_on_errors(self):
-        workspace_client = Mock()
-        workspace_client.files.list.return_value = [
-            SimpleNamespace(path="/Volumes/catalog/schema/volume/part-000.tbl"),
-            SimpleNamespace(file_path="/Volumes/catalog/schema/volume/part-001.txt"),
-            "/Volumes/catalog/schema/volume/part-002.tbl",
+        files, client = self._files_client()
+        client.files.list_directory_contents.return_value = [
+            files.DirectoryEntry(path="/Volumes/catalog/schema/volume/part-000.tbl"),
+            files.DirectoryEntry(path="/Volumes/catalog/schema/volume/part-001.txt"),
         ]
-        workspace_client_cls = Mock()
-
-        with patch.dict("sys.modules", self._sdk_modules(workspace_client_cls)):
-            adapter = DatabricksVolumeAdapter(workspace_client=workspace_client)
+        adapter = DatabricksVolumeAdapter(workspace_client=client)
 
         matches = adapter.list_files("dbfs:/Volumes/catalog/schema/volume", pattern="*.tbl")
-        assert matches == [
-            "/Volumes/catalog/schema/volume/part-000.tbl",
-            "/Volumes/catalog/schema/volume/part-002.tbl",
-        ]
+        assert matches == ["/Volumes/catalog/schema/volume/part-000.tbl"]
 
-        workspace_client.files.list.side_effect = RuntimeError("list failed")
+        client.files.list_directory_contents.side_effect = RuntimeError("list failed")
         assert adapter.list_files("dbfs:/Volumes/catalog/schema/volume", pattern="*.tbl") == []
 
 

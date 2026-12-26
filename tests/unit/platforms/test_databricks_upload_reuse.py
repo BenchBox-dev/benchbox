@@ -1,0 +1,199 @@
+from __future__ import annotations
+
+import json
+from io import BytesIO
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, create_autospec, patch
+
+import pytest
+
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, DataGenerationManifest
+
+pytest.importorskip("databricks.sdk")
+
+from databricks.sdk.errors import NotFound
+from databricks.sdk.service.files import DownloadResponse, FilesAPI, GetMetadataResponse
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+VOLUME = "dbfs:/Volumes/cat/sch/vol"
+ROOT = "/Volumes/cat/sch/vol"
+
+
+class Volume:
+    def __init__(self) -> None:
+        self.store: dict[str, bytes] = {}
+        self.uploads: list[str] = []
+        self.downloads: list[str] = []
+        self.files = create_autospec(FilesAPI, instance=True)
+        self.files.upload.side_effect = self._upload
+        self.files.download.side_effect = self._download
+        self.files.get_metadata.side_effect = self._get_metadata
+
+    def _upload(self, file_path, contents, *, overwrite=None):
+        self.uploads.append(file_path)
+        self.store[file_path] = contents.read()
+
+    def _download(self, file_path):
+        self.downloads.append(file_path)
+        if file_path not in self.store:
+            raise NotFound(file_path)
+        return DownloadResponse(contents=BytesIO(self.store[file_path]))
+
+    def _get_metadata(self, file_path):
+        if file_path not in self.store:
+            raise NotFound(file_path)
+        return GetMetadataResponse(content_length=len(self.store[file_path]))
+
+
+@pytest.fixture
+def volume():
+    fake = Volume()
+    with patch("databricks.sdk.WorkspaceClient", return_value=SimpleNamespace(files=fake.files)):
+        yield fake
+
+
+@pytest.fixture
+def adapter():
+    with patch("benchbox.platforms.databricks.adapter.databricks_sql"):
+        from benchbox.platforms.databricks import DatabricksAdapter
+
+        yield DatabricksAdapter(
+            server_hostname="test.cloud.databricks.com",
+            http_path="/sql/1.0/warehouses/abc",
+            access_token="token",
+        )
+
+
+def write_dataset(data_dir: Path, files: dict[str, dict[str, dict[str, bytes]]]) -> None:
+    data_dir.mkdir(exist_ok=True)
+    manifest = DataGenerationManifest(output_dir=data_dir, benchmark="tpch", scale_factor=0.01, stamp=False)
+    for table, formats in files.items():
+        for fmt, entries in formats.items():
+            for name, content in entries.items():
+                (data_dir / name).write_bytes(content)
+                manifest.add_entry(table, data_dir / name, row_count=1, format=fmt)
+    manifest.write()
+
+
+def load(adapter, data_dir: Path):
+    tables = adapter._resolve_databricks_data_files(SimpleNamespace(tables=None), data_dir).tables
+    return adapter._upload_to_uc_volume(tables, VOLUME, data_dir)
+
+
+def dataset() -> dict[str, dict[str, dict[str, bytes]]]:
+    return {
+        "orders": {"tbl": {"orders.tbl": b"o" * 10}},
+        "lineitem": {"tbl": {"lineitem.tbl.1": b"a" * 5, "lineitem.tbl.2": b"b" * 6}},
+    }
+
+
+def test_unchanged_version_2_dataset_is_reused_without_downloading_data(adapter, volume, tmp_path):
+    write_dataset(tmp_path, dataset())
+    first = load(adapter, tmp_path)
+    volume.uploads.clear()
+    volume.downloads.clear()
+
+    assert load(adapter, tmp_path) == first
+    assert volume.uploads == []
+    assert volume.downloads == [f"{ROOT}/{MANIFEST_FILENAME}"]
+
+
+def test_reuse_returns_the_files_of_the_uploaded_format(adapter, volume, tmp_path):
+    write_dataset(
+        tmp_path,
+        {"orders": {"tbl": {"orders.tbl": b"o" * 10}, "parquet": {"orders.parquet": b"p" * 4}}},
+    )
+    first = load(adapter, tmp_path)
+    volume.uploads.clear()
+
+    assert load(adapter, tmp_path) == first
+    assert volume.uploads == []
+
+
+def test_version_1_dataset_is_reused(adapter, volume, tmp_path):
+    (tmp_path / "orders.tbl").write_bytes(b"o" * 10)
+    manifest = {
+        "benchmark": "tpch",
+        "scale_factor": 0.01,
+        "tables": {"orders": [{"path": "orders.tbl", "size_bytes": 10}]},
+    }
+    (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+    first = load(adapter, tmp_path)
+    volume.uploads.clear()
+
+    assert load(adapter, tmp_path) == first
+    assert volume.uploads == []
+
+
+def renamed(data: dict) -> None:
+    data["orders"] = {"tbl": {"orders_v2.tbl": b"o" * 10}}
+
+
+def resized(data: dict) -> None:
+    data["orders"] = {"tbl": {"orders.tbl": b"o" * 11}}
+
+
+def same_size_other_content(data: dict) -> None:
+    data["orders"] = {"tbl": {"orders.tbl": b"x" * 10}}
+
+
+@pytest.mark.parametrize("change", [renamed, resized, same_size_other_content])
+def test_changed_dataset_is_uploaded_again(adapter, volume, tmp_path, change):
+    data = dataset()
+    write_dataset(tmp_path, data)
+    load(adapter, tmp_path)
+    volume.uploads.clear()
+
+    change(data)
+    write_dataset(tmp_path, data)
+    load(adapter, tmp_path)
+
+    assert f"{ROOT}/{next(iter(data['orders']['tbl']))}" in volume.uploads
+
+
+def drop_remote_file(volume: Volume) -> None:
+    del volume.store[f"{ROOT}/orders.tbl"]
+
+
+def truncate_remote_file(volume: Volume) -> None:
+    volume.store[f"{ROOT}/orders.tbl"] = b"o"
+
+
+def deny_metadata(volume: Volume) -> None:
+    volume.files.get_metadata.side_effect = PermissionError("denied")
+
+
+def omit_content_length(volume: Volume) -> None:
+    volume.files.get_metadata.side_effect = lambda file_path: GetMetadataResponse()
+
+
+def break_manifest(volume: Volume) -> None:
+    volume.store[f"{ROOT}/{MANIFEST_FILENAME}"] = b"{{{"
+
+
+@pytest.mark.parametrize(
+    "damage", [drop_remote_file, truncate_remote_file, deny_metadata, omit_content_length, break_manifest]
+)
+def test_missing_or_unreadable_remote_data_is_uploaded_again(adapter, volume, tmp_path, damage):
+    write_dataset(tmp_path, dataset())
+    load(adapter, tmp_path)
+    volume.uploads.clear()
+
+    damage(volume)
+    load(adapter, tmp_path)
+
+    assert f"{ROOT}/orders.tbl" in volume.uploads
+
+
+def test_reuse_uses_the_adapter_credentials(adapter, tmp_path):
+    write_dataset(tmp_path, dataset())
+    fake = Volume()
+    client = MagicMock(return_value=SimpleNamespace(files=fake.files))
+    with patch("databricks.sdk.WorkspaceClient", client):
+        load(adapter, tmp_path)
+        client.reset_mock()
+        load(adapter, tmp_path)
+
+    assert all(call.kwargs.get("token") == "token" for call in client.call_args_list)

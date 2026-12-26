@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Databricks native loads now reuse unchanged files already in a Unity Catalog Volume instead of uploading them again. A changed, missing or unreadable file still causes a new upload. Not yet verified against a live Databricks workspace."
+    }
+  ]
+}

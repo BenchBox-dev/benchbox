@@ -1939,63 +1939,34 @@ class TestBasicProperties:
 
 
 class TestGetRemoteFileUrisFromManifest:
-    def test_single_file_per_table(self):
-        adapter = _make_adapter()
-        manifest = {
-            "tables": {
-                "orders": [{"path": "orders.parquet"}],
-                "lineitem": [{"path": "lineitem.parquet"}],
-            }
+    @staticmethod
+    def _uris(tables, planned):
+        plan = {table: [(Path(name), name) for name in names] for table, names in planned.items()}
+        return _make_adapter()._get_remote_file_uris_from_manifest(
+            "dbfs:/Volumes/cat/sch/vol", {"tables": tables}, plan
+        )
+
+    def test_version_2_uses_the_format_holding_the_planned_files(self):
+        tables = {"orders": {"formats": {"tbl": [{"path": "orders.tbl"}], "parquet": [{"path": "orders.parquet"}]}}}
+
+        assert self._uris(tables, {"orders": ["orders.parquet"]}) == {
+            "orders": "dbfs:/Volumes/cat/sch/vol/orders.parquet"
         }
-        result = adapter._get_remote_file_uris_from_manifest("dbfs:/Volumes/cat/sch/vol", manifest)
 
-        assert "orders" in result
-        assert "lineitem" in result
-        assert result["orders"] == "dbfs:/Volumes/cat/sch/vol/orders.parquet"
+    def test_version_1_sharded_files_keep_every_uri(self):
+        tables = {"orders": [{"path": "orders.tbl.1.zst"}, {"path": "orders.tbl.2.zst"}]}
 
-    def test_sharded_files_get_exact_uri_list(self):
-        adapter = _make_adapter()
-        manifest = {
-            "tables": {
-                "orders": [
-                    {"path": "orders.tbl.1.zst"},
-                    {"path": "orders.tbl.2.zst"},
-                ]
-            }
+        assert self._uris(tables, {"orders": ["orders.tbl.1.zst", "orders.tbl.2.zst"]}) == {
+            "orders": [
+                "dbfs:/Volumes/cat/sch/vol/orders.tbl.1.zst",
+                "dbfs:/Volumes/cat/sch/vol/orders.tbl.2.zst",
+            ]
         }
-        result = adapter._get_remote_file_uris_from_manifest("dbfs:/Volumes/cat/sch/vol", manifest)
 
-        assert result["orders"] == [
-            "dbfs:/Volumes/cat/sch/vol/orders.tbl.1.zst",
-            "dbfs:/Volumes/cat/sch/vol/orders.tbl.2.zst",
-        ]
+    def test_file_the_manifest_does_not_list_prevents_reuse(self):
+        tables = {"orders": {"formats": {"tbl": [{"path": "orders.tbl"}]}}}
 
-    def test_empty_table_entries_skipped(self):
-        adapter = _make_adapter()
-        manifest = {
-            "tables": {
-                "orders": [],
-            }
-        }
-        result = adapter._get_remote_file_uris_from_manifest("dbfs:/Volumes/cat/sch/vol", manifest)
-        assert "orders" not in result
-
-    def test_non_sharded_multi_file_entries_preserved_as_list(self):
-        adapter = _make_adapter()
-        manifest = {
-            "tables": {
-                "orders": [
-                    {"path": "orders/region=ASIA/part-00000.parquet"},
-                    {"path": "orders/region=EUROPE/part-00000.parquet"},
-                ]
-            }
-        }
-        result = adapter._get_remote_file_uris_from_manifest("dbfs:/Volumes/cat/sch/vol", manifest)
-
-        assert result["orders"] == [
-            "dbfs:/Volumes/cat/sch/vol/orders/region=ASIA/part-00000.parquet",
-            "dbfs:/Volumes/cat/sch/vol/orders/region=EUROPE/part-00000.parquet",
-        ]
+        assert self._uris(tables, {"orders": ["other.tbl"]}) is None
 
 
 class TestSupportsTuningType:

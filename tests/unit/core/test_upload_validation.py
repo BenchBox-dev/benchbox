@@ -52,6 +52,9 @@ class FakeRemoteFS:
     def write_file(self, remote_path: str, content: bytes) -> None:
         self._store[remote_path] = content
 
+    def get_file_size(self, remote_path: str) -> int:
+        return len(self.read_file(remote_path))
+
     def list_files(self, remote_path: str, pattern: str = "*") -> list[str]:
         return [k for k in self._store if k.startswith(remote_path)]
 

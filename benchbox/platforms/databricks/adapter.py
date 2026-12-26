@@ -18,6 +18,7 @@ from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.cloud_storage import DatabricksVolumeAdapter
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import (
@@ -39,7 +40,7 @@ from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.remote_work import StartedRemoteWork, cancel_cursor_query
 from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata, with_canonical_compute
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_available_formats, get_table_files
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
@@ -1388,11 +1389,12 @@ class DatabricksAdapter(PlatformAdapter):
 
         manifest_path = self._resolve_uc_manifest_path(data_dir)
 
-        reuse_result = self._try_reuse_uc_volume_data(uc_volume_path, manifest_path, force_upload)
+        upload_root = self._resolve_local_upload_root(data_dir)
+        reuse_result = self._try_reuse_uc_volume_data(
+            uc_volume_path, manifest_path, force_upload, data_files, upload_root, workspace
+        )
         if reuse_result is not None:
             return reuse_result
-
-        upload_root = self._resolve_local_upload_root(data_dir)
         uploaded_files: dict[str, Any] = {}
         for table_name, file_path in data_files.items():
             local_paths = self._collect_local_paths_for_table(table_name, file_path)
@@ -1578,30 +1580,62 @@ class DatabricksAdapter(PlatformAdapter):
         return f"{anchor}/{common_path}" if common_path else anchor
 
     def _try_reuse_uc_volume_data(
-        self, uc_volume_path: str, manifest_path: Path, force_upload: bool
+        self,
+        uc_volume_path: str,
+        manifest_path: Path,
+        force_upload: bool,
+        data_files: dict[str, Any],
+        upload_root: Path,
+        workspace: Any,
     ) -> dict[str, Any] | None:
         if force_upload or not manifest_path.exists():
             return None
 
-        validation_engine = UploadValidationEngine()
-        verbose = getattr(self, "very_verbose", False)
+        try:
+            local_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
 
-        should_upload, validation_result = validation_engine.should_upload_data(
+        planned = self._plan_uc_uploads(data_files, upload_root)
+        if not planned:
+            return None
+        uris = self._get_remote_file_uris_from_manifest(uc_volume_path, local_manifest, planned)
+        if uris is None:
+            return None
+
+        validation_engine = UploadValidationEngine(DatabricksVolumeAdapter(workspace))
+        should_upload, _validation = validation_engine.should_upload_data(
             remote_path=uc_volume_path,
             local_manifest_path=manifest_path,
-            force_upload=force_upload,
-            verbose=verbose,
+            verbose=getattr(self, "very_verbose", False),
+            files={rel: path.stat().st_size for entries in planned.values() for path, rel in entries},
         )
+        if should_upload:
+            return None
 
-        if not should_upload:
-            remote_manifest = validation_result.remote_manifest
-            if remote_manifest:
-                self.log_verbose("Reusing existing data from UC Volume (validation passed)")
-                return self._get_remote_file_uris_from_manifest(uc_volume_path, remote_manifest)
-            else:
-                self.log_verbose("Pre-upload validation passed but remote manifest unavailable, proceeding with upload")
+        self.log_verbose("Reusing existing data from UC Volume (validation passed)")
+        return uris
 
-        return None
+    def _plan_uc_uploads(
+        self, data_files: dict[str, Any], upload_root: Path
+    ) -> dict[str, list[tuple[Path, str]]] | None:
+        planned: dict[str, list[tuple[Path, str]]] = {}
+        for table_name, file_path in data_files.items():
+            local_paths = self._collect_local_paths_for_table(table_name, file_path)
+            if len(local_paths) != len(self._normalize_table_file_inputs(file_path)):
+                return None
+            if len(local_paths) == 1:
+                is_sharded, _pattern, chunk_files = self._detect_sharded_files(local_paths[0], table_name)
+                if is_sharded and chunk_files:
+                    local_paths = chunk_files
+            entries = [
+                (path, remote)
+                for path, remote in self._build_uc_upload_entries(local_paths, upload_root)
+                if path.stat().st_size
+            ]
+            if entries:
+                planned[table_name] = entries
+        return planned
 
     def _detect_sharded_files(self, local_path: Path, table_name: str) -> tuple[bool, str, list[Path]]:
         filename = local_path.name
@@ -1726,21 +1760,19 @@ class DatabricksAdapter(PlatformAdapter):
         except Exception as e:
             raise RuntimeError(f"Manifest upload failed: {e}") from e
 
-    def _get_remote_file_uris_from_manifest(self, uc_volume_path: str, remote_manifest: dict) -> dict[str, Any]:
+    def _get_remote_file_uris_from_manifest(
+        self, uc_volume_path: str, manifest: dict, planned: dict[str, list[tuple[Path, str]]]
+    ) -> dict[str, Any] | None:
         mapping: dict[str, Any] = {}
-        tables = remote_manifest.get("tables") or {}
-        for table, entries in tables.items():
-            if not entries:
-                continue
-            if len(entries) == 1:
-                rel = entries[0].get("path")
-                if rel:
-                    mapping[table] = self._join_uri_path(uc_volume_path.rstrip("/"), str(rel))
-                continue
-            names = [str(e.get("path")) for e in entries if e.get("path")]
-            if not names:
-                continue
-            mapping[table] = [self._join_uri_path(uc_volume_path.rstrip("/"), name) for name in names]
+        for table, entries in planned.items():
+            names = [remote for _path, remote in entries]
+            if not any(
+                set(names) <= {str(entry.get("path")) for entry in get_table_files(manifest, table, file_format)}
+                for file_format in get_available_formats(manifest, table) or [None]
+            ):
+                return None
+            uris = [self._join_uri_path(uc_volume_path, name) for name in names]
+            mapping[table] = uris[0] if len(uris) == 1 else uris
         return mapping
 
     @staticmethod
