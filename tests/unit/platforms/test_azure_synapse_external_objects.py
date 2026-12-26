@@ -21,14 +21,16 @@ class CatalogCursor:
     def __init__(self) -> None:
         self.credentials: dict[str, int] = {}
         self.sources: dict[str, int | None] = {}
+        self.ages_in_hours: dict[str, float | None] = {}
         self.tables: dict[str, str] = {}
         self.control = True
         self.denied: str | None = None
         self.statements: list[str] = []
         self.rows: list[tuple] = []
 
-    def add_credential(self, name: str) -> None:
+    def add_credential(self, name: str, age_in_hours: float | None = 0) -> None:
         self.credentials.setdefault(name, len(self.credentials) + 100)
+        self.ages_in_hours.setdefault(name, age_in_hours)
 
     def add_source(self, name: str, credential: str | None) -> None:
         self.sources.setdefault(name, self.credentials[credential] if credential else None)
@@ -47,6 +49,7 @@ class CatalogCursor:
             credential = re.search(r"CREDENTIAL = \[(\w+)\]", text)
             self.add_source(match[1], credential[1] if credential else None)
         elif match := re.search(r"CREATE EXTERNAL TABLE \[dbo\]\.\[(\w+)\].*DATA_SOURCE = \[(\w+)\]", text):
+            assert match[2] in self.sources, "Invalid object name for the external data source"
             self.tables[match[1]] = match[2]
         elif match := re.fullmatch(r"DROP EXTERNAL TABLE \[dbo\]\.\[(\w+)\]", text):
             del self.tables[match[1]]
@@ -65,8 +68,12 @@ class CatalogCursor:
                 (name, credential, sum(source == name for source in self.tables.values()))
                 for name, credential in self.sources.items()
             ]
-        elif text.startswith("SELECT name, credential_id FROM sys.database_scoped_credentials"):
-            self.rows = list(self.credentials.items())
+        elif text.startswith("SELECT name, credential_id") and "sys.database_scoped_credentials" in text:
+            assert "create_date < DATEADD(hour, -24, GETDATE())" in text
+            self.rows = [
+                (name, credential, int((age := self.ages_in_hours[name]) is not None and age > 24))
+                for name, credential in self.credentials.items()
+            ]
         elif text.startswith("SELECT COUNT(*)"):
             self.rows = [(1,)]
 
@@ -114,22 +121,25 @@ def adapter(monkeypatch):
     )
 
 
-def load(adapter, catalog, tmp_path) -> dict:
+def load(adapter, catalog, tmp_path, during_upload=lambda: None) -> dict:
     parquet = tmp_path / "orders.parquet"
     parquet.write_bytes(b"PAR1")
+
+    def upload(*_args) -> dict[str, str]:
+        during_upload()
+        return {"orders": "/benchbox-data/datasets/new/orders/"}
+
     with (
         patch.object(adapter, "refuse_to_replace_real_tables"),
-        patch.object(
-            adapter, "_upload_external_tables", return_value={"orders": "/benchbox-data/datasets/new/orders/"}
-        ),
+        patch.object(adapter, "_upload_external_tables", side_effect=upload),
     ):
         stats, _, _ = adapter.create_external_tables(Benchmark(parquet), Connection(catalog), tmp_path)
     return stats
 
 
-def rotated() -> CatalogCursor:
+def rotated(age_in_hours: float | None = 48) -> CatalogCursor:
     catalog = CatalogCursor()
-    catalog.add_credential(OLD_CREDENTIAL)
+    catalog.add_credential(OLD_CREDENTIAL, age_in_hours)
     catalog.add_source(OLD_SOURCE, OLD_CREDENTIAL)
     catalog.tables["orders"] = OLD_SOURCE
     return catalog
@@ -196,11 +206,61 @@ def test_credential_used_by_another_source_is_kept(adapter, tmp_path) -> None:
 
 def test_unused_credential_without_a_source_is_removed(adapter, tmp_path) -> None:
     catalog = CatalogCursor()
-    catalog.add_credential(OLD_CREDENTIAL)
+    catalog.add_credential(OLD_CREDENTIAL, 48)
 
     load(adapter, catalog, tmp_path)
 
     assert OLD_CREDENTIAL not in catalog.credentials
+
+
+@pytest.mark.parametrize("age_in_hours", [1, 23, None], ids=["new", "under a day", "no date"])
+@pytest.mark.parametrize("control", [True, False], ids=["control", "no control"])
+def test_recent_or_undated_objects_are_kept_without_a_warning(adapter, tmp_path, caplog, age_in_hours, control) -> None:
+    catalog = rotated(age_in_hours)
+    catalog.control = control
+
+    with caplog.at_level(logging.WARNING):
+        load(adapter, catalog, tmp_path)
+
+    assert OLD_SOURCE in catalog.sources
+    assert OLD_CREDENTIAL in catalog.credentials
+    assert "DROP " not in caplog.text
+
+
+def test_source_without_a_credential_is_kept(adapter, tmp_path) -> None:
+    catalog = CatalogCursor()
+    catalog.add_source(OLD_SOURCE, None)
+
+    load(adapter, catalog, tmp_path)
+
+    assert OLD_SOURCE in catalog.sources
+
+
+def test_old_credential_used_by_the_current_new_source_is_kept(adapter, tmp_path) -> None:
+    catalog = CatalogCursor()
+    load(adapter, catalog, tmp_path)
+    (credential,) = catalog.credentials
+    catalog.ages_in_hours[credential] = 48
+    catalog.tables.clear()
+    catalog.sources.clear()
+
+    load(adapter, catalog, tmp_path)
+
+    assert credential in catalog.credentials
+    assert len(catalog.sources) == 1
+
+
+def test_load_survives_another_cleanup_removing_its_source_during_upload(adapter, tmp_path) -> None:
+    catalog = CatalogCursor()
+    load(adapter, catalog, tmp_path)
+    catalog.tables.clear()
+
+    def parallel_cleanup() -> None:
+        catalog.sources.clear()
+        catalog.credentials.clear()
+
+    assert load(adapter, catalog, tmp_path, during_upload=parallel_cleanup) == {"orders": 1}
+    assert catalog.tables["orders"] in catalog.sources
 
 
 @pytest.mark.parametrize(

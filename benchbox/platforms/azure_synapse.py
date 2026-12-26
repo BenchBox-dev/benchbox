@@ -805,7 +805,10 @@ class AzureSynapseAdapter(PlatformAdapter):
                 "GROUP BY s.name, s.credential_id"
             )
             sources = [tuple(row) for row in cursor.fetchall()]
-            cursor.execute("SELECT name, credential_id FROM sys.database_scoped_credentials")
+            cursor.execute(
+                "SELECT name, credential_id, CASE WHEN create_date < DATEADD(hour, -24, GETDATE()) THEN 1 ELSE 0 END "
+                "FROM sys.database_scoped_credentials"
+            )
             credentials = [tuple(row) for row in cursor.fetchall()]
             if current_source not in {name for name, _, _ in sources}:
                 raise LookupError(f"the catalog does not list the current data source {current_source}")
@@ -817,10 +820,21 @@ class AzureSynapseAdapter(PlatformAdapter):
             )
             return
 
+        old_ids = {credential_id for _, credential_id, is_old in credentials if is_old}
+        recent_ids = {credential_id for _, credential_id, is_old in credentials if not is_old}
+
+        def may_be_old(credential_id: int | None) -> bool:
+            if sees_all_metadata:
+                return credential_id in old_ids
+            return bool(credential_id) and credential_id not in recent_ids
+
         stale_sources = {
             name: credential_id
             for name, credential_id, table_count in sources
-            if name != current_source and not table_count and _BENCHBOX_SOURCE_NAME.fullmatch(name)
+            if name != current_source
+            and not table_count
+            and _BENCHBOX_SOURCE_NAME.fullmatch(name)
+            and may_be_old(credential_id)
         }
         used_credential_ids = {credential_id for name, credential_id, _ in sources if name not in stale_sources}
         source_drops = {name: f"DROP EXTERNAL DATA SOURCE [{name}]" for name in stale_sources}
@@ -828,8 +842,10 @@ class AzureSynapseAdapter(PlatformAdapter):
         def credential_drops() -> list[str]:
             return [
                 f"DROP DATABASE SCOPED CREDENTIAL [{name}]"
-                for name, credential_id in credentials
-                if credential_id not in used_credential_ids and _BENCHBOX_CREDENTIAL_NAME.fullmatch(name)
+                for name, credential_id, _ in credentials
+                if credential_id not in used_credential_ids
+                and may_be_old(credential_id)
+                and _BENCHBOX_CREDENTIAL_NAME.fullmatch(name)
             ]
 
         if not sees_all_metadata:
@@ -905,7 +921,6 @@ class AzureSynapseAdapter(PlatformAdapter):
             existing_tables = self._refuse_foreign_external_sources(
                 cursor, {name.lower() for name in data_source.tables}
             )
-            data_source_name, file_format_name = self._setup_external_table_primitives(cursor)
             files: dict[str, list[tuple[Path, str]]] = {}
             for table_name, file_paths in data_source.tables.items():
                 table_name_lower = table_name.lower()
@@ -921,7 +936,9 @@ class AzureSynapseAdapter(PlatformAdapter):
                     )
 
             self.record_external_format("parquet")
-            for table_name_lower, location in self._upload_external_tables(benchmark, files, data_dir).items():
+            locations = self._upload_external_tables(benchmark, files, data_dir)
+            data_source_name, file_format_name = self._setup_external_table_primitives(cursor)
+            for table_name_lower, location in locations.items():
                 columns = self._build_external_column_definitions(benchmark, table_name_lower)
                 qualified_table = f"[{self.schema}].[{table_name_lower}]"
 
