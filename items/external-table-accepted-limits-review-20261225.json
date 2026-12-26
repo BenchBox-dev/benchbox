@@ -3,7 +3,11 @@
     "Each of the eight limits has an owner decision with its source.",
     "Each limit to be fixed has its own item with a test that would have caught it."
   ],
-  "context": "The DuckDB view limit has its own item because it conflicts with an owner rule: duckdb-external-user-view-replacement-20261225.\n\n2026-12-26: work for each limit to fix. 1 and 8: upload-preflight-identity-cleanup-20261226. 2 and 6: parquet-columns-checked-before-register-20261226. 3: synapse-external-ddl-and-credentials-20261226. 5: external-table-replacement-rule-20261226. 7: databricks-upload-reuse-sdk-20261226.",
+  "acceptance_met": [
+    "Each of the eight limits has an owner decision with its source.",
+    "Each limit to be fixed has its own item with a test that would have caught it."
+  ],
+  "context": "The DuckDB view limit has its own item because it conflicts with an owner rule: duckdb-external-user-view-replacement-20261225.\n\n2026-12-26: work for each limit to fix. 1 and 8: upload-preflight-identity-cleanup-20261226. 2 and 6: parquet-columns-checked-before-register-20261226. 3: synapse-external-ddl-and-credentials-20261226. 5: external-table-replacement-rule-20261226. 7: databricks-upload-reuse-sdk-20261226.\n\nReviewed and left without an item, because nothing shows a need yet: parallel uploads, reuse of child file hashes, and batching of Athena, BigQuery and Glue catalog lookups. Also not planned: a shared Redshift and Snowflake history collector, and splitting redshift.py.",
   "decisions": [
     {
       "actor": "redshift-remediation",
@@ -71,6 +75,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "362e7737e0654c6390f4132968742e13",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:22:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "97949085a2ec40cabdfb36f87cc9286e",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]
