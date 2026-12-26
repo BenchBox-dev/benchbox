@@ -77,6 +77,15 @@
       "op": "take",
       "op_id": "870c56aacba744b284e07aabde6d0a66",
       "session_id": "0fd698be9d0444f39049a8feae5a8826"
+    },
+    {
+      "actor": "tpchavoc-bigquery-rerun",
+      "at": "2026-12-26T14:59:04Z",
+      "client": "omp-coding-agent",
+      "generation": "c6de04b7dc8742e7902eca6d7d61a9be",
+      "op": "take",
+      "op_id": "01a470241cd3466ba0e7ff73703f2f08",
+      "session_id": "0518f47484eb49fdacdd4814564bb6be"
     }
   ]
 }
