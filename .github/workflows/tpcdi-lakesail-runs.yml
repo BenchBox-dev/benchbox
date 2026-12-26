@@ -40,8 +40,8 @@ jobs:
           nohup sail spark server --port 50051 > "$RUNNER_TEMP/sail.log" 2>&1 &
           sleep 5
           tail -5 "$RUNNER_TEMP/sail.log"
-      - name: DataFrame scale 3 attempt 1
-        run: uv run --no-sync -- python -u scripts/tpcdi/lakesail_gate.py 3
+      - name: DataFrame scale 5
+        run: uv run --no-sync -- python -u scripts/tpcdi/lakesail_gate.py 5
       - name: Reader and mid-batch tests
         if: always()
         run: >
