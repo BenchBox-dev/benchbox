@@ -41,14 +41,27 @@ def _benchbox_options(function: str, options: set[str]) -> bool:
     return not options
 
 
+def _arguments(function: dict[str, Any]) -> list[dict[str, Any]]:
+    if "children" in function:
+        return function["children"]
+    arguments = function.get("arguments", [])
+    if any(set(argument) != {"expression"} for argument in arguments):
+        return []
+    return [argument["expression"] for argument in arguments]
+
+
 def _is_file_scan(table: dict[str, Any], exact: bool) -> bool:
     if table["type"] != "TABLE_FUNCTION" or set(table) - {"type", "function", "with_ordinality"}:
         return False
     function = table["function"]["function_name"]
-    arguments = [argument["expression"] for argument in table["function"]["arguments"]]
-    source, options = arguments[0], arguments[1:]
-    paths = [a["expression"] for a in source["arguments"]] if source.get("function_name") == "list_value" else [source]
-    if function not in _SCANS or any(path["class"] != "CONSTANT" for path in paths):
+    arguments = _arguments(table["function"])
+    if function not in _SCANS or not arguments:
+        return False
+    source, *options = arguments
+    paths = _arguments(source) if source.get("function_name") == "list_value" else [source]
+    if not paths or any(path["class"] != "CONSTANT" for path in paths):
+        return False
+    if any(option.get("type") != "COMPARE_EQUAL" for option in options):
         return False
     return not exact or _benchbox_options(function, {option["left"]["column_names"][0] for option in options})
 
@@ -77,6 +90,13 @@ def _is_file_query(node: dict[str, Any], exact: bool, *, projected: bool) -> boo
 
 
 def _is_benchbox_view(parser: Any, name: str, sql: str, marked: bool) -> bool:
+    try:
+        return _matches_benchbox_form(parser, name, sql, marked)
+    except Exception:
+        return False
+
+
+def _matches_benchbox_form(parser: Any, name: str, sql: str, marked: bool) -> bool:
     body = _VIEW_BODY.fullmatch(sql)
     if body is None:
         return False

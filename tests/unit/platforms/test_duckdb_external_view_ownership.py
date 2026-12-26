@@ -166,3 +166,58 @@ def test_a_benchbox_ducklake_view_is_replaced(adapter, tmp_path):
         register(adapter, connection, source_at(tmp_path / "data", 2), tmp_path / "data")
 
         assert values(connection) == [2]
+
+
+@pytest.mark.parametrize("marked", [False, True])
+@pytest.mark.parametrize(
+    "body",
+    [
+        "SELECT * FROM duckdb_settings()",
+        "SELECT * FROM test_all_types(use_large_enum := true)",
+        "SELECT * FROM range(3)",
+        "SELECT * FROM my_scan('{path}')",
+        "SELECT * FROM my_rows()",
+        "SELECT * FROM read_parquet(concat('{path}', ''))",
+        "SELECT * FROM read_parquet(list_value(concat('{path}', '')))",
+        "SELECT * FROM read_parquet('{path}', hive_partitioning := false)",
+        "SELECT * FROM read_parquet('{path}', hive_partitioning=false), mine",
+        "SELECT * FROM (VALUES (1)) AS t(n_nationkey)",
+        "WITH c AS (SELECT * FROM mine) SELECT * FROM c",
+    ],
+)
+def test_an_unrecognised_view_shape_is_refused_and_never_crashes(body, marked, tmp_path):
+    adapter = DuckDBAdapter()
+    benchmark = source_at(tmp_path / "data", 1)
+    with duckdb.connect() as connection:
+        if marked:
+            adapter.write_database_marker(connection)
+        connection.execute("CREATE TABLE mine AS SELECT 7 AS n_nationkey")
+        connection.execute("CREATE MACRO my_scan(p) AS TABLE SELECT * FROM read_parquet(p)")
+        connection.execute("CREATE MACRO my_rows() AS TABLE SELECT * FROM mine")
+        connection.execute(f"CREATE VIEW nation AS {body.format(path=benchmark.tables['nation'])}")
+        before = definition(connection)
+
+        with pytest.raises(RuntimeError, match="will not replace the view.*nation"):
+            register(adapter, connection, benchmark, tmp_path / "data")
+
+        assert definition(connection) == before
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [None, "", "garbage", "CREATE VIEW nation AS SELECT FROM FROM;", "CREATE VIEW nation AS SELECT 1; SELECT 2;"],
+)
+def test_view_text_that_does_not_parse_is_refused(sql):
+    with pytest.raises(RuntimeError, match="nation"):
+        DuckDBAdapter().refuse_unwritten_views([("nation", sql)], ["nation"])
+
+
+@pytest.mark.parametrize(
+    "scan",
+    [
+        "read_parquet('/d/a.parquet', (hive_partitioning = CAST('f' AS BOOLEAN)))",
+        "read_parquet(main.list_value('/d/a.parquet', '/d/b.parquet'), (hive_partitioning = CAST('f' AS BOOLEAN)))",
+    ],
+)
+def test_view_text_printed_by_duckdb_1_5_is_recognised(scan):
+    DuckDBAdapter().refuse_unwritten_views([("nation", f"CREATE VIEW nation AS SELECT * FROM {scan};")], ["nation"])
