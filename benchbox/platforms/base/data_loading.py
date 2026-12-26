@@ -782,7 +782,7 @@ class SchemaInspector:
         if columns is not None:
             return len(columns)
 
-        first_line = file_handle.readline().strip()
+        first_line = file_handle.readline().rstrip("\r\n")
         if first_line:
             column_count = len(first_line.split(delimiter))
             file_handle.seek(0)

@@ -230,3 +230,16 @@ class TestRowValuesAreKeptVerbatim:
         batches = RowBatchProcessor().process_file(handle, delimiter, len(expected[0]))
 
         assert [row for batch, _ in batches for row in batch] == expected
+
+    def test_a_table_without_a_schema_keeps_empty_edge_columns(self, tmp_path: Path) -> None:
+        source = tmp_path / "edges.tsv"
+        source.write_bytes(b"\tx\t\n1\ty\t2\n")
+        connection = sqlite3.connect(":memory:")
+        connection.execute("CREATE TABLE edges (a TEXT, b TEXT, c TEXT)")
+
+        loaded = DelimitedFileHandler("\t").load_table(
+            "edges", source, connection, types.SimpleNamespace(), logging.getLogger(__name__)
+        )
+
+        assert loaded == 2
+        assert connection.execute("SELECT a, b, c FROM edges").fetchall() == [("", "x", ""), ("1", "y", "2")]
