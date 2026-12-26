@@ -473,6 +473,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "clickhouse-local": "4.5.0",
         "clickhouse-server": "26.11",
         "dask": locked["dask"],
+        "databend": "1.2.925-patch-16",
         "datafusion": "55.0.0",
         "doris": "4.0.3",
         "duckdb": locked["duckdb"],
@@ -486,6 +487,9 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
     }
     for server in ("doris", "starrocks"):
         assert tpcdi_profiles()[server, "sql"].qualified_requirements == (f"pymysql=={locked['pymysql']}",)
+    assert tpcdi_profiles()["databend", "sql"].qualified_requirements == (
+        f"databend-driver=={locked['databend-driver']}",
+    )
     for wire_client in ("cedardb", "postgresql"):
         assert tpcdi_profiles()[wire_client, "sql"].qualified_requirements == (
             f"psycopg=={locked['psycopg']}",

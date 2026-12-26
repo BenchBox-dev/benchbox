@@ -75,6 +75,15 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
     ),
     "starrocks": _server("starrocks", "starrocks:4.1.8", "port=19030", "http_port=18040"),
     "doris": _server("doris", "doris:4.0.3", "port=19031", "http_port=18030", "be_http_port=18040"),
+    "databend": _server(
+        "databend",
+        "databend:1.2.925-patch-16",
+        "host=localhost",
+        "port=8000",
+        "username=benchbox",
+        "password=benchbox",
+        "ssl=false",
+    ),
 }
 MIRRORED_IMAGES: Mapping[str, str] = {
     name: settings.mirrored_image for name, settings in ENGINE_SETTINGS.items() if settings.mirrored_image

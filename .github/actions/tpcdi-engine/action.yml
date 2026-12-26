@@ -41,6 +41,7 @@ runs:
         ENGINE: ${{ inputs.engine }}
       run: |
         set -euo pipefail
+        if [ "$ENGINE" = databend ]; then echo "BENCHBOX_ACKNOWLEDGE_BILLABLE_PLATFORM=1" >> "$GITHUB_ENV"; fi
         uv run --no-sync python scripts/tpcdi/local_server.py "$ENGINE"
         cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
         while read -r platform compose _; do
