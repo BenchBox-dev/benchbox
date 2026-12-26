@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Instrumented reuse runs of plain TBL, plain Parquet, organized Parquet, organized Delta/Iceberg, DataFrame cache hit, and verified part-set load perform zero data-file content reads or file_sha256 calls (tests; fail on develop).",
+    "Copying a generated dataset to a new directory (changing mtime_ns) still reuses the dataset without regenerating; modifying a DataFrame cache source file invalidates the derived cache (tests).",
+    "Opt-in digest verification (--verify-digests or --verify-parts) still hashes files and detects same-size corruption; unverified part sets still require --verify-parts before loading (tests).",
+    "Invalid layout requests fail before writing the generation-in-progress marker so existing datasets remain reusable, and quick-restart restores saved codecs or emits one clear note for older saved runs (tests).",
+    "All seven premature option-resolution cases (CLI codec before tuning/layout/interactive, TPC-DI table_format mutation, runner pre-gen format check including load_only, plain decimal Parquet refusal before generation, DataFrame memory guard ordering, Delta/Iceberg manifest compression, dryrun codec) are resolved through one effective-options pass (tests).",
+    "Pull request merged with required CI and hosted review, with changelog fragments for user-visible changes."
+  ],
+  "context": "Origin: 2026-12-26 native datagen adversarial review (D2, D10, S2) and Owner Decision A2. Measured on develop 2994c18387: organized reuse hashes single-threaded twice per run (~5.4-10.8s at SF 10), DataFrame _compute_source_hash hashes every source file on cache hits (~1.2-3.4s at SF 10), and a single reuse+load reads _datagen_manifest.json 12-16 times. Consolidates invalid-layout-request-discards-good-data-20261225 and quick-restart-keeps-codec-20261225. Coordinates guide wording update in native-site-guide-accuracy-20261226.",
+  "description": "Problem: despite Owner Decision 3 (2026-12-23: locally generated files are trusted; no digest checks on reuse), organized Parquet/Delta/Iceberg reuse runs single-threaded SHA-256 twice per run, DataFrame _compute_source_hash hashes every source file on cache hits, and verified part sets re-hash on load. Staleness/reuse logic is scattered across six modules reading the manifest 12-16 times per run, and seven CLI/runner options are validated or stamped before their effective values are known.\nOutcome: reuse checks trust local files via existence, size_bytes, and manifest metadata with zero data-file content reads; one evaluate_dataset_reuse helper passes the parsed manifest forward; one ResolvedRunOptions pass resolves effective benchmark, backend, format, layout, and codec before generation or marker writes.\nDecision gates: (1) Do not require mtime_ns to match on dataset reuse (copied/restored datasets must stay reusable); use mtime_ns only for derived DataFrame cache invalidation. (2) Keep write-time SHA-256 stamping and --verify-parts hashing intact; keep an explicit opt-in verification command/flag so users can check corruption on demand. (3) State clearly what changes (same-size silent corruption is no longer auto-detected on reuse) and update the site guide in native-site-guide-accuracy-20261226. (4) Wait for #5396 (parquet-capability-missing-platforms-20261225) to merge first to avoid runner/data_loader conflicts.\nGuardrails: preflighted worktree under ~/Developer/worktrees/ from current develop; human commit identity; failing test first; make comment-policy-check and make pr-preflight green; heavy work only under make heavy-run; no changes to #5384 evidence, published results, budgets, or tolerances; no live cloud spend; required CI and hosted review before merge.",
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
+      "at": "2026-12-26T16:06:23Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "20261226000000000000000000000003",
+      "session_id": "abac2d77962c40b58a282a12769926a1"
+    }
+  ]
+}
