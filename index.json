@@ -68930,12 +68930,17 @@
       "title": "TPC-DI: support Databend (local container) in SQL mode"
     },
     "tpcdi-platform-ducklake-20261223": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T14:09:02Z",
+        "generation": "c687b43d837b4d2ca1aa55559cf9b15d",
+        "renewals": 0,
+        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
+      },
       "needs": [
         "tpcdi-sql-candidate-profiles-20261220"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI: support DuckLake in SQL mode"
     },
     "tpcdi-platform-firebolt-20261223": {
