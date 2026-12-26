@@ -71650,6 +71650,15 @@
       "status": "done",
       "title": "Trunk UAT pandas-df shard killed by the heavy-work watchdog at 13.07 GiB (budget 13 GiB)"
     },
+    "trunk-uat-pinned-dispatch-must-run-20261226": {
+      "claim": null,
+      "needs": [
+        "release-qualification-first-observation-20261221"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Fail a pinned trunk UAT dispatch that cannot run instead of reporting success"
+    },
     "trunk-uat-postgres-family-shard-failed-20261124": {
       "claim": null,
       "needs": [],
