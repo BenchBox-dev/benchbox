@@ -1,0 +1,607 @@
+{
+  "command": [
+    "/home/runner/work/benchbox/benchbox/.venv/bin/python",
+    "-m",
+    "_project.scripts.measure_datagen_organized",
+    "--released-wheel",
+    "/home/runner/work/_temp/benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_x86_64.whl",
+    "--workdir",
+    "/home/runner/work/_temp/organized",
+    "--case",
+    "vector_search",
+    "--scales",
+    "10",
+    "--runs",
+    "3",
+    "--timeout",
+    "900",
+    "--validation-timeout",
+    "3600",
+    "--report",
+    "/home/runner/work/_temp/comparison.json"
+  ],
+  "started_at": "2026-12-25T16:33:14.199139+00:00",
+  "host": {
+    "key": "linux-x86_64",
+    "hostname": "redacted",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+    "cpus": 4,
+    "loadavg_start": [
+      1.39453125,
+      0.64892578125,
+      0.255859375
+    ],
+    "free_disk_bytes": 113000665088,
+    "storage": {
+      "workdir": "/home/runner/work/_temp/organized",
+      "id": 28,
+      "target": "/",
+      "source": "/dev/nvme0n1p1",
+      "fstype": "ext4",
+      "maj:min": "259:1"
+    },
+    "python": "3.12.16",
+    "github": {
+      "GITHUB_RUN_ID": "51814041976",
+      "GITHUB_RUN_ATTEMPT": "1",
+      "GITHUB_JOB": "compare",
+      "RUNNER_NAME": "GitHub Actions 1000476478",
+      "ImageVersion": "20261214.36.1"
+    }
+  },
+  "evidence": {
+    "wheel": {
+      "archive": "benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_x86_64.whl",
+      "sha256": "729f236b70160f96d0c11dfb52c7df83b7ed28bfd7cc705d5dc78ec006440b3e",
+      "version": "0.4.10"
+    },
+    "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+    "source_dirty": false,
+    "hostname": "redacted",
+    "cpu_model": "AMD EPYC 9V74 80-Core Processor"
+  },
+  "limitations": [
+    "Both arms write Zstandard. The plain Parquet budgets were measured with Snappy and are unchanged.",
+    "One Python bytecode cache serves every worker of the run and both arms of each case are run once, untimed, at SF 0.01 before its first timed sample, so the timed window excludes compiling Python source."
+  ],
+  "settings": {
+    "codec": "zstd",
+    "row_group_rows": 122880,
+    "runs": 3,
+    "worker_timeout_s": 900.0,
+    "validation_timeout_s": 3600.0,
+    "validation_memory_limit_mib": 3072,
+    "cleared_thread_env": [
+      "RAYON_NUM_THREADS",
+      "RAYON_RS_NUM_CPUS",
+      "OMP_NUM_THREADS",
+      "OMP_THREAD_LIMIT",
+      "ARROW_IO_THREADS"
+    ],
+    "budget_basis": "2x the plain Parquet budgets of docs/internal/adr/adr-benchbox-datagen.md: median wall time and every sample's peak RSS.",
+    "rss_accounting": "The larger of the worker OS high-water mark at work completion and the process-tree peak sampled every 20 ms during the work window.",
+    "diagnostic_reason": null
+  },
+  "complete": true,
+  "ok": true,
+  "run_failures": [],
+  "warmup_failures": [],
+  "results": [
+    {
+      "case": "vector_search",
+      "scale": 10.0,
+      "table": "vectors",
+      "layout": {
+        "mode": "sort",
+        "spec": {
+          "version": 1,
+          "sort": [
+            {
+              "column": "category",
+              "direction": "asc",
+              "nulls": "last"
+            },
+            {
+              "column": "id",
+              "direction": "asc",
+              "nulls": "last"
+            }
+          ]
+        }
+      },
+      "plain_budget": [
+        80.0,
+        1024
+      ],
+      "organized_budget": [
+        160.0,
+        2048
+      ],
+      "verdict": "pass",
+      "detail": "median wall 41.96 s and peak RSS 903 MiB are within budget",
+      "samples": [
+        {
+          "arm": "plain",
+          "repetition": 0,
+          "command": [
+            "/home/runner/work/benchbox/benchbox/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "vector_search",
+            "10.0",
+            "/home/runner/work/_temp/organized/vector_search-mq8ojq1k/plain",
+            "plain"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            1.33349609375,
+            0.66064453125,
+            0.2646484375
+          ],
+          "free_disk_before_bytes": 112960581632,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 37.646147055,
+          "sampled_tree_peak_rss_mib": 352.01953125,
+          "peak_scratch_bytes": 4840263241,
+          "free_disk_after_bytes": 108120293376,
+          "loadavg_end": [
+            1.56640625,
+            0.80078125,
+            0.3291015625
+          ],
+          "data": "data",
+          "wall_s": 35.71386680200001,
+          "worker_setup_peak_rss_mib": 205.2890625,
+          "worker_peak_rss_mib": 351.7265625,
+          "cpu_scope": {
+            "cpu_capacity": 4.0,
+            "available_cpus": 4,
+            "affinity": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "arrow_cpu_pool": 4,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "/tmp/organized-wheel-6ht8gphm/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 352.01953125,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_x86_64.whl",
+              "sha256": "729f236b70160f96d0c11dfb52c7df83b7ed28bfd7cc705d5dc78ec006440b3e",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+            "workers": 4
+          },
+          "sha256": {
+            "_datagen_manifest.json": "c9d32e324db4090677f6617a7de60a29442beabfbe1edcbb0d2bc76b6b89bd30",
+            "vector_queries.parquet": "d7dbefef79951f02057c8e42d9867b1862f4b3207f871a33f0d65a50c39eda42",
+            "vectors.parquet": "38d68e903599b5a3c8b38cec19c1c58c0301f48a44dd7972907aba9799f60da1"
+          }
+        },
+        {
+          "arm": "organized",
+          "repetition": 0,
+          "command": [
+            "/home/runner/work/benchbox/benchbox/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "vector_search",
+            "10.0",
+            "/home/runner/work/_temp/organized/vector_search-mq8ojq1k/organized",
+            "organized"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            1.56640625,
+            0.80078125,
+            0.3291015625
+          ],
+          "free_disk_before_bytes": 108120285184,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 44.13190802599999,
+          "sampled_tree_peak_rss_mib": 901.0703125,
+          "peak_scratch_bytes": 10151830486,
+          "free_disk_after_bytes": 103279099904,
+          "loadavg_end": [
+            2.7783203125,
+            1.22119140625,
+            0.4951171875
+          ],
+          "data": "data",
+          "wall_s": 41.95630618199996,
+          "worker_setup_peak_rss_mib": 204.95703125,
+          "worker_peak_rss_mib": 903.40234375,
+          "cpu_scope": {
+            "cpu_capacity": 4.0,
+            "available_cpus": 4,
+            "affinity": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "arrow_cpu_pool": 4,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "/tmp/organized-wheel-6ht8gphm/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 903.40234375,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_x86_64.whl",
+              "sha256": "729f236b70160f96d0c11dfb52c7df83b7ed28bfd7cc705d5dc78ec006440b3e",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+            "workers": 4
+          },
+          "sha256": {
+            "_datagen_manifest.json": "ba27d6a09c4b0e7111c970a18e8758c424320d15b717c246e693f1dbb8b8bda3",
+            "vector_queries.parquet": "d7dbefef79951f02057c8e42d9867b1862f4b3207f871a33f0d65a50c39eda42",
+            "vectors.parquet": "2f4e990c7e0c2498c2277538dbb4a0b0b545204f68a83334020cd6f5ef586eab"
+          },
+          "validation": {
+            "table_rows": {
+              "vectors": 10000000,
+              "vector_queries": 100
+            },
+            "organized_files": 1,
+            "method": "full",
+            "memory_limit_mib": 3072,
+            "spill_directory": "/home/runner/work/_temp/organized/vector_search-mq8ojq1k/validation/spill",
+            "seconds": 236.230625208
+          },
+          "peak_validation_spill_bytes": 0
+        },
+        {
+          "arm": "organized",
+          "repetition": 1,
+          "command": [
+            "/home/runner/work/benchbox/benchbox/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "vector_search",
+            "10.0",
+            "/home/runner/work/_temp/organized/vector_search-5pbz6y9_/organized",
+            "organized"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            5.67724609375,
+            3.83984375,
+            1.75830078125
+          ],
+          "free_disk_before_bytes": 112959856640,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 43.64437517299996,
+          "sampled_tree_peak_rss_mib": 886.60546875,
+          "peak_scratch_bytes": 10152551382,
+          "free_disk_after_bytes": 108118671360,
+          "loadavg_end": [
+            4.19140625,
+            3.6748046875,
+            1.791015625
+          ],
+          "data": "data",
+          "wall_s": 41.249776636000036,
+          "worker_setup_peak_rss_mib": 205.21875,
+          "worker_peak_rss_mib": 894.4453125,
+          "cpu_scope": {
+            "cpu_capacity": 4.0,
+            "available_cpus": 4,
+            "affinity": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "arrow_cpu_pool": 4,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "/tmp/organized-wheel-6ht8gphm/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 894.4453125,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_x86_64.whl",
+              "sha256": "729f236b70160f96d0c11dfb52c7df83b7ed28bfd7cc705d5dc78ec006440b3e",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+            "workers": 4
+          },
+          "sha256": {
+            "_datagen_manifest.json": "ba27d6a09c4b0e7111c970a18e8758c424320d15b717c246e693f1dbb8b8bda3",
+            "vector_queries.parquet": "d7dbefef79951f02057c8e42d9867b1862f4b3207f871a33f0d65a50c39eda42",
+            "vectors.parquet": "2f4e990c7e0c2498c2277538dbb4a0b0b545204f68a83334020cd6f5ef586eab"
+          },
+          "validation": {
+            "method": "sha256",
+            "validated_repetition": 0
+          }
+        },
+        {
+          "arm": "plain",
+          "repetition": 1,
+          "command": [
+            "/home/runner/work/benchbox/benchbox/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "vector_search",
+            "10.0",
+            "/home/runner/work/_temp/organized/vector_search-5pbz6y9_/plain",
+            "plain"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            4.095703125,
+            3.66357421875,
+            1.7978515625
+          ],
+          "free_disk_before_bytes": 108118667264,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 38.22900413100001,
+          "sampled_tree_peak_rss_mib": 351.8125,
+          "peak_scratch_bytes": 4840263242,
+          "free_disk_after_bytes": 103278379008,
+          "loadavg_end": [
+            3.0126953125,
+            3.4375,
+            1.80224609375
+          ],
+          "data": "data",
+          "wall_s": 36.27814778200002,
+          "worker_setup_peak_rss_mib": 205.3671875,
+          "worker_peak_rss_mib": 351.50390625,
+          "cpu_scope": {
+            "cpu_capacity": 4.0,
+            "available_cpus": 4,
+            "affinity": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "arrow_cpu_pool": 4,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "/tmp/organized-wheel-6ht8gphm/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 351.8125,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_x86_64.whl",
+              "sha256": "729f236b70160f96d0c11dfb52c7df83b7ed28bfd7cc705d5dc78ec006440b3e",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+            "workers": 4
+          },
+          "sha256": {
+            "_datagen_manifest.json": "c9d32e324db4090677f6617a7de60a29442beabfbe1edcbb0d2bc76b6b89bd30",
+            "vector_queries.parquet": "d7dbefef79951f02057c8e42d9867b1862f4b3207f871a33f0d65a50c39eda42",
+            "vectors.parquet": "38d68e903599b5a3c8b38cec19c1c58c0301f48a44dd7972907aba9799f60da1"
+          }
+        },
+        {
+          "arm": "plain",
+          "repetition": 2,
+          "command": [
+            "/home/runner/work/benchbox/benchbox/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "vector_search",
+            "10.0",
+            "/home/runner/work/_temp/organized/vector_search-5u_n4a1o/plain",
+            "plain"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            2.85107421875,
+            3.39697265625,
+            1.7978515625
+          ],
+          "free_disk_before_bytes": 112959848448,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 38.415223938000054,
+          "sampled_tree_peak_rss_mib": 351.8046875,
+          "peak_scratch_bytes": 4840263241,
+          "free_disk_after_bytes": 108119564288,
+          "loadavg_end": [
+            2.16796875,
+            3.162109375,
+            1.77880859375
+          ],
+          "data": "data",
+          "wall_s": 36.48066818799998,
+          "worker_setup_peak_rss_mib": 205.109375,
+          "worker_peak_rss_mib": 351.43359375,
+          "cpu_scope": {
+            "cpu_capacity": 4.0,
+            "available_cpus": 4,
+            "affinity": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "arrow_cpu_pool": 4,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "/tmp/organized-wheel-6ht8gphm/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 351.8046875,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_x86_64.whl",
+              "sha256": "729f236b70160f96d0c11dfb52c7df83b7ed28bfd7cc705d5dc78ec006440b3e",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+            "workers": 4
+          },
+          "sha256": {
+            "_datagen_manifest.json": "c9d32e324db4090677f6617a7de60a29442beabfbe1edcbb0d2bc76b6b89bd30",
+            "vector_queries.parquet": "d7dbefef79951f02057c8e42d9867b1862f4b3207f871a33f0d65a50c39eda42",
+            "vectors.parquet": "38d68e903599b5a3c8b38cec19c1c58c0301f48a44dd7972907aba9799f60da1"
+          }
+        },
+        {
+          "arm": "organized",
+          "repetition": 2,
+          "command": [
+            "/home/runner/work/benchbox/benchbox/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "vector_search",
+            "10.0",
+            "/home/runner/work/_temp/organized/vector_search-5u_n4a1o/organized",
+            "organized"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            2.07421875,
+            3.1259765625,
+            1.7744140625
+          ],
+          "free_disk_before_bytes": 108119556096,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 44.32343007899999,
+          "sampled_tree_peak_rss_mib": 896.7421875,
+          "peak_scratch_bytes": 10147636182,
+          "free_disk_after_bytes": 103278370816,
+          "loadavg_end": [
+            2.71826171875,
+            3.15283203125,
+            1.85009765625
+          ],
+          "data": "data",
+          "wall_s": 42.34978349300002,
+          "worker_setup_peak_rss_mib": 205.43359375,
+          "worker_peak_rss_mib": 897.44921875,
+          "cpu_scope": {
+            "cpu_capacity": 4.0,
+            "available_cpus": 4,
+            "affinity": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "arrow_cpu_pool": 4,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "/tmp/organized-wheel-6ht8gphm/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 897.44921875,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_x86_64.whl",
+              "sha256": "729f236b70160f96d0c11dfb52c7df83b7ed28bfd7cc705d5dc78ec006440b3e",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+            "workers": 4
+          },
+          "sha256": {
+            "_datagen_manifest.json": "ba27d6a09c4b0e7111c970a18e8758c424320d15b717c246e693f1dbb8b8bda3",
+            "vector_queries.parquet": "d7dbefef79951f02057c8e42d9867b1862f4b3207f871a33f0d65a50c39eda42",
+            "vectors.parquet": "2f4e990c7e0c2498c2277538dbb4a0b0b545204f68a83334020cd6f5ef586eab"
+          },
+          "validation": {
+            "method": "sha256",
+            "validated_repetition": 0
+          }
+        }
+      ],
+      "summaries": {
+        "plain": {
+          "median_wall_s": 36.27814778200002,
+          "max_peak_rss_mib": 352.01953125
+        },
+        "organized": {
+          "median_wall_s": 41.95630618199996,
+          "max_peak_rss_mib": 903.40234375
+        }
+      },
+      "organized_to_plain": {
+        "median_wall_s": 1.156517318197189,
+        "max_peak_rss_mib": 2.566341533783859
+      },
+      "execution_order": [
+        "plain",
+        "organized",
+        "organized",
+        "plain",
+        "plain",
+        "organized"
+      ]
+    }
+  ]
+}
