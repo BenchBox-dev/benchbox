@@ -6,6 +6,17 @@
     "Pull request merged with required CI and hosted review."
   ],
   "context": "2026-12-25: release-0-4-11 is done in the library tracker and 0.4.11 is on PyPI, so the old blocked reason no longer applies. Scale evidence for 0.4.11 is recorded first by datagen-evidence-0-4-11-and-release-step-20261225; without it, criterion 1 is false at the larger scales.\nAlso in this change: regenerate the TPC-DS OBT SF 0.1 reference (its stamp names 0.4.10); update _project/sql-translation-ml/uv.lock; add the 768 MiB plain limit to docs/internal/adr/adr-benchbox-datagen.md; state in the guide that its measured ratios are for 0.4.10. Plain output is faster in 0.4.11 (h2odb SF 10 65.3 to 27.2 s, clickbench 64.7 to 20.0 s on hosted Linux), so plain-to-organized ratios change. tsbs_devops SF 10 is 4% slower, accepted on the library item one-parallel-parquet-writer.\nThe certification runs from its own frozen branch, so this can start before the 44 cells finish, but never while a Mac cell is being measured.\n\n2026-12-26: scale evidence for 0.4.11 is on develop (#5375). Add to this pull request: one paragraph in docs/internal/adr/adr-benchbox-datagen.md saying that ssb, h2odb, clickbench, coffeeshop, amplab, tpch_skew and joinorder_synthetic are covered only at SF 0.01 and 0.1 and tsbs_devops at 0.01 and 0.2, so larger cached data regenerates on each library release by design.",
+  "decisions": [
+    {
+      "actor": "native-table-registration",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T14:00:43Z",
+      "session": "39c7d45ebf684cada6c4813f016cbaec",
+      "source": "Owner reply in session, 2026-12-26",
+      "text": "Adopt 0.4.11 although tpch_skew SF 1 Parquet misses its 4 s limit on slower GitHub machines. Record it as an existing miss: on one machine 0.4.10 took 4.90 s and 0.4.11 4.77 s. No limit changes."
+    }
+  ],
   "description": "Problem: plain Parquet for wide tables, and Delta and Iceberg, are written on one core in 0.4.10. Outcome: BenchBox locks 0.4.11 and its wheel budget check passes on both hosts.\nCross-repository need: release-0-4-11 in the benchbox-datagen tracker must be done first.\nDecision gates: the plain SF 1 memory limit rises from 512 to 768 MiB for clickbench and vector_search only (owner, 2026-12-24). Any other Parquet miss stops adoption: BenchBox stays on 0.4.10, and a new library item for a later version records the failing case. A text-format case that misses equally with 0.4.10 is recorded as an existing miss and does not hold adoption. No other limit changes.\nGuardrails: do not move the revision or wheel that the 44 certification cells are frozen on; organized limits unchanged.",
   "sessions": [
     {
@@ -55,6 +66,14 @@
       "op": "update",
       "op_id": "1b5fee6f6c2c41638f61363a885213ef",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "native-table-registration",
+      "at": "2026-12-26T14:00:43Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "6adf8025d397426b8af063244086502d",
+      "session_id": "39c7d45ebf684cada6c4813f016cbaec"
     }
   ]
 }
