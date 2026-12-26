@@ -582,6 +582,7 @@ class TestAdapterCreateSchema:
             get_target_dialect=lambda: "bigquery",
             _ddl_options=dict,
             _create_schema_with_tuning=lambda *a, **k: "unused",
+            _create_database_container=lambda connection: None,
             logger=logging.getLogger("test"),
         )
 
