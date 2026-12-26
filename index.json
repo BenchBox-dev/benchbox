@@ -69612,6 +69612,15 @@
       "status": "open",
       "title": "TPC-DI: timing breakdowns, truthful audit proofs and one shared publication contract test"
     },
+    "tpcdi-review-c-simplify-20261226": {
+      "claim": null,
+      "needs": [
+        "tpcdi-dataframe-lakesail-20261220"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI: one DataFrame hook class, no dead profile fields, and two small defect fixes"
+    },
     "tpcdi-scale-evidence-and-limits-20261223": {
       "claim": null,
       "needs": [],

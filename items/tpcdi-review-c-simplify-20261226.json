@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "The five identical DataFrame hook classes are one implementation.",
+    "rule_ids, the unused shadow_swap property and the ClickHouse server substitution that replaces nothing are gone; shared StarRocks and Doris values are written once.",
+    "An incremental phase refuses to start without the completion record of the previous batch, in SQL and DataFrame modes.",
+    "A failed DataFrame start restores the environment and closes what it opened.",
+    "Named-parameter binding exists once, and the Doris replication setting goes through a registered DDL rule.",
+    "Production lines go down overall."
+  ],
+  "description": "Fix group C of the outside review at e7ca1d287d, landed close together so the DataFrame digests are accepted once.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T20:07:10Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f78432b712dbb4b13454ec354f2dbe76",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    }
+  ]
+}
