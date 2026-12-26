@@ -70351,6 +70351,13 @@
       "status": "done",
       "title": "Write per-engine rewrites for tpchavoc 1_v7 array aggregation"
     },
+    "tpchavoc-1v7-two-stage-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Replace TPC-Havoc 1_v7 with a portable two-stage aggregation"
+    },
     "tpchavoc-1v8-qualify-order-by-loss": {
       "claim": null,
       "needs": [],

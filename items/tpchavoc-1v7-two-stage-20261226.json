@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Results match canonical Q1 on DuckDB, DataFusion, ClickHouse and SQLite in the test suite, and on BigQuery at SF 0.1.",
+    "Comparisons separate old and new 1_v7 timings through query revisions, proven by a test.",
+    "No platform skips 1_v7, and the validator snapshot matches the runtime skip rules.",
+    "The BenchBox-only list-aggregate path is gone and only 1_v7 entries left the golden corpus.",
+    "The PR merged after required CI and a SHIP review. Decision gate: if an engine then rejects the new SQL, add a skip that quotes the observed error."
+  ],
+  "context": "Approved: owner asked for delivery after an adversarial review, chat, 2026-12-26. Live proof 2026-12-26: BigQuery SF 0.1 took 416 ms, 47 MB billed, answers within 1e-8 of 1_v2.",
+  "description": "1_v7 collects every row of four groups into arrays, so it grows with scale, needs per-engine translation, is skipped on many platforms and gave no BigQuery result in 20 minutes at SF 0.1. TPC-Havoc is meant to stress query optimizers with structural variants, and Read Primitives already covers arrays. Replace the SQL with an aggregation by ship date followed by a roll-up, keep the ID, and remove the array-only skips and translation code. Guardrails: change no other variant; keep the DataFusion rounding waiver for 1_v7; do not edit published bundles; leave the fork's list rewrites alone.",
+  "sessions": [
+    {
+      "actor": "tpchavoc-bigquery-rerun",
+      "at": "2026-12-26T03:52:54Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "af65db54f9854a579a2447da54b12624",
+      "session_id": "0fd698be9d0444f39049a8feae5a8826"
+    }
+  ]
+}
