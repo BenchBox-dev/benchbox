@@ -884,10 +884,13 @@ def mysql_wire(request) -> Iterator[MySqlWireEngine]:
 
 
 def create_version(mysql_wire: MySqlWireEngine, table: str, version: int) -> None:
-    values = " UNION ALL ".join(f"SELECT {version} AS x" for _ in range(version))
     mysql_wire.hooks.execute(
-        mysql_wire.connection, f"CREATE TABLE {table} PROPERTIES('replication_num' = '1') AS {values}"
+        mysql_wire.connection,
+        f"CREATE TABLE {table} PROPERTIES('replication_num' = '1') AS SELECT {version} AS x",
     )
+    for _ in range(version - 1):
+        mysql_wire.hooks.execute(mysql_wire.connection, f"INSERT INTO {table} VALUES ({version})")
+    assert mysql_wire.query(f"SELECT count(*), min(x), max(x) FROM {table}") == (version, version, version)
 
 
 def test_mysql_wire_table_overwrite_never_hides_or_mixes_the_table_for_other_connections(mysql_wire):
