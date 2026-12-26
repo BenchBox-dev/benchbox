@@ -5,6 +5,17 @@
     "The SF3 selection covers the behavior-bearing files the review listed, including compare_warehouses.py, from one tested selector; unknown dependencies widen it.",
     "The Delta Lake jar is cached for the PySpark reader jobs."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T22:54:59Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2026-12-26, CI and release simplification session",
+      "text": "The tested-base and evidence fixes may land now, and stop when the 0.6.1 merge pause begins. Anything unmerged then waits until 0.6.1 is published."
+    }
+  ],
   "description": "An outside review at e7ca1d287d measured it: #5393, an Athena change, ran 18 SF3 jobs (173 minutes) because CI compared the event base instead of the tested merge parent. #5385 ran 194 minutes of SF3 for three digests that need 10.",
   "sessions": [
     {
@@ -14,6 +25,14 @@
       "op": "create",
       "op_id": "1997e5162d395bb448ca4347f235f3b4",
       "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T22:54:59Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "09c097709c5f03d1e75bf4c0792bb5b1",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
