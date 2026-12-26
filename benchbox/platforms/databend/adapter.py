@@ -48,6 +48,7 @@ except ImportError:
 
 
 DEFAULT_DEPLOYMENT = "cloud"
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 _QUOTED_INTERVAL = re.compile(r"\bINTERVAL\s+'\s*(-?\d+)\s+([A-Za-z]+)\s*'", re.IGNORECASE)
 
@@ -79,7 +80,8 @@ class DatabendAdapter(PlatformAdapter):
         self.database = config.get("database") or os.environ.get("DATABEND_DATABASE") or "benchbox"
         self.admin_database = config.get("admin_database") or "default"
         self.dsn = config.get("dsn") or os.environ.get("DATABEND_DSN")
-        self.deployment_mode = select_adapter_deployment("databend", config, DEFAULT_DEPLOYMENT)
+        default_deployment = "self-hosted" if self.host in LOOPBACK_HOSTS else DEFAULT_DEPLOYMENT
+        self.deployment_mode = select_adapter_deployment("databend", config, default_deployment)
         self.deployment_selected = self.deployment_mode
         self.deployment_selected_class = deployment_class("databend", self.deployment_mode)
         self.ssl = self._coerce_bool(config.get("ssl"), self.deployment_mode == DEFAULT_DEPLOYMENT)

@@ -379,8 +379,9 @@ result; not comparable to TPC Benchmark Results."
   `docker/doris/docker-compose.yml`, `--platform-option port=19031
   --platform-option http_port=18030 --platform-option be_http_port=18040`; TPC-DI
   has run on Doris 4.0.3 only. For a Databend server you run yourself, use
-  `--platform databend` with `--platform-option host=localhost
-  --platform-option ssl=false` and its user and password, and set
+  `--platform databend:self-hosted` with `--platform-option host=...` and its
+  user and password (add `--platform-option ssl=false` for plain HTTP). A server
+  on `localhost` is recorded as self-hosted without the suffix. Set
   `BENCHBOX_ACKNOWLEDGE_BILLABLE_PLATFORM=1`, which BenchBox asks of every
   Databend run. TPC-DI needs version 1.2.925-patch-16 or newer and refuses an
   older server, which can silently drop rows from some joins;
