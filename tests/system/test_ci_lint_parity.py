@@ -130,7 +130,7 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ),
     (
         "ci.yml",
-        "native-datagen-parity",
+        "tpcdi-proof",
         "Run TPC-DI at scale 0.01 on every admitted engine from the built wheel, prove "
         "Java is never invoked and compare the warehouses",
     ): (
@@ -188,7 +188,7 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ),
     (
         "ci.yml",
-        "native-datagen-parity",
+        "tpcdi-proof",
         "Prove a TPC-DI reader sees each step only before or after it during an incremental update",
     ): (
         "Reads the warehouse during a real SF 0.01 incremental update on DuckDB, DataFusion, ClickHouse Local and "
@@ -217,7 +217,7 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ),
     (
         "ci.yml",
-        "native-datagen-parity",
+        "tpcdi-proof",
         "Compare the TPC-DI DataFrame family on Polars, DataFusion, pandas, Dask and PySpark with the canonical SQL at scale 0.01",
     ): (
         "Generates TPC-DI staging at SF 0.01, runs the canonical SQL on DuckDB and compares the family-native "
