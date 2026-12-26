@@ -3,6 +3,17 @@
     "Each scale has 219 passing variants and customer addresses that match the DuckDB generator.",
     "All three replacements are published through the normal corpus route with no defect flag removed by hand."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T20:23:46Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "owner, choice dialog, 2026-12-26",
+      "text": "One more SF 0.1 attempt is allowed after the fixes; SF 1 and SF 10 keep two each."
+    }
+  ],
   "description": "The three published results omit 1_v7 and carry defective address data. Expected: 219 passing variants per scale, only 2_v2 skipped. Gates: one more SF 0.1 attempt, two each for SF 1 and SF 10; keep a 20% reserve of the campaign cost cap; stop on any failed query, unexpected coverage or an unexplained timing change over 25%. Publish all three together. Keep the _bak20261226 datasets until the new results are accepted. Guardrails: no skipped tests, loosened limits or bypassed checks; no live drops outside BenchBox-owned test databases.",
   "sessions": [
     {
@@ -11,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "5d9d395985294ac6b5593c7a64859300",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T20:23:46Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d0d3c858ef70483d961b4f2c3d760429",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
