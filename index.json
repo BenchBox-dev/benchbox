@@ -54804,10 +54804,15 @@
       "title": "Fast-forward the primary clone so the merged guard fix takes effect"
     },
     "primary-clone-update-write-guard-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T23:25:53Z",
+        "generation": "1ddad2a6c2c446348bb8792c61b9e131",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:6118a1d27fd58942f9afd640"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Update the primary clone to load the faster write guard"
     },
     "primary-scripts-venv-not-exact-to-lock-20261112": {
