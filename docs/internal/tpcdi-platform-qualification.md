@@ -218,6 +218,22 @@ also lists the modified audit pieces that no broken warehouse made fail:
 uv run -- python scripts/tpcdi/compare_warehouses.py REFERENCE/export --audit-only --broken-matrix --audit-platform datafusion
 ```
 
+Current proofs, all on `benchbox-sqlglot` 30.41.0.9. Each has 28 matrix cases
+and SF3 and SF5 comparisons with no disagreement. The original audit SQL hash is
+`50040bd2c6d8`; hashes are the first 12 characters.
+
+| Change list | Modified SQL hash | Matrix run | SF3 and SF5 run | Modified pieces no broken warehouse failed |
+| --- | --- | --- | --- | --- |
+| DataFusion, StarRocks, Doris, PySpark SQL | `d17ba825c6e2` | 52002044889 | 52002044889 | none |
+| CedarDB | `3e24cdaca352` | 52003452567 | 52002044889 | DimAccount inactive customers |
+| PostgreSQL | `97c4abd3179d` | 52003452567 | 52002044889 | DimAccount inactive customers |
+| Trino | `6136ef5bb769` | 52003452567 | 52002044889 | none |
+| Databend | `fa0e17679fd5` | 52003452567 | 52002044889 | none |
+| ClickHouse server and ClickHouse Local | `09f56c1485fc` | 52003452567 | 52002044889 | DimAccount inactive customers |
+
+A new proof is needed only when a list's modified SQL hash changes. A fork or
+BenchBox change that leaves the hash as it is does not need one.
+
 ## Scope
 
 [The scope table](../../quality/tpcdi-scope-table.md) is the scope: it lists
