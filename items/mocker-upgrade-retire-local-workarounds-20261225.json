@@ -9,8 +9,10 @@
     "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off. Close with a merged PR, required CI and hosted review."
   ],
-  "blocked_reason": "Waiting for the owner to approve a host-wide mocker upgrade (open question on this item).",
-  "context": "Checked 2026-12-25: mocker --version 0.7.2, container 1.1.0, latest release v0.9.10 (2026-10-28). Nothing has been tested on a newer version. mocker-compose-up-wait-ignores-healthcheck-20261205 covers the healthcheck wait: test it here first, because the upgrade may make that code change unnecessary.",
+  "acceptance_met": [
+    "Decision gate 1: the owner approves the upgrade before anything is installed. It is host-wide and affects every session that uses containers. Upstream checked #106 on container 1.5.0, so container may need upgrading too."
+  ],
+  "context": "Checked 2026-12-25: mocker --version 0.7.2, container 1.1.0, latest release v0.9.10 (2026-10-28). Nothing has been tested on a newer version. mocker-compose-up-wait-ignores-healthcheck-20261205 covers the healthcheck wait: test it here first, because the upgrade may make that code change unnecessary.\n\n2026-12-26: the owner approved the upgrade (decision above), so gate 1 is met and this item is ready. Still 0.7.2. Before installing, ask the running sessions whether they use containers, including the one preparing 0.6.1 (release-v0-6-1-decision-20261220), because the upgrade could change its UAT evidence midway. Take a new backup of mcp-local-state-96d1; do not rely on the 2026-12-24 copy. While no session uses containers, also do the one live check left on uat-bring-up-start-container-service-20261205.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -71,6 +73,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "0fdbed871fe54198a06e05e1b0491f50",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T17:03:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0ab749a8e6f5421d8728cb269941f04d",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]

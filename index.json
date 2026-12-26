@@ -49438,7 +49438,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Upgrade mocker from 0.7.2 and retire the workarounds that newer versions make unnecessary"
     },
     "modin-cudf-and-dask-adapter-integration-into-cross-platform": {
