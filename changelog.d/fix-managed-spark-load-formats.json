@@ -30,6 +30,14 @@
         "fabric-spark",
         "quanton"
       ]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Synapse Spark runs no longer stop with \"'dict' object has no attribute 'lower'\" after loading data. Not yet verified on live Synapse Spark.",
+      "platforms": [
+        "synapse-spark"
+      ]
     }
   ]
 }

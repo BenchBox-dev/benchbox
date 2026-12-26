@@ -380,14 +380,8 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegist
     def get_target_dialect(self) -> str:
         return "spark"
 
-    def configure_for_benchmark(
-        self,
-        benchmark: str,
-        scale_factor: float | None = None,
-        **options: Any,
-    ) -> None:
-        self._benchmark_type = benchmark.lower()
-        self._scale_factor = scale_factor or 1.0
+    def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
+        self._benchmark_type = benchmark_type.lower()
 
         if self._benchmark_type == "tpch":
             config = SparkConfigOptimizer.for_tpch(
@@ -415,7 +409,7 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegist
             )
 
         self._spark_config = config.to_dict()
-        logger.info(f"Configured for {benchmark} at SF={self._scale_factor}")
+        logger.info(f"Configured for {benchmark_type} at SF={self._scale_factor}")
 
     def apply_platform_tuning(
         self,

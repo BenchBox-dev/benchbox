@@ -330,8 +330,7 @@ def test_the_command_in_the_error_loads_every_row(platform, options, tmp_path, m
     rerun, created, loaded = _run_cli(platform, advice[0].split(), tmp_path, monkeypatch)
 
     assert loaded == TPCH_ROWS, rerun.output
-    if platform != "synapse-spark":
-        assert rerun.exit_code == 0, rerun.output
+    assert rerun.exit_code == 0, rerun.output
 
 
 def test_only_platforms_with_external_mode_claim_it(monkeypatch):
