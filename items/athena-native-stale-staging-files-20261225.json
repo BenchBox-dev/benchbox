@@ -4,6 +4,11 @@
     "A row-count mismatch after a native load is never only a warning.",
     "No file outside a BenchBox-written set is deleted."
   ],
+  "acceptance_met": [
+    "A test reproduces the stale-file read on the old code, or the item records why it cannot happen.",
+    "A row-count mismatch after a native load is never only a warning.",
+    "No file outside a BenchBox-written set is deleted."
+  ],
   "context": "Recorded as an accepted limit when external-upload-rollout closed. The audit rated it a possible wrong number.",
   "description": "## Problem\nAthena native loads write to fixed S3 folders named after the database and table. `_upload_files_to_s3` in benchbox/platforms/athena.py does not remove or check what is already there. If an earlier load left files with other names, such as a different shard count, Athena reads both sets. Text mode only logs a row-count warning and then reports the wrong count as the result. Parquet mode is exposed when its staging cleanup is off or failed.\nFound by reading code; not reproduced. External mode is not affected: it uses one folder per dataset.\n\n## Change\nReproduce it with a fake S3 client first. Then use the smallest fix: a separate folder per dataset through the shared upload helper, or an error when unexpected files are present. Parquet mode also reuses a fixed final folder: it drops the table but not its files, and Athena is documented to reject CREATE TABLE AS into a folder that is not empty. `_cleanup_staging` already deletes everything under the staging prefix; limit it to files this load uploaded.\n\n## Decision gates\n- If it cannot be reproduced, record why and close without a code change.\n- Deleting S3 files that BenchBox cannot prove it wrote is not allowed. If a fix seems to need that, stop and ask the owner.\n- Changing where existing users' native tables live needs the owner.\n\n## Verification rubric\nPass: a test that loads 4 shards and then 2 shards into the same database gives the rows of the second load only, or a clear error before any query, in both text and Parquet modes. The fake S3 and Athena reject CREATE TABLE AS into a non-empty folder, and a second Parquet load still gives the right rows.\nFail: a row-count mismatch ends in a warning, or a file BenchBox did not write is deleted.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.",
   "links": [
@@ -35,6 +40,14 @@
       "generation": "afc6d2684b954655a486a809f21659ea",
       "op": "take",
       "op_id": "3d88c92bf62449af91cd26d7aef6d3b4",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T16:50:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8cabd724d36646b0a2123824e2387784",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]
