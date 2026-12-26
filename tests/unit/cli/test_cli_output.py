@@ -597,6 +597,7 @@ class TestResultExporter:
             "stream",
             "class",
             "label",
+            "run_type",
         ]
         assert headers == expected_headers
 
