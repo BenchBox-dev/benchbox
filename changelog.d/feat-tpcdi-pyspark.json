@@ -4,7 +4,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "Run TPC-DI in SQL mode on PySpark 4.2.0 with Delta Lake 4.5.0 tables, with the historical load, both incremental updates and the automated audit."
+      "text": "Run TPC-DI in SQL mode on PySpark 4.2.0 with Delta Lake 4.5.0 tables, with the historical load, both incremental updates and the automated audit. Known limitation: a fault in Spark 4.2.0 can, very rarely, make a run fail with `Block ... does not exist`. The run is then reported as invalid, with no wrong results; run it again."
     }
   ]
 }

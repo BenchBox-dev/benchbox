@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "--table-format parquet now works on ClickHouse Local and Server, DuckLake, Starburst, Velox, pg_mooncake, PySpark and Snowpark Connect. Snowpark Connect was tested offline only, not against a live account, and says so in a warning."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A --table-format that the platform does not support is now refused before any data is generated, including on load-only runs."
+    }
+  ]
+}

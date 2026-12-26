@@ -69,6 +69,21 @@ class _VisibilitySession:
         self.client.close()
 
 
+def _as_declared(client: Any, table: str, clone: str) -> str:
+    declared = client.execute(f"DESCRIBE {table}")
+    if client.execute(f"DESCRIBE {clone}") == declared:
+        return clone
+    relation = f"{clone}__declared"
+    client.execute(f"DROP TABLE IF EXISTS {relation}")
+    client.execute(f"CREATE TABLE {relation} AS {table}")
+    try:
+        client.execute(f"INSERT INTO {relation} SELECT * FROM {clone} SETTINGS insert_null_as_default = 0")
+    except BaseException:
+        client.execute(f"DROP TABLE {relation}")
+        raise
+    return relation
+
+
 class ClickHouseLocalTPCDIHooks(TPCDIHooks):
     platform = PLATFORM
 
@@ -174,23 +189,30 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
 
     def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
         client = _client(connection)
-        with self._visibility_lock:
-            exchanged = []
-            try:
-                for table, clone in swaps.items():
-                    if table.lower() != SHARED_APPEND_TABLE:
-                        exchange = f"EXCHANGE TABLES {table.lower()} AND {clone}"
+        declared: dict[str, str] = {}
+        try:
+            for table, clone in swaps.items():
+                if table.lower() != SHARED_APPEND_TABLE:
+                    declared[table.lower()] = _as_declared(client, table.lower(), clone)
+            with self._visibility_lock:
+                exchanged = []
+                try:
+                    for table, relation in declared.items():
+                        exchange = f"EXCHANGE TABLES {table} AND {relation}"
                         client.execute(exchange)
                         exchanged.append(exchange)
-                for table, clone in swaps.items():
-                    if table.lower() == SHARED_APPEND_TABLE:
-                        client.execute(f"INSERT INTO {SHARED_APPEND_TABLE} SELECT * FROM {clone}")
-            except BaseException:
-                for exchange in reversed(exchanged):
-                    client.execute(exchange)
-                raise
-            for clone in swaps.values():
-                self.drop_table(connection, clone)
+                    for table, clone in swaps.items():
+                        if table.lower() == SHARED_APPEND_TABLE:
+                            client.execute(f"INSERT INTO {SHARED_APPEND_TABLE} SELECT * FROM {clone}")
+                except BaseException:
+                    for exchange in reversed(exchanged):
+                        client.execute(exchange)
+                    raise
+        finally:
+            for relation in set(declared.values()).difference(swaps.values()):
+                self.drop_table(connection, relation)
+        for clone in swaps.values():
+            self.drop_table(connection, clone)
 
     def drop_table(self, connection: Any, table: str) -> None:
         client = _client(connection)

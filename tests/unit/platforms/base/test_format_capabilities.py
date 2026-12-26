@@ -841,7 +841,7 @@ def test_motherduck_takes_only_parquet():
     assert get_supported_formats("MotherDuck") == ["parquet"]
 
 
-@pytest.mark.parametrize("platform", ["CedarDB", "cudf-df", "polars-df", "Pandas", "PySpark"])
+@pytest.mark.parametrize("platform", ["CedarDB", "cudf-df", "polars-df", "Pandas"])
 def test_platforms_without_proof_claim_no_table_format(platform):
     assert get_supported_formats(platform) == []
 
