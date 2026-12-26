@@ -15,6 +15,8 @@ from benchbox.core.benchmark_mixins import duckdb_insert_from_csv
 from benchbox.core.data_fetch.logical_hash import LogicalColumn, logical_table_hash_from_parquet
 from benchbox.core.dataframe.benchmark_suite import SQLVsDataFrameBenchmark
 from benchbox.core.datavault.etl.transformer import DataVaultETLTransformer
+from benchbox.core.platform_manifest import PLATFORM_MANIFEST
+from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.primitives.generator_base import PrimitivesDataGeneratorBase
 from benchbox.core.semi_structured.layouts import inspect_file
 from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN
@@ -24,6 +26,7 @@ from benchbox.platforms.base.data_loading import DuckDBNativeHandler, DuckDBParq
 from benchbox.platforms.base.external_scan import detect_external_scan
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.ducklake import DuckLakeAdapter, _DuckLakeCursorConnection
+from benchbox.platforms.gizmosql import GizmoSQLAdapter, GizmoSQLConnection
 from benchbox.platforms.hardcharger import HardchargerAdapter
 from benchbox.platforms.motherduck import MotherDuckAdapter
 from benchbox.utils.hive_paths import hive_parquet_select
@@ -258,13 +261,14 @@ def write_bulk_file(root: Path, rows: int) -> None:
 
 
 def run_connection(engine: str, database: Path):
-    if engine == "hardcharger":
-        return adbc_driver_duckdb.dbapi.connect(str(database), autocommit=True)
+    if engine in ("hardcharger", "gizmosql"):
+        session = adbc_driver_duckdb.dbapi.connect(str(database), autocommit=True)
+        return GizmoSQLConnection(session) if engine == "gizmosql" else session
     connection = duckdb.connect(str(database))
     return _DuckLakeCursorConnection(connection, catalog="run") if engine == "ducklake" else connection
 
 
-@pytest.mark.parametrize("engine", ["duckdb", "ducklake", "motherduck", "hardcharger"])
+@pytest.mark.parametrize("engine", ["duckdb", "ducklake", "motherduck", "hardcharger", "gizmosql"])
 def test_bulk_load_in_a_run_reads_only_the_named_file(named, engine, tmp_path, monkeypatch):
     write_bulk_file(named, 1)
     write_bulk_file(named.parent / NEIGHBOUR_OF[named.name], 2)
@@ -273,6 +277,7 @@ def test_bulk_load_in_a_run_reads_only_the_named_file(named, engine, tmp_path, m
         "ducklake": lambda: DuckLakeAdapter(metadata_path=tmp_path / "m.ducklake", data_path=tmp_path / "lake"),
         "motherduck": lambda: MotherDuckAdapter(token="unused"),
         "hardcharger": lambda: HardchargerAdapter(dry_run=True),
+        "gizmosql": lambda: GizmoSQLAdapter(),
     }[engine]()
     benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=named)
     monkeypatch.setattr(benchmark, "is_setup", lambda connection: True)
@@ -288,3 +293,11 @@ def test_bulk_load_in_a_run_reads_only_the_named_file(named, engine, tmp_path, m
 
         assert result["status"] == "SUCCESS", result
         assert cursor.fetchall() == [(0,)]
+
+
+@pytest.mark.parametrize(
+    "platform",
+    [entry.key for entry in PLATFORM_MANIFEST if entry.metadata_dict()["capabilities"].get("sql_dialect") == "duckdb"],
+)
+def test_every_duckdb_dialect_adapter_escapes_bulk_load_paths(platform):
+    assert PlatformRegistry.get_adapter_class(platform).reads_duckdb_path_patterns
