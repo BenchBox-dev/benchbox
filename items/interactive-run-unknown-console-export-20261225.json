@@ -5,7 +5,7 @@
     "One real interactive TPC-H SF 0.01 run on DuckDB in a terminal reaches the end; the transcript summary is recorded here. If the tuning wizard asks for constraints DuckDB does not apply, record that too.",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
-  "context": "Probed 2026-12-25: the default is ['json','console'] (benchbox/cli/config.py:236) and exporter.py writes the JSON and then raises. The same lines are in v0.6.0. A subagent saw the failure in a real terminal. Code: benchbox/cli/run_interactive.py:783-792, core/results/exporter.py:237-252.",
+  "context": "Probed 2026-12-25: the default is ['json','console'] (benchbox/cli/config.py:236) and exporter.py writes the JSON and then raises. The same lines are in v0.6.0. A subagent saw the failure in a real terminal. Code: benchbox/cli/run_interactive.py:783-792, core/results/exporter.py:237-252.\n\n2026-12-26: the owner authorised this fix for 0.6.1 (choice dialog). In progress by the native data session (branch fix/release-blockers, or chore/datagen-evidence-0-4-11 for the evidence item). Do not start it elsewhere.",
   "description": "Problem: an interactive run with the default configuration writes its JSON result, then raises 'Unknown export format: console'. Charts, --publish and saving the run for quick restart never happen. Outcome: a default interactive run finishes cleanly.\nDecision gates: change the default to json and drop 'console' from saved configurations when they are read; do not add a console exporter unless a user need is found.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
     {
@@ -14,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "7ea7b744c83e49439d882d558a9b5f32",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T02:25:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7d1d712aff544300b56e97c4e29adcde",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
