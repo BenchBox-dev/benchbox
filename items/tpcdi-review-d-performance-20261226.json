@@ -2,6 +2,17 @@
   "acceptance": [
     "The owner has chosen the work from measured timings."
   ],
+  "decisions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T23:19:04Z",
+      "session": "6d1604c3732f4728acecf0307647b785",
+      "source": "Owner, choice dialog in the TPC-DI lead session, 2026-12-26",
+      "text": "Do all three: market history (PostgreSQL, then Dask, then StarRocks and Doris), the audit on Databend and PostgreSQL, and the Databend trades table. Results must be identical; stop on an engine without a clear gain. Merge after groups A to C. It counts as part of the closeout."
+    }
+  ],
   "description": "Fix group D of the outside review. Not approved yet: bring the owner the group B timings first.",
   "sessions": [
     {
@@ -10,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "0b2ed846a3b89a1b554c07a53174e6ff",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T23:19:04Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e56badb7bd555c41bfe7ff08cf7ef94c",
       "session_id": "6d1604c3732f4728acecf0307647b785"
     }
   ]
