@@ -1947,6 +1947,10 @@ jobs:
           uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v -s \
             tests/integration/core/test_tpcdi_concurrent_reader_visibility.py -k "$platform"
 
+      - name: Show the failed Doris statements in the frontend logs
+        if: ${{ failure() && matrix.engine == 'doris' }}
+        run: docker compose -f docker/doris/docker-compose.yml exec -T doris bash -s < scripts/tpcdi/doris_failed_reads.sh
+
       - name: Check that values that cannot be converted fail the Stream Load
         if: ${{ matrix.engine == 'starrocks' || matrix.engine == 'doris' }}
         run: |

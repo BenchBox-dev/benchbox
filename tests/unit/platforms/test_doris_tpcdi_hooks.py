@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from benchbox.core.tpcdi.etl.ingest_spec import parse_ingest_spec
@@ -19,7 +21,10 @@ def test_stream_load_reads_empty_fields_as_null_without_column_expressions():
     assert headers["columns"] == "dm_date,dm_s_symb,dm_close,dm_high,dm_low,dm_vol,filename='/data/o\\'brien.txt'"
 
 
-def test_a_table_is_published_with_one_replace_statement():
-    assert DorisTPCDIHooks(None).swap_statement("DimTrade", "DimTrade__shadow") == (
-        "ALTER TABLE DimTrade REPLACE WITH TABLE DimTrade__shadow"
+def test_a_table_is_overwritten_with_the_table_keyword_and_named_columns(monkeypatch):
+    hooks = DorisTPCDIHooks(None)
+    monkeypatch.setattr(hooks, "execute", lambda *_: SimpleNamespace(fetchall=lambda: [("TradeID",), ("Status",)]))
+
+    assert hooks.overwrite_statement(None, "DimTrade", "DimTrade__shadow") == (
+        "INSERT OVERWRITE TABLE DimTrade (`TradeID`, `Status`) SELECT `TradeID`, `Status` FROM DimTrade__shadow"
     )
