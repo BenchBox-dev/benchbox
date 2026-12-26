@@ -2,6 +2,7 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+import copy
 import shutil
 import sys
 import tempfile
@@ -1413,3 +1414,44 @@ def test_platform_status_orders_stable_platforms_before_experimental_ones() -> N
 
     assert stable_rows and experimental_rows, "fixture assumption changed"
     assert max(stable_rows) < min(experimental_rows)
+
+
+@pytest.mark.parametrize(
+    ("command", "args"),
+    [
+        (platform_status, ["hardcharger"]),
+        (check_platforms, ["hardcharger"]),
+        (enable_platform, ["hardcharger"]),
+        (install_platform, ["hardcharger"]),
+        (list_platforms, ["--format", "simple", "--all"]),
+    ],
+)
+def test_missing_driver_output_keeps_the_install_extra(tmp_path, command, args):
+    manager = PlatformManager(config_path=tmp_path / "platforms.yaml")
+    info = copy.copy(manager.detect_platforms()["hardcharger"])
+    info.available = info.enabled = False
+    with (
+        patch.object(manager, "detect_platforms", return_value={"hardcharger": info}),
+        patch.object(PlatformRegistry, "get_platform_info", return_value=info),
+        patch("benchbox.cli.platform.get_platform_manager", return_value=manager),
+        patch("benchbox.cli.platform.check_platform_readiness", return_value=[]),
+    ):
+        result = CliRunner().invoke(command, args)
+
+    assert "uv add 'benchbox[hardcharger]'" in result.output
+
+
+@pytest.mark.parametrize("command", [platform_status, install_platform])
+def test_missing_driver_output_keeps_requirement_extras(tmp_path, command):
+    manager = PlatformManager(config_path=tmp_path / "platforms.yaml")
+    info = copy.copy(manager.detect_platforms()["postgresql"])
+    info.available = info.enabled = False
+    with (
+        patch.object(manager, "detect_platforms", return_value={"postgresql": info}),
+        patch.object(PlatformRegistry, "get_platform_info", return_value=info),
+        patch("benchbox.cli.platform.get_platform_manager", return_value=manager),
+        patch("benchbox.cli.platform.check_platform_readiness", return_value=[]),
+    ):
+        result = CliRunner().invoke(command, ["postgresql"])
+
+    assert "psycopg[binary]>=3.1" in result.output

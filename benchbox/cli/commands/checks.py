@@ -79,9 +79,9 @@ def _show_matrix(
 
     console.print(table)
     console.print("\n[dim]Alternative installation methods:[/dim]")
-    console.print('[dim]  • pip-compatible: uv pip install "benchbox[extras]"[/dim]')
-    console.print('[dim]  • pip:  python -m pip install "benchbox[extras]"[/dim]')
-    console.print('[dim]  • pipx: pipx install "benchbox[extras]"[/dim]')
+    console.print(r'[dim]  • pip-compatible: uv pip install "benchbox\[extras]"[/dim]')
+    console.print(r'[dim]  • pip:  python -m pip install "benchbox\[extras]"[/dim]')
+    console.print(r'[dim]  • pipx: pipx install "benchbox\[extras]"[/dim]')
 
     scenarios = get_installation_scenarios()
     multi_group = [s for s in scenarios if len(s.dependency_groups) > 1]
@@ -116,7 +116,7 @@ def _show_platform(
     else:
         console.print(f"[red]❌ {platform} missing dependencies: {', '.join(missing)}[/red]")
         console.print(f"\nExtra: [yellow]{dep_info.extra_name}[/yellow]")
-        console.print(dep_info.get_install_message())
+        console.print(dep_info.get_install_message(), markup=False)
         console.print("\nNeed help comparing extras? Run: benchbox check-deps --matrix")
 
     if verbose:
