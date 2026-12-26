@@ -1,0 +1,598 @@
+{
+  "command": [
+    "/home/runner/work/benchbox/benchbox/.venv/bin/python",
+    "-m",
+    "_project.scripts.measure_datagen_organized",
+    "--released-wheel",
+    "/home/runner/work/_temp/benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_x86_64.whl",
+    "--workdir",
+    "/home/runner/work/_temp/organized",
+    "--case",
+    "h2odb",
+    "--scales",
+    "1",
+    "--runs",
+    "3",
+    "--timeout",
+    "900",
+    "--validation-timeout",
+    "3600",
+    "--report",
+    "/home/runner/work/_temp/comparison.json"
+  ],
+  "started_at": "2026-12-25T16:11:28.943340+00:00",
+  "host": {
+    "key": "linux-x86_64",
+    "hostname": "redacted",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+    "cpus": 4,
+    "loadavg_start": [
+      1.1533203125,
+      0.57568359375,
+      0.22900390625
+    ],
+    "free_disk_bytes": 113000681472,
+    "storage": {
+      "workdir": "/home/runner/work/_temp/organized",
+      "id": 28,
+      "target": "/",
+      "source": "/dev/sda1",
+      "fstype": "ext4",
+      "maj:min": "8:1"
+    },
+    "python": "3.12.16",
+    "github": {
+      "GITHUB_RUN_ID": "51812185883",
+      "GITHUB_RUN_ATTEMPT": "1",
+      "GITHUB_JOB": "compare",
+      "RUNNER_NAME": "GitHub Actions 1000476374",
+      "ImageVersion": "20261214.36.1"
+    }
+  },
+  "evidence": {
+    "wheel": {
+      "archive": "benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_x86_64.whl",
+      "sha256": "729f236b70160f96d0c11dfb52c7df83b7ed28bfd7cc705d5dc78ec006440b3e",
+      "version": "0.4.10"
+    },
+    "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+    "source_dirty": false,
+    "hostname": "redacted",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz"
+  },
+  "limitations": [
+    "Both arms write Zstandard. The plain Parquet budgets were measured with Snappy and are unchanged.",
+    "One Python bytecode cache serves every worker of the run and both arms of each case are run once, untimed, at SF 0.01 before its first timed sample, so the timed window excludes compiling Python source."
+  ],
+  "settings": {
+    "codec": "zstd",
+    "row_group_rows": 122880,
+    "runs": 3,
+    "worker_timeout_s": 900.0,
+    "validation_timeout_s": 3600.0,
+    "validation_memory_limit_mib": 3072,
+    "cleared_thread_env": [
+      "RAYON_NUM_THREADS",
+      "RAYON_RS_NUM_CPUS",
+      "OMP_NUM_THREADS",
+      "OMP_THREAD_LIMIT",
+      "ARROW_IO_THREADS"
+    ],
+    "budget_basis": "2x the plain Parquet budgets of docs/internal/adr/adr-benchbox-datagen.md: median wall time and every sample's peak RSS.",
+    "rss_accounting": "The larger of the worker OS high-water mark at work completion and the process-tree peak sampled every 20 ms during the work window.",
+    "diagnostic_reason": null
+  },
+  "complete": true,
+  "ok": true,
+  "run_failures": [],
+  "warmup_failures": [],
+  "results": [
+    {
+      "case": "h2odb",
+      "scale": 1.0,
+      "table": "trips",
+      "layout": {
+        "mode": "sort",
+        "spec": {
+          "version": 1,
+          "parquet": {
+            "row_group_rows": 122880
+          },
+          "sort": [
+            {
+              "column": "pickup_datetime",
+              "direction": "asc",
+              "nulls": "last"
+            }
+          ]
+        }
+      },
+      "plain_budget": [
+        6.0,
+        512
+      ],
+      "organized_budget": [
+        12.0,
+        1024
+      ],
+      "verdict": "pass",
+      "detail": "median wall 7.36 s and peak RSS 497 MiB are within budget",
+      "samples": [
+        {
+          "arm": "plain",
+          "repetition": 0,
+          "command": [
+            "/home/runner/work/benchbox/benchbox/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "h2odb",
+            "1.0",
+            "/home/runner/work/_temp/organized/h2odb-yz8cpwyf/plain",
+            "plain"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            1.1865234375,
+            0.61328125,
+            0.24755859375
+          ],
+          "free_disk_before_bytes": 112960626688,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 9.535759697999993,
+          "sampled_tree_peak_rss_mib": 245.41796875,
+          "peak_scratch_bytes": 576848938,
+          "free_disk_after_bytes": 112383766528,
+          "loadavg_end": [
+            1.1572265625,
+            0.62646484375,
+            0.25634765625
+          ],
+          "data": "data",
+          "wall_s": 7.7509116989999995,
+          "worker_setup_peak_rss_mib": 193.7421875,
+          "worker_peak_rss_mib": 245.19140625,
+          "cpu_scope": {
+            "cpu_capacity": 4.0,
+            "available_cpus": 4,
+            "affinity": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "arrow_cpu_pool": 4,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "/tmp/organized-wheel-l9oefmfh/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 245.41796875,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_x86_64.whl",
+              "sha256": "729f236b70160f96d0c11dfb52c7df83b7ed28bfd7cc705d5dc78ec006440b3e",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+            "workers": 4
+          },
+          "sha256": {
+            "_datagen_manifest.json": "f85cf4c3040eb534e9cd958538bf6b1dbade1e62979de501fe8b5348e50ffd69",
+            "trips.parquet": "a3a1c986b6fdc837390f1d607353026aef9c33fcfaef36e5bc379dafd92ea19a"
+          }
+        },
+        {
+          "arm": "organized",
+          "repetition": 0,
+          "command": [
+            "/home/runner/work/benchbox/benchbox/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "h2odb",
+            "1.0",
+            "/home/runner/work/_temp/organized/h2odb-yz8cpwyf/organized",
+            "organized"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            1.1572265625,
+            0.62646484375,
+            0.25634765625
+          ],
+          "free_disk_before_bytes": 112383758336,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 9.120212080000016,
+          "sampled_tree_peak_rss_mib": 459.609375,
+          "peak_scratch_bytes": 1071560499,
+          "free_disk_after_bytes": 111827062784,
+          "loadavg_end": [
+            1.2802734375,
+            0.671875,
+            0.27587890625
+          ],
+          "data": "data",
+          "wall_s": 7.423357960999994,
+          "worker_setup_peak_rss_mib": 193.7421875,
+          "worker_peak_rss_mib": 463.8671875,
+          "cpu_scope": {
+            "cpu_capacity": 4.0,
+            "available_cpus": 4,
+            "affinity": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "arrow_cpu_pool": 4,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "/tmp/organized-wheel-l9oefmfh/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 463.8671875,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_x86_64.whl",
+              "sha256": "729f236b70160f96d0c11dfb52c7df83b7ed28bfd7cc705d5dc78ec006440b3e",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+            "workers": 4
+          },
+          "sha256": {
+            "_datagen_manifest.json": "b94b72b3c908e91bddb54f31199947cc1c3ec49ed7d333a884df42111b8d32c9",
+            "trips.parquet": "7af77a4d41ffa9f353f40e80004cc93b1ecbc1b03bf0b0ff167da8d446dd8f58"
+          },
+          "validation": {
+            "table_rows": {
+              "trips": 10000000
+            },
+            "organized_files": 1,
+            "method": "full",
+            "memory_limit_mib": 3072,
+            "spill_directory": "/home/runner/work/_temp/organized/h2odb-yz8cpwyf/validation/spill",
+            "seconds": 10.922317367999995
+          },
+          "peak_validation_spill_bytes": 0
+        },
+        {
+          "arm": "organized",
+          "repetition": 1,
+          "command": [
+            "/home/runner/work/benchbox/benchbox/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "h2odb",
+            "1.0",
+            "/home/runner/work/_temp/organized/h2odb-vksudhbk/organized",
+            "organized"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            2.00634765625,
+            0.84814453125,
+            0.33740234375
+          ],
+          "free_disk_before_bytes": 112960028672,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 9.045223821999997,
+          "sampled_tree_peak_rss_mib": 495.3359375,
+          "peak_scratch_bytes": 1064728987,
+          "free_disk_after_bytes": 112403333120,
+          "loadavg_end": [
+            2.40576171875,
+            0.9697265625,
+            0.3828125
+          ],
+          "data": "data",
+          "wall_s": 7.349365728999999,
+          "worker_setup_peak_rss_mib": 193.7421875,
+          "worker_peak_rss_mib": 496.8359375,
+          "cpu_scope": {
+            "cpu_capacity": 4.0,
+            "available_cpus": 4,
+            "affinity": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "arrow_cpu_pool": 4,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "/tmp/organized-wheel-l9oefmfh/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 496.8359375,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_x86_64.whl",
+              "sha256": "729f236b70160f96d0c11dfb52c7df83b7ed28bfd7cc705d5dc78ec006440b3e",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+            "workers": 4
+          },
+          "sha256": {
+            "_datagen_manifest.json": "b94b72b3c908e91bddb54f31199947cc1c3ec49ed7d333a884df42111b8d32c9",
+            "trips.parquet": "7af77a4d41ffa9f353f40e80004cc93b1ecbc1b03bf0b0ff167da8d446dd8f58"
+          },
+          "validation": {
+            "method": "sha256",
+            "validated_repetition": 0
+          }
+        },
+        {
+          "arm": "plain",
+          "repetition": 1,
+          "command": [
+            "/home/runner/work/benchbox/benchbox/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "h2odb",
+            "1.0",
+            "/home/runner/work/_temp/organized/h2odb-vksudhbk/plain",
+            "plain"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            2.40576171875,
+            0.9697265625,
+            0.3828125
+          ],
+          "free_disk_before_bytes": 112403329024,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 9.584997089000012,
+          "sampled_tree_peak_rss_mib": 245.34765625,
+          "peak_scratch_bytes": 576848936,
+          "free_disk_after_bytes": 111826468864,
+          "loadavg_end": [
+            2.18896484375,
+            0.97119140625,
+            0.3896484375
+          ],
+          "data": "data",
+          "wall_s": 7.894597610000005,
+          "worker_setup_peak_rss_mib": 193.7421875,
+          "worker_peak_rss_mib": 245.1796875,
+          "cpu_scope": {
+            "cpu_capacity": 4.0,
+            "available_cpus": 4,
+            "affinity": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "arrow_cpu_pool": 4,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "/tmp/organized-wheel-l9oefmfh/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 245.34765625,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_x86_64.whl",
+              "sha256": "729f236b70160f96d0c11dfb52c7df83b7ed28bfd7cc705d5dc78ec006440b3e",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+            "workers": 4
+          },
+          "sha256": {
+            "_datagen_manifest.json": "f85cf4c3040eb534e9cd958538bf6b1dbade1e62979de501fe8b5348e50ffd69",
+            "trips.parquet": "a3a1c986b6fdc837390f1d607353026aef9c33fcfaef36e5bc379dafd92ea19a"
+          }
+        },
+        {
+          "arm": "plain",
+          "repetition": 2,
+          "command": [
+            "/home/runner/work/benchbox/benchbox/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "h2odb",
+            "1.0",
+            "/home/runner/work/_temp/organized/h2odb-54hikit0/plain",
+            "plain"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            2.18896484375,
+            0.97119140625,
+            0.3896484375
+          ],
+          "free_disk_before_bytes": 112960024576,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 9.895685439000005,
+          "sampled_tree_peak_rss_mib": 244.625,
+          "peak_scratch_bytes": 576848933,
+          "free_disk_after_bytes": 112383164416,
+          "loadavg_end": [
+            2.005859375,
+            0.97216796875,
+            0.396484375
+          ],
+          "data": "data",
+          "wall_s": 8.254213872000008,
+          "worker_setup_peak_rss_mib": 193.7421875,
+          "worker_peak_rss_mib": 244.4375,
+          "cpu_scope": {
+            "cpu_capacity": 4.0,
+            "available_cpus": 4,
+            "affinity": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "arrow_cpu_pool": 4,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "/tmp/organized-wheel-l9oefmfh/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 244.625,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_x86_64.whl",
+              "sha256": "729f236b70160f96d0c11dfb52c7df83b7ed28bfd7cc705d5dc78ec006440b3e",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+            "workers": 4
+          },
+          "sha256": {
+            "_datagen_manifest.json": "f85cf4c3040eb534e9cd958538bf6b1dbade1e62979de501fe8b5348e50ffd69",
+            "trips.parquet": "a3a1c986b6fdc837390f1d607353026aef9c33fcfaef36e5bc379dafd92ea19a"
+          }
+        },
+        {
+          "arm": "organized",
+          "repetition": 2,
+          "command": [
+            "/home/runner/work/benchbox/benchbox/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "h2odb",
+            "1.0",
+            "/home/runner/work/_temp/organized/h2odb-54hikit0/organized",
+            "organized"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            2.005859375,
+            0.97216796875,
+            0.396484375
+          ],
+          "free_disk_before_bytes": 112383156224,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 9.065701397000026,
+          "sampled_tree_peak_rss_mib": 488.859375,
+          "peak_scratch_bytes": 1105373011,
+          "free_disk_after_bytes": 111826460672,
+          "loadavg_end": [
+            2.412109375,
+            1.08935546875,
+            0.44091796875
+          ],
+          "data": "data",
+          "wall_s": 7.357724345000008,
+          "worker_setup_peak_rss_mib": 193.7421875,
+          "worker_peak_rss_mib": 488.5546875,
+          "cpu_scope": {
+            "cpu_capacity": 4.0,
+            "available_cpus": 4,
+            "affinity": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "arrow_cpu_pool": 4,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "/tmp/organized-wheel-l9oefmfh/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 488.859375,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_x86_64.whl",
+              "sha256": "729f236b70160f96d0c11dfb52c7df83b7ed28bfd7cc705d5dc78ec006440b3e",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+            "workers": 4
+          },
+          "sha256": {
+            "_datagen_manifest.json": "b94b72b3c908e91bddb54f31199947cc1c3ec49ed7d333a884df42111b8d32c9",
+            "trips.parquet": "7af77a4d41ffa9f353f40e80004cc93b1ecbc1b03bf0b0ff167da8d446dd8f58"
+          },
+          "validation": {
+            "method": "sha256",
+            "validated_repetition": 0
+          }
+        }
+      ],
+      "summaries": {
+        "plain": {
+          "median_wall_s": 7.894597610000005,
+          "max_peak_rss_mib": 245.41796875
+        },
+        "organized": {
+          "median_wall_s": 7.357724345000008,
+          "max_peak_rss_mib": 496.8359375
+        }
+      },
+      "organized_to_plain": {
+        "median_wall_s": 0.9319948537567077,
+        "max_peak_rss_mib": 2.024448087605647
+      },
+      "execution_order": [
+        "plain",
+        "organized",
+        "organized",
+        "plain",
+        "plain",
+        "organized"
+      ]
+    }
+  ]
+}
