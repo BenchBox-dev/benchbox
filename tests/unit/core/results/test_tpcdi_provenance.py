@@ -218,7 +218,7 @@ def test_platform_audit_receipt_must_match_its_pinned_statements(platform: str, 
     assert not tpcdi_evidence_problems(payload)
 
     problem = "The executed audit SQL receipt is missing or does not match the shipped TPC-DI profile."
-    audit["executed_sql_sha256"] = pins["duckdb:sql"][-1]
+    audit["executed_sql_sha256"] = pins["duckdb:sql"][-1]["sql_sha256"]
     assert problem in tpcdi_evidence_problems(payload)
     del audit["executed_sql_sha256"]
     assert problem in tpcdi_evidence_problems(payload)
