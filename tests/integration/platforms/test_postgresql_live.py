@@ -248,8 +248,8 @@ def user_database():
         admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 
-def _run_tpch(database: str, output: Path, *extra: str) -> subprocess.CompletedProcess[str]:
-    options = {"host": "localhost", "port": 5432, "username": "benchbox", "password": "benchbox", "database": database}
+def _run_tpch(database: str, output: Path, *extra: str, username: str = "benchbox") -> subprocess.CompletedProcess[str]:
+    options = {"host": "localhost", "port": 5432, "username": username, "password": "benchbox", "database": database}
     command = [sys.executable, "-m", "benchbox.cli.main", "run", "--platform", "postgresql", "--benchmark", "tpch"]
     command += ["--scale", "0.01", "--phases", "generate,load", "--non-interactive", "--output", str(output), *extra]
     for name, value in options.items():
@@ -283,6 +283,32 @@ class TestLivePostgreSQLExistingDatabase:
         message = " ".join(output.split())
         assert f"database '{user_database}'" in message
         assert "no BenchBox marker" in message
+
+    def test_a_table_the_role_cannot_read_keeps_the_database(self, user_database, tmp_path):
+        role = f"{user_database}_owner"
+        with _connect("postgres") as admin:
+            admin.execute(f"CREATE ROLE \"{role}\" LOGIN PASSWORD 'benchbox'")
+            admin.execute(f'ALTER DATABASE "{user_database}" OWNER TO "{role}"')
+        try:
+            with _connect(user_database) as connection:
+                connection.execute("CREATE TABLE payroll (id integer)")
+                connection.execute("INSERT INTO payroll VALUES (1), (2)")
+            first = _run_tpch(user_database, tmp_path, username=role)
+            assert first.returncode == 0, (first.stdout + first.stderr)[-6000:]
+            with _connect(user_database) as connection:
+                connection.execute("DROP TABLE lineitem")
+
+            second = _run_tpch(user_database, tmp_path, username=role)
+
+            output = second.stdout + second.stderr
+            with _connect(user_database) as connection:
+                assert connection.execute("SELECT count(*) FROM payroll").fetchone() == (2,), output[-6000:]
+            assert second.returncode != 0
+            assert "payroll" in output
+        finally:
+            with _connect("postgres") as admin:
+                admin.execute(f'DROP DATABASE IF EXISTS "{user_database}" WITH (FORCE)')
+                admin.execute(f'DROP ROLE "{role}"')
 
     def test_force_datagen_replaces_the_users_tables(self, user_database, tmp_path):
         _create_user_tables(user_database)
