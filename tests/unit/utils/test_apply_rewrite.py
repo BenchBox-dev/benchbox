@@ -61,7 +61,9 @@ def test_only_public_expression_rewrites_resolve(name: str):
         apply_rewrite(name, "SELECT 1", "duckdb")
 
 
-_REWRITE_CONSUMER = re.compile(r"apply_rewrites?\b|etl_rewrites|validation_rewrites|rewrites(=|\.append|: list|\()")
+_REWRITE_CONSUMER = re.compile(
+    r"apply_rewrites?(_or_original)?\b|etl_rewrites|validation_rewrites|rewrites(=|\.append|: list|\()"
+)
 
 HAVOC_REWRITES = (
     "inline_select_aliases",
@@ -192,7 +194,11 @@ def _configured_rewrite_names() -> set[str]:
         for path in package.rglob("*.py")
         if "_vendor" not in path.relative_to(package).parts
     )
-    consumers = [ast.parse(source) for source in sources if _REWRITE_CONSUMER.search(source)]
+    consumers = [
+        ast.parse(source)
+        for source in sources
+        if "before=[" in source or "after=[" in source or _REWRITE_CONSUMER.search(source)
+    ]
     constants = {
         target.id: node.value.value
         for tree in consumers
@@ -238,6 +244,8 @@ def test_every_rewrite_configured_in_production_resolves():
         "strptime_to_ntz_parse",
         "insert_select_cast_to_target",
         "insert_cte_inside_query",
+        "replace_cte",
+        "replace_table_function",
         "lowercase_identifiers",
         "retarget_tables",
         "positive_count_subquery_to_exists",
