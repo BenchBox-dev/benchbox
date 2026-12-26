@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -33,8 +33,17 @@ def test_a_failed_publication_swaps_the_replaced_tables_back(failing):
 
 
 @pytest.mark.parametrize(
-    ("host", "deployment"),
-    [("localhost", "self-hosted"), ("127.0.0.1", "self-hosted"), ("tn3ftqihs.gw.aws-us-east-2.databend.com", "cloud")],
+    ("options", "deployment"),
+    [
+        ({"host": "localhost"}, "self-hosted"),
+        ({"host": "127.0.0.1"}, "self-hosted"),
+        ({"host": "tn3ftqihs.gw.aws-us-east-2.databend.com"}, "cloud"),
+        ({"dsn": "databend://benchbox:secret@localhost:8000/benchbox"}, "self-hosted"),
+        ({"host": "localhost", "dsn": "databend+https://u:secret@tn3ftqihs.gw.databend.com/db"}, "cloud"),
+    ],
 )
-def test_a_loopback_server_is_recorded_as_self_hosted(host, deployment):
-    assert DatabendAdapter(host=host, password="secret").deployment_selected == deployment
+def test_the_server_that_is_connected_to_decides_the_default_deployment(options, deployment):
+    with patch("benchbox.platforms.databend.adapter.DATABEND_AVAILABLE", True):
+        adapter = DatabendAdapter(password="secret", **options)
+
+    assert adapter.deployment_selected == deployment

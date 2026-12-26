@@ -4,6 +4,8 @@ import pytest
 
 from benchbox.core.results.filenames import build_result_filename
 
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
 
 @pytest.mark.parametrize("mode", ["sql", None])
 def test_a_deployment_selector_leaves_no_colon_in_the_filename(mode: str | None) -> None:

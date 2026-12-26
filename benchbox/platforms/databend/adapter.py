@@ -10,7 +10,7 @@ import os
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_QUERY,
@@ -80,7 +80,8 @@ class DatabendAdapter(PlatformAdapter):
         self.database = config.get("database") or os.environ.get("DATABEND_DATABASE") or "benchbox"
         self.admin_database = config.get("admin_database") or "default"
         self.dsn = config.get("dsn") or os.environ.get("DATABEND_DSN")
-        default_deployment = "self-hosted" if self.host in LOOPBACK_HOSTS else DEFAULT_DEPLOYMENT
+        server = urlsplit(self.dsn).hostname if self.dsn else self.host
+        default_deployment = "self-hosted" if server in LOOPBACK_HOSTS else DEFAULT_DEPLOYMENT
         self.deployment_mode = select_adapter_deployment("databend", config, default_deployment)
         self.deployment_selected = self.deployment_mode
         self.deployment_selected_class = deployment_class("databend", self.deployment_mode)
