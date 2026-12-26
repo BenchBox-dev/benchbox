@@ -85,6 +85,16 @@ row in the driver heap. The profile is `pyspark_df_tpcdi_rewrites.py`.
 benchmark with Spark's SQL entry points refusing every call. Publication of
 PySpark results is a separate step.
 
+### LakeSail (DataFrame mode)
+
+LakeSail Sail 0.8.0 runs the expression-family transforms through the same
+DataFrame API as PySpark, over Spark Connect, with the same Delta Lake warehouse
+and `duckdb-export` audit. The server must be running before the benchmark
+starts. When it listens on a loopback address, the adapter hands each Arrow
+table to it as a Parquet file under the run's working directory. The profile is
+`lakesail_df_tpcdi_rewrites.py`. The largest scale factor tested is 3.
+Publication of LakeSail results is a separate step.
+
 An engine whose own audit cannot finish within two hours, after approved
 rewrites and standard tuning, is not supported. There is no DuckDB-export audit
 fallback for SQL engines.
@@ -118,8 +128,8 @@ publish a batch as a whole.
 
 `reader` below is
 `tests/integration/core/test_tpcdi_concurrent_reader_visibility.py`, which runs
-on DuckDB, DataFusion, ClickHouse Local, and the Polars, DataFusion, pandas and
-PySpark DataFrame modes.
+on DuckDB, DataFusion, ClickHouse Local, and the Polars, DataFusion, pandas,
+PySpark and LakeSail DataFrame modes.
 
 | Guarantee | Clause | Test that fails when it is broken |
 | --- | --- | --- |
