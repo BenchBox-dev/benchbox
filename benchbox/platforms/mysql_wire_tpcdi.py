@@ -33,7 +33,6 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
     text_type = "VARCHAR(65533)"
     skip_header_header = "skip_lines"
     overwrite_clause = "INSERT OVERWRITE"
-    replication_num = 1
     column_types: Mapping[str, str] = {"VARCHAR": "VARCHAR(65533)", "TIME": "VARCHAR(16)", "TIMESTAMP": "DATETIME(6)"}
 
     def __init__(self, adapter: Any) -> None:
@@ -59,6 +58,10 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
 
     def staging_columns(self, spec: IngestSpec) -> list[tuple[str, str]]:
         return [(name, self.column_types.get(kind.upper(), kind)) for name, kind in super().staging_columns(spec)]
+
+    @property
+    def replication_num(self) -> int:
+        return getattr(self._adapter, "replication_num", 1)
 
     def staging_suffix(self, columns: Sequence[str]) -> str:
         key = self.quoted(columns[0])
