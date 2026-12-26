@@ -55467,6 +55467,13 @@
       "status": "open",
       "title": "PySpark DataFrame mode: a date difference in days returns 0"
     },
+    "pyspark-df-tpch-q8-null-instead-of-zero-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Return 0 instead of NULL for TPC-H Q8 on PySpark DataFrame"
+    },
     "pyspark-existing-database-check-runs-before-session-20261004": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Q8 on PySpark DataFrame equals DuckDB at SF 0.01 on plain data (test; NULL on develop).",
+    "A search for the same pattern in the other TPC-H, TPC-DS and SSB DataFrame queries is recorded, with each case correct or fixed.",
+    "Published PySpark DataFrame bundles were checked for this query and the result is recorded here.",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "Measured 2026-12-26 at SF 0.01 while working on polars-pandas-refuse-organized-parquet-20261225. Not a decimal fault. Code: benchbox/core/tpch/dataframe_queries.py, Q8.",
+  "description": "Problem: on PySpark DataFrame, TPC-H Q8 gives NULL where DuckDB gives 0, on plain data as well. The sum over no matching rows is NULL in Spark, and the query does not turn it into 0. Outcome: Q8 equals the SQL result.\nDecision gates: find out whether the shared query or the PySpark expression layer should handle an empty conditional sum. If the layer is changed, check every query that uses it. If published PySpark results hold this value, tell the owner before touching them.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T02:40:01Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4a7a6258ce694e7eb1bbc458a5599024",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}
