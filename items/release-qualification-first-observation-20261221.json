@@ -4,7 +4,7 @@
     "Compare exact candidate reuse, development open during qualification and one pause near three hours with actual outcomes. Report deviations, not forecasts. Evaluate fragment compilation only on repeated preparation; no blocking slice without four G12 records and owner decision."
   ],
   "blocked_reason": "Await next actual develop release. No extra run authorized.",
-  "context": "Also decide the advisory PR UAT slice at this release: remove it unless it caught something the required checks missed (owner, 2026-12-22).",
+  "context": "Also decide the advisory PR UAT slice at this release: remove it unless it caught something the required checks missed (owner, 2026-12-22).\n\nThe 0.6.1 release session agreed on 2026-12-26 to do two extra checks. For each UAT run it counts: the shards ran and the run record names the tested commit; it starts none while a release-v2 run or probe is active. For #5412, the two data-loss PRs and the preparation PR: it checks which develop commit CI merged with. Record both results here.",
   "description": "Release driver: observe the next actual qualifying release. Record links and timings on its release item. No synthetic dispatch, release authority or new gate.",
   "links": [
     "release-process-simplification-20261218"
@@ -33,6 +33,14 @@
       "op": "update",
       "op_id": "4f6d37feae57b8c4bd25963008272fed",
       "session_id": "f8505fb915824917a16a43451d3245e1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T22:55:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9ddfea4b4143e98b061e236b47368fda",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
