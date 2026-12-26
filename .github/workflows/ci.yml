@@ -53,13 +53,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Resolve the tested base commit
-        id: merge-base
-        uses: ./.github/actions/tested-base
       - name: Enforce comment and docstring policy
         id: comment-policy
         env:
-          BASE_REF: ${{ steps.merge-base.outputs.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
@@ -78,6 +75,10 @@ jobs:
             exit 1
           fi
           python -I "$RUNNER_TEMP/comment-policy-runner.py"
+      - name: Resolve the tested base commit
+        id: merge-base
+        if: ${{ !cancelled() && steps.checkout.conclusion == 'success' }}
+        uses: ./.github/actions/tested-base
       - name: Enforce pinned notice drift
         id: notice-drift
         env:
@@ -743,6 +744,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Resolve the tested base commit
+        id: merge-base
+        uses: ./.github/actions/tested-base
+
       - name: Fetch base branch
         env:
           BASE_REF: ${{ github.base_ref || 'develop' }}
@@ -755,9 +760,11 @@ jobs:
 
       - name: Validate changed audit develop SHA stamps
         shell: bash
+        env:
+          TESTED_BASE: ${{ steps.merge-base.outputs.sha }}
         run: |
           set -euo pipefail
-          git diff --name-only --diff-filter=ACMRT "origin/${{ github.base_ref || 'develop' }}...HEAD" \
+          git diff --name-only --diff-filter=ACMRT "$TESTED_BASE...HEAD" \
             | grep -E '^_project/audits/.*\.md$' > /tmp/changed-audits.txt || true
           if [ ! -s /tmp/changed-audits.txt ]; then
             echo "No changed audit Markdown files to validate."

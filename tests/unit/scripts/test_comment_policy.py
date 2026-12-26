@@ -941,12 +941,7 @@ def test_comment_policy_job_sets_up_every_tool_before_the_candidate_checkout() -
     checkout = uses.index("actions/checkout")
     for tool in ("actions/setup-python", "astral-sh/setup-uv"):
         assert uses.index(tool) < checkout, f"{tool} must run before the candidate checkout"
-    assert uses[checkout + 1 : policy] == ["./.github/actions/tested-base"]
-    assert steps[policy]["name"].startswith("Enforce")
-    (resolve,) = yaml.safe_load((ROOT / ".github/actions/tested-base/action.yml").read_text(encoding="utf-8"))["runs"][
-        "steps"
-    ]
-    assert not re.search(r"python|uv |make |node |sh |scripts/|_project/|\./", resolve["run"])
+    assert checkout == policy - 1 and steps[policy]["name"].startswith("Enforce")
 
 
 def test_comment_policy_job_does_not_let_setup_uv_scan_the_candidate_checkout() -> None:

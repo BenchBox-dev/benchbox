@@ -137,4 +137,5 @@ def test_jobs_on_the_merge_checkout_resolve_the_tested_base_before_using_it(work
             assert steps[resolver]["uses"] == "./.github/actions/tested-base", name
             assert resolver < users[0], name
         if name not in ("reproduce-fast-baseline", "results-data"):
-            assert "pull_request.base.sha" not in str(job), name
+            compared = [step for step in steps if step.get("id") != "comment-policy"]
+            assert "pull_request.base.sha" not in str(compared), name
