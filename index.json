@@ -68959,17 +68959,12 @@
       "title": "Forecast the remaining TPC-DI platforms from batch 1"
     },
     "tpcdi-platform-gizmosql-20261223": {
-      "claim": {
-        "expires_at": "2026-12-27T14:09:40Z",
-        "generation": "2a1a68156a2a44b4a78b975fbe6d2f5c",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-sql-candidate-profiles-20261220"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: support GizmoSQL in SQL mode"
     },
     "tpcdi-platform-hardcharger-20261223": {
