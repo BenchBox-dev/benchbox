@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The ClickHouse, DataFusion and PostgreSQL equivalence tests fail, naming the variant, when a skipped variant returns matching results.",
+    "The ClickHouse 16_v4 and DataFusion 12_v1 skips are removed with the check passing on the declared minimum engine versions, or kept with a version-specific reason.",
+    "Decision gate: the PostgreSQL-family skips apply to pg-duckdb, pg-mooncake and TimescaleDB. Remove each only after running it on that engine; otherwise record that it is unproven."
+  ],
+  "description": "A skip is never re-tested, so runnable variants stay skipped after an engine or a translation improves. A replay on 2026-12-26 found eight that now pass: ClickHouse 16_v4 (chDB 4.5.0), DataFusion 12_v1 (55.0.0), and the PostgreSQL-family 5_v9, 7_v9, 9_v9, 10_v9, 11_v9 and 13_v9 (tested on PostgreSQL 16.2 only). Make the existing equivalence tests run skipped variants and fail when one passes, as they already do for stale KNOWN_DIVERGENCES. Guardrails: a variant counts as passing only when its results match canonical; keep the validator snapshot in step; do not remove a skip for an engine that was not run.",
+  "sessions": [
+    {
+      "actor": "tpchavoc-bigquery-rerun",
+      "at": "2026-12-26T03:52:59Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "05cc717c4685449c90fd2de59105c97f",
+      "session_id": "0fd698be9d0444f39049a8feae5a8826"
+    }
+  ]
+}
