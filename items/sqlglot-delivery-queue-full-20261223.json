@@ -32,7 +32,9 @@
       "from_item": "sqlglot-delivery-queue-full-20261223",
       "id": 1,
       "reason": "Found by an independent review on 2026-12-26. Real, but not worth its own pull request now.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-26T17:59:07Z",
+      "resolved_item": "sqlglot-delivery-queue-full-20261223-deferral-1",
       "summary": "At the next SQLGlot delivery change: stop retrying an HTTP 4xx whose text says Service Unavailable, parse JSON output directly, and add push test cases for review-gate and review-verdict."
     },
     {
@@ -172,6 +174,14 @@
       "client": "omp-coding-agent",
       "op": "defer",
       "op_id": "71988f7090af45c08f1ea544de627605",
+      "session_id": "c1c6bb171e914df2bf34c38c877ec3bd"
+    },
+    {
+      "actor": "write-guard-20261226",
+      "at": "2026-12-26T17:59:08Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "886b40eb2b2745f7969961e7abfc8274",
       "session_id": "c1c6bb171e914df2bf34c38c877ec3bd"
     }
   ]

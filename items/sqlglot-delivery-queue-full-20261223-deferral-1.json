@@ -1,0 +1,13 @@
+{
+  "description": "Promoted from deferral 1 on sqlglot-delivery-queue-full-20261223: Found by an independent review on 2026-12-26. Real, but not worth its own pull request now.",
+  "sessions": [
+    {
+      "actor": "write-guard-20261226",
+      "at": "2026-12-26T17:59:08Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "886b40eb2b2745f7969961e7abfc8274",
+      "session_id": "c1c6bb171e914df2bf34c38c877ec3bd"
+    }
+  ]
+}

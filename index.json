@@ -64158,6 +64158,13 @@
       "status": "open",
       "title": "SQLGlot delivery runs back up behind one concurrency group until GitHub rejects new ones"
     },
+    "sqlglot-delivery-queue-full-20261223-deferral-1": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Tighten SQLGlot delivery retries and cover push events in the queue test"
+    },
     "sqlglot-delivery-readiness-windows-flake-20261120": {
       "claim": null,
       "needs": [],
