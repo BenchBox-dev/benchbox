@@ -27621,10 +27621,15 @@
       "title": "Cap how many agents the launcher runs at once from host capacity, not from the number of branches"
     },
     "agent-leftover-branches-and-clone-drift-20261109": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T17:31:24Z",
+        "generation": "fd96e99454324805a443053f07c6f5a8",
+        "renewals": 0,
+        "worker": "write-guard-20261226"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Clean up the leftover BenchBox branch, the stale primary-clone develop and saved patches"
     },
     "agent-reach-evidence-gate-20261112": {
