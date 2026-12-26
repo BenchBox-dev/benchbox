@@ -63425,10 +63425,15 @@
       "title": "Spark Parquet/ORC DDL keeps column-level REFERENCES clauses that it should strip"
     },
     "spark-load-converted-iceberg-and-organized-delta-20261225": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T08:24:10Z",
+        "generation": "1c0e73a1bc3445ca8861fd51e00a86e1",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Load converted Iceberg tables and sorted Delta tables on local Spark"
     },
     "spark-local-default-jvm-exceeds-heavy-run-budget-20261106": {
