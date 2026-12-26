@@ -56608,7 +56608,9 @@
     },
     "quick-restart-keeps-codec-20261225": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "native-no-digest-reuse-and-single-evaluator-20261226"
+      ],
       "priority": "low",
       "status": "open",
       "title": "Restore the codec when a tuned run is started again from history"
