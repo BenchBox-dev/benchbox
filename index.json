@@ -68810,10 +68810,15 @@
       "title": "Give old-generator TPC-DI bundles a defect label that does not claim wrong values"
     },
     "tpcdi-organized-output-port": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T08:26:11Z",
+        "generation": "8ff13656239349aeae9e58c616ae5bcc",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Offer organized TPC-DI inputs as an opt-in tuning option"
     },
     "tpcdi-owner-action-ask-author-for-licence-file-20261121": {
