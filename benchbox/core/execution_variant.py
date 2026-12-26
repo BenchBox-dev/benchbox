@@ -9,9 +9,19 @@ from benchbox.core.platform_manifest import (
     get_platform_manifest_entry,
 )
 
-VARIANT_SEPARATORS = ("~", "+", "@", "^")
+VARIANT_SEPARATORS = ("~", "+", "@", "!", "^")
 NO_GATEWAY = "native"
 NATIVE_EXECUTION_CLASS = "native"
+NATIVE_TABLE_MODE = "native"
+_EXTERNAL_FORMAT_LABELS = {
+    "csv": "CSV",
+    "dat": "DAT",
+    "delta": "Delta Lake",
+    "ducklake": "DuckLake",
+    "mixed": "mixed formats",
+    "orc": "ORC",
+    "tbl": "TBL",
+}
 
 
 class VariantIdError(ValueError):
@@ -20,8 +30,25 @@ class VariantIdError(ValueError):
 
 def _variant_part(label: str, value: str) -> str:
     if not value or any(separator in value for separator in VARIANT_SEPARATORS):
-        raise VariantIdError(f"Variant {label} {value!r} must be non-empty and must not contain '~', '+', '@' or '^'")
+        raise VariantIdError(
+            f"Variant {label} {value!r} must be non-empty and must not contain '~', '+', '@', '!' or '^'"
+        )
     return value
+
+
+def table_mode_tag(table_mode: str | None, external_format: str | None = None) -> str | None:
+    if not table_mode or table_mode == NATIVE_TABLE_MODE:
+        return None
+    return f"{table_mode}-{external_format}" if external_format else table_mode
+
+
+def table_mode_label(tag: str | None) -> str:
+    if not tag:
+        return NATIVE_TABLE_MODE
+    table_mode, _, external_format = tag.partition("-")
+    if not external_format:
+        return table_mode
+    return f"{table_mode} {_EXTERNAL_FORMAT_LABELS.get(external_format, external_format.capitalize())}"
 
 
 def manifest_default_deployment(platform: str | None) -> str | None:
@@ -37,6 +64,7 @@ def append_variant_suffix(
     requested_engine: str | None = DEFAULT_EXECUTION_ENGINE,
     gateway: str | None = None,
     execution_class: str | None = None,
+    table_tag: str | None = None,
 ) -> str:
     variant = _variant_part("platform", base)
     default = manifest_default_deployment(platform)
@@ -46,6 +74,8 @@ def append_variant_suffix(
         variant += "+" + _variant_part("execution engine", requested_engine)
     if gateway and gateway != NO_GATEWAY:
         variant += "@" + _variant_part("gateway", gateway)
+    if table_tag:
+        variant += "!" + _variant_part("table mode", table_tag)
     if execution_class and execution_class != NATIVE_EXECUTION_CLASS:
         variant += "^" + _variant_part("execution class", execution_class)
     return variant

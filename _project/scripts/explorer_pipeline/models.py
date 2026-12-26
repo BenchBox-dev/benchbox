@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_valid
 
 from benchbox.core.cost.models import NormalizedCost
 from benchbox.core.cost.pricing import PRICING_VERSION
+from benchbox.core.execution_variant import table_mode_label
 from benchbox.core.results.corpus_rule import normalize_benchmark_id
 from benchbox.core.results.execution_variant import MODE_VARIANT_SUFFIXES
 from benchbox.core.results.status import validation_status_is_non_clean
@@ -66,6 +67,7 @@ def _platform_id(raw: str) -> str:
 
 
 _EXECUTION_CLASS_SEPARATOR = "^"
+_TABLE_MODE_SEPARATOR = "!"
 
 
 def _split_execution_class(variant_id: str) -> tuple[str, str | None]:
@@ -88,7 +90,8 @@ def variant_label(
     container_os: str | None = None,
     container_host_os: str | None = None,
 ) -> str:
-    variant_base, execution_class = _split_execution_class(variant_id)
+    native_id, execution_class = _split_execution_class(variant_id)
+    variant_base, _, table_tag = native_id.partition(_TABLE_MODE_SEPARATOR)
     stem = re.split(r"[~+@]", variant_base, maxsplit=1)[0]
     platform_id = _platform_id(platform)
     for mode, suffix in MODE_VARIANT_SUFFIXES.items():
@@ -104,9 +107,12 @@ def variant_label(
         label = f"{platform} ({variant_base})"
     else:
         label = platform
-    if not execution_class:
+    qualifiers = [table_mode_label(table_tag)] if table_tag else []
+    if execution_class:
+        qualifiers.append(_execution_class_label(execution_class, container_os, container_host_os))
+    if not qualifiers:
         return label
-    qualifier = _execution_class_label(execution_class, container_os, container_host_os)
+    qualifier = ", ".join(qualifiers)
     return f"{label[:-1]}, {qualifier})" if label.endswith(")") else f"{label} ({qualifier})"
 
 

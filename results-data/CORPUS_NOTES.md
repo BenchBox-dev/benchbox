@@ -865,6 +865,17 @@ The first command lists the sidecars it would change; the second writes them. Th
 already-published `tpcds_obt_sf1_clickhouse_local_sql_20261026_132451_e8646728` bundle
 has the same environment and carries the attestation; it is unranked, so no cohort moves.
 
+## Table-mode identity
+
+A run over external files is a different result from a run over native tables, so a ranking
+identity also carries the table mode and the file format the run read. A bundle whose
+`config.table_mode` is `external` gets a `!external-<format>` suffix from
+`config.external_format`, placed before any `^container` suffix (`duckdb!external-parquet`), and
+its Explorer label reads `DuckDB (external Parquet)`. The suffix is `!external` when no format was
+recorded. A bundle with no recorded table mode is native and keeps the plain identity, so no
+historical identity moves. Local rankings place external results in their own lanes, and
+local comparison, trends and regression baselines never mix them with native results.
+
 ## Zero-query DataFrame withdrawal (2026-08-24)
 
 Sixty legacy DataFrame bundles were withdrawn because they reported
