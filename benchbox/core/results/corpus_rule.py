@@ -721,8 +721,9 @@ def _tpcdi_approved_modification_problems(
     audit: Mapping[str, Any], inventory: Mapping[str, Any], platform: str, mode: str | None
 ) -> list[str]:
     receipts = _accepted_for(inventory.get("accepted_audit_receipts"), platform, mode)
-    sequences = [_mapping(receipt).get("modifications") for receipt in receipts]
-    if not sequences or not all(isinstance(sequence, list) for sequence in sequences):
+    recorded = [_mapping(receipt).get("modifications") for receipt in receipts]
+    sequences = [sequence for sequence in recorded if isinstance(sequence, list)]
+    if not sequences or len(sequences) != len(recorded):
         return ["The approved audit modifications registry is missing from the rule data."]
     registry = [item for sequence in sequences for item in sequence]
     modifications = audit.get("approved_modifications")
