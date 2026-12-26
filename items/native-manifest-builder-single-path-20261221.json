@@ -4,7 +4,7 @@
     "Existing ordinary manifests are byte-identical before and after for TPC-H and TPC-DS at SF 0.01 (test or recorded diff); part-set load-protection and verification tests pass unchanged.",
     "Merged PR with required CI and hosted review."
   ],
-  "context": "Source: MultipartRedTeam finding 3 (2026-12-20), not addressed by BenchBox #5167.",
+  "context": "Source: MultipartRedTeam finding 3 (2026-12-20), not addressed by BenchBox #5167.\n\n2026-12-26: Consolidated into native-shared-open-table-readers-and-resolver-20261226. Close together when that PR merges.",
   "description": "## Problem\nPart-set verification (benchbox/core/native_parts.py, _benchmark_metadata and _manifest_document) assembles a native manifest separately from the ordinary generators (benchbox/utils/native_datagen.py). The multipart adversarial review flagged the duplication: a field added on one side (dialect, source provenance, layout identity) can be missed on the other, and a verified part set would then load differently from an ordinary run. Tests compare the two outputs for twelve benchmarks today, so no defect is known.\n\n## Outcome\nOne function builds the manifest entries and benchmark metadata; ordinary generation and part-set verification both call it.\n\n## Decision gates\n- If unifying would change any existing manifest byte for ordinary runs, stop and report the field; do not change published identities.\n- Do this together with native-tpc-manifest-csv-dialect-metadata-20261208 if that item is in progress, so dialect fields are added once.\n\n## Guardrails\nPreflighted worktree; no behaviour change for the qualified part-set matrix; merge only with required CI and hosted review.",
   "sessions": [
     {
@@ -14,6 +14,14 @@
       "op": "create",
       "op_id": "8e8640d28400401b922686913f620414",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
+      "at": "2026-12-26T16:07:51Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "20261226000000000000000000000012",
+      "session_id": "abac2d77962c40b58a282a12769926a1"
     }
   ]
 }
