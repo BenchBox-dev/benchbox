@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpcdi_sf3_ducklake_sql_20261226_163551_47cd5acf.json",
+  "bundle_hash": "740b79b838740776703b4c6e7b2ee5ea52e0da75486e96d28e43c394b28df22b",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

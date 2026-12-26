@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpcdi_sf3_databend_sql_20261226_171839_9d353a3a.json",
+  "bundle_hash": "62f50e37c8473212c8769152c75f071b2feb6fba6de730b6058a0fb1e3b91a1e",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

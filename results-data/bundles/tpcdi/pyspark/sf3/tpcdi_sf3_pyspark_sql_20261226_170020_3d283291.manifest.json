@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpcdi_sf3_pyspark_sql_20261226_170020_3d283291.json",
+  "bundle_hash": "23bfed18b4785547afe736c86f81f2366c7f5ea5e6e36888cd52d023a61e3b58",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

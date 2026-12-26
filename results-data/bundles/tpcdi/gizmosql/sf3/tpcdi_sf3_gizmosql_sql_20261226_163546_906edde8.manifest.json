@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpcdi_sf3_gizmosql_sql_20261226_163546_906edde8.json",
+  "bundle_hash": "be91fcbf7953cd2ee6856886d348da6166bb93bd4e03d24bcceaeb93392cf65f",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

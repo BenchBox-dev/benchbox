@@ -1,0 +1,2789 @@
+{
+  "benchmark": {
+    "data_generation_hash": "09f193f01fc9d95fc4e1b071bc786505607ca44e0ea1eef686e000c4a54a6a7f",
+    "data_generation_version": 1,
+    "data_generator_backend": "benchbox-datagen",
+    "data_generator_backend_version": "0.4.10",
+    "data_generator_output_contract": {
+      "entries": {
+        "corpus": {
+          "digen/3/Batch1_audit.csv": "b7b1709b2cd86905a50ad3d5f0d40284e214c6f89758278f4bb97007281bf2d8",
+          "digen/3/Batch2_audit.csv": "35957923548276e10e4a61c60d4436871b433db7892e62e4e2a1b20f9aa6d05b",
+          "digen/3/Batch3_audit.csv": "1835f7b6fa7a55af6ab9fdffef89ce8fecf5ec22fcd3454cd186f1a8b0064914",
+          "digen/3/Generator_audit.csv": "904d36e456f09f0c4367339bee6973874647a2d0598fa44e137aa940dd12a8b4",
+          "digen/3/digen_report.txt": "302acdd36b51ad24879187983f02c6355ae9a123b26223db1040c934da919cf2"
+        }
+      },
+      "output_evidence_class": "covered"
+    },
+    "id": "tpcdi",
+    "manifest_hash": "09f193f01fc9d95fc4e1b071bc786505607ca44e0ea1eef686e000c4a54a6a7f",
+    "name": "TPC-DI",
+    "scale_factor": 3.0,
+    "test_type": "power",
+    "tpcdi": {
+      "answer_key": {
+        "corrections": [
+          {
+            "applied": true,
+            "attribute": "C_TIER_INV",
+            "batch": 1,
+            "clause": "4.5.4.4",
+            "data_set": "DimCustomer",
+            "digen_value": 251,
+            "recount_value": 252
+          }
+        ],
+        "defects": [
+          {
+            "attribute": "C_TIER_INV",
+            "batch": 1,
+            "clause": "4.5.4.4",
+            "data_set": "DimCustomer",
+            "digen_value": 251,
+            "recount_value": 252
+          }
+        ]
+      },
+      "audit": {
+        "approved_modifications": [
+          "flag_comparisons_to_boolean",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries"
+        ],
+        "dvalues_not_stored": [
+          {
+            "attribute": "ONE_YEAR_IN_MILLISECONDS",
+            "batch": 1,
+            "data_set": "dataset_f7055090d9a0",
+            "dvalue": "31557600000"
+          }
+        ],
+        "engine": "sut",
+        "excluded": [],
+        "executed_sql_sha256": "3813eb6c47e0ce2610bc9274675ef6af302c75420d32ff551eeda779fe3ae89c",
+        "failed": [],
+        "sql_sha256": "32eb0f55a08b8cf5a906d4aff563539d42c873c72d6dc662798218b2bc3107fc",
+        "status": "OK",
+        "substitutions": [
+          {
+            "occurrences": 103,
+            "replacement": "",
+            "token": "FROM DUMMY TABLE"
+          }
+        ],
+        "tests": [
+          {
+            "batch": null,
+            "description": "There must be audit data for 3 batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Audit table batches"
+          },
+          {
+            "batch": null,
+            "description": "There must be audit data for all data sets",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Audit table sources"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts match when joined to dimensions",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch joined row count: FactCashBalances"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts match when joined to dimensions",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch joined row count: FactCashBalances"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts match when joined to dimensions",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch joined row count: FactCashBalances"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts match when joined to dimensions",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch joined row count: FactHoldings"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts match when joined to dimensions",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch joined row count: FactHoldings"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts match when joined to dimensions",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch joined row count: FactHoldings"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts match when joined to dimensions",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch joined row count: FactMarketHistory"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts match when joined to dimensions",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch joined row count: FactMarketHistory"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts match when joined to dimensions",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch joined row count: FactMarketHistory"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts match when joined to dimensions",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch joined row count: FactWatches"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts match when joined to dimensions",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch joined row count: FactWatches"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts match when joined to dimensions",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch joined row count: FactWatches"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimAccount"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimAccount"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimAccount"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimBroker"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimBroker"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimBroker"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimCompany"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimCompany"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimCompany"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimCustomer"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimCustomer"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimCustomer"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimDate"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimDate"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimDate"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimSecurity"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimSecurity"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimSecurity"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimTime"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimTime"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimTime"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimTrade"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimTrade"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: DimTrade"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: FactCashBalances"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: FactCashBalances"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: FactCashBalances"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: FactHoldings"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: FactHoldings"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: FactHoldings"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: FactMarketHistory"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: FactMarketHistory"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: FactMarketHistory"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: FactWatches"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: FactWatches"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: FactWatches"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: Financial"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: Financial"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: Financial"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: Industry"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: Industry"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: Industry"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: Prospect"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: Prospect"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: Prospect"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: StatusType"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: StatusType"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: StatusType"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: TaxRate"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: TaxRate"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: TaxRate"
+          },
+          {
+            "batch": 1,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: TradeType"
+          },
+          {
+            "batch": 2,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: TradeType"
+          },
+          {
+            "batch": 3,
+            "description": "Row counts do not decrease between successive batches",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Batch row count: TradeType"
+          },
+          {
+            "batch": null,
+            "description": "Must have 4 Phase Complete records",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DImessages Phase complete records"
+          },
+          {
+            "batch": null,
+            "description": "Must have 3 distinct batches reported in DImessages",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DImessages batches"
+          },
+          {
+            "batch": null,
+            "description": "All DW tables must be empty before Batch1",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DImessages initial condition"
+          },
+          {
+            "batch": null,
+            "description": "Messages must be present for all tables/transforms",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DImessages sources"
+          },
+          {
+            "batch": 0,
+            "description": "Every batch must have a full set of validation reports",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DImessages validation reports"
+          },
+          {
+            "batch": 1,
+            "description": "Every batch must have a full set of validation reports",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DImessages validation reports"
+          },
+          {
+            "batch": 2,
+            "description": "Every batch must have a full set of validation reports",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DImessages validation reports"
+          },
+          {
+            "batch": 3,
+            "description": "Every batch must have a full set of validation reports",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DImessages validation reports"
+          },
+          {
+            "batch": null,
+            "description": "Row counts match when joined to dimensions",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility joined row counts: FactCashBalances"
+          },
+          {
+            "batch": null,
+            "description": "Row counts match when joined to dimensions",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility joined row counts: FactHoldings"
+          },
+          {
+            "batch": null,
+            "description": "Row counts match when joined to dimensions",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility joined row counts: FactMarketHistory"
+          },
+          {
+            "batch": null,
+            "description": "Row counts match when joined to dimensions",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility joined row counts: FactWatches"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: DimAccount"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: DimBroker"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: DimCompany"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: DimCustomer"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: DimDate"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: DimSecurity"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: DimTime"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: DimTrade"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: FactCashBalances"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: FactHoldings"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: FactMarketHistory"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: FactWatches"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: Financial"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: Industry"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: Prospect"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: StatusType"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: TaxRate"
+          },
+          {
+            "batch": null,
+            "description": "Row counts must be non-decreasing over time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Data visibility row counts: TradeType"
+          },
+          {
+            "batch": 1,
+            "description": "All records from a batch have an EffectiveDate in the batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount EffectiveDate"
+          },
+          {
+            "batch": 2,
+            "description": "All records from a batch have an EffectiveDate in the batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount EffectiveDate"
+          },
+          {
+            "batch": 3,
+            "description": "All records from a batch have an EffectiveDate in the batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount EffectiveDate"
+          },
+          {
+            "batch": null,
+            "description": "Every Account has one record with a date range reaching the end of time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount End of Time"
+          },
+          {
+            "batch": null,
+            "description": "EndDate of one record matches EffectiveDate of another, or the end of time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount EndDate"
+          },
+          {
+            "batch": null,
+            "description": "IsCurrent is 1 if EndDate is the end of time, else Iscurrent is 0",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount IsCurrent"
+          },
+          {
+            "batch": null,
+            "description": "Date ranges do not overlap for a given Account",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount Overlap"
+          },
+          {
+            "batch": null,
+            "description": "All SK_BrokerIDs match a broker record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount SK_BrokerID"
+          },
+          {
+            "batch": null,
+            "description": "All SK_CustomerIDs match a DimCustomer record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount SK_CustomerID"
+          },
+          {
+            "batch": null,
+            "description": "All Status values are valid",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount Status"
+          },
+          {
+            "batch": null,
+            "description": "All TaxStatus values are valid",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount TaxStatus"
+          },
+          {
+            "batch": null,
+            "description": "BatchID values must match Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount batches"
+          },
+          {
+            "batch": null,
+            "description": "No records become effective and end on the same day",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount consolidation"
+          },
+          {
+            "batch": null,
+            "description": "All SKs are distinct",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount distinct keys"
+          },
+          {
+            "batch": null,
+            "description": "If a customer is inactive, the corresponding accounts must also have been inactive",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount inactive customers"
+          },
+          {
+            "batch": 1,
+            "description": "Actual row count matches or exceeds Audit table minimum",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount row count"
+          },
+          {
+            "batch": 2,
+            "description": "Actual row count matches or exceeds Audit table minimum",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount row count"
+          },
+          {
+            "batch": 3,
+            "description": "Actual row count matches or exceeds Audit table minimum",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimAccount row count"
+          },
+          {
+            "batch": 1,
+            "description": "All rows report BatchID = 1",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimBroker BatchID"
+          },
+          {
+            "batch": null,
+            "description": "All rows have Batch1 BatchDate as EffectiveDate",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimBroker EffectiveDate"
+          },
+          {
+            "batch": null,
+            "description": "All rows have end of time as EndDate",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimBroker EndDate"
+          },
+          {
+            "batch": null,
+            "description": "All rows have IsCurrent = 1",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimBroker IsCurrent"
+          },
+          {
+            "batch": null,
+            "description": "All SKs are distinct",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimBroker distinct keys"
+          },
+          {
+            "batch": null,
+            "description": "Actual row count matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimBroker row count"
+          },
+          {
+            "batch": null,
+            "description": "All Country values are valid",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCompany Country"
+          },
+          {
+            "batch": 1,
+            "description": "All records from a batch have an EffectiveDate in the batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCompany EffectiveDate"
+          },
+          {
+            "batch": 2,
+            "description": "All records from a batch have an EffectiveDate in the batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCompany EffectiveDate"
+          },
+          {
+            "batch": 3,
+            "description": "All records from a batch have an EffectiveDate in the batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCompany EffectiveDate"
+          },
+          {
+            "batch": null,
+            "description": "Every company has one record with a date range reaching the end of time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCompany End of Time"
+          },
+          {
+            "batch": null,
+            "description": "EndDate of one record matches EffectiveDate of another, or the end of time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCompany EndDate"
+          },
+          {
+            "batch": null,
+            "description": "Industry values are from the Industry table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCompany Industry"
+          },
+          {
+            "batch": null,
+            "description": "Date ranges do not overlap for a given company",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCompany Overlap"
+          },
+          {
+            "batch": null,
+            "description": "All SPrating values are valid",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCompany SPrating"
+          },
+          {
+            "batch": null,
+            "description": "All Status values are valid",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCompany Status"
+          },
+          {
+            "batch": null,
+            "description": "BatchID values must match Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCompany batches"
+          },
+          {
+            "batch": null,
+            "description": "No records become effective and end on the same day",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCompany consolidation"
+          },
+          {
+            "batch": null,
+            "description": "All SKs are distinct",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCompany distinct keys"
+          },
+          {
+            "batch": null,
+            "description": "Every company has a unique name",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCompany distinct names"
+          },
+          {
+            "batch": 1,
+            "description": "Actual row count matches or exceeds Audit table minimum",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCompany row count"
+          },
+          {
+            "batch": 2,
+            "description": "Actual row count matches or exceeds Audit table minimum",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCompany row count"
+          },
+          {
+            "batch": 3,
+            "description": "Actual row count matches or exceeds Audit table minimum",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCompany row count"
+          },
+          {
+            "batch": 1,
+            "description": "All records from a batch have an EffectiveDate in the batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer EffectiveDate"
+          },
+          {
+            "batch": 2,
+            "description": "All records from a batch have an EffectiveDate in the batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer EffectiveDate"
+          },
+          {
+            "batch": 3,
+            "description": "All records from a batch have an EffectiveDate in the batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer EffectiveDate"
+          },
+          {
+            "batch": null,
+            "description": "Email1 values are properly formatted",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer Email1"
+          },
+          {
+            "batch": null,
+            "description": "Email2 values are properly formatted",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer Email2"
+          },
+          {
+            "batch": null,
+            "description": "Every Customer has one record with a date range reaching the end of time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer End of Time"
+          },
+          {
+            "batch": null,
+            "description": "EndDate of one record matches EffectiveDate of another, or the end of time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer EndDate"
+          },
+          {
+            "batch": null,
+            "description": "All Gender values are valid",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer Gender"
+          },
+          {
+            "batch": null,
+            "description": "IsCurrent is 1 if EndDate is the end of time, else Iscurrent is 0",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer IsCurrent"
+          },
+          {
+            "batch": null,
+            "description": "LocalTaxRateDesc and LocalTaxRate values are from TaxRate table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer LocalTaxRate"
+          },
+          {
+            "batch": null,
+            "description": "NationalTaxRateDesc and NationalTaxRate values are from TaxRate table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer NationalTaxRate"
+          },
+          {
+            "batch": null,
+            "description": "Date ranges do not overlap for a given Customer",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer Overlap"
+          },
+          {
+            "batch": null,
+            "description": "Phone1 values are properly formatted",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer Phone1"
+          },
+          {
+            "batch": null,
+            "description": "Phone2 values are properly formatted",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer Phone2"
+          },
+          {
+            "batch": null,
+            "description": "Phone3 values are properly formatted",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer Phone3"
+          },
+          {
+            "batch": null,
+            "description": "All Status values are valid",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer Status"
+          },
+          {
+            "batch": null,
+            "description": "TaxID values are properly formatted",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer TaxID"
+          },
+          {
+            "batch": 1,
+            "description": "Count of age range alerts matches audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer age range alerts"
+          },
+          {
+            "batch": 2,
+            "description": "Count of age range alerts matches audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer age range alerts"
+          },
+          {
+            "batch": 3,
+            "description": "Count of age range alerts matches audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer age range alerts"
+          },
+          {
+            "batch": null,
+            "description": "BatchID values must match Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer batches"
+          },
+          {
+            "batch": null,
+            "description": "No records become effective and end on the same day",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer consolidation"
+          },
+          {
+            "batch": 1,
+            "description": "Count of customer tier alerts matches audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer customer tier alerts"
+          },
+          {
+            "batch": 2,
+            "description": "Count of customer tier alerts matches audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer customer tier alerts"
+          },
+          {
+            "batch": 3,
+            "description": "Count of customer tier alerts matches audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer customer tier alerts"
+          },
+          {
+            "batch": null,
+            "description": "For current customer records that match Prospect records, the demographic fields also match",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer demographic fields"
+          },
+          {
+            "batch": null,
+            "description": "All SKs are distinct",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer distinct keys"
+          },
+          {
+            "batch": 1,
+            "description": "Inactive customer count matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer inactive customers"
+          },
+          {
+            "batch": 2,
+            "description": "Inactive customer count matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer inactive customers"
+          },
+          {
+            "batch": 3,
+            "description": "Inactive customer count matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer inactive customers"
+          },
+          {
+            "batch": 1,
+            "description": "Actual row count matches or exceeds Audit table minimum",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer row count"
+          },
+          {
+            "batch": 2,
+            "description": "Actual row count matches or exceeds Audit table minimum",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer row count"
+          },
+          {
+            "batch": 3,
+            "description": "Actual row count matches or exceeds Audit table minimum",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimCustomer row count"
+          },
+          {
+            "batch": 1,
+            "description": "All records from a batch have an EffectiveDate in the batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimSecurity EffectiveDate"
+          },
+          {
+            "batch": 2,
+            "description": "All records from a batch have an EffectiveDate in the batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimSecurity EffectiveDate"
+          },
+          {
+            "batch": 3,
+            "description": "All records from a batch have an EffectiveDate in the batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimSecurity EffectiveDate"
+          },
+          {
+            "batch": null,
+            "description": "Every company has one record with a date range reaching the end of time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimSecurity End of Time"
+          },
+          {
+            "batch": null,
+            "description": "EndDate of one record matches EffectiveDate of another, or the end of time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimSecurity EndDate"
+          },
+          {
+            "batch": null,
+            "description": "All ExchangeID values are valid",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimSecurity ExchangeID"
+          },
+          {
+            "batch": null,
+            "description": "IsCurrent is 1 if EndDate is the end of time, else Iscurrent is 0",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimSecurity IsCurrent"
+          },
+          {
+            "batch": null,
+            "description": "All Issue values are valid",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimSecurity Issue"
+          },
+          {
+            "batch": null,
+            "description": "Date ranges do not overlap for a given company",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimSecurity Overlap"
+          },
+          {
+            "batch": null,
+            "description": "All SK_CompanyIDs match a DimCompany record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimSecurity SK_CompanyID"
+          },
+          {
+            "batch": null,
+            "description": "All Status values are valid",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimSecurity Status"
+          },
+          {
+            "batch": null,
+            "description": "BatchID values must match Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimSecurity batches"
+          },
+          {
+            "batch": null,
+            "description": "No records become effective and end on the same day",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimSecurity consolidation"
+          },
+          {
+            "batch": null,
+            "description": "All SKs are distinct",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimSecurity distinct keys"
+          },
+          {
+            "batch": 1,
+            "description": "Actual row count matches or exceeds Audit table minimum",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimSecurity row count"
+          },
+          {
+            "batch": null,
+            "description": "All SK_AccountIDs match a DimAccount record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade SK_AccountID"
+          },
+          {
+            "batch": null,
+            "description": "All SK_BrokerIDs match a DimBroker record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade SK_BrokerID"
+          },
+          {
+            "batch": null,
+            "description": "All SK_CompanyIDs match a DimCompany record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade SK_CompanyID"
+          },
+          {
+            "batch": null,
+            "description": "All SK_CustomerIDs match a DimCustomer record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade SK_CustomerID"
+          },
+          {
+            "batch": null,
+            "description": "All SK_SecurityIDs match a DimSecurity record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade SK_SecurityID"
+          },
+          {
+            "batch": null,
+            "description": "All Trade Status values are valid",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade Status"
+          },
+          {
+            "batch": null,
+            "description": "All Trade Type values are valid",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade Type"
+          },
+          {
+            "batch": null,
+            "description": "BatchID values must match Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade batches"
+          },
+          {
+            "batch": null,
+            "description": "Actual row counts matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade canceled trades"
+          },
+          {
+            "batch": null,
+            "description": "Actual row counts matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade charge alerts"
+          },
+          {
+            "batch": null,
+            "description": "Actual row counts matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade commission alerts"
+          },
+          {
+            "batch": 1,
+            "description": "All SK_DateID values are in the correct batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade date check"
+          },
+          {
+            "batch": 2,
+            "description": "All SK_DateID values are in the correct batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade date check"
+          },
+          {
+            "batch": 3,
+            "description": "All SK_DateID values are in the correct batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade date check"
+          },
+          {
+            "batch": null,
+            "description": "All keys are distinct",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade distinct keys"
+          },
+          {
+            "batch": 1,
+            "description": "Actual total matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade row count"
+          },
+          {
+            "batch": 2,
+            "description": "Actual total matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade row count"
+          },
+          {
+            "batch": 3,
+            "description": "Actual total matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "DimTrade row count"
+          },
+          {
+            "batch": null,
+            "description": "All SK_AccountIDs match a DimAccount record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactCashBalances SK_AccountID"
+          },
+          {
+            "batch": null,
+            "description": "All SK_CustomerIDs match a DimCustomer record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactCashBalances SK_CustomerID"
+          },
+          {
+            "batch": 1,
+            "description": "All dates are within batch date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactCashBalances SK_DateID"
+          },
+          {
+            "batch": 2,
+            "description": "All dates are within batch date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactCashBalances SK_DateID"
+          },
+          {
+            "batch": 3,
+            "description": "All dates are within batch date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactCashBalances SK_DateID"
+          },
+          {
+            "batch": null,
+            "description": "BatchID values must match Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactCashBalances batches"
+          },
+          {
+            "batch": null,
+            "description": "CurrentTradeID matches a DimTrade record with and Close Date and Time are values are used as the holdings date and time",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactHoldings CurrentTradeID"
+          },
+          {
+            "batch": null,
+            "description": "All SK_AccountIDs match a DimAccount record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactHoldings SK_AccountID"
+          },
+          {
+            "batch": null,
+            "description": "All SK_CompanyIDs match a DimCompany record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactHoldings SK_CompanyID"
+          },
+          {
+            "batch": null,
+            "description": "All SK_CustomerIDs match a DimCustomer record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactHoldings SK_CustomerID"
+          },
+          {
+            "batch": 1,
+            "description": "All dates are within batch date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactHoldings SK_DateID"
+          },
+          {
+            "batch": 2,
+            "description": "All dates are within batch date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactHoldings SK_DateID"
+          },
+          {
+            "batch": 3,
+            "description": "All dates are within batch date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactHoldings SK_DateID"
+          },
+          {
+            "batch": null,
+            "description": "All SK_SecurityIDs match a DimSecurity record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactHoldings SK_SecurityID"
+          },
+          {
+            "batch": null,
+            "description": "BatchID values must match Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactHoldings batches"
+          },
+          {
+            "batch": 1,
+            "description": "Actual row count matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactHoldings row count"
+          },
+          {
+            "batch": 2,
+            "description": "Actual row count matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactHoldings row count"
+          },
+          {
+            "batch": 3,
+            "description": "Actual row count matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactHoldings row count"
+          },
+          {
+            "batch": null,
+            "description": "All SK_CompanyIDs match a DimCompany record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactMarketHistory SK_CompanyID"
+          },
+          {
+            "batch": 1,
+            "description": "All dates are within batch date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactMarketHistory SK_DateID"
+          },
+          {
+            "batch": 2,
+            "description": "All dates are within batch date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactMarketHistory SK_DateID"
+          },
+          {
+            "batch": 3,
+            "description": "All dates are within batch date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactMarketHistory SK_DateID"
+          },
+          {
+            "batch": null,
+            "description": "All SK_SecurityIDs match a DimSecurity record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactMarketHistory SK_SecurityID"
+          },
+          {
+            "batch": null,
+            "description": "BatchID values must match Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactMarketHistory batches"
+          },
+          {
+            "batch": null,
+            "description": "52-week-low <= day_low <= close_price <= day_high <= 52-week-high",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactMarketHistory relative dates"
+          },
+          {
+            "batch": 1,
+            "description": "Actual row count matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactMarketHistory row count"
+          },
+          {
+            "batch": 2,
+            "description": "Actual row count matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactMarketHistory row count"
+          },
+          {
+            "batch": 3,
+            "description": "Actual row count matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactMarketHistory row count"
+          },
+          {
+            "batch": null,
+            "description": "All SK_CustomerIDs match a DimCustomer record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactWatches SK_CustomerID"
+          },
+          {
+            "batch": null,
+            "description": "All SK_SecurityIDs match a DimSecurity record with a valid date range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactWatches SK_SecurityID"
+          },
+          {
+            "batch": 1,
+            "description": "Actual total matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactWatches active watches"
+          },
+          {
+            "batch": 2,
+            "description": "Actual total matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactWatches active watches"
+          },
+          {
+            "batch": 3,
+            "description": "Actual total matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactWatches active watches"
+          },
+          {
+            "batch": null,
+            "description": "BatchID values must match Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactWatches batches"
+          },
+          {
+            "batch": 1,
+            "description": "All SK_DateID_ values are in the correct batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactWatches date check"
+          },
+          {
+            "batch": 2,
+            "description": "All SK_DateID_ values are in the correct batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactWatches date check"
+          },
+          {
+            "batch": 3,
+            "description": "All SK_DateID_ values are in the correct batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactWatches date check"
+          },
+          {
+            "batch": 1,
+            "description": "Actual row count matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactWatches row count"
+          },
+          {
+            "batch": 2,
+            "description": "Actual row count matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactWatches row count"
+          },
+          {
+            "batch": 3,
+            "description": "Actual row count matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "FactWatches row count"
+          },
+          {
+            "batch": null,
+            "description": "Earnings calculations are valid",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Financial EPS"
+          },
+          {
+            "batch": null,
+            "description": "All quarters are in ( 1, 2, 3, 4 )",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Financial FI_QTR"
+          },
+          {
+            "batch": null,
+            "description": "All quarters start on correct date",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Financial FI_QTR_START_DATE"
+          },
+          {
+            "batch": null,
+            "description": "All Years are within Batch1 range",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Financial FI_YEAR"
+          },
+          {
+            "batch": null,
+            "description": "All SK_CompanyIDs match a DimCompany record",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Financial SK_CompanyID"
+          },
+          {
+            "batch": null,
+            "description": "Actual row count matches Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Financial row count"
+          },
+          {
+            "batch": null,
+            "description": "All Country values are valid",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Prospect Country"
+          },
+          {
+            "batch": null,
+            "description": "All MarketingNameplate values match the data",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Prospect MarketingNameplate"
+          },
+          {
+            "batch": 1,
+            "description": "All records from batch have SK_RecordDateID in or after the batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Prospect SK_RecordDateID"
+          },
+          {
+            "batch": 2,
+            "description": "All records from batch have SK_RecordDateID in or after the batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Prospect SK_RecordDateID"
+          },
+          {
+            "batch": 3,
+            "description": "All records from batch have SK_RecordDateID in or after the batch time window",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Prospect SK_RecordDateID"
+          },
+          {
+            "batch": null,
+            "description": "SK_RecordDateID must be newer or same as SK_UpdateDateID",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Prospect SK_UpdateDateID"
+          },
+          {
+            "batch": null,
+            "description": "BatchID values must match Audit table",
+            "evaluable": true,
+            "result": "OK",
+            "test": "Prospect batches"
+          }
+        ],
+        "tests_ok": 258,
+        "tests_total": 258
+      },
+      "etl": {
+        "base": "databricks-tpc-di@8e0f944",
+        "canonical_dialect": "duckdb",
+        "departures_kept": [
+          "xml-parsed-in-the-timed-load",
+          "dimbroker-keys-kept",
+          "dimtrade-batchid-of-last-update",
+          "date-and-key-surrogate-keys",
+          "daily-grain-history",
+          "dependent-records-split-at-parent-changes",
+          "prospect-demographics-matched-by-name-and-address",
+          "fact-lookups-at-trade-creation",
+          "prospect-batchid-of-last-change"
+        ],
+        "platform": "pyspark",
+        "sql_sha256": "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
+        "strategies": {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "spark_csv_reader",
+          "xml": "client_python"
+        }
+      },
+      "label": "Derived from TPC-DI. Not an audited TPC result; not comparable to TPC Benchmark Results.",
+      "row_counts": {
+        "rh": 4539962,
+        "ri1": 19900,
+        "ri2": 19855
+      },
+      "source": {
+        "library_version": "0.4.10",
+        "provider": "benchbox-datagen",
+        "report_sha256": "61c7be53a5958d90e2fd8631c6e1fdfcc5e7f51da2c5214337315069d98e3632",
+        "staging_unchanged": true
+      },
+      "timing": {
+        "below_1800_seconds": true,
+        "completion_records": {
+          "ct0": "2026-12-26T16:38:13.749373",
+          "ct1": "2026-12-26T16:48:25.535537",
+          "ct2": "2026-12-26T16:53:00.578159",
+          "ct3": "2026-12-26T16:57:20.984418"
+        },
+        "monotonic_seconds": {
+          "eh": 614.492706184,
+          "ei1": 275.614735634,
+          "ei2": 256.0401511350001
+        },
+        "reported_seconds": {
+          "eh": 614.5,
+          "ei1": 275.7,
+          "ei2": 256.1
+        }
+      },
+      "validity": {
+        "incremental_updates": [
+          {
+            "batch_id": 2,
+            "below_1800_seconds": true,
+            "elapsed_seconds": 275.614735634,
+            "over_limit": false,
+            "reported_seconds": 275.7
+          },
+          {
+            "batch_id": 3,
+            "below_1800_seconds": true,
+            "elapsed_seconds": 256.0401511350001,
+            "over_limit": false,
+            "reported_seconds": 256.1
+          }
+        ],
+        "reasons": [],
+        "valid": true
+      },
+      "visibility": {
+        "allowed_lateness_seconds": 5.0,
+        "executions": [
+          {
+            "end_monotonic_seconds": 1005.245924538,
+            "error": null,
+            "kind": "Visibility_1",
+            "retried": false,
+            "seconds": 21.015612210000086,
+            "start_monotonic_seconds": 984.230312328,
+            "started_at": "2026-12-26T16:48:35.196335+00:00",
+            "trigger": "phase_start"
+          },
+          {
+            "end_monotonic_seconds": 1063.129388875,
+            "error": null,
+            "kind": "Visibility_2",
+            "retried": false,
+            "seconds": 18.898937167999975,
+            "start_monotonic_seconds": 1044.230451707,
+            "started_at": "2026-12-26T16:49:35.196474+00:00",
+            "trigger": "interval"
+          },
+          {
+            "end_monotonic_seconds": 1129.026062465,
+            "error": null,
+            "kind": "Visibility_2",
+            "retried": false,
+            "seconds": 24.795475476000092,
+            "start_monotonic_seconds": 1104.230586989,
+            "started_at": "2026-12-26T16:50:35.196609+00:00",
+            "trigger": "interval"
+          },
+          {
+            "end_monotonic_seconds": 1192.785583203,
+            "error": null,
+            "kind": "Visibility_2",
+            "retried": false,
+            "seconds": 28.55488708400003,
+            "start_monotonic_seconds": 1164.230696119,
+            "started_at": "2026-12-26T16:51:35.196718+00:00",
+            "trigger": "interval"
+          },
+          {
+            "end_monotonic_seconds": 1236.839501197,
+            "error": null,
+            "kind": "Visibility_2",
+            "retried": false,
+            "seconds": 12.60869486599995,
+            "start_monotonic_seconds": 1224.230806331,
+            "started_at": "2026-12-26T16:52:35.196829+00:00",
+            "trigger": "interval"
+          },
+          {
+            "end_monotonic_seconds": 1281.360279469,
+            "error": null,
+            "kind": "Visibility_2",
+            "retried": false,
+            "seconds": 21.395215078000092,
+            "start_monotonic_seconds": 1259.965064391,
+            "started_at": "2026-12-26T16:53:10.931086+00:00",
+            "trigger": "boundary"
+          },
+          {
+            "end_monotonic_seconds": 1338.112979993,
+            "error": null,
+            "kind": "Visibility_2",
+            "retried": false,
+            "seconds": 18.14781029200003,
+            "start_monotonic_seconds": 1319.965169701,
+            "started_at": "2026-12-26T16:54:10.931192+00:00",
+            "trigger": "interval"
+          },
+          {
+            "end_monotonic_seconds": 1404.171480647,
+            "error": null,
+            "kind": "Visibility_2",
+            "retried": false,
+            "seconds": 24.20615822800005,
+            "start_monotonic_seconds": 1379.965322419,
+            "started_at": "2026-12-26T16:55:10.931345+00:00",
+            "trigger": "interval"
+          },
+          {
+            "end_monotonic_seconds": 1466.14809553,
+            "error": null,
+            "kind": "Visibility_2",
+            "retried": false,
+            "seconds": 26.182455712000092,
+            "start_monotonic_seconds": 1439.965639818,
+            "started_at": "2026-12-26T16:56:10.931662+00:00",
+            "trigger": "interval"
+          },
+          {
+            "end_monotonic_seconds": 1524.31956179,
+            "error": null,
+            "kind": "Visibility_2",
+            "retried": false,
+            "seconds": 24.35346782900001,
+            "start_monotonic_seconds": 1499.966093961,
+            "started_at": "2026-12-26T16:57:10.932120+00:00",
+            "trigger": "interval"
+          },
+          {
+            "end_monotonic_seconds": 1540.008440159,
+            "error": null,
+            "kind": "Visibility_1",
+            "retried": false,
+            "seconds": 15.688479325999879,
+            "start_monotonic_seconds": 1524.319960833,
+            "started_at": "2026-12-26T16:57:35.285976+00:00",
+            "trigger": "audit"
+          }
+        ],
+        "gaps": [
+          {
+            "from": "incremental update 1 start",
+            "late": false,
+            "seconds": 2.5529202779999878,
+            "to": "Visibility_1 #1 (phase_start)"
+          },
+          {
+            "from": "Visibility_1 #1 (phase_start)",
+            "late": false,
+            "seconds": 60.00013937899996,
+            "to": "Visibility_2 #1 (interval)"
+          },
+          {
+            "from": "Visibility_2 #1 (interval)",
+            "late": false,
+            "seconds": 60.000135281999974,
+            "to": "Visibility_2 #2 (interval)"
+          },
+          {
+            "from": "Visibility_2 #2 (interval)",
+            "late": false,
+            "seconds": 60.000109130000055,
+            "to": "Visibility_2 #3 (interval)"
+          },
+          {
+            "from": "Visibility_2 #3 (interval)",
+            "late": false,
+            "seconds": 60.00011021199998,
+            "to": "Visibility_2 #4 (interval)"
+          },
+          {
+            "from": "Visibility_2 #4 (interval)",
+            "late": false,
+            "seconds": 35.73425806,
+            "to": "Visibility_2 #5 (boundary)"
+          },
+          {
+            "from": "Visibility_2 #5 (boundary)",
+            "late": false,
+            "seconds": 60.00010530999998,
+            "to": "Visibility_2 #6 (interval)"
+          },
+          {
+            "from": "Visibility_2 #6 (interval)",
+            "late": false,
+            "seconds": 60.00015271799998,
+            "to": "Visibility_2 #7 (interval)"
+          },
+          {
+            "from": "Visibility_2 #7 (interval)",
+            "late": false,
+            "seconds": 60.000317399000096,
+            "to": "Visibility_2 #8 (interval)"
+          },
+          {
+            "from": "Visibility_2 #8 (interval)",
+            "late": false,
+            "seconds": 60.00045414300007,
+            "to": "Visibility_2 #9 (interval)"
+          },
+          {
+            "from": "Visibility_2 #9 (interval)",
+            "late": false,
+            "seconds": 13.366184857999997,
+            "to": "incremental update 2 end"
+          }
+        ],
+        "interval_seconds": 60.0,
+        "late": [],
+        "missing": []
+      }
+    }
+  },
+  "config": {
+    "compression": {
+      "level": null,
+      "type": "none"
+    },
+    "execution_engine": "default",
+    "mode": "sql",
+    "phases": [
+      "generate",
+      "load",
+      "power"
+    ],
+    "platform_option_sources": {
+      "allow_third_party_extensions": "applied_defaults",
+      "force_recreate": "applied_defaults",
+      "force_upload": "applied_defaults",
+      "normalize_plan_literals": "applied_defaults",
+      "show_query_plans": "applied_defaults",
+      "table_format": "cli_option",
+      "tuning_source": "applied_defaults"
+    },
+    "platform_options": {
+      "allow_third_party_extensions": false,
+      "force_recreate": false,
+      "force_upload": false,
+      "normalize_plan_literals": false,
+      "show_query_plans": false,
+      "table_format": "delta",
+      "tuning_source": "baseline"
+    }
+  },
+  "cost": {
+    "model": "estimated",
+    "total_usd": 0
+  },
+  "environment": {
+    "arch": "x86_64",
+    "client_host": {
+      "arch": "x86_64",
+      "cpu_count": 4,
+      "cpu_identity_provenance": "measured",
+      "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "cpu_vendor": "Intel",
+      "execution_class": "native",
+      "execution_class_source": "inferred",
+      "memory_gb": 15.607440948486328,
+      "os": "Linux 7.0.0-1024-azure",
+      "python": "3.12.16"
+    },
+    "client_link": {
+      "client_cloud": "azure",
+      "client_region": "westus2",
+      "collection_error_class": "AttributeError",
+      "collection_error_message": "AttributeError: statement overhead probe failed",
+      "collection_status": "partial",
+      "probed_at": "2026-12-26T17:00:18.771917+00:00",
+      "source": "observed"
+    },
+    "cpu_count": 4,
+    "cpu_identity_provenance": "measured",
+    "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "cpu_vendor": "Intel",
+    "execution_class": "native",
+    "execution_class_source": "inferred",
+    "host_load": {
+      "end": {
+        "cpu_frequency_mhz": 3098.8455,
+        "load_average": [
+          6.55,
+          5.11,
+          3.77
+        ],
+        "memory_available_mb": 3912.15,
+        "sampled_at": "2026-12-26T17:00:18.839725",
+        "swap_percent": 0.0,
+        "swap_used_mb": 0.07
+      },
+      "start": {
+        "cpu_frequency_mhz": 3001.37675,
+        "load_average": [
+          1.24,
+          0.44,
+          0.17
+        ],
+        "memory_available_mb": 14252.94,
+        "sampled_at": "2026-12-26T16:36:43.806505",
+        "swap_percent": 0.0,
+        "swap_used_mb": 0.0
+      }
+    },
+    "memory_gb": 15.607440948486328,
+    "os": "Linux 7.0.0-1024-azure",
+    "platform_runtime": {
+      "collection_status": "partial",
+      "runtime_type": "local_process",
+      "source": "inferred"
+    },
+    "python": "3.12.16"
+  },
+  "execution": {
+    "config_capture": 1,
+    "driver_runtime_strategy": "current-process",
+    "entry_point": "cli",
+    "mode": "sql",
+    "phases": [
+      "generate",
+      "load",
+      "power"
+    ],
+    "timestamp": "2026-12-26T16:36:34.785957",
+    "translation": {
+      "attempt_count": 237,
+      "failed_count": 0,
+      "fallback_count": 0,
+      "outcomes": [
+        {
+          "calls": 102,
+          "count": 102,
+          "normalized_source_dialect": "duckdb",
+          "normalized_target_dialect": "spark",
+          "parser_grammar": "duckdb",
+          "scope": "workload_query",
+          "source_dialect": "duckdb",
+          "status": "success",
+          "strict_mode": true,
+          "target_dialect": "spark",
+          "translator": "sqlglot",
+          "unique_queries": 59
+        },
+        {
+          "calls": 22,
+          "count": 22,
+          "normalized_source_dialect": "postgres",
+          "normalized_target_dialect": "postgres",
+          "parser_grammar": "postgres",
+          "scope": "schema_ddl",
+          "source_dialect": "postgres",
+          "status": "success",
+          "strict_mode": false,
+          "target_dialect": "postgres",
+          "translator": "sqlglot",
+          "unique_queries": 22
+        },
+        {
+          "calls": 22,
+          "count": 22,
+          "normalized_source_dialect": "postgres",
+          "normalized_target_dialect": "spark",
+          "parser_grammar": "postgres",
+          "scope": "schema_ddl",
+          "source_dialect": "postgres",
+          "status": "success",
+          "strict_mode": false,
+          "target_dialect": "spark",
+          "translator": "sqlglot",
+          "unique_queries": 22
+        },
+        {
+          "calls": 10,
+          "count": 10,
+          "normalized_source_dialect": "postgres",
+          "normalized_target_dialect": "spark",
+          "parser_grammar": "postgres",
+          "scope": "workload_query",
+          "source_dialect": "postgres",
+          "status": "success",
+          "strict_mode": true,
+          "target_dialect": "spark",
+          "translator": "sqlglot",
+          "unique_queries": 4
+        },
+        {
+          "calls": 80,
+          "count": 80,
+          "normalized_source_dialect": "spark",
+          "normalized_target_dialect": "spark",
+          "parser_grammar": "spark",
+          "scope": "schema_ddl",
+          "source_dialect": "spark",
+          "status": "success",
+          "strict_mode": false,
+          "target_dialect": "spark",
+          "translator": "sqlglot",
+          "unique_queries": 42
+        },
+        {
+          "calls": 1,
+          "count": 1,
+          "normalized_source_dialect": "postgres",
+          "normalized_target_dialect": "spark",
+          "parser_grammar": "postgres",
+          "scope": "schema_ddl",
+          "source_dialect": "standard",
+          "status": "success",
+          "strict_mode": false,
+          "target_dialect": "spark",
+          "translator": "sqlglot",
+          "unique_queries": 1
+        }
+      ],
+      "runtime": {
+        "distribution": "benchbox-sqlglot",
+        "fork_sha": "ecd26d8256601308fdd487b5e58ac8197fb70e7e",
+        "upstream_sha": "b967a18dfc29786c331e213fef24ef124690e51a",
+        "version": "30.41.0.9",
+        "wheel_sha256": "6724a9b5075ed459ca55c0c101469fb21e2cb15ea8002e16a3f4fcccc193c47b"
+      },
+      "schema_statements_translated": 87,
+      "source_dialects": [
+        "duckdb",
+        "postgres",
+        "spark",
+        "standard"
+      ],
+      "status": "success",
+      "strict_mode": false,
+      "success_count": 237,
+      "target_dialects": [
+        "postgres",
+        "spark"
+      ],
+      "total_transpilation_calls": 237,
+      "translators": [
+        "sqlglot"
+      ],
+      "unique_queries_translated": 63
+    },
+    "tuning_mode": "notuning"
+  },
+  "export": {
+    "anonymized": true,
+    "benchbox_version": "0.6.0",
+    "timestamp": "2026-12-26T17:00:20.474372",
+    "tool": "benchbox-exporter"
+  },
+  "normalized_cost": {
+    "billing_unit": "not_applicable",
+    "cost_model_source": "benchbox.core.cost.pricing",
+    "cost_model_version": "2026.09",
+    "cost_scope": "compute_only",
+    "cost_status": "not_applicable_local",
+    "cost_usd": null,
+    "deployment": {
+      "cloud_provider": null,
+      "cloud_region": null,
+      "cluster_size": null,
+      "instance_type": null,
+      "node_count": null,
+      "storage_format": null,
+      "storage_tier": null,
+      "warehouse_size": null
+    },
+    "normalized_cost_usd": "0",
+    "pricing_region": "not_applicable"
+  },
+  "phases": {
+    "data_generation": {
+      "status": "NOT_RUN"
+    },
+    "data_loading": {
+      "database_reused": false,
+      "duration_ms": 0,
+      "status": "SKIPPED"
+    },
+    "power_test": {
+      "duration_ms": 1146147,
+      "geometric_mean_time": 382.04919765100004,
+      "power_at_size": 0.0,
+      "query_count": 3,
+      "status": "COMPLETED"
+    },
+    "schema_creation": {
+      "duration_ms": 8234,
+      "status": "SUCCESS"
+    },
+    "throughput_test": {
+      "status": "NOT_RUN"
+    },
+    "validation": {
+      "duration_ms": 219,
+      "status": "PASSED"
+    }
+  },
+  "platform": {
+    "client_version": "4.2.0",
+    "cloud": {
+      "collection_status": "unavailable",
+      "source": "unavailable"
+    },
+    "compute": {
+      "collection_status": "unavailable",
+      "source": "unavailable"
+    },
+    "config": {
+      "connection_mode": "local",
+      "database": "database_016201f58dc7",
+      "driver_memory": "9g",
+      "driver_runtime_strategy": "current-process",
+      "execution_mode": "sql",
+      "executor_cores": 2,
+      "executor_memory": "4g",
+      "hive_enabled": false,
+      "master": "local[*]",
+      "num_executors": 0,
+      "spark_app_id": "local-1798303018055",
+      "spark_master": "local[*]",
+      "table_format": "delta"
+    },
+    "deployment": {
+      "collection_status": "partial",
+      "connection_mode": "local",
+      "deployment_type": "embedded",
+      "endpoint_class": "unknown",
+      "metadata_source": "inferred"
+    },
+    "driver_runtime_strategy": "current-process",
+    "effective_session_config": {
+      "discrepancies": [],
+      "engine": "engine_b597bfee3a31",
+      "snapshots": {
+        "after_configuration": {
+          "sources": [
+            "runtime_config",
+            "spark_context"
+          ],
+          "status": "captured",
+          "values": {
+            "spark.app.id": "local-1798303018055",
+            "spark.app.initial.file.urls": "<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>",
+            "spark.app.initial.jar.urls": "<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>",
+            "spark.app.name": "<redacted>",
+            "spark.app.startTime": "1798303016894",
+            "spark.app.submitTime": "1798303016719",
+            "spark.databricks.delta.lastCommitVersionInSession": "2",
+            "spark.driver.extraJavaOptions": "-Dlog4j.configurationFile=<path>",
+            "spark.driver.host": "endpoint_adbc269e9f7c",
+            "spark.driver.memory": "9g",
+            "spark.driver.port": "45669",
+            "spark.executor.cores": "2",
+            "spark.executor.extraJavaOptions": "-Djava.net.preferIPv6Addresses=false -XX:+IgnoreUnrecognizedVMOptions --add-modules=jdk.incubator.vector --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.invoke=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens=java.base/jdk.internal.ref=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED --add-opens=java.base/sun.nio.cs=ALL-UNNAMED --add-opens=java.base/sun.security.action=ALL-UNNAMED --add-opens=java.base/sun.util.calendar=ALL-UNNAMED --add-opens=java.security.jgss/sun.security.krb5=ALL-UNNAMED -Dio.netty.tryReflectionSetAccessible=true -Dio.netty.allocator.type=pooled -Dio.netty.handler.ssl.defaultEndpointVerificationAlgorithm=NONE --sun-misc-unsafe-memory-access=allow --enable-native-access=ALL-UNNAMED",
+            "spark.executor.id": "driver",
+            "spark.executor.memory": "4g",
+            "spark.files": "<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>",
+            "spark.hadoop.fs.s3a.vectored.read.max.merged.size": "2M",
+            "spark.hadoop.fs.s3a.vectored.read.min.seek.size": "128K",
+            "spark.jars": "<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>",
+            "spark.master": "local[*]",
+            "spark.rdd.compress": "True",
+            "spark.repl.local.jars": "<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>",
+            "spark.serializer.objectStreamReset": "100",
+            "spark.sql.artifact.isolation.enabled": "false",
+            "spark.sql.catalog.spark_catalog": "org.apache.spark.sql.delta.catalog.DeltaCatalog",
+            "spark.sql.extensions": "io.delta.sql.DeltaSparkSessionExtension",
+            "spark.sql.inMemoryColumnarStorage.enabled": "false",
+            "spark.sql.orc.compression.codec": "zstd",
+            "spark.sql.parquet.compression.codec": "zstd",
+            "spark.sql.parquet.fieldId.read.enabled": "true",
+            "spark.sql.parquet.fieldId.write.enabled": "true",
+            "spark.sql.warehouse.dir": "path_6853fcd4ff16",
+            "spark.submit.deployMode": "client",
+            "spark.submit.pyFiles": "<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>",
+            "spark.ui.showConsoleProgress": "true"
+          }
+        },
+        "run_start": {
+          "sources": [
+            "runtime_config",
+            "spark_context"
+          ],
+          "status": "captured",
+          "values": {
+            "spark.app.id": "local-1798303018055",
+            "spark.app.initial.file.urls": "<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>",
+            "spark.app.initial.jar.urls": "<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>",
+            "spark.app.name": "<redacted>",
+            "spark.app.startTime": "1798303016894",
+            "spark.app.submitTime": "1798303016719",
+            "spark.databricks.delta.lastCommitVersionInSession": "2",
+            "spark.driver.extraJavaOptions": "-Dlog4j.configurationFile=<path>",
+            "spark.driver.host": "endpoint_adbc269e9f7c",
+            "spark.driver.memory": "9g",
+            "spark.driver.port": "45669",
+            "spark.executor.cores": "2",
+            "spark.executor.extraJavaOptions": "-Djava.net.preferIPv6Addresses=false -XX:+IgnoreUnrecognizedVMOptions --add-modules=jdk.incubator.vector --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.invoke=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens=java.base/jdk.internal.ref=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED --add-opens=java.base/sun.nio.cs=ALL-UNNAMED --add-opens=java.base/sun.security.action=ALL-UNNAMED --add-opens=java.base/sun.util.calendar=ALL-UNNAMED --add-opens=java.security.jgss/sun.security.krb5=ALL-UNNAMED -Dio.netty.tryReflectionSetAccessible=true -Dio.netty.allocator.type=pooled -Dio.netty.handler.ssl.defaultEndpointVerificationAlgorithm=NONE --sun-misc-unsafe-memory-access=allow --enable-native-access=ALL-UNNAMED",
+            "spark.executor.id": "driver",
+            "spark.executor.memory": "4g",
+            "spark.files": "<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>",
+            "spark.hadoop.fs.s3a.vectored.read.max.merged.size": "2M",
+            "spark.hadoop.fs.s3a.vectored.read.min.seek.size": "128K",
+            "spark.jars": "<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>",
+            "spark.master": "local[*]",
+            "spark.rdd.compress": "True",
+            "spark.repl.local.jars": "<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>",
+            "spark.serializer.objectStreamReset": "100",
+            "spark.sql.artifact.isolation.enabled": "false",
+            "spark.sql.catalog.spark_catalog": "org.apache.spark.sql.delta.catalog.DeltaCatalog",
+            "spark.sql.extensions": "io.delta.sql.DeltaSparkSessionExtension",
+            "spark.sql.inMemoryColumnarStorage.enabled": "false",
+            "spark.sql.orc.compression.codec": "zstd",
+            "spark.sql.parquet.compression.codec": "zstd",
+            "spark.sql.parquet.fieldId.read.enabled": "true",
+            "spark.sql.parquet.fieldId.write.enabled": "true",
+            "spark.sql.warehouse.dir": "path_6853fcd4ff16",
+            "spark.submit.deployMode": "client",
+            "spark.submit.pyFiles": "<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>,<path>",
+            "spark.ui.showConsoleProgress": "true"
+          }
+        }
+      },
+      "version": 1
+    },
+    "execution_engine": {
+      "applied": null,
+      "applied_class": null,
+      "observed": "not_captured",
+      "observed_source": "none",
+      "requested": "default",
+      "resolution": "platform_default"
+    },
+    "name": "PySpark SQL",
+    "raw_config": {
+      "database": "database_016201f58dc7",
+      "driver_memory": "9g",
+      "executor_cores": 2,
+      "executor_memory": "4g",
+      "hive_enabled": false,
+      "num_executors": 0,
+      "spark_app_id": "local-1798303018055",
+      "spark_master": "local[*]",
+      "table_format": "delta",
+      "tuning_source": "baseline",
+      "type": "pyspark",
+      "warehouse_dir": "path_2fc73b2ad0bb"
+    },
+    "raw_metadata": {
+      "master": "local[*]"
+    },
+    "storage": {
+      "collection_status": "partial",
+      "source": "requested",
+      "table_format": "delta"
+    },
+    "tuning": {
+      "applied": {
+        "dropped": [],
+        "statements": [
+          {
+            "mechanism": "harness_required",
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          },
+          {
+            "mechanism": "harness_required",
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          },
+          {
+            "mechanism": "harness_required",
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          },
+          {
+            "mechanism": "harness_required",
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          },
+          {
+            "mechanism": "harness_required",
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          },
+          {
+            "mechanism": "harness_required",
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          },
+          {
+            "mechanism": "harness_required",
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          },
+          {
+            "mechanism": "harness_required",
+            "phase": "session",
+            "statement_redacted": true,
+            "status": "harness_default"
+          }
+        ],
+        "status": "not_applicable"
+      },
+      "source": "auto",
+      "tuning_source": "baseline",
+      "validation_status": "not_applicable"
+    },
+    "variant": "pyspark-sql",
+    "version": "4.2.0"
+  },
+  "queries": [
+    {
+      "id": "TDI_HISTORICAL",
+      "iter": 1,
+      "ms": 614492.7,
+      "rows": 7757270,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "TDI_INCREMENTAL_1",
+      "iter": 1,
+      "ms": 275614.7,
+      "rows": 24080,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    },
+    {
+      "id": "TDI_INCREMENTAL_2",
+      "iter": 1,
+      "ms": 256040.2,
+      "rows": 24026,
+      "run_type": "measurement",
+      "status": "SUCCESS",
+      "stream": 0,
+      "test_type": "power"
+    }
+  ],
+  "result_schema_version": "2.16",
+  "run": {
+    "id": "3d283291",
+    "iterations": 1,
+    "net_estimate_status": "endpoint_unknown",
+    "query_time_ms": 1146148,
+    "streams": 1,
+    "timestamp": "2026-12-26T17:00:18.847703",
+    "timing_method": 1,
+    "total_duration_ms": 1414983
+  },
+  "summary": {
+    "data": {
+      "rows_loaded": 3647690
+    },
+    "queries": {
+      "failed": 0,
+      "passed": 3,
+      "total": 3
+    },
+    "timing": {
+      "avg_ms": 382049.2,
+      "geometric_mean_ms": 351325.0,
+      "max_ms": 614492.7,
+      "min_ms": 256040.2,
+      "stdev_ms": 201539.8,
+      "total_ms": 1146147.6
+    },
+    "tpc_metrics": {
+      "th": 7388.058584214808,
+      "ti1": 11.055555555555555,
+      "ti2": 11.030555555555555,
+      "tpc_di_rps": 285
+    },
+    "validation": "passed"
+  },
+  "tables": {
+    "Audit": {
+      "rows": 1402
+    },
+    "BatchDate": {
+      "rows": 3
+    },
+    "DImessages": {
+      "rows": 190387
+    },
+    "DimAccount": {
+      "rows": 16211
+    },
+    "DimBroker": {
+      "rows": 4293
+    },
+    "DimCompany": {
+      "rows": 1500
+    },
+    "DimCustomer": {
+      "rows": 6481
+    },
+    "DimDate": {
+      "rows": 25933
+    },
+    "DimSecurity": {
+      "rows": 3147
+    },
+    "DimTime": {
+      "rows": 86400
+    },
+    "DimTrade": {
+      "rows": 391406
+    },
+    "FactCashBalances": {
+      "rows": 330844
+    },
+    "FactHoldings": {
+      "rows": 362768
+    },
+    "FactMarketHistory": {
+      "rows": 1286344
+    },
+    "FactWatches": {
+      "rows": 724068
+    },
+    "FinWire": {
+      "rows": 102476
+    },
+    "Financial": {
+      "rows": 98576
+    },
+    "Industry": {
+      "rows": 102
+    },
+    "Prospect": {
+      "rows": 15018
+    },
+    "StatusType": {
+      "rows": 6
+    },
+    "TaxRate": {
+      "rows": 320
+    },
+    "TradeType": {
+      "rows": 5
+    }
+  },
+  "version": "2.16"
+}

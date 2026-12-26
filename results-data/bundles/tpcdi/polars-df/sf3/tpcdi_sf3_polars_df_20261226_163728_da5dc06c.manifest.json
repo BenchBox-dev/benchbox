@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpcdi_sf3_polars_df_20261226_163728_da5dc06c.json",
+  "bundle_hash": "48933b3062d306840232fcd6319a111806cad968f4e59d2e68ec107e8f44dc38",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}
