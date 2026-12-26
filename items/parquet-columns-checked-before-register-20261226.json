@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Snowflake refuses a table whose files have different columns.",
+    "Glue refuses a missing benchmark column before it creates the table.",
+    "Matching datasets register as before."
+  ],
+  "description": "## Problem\nSnowflake reads column names from the first Parquet file of a table, so another file with different columns goes unnoticed. Glue does not report a benchmark column that is missing from the file, so the load succeeds and queries fail later.\n\n## Change\nSnowflake: compare the columns of all files of a table and refuse a mismatch, naming the file. Glue: stop before creating a table when a benchmark column is missing.\n\n## Decision gates\n- Decided by the owner: fix both (limits 2 and 6).\n- Do the work outside query timing, and read only file footers or the platform's own schema query.\n- Files with extra columns: keep today's behaviour and record it.\n\n## Verification rubric\nPass: tests that fail on develop cover a second file with a missing column, a renamed column, and matching files; Glue names the table and column.\nFail: a valid dataset is refused, or a full data file is read to check columns.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
+  "sessions": [
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:17:17Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c5a0197c64994c15b9d3e2472b1c8b12",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    }
+  ]
+}
