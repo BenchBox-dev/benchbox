@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   timing:
-    name: ClickHouse server before and after 5394 at SF3
+    name: ClickHouse server before 5394 and write-once at SF3
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -22,10 +22,10 @@ jobs:
       EVIDENCE: ${{ github.workspace }}/evidence
       BENCHBOX_DATA_DIR: ${{ github.workspace }}/evidence
     steps:
-      - name: Checkout the code after 5394
+      - name: Checkout the write-once code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: 1cf8ec03b4621e4576e25f45f79f71ca323ee79e
+          ref: 3b8284b2d8f1dcb86a6fbef630beb2845354abad
       - name: Checkout the code before 5394
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
