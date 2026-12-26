@@ -46503,15 +46503,10 @@
       "title": "Interactive scale prompt lists fewer TPC-DS standard values than the rule accepts"
     },
     "interactive-run-unknown-console-export-20261225": {
-      "claim": {
-        "expires_at": "2026-12-27T05:22:53Z",
-        "generation": "e4548e58cc5848769ef5ed2fa59399ef",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Stop default interactive runs ending with 'Unknown export format: console'"
     },
     "interactive-scale-prompt-treats-lists-as-limits-20261111": {
