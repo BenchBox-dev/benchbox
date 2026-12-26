@@ -14,6 +14,16 @@
       "recorded_at": "2026-12-26T17:37:12Z",
       "session": "ae13e34a5a264bbf8c8ec93f83ac06ef",
       "text": "No BenchBox run produces a repeated source path; only an edited manifest or a user's own file list does. Add the check, or drop this item?"
+    },
+    {
+      "actor": "external-tables-completion",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T18:18:13Z",
+      "session": "ae13e34a5a264bbf8c8ec93f83ac06ef",
+      "source": "Owner choice dialog, 2026-12-26, external-table session",
+      "text": "Fix: refuse a source file listed twice."
     }
   ],
   "description": "## Problem\nIf a table's file list names the same file twice, DuckDB loads its rows twice and reports no error. Reproduced on develop on 2026-12-26 with a hand-made list: `{\"events\": [a.parquet, a.parquet]}`, where a.parquet holds one row, gave two rows in native mode (`load_data`) and in external mode (`create_external_tables`).\nNot known: whether a generator or manifest ever produces such a list, and whether other adapters behave the same. The shared cloud upload already refuses two files with the same upload name (`upload_dataset` in benchbox/platforms/base/dataset_upload.py).\n\n## Change\nRefuse a repeated source file before loading, with an error naming the table and the file. Put one check where native and external loads both get their file list, if such a place exists. Closed PR 5022 (head 88f36363cf) has `validate_unique_table_paths` in benchbox/platforms/base/data_loading.py as a starting point.\n\n## Decision gates\n1. First find out whether a real run can produce a repeated path, and which adapters share the load path. Record both here.\n2. If no real run can produce one, ask the owner whether to add the check or drop this item. Do not build it on assumption.\n\n## Verification rubric\nPass: tests show that a repeated path is refused in native and external mode before any table or view is created, and that different files, including ones with equal names in different folders, still load.\nFail: rows are silently removed instead of refused, or a valid list is refused.\n\n## Guardrails\n- Refuse; never drop the repeat silently.\n- Compare paths only. Do not read or hash file contents, and do not add a file system scan per file at large scale factors.\n- Do not revive the rest of PR 5022, which was closed after its final review rejection.\n- PR 5396 also changes Parquet loading. Check its state before editing the same code.",
@@ -52,6 +62,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6f532cdd41874962b84a1ff33f6aceb7",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:18:13Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "9a7a3eb75928425b95219d5939f2c3a4",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]
