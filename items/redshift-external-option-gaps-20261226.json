@@ -3,7 +3,7 @@
     "A guided attach run is not asked for a cloud location; a create run still is.",
     "Setting either option without --table-mode external is an error that names the option."
   ],
-  "description": "## Problem\nFound by reading develop 59b017a6d9 on 2026-12-26; not run.\n1. In a guided run, _run_stages_through_cloud_storage in benchbox/cli/run_interactive.py ignores attach mode. The guided flow asks for a cloud location and stops without one, although attaching to existing Redshift external tables uploads nothing.\n2. external_schema and external_table_action are accepted without --table-mode external and have no effect, so a user can believe a native run read external tables.\n\n## Change\nSkip the cloud location question when the run attaches, and stop with a clear error when either option is set in native mode.\n\n## Guardrails\nLinked worktree; no live cloud call; keep create mode asking for storage.",
+  "description": "## Problem\n1. The guided run asks for a cloud location even when it only attaches to existing Redshift external tables (_run_stages_through_cloud_storage in benchbox/cli/run_interactive.py).\n2. external_schema and external_table_action are accepted without --table-mode external and ignored, so a native run can look external.\n\n## Change\nSkip the cloud location question for attach runs, and stop with an error that names the option when either is set in native mode.\n\n## Decision gates\n- Reuse the adapter's attaches_external_tables rule; do not add a second one.\n- Create mode must still ask for storage.\n- If a saved credentials file can hold either option, decide by the explicit command-line value and record why.\n\n## Verification rubric\nPass: tests that fail on develop cover guided attach, guided create, and each option in native mode.\nFail: a create run starts without storage, or an ordinary native run is refused.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "sessions": [
     {
       "actor": "external-tables-completion",
@@ -12,6 +12,14 @@
       "op": "create",
       "op_id": "2563b12ca4b74193baa53cc5d3b85085",
       "session_id": "734e5e4aa38644b5af957f096b0c6e83"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:21:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "349452d0fe8244e3975c6a93058a5158",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]
 }
