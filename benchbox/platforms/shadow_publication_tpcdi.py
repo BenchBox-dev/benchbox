@@ -70,6 +70,9 @@ class ShadowPublicationHooks(DatabaseAPIHooks):
     def swap_statement(self, table: str, clone: str) -> str:
         return f"CREATE OR REPLACE TABLE {table}{self.table_using} AS SELECT * FROM {clone}"
 
+    def swap(self, connection: Any, table: str, clone: str) -> None:
+        self.execute(connection, self.swap_statement(table, clone))
+
     def restore_point(self, connection: Any, table: str) -> int:
         raise NotImplementedError(f"{self.platform} cannot restore {table}")
 
@@ -82,7 +85,7 @@ class ShadowPublicationHooks(DatabaseAPIHooks):
         try:
             for table in sorted(replaced, key=lambda name: PUBLICATION_ORDER.index(name.lower())):
                 restorable.append((table, self.restore_point(connection, table)))
-                self.execute(connection, self.swap_statement(table, swaps[table]))
+                self.swap(connection, table, swaps[table])
             for table, clone in swaps.items():
                 if table.lower() == SHARED_APPEND_TABLE:
                     self.execute(connection, f"INSERT INTO {table} SELECT * FROM {clone}")

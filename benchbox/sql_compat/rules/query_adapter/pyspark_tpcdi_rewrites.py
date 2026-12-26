@@ -30,7 +30,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("cast_time_to_text", {}),
         ("cast_concat_operands_to_text", {}),
         ("update_to_rebuild", {"columns": table_column_types()}),
-        ("strptime_to_ntz_parse", {}),
+        ("strptime_to_ntz_parse", {"dialect": "spark"}),
         ("insert_cte_inside_query", {"dialect": "spark"}),
     ),
     appendix_modifications=(

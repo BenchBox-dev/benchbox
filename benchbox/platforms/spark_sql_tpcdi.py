@@ -44,6 +44,9 @@ class SparkSQLTPCDIHooks(ShadowPublicationHooks):
     def restore_statement(self, table: str, point: int) -> str:
         return f"RESTORE TABLE {table} TO VERSION AS OF {point}"
 
+    def swap_statement(self, table: str, clone: str) -> str:
+        return f"INSERT OVERWRITE TABLE {table} SELECT * FROM {clone}"
+
     def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
         with self._shared_append_lock:
             super().publish(connection, swaps)

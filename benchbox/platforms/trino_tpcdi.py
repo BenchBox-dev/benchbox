@@ -193,6 +193,19 @@ class TrinoTPCDIHooks(ShadowPublicationHooks):
         source = Path(table.schema.metadata[SOURCE_PATH_METADATA].decode())
         self._load_external(connection, relation, columns, rows, source.parent)
 
+    def swap(self, connection: Any, table: str, clone: str) -> None:
+        columns = [self.quoted(row[0]) for row in self.execute(connection, f"DESCRIBE {table}").fetchall()]
+        inserted = ", ".join(f"source.{column}" for column in columns)
+        self.execute(
+            connection,
+            f"MERGE INTO {table} AS target USING ("
+            f"SELECT part.replaced, clone.* FROM (VALUES 0, 1) AS part(replaced) "
+            f"LEFT JOIN (SELECT TRUE AS tpcdi_new, * FROM {clone}) AS clone ON part.replaced = 0"
+            f") AS source ON source.replaced = cardinality(ARRAY[target.{columns[0]}]) "
+            f"WHEN MATCHED THEN DELETE "
+            f"WHEN NOT MATCHED AND source.tpcdi_new THEN INSERT ({', '.join(columns)}) VALUES ({inserted})",
+        )
+
     def restore_point(self, connection: Any, table: str) -> int:
         snapshots = f'"{table.lower()}$snapshots"'
         query = f"SELECT snapshot_id FROM {snapshots} ORDER BY committed_at DESC LIMIT 1"

@@ -2000,11 +2000,19 @@ jobs:
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "${compared[@]}"
 
   tpcdi-pyspark-readers:
-    name: tpcdi-pyspark-readers
+    name: tpcdi-pyspark-readers (${{ matrix.part }})
     needs: ci-paths
     if: ${{ needs.ci-paths.outputs.native-datagen-parity-needed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: specification
+            tests: pyspark_sql and follows_the_specification
+          - part: publication
+            tests: pyspark_sql and not follows_the_specification
     permissions:
       contents: read
       packages: read
@@ -2042,7 +2050,7 @@ jobs:
         run: |
           set -euo pipefail
           uv run --no-sync -- python scripts/generate_corpus_rule_data.py --accept
-          uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v -s -k pyspark_sql \
+          uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v -s -k '${{ matrix.tests }}' \
             tests/integration/core/test_tpcdi_concurrent_reader_visibility.py
 
   native-datagen-pin-parity:

@@ -37,17 +37,18 @@ def test_the_visibility_session_is_a_new_connection_not_the_writer_or_its_cursor
 def test_publication_replaces_dimensions_before_the_rows_that_point_at_them_and_appends_messages():
     hooks = TrinoTPCDIHooks(MagicMock())
     connection = MagicMock()
-    connection.cursor.return_value.fetchall.return_value = [(7,)]
+    connection.cursor.return_value.fetchall.return_value = [("id",)]
     swaps = {name: f"{name}__shadow" for name in ("DImessages", "FactWatches", "DimAccount", "DimCustomer")}
 
     hooks.publish(connection, swaps)
 
     statements = [call.args[0] for call in connection.cursor.return_value.execute.call_args_list]
     statements = [statement for statement in statements if not statement.startswith("SELECT snapshot_id")]
+    statements = [statement for statement in statements if not statement.startswith("DESCRIBE")]
     assert [statement.split(" AS ")[0] for statement in statements[:4]] == [
-        "CREATE OR REPLACE TABLE DimCustomer",
-        "CREATE OR REPLACE TABLE DimAccount",
-        "CREATE OR REPLACE TABLE FactWatches",
+        "MERGE INTO DimCustomer",
+        "MERGE INTO DimAccount",
+        "MERGE INTO FactWatches",
         "INSERT INTO DImessages SELECT * FROM DImessages__shadow",
     ]
 
@@ -128,7 +129,7 @@ def test_a_failed_publication_rolls_the_replaced_tables_back_in_reverse_order():
         statements.append(sql)
         if sql.startswith("INSERT INTO DImessages"):
             raise RuntimeError("append failed")
-        return MagicMock(fetchone=lambda: [len(statements)])
+        return MagicMock(fetchone=lambda: [len(statements)], fetchall=lambda: [("id",)])
 
     hooks.execute = execute
     swaps = {name: f"{name}__shadow" for name in ("DImessages", "FactWatches", "DimCustomer")}
@@ -137,7 +138,7 @@ def test_a_failed_publication_rolls_the_replaced_tables_back_in_reverse_order():
         hooks.publish(None, swaps)
 
     assert statements[-2:] == [
-        "ALTER TABLE FactWatches EXECUTE rollback_to_snapshot(snapshot_id => 3)",
+        "ALTER TABLE FactWatches EXECUTE rollback_to_snapshot(snapshot_id => 4)",
         "ALTER TABLE DimCustomer EXECUTE rollback_to_snapshot(snapshot_id => 1)",
     ]
 
