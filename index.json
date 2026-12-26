@@ -68127,18 +68127,13 @@
       "title": "TPC-DI: support PostgreSQL in SQL mode"
     },
     "tpcdi-22-platform-doris-20261120": {
-      "claim": {
-        "expires_at": "2026-12-27T14:10:37Z",
-        "generation": "eda32be142584274baff1de4a65e0c47",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-sql-candidate-profiles-20261220",
         "sqlglot-fork-tpcdi-starrocks-doris-20261223"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: support Doris in SQL mode"
     },
     "tpcdi-23-platform-starrocks-20261120": {
