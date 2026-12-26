@@ -17,6 +17,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
+  "closing_note": "DuckLake (DuckDB 2.0.1) is supported in SQL mode (#5362). The audit SQL is unchanged. Reader probe of 80,000 overlapping reads: 0 failed. Column definitions survive publication. SF3 result published from seed run 51904068122 (develop 60b88df6a3), merged in #5381 as f258bdac6b, 258 of 258, and ranked on the live Explorer. Largest scale passed: 5 (run 51611162372).",
   "context": "State 2026-12-23: passes SF0.01 with the DuckDB profile, audit 258 of 258, comparison exit 0, 20 tables equal. It stores real DuckLake tables: 41 tables in its catalog, 37 parquet data files, 186 snapshots, Ducklake Scan in the plan (local run). Next: profile registration, reader tests, SF3. Discovery rounds: 51350685321 and https://github.com/BenchBox-dev/benchbox/actions/runs/51368928051 . Discovery code: branch chore/tpcdi-remaining-engines and the discovery branches named in the tracker history.\n\n2026-12-24: PostgreSQL code is on develop (d4eca2e39f), so discovery can start. The support PR lands after PySpark SQL, one engine at a time.\n\n2026-12-24 run 51601391182 (e11fb028d4): SF3 PASSED on the first attempt, audit 258/258, 20 tables identical to a same-run DuckDB, reader tests passed. Verified from artifacts. Open before the PR: mid-batch failure test named, peak memory, SF5. PR waits for StarRocks, Doris, Trino and PySpark SQL.\n\n2026-12-24, verified from artifacts: SF3 and SF5 PASSED, audit 258/258, 20 tables identical to a same-run DuckDB, reader and mid-batch failure tests passed. Run 51611162372, DuckDB 2.0.1. Peak MiB: SF3 986, SF5 1218. Branch feat/tpcdi-support-ducklake, 93 added lines. PR after ClickHouse server.\n\n2026-12-25: engine PRs are paired, as decision 3 of tpcdi-qualification-plan-20261216 allows (one or two engines per PR). Order after Doris: Trino with PySpark SQL; ClickHouse server with DuckLake; HardCharger with GizmoSQL. Each engine keeps its own evidence and acceptance.\n\n2026-12-25, verified: same joint branch: SF0.01 and SF3 258/258, identical, 2 tests, run 51741189129 (its failed job was the ClickHouse server start, replaced by run 51757750964).\n\n2026-12-25: SUPPORTED. #5362 merged as d6531c41ec (review SHIP, faf2195714). SF3 on that head 258/258, 0 unaccepted differences; reader tests pass in required CI. Left: publish the SF3 result with the next seed run, and one 80,000-read check of the publish step.\n\n2026-12-25, worker report: 80,006 reads over 2,737 publications, 0 failed.",
   "decisions": [
     {
@@ -118,6 +119,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "552bcb201da04b5fda0b96b86e34afb8",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T14:09:12Z",
+      "client": "omp-coding-agent",
+      "generation": "c687b43d837b4d2ca1aa55559cf9b15d",
+      "op": "finish",
+      "op_id": "e6a2f1ec48e056c4bd217286b0655ce3",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
