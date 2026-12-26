@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "TSBS DevOps runs in external mode on DuckDB with correct row counts.",
+    "A test covers every benchmark schema shape."
+  ],
+  "description": "## Problem\nTSBS DevOps with --table-mode external stopped every time on DuckDB with 'string indices must be integers' (seen on develop 0fdb0f5cdc, 2026-12-26). The likely place is get_benchmark_column_names in benchbox/platforms/base/external_scan.py; not confirmed.\n\n## Change\nReproduce at a small scale, find the cause, and read the benchmark's schema through the existing shared reader.\n\n## Decision gates\n- Check which other benchmarks return the same schema shape before choosing the fix.\n- If it does not reproduce, record that and close.\n\n## Verification rubric\nPass: a real DuckDB external run of TSBS DevOps loads the right row counts, and every benchmark that supports external mode still resolves its columns.\nFail: the error is caught and hidden, or columns are guessed.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
+  "sessions": [
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:17:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a8c8112c38034e388d3054afb94e8587",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    }
+  ]
+}

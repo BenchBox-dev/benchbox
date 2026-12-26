@@ -71336,6 +71336,13 @@
       "status": "done",
       "title": "Confirm tsbs_devops DataFrame-SQL id mapping"
     },
+    "tsbs-external-mode-string-indices-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Fix TSBS with --table-mode external failing with string indices must be integers"
+    },
     "tsbs-query-manager-stateful-rng-20261026": {
       "claim": null,
       "needs": [],
