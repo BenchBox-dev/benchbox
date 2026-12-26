@@ -11,6 +11,7 @@
     "Changing the taxi types regenerates, and a partial selection is refused (tests).",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
+  "closing_note": "Merged in #5396 (8348c99bdf). Runner tests: the fallback is generated once and reused, changed taxi types regenerate, and another table selection is refused. FlightData has the same reuse test.",
   "context": "Reproduced 2026-12-25. Code: benchbox/core/runner/runner.py:2827 rejects any manifest with native_table_selection, error at :2504; utils/native_datagen.py:1413 writes that field for any subset.",
   "description": "Problem: nyctaxi with --datagen-backend native and synthetic fallback generates its data, then always stops with 'missing or stale manifest'. Without the explicit backend the run works, but the download is retried and the data is regenerated every time. Outcome: the default selection generates once, loads and is reused.\nDecision gates: accept a recorded selection only when it equals the tables the benchmark is configured to use. A smaller or different selection must still be refused (rule from #5000).\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
@@ -37,6 +38,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2c37197be3b245ceb33f15213b600654",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T19:33:49Z",
+      "client": "omp-coding-agent",
+      "generation": "002bba17a088488db5fbf38ba4922ea8",
+      "op": "finish",
+      "op_id": "dec5cbedaffa428d80592dfdb61b1b19",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
