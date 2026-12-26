@@ -7,6 +7,17 @@
     "Guardrail: grants come only from protected develop, never from a pull request, and never exceed the owner's denylist. The live gateway is not used for the rehearsal, and is not restarted while a review is running."
   ],
   "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T23:30:24Z",
+      "session": "57636531cdeb4e5c9c9b222246c21cda",
+      "source": "Owner's choice form, 26 December 2026",
+      "text": "A new model is switched on with one pull request followed straight away by a gateway refresh. The two-step rule was offered and not chosen."
+    }
+  ],
   "description": "A model change merged to BenchBox develop applies to the next review in every repository that reads its settings. The review gateway serves only the models it was last told to allow, and that list is refreshed by hand: someone runs the host script's gateway step on the owner's Mac. The monitor reports a mismatch as degraded but does not fix it. Between the merge and that step, reviews that ask for a new model can be refused in all four repositories. During this rollout the refresh ran straight after the merge only because a temporary script did it.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5255"
@@ -26,6 +37,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8056b3352c304a12a008bc1239bcd7cb",
+      "session_id": "57636531cdeb4e5c9c9b222246c21cda"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5",
+      "at": "2026-12-26T23:30:24Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "044b7e36b5684360986513f635ab0d11",
       "session_id": "57636531cdeb4e5c9c9b222246c21cda"
     }
   ]
