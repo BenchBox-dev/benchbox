@@ -31619,6 +31619,13 @@
       "status": "done",
       "title": "Disarm red PRs #3548/#3549 and make pr-arm refuse visible required-check failures"
     },
+    "ci-pyspark-readers-uncached-delta-download-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "CI: stop one failed Maven download from failing tpcdi-pyspark-readers"
+    },
     "ci-queue-latency-and-unverified-trunk-warning-20261112": {
       "claim": null,
       "needs": [],

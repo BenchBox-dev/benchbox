@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "With the cache present, the job starts Spark without contacting Maven Central.",
+    "A single failed download is retried; repeated failure names the artifact and repository in the error.",
+    "A Delta or Spark version change uses a new cache entry."
+  ],
+  "description": "The tpcdi-pyspark-readers job in .github/workflows/ci.yml lets Spark download io.delta:delta-spark_4.2_2.13:4.5.0 from Maven Central at start-up on every run, with no cache and no retry. When that download fails, Spark never starts, all five tests fail with JAVA_GATEWAY_EXITED, and core fails behind them, so an unrelated PR is blocked until someone reruns the job.\nSeen on 2026-12-26 on PR 5421 (run 52006592681) and PR 5425 (run 52011710992), both in the publication part. The artifact exists on Maven Central (HTTP 200), and the job passed on PRs 5414 to 5423 the same day. The Ivy log does not show the HTTP status, so throttling is possible but not proven.\nOutcome: fetch the jars in one step before the tests, with a few retries, and cache them by exact version. Check first whether another job already caches Ivy or Maven files, and reuse that.\nGates: do not mark the job advisory, skip its tests or retry the tests themselves. If the cache restores a different Delta or Spark version than the pinned one, fail the job.",
+  "sessions": [
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-26T21:56:13Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "82ba5a6b0ef142f1bc406366e721a724",
+      "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
+    }
+  ]
+}
