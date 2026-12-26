@@ -15,6 +15,7 @@
     }
   ],
   "description": "## Problem\n#5224 removed the BigQuery 1_v7 skip from the runtime filter and from the submission validator (benchbox/validation/bundle.py). Three published bundles predate it and lack 1_v7: SF 0.1 (20260929_141245_143d6f5e), SF 1 (20261001_113358_53fc08cb) and SF 10 (20261001_190554_ad5f29c8), all under results-data/bundles. They stay published because CI validates only bundles a pull request changes. Validating them directly now gives \"covers 21 of 22 canonical queries (missing: 1)\"; they already failed one other check (row-count evidence) before #5224.\n\n## Expected outcome\nThe owner has chosen one: keep them as they are, or replace them with complete reruns.\n\n## Change\nIf the owner chooses a rerun: run TPC-Havoc on BigQuery at the approved scales on current develop, submit through the normal results process, and withdraw or supersede the old bundles as the corpus policy requires.\n\n## Decision gates\n- Owner decision first: keep or rerun, which scales, and a cost cap. SF 10 has not been costed.\n- If a rerun's 1_v7 differs from DuckDB by more than nine-decimal rounding of the averages, stop and report; do not publish.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work in a linked worktree (make worktree-create). Commit as Joe Harris <joeharris76@gmail.com>, stage paths explicitly, never git add -A.\n- Publish through make pr-preflight or make cloud-handoff, then make pr-arm on green required CI and a passing review-gate. No bypasses. Never post Stand-in review, Review adjudication or Review backoff reset; settings and rulesets are owner-only.\n- A failed gate is reported to the owner, never re-scoped. Report only observed results and name anything not run.\n- Never edit a published bundle by hand or relax the validator to make an old bundle pass.\n- Drop every temporary dataset and record bytes billed.",
+  "drop_reason": "Duplicate of tpchavoc-bigquery-1v7-republish-20261225, which records the owner's choice to rerun all three results (choice dialog, 2026-12-25).",
   "links": [
     "benchbox/validation/bundle.py",
     "https://github.com/BenchBox-dev/BenchBox/pull/5224"
@@ -35,6 +36,14 @@
       "op": "decide",
       "op_id": "a8855c80e8ee44d0b778bd0a9e7334eb",
       "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    },
+    {
+      "actor": "sqlglot-delivery-queue",
+      "at": "2026-12-26T05:14:09Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "9e3aed1bb6cf49d2be6e867cacbcb912",
+      "session_id": "2514d23b03904730aff9362a5ab4f80e"
     }
   ]
 }

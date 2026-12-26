@@ -70399,7 +70399,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Decide whether to rerun the three published BigQuery TPC-Havoc results that lack query 1_v7"
     },
     "tpchavoc-ch-filter-rewrite": {
