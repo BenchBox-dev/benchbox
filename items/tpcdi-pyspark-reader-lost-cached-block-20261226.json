@@ -5,6 +5,7 @@
     "The fix is merged, or an engine fault is recorded with the owner decision and the upstream issue.",
     "The reader test passes without a retry, a tolerance or a setting used only for TPC-DI."
   ],
+  "context": "2026-12-26: Spark 4.2.0 block-manager race proven by a pure PySpark repro (55 errors in 26,275 reads, 0 wrong counts). That the lost block is Delta snapshot state is inferred: no Delta loop reproduced it. Rejected: turning off Delta snapshot caching (TPC-H SF1 on Delta about 43 s to 135 s per power iteration, and an internal setting); reading from a second Spark application (needs a shared catalog and two writers on one local Delta table). v0.6.1 lists it as a known limitation (#5398). Left: the upstream Spark report, which needs the owner's Apache account.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -49,6 +50,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "ba6dd4274e02a01fe1e6d8b204af3bb5",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T18:33:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e3572a61487df7b4ecd28cc0f5381f2d",
       "session_id": "6d1604c3732f4728acecf0307647b785"
     }
   ]
