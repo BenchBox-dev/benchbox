@@ -68,7 +68,7 @@ def engine_version(engine: str) -> str:
 
 
 @contextmanager
-def _spark_reader(paths: list[Path], threads: int) -> Iterator[Callable[[str], list[tuple]]]:
+def _spark_reader(paths: list[Path], threads: int, attempts: list[int]) -> Iterator[Callable[[str], list[tuple]]]:
     spark = _load_spark()
     from pyspark.sql import SparkSession
     from pyspark.sql.types import VariantType
@@ -104,7 +104,7 @@ def _spark_reader(paths: list[Path], threads: int) -> Iterator[Callable[[str], l
     finally:
         try:
             if session is not None:
-                failed_task_attempts(session)
+                attempts.append(failed_task_attempts(session))
                 session.stop()
             elif context is not None:
                 context.stop()
@@ -154,6 +154,7 @@ def read_external(
     rounds: int = 1,
     timings: MutableMapping[str, list[float]] | None = None,
     on_rows: Callable[[str, int, list[tuple]], None] | None = None,
+    attempts: list[int] | None = None,
 ) -> dict[str, list[tuple]]:
     if engine not in {"datafusion", "spark"}:
         raise ValueError(f"Unsupported external engine: {engine}")
@@ -180,5 +181,5 @@ def read_external(
     if engine == "datafusion":
         session = _load_datafusion().Session([path.as_uri() for path in paths], threads)
         return _execute(session.query, count, expected_rows, sql, rounds, timings, on_rows)
-    with _spark_reader(paths, threads) as query:
+    with _spark_reader(paths, threads, [] if attempts is None else attempts) as query:
         return _execute(query, count, expected_rows, sql, rounds, timings, on_rows)

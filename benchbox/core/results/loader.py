@@ -310,7 +310,6 @@ def reconstruct_benchmark_results(
     summary_section = data.get("summary", {})
     execution_section = data.get("execution", {})
     provenance_section = data.get("provenance", {})
-
     timestamp = _parse_timestamp(run_section.get("timestamp", ""))
     query_results = _reconstruct_query_results(data.get("queries", []), data.get("errors", []), plans_data)
 

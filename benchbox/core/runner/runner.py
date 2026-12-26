@@ -284,6 +284,12 @@ def _run_postload_validation(
                 pass
 
 
+def _with_session_facts(adapter: Any, connection: Any, result: BenchmarkResults) -> BenchmarkResults:
+    if count := getattr(adapter, "failed_task_attempts", None):
+        result.failed_task_attempts = count(connection)
+    return result
+
+
 def _row_count_reference_exists(result: BenchmarkResults) -> bool:
     name = result.benchmark_name
     return isinstance(name, str) and row_count_reference_exists(
@@ -1211,7 +1217,7 @@ def _execute_load_only_mode(
             tuning_source_file=getattr(adapter, "tuning_source_file", None),
             tuning_source=getattr(adapter, "tuning_source", None),
         )
-        return result_obj, postload_result
+        return _with_session_facts(adapter, connection, result_obj), postload_result
     finally:
         if connection is not None:
             connection_lifecycle.close_connection(connection)

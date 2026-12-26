@@ -544,6 +544,10 @@ class PlatformAdapter(
     def failed_task_attempts(self, connection: Any) -> int:
         return 0
 
+    def _record_session_facts(self, result: Any, connection: Any) -> None:
+        result.effective_session_config = self.effective_session_config_payload()
+        result.failed_task_attempts = self.failed_task_attempts(connection)
+
     def close_connection(self, connection: Any) -> None:
         if connection and hasattr(connection, "close"):
             connection.close()
@@ -945,8 +949,7 @@ class PlatformAdapter(
                 throughput_at_size=throughput_at_size,
                 test_execution_type=execution_type,
             )
-            result.effective_session_config = self.effective_session_config_payload()
-            result.failed_task_attempts = self.failed_task_attempts(connection)
+            self._record_session_facts(result, connection)
             self.stamp_timing_contract(result)
             return result
 

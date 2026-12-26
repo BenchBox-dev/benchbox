@@ -406,7 +406,6 @@ class ResultBuilder:
 
     def build(self) -> BenchmarkResults:
         duration_seconds = self._calculate_duration()
-
         measurement_results = [r for r in self._query_results if r.run_type == "measurement" and r.iteration > 0]
         results_for_stats = measurement_results if measurement_results else self._query_results
         successful_queries = [r for r in results_for_stats if r.status == "SUCCESS"]
