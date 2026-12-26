@@ -14,7 +14,9 @@ import pytest
 
 import benchbox.platforms
 from benchbox import TPCH, TransactionPrimitives
+from benchbox.clickbench import ClickBench
 from benchbox.core.tuning.metadata import TuningMetadataManager
+from benchbox.joinorder import JoinOrder
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.base import PlatformAdapter
 from tests.unit.platforms.test_base_adapter_database_management import _TrackingAdapter
@@ -163,6 +165,59 @@ def test_a_database_whose_tables_cannot_be_listed_is_neither_reused_nor_loaded(
 
     assert adapter.drop_calls == []
     assert _tables(storage) == {"customer", "orders"}
+
+
+def _next_run_after_an_interrupted_load(storage: Path, benchmark_class: type) -> _ServerAdapter:
+    adapter, next_run = _ServerAdapter(storage), _ServerAdapter(storage)
+    benchmark = benchmark_class(scale_factor=1.0, output_dir=storage.parent / "data")
+    adapter.benchmark_instance = next_run.benchmark_instance = benchmark
+
+    def interrupt(benchmark: Any, connection: sqlite3.Connection) -> float:
+        raise KeyboardInterrupt
+
+    adapter.create_schema = interrupt
+    with pytest.raises(KeyboardInterrupt):
+        adapter.open_loaded_database(benchmark)
+    assert _tables(storage) == {"benchbox_database_marker"}
+    return next_run
+
+
+@pytest.mark.parametrize("benchmark_class", [ClickBench, JoinOrder])
+def test_one_failed_listing_never_drops_a_marked_database_with_a_users_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, benchmark_class: type
+) -> None:
+    storage = tmp_path / "server"
+    adapter = _next_run_after_an_interrupted_load(storage, benchmark_class)
+    _sql(storage, "CREATE TABLE mine (id INTEGER)", "INSERT INTO mine VALUES (7)")
+    list_tables = adapter._get_existing_tables
+    failures = [ValueError("listing failed")]
+
+    def fail_once(connection: sqlite3.Connection) -> list[str]:
+        if failures:
+            raise failures.pop()
+        return list_tables(connection)
+
+    monkeypatch.setattr(adapter, "_get_existing_tables", fail_once)
+
+    with pytest.raises(RuntimeError, match="Could not check.*listing failed"):
+        adapter.create_connection()
+
+    assert adapter.drop_calls == []
+    assert _sql(storage, "SELECT id FROM mine") == [(7,)]
+
+
+@pytest.mark.parametrize("benchmark_class", [ClickBench, JoinOrder])
+def test_an_interrupted_load_is_not_reused_whatever_form_the_schema_takes(
+    tmp_path: Path, benchmark_class: type
+) -> None:
+    next_run = _next_run_after_an_interrupted_load(tmp_path / "server", benchmark_class)
+    next_run.load_data = lambda benchmark, connection, data_dir: ({"hits": 1}, 0.0, None)
+    created: list[str] = []
+    next_run.create_schema = lambda benchmark, connection: created.append("schema") or 0.0
+
+    next_run.open_loaded_database(next_run.benchmark_instance).close()
+
+    assert created == ["schema"]
 
 
 class _SharedSchemaAdapter(_ServerAdapter):
