@@ -9,7 +9,7 @@
     "The inputs listed in the description are collected and summarised on this item, with issue links and fragment names.",
     "The owner's choice is recorded with record_decision, naming its source."
   ],
-  "context": "Origin: cedardb-tpcds-rollup-order-check-regression-20261219 (done). The owner decided on 19 Dec to publish 0.6.0 as planned and decide on a 0.6.1 once the root cause and fix size were known; that decision is recorded on that item. The not_before date gives the 'few days' the owner asked for and can be moved.\n\n2026-12-22 input for the choice: Hardcharger (#5046) and its table formats (#5159) are on develop only. Owner decision 1 on ship-hardcharger-in-0-6-1-20261218 (2026-12-18) says they ship in 0.6.1, not 0.7.0. Option (a) honours it. Option (b) excludes them and needs that decision changed explicitly. Under (c) they move to the next minor. GizmoSQL deprecation is triggered by a minor release containing Hardcharger, so a 0.6.1 patch does not trigger it.\n\nDecision inputs, checked 2026-12-23. User reports: no issue or discussion about 0.6.0 opened by a user since 19 Dec. Changes since v0.6.0: 105 commits on develop, 18 of them feat; one breaking fragment, feat-vector-portable-workload.json (BenchBox no longer creates the pgvector extension); fixes include #5138. Tests: trunk UAT 51256066145 passed on 23 Dec, after scheduled run 50923809811 failed on 21 Dec. The release canary has been red since 20 Dec (#5162). Its last failure (51223360586) was ruleset drift; #5235 updated the expected policy and #5226 the failing canary tests, but no canary has run since, so this is unproven. Nightly security failed (#5247); #5222 updated sqlparse afterwards.\nWhen the owner starts the release, re-read all of this live: these facts will be stale. Release measurements go on release-qualification-first-observation-20261221.\n\n2026-12-25 blockers: see links.",
+  "context": "Origin: cedardb-tpcds-rollup-order-check-regression-20261219 (done). The owner decided on 19 Dec to publish 0.6.0 as planned and decide on a 0.6.1 once the root cause and fix size were known; that decision is recorded on that item. The not_before date gives the 'few days' the owner asked for and can be moved.\n\n2026-12-22 input for the choice: Hardcharger (#5046) and its table formats (#5159) are on develop only. Owner decision 1 on ship-hardcharger-in-0-6-1-20261218 (2026-12-18) says they ship in 0.6.1, not 0.7.0. Option (a) honours it. Option (b) excludes them and needs that decision changed explicitly. Under (c) they move to the next minor. GizmoSQL deprecation is triggered by a minor release containing Hardcharger, so a 0.6.1 patch does not trigger it.\n\nDecision inputs, checked 2026-12-23. User reports: no issue or discussion about 0.6.0 opened by a user since 19 Dec. Changes since v0.6.0: 105 commits on develop, 18 of them feat; one breaking fragment, feat-vector-portable-workload.json (BenchBox no longer creates the pgvector extension); fixes include #5138. Tests: trunk UAT 51256066145 passed on 23 Dec, after scheduled run 50923809811 failed on 21 Dec. The release canary has been red since 20 Dec (#5162). Its last failure (51223360586) was ruleset drift; #5235 updated the expected policy and #5226 the failing canary tests, but no canary has run since, so this is unproven. Nightly security failed (#5247); #5222 updated sqlparse afterwards.\nWhen the owner starts the release, re-read all of this live: these facts will be stale. Release measurements go on release-qualification-first-observation-20261221.\n\n2026-12-25, native data audit. The owner authorised five fixes before 0.6.1: polars-pandas-refuse-organized-parquet, datagen-evidence-0-4-11-and-release-step, tpcds-obt-parquet-codec, duckdb-delete-only-marked-databases, interactive-run-unknown-console-export (ids end in -20261225). The evidence gap, the console export error and the database rule are also in 0.6.0. Do not call organized output certified until native-organized-certified-evidence closes.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -117,6 +117,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7cf9edf72038454d823c768cace0ff08",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T02:25:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "79efcb0184d648f5bd646578d2005f4d",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
