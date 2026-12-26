@@ -1252,6 +1252,21 @@ Before a minor release, the owner re-reads the vendor terms recorded in
 and updates the record where a vendor's text or date changed. The owner also
 re-reads it whenever a vendor in the published corpus announces new terms.
 
+Users install the newest `benchbox-datagen` release in the range that
+`pyproject.toml` allows, not the locked one. Before a release, check that this
+version has scale evidence, or row-count checks are skipped at the larger
+scales:
+
+```bash
+uv run -- python _project/scripts/record_datagen_scale_evidence.py --release <newest> --check
+```
+
+If it names missing benchmarks, dispatch `datagen-contract.yml` with that
+release. After it passes, record TPC-H and TPC-DS with `--apply`. Add TPC-DS OBT
+and Vector Search by hand, with the source proof that
+`docs/internal/adr/adr-benchbox-datagen.md` asks for. Do the same after every
+library release, so that `develop` is always ready.
+
 `release-check` (`scripts/release_flow.py check`) exits non-zero and lists every
 problem it finds. It verifies that:
 

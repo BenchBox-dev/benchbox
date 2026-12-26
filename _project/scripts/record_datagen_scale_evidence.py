@@ -53,13 +53,27 @@ def render_release_table(table: Mapping[tuple[str, str], frozenset[float]]) -> s
     )
 
 
+def missing_benchmarks(release: str) -> list[str]:
+    recorded = (
+        datagen_scale_evidence.RELEASE_SCALE_EVIDENCE.keys() | datagen_scale_evidence.UNCHANGED_SOURCE_EVIDENCE.keys()
+    )
+    return sorted({benchmark for benchmark, _ in recorded} - {name for name, found in recorded if found == release})
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Record the scales a passing parity run verified for a benchbox-datagen release."
     )
     parser.add_argument("--release", required=True)
-    parser.add_argument("--apply", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--apply", action="store_true", help="Write the rows into the evidence table.")
+    mode.add_argument("--check", action="store_true", help="Fail if the release has no recorded evidence.")
     args = parser.parse_args(argv)
+    if args.check:
+        missing = missing_benchmarks(args.release)
+        if missing:
+            print(f"benchbox-datagen {args.release} has no scale evidence for: {', '.join(missing)}", file=sys.stderr)
+        return int(bool(missing))
     table = dict(datagen_scale_evidence.RELEASE_SCALE_EVIDENCE)
     for benchmark, scales in PARITY_SCALES.items():
         table = merged(table, args.release, [benchmark], list(scales))

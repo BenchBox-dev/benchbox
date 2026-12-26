@@ -22,3 +22,15 @@ def test_script_runs_by_path_outside_the_repository(tmp_path: Path) -> None:
 
     assert completed.returncode == 0, completed.stderr
     assert "usage:" in completed.stdout
+
+
+@pytest.mark.parametrize(
+    ("release", "missing"), [("0.4.11", []), ("0.4.8", ["tpcds", "tpcds_obt", "tpch", "vector_search"])]
+)
+def test_check_names_the_benchmarks_a_release_has_no_evidence_for(
+    release: str, missing: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    from _project.scripts.record_datagen_scale_evidence import main
+
+    assert main(["--release", release, "--check"]) == int(bool(missing))
+    assert all(name in capsys.readouterr().err for name in missing)
