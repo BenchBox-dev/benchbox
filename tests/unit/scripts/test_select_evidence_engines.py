@@ -1,15 +1,17 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from scripts.publication.check_tpcdi_digest_acceptance import CHECKOUT_ROOT, DATA_PATH, current_digests
 from scripts.tpcdi.compare_cross_engine import compared_engines
-from scripts.tpcdi.select_evidence_engines import evidence_engines
+from scripts.tpcdi.select_evidence_engines import RULES, engines_for_paths, evidence_engines
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
@@ -145,3 +147,71 @@ def new_engine() -> dict[str, Any]:
 def test_bad_data_fails_instead_of_selecting(tmp_path: Path, head: str, message: str) -> None:
     with pytest.raises(ValueError, match=message):
         selection(tmp_path, head)
+
+
+@pytest.mark.parametrize(
+    ("changed", "engines"),
+    [
+        (["benchbox/platforms/trino_tpcdi.py", "tests/unit/platforms/test_trino.py"], ["trino"]),
+        (["benchbox/platforms/postgresql.py"], ["cedardb", "ducklake", "postgresql"]),
+        (["benchbox/platforms/clickhouse/statements.py"], ["clickhouse-local", "clickhouse-server"]),
+        (["benchbox/platforms/pyspark/sql_adapter.py"], ["pyspark-df", "pyspark"]),
+        (["benchbox/platforms/dataframe/pandas_family.py"], ["dask-df", "pandas-df"]),
+        (["benchbox/platforms/starrocks/adapter.py"], ["clickhouse-server", "doris", "starrocks"]),
+        (["docker/doris/docker-compose.yml", "benchbox/platforms/gizmosql.py"], ["doris", "gizmosql"]),
+        (["benchbox/core/tpcdi/sources/downsample.py"], []),
+    ],
+)
+def test_an_engine_change_runs_that_engine_and_its_dependents(changed: list[str], engines: list[str]) -> None:
+    assert sorted(engines_for_paths(changed)) == sorted(engines)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        *(f"benchbox/core/tpcdi/{name}.py" for name in ("phases", "database_hooks", "platform_profile")),
+        *(f"benchbox/core/tpcdi/{name}.py" for name in ("schema", "appendix", "audit")),
+        "benchbox/platforms/duckdb.py",
+        "benchbox/platforms/base/connection_wrappers.py",
+        "scripts/tpcdi/compare_warehouses.py",
+        "_sources/tpc-di/tpcdi_audit.sql",
+        "benchbox/sql_compat/rules/schema_emit/tpcdi_ddl.py",
+        "benchbox/_vendor/benchbox_sqlglot-30.41.0.9-py3-none-any.whl.zip",
+        "benchbox/utils/dialect_utils.py",
+        "benchbox/platforms/newengine_tpcdi.py",
+        "benchbox/platforms/newengine.py",
+    ],
+)
+def test_a_shared_fork_or_unknown_change_runs_every_engine(path: str) -> None:
+    assert engines_for_paths(["benchbox/platforms/trino.py", path]) == compared_engines()
+
+
+def test_a_change_no_rule_recognizes_runs_every_engine() -> None:
+    assert engines_for_paths(["docs/index.md"]) == compared_engines()
+
+
+def test_every_admitted_engine_is_named_by_a_rule() -> None:
+    named = {engine for _, engines in RULES for engine in engines or ()}
+
+    assert named == set(compared_engines())
+
+
+def test_the_workflow_triggers_on_exactly_the_files_the_selector_classifies() -> None:
+    workflow = yaml.safe_load((CHECKOUT_ROOT / ".github/workflows/tpcdi-sf3-evidence.yml").read_text(encoding="utf-8"))
+    paths = workflow[True]["pull_request"]["paths"]
+    tracked = git(CHECKOUT_ROOT, "ls-files").splitlines()
+
+    assert paths == [glob for glob, _ in RULES]
+    for glob in paths:
+        pattern = re.compile(re.escape(glob).replace(r"\*\*", ".*").replace(r"\*", "[^/]*"))
+        assert any(pattern.fullmatch(path) for path in tracked), glob
+
+
+def test_fractional_scale_sources_are_covered_by_the_scale_001_evidence_in_ci() -> None:
+    workflow = yaml.safe_load((CHECKOUT_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    (flags,) = [s["run"] for s in workflow["jobs"]["ci-paths"]["steps"] if s.get("id") == "path-flags"]
+    condition = re.search(r"grep -qE '(\^\(.*?)' \.ci-paths/changed\.txt; then native_datagen_parity=true", flags)
+
+    for glob, engines in RULES:
+        if engines == ():
+            assert re.match(condition.group(1), glob), glob
