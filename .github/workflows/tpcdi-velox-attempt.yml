@@ -17,7 +17,7 @@ jobs:
       matrix:
         include:
           - side: before
-            ref: 9b7c4893855a
+            ref: 9b7c489385f780b14a7aa1b187d98d070d07679a
           - side: after
             ref: feat/velox-gluten-1-8
     env:
