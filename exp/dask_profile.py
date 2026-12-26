@@ -56,7 +56,8 @@ etl.PandasEtlContext.to_arrow = reported
 from benchbox.cli.app import main
 
 try:
-    main(sys.argv[1:])
+    sys.argv = ["benchbox", *sys.argv[1:]]
+    main()
 finally:
     for label in sorted(totals):
         print(f"PROFTOTAL {label} {totals[label]:.2f}s calls={calls[label]}", flush=True)
