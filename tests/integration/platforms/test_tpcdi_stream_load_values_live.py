@@ -115,7 +115,11 @@ def test_a_value_that_cannot_be_converted_fails_the_load(loader, tmp_path, name)
     hooks, connection = loader
     column, row = REJECTED[name]
 
-    with pytest.raises(RuntimeError, match=rf"column {column} in {name}\.txt|too many filtered rows"):
+    named = rf"column {column} in {name}\.txt"
+    if name == "over_long_decimal" or hooks.dialect != "starrocks":
+        named += "|too many filtered rows"
+
+    with pytest.raises(RuntimeError, match=named):
         load(loader, tmp_path, name, [GOOD, row])
 
     assert hooks.execute(connection, f"SELECT count(*) FROM {name}").fetchall()[0][0] == 0

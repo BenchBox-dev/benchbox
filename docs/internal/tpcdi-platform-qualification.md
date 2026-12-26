@@ -149,9 +149,9 @@ The corpus rule checks three values in every TPC-DI bundle against append-only
 lists of accepted values per platform and execution mode in
 `benchbox/core/results/corpus_rule_data.json`:
 
-- the executed-audit receipt (`executed_sql_sha256_by_platform`);
+- the executed-audit receipt: the audit SQL digest paired with its
+  approved-modification sequence (`accepted_audit_receipts`).
 - the ETL digest (`tpcdi_etl.accepted_sql_sha256`);
-- the approved-modification sequence (`accepted_modification_sequences`).
 
 `scripts/generate_corpus_rule_data.py --write` appends the current audit
 receipt, modification sequence and SQL-mode ETL digest, and never removes an

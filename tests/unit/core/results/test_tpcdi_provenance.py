@@ -138,8 +138,9 @@ def test_earlier_accepted_values_keep_validating_and_unaccepted_ones_fail() -> N
     assert len(tpcdi_evidence_problems(payload, rule)) == 3
 
     rule["tpcdi_etl"]["accepted_sql_sha256"]["datafusion:sql"].insert(0, "1" * 64)
-    rule["tpcdi_audit"]["executed_sql_sha256_by_platform"]["datafusion:sql"].insert(0, "2" * 64)
-    rule["tpcdi_audit"]["accepted_modification_sequences"]["datafusion:sql"].insert(0, earlier_sequence)
+    rule["tpcdi_audit"]["accepted_audit_receipts"]["datafusion:sql"].insert(
+        0, {"sql_sha256": "2" * 64, "modifications": earlier_sequence}
+    )
     assert tpcdi_evidence_problems(payload, rule) == ()
 
 
@@ -150,6 +151,38 @@ def test_a_malformed_modification_entry_is_refused_not_raised(entry: Any) -> Non
     payload = _payload(name="DataFusion", platform="datafusion", strategies=profile.strategy_labels())
     payload["benchmark"]["tpcdi"]["audit"]["approved_modifications"] = [entry]
     assert any("approved registry" in problem for problem in tpcdi_evidence_problems(payload))
+
+
+@pytest.mark.parametrize(
+    ("digest", "modifications", "problem"),
+    [
+        ("2" * 64, ["flag_comparisons_to_boolean"], None),
+        ("2" * 64, ["cast_message_data_to_bigint"], None),
+        ("3" * 64, ["flag_comparisons_to_boolean"], "do not belong to the executed audit SQL receipt"),
+    ],
+)
+def test_each_accepted_sequence_is_bound_to_its_audit_sql(
+    digest: str, modifications: list[str], problem: str | None
+) -> None:
+    profile = profile_for("datafusion", "sql")
+    assert profile is not None
+    payload = _payload(name="DataFusion", platform="datafusion", strategies=profile.strategy_labels())
+    audit = payload["benchmark"]["tpcdi"]["audit"]
+    audit["executed_sql_sha256"] = digest
+    audit["approved_modifications"] = modifications
+    rule = copy.deepcopy(load_data())
+    rule["tpcdi_audit"]["accepted_audit_receipts"]["datafusion:sql"].extend(
+        {"sql_sha256": sql, "modifications": [label]}
+        for sql, label in (
+            ("2" * 64, "flag_comparisons_to_boolean"),
+            ("2" * 64, "cast_message_data_to_bigint"),
+            ("3" * 64, "cast_message_data_to_bigint"),
+        )
+    )
+
+    problems = tpcdi_evidence_problems(payload, rule)
+
+    assert problems == () if problem is None else any(problem in found for found in problems)
 
 
 def test_a_result_is_checked_against_the_strategies_of_its_own_platform() -> None:
@@ -163,7 +196,9 @@ def test_audit_requires_the_platforms_own_rewrites_in_order() -> None:
     payload = _payload(name="DataFusion", platform="datafusion", strategies=profile.strategy_labels())
     audit = payload["benchmark"]["tpcdi"]["audit"]
     audit["approved_modifications"] = list(profile.approved_modifications)
-    audit["executed_sql_sha256"] = load_data()["tpcdi_audit"]["executed_sql_sha256_by_platform"]["datafusion:sql"][-1]
+    audit["executed_sql_sha256"] = load_data()["tpcdi_audit"]["accepted_audit_receipts"]["datafusion:sql"][-1][
+        "sql_sha256"
+    ]
     assert not tpcdi_evidence_problems(payload)
     audit["approved_modifications"].reverse()
     assert any("approved sequence" in problem for problem in tpcdi_evidence_problems(payload))
@@ -177,9 +212,9 @@ def test_platform_audit_receipt_must_match_its_pinned_statements(platform: str, 
     assert profile is not None
     payload = _payload(name=name, platform=platform, strategies=profile.strategy_labels())
     audit = payload["benchmark"]["tpcdi"]["audit"]
-    pins = load_data()["tpcdi_audit"]["executed_sql_sha256_by_platform"]
+    pins = load_data()["tpcdi_audit"]["accepted_audit_receipts"]
     audit["approved_modifications"] = list(profile.approved_modifications)
-    audit["executed_sql_sha256"] = pins[f"{platform}:sql"][-1]
+    audit["executed_sql_sha256"] = pins[f"{platform}:sql"][-1]["sql_sha256"]
     assert not tpcdi_evidence_problems(payload)
 
     problem = "The executed audit SQL receipt is missing or does not match the shipped TPC-DI profile."
