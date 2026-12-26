@@ -31,6 +31,7 @@ from benchbox.core.analysis.statistics import (
 )
 from benchbox.core.cost.models import published_total_cost
 from benchbox.core.results.comparison_modes import results_mode_differences
+from benchbox.core.results.execution_variant import read_table_mode
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.query_execution import (
     DURATION_CONSISTENCY_TOLERANCE_MS,
@@ -145,6 +146,12 @@ class PlatformComparison:
 
         for difference in results_mode_differences(self.results):
             errors.append(f"Results use different measurement modes: {difference}")
+
+        table_modes = {
+            read_table_mode({"config": (r.execution_metadata or {}).get("run_config")})[0] for r in self.results
+        }
+        if len(table_modes) > 1:
+            errors.append(f"Results use different table modes, which are ranked separately: {sorted(table_modes)}")
 
         scale_factors = {r.scale_factor for r in self.results}
         if len(scale_factors) > 1:

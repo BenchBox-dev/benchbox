@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.cost.models import cost_status_of, published_total_cost
+from benchbox.core.execution_variant import NATIVE_TABLE_MODE, table_mode_label
 from benchbox.core.results import corpus_rule, corpus_score
 from benchbox.core.results.comparison_identity import comparison_identity
 from benchbox.core.results.comparison_modes import (
@@ -27,7 +28,12 @@ from benchbox.core.results.comparison_modes import (
     stored_timing_method,
 )
 from benchbox.core.results.environment import build_platform_metadata_payload
-from benchbox.core.results.execution_variant import ExecutionVariant, platform_info_bundle, read_execution_variant
+from benchbox.core.results.execution_variant import (
+    ExecutionVariant,
+    platform_info_bundle,
+    read_execution_variant,
+    read_table_mode,
+)
 from benchbox.core.results.fetch_mode import MIXED_FETCH_MODE, parse_fetch_mode
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.platform_options import sanitize_platform_options
@@ -224,18 +230,21 @@ def _result_variant(result: BenchmarkResults) -> ExecutionVariant:
 
 
 def _stored_variant(platform: str, metadata: Mapping[str, Any]) -> ExecutionVariant:
+    platform_block = metadata.get("platform")
+    recorded = platform_block if isinstance(platform_block, Mapping) else {}
+    raw_config = recorded.get("raw_config")
+    table_mode, _ = read_table_mode({"config": raw_config})
     stored = metadata.get("execution_variant")
     if isinstance(stored, Mapping):
         try:
-            return ExecutionVariant(**stored)
+            return ExecutionVariant(**{"table_mode": table_mode, **stored})
         except TypeError:
             pass
-    platform_block = metadata.get("platform")
-    deployment = platform_block.get("deployment") if isinstance(platform_block, Mapping) else None
     info = metadata.get("platform_info")
-    return read_execution_variant(
-        platform_info_bundle(platform, info if isinstance(info, Mapping) else None, deployment=deployment)
+    bundle = platform_info_bundle(
+        platform, info if isinstance(info, Mapping) else None, deployment=recorded.get("deployment")
     )
+    return read_execution_variant({**bundle, "config": {"table_mode": table_mode}})
 
 
 @dataclass
@@ -783,6 +792,8 @@ class ResultDatabase:
                 workload_tag = stored_query_workload_tag(benchmark, metadata)
                 if workload_tag:
                     lanes = tuple(f"{lane}/{workload_tag}" for lane in lanes)
+                if variant.table_mode != NATIVE_TABLE_MODE:
+                    lanes = tuple(f"{lane}/{variant.table_mode}" for lane in lanes)
                 groups.extend((row["id"], lane, variant_id, version) for lane in lanes)
             conn.executemany("INSERT INTO ranking_groups VALUES (?, ?, ?, ?)", groups)
             admitted = [group[0] for group in groups]
@@ -898,12 +909,13 @@ class ResultDatabase:
                 platform = row["platform"]
                 current_score = row["avg_score"]
                 prev_score = previous_scores.get((row["lane"], row["variant"], row["version"]))
-                _, deployment, engine, gateway, execution_class = json.loads(row["variant"])
+                _, deployment, engine, gateway, execution_class, table_tag = json.loads(row["variant"])
                 variant_label = ", ".join(
                     [str(engine)]
                     + ([f"deployment={deployment}"] if deployment else [])
                     + ([f"gateway={gateway}"] if gateway != "native" else [])
                     + ([f"class={execution_class}"] if execution_class != "native" else [])
+                    + ([f"tables={table_mode_label(table_tag)}"] if table_tag else [])
                 )
                 trend, trend_change = self._calculate_ranking_trend(current_score, prev_score, config.metric)
 
@@ -990,7 +1002,7 @@ class ResultDatabase:
         ]
 
     def _distinct_variants(self, platform: str, benchmark: str, scale_factor: float) -> list[ExecutionVariant]:
-        variants: dict[tuple[str | None, str, str, str], ExecutionVariant] = {}
+        variants: dict[tuple[str | None, str, str, str, str | None], ExecutionVariant] = {}
         for _, _, variant in self._variant_rows(platform, benchmark, scale_factor):
             variants.setdefault(variant.comparison_key(), variant)
         return list(variants.values())
@@ -1148,25 +1160,32 @@ class ResultDatabase:
             corpus_score.combined_score(payload),
         )
         version = comparison_identity(payload, "").comparison_version.version
+        variant = _result_variant(result)
         facts_text = facts_to_json(facts)
         with self._connection() as conn:
             cursor = conn.execute(
                 "UPDATE results SET facts_json = ?, power_at_size = ?, "
                 "throughput_at_size = ?, qph_at_size = ?, "
-                "metadata_json = json_set(COALESCE(metadata_json, '{}'), '$.comparison_version', ?) "
+                "metadata_json = json_set(COALESCE(metadata_json, '{}'), '$.comparison_version', ?, "
+                "'$.execution_variant', json(?)) "
                 "WHERE execution_id = ? AND benchmark = ? AND ABS(scale_factor - ?) < 1e-9 "
                 "AND (facts_json IS NOT ? OR power_at_size IS NOT ? OR throughput_at_size IS NOT ? "
-                "OR qph_at_size IS NOT ? OR json_extract(metadata_json, '$.comparison_version') IS NOT ?)",
+                "OR qph_at_size IS NOT ? OR json_extract(metadata_json, '$.comparison_version') IS NOT ? "
+                "OR COALESCE(json_extract(metadata_json, '$.execution_variant.table_mode'), 'native') IS NOT ? "
+                "OR json_extract(metadata_json, '$.execution_variant.external_format') IS NOT ?)",
                 (
                     facts_text,
                     *scores,
                     version,
+                    json.dumps(asdict(variant)),
                     result.execution_id,
                     result.benchmark_name,
                     result.scale_factor,
                     facts_text,
                     *scores,
                     version,
+                    variant.table_mode,
+                    variant.external_format,
                 ),
             )
             conn.commit()

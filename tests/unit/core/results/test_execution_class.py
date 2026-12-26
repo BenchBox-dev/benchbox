@@ -197,6 +197,44 @@ def test_variant_label_names_the_container(kwargs: dict, expected: str) -> None:
     assert variant_label("ClickHouse Local", **kwargs) == expected
 
 
+@pytest.mark.parametrize(
+    ("config", "environment", "expected_id", "expected_label"),
+    [
+        ({}, {}, "duckdb", "DuckDB"),
+        ({"table_mode": "native", "external_format": "parquet"}, {}, "duckdb", "DuckDB"),
+        (
+            {"table_mode": "external", "external_format": "parquet"},
+            {},
+            "duckdb!external-parquet",
+            "DuckDB (external Parquet)",
+        ),
+        ({"table_mode": "external", "external_format": "tbl"}, {}, "duckdb!external-tbl", "DuckDB (external TBL)"),
+        (
+            {"table_mode": "external", "external_format": "mixed"},
+            {},
+            "duckdb!external-mixed",
+            "DuckDB (external mixed formats)",
+        ),
+        ({"table_mode": "external"}, {}, "duckdb!external", "DuckDB (external)"),
+        (
+            {"table_mode": "external", "external_format": "delta"},
+            {"execution_class": "container"},
+            "duckdb!external-delta^container",
+            "DuckDB (external Delta Lake, container)",
+        ),
+    ],
+)
+def test_external_tables_have_their_own_id_and_label(
+    config: dict, environment: dict, expected_id: str, expected_label: str
+) -> None:
+    bundle = {"platform": {"name": "DuckDB"}, "config": config, "environment": environment}
+
+    variant_id = published_variant_id(bundle, "duckdb")
+
+    assert variant_id == expected_id
+    assert variant_label("DuckDB", variant_id=variant_id) == expected_label
+
+
 @pytest.fixture
 def linux(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(host_environment.platform, "system", lambda: "Linux")
