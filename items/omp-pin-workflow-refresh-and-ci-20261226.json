@@ -8,6 +8,17 @@
     "Guardrail: no new credential in the workflow. Do not merge an omp update as part of this item."
   ],
   "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks. Theseus gate, policy, selection, workflow, release and lock changes also need an independent review of the final head recorded on the pull request BEFORE merge; any later commit needs it again. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset, weaken a check, or post an owner ruling. Commit as Joe Harris with no agent trailers. No credentials, raw logs or host configuration in the tracker or pull requests. Contest a review finding once with evidence; if it is maintained and there is no small real fix, ask the owner.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T23:30:11Z",
+      "session": "57636531cdeb4e5c9c9b222246c21cda",
+      "source": "Owner's choice form, 26 December 2026",
+      "text": "CI on the bot's omp pull requests starts when the owner presses 'Approve and run'. No App token is added to the workflow."
+    }
+  ],
   "description": "The daily workflow merges develop into an open omp pin pull request whenever develop moves. Each new head throws away the owner's candidate evidence. PR 5300 was refreshed twice. GitHub also holds CI on the bot's pull requests until a maintainer approves it, and nothing says so.",
   "sessions": [
     {
@@ -16,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "0e10e10cfb7a4d9a948cd421bf662fd0",
+      "session_id": "57636531cdeb4e5c9c9b222246c21cda"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5",
+      "at": "2026-12-26T23:30:11Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "32a62fa7e2e748849e238acc25e8330d",
       "session_id": "57636531cdeb4e5c9c9b222246c21cda"
     }
   ]
