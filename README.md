@@ -501,7 +501,8 @@ is set, in place of Spark's single attempt. This works around a fault in Spark
 `Block ... does not exist`. The fault was shown on plain Spark and has not been
 reproduced with Delta Lake. If any task attempt fails, BenchBox warns when the
 session closes, and the time of every attempt is included in the measured times.
-Set `master` to choose a different value.
+Code that builds a Spark or PySpark adapter can pass `master` to choose another
+value; `benchbox run` has no option for it.
 
 <!-- benchbox-registry-counts:start -->
 

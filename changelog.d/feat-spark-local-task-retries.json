@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Local PySpark, Spark and Velox sessions now make four attempts per task (`local[*,4]`, or `local[N,4]` with a thread count) in place of one, and BenchBox warns when a task attempt failed, because its time is included in the measured times. This retries a Spark 4.2.0 fault in which a read fails with `Block ... does not exist`; the fault was shown on plain Spark and has not been reproduced with Delta Lake. A `master` you set is used unchanged."
+      "text": "Local PySpark, Spark and Velox sessions now make four attempts per task (`local[*,4]`, or `local[N,4]` with a thread count) in place of one, and BenchBox warns when a task attempt failed, because its time is included in the measured times. This retries a Spark 4.2.0 fault in which a read fails with `Block ... does not exist`; the fault was shown on plain Spark and has not been reproduced with Delta Lake. A `master` passed to a Spark or PySpark adapter is used unchanged."
     }
   ]
 }
