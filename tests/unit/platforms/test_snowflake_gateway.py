@@ -361,6 +361,7 @@ def test_greybeam_query_only_missing_database_never_writes(snowflake_dependencie
 @pytest.mark.parametrize("reason", ["Missing tables: LINEITEM", "Row count mismatch", "Database empty"])
 def test_greybeam_incompatible_database_never_resets(reason, snowflake_dependencies) -> None:
     adapter = _adapter(gateway="greybeam", gateway_host="gw.example.com")
+    adapter.benchmark = Mock()
     validation = Mock(
         is_valid=False, can_reuse=False, warnings=[], issues=[reason], database_empty=True, foreign_tables=()
     )
@@ -409,6 +410,7 @@ def test_greybeam_mutation_entrypoints_fail_before_sql(operation) -> None:
 
 def test_greybeam_compatible_database_can_connect(snowflake_dependencies) -> None:
     adapter = _adapter(gateway="greybeam", gateway_host="gw.example.com")
+    adapter.benchmark = Mock()
     validation = Mock(is_valid=True, warnings=[], issues=[])
     with (
         patch.object(adapter, "check_database_exists", return_value=True),
