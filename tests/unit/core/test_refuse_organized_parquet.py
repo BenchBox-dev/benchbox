@@ -192,5 +192,5 @@ def test_tpcdi_source_file_requests_are_left_to_tpcdi(monkeypatch: pytest.Monkey
     benchmark = TPCDI(scale_factor=3)
     monkeypatch.setenv(DATA_ORGANIZATION_ENV, '{"parts": 2, "output_format": "text"}')
 
-    refuse_organized_parquet("polars-df", None, benchmark)
-    refuse_organized_parquet("polars-df", None, benchmark._impl)
+    assert refuse_organized_parquet("polars-df", None, benchmark) is None
+    assert refuse_organized_parquet("polars-df", None, benchmark._impl) is None
