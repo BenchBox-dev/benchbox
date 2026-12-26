@@ -42703,7 +42703,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Check that Explorer loads an external-table result and labels it as external"
     },
     "explorer-facet-model-environment-contract-refactor": {
