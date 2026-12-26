@@ -4,6 +4,17 @@
     "Tests show that a scheduled run during a release still defers, an unpinned dispatch is covered explicitly, and an unreleasable pin still fails.",
     "The release guide describes the new result, and the merged PR is recorded here."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T22:55:07Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2026-12-26, CI and release simplification session",
+      "text": "Changes to the UAT scripts and the Dask code wait until 0.6.1 is out."
+    }
+  ],
   "description": "Problem: scripts/trunk_uat.py decide() checks for an active release-v2 run before it looks at source_sha. A pinned dispatch during a release or a release probe therefore defers and shows success without testing the requested commit. Release evidence reuse still rejects such a run, so the harm is lost time and a misleading green result.\n\nOutcome: a pinned dispatch either tests its commit or fails with the reason.\n\nTiming: after 0.6.1 is published, because the release depends on this script.\n\nGuardrails: scheduled runs keep deferring during a real release. Release evidence checks do not change. No dispatch only to prove this.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/actions/runs/51672210506"
@@ -15,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "97fb319a2624d87779368d1518c0b1b6",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T22:55:07Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "0e169768a11bac271c66498f772d0078",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
