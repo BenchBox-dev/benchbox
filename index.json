@@ -53550,7 +53550,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Avoid a second full CI run when the arming tool reopens a PR to test it against develop"
     },
     "pr-arm-rerun-contradictory-guidance-20261027": {
