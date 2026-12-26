@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "A Livy response in the documented shape gives the right rows and count on both platforms, in a test that fails on the old code.",
+    "A result above the Livy row limit is reported correctly or refused, never truncated silently."
+  ],
+  "description": "## Problem\nFound by reading on 2026-12-26; not run live. execute_query in benchbox/platforms/azure/fabric_spark_adapter.py and synapse_spark_adapter.py reads rows from data[\"values\"]. Livy source code returns SQL rows under data[\"application/json\"][\"data\"]. Every query would then report 0 rows returned, which breaks row-count checks or publishes a wrong count. Loads on these platforms used to fail before any query ran, so this stayed hidden.\n\n## Change\nRead rows from the key Livy sends, sharing the parsing in LivyStatementMixin that already reads table counts (_external_count_rows, added with managed-spark-load-reports-zero-rows-20261226). Livy returns 1,000 rows by default, so a larger result must not be reported as exactly 1,000 rows.\n\n## Guardrails\nLinked worktree; no live cloud run; raise an error rather than report 0 when the output has no rows key. Do not publish Fabric Spark or Synapse Spark results before this is fixed.",
+  "sessions": [
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T16:22:53Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0c8b26e9b6aa47dba0c67d66a9dcb278",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    }
+  ]
+}
