@@ -73485,6 +73485,13 @@
       "status": "done",
       "title": "Record the library's Parquet row-group byte cap in the reported vector layout and identity"
     },
+    "vector-search-adversarial-review-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Review the merged Vector Search and follow-up work as a whole, and plan the fixes"
+    },
     "vector-search-ann-failure-and-comparison-coverage": {
       "claim": null,
       "needs": [

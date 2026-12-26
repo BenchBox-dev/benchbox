@@ -1,0 +1,29 @@
+{
+  "acceptance": [
+    "Decision gate: do not start a second review while session 01a2b348-7320-7244-8ea1-c586d2981856 is working on this one. If that session has ended, use its report if there is one, and start again only if there is none.",
+    "Pass: each question has a verdict. Each finding gives path and line on a named develop commit, the evidence, why it matters, and whether it affects 0.6.1. Each finding was checked against the code, and unconfirmed ones are labeled.",
+    "Pass: performance findings have a small measurement or a complexity argument, and say whether the code is inside a timed section.",
+    "Pass: every finding maps to a proposed PR-sized fix, with files, approach, main risk and verification, or to a recorded reason to leave it. Areas not checked are listed.",
+    "Decision gate: the owner chooses which fixes to do. File one item for each approved fix, with its own gates, before this item closes. Update the open follow-up items that the review changes.",
+    "Fail: the review repeats a lead above without checking it, reports style preferences as defects, or proposes a shared helper with fewer than two current callers.",
+    "Guardrails: the review is read-only: no code change, commit or PR. Read the closing notes and decisions of the closed items before calling a design wrong. Prefer fixes that delete code. Reuse the recorded recall evidence before starting new runs."
+  ],
+  "context": "The owner asked for this review on 2026-12-26, and session 01a2b348-7320-7244-8ea1-c586d2981856 (\"VECTOR: Review Vector Search and plan fixes\") started it the same day. Its handoff listed the PRs and leads.\nPRs: #5051 #5054 #5091 #5114 #5116 (in 0.6.0); #5146 #5148 #5154 #5156 #5166 #5175 #5181 #5225 #5228 #5244 #5268 #5270 #5279 #5310 #5312 #5313 #5317 #5333 (after 0.6.0).\nCorrection to the handoff: it said that the pgvector breaking change (#5166) had not been raised on the release item. The item's notes already listed it, and the owner has now accepted it for 0.6.1.\nRecall evidence after #5317: ~/Developer/benchmark_runs/vector-evidence/54537664f8-hnsw.",
+  "description": "Problem: 23 BenchBox PRs merged between #5051 and #5333, and hosted review saw them one at a time. Nobody has checked the result as a whole for performance, unnecessary complexity and duplication.\n\nScope: benchbox/core/vector_search, HNSW tuning, Vector Search result evidence, tuning comparison, UAT container cleanup and Velox start-up, cloud hand-off, and the open follow-up items.\n\nQuestions:\n1. Is the code efficient?\n2. Is it high quality, with the minimum necessary complexity?\n3. Does it follow DRY?\n4. Is the remaining work the right work, in the right order?\n\nLeads, not findings:\n- hnsw_settings is handled in tuning, the runner, the platform base and several results modules.\n- HNSW settings are encoded in the Q5 revision string. Would structured fields be simpler?\n- ann.py and pgvector.py may share logic.\n- tuning_compatibility.py grew over several review rounds.\n- Recall scoring at 1,000,000 vectors: memory, copies, and whether any of it is timed.\n- container_cleanup.py, docker_cleanup.py and mocker_launch.py may overlap.\n- The Velox build copies the checkout for each build. What is left after SIGKILL?\n- The test guard relies on PATH. Which launches avoid it?\n- Helpers left over from the study scripts that #5244 removed.\n\nOutcome: verified findings and an ordered set of fixes that covers all of them.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5317",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5333",
+    "benchbox/core/vector_search/ann.py",
+    "benchbox/core/results/tuning_compatibility.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T17:03:13Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b7a558dd7715417d960e28659362b679",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
