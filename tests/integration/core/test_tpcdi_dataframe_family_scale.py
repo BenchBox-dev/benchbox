@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import json
+from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
@@ -125,9 +126,18 @@ def spark_sql_calls(monkeypatch) -> list[str]:
     pytest.importorskip("pyspark")
     from pyspark.sql import SparkSession, functions
     from pyspark.sql.classic.dataframe import DataFrame
-    from pyspark.sql.connect.dataframe import DataFrame as ConnectDataFrame
-    from pyspark.sql.connect.functions import builtin as connect_functions
-    from pyspark.sql.connect.session import SparkSession as ConnectSession
+
+    sessions: list[type] = [SparkSession]
+    modules = [functions]
+    frames: list[type] = [DataFrame]
+    if find_spec("grpc") is not None:
+        from pyspark.sql.connect.dataframe import DataFrame as ConnectDataFrame
+        from pyspark.sql.connect.functions import builtin as connect_functions
+        from pyspark.sql.connect.session import SparkSession as ConnectSession
+
+        sessions.append(ConnectSession)
+        modules.append(connect_functions)
+        frames.append(ConnectDataFrame)
 
     calls: list[str] = []
 
@@ -142,11 +152,11 @@ def spark_sql_calls(monkeypatch) -> list[str]:
 
         monkeypatch.setattr(owner, name, refused)
 
-    for session in (SparkSession, ConnectSession):
+    for session in sessions:
         refuse(session, "sql")
-    for module in (functions, connect_functions):
+    for module in modules:
         refuse(module, "expr")
-    for frame in (DataFrame, ConnectDataFrame):
+    for frame in frames:
         refuse(frame, "selectExpr")
         for name in ("filter", "where"):
             refuse(frame, name, only_text=True)
