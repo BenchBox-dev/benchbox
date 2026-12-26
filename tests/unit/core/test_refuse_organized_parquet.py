@@ -16,6 +16,7 @@ from benchbox.core.schemas import DatabaseConfig
 from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.tpcdi import TPCDI
 from benchbox.tpch import TPCH
 from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
@@ -78,6 +79,16 @@ def test_organized_request_is_refused_before_any_file_is_written(
 
     with pytest.raises(RunRefusedError, match=REFUSAL):
         _run(platform, benchmark)
+
+    assert _files(data) == []
+
+
+def test_unsupported_table_format_is_refused_before_any_file_is_written(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    benchmark = TPCH(scale_factor=0.01, output_dir=data)
+
+    with pytest.raises(RuntimeError, match="does not support table format 'hudi'"):
+        _run("duckdb", benchmark, adapter=DuckDBAdapter(), table_format="hudi")
 
     assert _files(data) == []
 
