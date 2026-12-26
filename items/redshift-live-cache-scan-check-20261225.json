@@ -5,7 +5,7 @@
     "The verdict for all six steps is recorded with build, deployment type, driver version and actual cost.",
     "Each mismatch is filed as its own item, and certification stays blocked until it is resolved."
   ],
-  "blocked_reason": "Needs the owner to name or approve an endpoint and a small Iceberg table, and to approve the time and spending limits.",
+  "blocked_reason": "Deferred by the owner on 2026-12-26 until the other external-table work is complete. Still needs an endpoint type, an approved setup plan and a spending limit.",
   "context": "Where it stands: the check is written, tested offline and on develop. It has never run live. A setup plan is proposed below; the owner has not approved it or any spending.\n\nProposed plan (prices are AWS public on-demand list prices for us-east-2, read 2026-12-26, before tax):\n- Endpoint: temporary single-node rg.large on the current track, $0.3801 an hour; about $1.20 for 3 hours including S3 and a public address. RG because the original report was about provisioned and RG, and a flat price bounds the cost by lifetime. Alternatives: ra3.large $0.543 an hour plus $5 per TB scanned; Serverless 8 RPU $2.88 per active hour with a 12 RPU-hour usage limit.\n- Limits: 3 hours lifetime, US$5 in total, one run, 10 minutes for the check.\n- Create, all tagged benchbox-live-check: cluster, security group open only to the test machine, private bucket, Glue database, IAM role limited to those two, and one Iceberg table of about 10 million generated rows written by Redshift (CREATE TABLE ... USING ICEBERG through an external schema, into an empty S3 prefix).\n- Order: read-only look at identity, permissions, network and quota; create the cluster; SELECT version() must be 1.0.613398 or later (patch 208, released 2026-12-14; it may not be in every region yet), otherwise delete and stop; create the table; back up and switch the saved login; run once; delete everything whether it passes or fails; confirm it is gone; restore the login; record verdict and cost.\n\nOpen owner decision: which endpoint type will run SF1000 (RG, RA3 or Serverless)? The plan assumes RG. A pass on a small cluster does not certify a larger one; repeat the check there first.\nNot known: whether the saved AWS key still works or may create these resources; whether the region has RG quota.\n\nLimits of a pass: one endpoint, one table, one query shape. BenchBox reads planning time from the same Redshift view as the check, so a match proves the figure reaches the result, not that Redshift measured it correctly.",
   "decisions": [
     {
@@ -66,6 +66,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "93304f6fbf2847d88a25efc70be1f739",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T14:22:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "05e65be35d2a4ac392cc627b24a6ed63",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
