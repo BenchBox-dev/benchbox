@@ -73954,15 +73954,10 @@
       "title": "Separate Vector Search results with different count contracts in ranking"
     },
     "velox-gluten-ansi-mode-fallback-20261023": {
-      "claim": {
-        "expires_at": "2026-12-27T17:04:04Z",
-        "generation": "ce4d9825e7724f558413a0f8d457ca8b",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Gluten 1.6.0 on Spark 4.0.2 falls back to vanilla Spark for every plan because ANSI mode is on"
     },
     "velox-gluten-download-archive-url-20261208": {
