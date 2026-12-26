@@ -142,9 +142,9 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
     def tpcdi_hooks(self) -> Any:
         if type(self) is not PySparkDataFrameAdapter:
             return None
-        from benchbox.platforms.dataframe.pyspark_df_tpcdi import PySparkDataFrameTPCDIHooks
+        from benchbox.core.tpcdi.hooks import DataFrameTPCDIHooks
 
-        return PySparkDataFrameTPCDIHooks()
+        return DataFrameTPCDIHooks("pyspark")
 
     def _get_or_create_session(self) -> SparkSession:
         if self._spark is None:

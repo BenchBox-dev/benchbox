@@ -4,7 +4,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, TPCDIPlatformProfile, profile_for
+from benchbox.core.tpcdi.platform_profile import (
+    EXECUTION_DATAFRAME,
+    EXECUTION_SQL,
+    TPCDIPlatformProfile,
+    profile_for,
+)
 from benchbox.utils.duckdb_extensions import finish_unfinished_result
 
 if TYPE_CHECKING:
@@ -50,6 +55,16 @@ class TPCDIHooks:
 
     def export_arrow(self, connection: Any, table: str) -> Any:
         raise NotImplementedError(f"{self.platform} cannot export {table}")
+
+
+class DataFrameTPCDIHooks(TPCDIHooks):
+    execution_mode = EXECUTION_DATAFRAME
+
+    def __init__(self, platform: str) -> None:
+        self.platform = platform
+
+    def harness_settings(self) -> Mapping[str, str | int]:
+        return DELTA_ENGINE_SETTINGS
 
 
 class DuckDBSessionHooks(TPCDIHooks):

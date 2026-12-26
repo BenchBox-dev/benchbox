@@ -226,9 +226,9 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
         return "Pandas"
 
     def tpcdi_hooks(self) -> Any:
-        from benchbox.platforms.dataframe.pandas_df_tpcdi import PandasDataFrameTPCDIHooks
+        from benchbox.core.tpcdi.hooks import DataFrameTPCDIHooks
 
-        return PandasDataFrameTPCDIHooks()
+        return DataFrameTPCDIHooks("pandas")
 
     def create_etl_context(self) -> Any:
         from benchbox.platforms.dataframe.pandas_family_etl import PandasEtlContext
