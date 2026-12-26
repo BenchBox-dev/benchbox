@@ -37037,7 +37037,8 @@
       "claim": null,
       "needs": [
         "native-parquet-table-selection",
-        "parquet-capability-missing-platforms-20261225"
+        "parquet-capability-missing-platforms-20261225",
+        "native-shared-open-table-readers-and-resolver-20261226"
       ],
       "priority": "medium-high",
       "status": "open",

@@ -126,6 +126,14 @@
       "op": "update",
       "op_id": "2026122600000000000000000000000c",
       "session_id": "abac2d77962c40b58a282a12769926a1"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
+      "at": "2026-12-26T16:10:11Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "20261226000000000000000000000022",
+      "session_id": "abac2d77962c40b58a282a12769926a1"
     }
   ]
 }
