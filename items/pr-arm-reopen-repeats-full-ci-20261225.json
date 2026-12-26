@@ -4,7 +4,7 @@
     "The owner decision on the approach is recorded, or the item closes on the measurement.",
     "If changed, a failing combined tree is shown to still block the merge."
   ],
-  "context": "Filed separately because the CI queue item is at its size limit.\n\n2026-12-26 measurement: of the last 50 PRs merged to develop (5316 to 5383, merged 25 Dec 04:50Z to 26 Dec 10:35Z), the arming tool closed and reopened 9 (18%), 13 times in all. PRs: 5317 5323 5326 5333 5337 5342 5357 5359 5380. Added wait to the end of required checks: 996 minutes in total, median 53 per reopen. Rule: close and reopen within 5 seconds with a new CI run on the same head, a make pr-arm run active on that branch, and a file shared with a later develop commit. PR 5280 matches the first two; it ran under the wider trigger that PR 5264 narrowed on 23 Dec. In 10 of 13 cases the shared file landed while the first run was still going. Options: (1) run the stale-base check while checks are still running, in scripts/pr_arm.py; same combined-tree check, started earlier, saves up to about 560 of the 996 minutes; (2) the same from a workflow on each develop push, which needs an App token; (3) skip unchanged jobs in ci.yml, which risks weakening the check and overlaps ci-queue-throughput-delays-arming-20261101. Option 1 conflicts with pr-arm-cancels-its-own-ci-refresh-20261223, which proposes waiting; settle both together.",
+  "context": "Filed separately because the CI queue item is at its size limit.\n\n2026-12-26 measurement: of the last 50 PRs merged to develop (5316 to 5383, merged 25 Dec 04:50Z to 26 Dec 10:35Z), the arming tool closed and reopened 9 (18%), 13 times in all. PRs: 5317 5323 5326 5333 5337 5342 5357 5359 5380. Added wait to the end of required checks: 996 minutes in total, median 53 per reopen. Rule: close and reopen within 5 seconds with a new CI run on the same head, a make pr-arm run active on that branch, and a file shared with a later develop commit. PR 5280 matches the first two; it ran under the wider trigger that PR 5264 narrowed on 23 Dec. In 10 of 13 cases the shared file landed while the first run was still going. Options: (1) run the stale-base check while checks are still running, in scripts/pr_arm.py; same combined-tree check, started earlier, saves up to about 560 of the 996 minutes; (2) the same from a workflow on each develop push, which needs an App token; (3) skip unchanged jobs in ci.yml, which risks weakening the check and overlaps ci-queue-throughput-delays-arming-20261101. Option 1 conflicts with pr-arm-cancels-its-own-ci-refresh-20261223, which proposes waiting; settle both together.\n\n2026-12-26 owner decision: option 1. Do pr-arm-cancels-its-own-ci-refresh-20261223 in the same PR and close both with it. Never start a refresh while one started by pr-arm is still running; decide again when it ends. A real failure or cancellation in the newest run must still refuse.",
   "decisions": [
     {
       "actor": "external-tables-completion",
@@ -86,6 +86,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "da434a725428452199432fe58c1bb71f",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:19:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e43b48343abb4622b4703f012f0cc9d2",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]
