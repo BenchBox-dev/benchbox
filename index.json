@@ -41306,10 +41306,15 @@
       "title": "Add CI smoke for required DuckDB datasketches families and decide vendoring vs HLL fallback"
     },
     "duckdb-delete-only-marked-databases-20261225": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T05:22:26Z",
+        "generation": "3bcfac56a30a4f568206af74ae0ace12",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Delete an existing database file only when it carries a BenchBox marker"
     },
     "duckdb-driver-version-isolation-in-process-20261115": {
