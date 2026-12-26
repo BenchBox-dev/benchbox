@@ -35,8 +35,10 @@ DASK_FILE = Path(__file__).resolve().parents[2] / "platforms/dataframe/dask_df.p
 PYSPARK_FILE = Path(__file__).resolve().parents[2] / "platforms/dataframe/pyspark_df.py"
 PYSPARK_SESSION_FILE = Path(__file__).resolve().parents[2] / "platforms/pyspark/session.py"
 SPARK_HELPERS_FILE = Path(__file__).resolve().parents[2] / "platforms/_spark_helpers.py"
+LAKESAIL_FILE = Path(__file__).resolve().parents[2] / "platforms/dataframe/lakesail_df.py"
 EXPRESSION_LAYER = (WINDOW_SPEC_FILE, EXPRESSION_FAMILY_FILE, UNIFIED_FRAME_FILE)
 ENGINE_LAYER = {
+    "lakesail": (*EXPRESSION_LAYER, PYSPARK_FILE, LAKESAIL_FILE, SPARK_HELPERS_FILE),
     "datafusion": (*EXPRESSION_LAYER, DATAFUSION_FILE, DATAFUSION_IDENTIFIERS_FILE),
     "dask": (WINDOW_SPEC_FILE, DASK_FILE, *PANDAS_FILES[1:]),
     "pandas": (WINDOW_SPEC_FILE, *PANDAS_FILES),

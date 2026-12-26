@@ -22,6 +22,7 @@ from benchbox.core.tpcdi.dataframe.family.runner import FamilyRun
 from benchbox.core.tpcdi.phases import run_historical_load, run_incremental_update, run_initialization
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.result_block import _etl_evidence
+from tests.utilities.lakesail_server import require_lakesail_server
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.resource_heavy, pytest.mark.tpcdi]
 
@@ -69,6 +70,11 @@ def canonical(staging_dir) -> tuple[dict[int, dict[str, pa.Table]], list[tuple]]
 
 
 def adapter_context(engine: str):
+    if engine == "lakesail":
+        require_lakesail_server()
+        from benchbox.platforms.dataframe.lakesail_df import LakeSailDataFrameAdapter
+
+        return LakeSailDataFrameAdapter().create_context()
     if engine == "pyspark":
         pytest.importorskip("pyspark")
         from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
@@ -118,6 +124,9 @@ def spark_sql_calls(monkeypatch) -> list[str]:
     pytest.importorskip("pyspark")
     from pyspark.sql import SparkSession, functions
     from pyspark.sql.classic.dataframe import DataFrame
+    from pyspark.sql.connect.dataframe import DataFrame as ConnectDataFrame
+    from pyspark.sql.connect.functions import builtin as connect_functions
+    from pyspark.sql.connect.session import SparkSession as ConnectSession
 
     calls: list[str] = []
 
@@ -132,11 +141,14 @@ def spark_sql_calls(monkeypatch) -> list[str]:
 
         monkeypatch.setattr(owner, name, refused)
 
-    refuse(SparkSession, "sql")
-    refuse(functions, "expr")
-    refuse(DataFrame, "selectExpr")
-    for name in ("filter", "where"):
-        refuse(DataFrame, name, only_text=True)
+    for session in (SparkSession, ConnectSession):
+        refuse(session, "sql")
+    for module in (functions, connect_functions):
+        refuse(module, "expr")
+    for frame in (DataFrame, ConnectDataFrame):
+        refuse(frame, "selectExpr")
+        for name in ("filter", "where"):
+            refuse(frame, name, only_text=True)
     return calls
 
 
@@ -144,7 +156,7 @@ def spark_sql_calls(monkeypatch) -> list[str]:
 def this_tree_accepted(monkeypatch) -> None:
     rule = copy.deepcopy(corpus_rule.load_data())
     accepted = rule["tpcdi_etl"]["accepted_sql_sha256"]
-    for platform in ("datafusion", "pandas", "dask", "pyspark"):
+    for platform in ("datafusion", "pandas", "dask", "pyspark", "lakesail"):
         digest = _etl_evidence(profile_for(platform, "dataframe"))["sql_sha256"]
         accepted.setdefault(f"{platform}:dataframe", []).append(digest)
     monkeypatch.setattr(corpus_rule, "load_data", lambda *_: rule)
@@ -197,7 +209,7 @@ def case_only_column_pairs(monkeypatch) -> set[tuple[str, ...]]:
     return found
 
 
-@pytest.mark.parametrize("engine", ["polars", "datafusion", "pandas", "dask", "pyspark"])
+@pytest.mark.parametrize("engine", ["polars", "datafusion", "pandas", "dask", "pyspark", "lakesail"])
 def test_the_expression_family_equals_the_canonical_sql_at_scale_factor_001(
     engine, staging_dir, canonical, case_only_column_pairs, request
 ):
@@ -269,6 +281,15 @@ def test_the_pyspark_dataframe_benchmark_passes_without_any_sql(
     spark_sql_calls.clear()
 
     assert_the_dataframe_benchmark_passes("pyspark-df", "pyspark", tmp_path, monkeypatch)
+    assert spark_sql_calls == []
+
+
+def test_the_lakesail_dataframe_benchmark_passes_without_any_sql(
+    tmp_path, monkeypatch, spark_sql_calls, this_tree_accepted
+):
+    require_lakesail_server()
+
+    assert_the_dataframe_benchmark_passes("lakesail-df", "lakesail", tmp_path, monkeypatch)
     assert spark_sql_calls == []
 
 

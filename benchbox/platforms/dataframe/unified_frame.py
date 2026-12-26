@@ -717,7 +717,11 @@ class UnifiedDtExpr(_DataFusionDeferredOperations):
         return UnifiedExpr(self._expr.dt.total_seconds())
 
     def _pyspark_interval_seconds(self) -> Any:
-        return self._expr.cast("interval day to second").cast("long")
+        from pyspark.sql import functions as F
+
+        whole_days = F.typeof(self._expr).isin("tinyint", "smallint", "int", "bigint")
+        interval_seconds = self._expr.cast("interval day to second").cast("long")
+        return F.when(whole_days, self._expr.cast("long") * 86400).otherwise(interval_seconds)
 
     def total_days(self) -> UnifiedExpr:
         if self._is_pyspark:
@@ -1731,6 +1735,25 @@ def _is_datafusion_df(df: Any) -> bool:
     return "datafusion" in type_name
 
 
+def _column_names(df: Any) -> list[str]:
+    if _is_datafusion_df(df):
+        return [field.name for field in df.schema()]
+    if _is_polars_df(df) and hasattr(df, "collect_schema"):
+        return df.collect_schema().names()
+    return list(df.columns)
+
+
+def _spark_alias_name(expr: Any) -> str | None:
+    if type(expr).__module__ == "pyspark.sql.connect.column":
+        alias = getattr(expr._expr, "_alias", None)
+        return alias[0] if alias else None
+    try:
+        text = str(expr._jc.toString())
+    except Exception:
+        return None
+    return text.split(" AS ")[-1].strip("`") if " AS " in text else None
+
+
 def _is_datafusion_expr(expr: Any) -> bool:
     type_name = type(expr).__module__
     return "datafusion" in type_name
@@ -2038,11 +2061,7 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
 
     @property
     def columns(self) -> list[str]:
-        if _is_datafusion_df(self._df):
-            return [field.name for field in self._df.schema()]
-        if hasattr(self._df, "collect_schema"):
-            return self._df.collect_schema().names()
-        return list(self._df.columns)
+        return _column_names(self._df)
 
     def join(
         self,
@@ -2385,7 +2404,7 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
         )
 
         all_temp_cols = temp_cols_left + [f"{c}{suffix}" if c in temp_cols_right else c for c in temp_cols_right]
-        result_cols = result.collect_schema().names() if hasattr(result, "collect_schema") else list(result.columns)
+        result_cols = _column_names(result)
         for temp_col in temp_cols_right:
             if f"{temp_col}{suffix}" in result_cols:
                 all_temp_cols.append(f"{temp_col}{suffix}")
@@ -2496,14 +2515,7 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
         if _is_pyspark_df(self._df):
             result = self._df
             for expr in unwrapped:
-                col_name = None
-                try:
-                    if hasattr(expr, "_jc"):
-                        expr_str = str(expr._jc.toString())
-                        if " AS " in expr_str:
-                            col_name = expr_str.split(" AS ")[-1].strip("`")
-                except Exception:
-                    pass
+                col_name = _spark_alias_name(expr)
 
                 result = result.withColumn(col_name, expr) if col_name else result.select("*", expr)
         elif _is_polars_df(self._df):
