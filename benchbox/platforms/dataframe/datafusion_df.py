@@ -69,6 +69,29 @@ else:
     DataFusionExpr = Any
 
 
+def _decimals_as_float_where_mixed(dataframes: Sequence[DataFusionLazyDF]) -> Sequence[DataFusionLazyDF]:
+    schemas = [df.schema() for df in dataframes]
+    mixed = {
+        index
+        for index in range(len(schemas[0]))
+        if any(pa.types.is_decimal(schema.field(index).type) for schema in schemas)
+        and any(pa.types.is_floating(schema.field(index).type) for schema in schemas)
+    }
+    if not mixed:
+        return dataframes
+    return [
+        df.select(
+            *(
+                col(field.name).cast(pa.float64()).alias(field.name)
+                if index in mixed and pa.types.is_decimal(field.type)
+                else col(field.name)
+                for index, field in enumerate(schema)
+            )
+        )
+        for df, schema in zip(dataframes, schemas)
+    ]
+
+
 class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusionLazyDF, DataFusionExpr]):
     driver_isolation_capability = DriverIsolationCapability.SUPPORTED
     supports_dataframe_throughput = True
@@ -735,6 +758,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         if len(dataframes) == 1:
             return dataframes[0]
 
+        dataframes = _decimals_as_float_where_mixed(dataframes)
         result = dataframes[0]
         for df in dataframes[1:]:
             result = result.union(df)
