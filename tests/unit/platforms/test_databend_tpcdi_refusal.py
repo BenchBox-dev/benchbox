@@ -40,4 +40,7 @@ def test_a_server_older_than_the_tested_one_is_refused(version):
 )
 def test_the_tested_server_and_newer_are_accepted(version):
     hooks, connection = server(version)
+
     hooks.prepare_session(connection)
+
+    connection.query_iter.assert_called_once_with("SELECT version()")
