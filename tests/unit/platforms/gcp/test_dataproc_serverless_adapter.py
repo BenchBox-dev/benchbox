@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from benchbox.core.exceptions import ConfigurationError
+from tests.utilities.spark_row_counts import answer_row_counts
 
 pytestmark = [
     pytest.mark.unit,
@@ -323,10 +324,11 @@ class TestDataprocServerlessAdapterDataLoading:
             )
 
             mock_benchmark = SimpleNamespace(tables=["lineitem", "orders"])
-            result_dict, _, _ = adapter.load_data(mock_benchmark, None, source_dir)
+            counts = {"lineitem": 60175, "orders": 15000}
+            with patch.object(adapter, "execute_query", side_effect=answer_row_counts(counts)):
+                result_dict, _, _ = adapter.load_data(mock_benchmark, None, source_dir)
 
-            assert "lineitem" in result_dict
-            assert "orders" in result_dict
+            assert result_dict == counts
             mock_staging_instance.upload_tables.assert_not_called()
 
 
@@ -558,7 +560,7 @@ class TestLoadDataRequestedFormat:
 
             mock_benchmark = SimpleNamespace(tables=["lineitem"])
             with (
-                patch.object(adapter, "execute_query", return_value={"status": "SUCCESS", "results": []}),
+                patch.object(adapter, "execute_query", side_effect=answer_row_counts({"lineitem": 60175})),
                 patch.object(adapter, "_submit_spark_sql_batch", return_value=("b-1", "SUCCEEDED")) as submit,
             ):
                 adapter.load_data(mock_benchmark, None, source_dir)

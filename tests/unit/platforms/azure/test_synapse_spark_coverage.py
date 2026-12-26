@@ -8,6 +8,7 @@ import pytest
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.azure import SynapseSparkAdapter
+from tests.utilities.spark_row_counts import answer_livy_row_counts, livy_sql_output
 
 pytestmark = [
     pytest.mark.unit,
@@ -90,7 +91,8 @@ def test_load_data_validates_source_dir_and_builds_table_uris(tmp_path: Path) ->
     adapter = _adapter()
     adapter._staging = MagicMock()
     adapter._staging.tables_exist.return_value = False
-    adapter._execute_statement = MagicMock(side_effect=[None, None])
+    counts = {"lineitem": 60175, "orders": 15000}
+    adapter._execute_statement = MagicMock(side_effect=answer_livy_row_counts(counts))
 
     with pytest.raises(ConfigurationError, match="Source directory not found"):
         adapter.load_data(_benchmark("lineitem"), None, tmp_path / "missing")
@@ -98,23 +100,30 @@ def test_load_data_validates_source_dir_and_builds_table_uris(tmp_path: Path) ->
     (tmp_path / "lineitem.parquet").write_text("data", encoding="utf-8")
     stats, _, metadata = adapter.load_data(_benchmark("lineitem", "orders"), None, tmp_path)
 
-    assert "lineitem" in stats
+    assert stats == counts
     assert metadata is not None
     assert metadata["table_uris"]["orders"].endswith("/tables/orders")
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        {"status": "ok", "data": {"text/plain": "+---------+\n|row_count|\n+---------+\n|    60175|\n+---------+"}},
+        {"status": "ok"},
+    ],
+)
+def test_unreadable_livy_count_is_an_error(output) -> None:
+    adapter = _adapter()
+    adapter._execute_statement = MagicMock(return_value=output)
+
+    with pytest.raises(RuntimeError, match="Could not read the row count of table 'lineitem'"):
+        adapter._count_registered_tables(None, ["lineitem"])
 
 
 def test_execute_query_shapes_result_payload() -> None:
     adapter = _adapter()
     adapter._execute_statement_measured = MagicMock(
-        return_value=(
-            {
-                "data": {
-                    "schema": {"fields": [{"name": "c1"}, {"name": "c2"}]},
-                    "values": [[1, "a"], [2, "b"]],
-                }
-            },
-            0.25,
-        )
+        return_value=(livy_sql_output(["c1", "c2"], [[1, "a"], [2, "b"]]), 0.25)
     )
 
     output = adapter.execute_query(None, "SELECT * FROM t", "q1")

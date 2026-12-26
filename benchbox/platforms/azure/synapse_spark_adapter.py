@@ -20,7 +20,11 @@ from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.removed_options import reject_removed_adapter_keywords
 from benchbox.platforms._spark_helpers import adaptive_enabled_from_config, spark_aqe_conf_entries
 from benchbox.platforms.azure._credentials import AzureTokenProvider
-from benchbox.platforms.azure._livy_mixin import LivyStatementMixin
+from benchbox.platforms.azure._livy_mixin import (
+    LIVY_REQUESTED_SQL_ROW_LIMIT,
+    LIVY_SQL_ROW_LIMIT_KEY,
+    LivyStatementMixin,
+)
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.cloud_spark import (
     CloudSparkStaging,
@@ -181,7 +185,10 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegist
         session_config: dict[str, Any] = {
             "kind": "spark",
             "name": f"benchbox-{self.spark_pool_name}",
-            "conf": spark_aqe_conf_entries(self.adaptive_enabled),
+            "conf": {
+                LIVY_SQL_ROW_LIMIT_KEY: str(LIVY_REQUESTED_SQL_ROW_LIMIT),
+                **spark_aqe_conf_entries(self.adaptive_enabled),
+            },
         }
 
         if self.table_format == "delta":
@@ -200,6 +207,7 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegist
             session_config["conf"].update(self._spark_config)
 
         session_config["conf"].update(self.user_spark_config)
+        self._reset_row_limit(session_config["conf"])
 
         logger.info(f"Creating Livy session in Synapse workspace {self.workspace_name}")
 
@@ -335,10 +343,8 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegist
 
         try:
             result, execution_time = self._execute_statement_measured(query, ledger, kind="sql")
-            data = result.get("data", {})
-            schema = data.get("schema", {})
-            rows = data.get("values", [])
             with outside_query_timer():
+                columns, rows = self._livy_sql_result(result, f"result of query {query_id}")
                 timing_fields = self.timing_fields_for(connection, ledger, rows=rows, elapsed_seconds=execution_time)
             return {
                 "query_id": query_id,
@@ -346,7 +352,7 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegist
                 "status": "SUCCESS",
                 "execution_time_seconds": execution_time,
                 "rows_returned": len(rows),
-                "columns": [f.get("name") for f in schema.get("fields", [])],
+                "columns": columns,
                 "results": rows,
                 "error": None,
                 **timing_fields,
@@ -380,14 +386,8 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegist
     def get_target_dialect(self) -> str:
         return "spark"
 
-    def configure_for_benchmark(
-        self,
-        benchmark: str,
-        scale_factor: float | None = None,
-        **options: Any,
-    ) -> None:
-        self._benchmark_type = benchmark.lower()
-        self._scale_factor = scale_factor or 1.0
+    def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
+        self._benchmark_type = benchmark_type.lower()
 
         if self._benchmark_type == "tpch":
             config = SparkConfigOptimizer.for_tpch(
@@ -415,7 +415,7 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegist
             )
 
         self._spark_config = config.to_dict()
-        logger.info(f"Configured for {benchmark} at SF={self._scale_factor}")
+        logger.info(f"Configured for {benchmark_type} at SF={self._scale_factor}")
 
     def apply_platform_tuning(
         self,
