@@ -11,6 +11,7 @@
     "The results PR is merged through review and CI, and the live Explorer shows the new results; the StarRocks and Doris results from before e218cba352 are no longer ranked.",
     "Each engine tracker item records its published result."
   ],
+  "closing_note": "Seed run 51904068122 on develop 60b88df6a3 published 18 results, merged in #5381 (f258bdac6b): 258 of 258 each, fork 30.41.0.9, equal to DuckDB, live and ranked. StarRocks and Doris results from table swaps are no longer ranked (#5373). Trino and PySpark SQL, admitted after the dispatch, follow in seed run 51975784783.",
   "description": "ClickHouse server, DuckLake, HardCharger and GizmoSQL are supported on develop without a published result. The published StarRocks and Doris results used a table swap that hid tables from other sessions; #5367 replaced it and SF3 incrementals are slower beyond noise. The seed workflow cannot be limited to one engine, so one run covers all. Start it when Dask (#5366) and the Databend admission are merged, or at 12:00 UTC on 2026-12-26 with whatever is supported then, so StarRocks and Doris do not wait on other PRs.",
   "sessions": [
     {
@@ -36,6 +37,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fe42afc79cdc471d47526f6e055f1433",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T17:12:50Z",
+      "client": "omp-coding-agent",
+      "generation": "abb33da3dae24709b2b3f7772e420d99",
+      "op": "finish",
+      "op_id": "e3ea740acc970ff26d87dbafac7333ac",
       "session_id": "6d1604c3732f4728acecf0307647b785"
     }
   ]
