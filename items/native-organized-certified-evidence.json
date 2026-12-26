@@ -5,7 +5,7 @@
     "A failed cell is diagnosed and rerun once with both reports kept. If it still misses it is published as failed, listed in the guide input and given a follow-up item.",
     "Reports and a summary of limits and measured plain-to-organized ratios are published by pull request with hosted review."
   ],
-  "context": "2026-12-26 00:00 UTC: 33 of 44 done, all pass, at d25c285cec (chore/organized-datagen-cert-0-4-10-b). Linux 22/22, Mac SF 1 11/11, Mac SF 10 running. Files are Snappy; say that the default is now Zstandard. Reports: ~/.cache/ntp/cert (first round: cert-first). Publish from chore/organized-datagen-evidence.",
+  "context": "Results, limits, ratios, commands, hosts, wheel hashes and every sample are in _project/analysis/organized-datagen-certification-0.4.10 (#5384). The harness is _project/scripts/measure_datagen_organized.py (#5319); #5350 bounded validation memory after the first Mac scale 10 runs were stopped. The guide reports the ratios for benchbox-datagen 0.4.10; plain output is faster in 0.4.11.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -134,7 +134,7 @@
       "text": "'Keep waiting; nothing after it closes until all 44 are done.' No Linux-only closeout."
     }
   ],
-  "description": "Problem: no native organized output has been certified on either host. Outcome: 44 cells (11 benchmarks, SF 1 and 10, two hosts), three matched samples each, pass or fail against the budgets, published with their limits.\nDecision gates: count only cells from the frozen merged revision, run from its own branch, never develop. If the harness must change, freeze again and rerun every cell. If the Mac refuses admission, keep waiting (owner, 2026-12-24).\nGuardrails: standard Actions minutes and the locked local host only; at least 50 GiB free disk; budgets never change.",
+  "description": "Measure organized against plain native Parquet for 11 benchmarks at SF 1 and 10 on an Apple silicon Mac and hosted Linux: 44 cells, three matched samples each, one frozen revision and the released 0.4.10 wheel. A cell passes when schema, rows, order and layout are right and time and memory stay within twice the plain budget. Publish every result, including failures.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -432,6 +432,14 @@
       "generation": "977ee99298234657b67cd787ed3d7c99",
       "op": "take",
       "op_id": "ea71464157d0459b9ed8b4777a5b933d",
+      "session_id": "39c7d45ebf684cada6c4813f016cbaec"
+    },
+    {
+      "actor": "native-table-registration",
+      "at": "2026-12-26T14:35:31Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ae0e08eb5e69465f90566edf12f55446",
       "session_id": "39c7d45ebf684cada6c4813f016cbaec"
     }
   ]
