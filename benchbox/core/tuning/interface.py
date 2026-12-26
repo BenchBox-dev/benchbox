@@ -1367,6 +1367,24 @@ class UnifiedTuningConfiguration:
         return True
 
     @staticmethod
+    def applies_constraint(platform: str, constraint_type: TuningType) -> bool:
+        from benchbox.core.tuning.capability_registry import get_capability, unapplied_reason
+
+        capability = get_capability(platform, constraint_type)
+        if capability is None:
+            return constraint_type.is_compatible_with_platform(platform)
+        return unapplied_reason(capability, None) is None
+
+    def disable_unapplied_constraints(self, platform: str) -> list[str]:
+        disabled: list[str] = []
+        for attr, constraint_type in self._CONSTRAINT_CHECKS:
+            constraint = getattr(self, attr)
+            if constraint.enabled and not self.applies_constraint(platform, constraint_type):
+                constraint.enabled = False
+                disabled.append(constraint_type.value)
+        return disabled
+
+    @staticmethod
     def layout_unapplied_reason(platform: str, layout_type: TuningType) -> Optional[str]:
         from benchbox.core.tuning.capability_registry import (
             get_capability,

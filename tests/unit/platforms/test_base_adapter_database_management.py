@@ -395,6 +395,7 @@ def test_remove_database_deletes_file(tmp_path):
     db_file = tmp_path / "sample.db"
     db_file.write_text("db")
     adapter = _TrackingAdapter()
+    adapter.force_recreate = True
 
     adapter._remove_database(True, str(db_file))
 
@@ -406,6 +407,7 @@ def test_remove_database_deletes_directory(tmp_path):
     db_dir.mkdir()
     (db_dir / "part.parquet").write_text("data")
     adapter = _TrackingAdapter()
+    adapter.force_recreate = True
 
     adapter._remove_database(True, str(db_dir))
 

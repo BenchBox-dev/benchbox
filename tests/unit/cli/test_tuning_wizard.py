@@ -287,7 +287,7 @@ def test_advanced_wizard_and_platform_specific_configurators(monkeypatch: pytest
     monkeypatch.setattr(t, "render_tuning_summary", lambda *a, **k: None)
     out = t._run_advanced_wizard(cfg, {}, "databricks", "tpch", SimpleNamespace())
     assert out.primary_keys.enabled is True
-    assert out.unique_constraints.enabled is True
+    assert out.unique_constraints.enabled is False
     assert TuningType.Z_ORDERING in _enabled(out)
 
     cfg2 = UnifiedTuningConfiguration()
@@ -403,3 +403,43 @@ def test_run_dataframe_write_wizard_paths(monkeypatch: pytest.MonkeyPatch) -> No
     assert cfg.row_group_size == 1000
 
     t._show_dataframe_write_summary(cfg, "duckdb")
+
+
+def _run_wizard_accepting_defaults(monkeypatch: pytest.MonkeyPatch, platform: str, answers: list[str]):
+    printed: list[str] = []
+    prompts = iter(answers)
+    monkeypatch.setattr(t, "console", SimpleNamespace(print=lambda *a, **k: printed.append(str(a[0]) if a else "")))
+    monkeypatch.setattr(t, "Prompt", SimpleNamespace(ask=lambda *a, **k: next(prompts)))
+    monkeypatch.setattr(t, "Confirm", SimpleNamespace(ask=lambda *a, default=False, **k: default))
+    monkeypatch.setattr(t, "_prompt_save_config", lambda *a, **k: None)
+    profile = SimpleNamespace(cpu_cores_logical=8, memory_total_gb=32.0)
+    config = t.run_tuning_wizard("tpch", platform, profile, interactive=bool(answers))
+    return config, [line for line in printed if "Left out" in line]
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [["1", "1"], ["1", "2"], ["1", "3"], ["2"], []],
+    ids=["throughput", "latency", "balanced", "advanced", "non-interactive"],
+)
+@pytest.mark.parametrize("platform", ["duckdb", "postgresql"])
+def test_wizard_only_enables_constraints_the_platform_applies(
+    monkeypatch: pytest.MonkeyPatch, platform: str, answers: list[str]
+) -> None:
+    config, left_out = _run_wizard_accepting_defaults(monkeypatch, platform, answers)
+
+    errors, _warnings = config.validate_for_platform_detailed(platform)
+
+    assert errors == []
+    assert config.primary_keys.enabled is True
+    assert config.foreign_keys.enabled is (answers != ["1", "2"])
+    assert len(left_out) == 1
+    assert "unique_constraints, check_constraints" in left_out[0]
+
+
+def test_explicit_unsupported_constraint_request_still_fails_validation() -> None:
+    config = UnifiedTuningConfiguration.from_dict({"unique_constraints": {"enabled": True}})
+
+    errors, _warnings = config.validate_for_platform_detailed("duckdb")
+
+    assert any("unique_constraints is not applied at execution on duckdb" in error for error in errors)

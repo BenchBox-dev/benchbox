@@ -16,11 +16,7 @@ from benchbox.core.hooks.benchmark_hooks import BenchmarkHookRegistry
 from benchbox.core.read_primitives.pairs import PAIRED_OPTION
 from benchbox.core.read_primitives.simplification import Probe
 from benchbox.core.tpch.benchmark import TPCHBenchmark
-from benchbox.core.tpchavoc.dialect_compat import (
-    LIST_AGGREGATE_VARIANT_IDS,
-    rewrite_dialect_variant,
-    translate_list_aggregate_variant,
-)
+from benchbox.core.tpchavoc.dialect_compat import rewrite_dialect_variant
 from benchbox.core.tpchavoc.queries import TPCHavocQueryManager
 from benchbox.core.tpchavoc.simplification import PAIR_CONTROL, revenue_probes
 from benchbox.core.tpchavoc.validation import ResultValidator, ValidationReport
@@ -28,15 +24,7 @@ from benchbox.sql_compat.rules.execution_filter.clickhouse_tpchavoc import CLICK
 from benchbox.sql_compat.rules.execution_filter.cloud_tpchavoc import CLOUD_TPCHAVOC_SKIPS
 from benchbox.sql_compat.rules.execution_filter.datafusion_tpchavoc import DATAFUSION_TPCHAVOC_SKIPS
 from benchbox.sql_compat.rules.execution_filter.lakesail_tpchavoc import LAKESAIL_TPCHAVOC_SKIPS
-from benchbox.sql_compat.rules.execution_filter.list_aggregate_tpchavoc import (
-    LIST_AGGREGATE_TPCHAVOC_PLATFORM_ALIASES,
-    LIST_AGGREGATE_TPCHAVOC_QUERY_ID,
-    LIST_AGGREGATE_TPCHAVOC_SKIPS,
-)
-from benchbox.sql_compat.rules.execution_filter.postgres_tpchavoc import (
-    POSTGRES_DUCKDB_BACKED_TPCHAVOC_SKIPS,
-    POSTGRES_TPCHAVOC_SKIPS,
-)
+from benchbox.sql_compat.rules.execution_filter.postgres_tpchavoc import POSTGRES_TPCHAVOC_SKIPS
 from benchbox.sql_compat.rules.execution_filter.sqlite_tpchavoc import SQLITE_TPCHAVOC_SKIPS
 from benchbox.sql_compat.rules.execution_filter.starrocks_tpchavoc import STARROCKS_TPCHAVOC_SKIPS
 
@@ -82,31 +70,18 @@ class TPCHavocBenchmark(TPCHBenchmark):
             return list(DATAFUSION_TPCHAVOC_SKIPS)
         if platform in {"clickhouse", "clickhouse-local", "clickhouse-server", "clickhouse-cloud"}:
             return list(CLICKHOUSE_TPCHAVOC_SKIPS)
-        if platform in {"pg-duckdb", "pg-mooncake"}:
-            return list({**POSTGRES_TPCHAVOC_SKIPS, **POSTGRES_DUCKDB_BACKED_TPCHAVOC_SKIPS})
-        if platform == "timescaledb":
+        if platform in {"pg-duckdb", "pg-mooncake", "timescaledb"}:
             return list(POSTGRES_TPCHAVOC_SKIPS)
         if platform == "sqlite":
             return list(SQLITE_TPCHAVOC_SKIPS)
         if platform in CLOUD_TPCHAVOC_SKIPS:
             return list(CLOUD_TPCHAVOC_SKIPS[platform])
-        platform = LIST_AGGREGATE_TPCHAVOC_PLATFORM_ALIASES.get(platform, platform)
-        skips = list(STARROCKS_TPCHAVOC_SKIPS) if platform == "starrocks" else []
-        if platform in LIST_AGGREGATE_TPCHAVOC_SKIPS:
-            skips.append(LIST_AGGREGATE_TPCHAVOC_QUERY_ID)
-        return skips
+        return list(STARROCKS_TPCHAVOC_SKIPS) if platform == "starrocks" else []
 
     def get_queries(self, dialect: str | None = None, base_dialect: str | None = None) -> dict[str, str]:
         queries = super().get_queries(dialect=dialect, base_dialect=base_dialect)
         target = (dialect or "").lower()
-        queries = {query_id: rewrite_dialect_variant(query_id, query, target) for query_id, query in queries.items()}
-        raw_queries = self.query_manager.get_all_queries(scale_factor=self.scale_factor)
-        for query_id in LIST_AGGREGATE_VARIANT_IDS:
-            if query_id in queries and (
-                rewritten := translate_list_aggregate_variant(query_id, raw_queries[query_id], target)
-            ):
-                queries[query_id] = rewritten
-        return queries
+        return {query_id: rewrite_dialect_variant(query_id, query, target) for query_id, query in queries.items()}
 
     def get_query(
         self,
@@ -127,8 +102,6 @@ class TPCHavocBenchmark(TPCHBenchmark):
         if dialect is None:
             return query
         target = dialect.lower()
-        if rewritten := translate_list_aggregate_variant(str(query_id), query, target):
-            return rewritten
         translated = self.translate_query_text(query, (base_dialect or "netezza").lower(), target)
         return rewrite_dialect_variant(str(query_id), translated, target)
 
