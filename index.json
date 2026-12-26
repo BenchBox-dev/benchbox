@@ -37646,10 +37646,15 @@
       "title": "Fail datagen when the manifest records zero tables, and fail validation when zero rows load"
     },
     "datagen-evidence-0-4-11-and-release-step-20261225": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T08:28:00Z",
+        "generation": "c916294bb589449e975bdc8290c9a753",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Record scale evidence for benchbox-datagen 0.4.11 and require it after every library release"
     },
     "datagen-lib-amplab-memory-growth": {
