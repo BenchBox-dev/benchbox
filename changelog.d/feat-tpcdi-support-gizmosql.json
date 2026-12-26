@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "TPC-DI now runs on a GizmoSQL server with `--platform gizmosql`. DuckDB runs the SQL; the run output and result say so."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Named query parameters on GizmoSQL are now bound by position, which its Flight SQL driver supports."
+    }
+  ]
+}

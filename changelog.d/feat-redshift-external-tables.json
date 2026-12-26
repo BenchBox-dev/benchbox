@@ -5,7 +5,7 @@
       "category": "before-you-upgrade",
       "breaking": true,
       "lead": "Redshift external runs now read tables that already exist.",
-      "text": "With --table-mode external, BenchBox checks the tables in your external schema, counts their rows and runs the queries. It uploads nothing and changes nothing. The schema defaults to your native schema name plus _external; choose another with --platform-option external_schema=<name>.",
+      "text": "With --table-mode external, BenchBox checks the tables in your external schema, counts their rows and runs the queries. It uploads nothing and changes nothing. The schema defaults to your native schema name plus _external; choose another with --platform-option external_schema=<name>. Not yet verified on a live Redshift endpoint.",
       "details": [
         "To upload and register data as before, add --platform-option external_table_action=create. Each dataset gets its own folder, and unchanged data is not uploaded again. BenchBox only changes tables that point at its own upload of the same benchmark and scale; use a different external_schema for each dataset. Tables registered by earlier BenchBox versions can be attached but not changed.",
         "New external schemas use their own Glue database, named after the Redshift database and the external schema. The AWS region now follows the cluster's host name unless you set aws_region.",

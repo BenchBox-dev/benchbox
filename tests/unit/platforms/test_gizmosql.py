@@ -5,7 +5,9 @@ import logging
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock, patch
 
 import pyarrow as pa
 import pytest
@@ -23,10 +25,12 @@ from benchbox.platforms.gizmosql import (
     GizmoSQLReadOnlyError,
     GizmoSQLSettingScopeError,
     GizmoSQLUnsupportedServerError,
+    bind_by_position,
     parse_server_version,
     parse_session_settings,
     setting_literal,
 )
+from benchbox.platforms.gizmosql_tpcdi import GizmoSQLTPCDIHooks
 from tests.utilities.gizmosql_fakes import FakeDriver, FakeGizmoSQLServer
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -348,6 +352,7 @@ class TestConnectionAndRedaction:
         assert info["engine_version"] == "1.5.5"
         assert info["edition"] == "Core"
         assert info["backend"] == "duckdb"
+        assert info["configuration"]["sql_engine"] == "DuckDB"
         assert info["timing_basis"] == "client_observed_flight_sql"
 
     def test_normalized_result_metadata_redacts_secrets(self, driver):
@@ -1282,3 +1287,31 @@ class TestHealthAndCapabilities:
         receipt = make_adapter().resolve_execution_engine("default")
 
         assert receipt.requested == "default"
+
+
+def test_named_parameters_are_bound_by_position_outside_quoted_text():
+    sql, values = bind_by_position(
+        "SELECT $batch, '$batch', \"$batch\", regexp_matches(f, '\\d+$') FROM read_csv($paths) WHERE b = $batch",
+        {"batch": 2, "paths": ["a.csv", "b.csv"]},
+    )
+
+    assert sql == "SELECT ?, '$batch', \"$batch\", regexp_matches(f, '\\d+$') FROM read_csv([?, ?]) WHERE b = ?"
+    assert values == [2, "a.csv", "b.csv", 2]
+
+
+def test_a_statement_without_parameters_binds_nothing():
+    assert bind_by_position("SELECT 1", {}) == ("SELECT 1", None)
+
+
+def test_tpcdi_sends_an_arrow_table_in_batches_below_the_message_limit() -> None:
+    table = pa.table({"name": ["x" * 100] * 1000})
+    adapter = SimpleNamespace(ingest_batch_bytes=10_000)
+    connection = Mock()
+
+    GizmoSQLTPCDIHooks(adapter).load_arrow(connection, "source", table)
+
+    _, reader = connection.cursor.return_value.adbc_ingest.call_args.args
+    batches = list(reader)
+    assert len(batches) > 1
+    assert max(batch.nbytes for batch in batches) <= 10_000
+    assert sum(batch.num_rows for batch in batches) == 1000

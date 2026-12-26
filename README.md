@@ -273,7 +273,7 @@ Every TPC-DI result carries this label: "Derived from TPC-DI. Not an audited TPC
 result; not comparable to TPC Benchmark Results."
 
 - **Platform and status.** TPC-DI is in beta. It runs in SQL mode on DuckDB,
-  DataFusion, ClickHouse Local (chDB), ClickHouse server, PostgreSQL, CedarDB, StarRocks, Doris and DuckLake, and in DataFrame mode on Polars
+  DataFusion, ClickHouse Local (chDB), ClickHouse server, PostgreSQL, CedarDB, StarRocks, Doris, DuckLake, Hardcharger and GizmoSQL, and in DataFrame mode on Polars
   (`--platform polars-df`), DataFusion 55.0.0 (`--platform datafusion-df`),
   pandas 3.0.5 (`--platform pandas-df`), Dask 2026.8.0 (`--platform dask-df`)
   and PySpark 4.2.0 (`--platform pyspark-df`, which needs Java 17 or 21). A
@@ -296,6 +296,8 @@ result; not comparable to TPC Benchmark Results."
   | ClickHouse Local, SQL | `clickhouse-local` | 4.5.0 | 10 |
   | ClickHouse server, SQL | `clickhouse-server` | 26.11 | 5 |
   | DuckLake, SQL (DuckDB runs the SQL) | `ducklake` | 2.0.1 | 5 |
+  | Hardcharger, SQL (DuckDB runs the SQL) | `hardcharger` | 2.15.1 | 5 |
+  | GizmoSQL, SQL (DuckDB runs the SQL) | `gizmosql` | 1.42.5 | 5 |
   | Polars, DataFrame | `polars-df` | 2.1.0 | 10 |
   | DataFusion, DataFrame | `datafusion-df` | 55.0.0 | 5 |
   | pandas, DataFrame | `pandas-df` | 3.0.5 | 5 |
@@ -385,6 +387,13 @@ result; not comparable to TPC Benchmark Results."
   DuckLake is a table format on DuckDB: with `--platform ducklake`, DuckDB runs
   every TPC-DI statement and DuckLake stores and commits the tables. Do not read
   a DuckLake result as a second SQL engine.
+  Hardcharger is a DuckDB server: with `--platform hardcharger`, its DuckDB
+  engine runs every TPC-DI statement on the server, so do not read the result as
+  a second SQL engine. The server reads the generated source files by path, so it
+  must see the benchmark's data directory.
+  GizmoSQL (`--platform gizmosql`) is DuckDB served over Arrow Flight SQL, with
+  the same requirement: DuckDB runs the SQL, and the server must see the data
+  directory.
 
   TPC-DI runs once per invocation. `--iterations` above 1, warm-up runs, other
   phases and `--official` are refused.

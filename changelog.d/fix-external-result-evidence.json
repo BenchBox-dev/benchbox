@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Databricks no longer reuses an incomplete upload to a Unity Catalog volume. The manifest that marks an upload as complete is now written after the data, and files whose size differs from the manifest are uploaded again. Before, a run after an interrupted upload could read data from two scale factors.",
+      "text": "Databricks no longer reuses an incomplete upload to a Unity Catalog volume. The manifest that marks an upload as complete is now written after the data, and files whose size differs from the manifest are uploaded again. Before, a run after an interrupted upload could read data from two scale factors. Not yet verified on live Databricks.",
       "platforms": ["databricks"]
     },
     {
@@ -20,7 +20,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Redshift can connect with psycopg when redshift_connector is not installed; before, the connection always failed. Results for external tables on node types other than RG no longer export a cost total, because Redshift Spectrum charges are not included in it. The result gives the reason.",
+      "text": "Redshift can connect with psycopg when redshift_connector is not installed; before, the connection always failed. Results for external tables on node types other than RG no longer export a cost total, because Redshift Spectrum charges are not included in it. The result gives the reason. Not yet verified on a live Redshift endpoint.",
       "platforms": ["redshift"]
     },
     {

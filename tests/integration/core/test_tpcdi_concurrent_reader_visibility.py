@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import functools
 import os
 import re
 import threading
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -31,6 +33,8 @@ DATAFRAME_ENGINES = ["polars", "datafusion", "pandas", "dask", "pyspark"]
 SCALE = 0.01
 BATCH = 2
 MINIMUM_OVERLAPPING_READS = 20
+EXCHANGE_READS = 8_000
+EXCHANGE_READERS = 4
 PARK_TIMEOUT_SECONDS = 120
 
 CURRENT_ROWS = "sum(CASE WHEN iscurrent THEN 1 ELSE 0 END)"
@@ -322,6 +326,36 @@ def ducklake_engine(tmp_path: Path) -> tuple[TPCDIHooks, Any]:
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 
+def hardcharger_engine() -> tuple[TPCDIHooks, Any]:
+    from benchbox.core.tpcdi.ci_cells import CI_PLATFORM_OPTIONS
+    from benchbox.platforms.hardcharger import HardchargerAdapter
+
+    options = dict(option.split("=", 1) for option in CI_PLATFORM_OPTIONS["hardcharger"])
+    adapter = HardchargerAdapter(**options)
+    try:
+        connection = adapter.create_connection()
+    except Exception as error:
+        if os.environ.get("BENCHBOX_REQUIRE_HARDCHARGER"):
+            raise
+        pytest.skip(f"no Hardcharger server: {error}")
+    return adapter.tpcdi_hooks(), connection
+
+
+def gizmosql_engine() -> tuple[TPCDIHooks, Any]:
+    from benchbox.core.tpcdi.ci_cells import CI_PLATFORM_OPTIONS
+    from benchbox.platforms.gizmosql import GizmoSQLAdapter
+
+    options = dict(option.split("=", 1) for option in CI_PLATFORM_OPTIONS["gizmosql"])
+    adapter = GizmoSQLAdapter(**options)
+    try:
+        connection = adapter.create_connection()
+    except Exception as error:
+        if os.environ.get("BENCHBOX_REQUIRE_GIZMOSQL"):
+            raise
+        pytest.skip(f"no GizmoSQL server: {error}")
+    return adapter.tpcdi_hooks(), connection
+
+
 def server_engine(platform: str) -> tuple[TPCDIHooks, Any]:
     psycopg = pytest.importorskip("psycopg")
     from benchbox.core.platform_registry import PlatformRegistry
@@ -350,6 +384,10 @@ def server_engine(platform: str) -> tuple[TPCDIHooks, Any]:
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 
+class RecorderReentered(BaseException):
+    pass
+
+
 class Recorder:
     def __init__(self, query: Query, insert_marker: Callable[[], None] | None = None) -> None:
         self.query = query
@@ -357,8 +395,18 @@ class Recorder:
         self.snapshots: list[tuple[str, dict[str, tuple[Any, ...]]]] = []
         self.problems: list[str] = []
         self.markers = 0
+        self.recording = False
 
     def __call__(self, where: str) -> None:
+        if self.recording:
+            raise RecorderReentered(f"{where}: the recorder's own query started another reader pass")
+        self.recording = True
+        try:
+            self.record(where)
+        finally:
+            self.recording = False
+
+    def record(self, where: str) -> None:
         states = {}
         for table in reversed(FINGERPRINTS):
             try:
@@ -398,6 +446,13 @@ class Recorder:
         if self.insert_marker is not None:
             (kept,) = self.query(f"SELECT count(*) FROM dimessages WHERE messagesource = '{MARKER}'")
             assert kept == self.markers, f"{self.markers - kept} of {self.markers} rows added by the reader were lost"
+
+
+def test_a_recorder_that_reads_through_itself_fails_at_once():
+    recorder = Recorder(lambda sql: recorder("inside a publication"))
+
+    with pytest.raises(RecorderReentered):
+        recorder("before publishing")
 
 
 def record_between_steps(recorder: Recorder, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -809,6 +864,7 @@ class MySqlWireEngine:
     hooks: TPCDIHooks
     connection: Any
     reader: Any
+    open_reader: Callable[[], Any]
 
     def spell(self, sql: str) -> str:
         with self.reader.cursor() as cursor:
@@ -867,43 +923,105 @@ def mysql_wire(request) -> Iterator[MySqlWireEngine]:
             database=database,
         )
     connection = adapter.create_connection()
-    reader = pymysql.connect(
-        host="localhost", port=port, user="root", password="", database=adapter.database, autocommit=True
+    open_reader = functools.partial(
+        pymysql.connect,
+        host="localhost",
+        port=port,
+        user="root",
+        password="",
+        database=adapter.database,
+        autocommit=True,
     )
+    reader = open_reader()
     try:
-        yield MySqlWireEngine(adapter.tpcdi_hooks(), connection, reader)
+        yield MySqlWireEngine(adapter.tpcdi_hooks(), connection, reader, open_reader)
     finally:
         reader.close()
         connection.close()
         adapter.drop_database()
 
 
-def test_mysql_wire_table_exchange_never_hides_the_table_from_another_connection(mysql_wire):
+def create_version(mysql_wire: MySqlWireEngine, table: str, version: int) -> None:
+    mysql_wire.hooks.execute(
+        mysql_wire.connection,
+        f"CREATE TABLE {table} PROPERTIES('replication_num' = '1') AS SELECT {version} AS x",
+    )
+    for _ in range(version - 1):
+        mysql_wire.hooks.execute(mysql_wire.connection, f"INSERT INTO {table} VALUES ({version})")
+    assert mysql_wire.query(f"SELECT count(*), min(x), max(x) FROM {table}") == (version, version, version)
+
+
+def test_mysql_wire_table_overwrite_never_hides_or_mixes_the_table_for_other_connections(mysql_wire):
     hooks, connection = mysql_wire.hooks, mysql_wire.connection
-    hooks.execute(connection, "CREATE TABLE exchanged PROPERTIES('replication_num' = '1') AS SELECT 1 AS x")
-    reads: list[Any] = []
+    for table, version in (("exchanged", 1), ("exchanged_one", 1), ("exchanged_two", 2)):
+        create_version(mysql_wire, table, version)
+    statements = [
+        hooks.overwrite_statement(connection, "exchanged", source) for source in ("exchanged_two", "exchanged_one")
+    ]
+    reads: list[list[Any]] = [[] for _ in range(EXCHANGE_READERS)]
     stop = threading.Event()
 
-    def read() -> None:
-        while not stop.is_set():
-            try:
-                reads.append(mysql_wire.query("SELECT count(*) FROM exchanged"))
-            except Exception as error:
-                reads.append(error)
+    def read(results: list[Any]) -> None:
+        reader = mysql_wire.open_reader()
+        try:
+            while not stop.is_set():
+                try:
+                    with reader.cursor() as cursor:
+                        cursor.execute("SELECT count(*), min(x), max(x) FROM exchanged")
+                        results.append(cursor.fetchone())
+                except Exception as error:
+                    results.append(("error", time.strftime("%H:%M:%S UTC", time.gmtime()), *error.args))
+        finally:
+            reader.close()
 
-    reader = threading.Thread(target=read)
-    reader.start()
+    readers = [threading.Thread(target=read, args=(results,)) for results in reads]
+    for reader in readers:
+        reader.start()
     try:
-        for _ in range(50):
-            hooks.clone_table(connection, "exchanged", "exchanged__shadow")
-            hooks.publish(connection, {"exchanged": "exchanged__shadow"})
+        published = 0
+        while sum(map(len, reads)) < EXCHANGE_READS and all(reader.is_alive() for reader in readers):
+            hooks.execute(connection, statements[published % 2])
+            published += 1
     finally:
         stop.set()
-        reader.join()
+        for reader in readers:
+            reader.join()
 
-    assert len(reads) >= MINIMUM_OVERLAPPING_READS
-    failures = [read for read in reads if read != (1,)]
-    assert not failures, f"{len(failures)} of {len(reads)} reads failed, first: {failures[0]!r}"
+    total = sum(map(len, reads))
+    failures = [read for results in reads for read in results if read not in ((1, 1, 1), (2, 2, 2))]
+    assert total >= EXCHANGE_READS
+    assert not failures, f"{len(failures)} of {total} reads failed, first five: {failures[:5]!r}"
+
+
+@pytest.mark.parametrize("failing_write", range(4), ids=["first", "second", "third", "message_append"])
+def test_mysql_wire_publication_that_fails_at_any_write_restores_every_table(mysql_wire, monkeypatch, failing_write):
+    hooks, connection = mysql_wire.hooks, mysql_wire.connection
+    tables = ("first_target", "second_target", "third_target", "dimessages")
+    for table in tables:
+        create_version(mysql_wire, table, 1)
+        create_version(mysql_wire, f"{table}__shadow", 2)
+    execute = hooks.execute
+    writes: list[str] = []
+
+    def failing_execute(connection: Any, sql: str, parameters: Any = None) -> Any:
+        if not sql.startswith("INSERT"):
+            return execute(connection, sql, parameters)
+        writes.append(sql)
+        if len(writes) != failing_write + 1:
+            return execute(connection, sql, parameters)
+        if "__shadow" in sql and sql.startswith("INSERT OVERWRITE"):
+            execute(connection, sql, parameters)
+        raise RuntimeError("injected publication failure")
+
+    monkeypatch.setattr(hooks, "execute", failing_execute)
+    with pytest.raises(RuntimeError, match="injected"):
+        hooks.publish(connection, {table: f"{table}__shadow" for table in tables})
+
+    for table in tables:
+        assert mysql_wire.query(f"SELECT count(*), min(x), max(x) FROM {table}") == (1, 1, 1), table
+    with mysql_wire.reader.cursor() as cursor:
+        cursor.execute("SHOW TABLES")
+        assert not [name for (name,) in cursor.fetchall() if name.endswith("__previous")]
 
 
 def test_mysql_wire_reader_on_a_separate_connection_follows_the_specification(mysql_wire, staging, monkeypatch):
@@ -997,6 +1115,8 @@ def test_server_reader_without_the_harness_lock_follows_the_specification_across
 ADMITTED_ENGINES: dict[str, Callable[[Path], tuple[TPCDIHooks, Any]]] = {
     "clickhouse-server": lambda tmp_path: clickhouse_server_engine("clickhouse-server"),
     "ducklake": ducklake_engine,
+    "gizmosql": lambda tmp_path: gizmosql_engine(),
+    "hardcharger": lambda tmp_path: hardcharger_engine(),
 }
 
 
@@ -1040,3 +1160,18 @@ def test_ducklake_reader_sees_each_step_only_before_or_after_a_transaction(stagi
     finally:
         connection.close()
     report(capsys, "ducklake", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+@pytest.mark.parametrize("platform", ["gizmosql", "hardcharger"])
+def test_admitted_server_reader_sees_each_step_only_before_or_after_a_transaction(
+    platform, staging, tmp_path, monkeypatch, capsys
+):
+    hooks, connection = ADMITTED_ENGINES[platform](tmp_path)
+    park = Park()
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+            park_before_commit(hooks, park, monkeypatch)
+            observation = observe(warehouse.write(staging), warehouse.read, park)
+    finally:
+        connection.close()
+    report(capsys, platform, observation, assert_each_step_is_seen_only_before_or_after(observation))
