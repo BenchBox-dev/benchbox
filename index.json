@@ -28354,10 +28354,15 @@
       "title": "Athena Configuration Validation"
     },
     "athena-native-stale-staging-files-20261225": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T16:50:04Z",
+        "generation": "afc6d2684b954655a486a809f21659ea",
+        "renewals": 0,
+        "worker": "external-tables-completion"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Stop Athena native loads from reading files left by an earlier load"
     },
     "athena-parquet-optimization": {
