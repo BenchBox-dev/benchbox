@@ -57002,6 +57002,13 @@
       "status": "done",
       "title": "Snowflake output-location guidance contradicts itself (credential prompt defaults to a stage the registry never lists)"
     },
+    "recreate-protect-unrelated-tables-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Never delete tables BenchBox does not own unless explicitly told to"
+    },
     "red-develop-draft-has-no-documented-ready-path-20261205": {
       "claim": null,
       "needs": [],
