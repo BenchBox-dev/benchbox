@@ -23,6 +23,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     execution_mode=EXECUTION_DATAFRAME,
     companion_packages={
         "deltalake": "1.6.3",
+        "distributed": "2026.8.0",
         "duckdb": "2.0.1",
         "numpy": "2.4.4",
         "pandas": "3.0.5",

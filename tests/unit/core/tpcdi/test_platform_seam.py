@@ -499,7 +499,11 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "numpy": "2.4.4",
         "pyarrow": locked["pyarrow"],
     }
-    assert tpcdi_profiles()["dask", "dataframe"].companion_packages == {**pandas.companion_packages, "pandas": "3.0.5"}
+    assert tpcdi_profiles()["dask", "dataframe"].companion_packages == {
+        **pandas.companion_packages,
+        "distributed": locked["distributed"],
+        "pandas": "3.0.5",
+    }
 
 
 def test_a_profile_naming_an_xml_reader_that_does_not_exist_is_refused():

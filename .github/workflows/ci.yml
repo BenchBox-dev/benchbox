@@ -1816,8 +1816,7 @@ jobs:
           uv build --wheel --out-dir "$RUNNER_TEMP/di-wheel"
           uv venv "$RUNNER_TEMP/di-venv"
           uv run --no-sync -- python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
-          wheels=("$RUNNER_TEMP/di-wheel"/*.whl)
-          uv pip install --python "$RUNNER_TEMP/di-venv/bin/python" "${wheels[0]}[dask]" -r "$RUNNER_TEMP/di-engines.txt"
+          uv pip install --python "$RUNNER_TEMP/di-venv/bin/python" "$RUNNER_TEMP/di-wheel"/*.whl -r "$RUNNER_TEMP/di-engines.txt"
           shim="$PWD/scripts/tpcdi/no_java_shim"
           marker="$RUNNER_TEMP/java-invoked"
           exports="$RUNNER_TEMP/di-exports"
