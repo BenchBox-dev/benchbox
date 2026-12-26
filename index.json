@@ -68773,12 +68773,17 @@
       "title": "TPC-DI: key profiles, hooks and evidence by platform and execution mode"
     },
     "tpcdi-native-organization": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T08:25:14Z",
+        "generation": "2d22fc4631b846a78b481c796072c6c9",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
+      },
       "needs": [
         "native-organized-hive-repair"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Offer sorted, split, Parquet and Zstandard TPC-DI inputs for evaluation, and refuse what was not run"
     },
     "tpcdi-nonwhole-scale-wording-20261204": {
