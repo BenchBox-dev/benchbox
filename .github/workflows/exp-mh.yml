@@ -34,7 +34,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
       - run: |
           set -euo pipefail
-          uv run --no-sync benchbox run --platform postgresql --benchmark tpcdi --scale "$SCALE" --phases generate,load --non-interactive --timeout 9000 < /dev/null
+          uv run --no-sync benchbox run --platform postgresql --benchmark tpcdi --scale "$SCALE" --phases generate,load --platform-option username=benchbox --platform-option password=benchbox --non-interactive --timeout 9000 < /dev/null
           PYTHONUNBUFFERED=1 uv run --no-sync python exp/pg.py
   dask:
     runs-on: ubuntu-latest
