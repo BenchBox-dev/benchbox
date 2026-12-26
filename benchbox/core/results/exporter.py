@@ -391,6 +391,7 @@ class ResultExporter:
             "stream",
             "class",
             "label",
+            "run_type",
         ]
         outcome_columns = list(outcome_words(outcome_for_result(result)))
 
@@ -419,6 +420,7 @@ class ResultExporter:
                         query.get("iteration", ""),
                         query.get("stream_id", ""),
                         *outcome_columns,
+                        query.get("run_type", ""),
                     ]
                 )
 
@@ -441,6 +443,7 @@ class ResultExporter:
                         query.get("iteration", ""),
                         query.get("stream_id", ""),
                         *outcome_columns,
+                        query.get("run_type", ""),
                     ]
                 )
 
