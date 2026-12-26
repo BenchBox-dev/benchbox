@@ -72,6 +72,7 @@ class TestLakeSailStubConnection:
     def test_check_database_exists(self, monkeypatch):
 
         state = install_lakesail_stub(monkeypatch)
+        state.databases.append(state.database)
 
         from benchbox.platforms.lakesail import LakeSailAdapter
 

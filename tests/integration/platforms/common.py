@@ -2191,7 +2191,7 @@ class LakeSailStubState:
     endpoint: str = "sc://localhost:50051"
     database: str = "benchbox_test"
     statements: list[str] = field(default_factory=list)
-    databases: list[str] = field(default_factory=lambda: ["default", "benchbox_test"])
+    databases: list[str] = field(default_factory=lambda: ["default"])
     tables: list[str] = field(default_factory=list)
     row_counts: dict[str, int] = field(default_factory=lambda: {"LINEITEM": 2, "ORDERS": 2})
 
