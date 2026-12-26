@@ -69014,9 +69014,9 @@
     },
     "tpcdi-platform-clickhouse-server-20261223": {
       "claim": {
-        "expires_at": "2026-12-27T17:26:53Z",
-        "generation": "4ce66631e1d144d0b55265817e50bccd",
-        "renewals": 0,
+        "expires_at": "2026-12-27T17:27:25Z",
+        "generation": "5c49b80eeb7d470b88e130062c3b96eb",
+        "renewals": 1,
         "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
       },
       "needs": [
