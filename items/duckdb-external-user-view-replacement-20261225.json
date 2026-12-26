@@ -13,6 +13,16 @@
       "recorded_at": "2026-12-25T18:56:52Z",
       "session": "f66e68c15eed4cba8824da1c7552ef01",
       "text": "Should DuckDB external mode refuse to replace a view BenchBox did not create, or do you accept this limit?"
+    },
+    {
+      "actor": "external-tables-completion",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T18:18:30Z",
+      "session": "ae13e34a5a264bbf8c8ec93f83ac06ef",
+      "source": "Owner choice dialog, 2026-12-26, external-table session",
+      "text": "Refuse to replace a view BenchBox cannot show it made. Replace one only in a database that carries the BenchBox marker, or when the view has exactly the form BenchBox writes. Some older external databases may need --force datagen once."
     }
   ],
   "description": "## Problem\nIn external mode DuckDB runs CREATE OR REPLACE VIEW for each benchmark table (benchbox/platforms/duckdb.py). If the database holds a user's own view called, for example, orders, it is replaced without warning. MotherDuck uses the same function. Hardcharger has its own `_replace_view` with the same effect. The owner's rule is that BenchBox never drops or replaces what it did not create. Only the view definition is lost, not data. Real tables are already protected.\n\n## Change\nBefore replacing a view, check that BenchBox could have made it; otherwise stop and name it. Prefer the pattern of `_refuse_unreplaceable_views` in clickhouse_cloud.py.\n\n## Decision gates\n- Owner: confirm that this limit, accepted on 2026-12-23, should now be fixed. If not, drop this item with that reason.\n- The check must be able to recognise BenchBox's own views from earlier versions. If it cannot without a marker, show the owner the choice between a marker and requiring --force.\n\n## Verification rubric\nPass: a user view with a benchmark table name is left unchanged and the run stops with its name; a second BenchBox external run, and one with a new data folder, still work without extra flags.\nFail: any user view changes, or normal repeat runs start failing.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.",
@@ -47,6 +57,14 @@
       "op": "decide",
       "op_id": "e86e2c4159234a7485a1c17d7a6e8d97",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:18:30Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "15ccb439761d46ddb1186372cc48c5ea",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]
 }
