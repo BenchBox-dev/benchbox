@@ -9,9 +9,11 @@ import io
 import logging
 import os
 import sys
+import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 from benchbox.platforms.pyspark import (
     PYSPARK_AVAILABLE,
@@ -60,6 +62,19 @@ else:
     PySparkExpr = Any
 
 
+def _with_aligned_decimals(table: Any) -> Any:
+    import pyarrow as pa
+
+    for index, field in enumerate(table.schema):
+        if not pa.types.is_decimal(field.type):
+            continue
+        column = table.column(index)
+        buffers = (chunk.buffers()[1] for chunk in column.chunks)
+        if any(buffer is not None and buffer.address % field.type.byte_width for buffer in buffers):
+            table = table.set_column(index, field, column.take(pa.array(range(len(column)), pa.int64())))
+    return table
+
+
 class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, PySparkExpr]):
     timing_method = TIMING_METHOD_LEGACY
 
@@ -101,6 +116,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
 
         self._spark: SparkSession | None = None
         self._session_claimed = False
+        self._staged: tempfile.TemporaryDirectory[str] | None = None
 
         self._validate_and_apply_tuning()
 
@@ -122,6 +138,13 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
     @property
     def platform_name(self) -> str:
         return "PySpark"
+
+    def tpcdi_hooks(self) -> Any:
+        if type(self) is not PySparkDataFrameAdapter:
+            return None
+        from benchbox.platforms.dataframe.pyspark_df_tpcdi import PySparkDataFrameTPCDIHooks
+
+        return PySparkDataFrameTPCDIHooks()
 
     def _get_or_create_session(self) -> SparkSession:
         if self._spark is None:
@@ -148,6 +171,9 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         return self._get_or_create_session()
 
     def close(self) -> None:
+        if self._staged is not None:
+            self._staged.cleanup()
+            self._staged = None
         if self._session_claimed:
             SparkSessionManager.release()
             self._session_claimed = False
@@ -448,7 +474,8 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
                 text = pc.replace_substring_regex(text, r"\.0+$", "")
                 table = table.set_column(index, field.with_type(pa.string()), text)
 
-        if not (PYSPARK_VERSION or "").startswith("3."):
+        local = self._runs_in_local_mode()
+        if not local and not (PYSPARK_VERSION or "").startswith("3."):
             return self.spark.createDataFrame(table)
 
         from pyspark.sql.pandas.types import from_arrow_type
@@ -459,16 +486,30 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
                 for field in table.schema
             ]
         )
+        if local:
+            return self._read_from_disk(table, schema)
         return self.spark.createDataFrame(table.to_pylist(), schema=schema)
+
+    def _runs_in_local_mode(self) -> bool:
+        return self._master.startswith("local")
+
+    def _read_from_disk(self, table: Any, schema: StructType) -> PySparkLazyDF:
+        import pyarrow.parquet as pq
+
+        if self._staged is None:
+            self._staged = tempfile.TemporaryDirectory(prefix="benchbox-pyspark-")
+        path = Path(self._staged.name) / f"{uuid4().hex}.parquet"
+        pq.write_table(table, path)
+        return self.spark.read.schema(schema).parquet(str(path))
 
     def native_to_arrow(self, df: PySparkLazyDF) -> Any:
         if hasattr(df, "toArrow"):
-            return df.toArrow()
+            return _with_aligned_decimals(df.toArrow())
 
         import pyarrow as pa
         from pyspark.sql.pandas.types import to_arrow_schema
 
-        return pa.Table.from_batches(df._collect_as_arrow(), schema=to_arrow_schema(df.schema))
+        return _with_aligned_decimals(pa.Table.from_batches(df._collect_as_arrow(), schema=to_arrow_schema(df.schema)))
 
     def window_rank(
         self,

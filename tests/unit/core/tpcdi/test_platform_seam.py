@@ -151,10 +151,10 @@ def test_a_profile_must_name_all_four_strategies():
 
 def test_duckdb_hooks_are_accepted_for_the_duckdb_adapter_class_only():
     from benchbox.platforms.duckdb import DuckDBAdapter
-    from benchbox.platforms.ducklake import DuckLakeAdapter
+    from benchbox.platforms.motherduck import MotherDuckAdapter
 
     accepted = DuckDBAdapter.__new__(DuckDBAdapter)
-    subclass = DuckLakeAdapter.__new__(DuckLakeAdapter)
+    subclass = MotherDuckAdapter.__new__(MotherDuckAdapter)
 
     assert tpcdi_runtime(accepted).profile is profile_for("duckdb", "sql")
     assert subclass.tpcdi_hooks() is None
@@ -471,13 +471,21 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "cedardb": "v2026-12-02",
         "starrocks": "4.1.8",
         "clickhouse-local": "4.5.0",
+        "clickhouse-server": "26.11",
+        "dask": locked["dask"],
         "datafusion": "55.0.0",
+        "doris": "4.0.3",
         "duckdb": locked["duckdb"],
+        "gizmosql": locked["gizmosql"],
+        "ducklake": locked["duckdb"],
+        "hardcharger": locked["hardcharger"],
         "pandas": "3.0.5",
         "polars": locked["polars"],
         "postgresql": "18.6",
+        "pyspark": locked["pyspark"],
     }
-    assert tpcdi_profiles()["starrocks", "sql"].qualified_requirements == (f"pymysql=={locked['pymysql']}",)
+    for server in ("doris", "starrocks"):
+        assert tpcdi_profiles()[server, "sql"].qualified_requirements == (f"pymysql=={locked['pymysql']}",)
     for wire_client in ("cedardb", "postgresql"):
         assert tpcdi_profiles()[wire_client, "sql"].qualified_requirements == (
             f"psycopg=={locked['psycopg']}",
@@ -492,6 +500,11 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "duckdb": locked["duckdb"],
         "numpy": "2.4.4",
         "pyarrow": locked["pyarrow"],
+    }
+    assert tpcdi_profiles()["dask", "dataframe"].companion_packages == {
+        **pandas.companion_packages,
+        "distributed": locked["distributed"],
+        "pandas": "3.0.5",
     }
 
 

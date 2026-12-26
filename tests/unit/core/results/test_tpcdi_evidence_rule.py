@@ -684,6 +684,19 @@ def test_an_etl_platform_naming_the_result_platform_has_no_problems() -> None:
     assert corpus_rule.tpcdi_evidence_problems(payload) == ()
 
 
+def test_a_doris_result_named_apache_doris_has_no_problems() -> None:
+    rule = corpus_rule.load_data()
+    payload = complete_payload()
+    payload["platform"]["name"] = "Apache Doris"
+    etl, audit, key = _block(payload)["etl"], _block(payload)["audit"], "doris:sql"
+    etl["platform"] = "doris"
+    etl["strategies"] = dict(rule["tpcdi_etl"]["accepted_strategies"][key][-1])
+    etl["sql_sha256"] = rule["tpcdi_etl"]["accepted_sql_sha256"][key][-1]
+    audit["approved_modifications"] = list(rule["tpcdi_audit"]["approved_modifications"][key])
+    audit["executed_sql_sha256"] = rule["tpcdi_audit"]["executed_sql_sha256_by_platform"][key][-1]
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+
+
 def test_dataframe_evidence_accepts_the_export_audit_role(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     open_tpcdi_status(monkeypatch)
     payload = as_polars_dataframe(complete_payload())

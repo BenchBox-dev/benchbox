@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 REFERENCE_PLATFORM = "duckdb"
@@ -20,6 +20,8 @@ class EngineSettings:
     mirrored_image: str | None = None
     seed_timeout_minutes: int = 60
     seed_ignore_memory_warnings: bool = False
+    compose_files: tuple[str, ...] = ()
+    jvm: bool = False
 
 
 def _server(extra: str, image: str, *platform_options: str) -> EngineSettings:
@@ -30,9 +32,38 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
     "duckdb": EngineSettings(("duckdb",)),
     "datafusion": EngineSettings(("datafusion",)),
     "clickhouse-local": EngineSettings(("clickhouse-local",)),
+    "ducklake": EngineSettings(("ducklake", "duckdb")),
     "datafusion-df": EngineSettings(("datafusion", "duckdb", "table-formats")),
     "polars-df": EngineSettings(("polars", "duckdb", "table-formats"), seed_ignore_memory_warnings=True),
+    "clickhouse-server": replace(
+        _server("clickhouse-server", "clickhouse-server:26.11", "password=benchbox"),
+        compose_files=("docker/clickhouse/docker-compose.yml", "docker/clickhouse/docker-compose.tpcdi.yml"),
+    ),
     "pandas-df": EngineSettings(("pandas", "duckdb", "table-formats")),
+    "dask-df": EngineSettings(("dask", "duckdb", "table-formats")),
+    "gizmosql": EngineSettings(
+        ("gizmosql", "duckdb"),
+        (
+            "host=127.0.0.1",
+            "port=31338",
+            "username=benchbox",
+            "password=benchbox-tpcdi",
+            "tls=false",
+            "allow_insecure_connection=true",
+        ),
+    ),
+    "hardcharger": EngineSettings(
+        ("hardcharger", "duckdb"),
+        (
+            "host=127.0.0.1",
+            "port=31337",
+            "username=hardcharger",
+            "password=benchbox-tpcdi",
+            "tls=false",
+            "allow_insecure_connection=true",
+        ),
+    ),
+    "pyspark-df": EngineSettings(("pyspark", "duckdb", "table-formats"), jvm=True),
     "postgresql": _server("postgresql", "postgres:18", "username=benchbox", "password=benchbox"),
     "cedardb": _server(
         "postgresql",
@@ -43,6 +74,7 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
         "admin_database=benchbox_test",
     ),
     "starrocks": _server("starrocks", "starrocks:4.1.8", "port=19030", "http_port=18040"),
+    "doris": _server("doris", "doris:4.0.3", "port=19031", "http_port=18030", "be_http_port=18040"),
 }
 MIRRORED_IMAGES: Mapping[str, str] = {
     name: settings.mirrored_image for name, settings in ENGINE_SETTINGS.items() if settings.mirrored_image
@@ -65,6 +97,15 @@ class CiCell:
     def key(self) -> tuple[str, str]:
         return (self.platform, self.execution_mode)
 
+    @property
+    def needs_jvm(self) -> bool:
+        settings = ENGINE_SETTINGS.get(self.run_platform)
+        return settings is not None and settings.jvm
+
+    @property
+    def needs_own_job(self) -> bool:
+        return self.compose_file is not None or self.needs_jvm
+
 
 def cli_platform(platform: str, execution_mode: str) -> str:
     from benchbox.core.tpcdi.run_gate import mode_selector
@@ -83,13 +124,18 @@ def ci_cells(admitted: Iterable[tuple[str, str]]) -> list[CiCell]:
     return [_cell(platform, mode) for platform, mode in keys]
 
 
+def compose_files(platform: str) -> tuple[str, ...]:
+    settings = ENGINE_SETTINGS.get(platform)
+    return (settings.compose_files if settings else ()) or (COMPOSE_TEMPLATE.format(platform=platform),)
+
+
 def _cell(platform: str, execution_mode: str) -> CiCell:
     run_platform = cli_platform(platform, execution_mode)
     return CiCell(
         platform,
         run_platform,
         execution_mode,
-        COMPOSE_TEMPLATE.format(platform=platform) if run_platform in CI_COMPOSE_ENGINES else None,
+        ":".join(compose_files(platform)) if run_platform in CI_COMPOSE_ENGINES else None,
         CI_PLATFORM_OPTIONS.get(run_platform, ()),
     )
 
@@ -132,7 +178,6 @@ def seed_matrix(cells: Iterable[CiCell]) -> list[dict[str, object]]:
                     "extras": " --extra ".join(settings.extras),
                     "official": False,
                     "capture_plans": False,
-                    "platform_options": " ".join(cell.platform_options),
                     "ignore_memory_warnings": settings.seed_ignore_memory_warnings,
                     "timeout_minutes": settings.seed_timeout_minutes,
                 }
@@ -143,7 +188,7 @@ def seed_matrix(cells: Iterable[CiCell]) -> list[dict[str, object]]:
 def mirrored_image_variables(root: Path) -> list[str]:
     lines = []
     for platform, repository in sorted(MIRRORED_IMAGES.items()):
-        compose = (root / COMPOSE_TEMPLATE.format(platform=platform)).read_text(encoding="utf-8")
+        compose = (root / compose_files(platform)[-1]).read_text(encoding="utf-8")
         ((variable, digest),) = _PINNED_IMAGE.findall(compose)
         lines.append(f"{variable}={IMAGE_MIRROR}/{repository}@{digest}")
     return lines

@@ -203,6 +203,11 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             audit_started = mono_time()
             outcome = run_audit(connection, self.source_staging_dir, latest_batch=last.batch_id, runtime=audit_runtime)
             emit(f"TPC-DI automated audit finished in {elapsed_seconds(audit_started):.1f} seconds")
+            engine = audit_runtime.profile.sql_engine
+            if engine:
+                emit(
+                    f"{engine} runs this TPC-DI SQL; the {audit_runtime.profile.platform} result is not from a separate SQL engine."
+                )
         finally:
             visibility.close()
         export_warehouse(export_runtime, connection)

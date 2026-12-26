@@ -9,8 +9,8 @@
     {
       "category": "before-you-upgrade",
       "breaking": true,
-      "text": "TPC-DI now refuses compression and `--table-format` `parquet`, `vortex`, `delta` or `iceberg`, which it used to accept and ignore. Remove them from TPC-DI commands; `--compression none` still works.",
-      "lead": "TPC-DI refuses compression and table formats"
+      "text": "TPC-DI used to accept and ignore compression and table formats. Now `--table-format parquet` and `--compression zstd` change the input files, so the run is not a standard result. Other codecs, a compression level and `--table-format` `vortex`, `delta` or `iceberg` are refused. Remove these options from TPC-DI commands to keep a standard run; `--compression none` still works.",
+      "lead": "TPC-DI no longer ignores compression and table formats"
     }
   ]
 }

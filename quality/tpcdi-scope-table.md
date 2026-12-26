@@ -15,9 +15,9 @@ A platform with no recorded disposition is `not evaluated`.
 | `clickhouse` | SQL | SQL | family | reuses the clickhouse-local profile; tpcdi-local-family-coverage-20261220 |
 | `clickhouse-cloud` | SQL | SQL | blocked | cloud spend |
 | `clickhouse-local` | SQL | SQL | supported | admitted profile, SQL mode, chdb 4.5.0 |
-| `clickhouse-server` | SQL | SQL | family | reuses the clickhouse-local profile; tpcdi-local-family-coverage-20261220 |
+| `clickhouse-server` | SQL | SQL | supported | admitted profile, SQL mode, server 26.11 |
 | `cudf` | DataFrame | DataFrame | blocked | hardware |
-| `dask` | DataFrame | DataFrame | planned | tpcdi-dataframe-dask-20261220 |
+| `dask` | DataFrame | DataFrame | supported | admitted profile, DataFrame mode, dask 2026.8.0 |
 | `databend` | SQL | SQL | planned | tpcdi-local-family-coverage-20261220 |
 | `databricks` | DataFrame | SQL, DataFrame | blocked | cloud spend; tpcdi-30-platform-databricks-20261120 |
 | `databricks` | SQL | SQL, DataFrame | blocked | cloud spend; tpcdi-30-platform-databricks-20261120 |
@@ -29,9 +29,9 @@ A platform with no recorded disposition is `not evaluated`.
 | `dataproc` | SQL | SQL, DataFrame | blocked | cloud spend |
 | `dataproc-serverless` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `dataproc-serverless` | SQL | SQL, DataFrame | blocked | cloud spend |
-| `doris` | SQL | SQL | planned | tpcdi-22-platform-doris-20261120 |
+| `doris` | SQL | SQL | supported | admitted profile, SQL mode, server 4.0.3 |
 | `duckdb` | SQL | SQL | supported | admitted profile, SQL mode, duckdb 2.0.1 |
-| `ducklake` | SQL | SQL | family | reuses the duckdb profile; tpcdi-local-family-coverage-20261220 |
+| `ducklake` | SQL | SQL | supported | admitted profile, SQL mode, duckdb 2.0.1 |
 | `emr-serverless` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `emr-serverless` | SQL | SQL, DataFrame | blocked | cloud spend |
 | `fabric-lakehouse` | SQL | SQL | blocked | cloud spend |
@@ -39,10 +39,10 @@ A platform with no recorded disposition is `not evaluated`.
 | `fabric-spark` | SQL | SQL, DataFrame | blocked | cloud spend |
 | `fabric_dw` | SQL | SQL | blocked | cloud spend |
 | `firebolt` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
-| `gizmosql` | SQL | SQL | family | reuses the duckdb profile; tpcdi-local-family-coverage-20261220 |
+| `gizmosql` | SQL | SQL | supported | admitted profile, SQL mode, server 1.42.5 |
 | `glue` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `glue` | SQL | SQL, DataFrame | blocked | cloud spend |
-| `hardcharger` | SQL | SQL | family | reuses the duckdb profile; tpcdi-local-family-coverage-20261220 |
+| `hardcharger` | SQL | SQL | supported | admitted profile, SQL mode, server 2.15.1 |
 | `influxdb` | SQL | SQL | family | reuses the datafusion profile; tpcdi-local-family-coverage-20261220 |
 | `lakesail` | DataFrame | SQL, DataFrame | planned | tpcdi-dataframe-lakesail-20261220 |
 | `lakesail` | SQL | SQL, DataFrame | planned | tpcdi-27-platform-lakesail-20261120 |
@@ -54,7 +54,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `polars` | DataFrame | DataFrame | supported | admitted profile, DataFrame mode, polars 2.1.0 |
 | `postgresql` | SQL | SQL | supported | admitted profile, SQL mode, server 18.6 |
 | `presto` | SQL | SQL | planned | tpcdi-26-platform-presto-20261120; deferred by owner |
-| `pyspark` | DataFrame | SQL, DataFrame | planned | tpcdi-dataframe-pyspark-20261220 |
+| `pyspark` | DataFrame | SQL, DataFrame | supported | admitted profile, DataFrame mode, pyspark 4.2.0 |
 | `pyspark` | SQL | SQL, DataFrame | planned | tpcdi-platform-pyspark-sql-20261220 |
 | `quanton` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `quanton` | SQL | SQL, DataFrame | blocked | cloud spend |

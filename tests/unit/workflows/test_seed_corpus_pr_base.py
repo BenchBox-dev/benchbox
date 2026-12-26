@@ -98,7 +98,6 @@ def test_supported_matrix_has_at_least_three_local_identities_per_ranked_cohort(
 
 
 def test_tpcdi_cells_run_the_gated_workload_without_java() -> None:
-    from benchbox.cli.platform_hooks import PlatformHookRegistry
     from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 
     jobs = _workflow()["jobs"]
@@ -112,11 +111,31 @@ def test_tpcdi_cells_run_the_gated_workload_without_java() -> None:
     (run,) = [step for step in job["steps"] if step.get("name") == "Run benchmark"]
     assert "--phases generate,load,power" in run["run"]
     assert "--ignore-memory-warnings" in run["run"]
+    assert "compare_cross_engine.py --seed-options" in run["run"]
     for cell in seed_matrix(admitted_ci_cells()):
         assert tpcdi_refusal(platform=cell["platform"], phases=["generate", "load", "power"], official=False) is None
-        PlatformHookRegistry.parse_options(
-            cell["platform"], [tuple(option.split("=", 1)) for option in cell["platform_options"].split()]
-        )
+        assert "platform_options" not in cell
+
+
+@pytest.mark.parametrize(
+    ("statuses", "expected"),
+    [([], 1), (["ssb--duckdb--sf1.txt"], 1), (["tpcdi--postgresql--sf3.txt"], 0)],
+)
+def test_run_fails_when_requested_tpcdi_cells_did_not_run(tmp_path: Path, statuses: list[str], expected: int) -> None:
+    job = _workflow()["jobs"]["require-tpcdi-cells"]
+    assert job["needs"] == ["seed-tpcdi", "create-pr"]
+    assert job["if"].startswith("always() && ")
+    assert "github.event.inputs.benchmark == 'tpcdi'" in job["if"]
+    assert "github.event.inputs.benchmark == ''" in job["if"]
+    assert " / " not in job["name"]
+    (tmp_path / "seed-status").mkdir()
+    for name in statuses:
+        (tmp_path / "seed-status" / name).write_text("cell\teligible\n", encoding="utf-8")
+
+    script = {step["name"]: step["run"] for step in job["steps"] if "run" in step}["Fail when no TPC-DI cell ran"]
+    result = subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=tmp_path, check=False)
+
+    assert result.returncode == expected
 
 
 def _stage_bundle(

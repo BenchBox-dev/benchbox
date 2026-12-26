@@ -24,9 +24,6 @@ class StarRocksTPCDIHooks(MySqlWireTPCDIHooks):
         adapter: Any = self._adapter
         return adapter.open_session()
 
-    def swap_statement(self, table: str, clone: str) -> str:
-        return f"ALTER TABLE {table} SWAP WITH {clone}"
-
     def stream_load(self, relation: str, headers: Mapping[str, str], path: str) -> None:
         adapter: Any = self._adapter
         target = StreamLoadTarget(

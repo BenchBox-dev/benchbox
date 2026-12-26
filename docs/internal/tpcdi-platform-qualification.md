@@ -74,9 +74,31 @@ pandas runs the same transforms through `pandas_family_etl.py` and
 benchmark with pandas' SQL readers and the other engines' contexts refusing
 every call. Publication of pandas results is a separate step.
 
+### PySpark (DataFrame mode)
+
+PySpark runs the expression-family transforms through its DataFrame API, with
+the same Delta Lake warehouse and `duckdb-export` audit. It writes Delta through
+delta-rs, so no Spark Delta jar is needed. In local mode the adapter hands each
+Arrow table to Spark as a Parquet file, because `createDataFrame` keeps every
+row in the driver heap. The profile is `pyspark_df_tpcdi_rewrites.py`.
+`tests/integration/core/test_tpcdi_dataframe_family_scale.py` runs the
+benchmark with Spark's SQL entry points refusing every call. Publication of
+PySpark results is a separate step.
+
 An engine whose own audit cannot finish within two hours, after approved
 rewrites and standard tuning, is not supported. There is no DuckDB-export audit
 fallback for SQL engines.
+
+### Dask (DataFrame mode)
+
+Dask runs the pandas transforms on four partitions on the default distributed
+engine, and collects each step's output into one pandas frame for the Delta
+commit. The adapter restores declared column types after shuffle, merge and
+`drop_duplicates`, which return decimals and strings as objects on that engine.
+The profile is `dask_df_tpcdi_rewrites.py`. On a 16 GB Linux host the
+incremental updates took about 136 s and 139 s at scale factor 3, and 154 s and
+155 s at scale factor 5, against about 1 to 2 s on DuckDB. The process tree
+peaked at 5.5 GB at scale factor 3 and 8.1 GB at scale factor 5.
 
 ## Data visibility
 
@@ -86,8 +108,8 @@ publish a batch as a whole.
 
 `reader` below is
 `tests/integration/core/test_tpcdi_concurrent_reader_visibility.py`, which runs
-on DuckDB, DataFusion, ClickHouse Local, and the Polars, DataFusion and pandas
-DataFrame modes.
+on DuckDB, DataFusion, ClickHouse Local, and the Polars, DataFusion, pandas and
+PySpark DataFrame modes.
 
 | Guarantee | Clause | Test that fails when it is broken |
 | --- | --- | --- |

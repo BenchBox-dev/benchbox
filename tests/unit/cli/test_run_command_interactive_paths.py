@@ -10,6 +10,7 @@ import pytest
 from click.testing import CliRunner
 from rich.panel import Panel
 
+from benchbox import TPCDI
 from benchbox.cli.commands.run import run
 from benchbox.cli.tuning_runtime import build_baseline_unified_config
 from benchbox.core.schemas import BenchmarkConfig
@@ -1624,3 +1625,45 @@ def test_interactive_official_run_neither_prompts_for_nor_records_a_seed():
     prompt_seed.assert_not_called()
     assert state.seed is None
     assert "seed" not in benchmark_config.options
+
+
+def test_interactive_tpcdi_parquet_choice_reaches_the_run_only_as_an_input_layout(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv(_run_module.DATA_ORGANIZATION_ENV, "")
+    config = BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=3, options={"table_format": "parquet"})
+    state = SimpleNamespace(
+        benchmark="tpcdi",
+        benchmark_config=config,
+        platform_key="duckdb",
+        loaded_unified_config=UnifiedTuningConfiguration(),
+        sorted_ingestion_mode=None,
+        sorted_ingestion_method=None,
+        parsed_platform_options={},
+        presort=None,
+        file_layout=None,
+        table_format=None,
+        table_format_value="parquet",
+        table_format_compression="zstd",
+        table_format_partition_cols=(),
+        compression_cli_set=False,
+        comp_config=SimpleNamespace(enabled=False),
+        compression_type="zstd",
+        compression_level=None,
+        phases_to_run=["load", "power"],
+    )
+
+    _interactive_module._interactive_resolve_data_organization(state)
+
+    assert "table_format" not in config.options
+    TPCDI(scale_factor=3, data_organization=config.options["data_organization"])
+
+
+def test_interactive_tpcdi_setup_does_not_offer_data_compression():
+    manager = _benchmarks_module.BenchmarkManager()
+    with (
+        patch.object(manager, "_prompt_scale", return_value=3),
+        patch.object(manager, "_prompt_concurrency", return_value=None),
+        patch.object(manager, "_prompt_compression", side_effect=AssertionError("offered compression")),
+    ):
+        config = manager._configure_benchmark("tpcdi", manager.benchmarks["tpcdi"])
+
+    assert config.compress_data is False

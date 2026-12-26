@@ -1,5 +1,5 @@
-name: Start a TPC-DI engine server
-description: Start the compose server of an admitted TPC-DI engine from the mirrored image; does nothing for in-process engines.
+name: Start a TPC-DI engine
+description: Start what an admitted TPC-DI engine needs, a compose server from the mirrored image or a JVM; does nothing for other in-process engines.
 inputs:
   engine:
     description: Run platform of the admitted TPC-DI cell
@@ -10,6 +10,20 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Check whether the engine runs on a JVM
+      id: runtime
+      shell: bash
+      env:
+        ENGINE: ${{ inputs.engine }}
+      run: |
+        set -euo pipefail
+        echo "jvm=$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --needs-jvm "$ENGINE")" >> "$GITHUB_OUTPUT"
+    - name: Set up Java
+      if: steps.runtime.outputs.jvm == 'true'
+      uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+      with:
+        distribution: temurin
+        java-version: '21'
     - name: Authenticate to GHCR and point the compose images at it
       shell: bash
       env:
@@ -27,9 +41,10 @@ runs:
         ENGINE: ${{ inputs.engine }}
       run: |
         set -euo pipefail
+        uv run --no-sync python scripts/tpcdi/local_server.py "$ENGINE"
         cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
         while read -r platform compose _; do
           if [ "$platform" = "$ENGINE" ] && [ "$compose" != - ]; then
-            docker compose -f "$compose" up -d --wait --wait-timeout 600 < /dev/null
+            COMPOSE_FILE="$compose" docker compose up -d --wait --wait-timeout 600 < /dev/null
           fi
         done <<< "$cells"

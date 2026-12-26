@@ -49,7 +49,7 @@ class TestGate:
     def test_every_admitted_platform_is_accepted(self, platform: str, mode: str) -> None:
         assert tpcdi_refusal(platform=platform, phases="generate,load,power", mode=mode) is None
 
-    @pytest.mark.parametrize("platform", ["ducklake", "sqlite", "snowflake", "dask-df"])
+    @pytest.mark.parametrize("platform", ["motherduck", "sqlite", "snowflake", "lakesail-df"])
     def test_every_other_platform_is_refused(self, platform: str) -> None:
         assert tpcdi_refusal(platform=platform) == PLATFORM_REFUSAL
 
@@ -64,6 +64,7 @@ class TestGate:
         [
             ("polars", "sql", "SQL", "DataFrame", "polars-df"),
             ("pandas", "sql", "SQL", "DataFrame", "pandas-df"),
+            ("dask", "sql", "SQL", "DataFrame", "dask-df"),
             ("duckdb", "dataframe", "DataFrame", "SQL", "duckdb"),
         ],
     )
@@ -80,7 +81,7 @@ class TestGate:
         message = tpcdi_refusal(platform="duckdb", mode="vectorized")
         assert message is not None and "vectorized mode is not supported" in message
 
-    @pytest.mark.parametrize(("platform", "mode"), [("sqlite", "dataframe"), ("dask", "sql"), ("trino", None)])
+    @pytest.mark.parametrize(("platform", "mode"), [("sqlite", "dataframe"), ("lakesail", "sql"), ("trino", None)])
     def test_an_unadmitted_platform_keeps_the_general_refusal_in_any_mode(
         self, platform: str, mode: str | None
     ) -> None:
@@ -153,7 +154,7 @@ class TestCli:
         assert result.exit_code == 2
         assert message in " ".join(result.output.split())
 
-    @pytest.mark.parametrize("platform", ["snowflake", "ducklake"])
+    @pytest.mark.parametrize("platform", ["snowflake", "motherduck"])
     def test_other_platforms_exit_2_with_the_platform_reason(self, platform: str) -> None:
         result = CliRunner().invoke(
             cli, ["run", "--benchmark", "tpcdi", "--platform", platform, "--scale", "3", "--phases", "generate"]
@@ -185,18 +186,19 @@ class TestCli:
         assert PHASES_REFUSAL not in result.output
 
 
-SERVER_REFUSAL = "TPC-DI does not support ClickHouse server mode. Use --platform clickhouse-local (embedded chDB)."
 LOCAL_SELECTORS = ["clickhouse", "clickhouse:local", "clickhouse-local"]
 SERVER_SELECTORS = ["clickhouse:server", "clickhouse-server"]
 
 
 class TestClickHouseSelectors:
     @pytest.mark.parametrize("platform", SERVER_SELECTORS)
-    def test_cli_refuses_server_mode(self, platform: str) -> None:
-        result = CliRunner().invoke(cli, ["run", "--benchmark", "tpcdi", "--platform", platform, "--scale", "3"])
+    def test_cli_admits_server_mode_and_applies_the_tpcdi_gate(self, platform: str) -> None:
+        result = CliRunner().invoke(
+            cli, ["run", "--benchmark", "tpcdi", "--platform", platform, "--phases", "throughput"]
+        )
 
         assert result.exit_code == 2
-        assert SERVER_REFUSAL in " ".join(result.output.split())
+        assert PHASES_REFUSAL in " ".join(result.output.split())
 
     def test_cli_accepts_bare_clickhouse_and_applies_the_tpcdi_gate(self) -> None:
         result = CliRunner().invoke(
@@ -234,13 +236,6 @@ class TestClickHouseSelectors:
 
         assert response["status"] == "dry_run"
         assert response["platform"] == "clickhouse-local"
-
-    @pytest.mark.parametrize("platform", SERVER_SELECTORS)
-    def test_mcp_refuses_server_mode(self, tools, platform: str) -> None:
-        response = tools["run_benchmark"](platform=platform, benchmark="tpcdi", scale_factor=3)
-
-        assert response["status"] == "failed"
-        assert SERVER_REFUSAL in json.dumps(response)
 
     def test_bare_clickhouse_results_carry_the_clickhouse_local_identity(self, monkeypatch) -> None:
         pytest.importorskip("chdb", reason="ClickHouse Local needs chDB")
