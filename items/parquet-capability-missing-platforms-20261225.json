@@ -11,6 +11,7 @@
     "Each newly accepted platform has a loader test with equal rows; ClickHouse Local, DuckLake and PySpark SQL also have a real SF 0.01 load.",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
+  "closing_note": "Merged in #5396 (8348c99bdf) with required CI and hosted review. Every registered adapter name resolves or is excluded by name (test_every_registered_adapter_name_resolves_or_is_excluded). A refused format wrote no file with and without generation (QuestDB with delta, 2026-12-26). Loader tests cover each new platform. Real SF 0.01 Parquet loads on the merged commit: ClickHouse Local, DuckLake, PySpark SQL and PySpark DataFrame, equal rows and 22 of 22 queries each. Snowpark Connect was tested offline only and says so.",
   "context": "Refusal reproduced 2026-12-25 for all eight adapters. Loader support was read by a subagent, not run. Code: benchbox/platforms/base/format_capabilities.py:198, :256; core/runner/runner.py:1906, :2051, :2172. Correctly refused and not in scope: Athena, Synapse, Firebolt, Databend (text loaders), QuestDB in ILP mode, InfluxDB (influxdb-general-loader-uat).",
   "description": "Problem: ClickHouse Local, ClickHouse Server, Starburst, Velox, DuckLake, pg_mooncake, Snowpark Connect and PySpark SQL refuse --table-format parquet although their loaders have a Parquet path, and the refusal comes only after the data is generated. Outcome: each is accepted when proven, and an unsupported format is refused before generation.\nDecision gates: map the two ClickHouse display names to clickhouse. Register each other platform only with a test of its own loader; leave it refused, with the reason recorded here, if there is none. Snowpark Connect needs no live account: a loader test is enough for listing it, but its message must say it was not run live. Use one shared check before generation in core/runner/runner.py, together with the other items filed on 2026-12-25 that refuse a request before generating.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
@@ -45,6 +46,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "91028370eedb428b8b54463f09c85641",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T19:33:37Z",
+      "client": "omp-coding-agent",
+      "generation": "eac890eaf62f428eac2f42826632d9bb",
+      "op": "finish",
+      "op_id": "0843dea34ec847ae8487b7fbc672b389",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
