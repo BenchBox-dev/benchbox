@@ -33,4 +33,5 @@ def test_check_names_the_benchmarks_a_release_has_no_evidence_for(
     from _project.scripts.record_datagen_scale_evidence import main
 
     assert main(["--release", release, "--check"]) == int(bool(missing))
-    assert all(name in capsys.readouterr().err for name in missing)
+    reported = capsys.readouterr().err
+    assert all(name in reported for name in missing)
