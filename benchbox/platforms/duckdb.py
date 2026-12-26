@@ -10,7 +10,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from benchbox.platforms.base.external_objects import duckdb_relation_kinds
+from benchbox.platforms.base.external_objects import DUCKDB_VIEWS_SQL, duckdb_relation_kinds
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_literal
 from benchbox.utils.runtime_env import DriverResolution, DriverRuntimeStrategy, load_driver_module
@@ -340,6 +340,18 @@ def _create_duckdb_external_views(
     if not table_sources:
         raise RuntimeError(f"No external source files found under {data_dir}")
     adapter.refuse_to_replace_real_tables(connection, table_sources)
+    adapter.refuse_unwritten_views(
+        connection.execute(DUCKDB_VIEWS_SQL).fetchall(),
+        table_sources,
+        is_marked=lambda: (
+            bool(adapter.database_marker_write_sql)
+            and connection.execute(
+                "SELECT count(*) FROM duckdb_functions() WHERE function_name = ? AND database_name = current_database()",
+                [DATABASE_MARKER],
+            ).fetchone()[0]
+            > 0
+        ),
+    )
 
     if hasattr(benchmark, "get_table_loading_order"):
         ordered_tables = benchmark.get_table_loading_order(list(table_sources.keys()))

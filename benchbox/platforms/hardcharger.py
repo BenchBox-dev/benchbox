@@ -22,7 +22,7 @@ from benchbox.core.execution_engine import (
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
-from benchbox.platforms.base.external_objects import TABLE, VIEW
+from benchbox.platforms.base.external_objects import DUCKDB_VIEWS_SQL, TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import split_sql_statements
 from benchbox.utils.iceberg_layout import is_iceberg_directory
@@ -537,6 +537,7 @@ class HardchargerAdapter(PlatformAdapter):
             if hasattr(benchmark, "get_table_loading_order")
             else sorted(table_sources)
         )
+        self.refuse_unwritten_views(self._rows(connection=connection, sql=DUCKDB_VIEWS_SQL), table_sources)
         loaded_extensions: set[str] = set()
         counts: dict[str, int] = {}
         for table_name in order:
