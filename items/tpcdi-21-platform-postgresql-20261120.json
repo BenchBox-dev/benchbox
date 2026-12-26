@@ -17,6 +17,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
+  "closing_note": "PostgreSQL 18.6 is supported in SQL mode (#5258). SF3 result published from seed run 51904068122 (develop 60b88df6a3), merged in #5381 as f258bdac6b, 258 of 258, and ranked on the live Explorer. Largest scale passed: 3, the documented limit.",
   "context": "Merged #5258 as d4eca2e39f (SHIP), PostgreSQL 18.6. On head 2258028a35: CI 51540912654 and SF3 evidence 51540912593 green, 258/258, 20 tables equal; reader tests including the mid-batch failure passed on a real server. Audit proof: job 158576359898, 28 broken warehouses with 0 disagreements, 125/126 changed checks exercised; original and changed audit equal on DuckDB at SF3 and SF5. SF5 (run 51574481167) ran out of memory in the audit. Largest scale: 3. Open: publish the SF3 result through the generated seed cells (branch ci/seed-tpcdi-server-cells).",
   "decisions": [
     {
@@ -419,6 +420,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "76715a9457ccd1bb8194b7d3850e689d",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T14:08:40Z",
+      "client": "omp-coding-agent",
+      "generation": "49f84f81612b49bc94e39780b2fb72eb",
+      "op": "finish",
+      "op_id": "fc4b8fb000b85146603c37476b3caf9f",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
