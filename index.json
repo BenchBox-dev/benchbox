@@ -41447,10 +41447,15 @@
       "title": "Harden DuckDB MERGE INTO token gate and reconcile its dead REGISTRY/comments"
     },
     "duckdb-native-load-glob-characters-wrong-file-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T18:24:34Z",
+        "generation": "4a053037d8d645b3a68ff01f87e23d88",
+        "renewals": 0,
+        "worker": "external-tables-duckdb"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Make DuckDB read the named file when its path contains glob characters"
     },
     "duckdb-parallel-csv-scan-internal-error-20261225": {
