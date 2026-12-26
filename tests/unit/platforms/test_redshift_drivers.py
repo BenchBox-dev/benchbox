@@ -7,7 +7,6 @@ from datetime import datetime, timedelta, timezone
 
 import psycopg
 import pytest
-import redshift_connector
 
 from benchbox.platforms import redshift
 from benchbox.platforms.redshift_history import HISTORY_COLUMNS, HISTORY_LOOKBACK
@@ -176,14 +175,15 @@ class _Redshift(socketserver.ThreadingTCPServer):
 @pytest.fixture
 def warehouse():
     with _Redshift() as server:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
         yield server
         server.shutdown()
 
 
 @pytest.mark.parametrize("driver", ["redshift_connector", "psycopg"])
 def test_external_query_is_matched_through_the_real_driver(monkeypatch, warehouse, driver):
-    monkeypatch.setattr(redshift, "redshift_connector", redshift_connector if driver == "redshift_connector" else None)
+    connector = pytest.importorskip("redshift_connector") if driver == "redshift_connector" else None
+    monkeypatch.setattr(redshift, "redshift_connector", connector)
     monkeypatch.setattr(redshift, "psycopg", psycopg, raising=False)
     monkeypatch.setattr(redshift, "REDSHIFT_HISTORY_RETRY_DELAY_SECONDS", 0)
     adapter = redshift.RedshiftAdapter(

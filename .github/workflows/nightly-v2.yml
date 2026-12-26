@@ -957,6 +957,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+      - name: Test Redshift query evidence through the real drivers
+        if: ${{ !cancelled() && matrix.comparison == 'datafusion' }}
+        run: |
+          set -euo pipefail
+          uv run -- python -c "import redshift_connector, psycopg"
+          uv run -- python -m pytest tests/unit/platforms/test_redshift_drivers.py -q -n 0 --tb=short
+
       - name: Fail when the engines diverge
         if: steps.compare.outcome == 'failure'
         run: |

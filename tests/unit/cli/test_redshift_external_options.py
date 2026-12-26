@@ -61,6 +61,8 @@ def credentials():
     with (
         patch(f"{manager}.has_credentials", return_value=True),
         patch(f"{manager}.get_platform_credentials", return_value=saved),
+        patch("benchbox.core.platform_registry.PlatformRegistry.is_platform_available", return_value=True),
+        patch("benchbox.utils.runtime_env._get_installed_version", return_value="2.1.0"),
     ):
         yield saved
 
