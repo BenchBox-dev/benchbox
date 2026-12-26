@@ -18,7 +18,7 @@ if TYPE_CHECKING:
         DataFrameWriteOperationsManager,
     )
 
-from benchbox.core.benchmark_mixins import is_duckdb_connection
+from benchbox.core.benchmark_mixins import reads_duckdb_path_patterns
 from benchbox.core.connection import DatabaseConnection
 from benchbox.core.primitives_benchmark_utils import (
     build_tpch_staging_tables_sql,
@@ -63,7 +63,7 @@ from benchbox.utils.duckdb_extensions import (
     datasketches_skip_reason,
     rewrite_datasketches_install_sql,
 )
-from benchbox.utils.duckdb_paths import duckdb_path
+from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path, duckdb_path_list
 from benchbox.utils.native_datagen import bind_default_datagen_backend
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
@@ -786,7 +786,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         if "{file_path}" in sql:
             if self.output_dir:
                 file_path = str(self.output_dir / "write_primitives_auxiliary")
-                if is_duckdb_connection(connection):
+                if reads_duckdb_path_patterns(connection):
                     file_path = duckdb_path(file_path)
             else:
                 file_path = ""
@@ -1589,7 +1589,6 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         import duckdb
 
         from benchbox.utils.datagen_manifest import read_table_source_arrow
-        from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_list
 
         cache_dir.mkdir(parents=True, exist_ok=True)
         target_file = cache_dir / "data.parquet"

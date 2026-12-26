@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gzip
 from pathlib import Path
+from types import SimpleNamespace
 
 import duckdb
 import pyarrow as pa
@@ -18,15 +19,20 @@ from benchbox.core.semi_structured.layouts import inspect_file
 from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN
 from benchbox.core.tpcdi.etl.staging import execute_with_files
 from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
+from benchbox.platforms.base.connection_wrappers import PlatformAdapterConnection
 from benchbox.platforms.base.data_loading import DuckDBNativeHandler, DuckDBParquetHandler
 from benchbox.platforms.base.external_scan import detect_external_scan
+from benchbox.platforms.base.sql_execution import FETCH_MODE_ROWS
 from benchbox.platforms.duckdb import DuckDBAdapter
+from benchbox.platforms.ducklake import DuckLakeAdapter
+from benchbox.platforms.hardcharger import HardchargerAdapter
 from benchbox.platforms.motherduck import MotherDuckAdapter
 from benchbox.utils.hive_paths import hive_parquet_select
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 NEIGHBOURS = [("run[1]", "run1"), ("run?1", "runx1"), ("run*1", "runxx1")]
+NEIGHBOUR_OF = dict(NEIGHBOURS)
 
 
 def write_tree(root: Path, value: int) -> Path:
@@ -228,3 +234,45 @@ def test_tpcdi_ingest_reads_only_the_named_files(named, layout):
     with duckdb.connect() as connection:
         rows = execute_with_files(connection, None, "probe", TPCDI_SQL, {"date_path": parameter}, fetch=True)
     assert [row[0] for row in rows] == expected
+
+
+BULK_OPERATION = "bulk_load_csv_small_uncompressed"
+
+
+def write_bulk_file(root: Path, rows: int) -> None:
+    auxiliary = root / "write_primitives_auxiliary"
+    auxiliary.mkdir()
+    header = (
+        "o_orderkey,o_custkey,o_orderstatus,o_totalprice,o_orderdate,o_orderpriority,o_clerk,o_shippriority,o_comment"
+    )
+    body = "".join(f"{key},1,O,1.50,2024-01-01,LOW,clerk,0,note\n" for key in range(rows))
+    (auxiliary / "csv_small_1k.csv").write_text(f"{header}\n{body}", encoding="utf-8")
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "ducklake", "motherduck", "hardcharger"])
+def test_bulk_load_in_a_run_reads_only_the_named_file(named, engine, tmp_path, monkeypatch):
+    write_bulk_file(named, 1)
+    write_bulk_file(named.parent / NEIGHBOUR_OF[named.name], 2)
+    adapter = {
+        "duckdb": lambda: DuckDBAdapter(),
+        "ducklake": lambda: DuckLakeAdapter(metadata_path=tmp_path / "m.ducklake", data_path=tmp_path / "lake"),
+        "motherduck": lambda: MotherDuckAdapter(token="unused"),
+        "hardcharger": lambda: HardchargerAdapter(dry_run=True),
+    }[engine]()
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=named)
+    monkeypatch.setattr(benchmark, "is_setup", lambda connection: True)
+    monkeypatch.setattr(benchmark, "_run_operation_cleanup", lambda *args, **kwargs: (True, None, 0.0))
+    with duckdb.connect() as connection:
+        connection.execute(benchmark.get_create_tables_sql(dialect="duckdb"))
+
+        session = connection
+        if engine == "hardcharger":
+            adapter.fetch_mode = FETCH_MODE_ROWS
+            options = SimpleNamespace(set_options=lambda **values: None)
+            session = SimpleNamespace(cursor=connection.cursor, adbc_connection=options)
+        result = adapter._execute_operation_query(
+            benchmark, PlatformAdapterConnection(session, adapter), BULK_OPERATION
+        )
+
+        assert result["status"] == "SUCCESS", result
+        assert connection.execute("SELECT o_orderkey FROM bulk_load_ops_target").fetchall() == [(0,)]

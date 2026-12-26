@@ -212,6 +212,7 @@ class HardchargerIngestHandler(FileFormatHandler):
 class HardchargerAdapter(PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     plan_capture_phase_eligible = True
+    reads_duckdb_path_patterns = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     physical_identifier_case = "lower"
     default_fetch_mode = FETCH_MODE_ARROW

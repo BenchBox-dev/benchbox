@@ -392,6 +392,7 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.SUPPORTED
     timing_method = TIMING_METHOD_QUERY_ONLY
     supports_external_tables = True
+    reads_duckdb_path_patterns = True
     previews_external_views = True
     supports_refresh_functions = True
     supports_native_refresh_ingest = True

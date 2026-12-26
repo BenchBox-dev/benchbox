@@ -57,6 +57,7 @@ _build_motherduck_config = make_platform_config_builder(
 class MotherDuckAdapter(PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
+    reads_duckdb_path_patterns = True
     previews_external_views = True
     plan_capture_phase_eligible = True
     timing_method = TIMING_METHOD_QUERY_ONLY

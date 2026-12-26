@@ -196,10 +196,6 @@ def build_csv_scan_expression(
     )
     delimiter = dialect.delimiter
     path_expr = duckdb_csv_source(text_paths)
-    path_expr = duckdb_csv_source(text_paths)
-    path_expr = duckdb_csv_source(text_paths)
-    path_expr = duckdb_csv_source(text_paths)
-    path_expr = duckdb_csv_source(text_paths)
 
     csv_params = [
         f"delim='{escape_sql_string_literal(delimiter)}'",
