@@ -53059,6 +53059,13 @@
       "status": "open",
       "title": "Plan parsers drop or mislabel content, so different plans look identical"
     },
+    "plan-parsers-mislabel-operators-and-joins-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Plan parsers mislabel cross joins, join types and operators"
+    },
     "plan-path-detector-root-and-drive-coverage-20261108": {
       "claim": null,
       "needs": [],
