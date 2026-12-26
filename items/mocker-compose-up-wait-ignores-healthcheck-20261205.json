@@ -3,7 +3,7 @@
     "Compose bring-up under mocker waits for service healthchecks before reporting OK.",
     "Unit tests cover the wait and the timeout; a live Presto bring-up answers its first query."
   ],
-  "context": "2026-12-25: still open; the compose path is unchanged. Velox no longer uses it on mocker: PR #5333 moved Velox to mocker_launch.py, which polls healthchecks. The Mac still has mocker 0.7.2 and upstream is at 0.9.10. mocker-upgrade-retire-local-workarounds-20261225 tests --wait on the new version. If the owner approves that upgrade soon, do it first, because this change may then be unnecessary.",
+  "context": "2026-12-25: still open; the compose path is unchanged. Velox no longer uses it on mocker: PR #5333 moved Velox to mocker_launch.py, which polls healthchecks. The Mac still has mocker 0.7.2 and upstream is at 0.9.10. mocker-upgrade-retire-local-workarounds-20261225 tests --wait on the new version. If the owner approves that upgrade soon, do it first, because this change may then be unnecessary.\n\n2026-12-26: the owner approved the mocker upgrade. Do mocker-upgrade-retire-local-workarounds-20261225 first. If compose up --wait honors healthchecks on the new version, record that here and close without a code change.",
   "description": "## Problem\nmocker 0.7.2 `compose up -d --wait` returns before compose healthchecks pass. scripts/uat-bring-up/uat_bring_up.py then reports `UAT bring-up OK` from a TCP probe alone: on 2026-12-05 Trino reported OK seconds before its coordinator exited, and Presto reported OK while its first query failed with SERVER_STARTING_UP. Every cell that follows such a bring-up fails for a reason unrelated to the benchmark. tests/uat/mocker_launch.py already polls healthchecks for its own launch path (doris, lakesail, singlestore); the compose path used by Trino, Presto and ClickHouse does not.\n\n## Change\nWhen the resolved CLI is mocker, make compose bring-up (uat_bring_up and the UAT orchestrator) poll each service healthcheck (for example `mocker compose exec <service> <healthcheck>`) until it passes or the existing start timeout ends, reusing the mocker_launch polling.\n\n## Decision gate\nNone; do not change start timeouts or engine limits.\n\n## Verification rubric\nPass: unit tests show compose bring-up under mocker waits for a failing-then-passing healthcheck and fails after the timeout; a live local Presto bring-up answers its first query. Fail: a longer timeout instead of a health wait.\n\n## Guardrails\nLinked worktree; heavy work via make heavy-run; no test skips; no agent attribution; close out with make pr-open, exact-head benchbox-review SHIP, make pr-arm.",
   "links": [
     "scripts/uat-bring-up/uat_bring_up.py",
@@ -26,6 +26,14 @@
       "op": "update",
       "op_id": "2116533ca48a7dd31df0e484571344a9",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T17:03:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3365f1f21be045469a2869ad74b16f04",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
