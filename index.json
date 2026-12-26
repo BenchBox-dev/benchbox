@@ -41354,9 +41354,9 @@
     "duckdb-duplicate-source-file-loaded-twice-20261226": {
       "claim": null,
       "needs": [],
-      "priority": "low",
+      "priority": "medium",
       "status": "open",
-      "title": "Refuse a source file listed twice for one table instead of loading its rows twice"
+      "title": "Load exactly the listed source files: refuse duplicates, missing files and mixes that would be dropped"
     },
     "duckdb-example-modernization-completed": {
       "claim": null,
