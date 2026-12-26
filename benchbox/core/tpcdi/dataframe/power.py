@@ -61,13 +61,18 @@ class PowerRun:
         shutil.rmtree(delta_root, ignore_errors=True)
         delta_root.mkdir(parents=True)
         self.delta_root = delta_root
-        self.delta = DeltaWarehouse(delta_root)
-        tables = {table: empty_table(table) for table in DELTA_TABLES}
-        self.delta.initialize(tables)
-        self.session = DuckDBExportSession(self.delta, environment)
-        self.family = FamilyRun(
-            ctx, Warehouse(sink=self.session.append_messages, tables=tables), staging_dir, self.delta.commit
-        )
+        self.session: DuckDBExportSession | None = None
+        try:
+            self.delta = DeltaWarehouse(delta_root)
+            tables = {table: empty_table(table) for table in DELTA_TABLES}
+            self.delta.initialize(tables)
+            self.session = DuckDBExportSession(self.delta, environment)
+            self.family = FamilyRun(
+                ctx, Warehouse(sink=self.session.append_messages, tables=tables), staging_dir, self.delta.commit
+            )
+        except BaseException:
+            self.close()
+            raise
 
     @property
     def runtime(self) -> TPCDIRuntime:
@@ -90,8 +95,11 @@ class PowerRun:
         return complete_phase(self.session.connection, name, batch_id, self.runtime, steps)
 
     def close(self) -> None:
-        self.session.close()
-        shutil.rmtree(self.delta_root, ignore_errors=True)
+        try:
+            if self.session is not None:
+                self.session.close()
+        finally:
+            shutil.rmtree(self.delta_root, ignore_errors=True)
 
 
 def execute_dataframe_power_test(benchmark: Any, adapter: Any, ctx: FamilyContext) -> list[dict[str, Any]]:
