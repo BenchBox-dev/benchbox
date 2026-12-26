@@ -5,7 +5,7 @@
     "Tests use real file types, not placeholder bytes, and fail on the current code.",
     "A real local Spark test, with the Delta and Iceberg packages, counts rows for each supported format."
   ],
-  "context": "Guardrail: no live cloud calls or spend without owner approval.\n\n2026-12-25: overlaps managed-spark-table-format-over-parquet, which was filed the next day for the same Fabric and Quanton statements over uploaded Parquet. This item also covers default .tbl uploads. Do them together in one PR. Recommendation to the owner: keep this item, move the local Spark row-count test into it, and drop the other. Not dropped, because that is the owner's decision.\nDecision gates: reproduce on local Spark first. Writing the requested format or registering the uploaded format changes what a run measures, so the owner chooses.\nVerification rubric: pass when a default TPC-H load on each platform either reads the right row counts with the recorded format matching the files, or stops before upload with a conversion hint. Fail if a result says Delta or Iceberg for files in another format.\nGuardrails: linked worktree; no live cloud run without approval in the current task; no skipped or loosened checks.",
+  "context": "Guardrail: no live cloud calls or spend without owner approval.\n\n2026-12-25: overlaps managed-spark-table-format-over-parquet, which was filed the next day for the same Fabric and Quanton statements over uploaded Parquet. This item also covers default .tbl uploads. Do them together in one PR. Recommendation to the owner: keep this item, move the local Spark row-count test into it, and drop the other. Not dropped, because that is the owner's decision.\nDecision gates: reproduce on local Spark first. Writing the requested format or registering the uploaded format changes what a run measures, so the owner chooses.\nVerification rubric: pass when a default TPC-H load on each platform either reads the right row counts with the recorded format matching the files, or stops before upload with a conversion hint. Fail if a result says Delta or Iceberg for files in another format.\nGuardrails: linked worktree; no live cloud run without approval in the current task; no skipped or loosened checks.\n\n2026-12-26 local reproduction on develop 59b017a6d9, TPC-H SF0.01, Spark 3.5.5 (Delta 3.2.0, Iceberg 1.6.1) and Spark 4.1.4 (Delta 4.4.0, Iceberg 1.11.0), same result on both. Delta over a Parquet, .tbl or .tbl.zst folder: refused. Iceberg over the same folders: accepted, 0 rows, no columns, and it writes metadata into the upload folder, which makes the next load of that upload fail. Parquet over Parquet: 60,175 of 60,175 lineitem rows. Parquet over .tbl: refused. Defaults today: Fabric Spark uploads .tbl and stops on Delta; Quanton uploads .tbl and creates empty Iceberg tables, then fails the row check. Approach: stop before upload with a hint when the uploaded format is not the table format. That changes no measurement, so the owner gate does not apply. Writing Delta or Iceberg from uploaded files stays a possible later feature. The row-count failure is managed-spark-load-reports-zero-rows-20261226.",
   "description": "Found while reviewing external tables; not caused by that work. Fabric Spark uploads default .tbl files but creates Delta tables over them. Quanton defaults to Iceberg and runs CREATE TABLE USING ICEBERG LOCATION over uploaded Parquet or .tbl files. Both probably fail or read nothing. This comes from reading the code; neither has been run live.",
   "links": [
     "benchbox/platforms/azure/fabric_spark_adapter.py",
@@ -35,6 +35,14 @@
       "op": "update",
       "op_id": "cca1e5bf712649bc9e4062bf90cfbdab",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T15:36:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ea9c223513694d63a0a3111312d1accf",
+      "session_id": "734e5e4aa38644b5af957f096b0c6e83"
     }
   ]
 }
