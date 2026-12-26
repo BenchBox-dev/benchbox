@@ -4,6 +4,7 @@
     "A removed pin is skipped; a malformed one gives a named DeliveryError.",
     "The three missed event cases are in the concurrency test and catch their mutations."
   ],
+  "closing_note": "BenchBox PR 5426 merged as c89706ffbe. Reconcile now closes a green or armed App PR only when a freshly read pin on develop covers its version and digest, it has no hold label and its head is unchanged. A removed pin is skipped and a malformed one raises a named DeliveryError. The three missed event cases are in the concurrency test and catch their mutations. Tests: 10 failed before the fix, 292 passed after. Closing a real armed PR on GitHub was only simulated.",
   "description": "can_close runs before the check that the live pin already covers the delivery, so a green or armed obsolete PR blocks later ones. A removed or malformed pin on an open PR can stop publication. Guardrails: no skipped tests, loosened limits or bypassed checks; no live drops outside BenchBox-owned test databases.",
   "sessions": [
     {
@@ -21,6 +22,15 @@
       "generation": "2051e1607c2f4c65abb37b95e5fc0dff",
       "op": "take",
       "op_id": "b01cee389764415d940aa74971615986",
+      "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-26T22:26:40Z",
+      "client": "omp-coding-agent",
+      "generation": "2051e1607c2f4c65abb37b95e5fc0dff",
+      "op": "finish",
+      "op_id": "98b9cf21913e40cc975304b295fc6389",
       "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
     }
   ]

@@ -64423,15 +64423,10 @@
       "title": "Stop the Windows sqlglot-delivery readiness test timing out on its node child"
     },
     "sqlglot-delivery-reconcile-obsolete-20261226": {
-      "claim": {
-        "expires_at": "2026-12-27T22:26:35Z",
-        "generation": "2051e1607c2f4c65abb37b95e5fc0dff",
-        "renewals": 0,
-        "worker": "sqlglot-fork-session"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Close obsolete adoption PRs that are green or armed, and cover the missed workflow cases"
     },
     "sqlglot-delivery-schedules-start-hours-late-20261117": {
