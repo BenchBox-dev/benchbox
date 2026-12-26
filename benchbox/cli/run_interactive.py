@@ -46,6 +46,7 @@ from benchbox.cli.run_resolution import (
     resolve_quick_restart_atomically,
 )
 from benchbox.cli.shared import console
+from benchbox.cli.tpcdi_inputs import print_tpcdi_notes
 from benchbox.cli.tuning_resolver import (
     TuningMode,
     TuningResolution,
@@ -807,6 +808,7 @@ def _interactive_handle_result(s: types.SimpleNamespace, result: Any, orchestrat
         else:
             console.print(f"\n[green]✅ Benchmark completed with status: {result.validation_status}[/green]")
             console.print(f"Result ID: [cyan]{result.execution_id}[/cyan]")
+            print_tpcdi_notes(result)
             for format_name, filepath in exported_files.items():
                 console.print(f"{format_name.upper()}: [dim]{filepath}[/dim]")
 

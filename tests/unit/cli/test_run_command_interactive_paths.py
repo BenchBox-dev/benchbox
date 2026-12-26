@@ -1627,31 +1627,35 @@ def test_interactive_official_run_neither_prompts_for_nor_records_a_seed():
     assert "seed" not in benchmark_config.options
 
 
+def _tpcdi_state(config: BenchmarkConfig, **overrides: object) -> SimpleNamespace:
+    settings: dict[str, object] = {
+        "benchmark": "tpcdi",
+        "benchmark_config": config,
+        "platform_key": "duckdb",
+        "loaded_unified_config": UnifiedTuningConfiguration(),
+        "sorted_ingestion_mode": None,
+        "sorted_ingestion_method": None,
+        "parsed_platform_options": {},
+        "presort": None,
+        "file_layout": None,
+        "table_format": None,
+        "table_format_value": "parquet",
+        "table_format_compression": "zstd",
+        "table_format_partition_cols": (),
+        "compression_cli_set": False,
+        "comp_config": SimpleNamespace(enabled=False),
+        "compression_type": "zstd",
+        "compression_level": None,
+        "phases_to_run": ["load", "power"],
+    }
+    return SimpleNamespace(**{**settings, **overrides})
+
+
 def test_interactive_tpcdi_parquet_choice_reaches_the_run_only_as_an_input_layout(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv(_run_module.DATA_ORGANIZATION_ENV, "")
     config = BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=3, options={"table_format": "parquet"})
-    state = SimpleNamespace(
-        benchmark="tpcdi",
-        benchmark_config=config,
-        platform_key="duckdb",
-        loaded_unified_config=UnifiedTuningConfiguration(),
-        sorted_ingestion_mode=None,
-        sorted_ingestion_method=None,
-        parsed_platform_options={},
-        presort=None,
-        file_layout=None,
-        table_format=None,
-        table_format_value="parquet",
-        table_format_compression="zstd",
-        table_format_partition_cols=(),
-        compression_cli_set=False,
-        comp_config=SimpleNamespace(enabled=False),
-        compression_type="zstd",
-        compression_level=None,
-        phases_to_run=["load", "power"],
-    )
 
-    _interactive_module._interactive_resolve_data_organization(state)
+    _interactive_module._interactive_resolve_data_organization(_tpcdi_state(config))
 
     assert "table_format" not in config.options
     TPCDI(scale_factor=3, data_organization=config.options["data_organization"])
@@ -1667,3 +1671,51 @@ def test_interactive_tpcdi_setup_does_not_offer_data_compression():
         config = manager._configure_benchmark("tpcdi", manager.benchmarks["tpcdi"])
 
     assert config.compress_data is False
+
+
+@pytest.mark.parametrize(("disabled", "codec"), [("1", "none"), ("", "zstd")])
+def test_tpcdi_layout_honours_the_no_compression_environment(
+    monkeypatch: pytest.MonkeyPatch, disabled: str, codec: str
+):
+    monkeypatch.setenv(_run_module.DATA_ORGANIZATION_ENV, "")
+    monkeypatch.setenv(_run_module.NO_COMPRESSION_ENV_VAR, disabled)
+    config = BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=3)
+    state = _tpcdi_state(
+        config,
+        file_layout="parts=2",
+        table_format_value=None,
+        compression_cli_set=True,
+        requested_compression="zstd",
+        comp_config=SimpleNamespace(enabled=True),
+    )
+
+    _run_module._resolve_data_organization(state, resolve_dataframe=False)
+
+    assert state.data_organization_payload["compression"] == codec
+
+
+def test_interactive_tpcdi_layout_run_says_the_result_is_not_standard(capsys: pytest.CaptureFixture[str]):
+    result = SimpleNamespace(
+        validation_status="not_validated",
+        execution_id="run-1",
+        tpcdi={"source": {"input_layout": {"request": "output=parquet"}}},
+    )
+    state = Mock(
+        config=_Config(),
+        resolved_run_plan=SimpleNamespace(iterations=1, non_replayable_options=()),
+        benchmark_config=BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=3),
+        database_config=SimpleNamespace(type="duckdb"),
+        resolved_mode="sql",
+        quiet=False,
+        publish=False,
+        tuning=None,
+    )
+    with (
+        patch.object(_run_module, "_export_orchestrated_result", return_value={}),
+        patch.object(_run_module, "_render_post_run_charts"),
+        patch.object(_interactive_module, "vendor_provenance_kwargs", return_value={}),
+        patch("benchbox.cli.preferences.save_last_run_config"),
+    ):
+        _interactive_module._interactive_handle_result(state, result, Mock())
+
+    assert "not a standard TPC-DI result" in " ".join(capsys.readouterr().out.split())

@@ -805,7 +805,8 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
     try:
         platform = resolve_platform_selector(s.platform_key) if s.platform_key else None
         tuning_payload = _build_data_organization_from_tuning(s.loaded_unified_config, platform)
-        if str(s.benchmark or "").lower() == "tpcdi":
+        tpcdi = str(s.benchmark or "").lower() == "tpcdi"
+        if tpcdi:
             data_organization_payload = resolve_tpcdi_input_layout(s, tuning_payload, _env_disables_compression())
         else:
             data_organization_payload = _apply_file_layout(
@@ -818,7 +819,7 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
         console.print(f"[red]❌ {exc}[/red]")
         s.ctx.exit(1)
     if data_organization_payload is not None:
-        if codec := _organized_codec(s.table_format, getattr(s, "requested_compression", None)):
+        if codec := (None if tpcdi else _organized_codec(s.table_format, getattr(s, "requested_compression", None))):
             data_organization_payload["compression"] = s.table_format_compression = codec
         if s.benchmark and normalize_benchmark_name(s.benchmark) == "datavault":
             console.print(
