@@ -52271,6 +52271,15 @@
       "status": "done",
       "title": "Clear the two remaining orphans on test/freeze-bulk-path-coverage"
     },
+    "other-arming-commands-skip-refresh-guard-20261226": {
+      "claim": null,
+      "needs": [
+        "pr-arm-reopen-repeats-full-ci-20261225"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Apply the unfinished-refresh guard to every command that enables auto-merge"
+    },
     "outside-issue-3446-response-20261113": {
       "claim": null,
       "needs": [],
