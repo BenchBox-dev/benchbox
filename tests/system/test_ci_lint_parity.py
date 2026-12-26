@@ -375,6 +375,10 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "Cache warm-up for the fast lane; it asserts nothing and only shortens collection in the step after it."
     ),
     ("ci.yml", "medium-test", "Run medium speed tier"): "Covered by the local `test-medium` target.",
+    ("ci.yml", "correctness-gate", "Load generated Delta and Iceberg tables on Spark 4.1"): (
+        "Needs PySpark 4.1 over the locked version and Delta and Iceberg packages from Maven; run the file with "
+        "`uv run --with 'pyspark==4.1.*'`."
+    ),
     ("ci.yml", "correctness-gate", "Run bounded real-result correctness gate"): (
         "Covered by the local `test-correctness-gate` target."
     ),
