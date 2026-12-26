@@ -14,7 +14,7 @@
     "Under --table-format parquet, write_primitives and transaction_primitives write their staging tables, and datavault its 21 tables, as Parquet with no delimited file on disk; Data Vault hash parity holds.",
     "Pull requests merged with required CI and hosted review. The launch blog sentence about keeping delimited source files is removed on benchbox-site main by a merged pull request."
   ],
-  "context": "State 2026-12-25: #5339 merged (243e5c3fdc); benchbox-site #494 merged to main; follow-up fixes #5353 and #5354 merged.\nLeft before closing (criterion 2; the owner kept it in full on 2026-12-25): the Spark item and the Trino and Presto item, both in needs. DuckDB and Hardcharger are done: #5363 merged 2026-12-26 as 84e769aa68 (every row of all eight TPC-H tables, Delta and Iceberg).\nProof. 1: test_native_direct_open_tables.py, test_parquet_source_conversion.py. 2: same first file; SF 1 peak 537-554 against 924-1040 MiB; test_datafusion_open_tables_medium.py. 3: test_parquet_registration_loaders.py (mocked). 4: test_runner_requested_parquet_paths.py. 5: test_native_direct_parquet.py.\nLeft out of Parquet: Polars, pandas, PySpark DataFrame (decimals: dataframe-loads-native-parquet-decimal-20261212); CedarDB (never run) and cuDF (needs a GPU), both in the live-load item above; ClickHouse Local and Server, Starburst, Velox, DuckLake, pg_mooncake, Snowpark Connect, PySpark SQL (parquet-capability-missing-platforms-20261225); Athena, Synapse, Firebolt, Databend, QuestDB ILP (text loaders); InfluxDB (influxdb-general-loader-uat).\nDelta and Iceberg: managed Spark untested (managed-spark-table-format-over-parquet); Trino and Presto fail (trino-presto-load-delta-iceberg-20261225).",
+  "context": "2026-12-26: complete. Pull requests #5339, #5350, #5353, #5354, #5363, #5380; benchbox-site #494. Proof: test_native_direct_open_tables.py, test_parquet_source_conversion.py, test_datafusion_open_tables_medium.py, test_parquet_registration_loaders.py, test_runner_requested_parquet_paths.py, test_native_direct_parquet.py; live Trino, Presto and Spark jobs in #5380.",
   "decisions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:e71d7f625421622c896d3260",
@@ -433,6 +433,14 @@
       "generation": "45267a23801b4506902a6fe0ca278d19",
       "op": "take",
       "op_id": "0922d6a2329647729b69d08cf5f21616",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T08:24:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fe8c29ff76fd492eaad63c8ae7b420f1",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
