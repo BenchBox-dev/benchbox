@@ -49661,7 +49661,12 @@
       "title": "Certify native organization on Apple Silicon and Linux x86-64"
     },
     "native-organized-delivery": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T14:52:04Z",
+        "generation": "fb1eb42d5d554f5bbba817a257a46866",
+        "renewals": 0,
+        "worker": "native-table-registration"
+      },
       "needs": [
         "native-organized-certified-evidence",
         "tpcdi-native-organization",
@@ -49669,7 +49674,7 @@
         "native-direct-parquet-converters-and-derived"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Publish native organization evidence and reconcile superseded #5037"
     },
     "native-organized-engine-selection": {
