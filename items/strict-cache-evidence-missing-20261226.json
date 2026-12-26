@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "The owner decision is recorded for each platform.",
+    "Tests cover present, absent and unavailable cache evidence."
+  ],
+  "description": "## Problem\nResult validation refuses a measured query only when it is recorded as a cache hit. A query with no cache information passes, on Redshift, Snowflake and Databricks (shown on 2026-12-26 by running each kind of record through _validate_measured_cache_hits in benchbox/validation/bundle.py). Snowflake never records cache hits at all.\n\n## Change\nDepends on the decision: refuse, warn, or leave as it is.\n\n## Decision gates\n- Owner: refusing would stop results that pass today, and would refuse every Snowflake result until its collector records cache use. Recommended: fail for Redshift, where the evidence exists, and warn for Snowflake and Databricks.\n- Count how many published bundles each choice would refuse before changing anything.\n\n## Verification rubric\nPass: each platform follows the recorded decision, a missing value is never read as not cached, and published bundles are handled as decided.\nFail: missing evidence passes without being mentioned.\n\n## Guardrails\nLinked worktree; named paths; pinned human identity; no agent attribution; no live runs; no change to published results; never loosen a check; arm only after CI and hosted review pass and the 0.6.1 merge pause has ended.",
+  "sessions": [
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T19:36:07Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6defafe72bfe4c6ea8876ddc0a017762",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    }
+  ]
+}
