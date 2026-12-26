@@ -36542,7 +36542,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "dropped",
       "title": "Refuse or align CSV parts whose headers list columns in a different order"
     },
     "ctas-sort-cloud-platforms": {
