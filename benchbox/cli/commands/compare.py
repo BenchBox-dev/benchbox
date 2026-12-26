@@ -610,8 +610,8 @@ def _interactive_platform_comparison(
     if not all_platforms:
         console.print("[red]No platforms available![/red]")
         console.print("\nInstall platform dependencies:")
-        console.print("  pip install benchbox[duckdb]")
-        console.print("  pip install benchbox[dataframe]")
+        console.print(r"  pip install benchbox\[duckdb]")
+        console.print(r"  pip install benchbox\[dataframe]")
         sys.exit(1)
 
     console.print("\n[dim]Enter platform IDs separated by commas (minimum 2)[/dim]")
@@ -937,7 +937,7 @@ def _list_available_platforms():
         console.print("  [dim]Not installed:[/dim]")
         for platform in sorted(not_installed):
             console.print(f"    {platform}")
-        console.print("\n  [dim]Install with: pip install benchbox[dataframe-<name>][/dim]")
+        console.print("\n  [dim]Install with: pip install benchbox\\[dataframe-<name>][/dim]")
 
     console.print()
     console.print("[bold]Usage:[/bold]")
