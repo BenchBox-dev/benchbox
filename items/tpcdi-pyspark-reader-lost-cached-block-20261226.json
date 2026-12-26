@@ -24,6 +24,15 @@
       "session": "6d1604c3732f4728acecf0307647b785",
       "source": "Owner, choice dialog in the TPC-DI lead session, 2026-12-26",
       "text": "Until the race is fixed, the PySpark reader CI job may be rerun only when its log shows this exact Spark error (Block ... does not exist). Any other failure is investigated."
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T19:54:49Z",
+      "session": "6d1604c3732f4728acecf0307647b785",
+      "source": "Owner, choice dialog in the TPC-DI lead session, 2026-12-26",
+      "text": "Local PySpark runs allow four attempts per task by default, for every benchmark, with a warning when a task was retried. A user's own master setting wins. Merge after v0.6.1 is tagged."
     }
   ],
   "description": "In CI job 160690641757 (PR #5390, whose changes cannot cause it), test_pyspark_sql_reader_sees_each_step_only_before_or_after_a_replacement failed with SparkException: Block rdd_2619_18 does not exist, raised under Delta Snapshot.filesForScan while another thread published with INSERT OVERWRITE. An earlier probe on the same publication code saw 0 failures in 6,766 overlapping reads (run 51957750215).",
@@ -58,6 +67,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e3572a61487df7b4ecd28cc0f5381f2d",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T19:54:49Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ef2234a11df054a21b01392e15869c4b",
       "session_id": "6d1604c3732f4728acecf0307647b785"
     }
   ]
