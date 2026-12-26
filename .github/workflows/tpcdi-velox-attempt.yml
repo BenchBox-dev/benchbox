@@ -46,6 +46,12 @@ jobs:
           docker image inspect benchbox-velox:dev --format '{{.Id}}' | tee "$EVIDENCE/image.txt"
           git rev-parse HEAD > "$EVIDENCE/commit.txt"
 
+      - name: Sample host memory
+        run: |
+          mkdir -p "$EVIDENCE"
+          nohup bash -c 'while true; do awk "/MemTotal/{t=\$2} /MemAvailable/{a=\$2} END{print systime(), t-a}" /proc/meminfo; sleep 2; done' > "$EVIDENCE/host-used-kib.txt" 2>/dev/null &
+          echo "SAMPLER=$!" >> "$GITHUB_ENV"
+
       - name: SF3 on DuckDB and Velox from one generated source
         run: |
           set -o pipefail
@@ -66,6 +72,14 @@ jobs:
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "$EVIDENCE/duckdb/export" "$EVIDENCE/velox/export" \
             | tee "$EVIDENCE/comparison.log"
 
+      - name: Report peak memory
+        if: always()
+        run: |
+          kill "$SAMPLER" || true
+          awk 'NR==1{b=$2} $2>m{m=$2} END{printf "host_used_baseline_kib %d\nhost_used_peak_kib %d\n", b, m}' "$EVIDENCE/host-used-kib.txt" | tee "$EVIDENCE/memory.txt"
+          c="$(docker ps -aqf name=velox-connect)"
+          if [ -n "$c" ]; then echo "velox_container_peak_bytes $(docker exec "$c" cat /sys/fs/cgroup/memory.peak)" | tee -a "$EVIDENCE/memory.txt"; fi
+
       - name: Keep the server log
         if: always()
         run: docker logs "$(docker ps -aqf name=velox-connect)" > "$EVIDENCE/server.log" 2>&1 || true
@@ -80,5 +94,160 @@ jobs:
             evidence/sf3/*.json
             evidence/sf3/*.txt
             evidence/sf3/*/results
+          retention-days: 14
+          if-no-files-found: warn
+
+  probe-gluten-1-8:
+    name: velox with Gluten 1.8.0 at SF0.01
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+      EVIDENCE: ${{ github.workspace }}/evidence/probe
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: Install the engines
+        run: |
+          set -euo pipefail
+          uv sync --group dev --extra duckdb --extra velox
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements \
+            | grep -vE '^(pyspark|delta-spark)' > "$RUNNER_TEMP/di-engines.txt"
+          uv pip install -r "$RUNNER_TEMP/di-engines.txt" "pyspark[connect]==4.0.2"
+
+      - name: Build and start the Velox server with Delta
+        run: |
+          set -euo pipefail
+          export BENCHBOX_DATA_DIR="$RUNNER_TEMP/bbdata"
+          export COMPOSE_FILE=docker/velox/docker-compose.yml:scripts/tpcdi/velox_attempt.compose.yml
+          mkdir -p "$EVIDENCE" "$BENCHBOX_DATA_DIR"
+          sed -i 's/delta-spark_2.13:4.0.1/delta-spark_4.0_2.13:4.4.1/' scripts/tpcdi/velox_attempt.compose.yml
+          docker compose build --build-arg GLUTEN_VERSION=1.8.0 velox-connect
+          docker compose up -d --wait --wait-timeout 600 velox-connect
+          docker image inspect benchbox-velox:dev --format '{{.Id}}' | tee "$EVIDENCE/image.txt"
+          git rev-parse HEAD > "$EVIDENCE/commit.txt"
+
+      - name: Sample host memory
+        run: |
+          mkdir -p "$EVIDENCE"
+          nohup bash -c 'while true; do awk "/MemTotal/{t=\$2} /MemAvailable/{a=\$2} END{print systime(), t-a}" /proc/meminfo; sleep 2; done' > "$EVIDENCE/host-used-kib.txt" 2>/dev/null &
+          echo "SAMPLER=$!" >> "$GITHUB_ENV"
+
+      - name: SF0.01 on DuckDB and Velox from one generated source
+        run: |
+          set -o pipefail
+          export BENCHBOX_OUTPUT_DIR="$RUNNER_TEMP/bbdata/run" TMPDIR="$RUNNER_TEMP/bbdata"
+          mkdir -p "$BENCHBOX_OUTPUT_DIR"
+          BENCHBOX_RESULTS_DIR="$EVIDENCE/duckdb/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/duckdb/export" \
+            uv run --no-sync benchbox run --platform duckdb --benchmark tpcdi --scale 0.01 \
+            --phases generate,load,power --non-interactive --timeout 1800 2>&1 | tee "$EVIDENCE/duckdb.log"
+          BENCHBOX_RESULTS_DIR="$EVIDENCE/velox/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/velox/export" \
+            uv run --no-sync python scripts/tpcdi/velox_attempt.py \
+            run --platform velox:remote --benchmark tpcdi --scale 0.01 --phases generate,load,power \
+            --platform-option table_format=delta --non-interactive --timeout 1800 2>&1 | tee "$EVIDENCE/velox.log"
+
+      - name: Check the audits and compare the warehouses
+        run: |
+          set -o pipefail
+          uv run --no-sync python scripts/tpcdi/check_sf3_evidence.py "$EVIDENCE" 0.01 velox | tee "$EVIDENCE/results.log"
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "$EVIDENCE/duckdb/export" "$EVIDENCE/velox/export" \
+            | tee "$EVIDENCE/comparison.log"
+
+      - name: Report peak memory
+        if: always()
+        run: |
+          kill "$SAMPLER" || true
+          awk 'NR==1{b=$2} $2>m{m=$2} END{printf "host_used_baseline_kib %d\nhost_used_peak_kib %d\n", b, m}' "$EVIDENCE/host-used-kib.txt" | tee "$EVIDENCE/memory.txt"
+          c="$(docker ps -aqf name=velox-connect)"
+          if [ -n "$c" ]; then echo "velox_container_peak_bytes $(docker exec "$c" cat /sys/fs/cgroup/memory.peak)" | tee -a "$EVIDENCE/memory.txt"; fi
+
+      - name: Keep the server log
+        if: always()
+        run: docker logs "$(docker ps -aqf name=velox-connect)" > "$EVIDENCE/server.log" 2>&1 || true
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: tpcdi-velox-gluten18
+          path: |
+            evidence/probe/*.log
+            evidence/probe/*.json
+            evidence/probe/*.txt
+            evidence/probe/*/results
+          retention-days: 14
+          if-no-files-found: warn
+
+  pyspark-sf3:
+    name: pyspark at SF3 on the same runner type
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+      EVIDENCE: ${{ github.workspace }}/evidence/pyspark
+    steps:
+      - name: Checkout develop
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: develop
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - name: Install the qualified engine versions
+        run: |
+          set -euo pipefail
+          uv sync
+          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras pyspark)"
+          uv sync "${extras[@]}"
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
+          uv pip install -r "$RUNNER_TEMP/di-engines.txt"
+          uv run --no-sync python scripts/generate_corpus_rule_data.py --accept
+
+      - name: Sample host memory
+        run: |
+          mkdir -p "$EVIDENCE"
+          nohup bash -c 'while true; do awk "/MemTotal/{t=\$2} /MemAvailable/{a=\$2} END{print systime(), t-a}" /proc/meminfo; sleep 2; done' > "$EVIDENCE/host-used-kib.txt" 2>/dev/null &
+          echo "SAMPLER=$!" >> "$GITHUB_ENV"
+
+      - name: SF3 on PySpark SQL
+        run: |
+          set -o pipefail
+          export BENCHBOX_OUTPUT_DIR="$RUNNER_TEMP/bbdata/run"
+          mkdir -p "$BENCHBOX_OUTPUT_DIR"
+          cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells pyspark)"
+          echo "$cells"
+          row="$(grep '^pyspark ' <<< "$cells")"
+          read -r platform compose platform_options mode _ <<< "$row"
+          option=()
+          if [ "$platform_options" != - ]; then
+            IFS=, read -r -a pairs <<< "$platform_options"
+            for pair in "${pairs[@]}"; do option+=(--platform-option "$pair"); done
+          fi
+          if [ "$mode" != - ]; then option+=(--mode "$mode"); fi
+          BENCHBOX_RESULTS_DIR="$EVIDENCE/results" uv run --no-sync benchbox run --platform pyspark --benchmark tpcdi \
+            --scale 3 --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 2>&1 | tee "$EVIDENCE/pyspark.log"
+
+      - name: Report peak memory
+        if: always()
+        run: |
+          kill "$SAMPLER" || true
+          awk 'NR==1{b=$2} $2>m{m=$2} END{printf "host_used_baseline_kib %d\nhost_used_peak_kib %d\n", b, m}' "$EVIDENCE/host-used-kib.txt" | tee "$EVIDENCE/memory.txt"
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: tpcdi-pyspark-sf3-memory
+          path: evidence/pyspark
           retention-days: 14
           if-no-files-found: warn
