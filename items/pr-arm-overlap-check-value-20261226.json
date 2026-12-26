@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "The window, method, number of affected PRs, extra CI minutes and extra reviews are recorded.",
+    "Each CI failure after such an update is classified as a real clash or unrelated, with run IDs.",
+    "Trunk failures in the window caused by clashes between merged PRs are counted.",
+    "The owner decision is recorded."
+  ],
+  "description": "After #5419, pr-arm refuses a pull request whose CI missed an overlapping develop change, and the branch owner merges develop in. That costs new CI and a new review. In the 102 PRs merged 24 to 26 December about 1 in 6 would have been refused, and no develop break was traced to them. The check was added after three breaks in three days around 1 November.\n\nMeasure four weeks of normal development from Git and CI history. Add no new recording.\n\nGate: if updates often followed a refusal but CI on the updated branch never failed because of the combined code, recommend deleting the check. If it caught a real clash, keep it. Too few cases to judge: say so and set one later date.\n\nGuardrails: read-only. A failed or incomplete lookup stops the count. The owner decides on deletion.",
+  "not_before": "2027-01-26T00:00:00Z",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T22:54:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "531d2416466920df1c392ba9a8cdcd03",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

@@ -53810,6 +53810,15 @@
       "status": "done",
       "title": "Make make pr-arm end each refusal with one correct next command, including when a rerun is needed"
     },
+    "pr-arm-overlap-check-value-20261226": {
+      "claim": null,
+      "needs": [
+        "pr-arm-reopen-repeats-full-ci-20261225"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Decide whether the pr-arm overlap check is worth its cost"
+    },
     "pr-arm-placeholder-refresh-gap-misread-as-hidden-failure-20261111": {
       "claim": null,
       "needs": [
