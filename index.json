@@ -45063,6 +45063,13 @@
       "status": "done",
       "title": "Degrade the review gateway only for served providers and debounce monitor alarms"
     },
+    "gateway-refresh-waits-for-grants-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Make the gateway refresh wait for new grants before it checks them"
+    },
     "gateway-restart-19-8-9-20261222": {
       "claim": null,
       "needs": [
