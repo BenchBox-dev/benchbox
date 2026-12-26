@@ -5,6 +5,7 @@
     "Cleanup refuses changed files and is linear in the number of files.",
     "S3, Google Cloud, Azure and DBFS each have an offline test using the real client's method names."
   ],
+  "closing_note": "Delivered by PR 5412, merged as 2f0ba074d93e5c5cda29448f0d569354757004f9 and requested for 0.6.1. The dataset folder is listed before the first write, so an unexpected file stops a forced or normal upload with nothing written. The manifest records each file's ETag, generation or modification time; reuse compares it, and cleanup checks it again just before deleting and keeps the whole folder if a file changed. Cleanup looks at each listed file a constant number of times. Tests: test_dataset_upload.py, test_staging_identity.py and test_uploads_cli.py. Not proven: no live S3, Google Cloud, Azure or DBFS run. Limits: manifests written before this change have no recorded identities, so they are still compared by size only, with a warning; and a file changed between the last check and the delete call is not protected.",
   "description": "## Problem\nIn benchbox/platforms/base/dataset_upload.py a forced upload rewrites files before it finds an unexpected one (reproduced). A remote file changed to the same size is reused (reproduced). `benchbox uploads --delete` removes a listed file even if its size has changed, and rebuilds its key set for every file, which is quadratic.\n\n## Change\nList the folder before the first write, forced or not, and refuse unexpected files. After an upload, store the identity the listing returns for each file (ETag, generation or equivalent) in the manifest and compare it on reuse. Cleanup refuses files whose size or identity differs, and builds its key set once. Add offline tests shaped like the real Google Cloud, Azure and DBFS clients.\n\n## Decision gates\n- Decided by the owner: fix same-size reuse (limit 1) and add offline provider tests without live runs (limit 8).\n- Keep recovery of an interrupted upload: expected names in a folder without a manifest may be rewritten.\n- Older manifests have no identity: use size as now. If a store offers no identity, use size and say so.\n\n## Verification rubric\nPass: tests show no write before a refusal, a same-size change is uploaded again, a changed file survives cleanup, an interrupted upload still completes, and cleanup looks at each key a constant number of times.\nFail: an older upload becomes unusable, or any unlisted or changed file is deleted.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "sessions": [
     {
@@ -31,6 +32,15 @@
       "generation": "090c5ba6abc54cad9ee43e993e3a8be3",
       "op": "take",
       "op_id": "96e7de151c1211f4024b5ae11d8d966e",
+      "session_id": "da57c0042a324eeba33d9799d4e65aa6"
+    },
+    {
+      "actor": "external-tables-athena",
+      "at": "2026-12-26T21:57:51Z",
+      "client": "omp-coding-agent",
+      "generation": "090c5ba6abc54cad9ee43e993e3a8be3",
+      "op": "finish",
+      "op_id": "8ae1011a99c3fe72056b8c2e2b1b78bd",
       "session_id": "da57c0042a324eeba33d9799d4e65aa6"
     }
   ]

@@ -73612,17 +73612,12 @@
       "title": "Upgrade pandas to 3.x after modin compat and Python 3.10 gates clear"
     },
     "upload-preflight-identity-cleanup-20261226": {
-      "claim": {
-        "expires_at": "2026-12-27T21:57:38Z",
-        "generation": "090c5ba6abc54cad9ee43e993e3a8be3",
-        "renewals": 1,
-        "worker": "external-tables-athena"
-      },
+      "claim": null,
       "needs": [
         "athena-load-record-from-ctas-manifest-20261226"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Check an upload folder before writing, compare file identity on reuse, and make cleanup safe"
     },
     "usability-benchmark-dependency-errors-actionable": {
