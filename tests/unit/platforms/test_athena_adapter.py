@@ -925,7 +925,7 @@ class TestAthenaAdapter:
         assert (str(file_one), "test-bucket", "benchbox-data/tpch_staging/lineitem/lineitem.tbl") in upload_calls
         assert (str(file_two), "test-bucket", "benchbox-data/tpch_staging/lineitem/lineitem.tbl.1") in upload_calls
 
-    def test_load_text_mode_table_returns_uploaded_rows_when_count_check_fails(
+    def test_load_text_mode_table_fails_when_the_row_count_cannot_be_read(
         self, mock_boto3, mock_pyathena, mock_aws_credentials
     ):
         from benchbox.platforms.athena import AthenaAdapter
@@ -934,10 +934,8 @@ class TestAthenaAdapter:
         mock_cursor = MagicMock()
         mock_cursor.execute.side_effect = [None, Exception("count failed")]
 
-        actual_rows, verified = adapter._load_text_mode_table(mock_cursor, "lineitem", 11)
-
-        assert actual_rows == 11
-        assert verified is False
+        with pytest.raises(Exception, match="count failed"):
+            adapter._load_text_mode_table(mock_cursor, "lineitem", 11)
         mock_cursor.execute.assert_any_call("MSCK REPAIR TABLE lineitem")
         mock_cursor.execute.assert_any_call("SELECT COUNT(*) FROM lineitem")
 
@@ -975,6 +973,7 @@ class TestAthenaAdapter:
         adapter = AthenaAdapter(s3_bucket="test-bucket", s3_prefix="benchbox-data", database="tpch")
         mock_cursor = MagicMock()
         mock_s3 = MagicMock()
+        mock_s3.delete_objects.return_value = {}
         staged_keys = [f"benchbox-data/tpch_staging/lineitem/part-{i}.parquet" for i in range(1001)]
 
         adapter._cleanup_staging(mock_cursor, mock_s3, "lineitem", "lineitem_staging", staged_keys)

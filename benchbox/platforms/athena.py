@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import posixpath
 import re
@@ -711,13 +712,12 @@ class AthenaAdapter(PlatformAdapter):
                     tables_to_convert.append((table_name_lower, uploaded_rows, uploaded_keys))
                     self.logger.info(f"📤 Uploaded {uploaded_rows:,} rows to staging for {table_name_lower}")
                 else:
-                    row_count, count_verified = self._load_text_mode_table(
+                    table_stats[table_name_lower] = self._load_text_mode_table(
                         cursor=cursor,
                         table_name_lower=table_name_lower,
                         uploaded_rows=uploaded_rows,
                     )
-                    table_stats[table_name_lower] = row_count
-                    if count_verified and effective_tuning is not None:
+                    if effective_tuning is not None:
                         self.apply_ctas_sort(table_name_lower, effective_tuning, connection)
                         self.run_post_load_tunings(table_name_lower, effective_tuning, connection)
 
@@ -918,7 +918,10 @@ class AthenaAdapter(PlatformAdapter):
     def _delete_s3_keys(self, s3_client: Any, keys: list[str]) -> None:
         for i in range(0, len(keys), 1000):
             objects = [{"Key": key} for key in keys[i : i + 1000]]
-            s3_client.delete_objects(Bucket=self.s3_bucket, Delete={"Objects": objects})
+            errors = s3_client.delete_objects(Bucket=self.s3_bucket, Delete={"Objects": objects}).get("Errors")
+            if errors:
+                failed = ", ".join(f"{error.get('Key')} ({error.get('Code')})" for error in errors[:5])
+                raise RuntimeError(f"S3 did not delete {len(errors)} file(s) in {self.s3_bucket}: {failed}")
 
     def _reject_unexpected_files(self, folder: str, unexpected: list[str]) -> None:
         if unexpected:
@@ -939,9 +942,29 @@ class AthenaAdapter(PlatformAdapter):
         record_key = self._load_record_key(table_name_lower)
         recorded = {}
         if record_key in self._list_s3_files(s3_client, record_key):
-            recorded = json.loads(s3_client.get_object(Bucket=self.s3_bucket, Key=record_key)["Body"].read())
+            record = json.loads(s3_client.get_object(Bucket=self.s3_bucket, Key=record_key)["Body"].read())
+            recorded = record.get("ctas_files") or {}
         self._reject_unexpected_files(folder, [key for key, etag in files.items() if recorded.get(key) != etag])
         return list(files)
+
+    def _record_ctas_files(self, cursor: Any, s3_client: Any, table_name: str) -> None:
+        try:
+            bucket, _, key = cursor.data_manifest_location.removeprefix("s3://").partition("/")
+            manifest = s3_client.get_object(Bucket=bucket, Key=key)["Body"].read().decode("utf-8")
+        except Exception as e:
+            self.logger.warning(
+                f"Could not read Athena's list of the files it wrote for {table_name}: {e}. "
+                "The next load will ask you to remove them."
+            )
+            return
+        written = {uri for row in csv.reader(manifest.splitlines()) for uri in row}
+        listed = self._list_s3_files(s3_client, self._build_s3_table_path(table_name, is_parquet_mode=False))
+        files = {name: etag for name, etag in listed.items() if f"s3://{self.s3_bucket}/{name}" in written}
+        s3_client.put_object(
+            Bucket=self.s3_bucket,
+            Key=self._load_record_key(table_name),
+            Body=json.dumps({"ctas_files": files}).encode(),
+        )
 
     def _check_load_folders(self, s3_client: Any, data_files: Mapping[str, Any], is_parquet_mode: bool) -> None:
         for table_name, file_paths in data_files.items():
@@ -978,26 +1001,21 @@ class AthenaAdapter(PlatformAdapter):
 
         return uploaded_rows, [key for _, key in uploads]
 
-    def _load_text_mode_table(self, cursor: Any, table_name_lower: str, uploaded_rows: int) -> tuple[int, bool]:
+    def _load_text_mode_table(self, cursor: Any, table_name_lower: str, uploaded_rows: int) -> int:
         try:
             cursor.execute(f"MSCK REPAIR TABLE {table_name_lower}")
             self.logger.debug(f"Repaired table {table_name_lower}")
         except Exception as e:
             self.logger.debug(f"MSCK REPAIR for {table_name_lower}: {e}")
 
-        try:
-            cursor.execute(f"SELECT COUNT(*) FROM {table_name_lower}")
-            result = cursor.fetchone()
-            actual_row_count = result[0] if result else 0
-        except Exception as e:
-            self.logger.warning(f"Could not verify row count for {table_name_lower}: {e}")
-            return uploaded_rows, False
-
+        cursor.execute(f"SELECT COUNT(*) FROM {table_name_lower}")
+        result = cursor.fetchone()
+        actual_row_count = result[0] if result else 0
         if actual_row_count != uploaded_rows:
             raise RuntimeError(
                 f"Row count mismatch for {table_name_lower}: uploaded {uploaded_rows:,}, table has {actual_row_count:,}"
             )
-        return actual_row_count, True
+        return actual_row_count
 
     def _convert_staging_to_parquet(
         self,
@@ -1031,11 +1049,7 @@ class AthenaAdapter(PlatformAdapter):
                 """
                 self.logger.debug(f"Executing CTAS for {table_name}")
                 cursor.execute(ctas_sql)
-                s3_client.put_object(
-                    Bucket=self.s3_bucket,
-                    Key=self._load_record_key(table_name),
-                    Body=json.dumps(self._list_s3_files(s3_client, table_folder)).encode(),
-                )
+                self._record_ctas_files(cursor, s3_client, table_name)
 
                 cursor.execute(f"SELECT COUNT(*) FROM {table_name}")
                 result = cursor.fetchone()
@@ -1054,7 +1068,6 @@ class AthenaAdapter(PlatformAdapter):
 
             except Exception as e:
                 self.logger.error(f"Failed to convert {table_name} to Parquet: {e}")
-                table_stats[table_name] = expected_rows
                 raise
 
         return table_stats

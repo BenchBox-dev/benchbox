@@ -10,7 +10,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Result validation now refuses Redshift, Databricks and Snowflake results in which a measured query was served from the result cache, even when the session reported that the cache was off."
+      "text": "Result validation now refuses a Redshift or Databricks result that records a measured query as served from the result cache, even when the session reported that the cache was off."
     },
     {
       "category": "fixed",
