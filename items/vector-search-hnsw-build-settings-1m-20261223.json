@@ -8,7 +8,7 @@
     "Guardrails: width 128, DuckDB only, one benchbox-datagen version throughout. Run through make heavy-run, use no cloud service, and delete the data and database afterwards. State that the vectors are synthetic.",
     "Close when the table is recorded here and an open item on the benchbox-site tracker names this result. The earlier site item, vector-search-hnsw-tuning-guide, is done and cannot take it."
   ],
-  "context": "Baseline figures and method: vector-search-hnsw-settings-option-20261223. One build at 1,000,000 vectors took about two minutes with default settings. The sweep script was temporary and has been deleted; the shipped tuning feature replaces it, which is why this item needs vector-search-hnsw-tuning-settings-20261223.\nSite consumer: vector-search-hnsw-tuning-guide.\n\n2026-12-25: ready. PR #5317 (3c71af6848) added platform_optimizations.hnsw_settings with ef_search, m and ef_construction. DuckDB accepts ef_search 1 to 10,000, so every value in gate 1 is allowed. BenchBox reads each value back and fails Q5 on a mismatch.\nAt 100,000 vectors through the shipped feature (benchbox-datagen 0.4.9), recall@10 was 20.4% by default and 98.3% with ef_search 1024 and m 32. Do not assume it carries over to 1,000,000.\nadopt-benchbox-datagen-0-4-11 may change the generator version: record the version used and do not mix versions. The owner chooses when to run this.",
+  "context": "Baseline figures and method: vector-search-hnsw-settings-option-20261223. One build at 1,000,000 vectors took about two minutes with default settings. The sweep script was temporary and has been deleted; the shipped tuning feature replaces it, which is why this item needs vector-search-hnsw-tuning-settings-20261223.\nSite consumer: vector-search-hnsw-tuning-guide.\n\n2026-12-25: ready. PR #5317 (3c71af6848) added platform_optimizations.hnsw_settings with ef_search, m and ef_construction. DuckDB accepts ef_search 1 to 10,000, so every value in gate 1 is allowed. BenchBox reads each value back and fails Q5 on a mismatch.\nAt 100,000 vectors through the shipped feature (benchbox-datagen 0.4.9), recall@10 was 20.4% by default and 98.3% with ef_search 1024 and m 32. Do not assume it carries over to 1,000,000.\nadopt-benchbox-datagen-0-4-11 may change the generator version: record the version used and do not mix versions. The owner chooses when to run this.\n\n2026-12-26: still ready, waiting only for the owner to choose a time. develop now locks benchbox-datagen 0.4.10; record the version used. The site guide to update is docs/benchmarks/vector-search-tuning.md (benchbox-site#497). Its results are at 100,000 vectors, so an open site item must carry this result, as the last criterion says.",
   "description": "Problem: at 1,000,000 vectors on DuckDB 2.0.1, mean recall@10 was 0.05 with default settings and 0.76 with ef_search 4096. Nothing tried reached 0.9. M and ef_construction were tested only at 100,000 vectors, so the larger size has no known good setting and the documentation cannot say whether one exists.\n\nOutcome: either a tested combination that reaches mean recall 0.9 at 1,000,000, with its cost, or a recorded limit.",
   "sessions": [
     {
@@ -26,6 +26,14 @@
       "op": "update",
       "op_id": "7c3b45f662c85f548ecfba7788788281",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T17:03:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "33e0b25c048e48c9a97737027e312ff8",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
