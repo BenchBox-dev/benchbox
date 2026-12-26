@@ -5,6 +5,7 @@
     "A failed cell is diagnosed and rerun once with both reports kept. If it still misses it is published as failed, listed in the guide input and given a follow-up item.",
     "Reports and a summary of limits and measured plain-to-organized ratios are published by pull request with hosted review."
   ],
+  "closing_note": "#5384 merged as 2994c18387. 44 of 44 cells pass at one clean revision, d25c285cec, with the released 0.4.10 wheels. No limit changed. Five first-round Mac runs that validation memory stopped are kept without a verdict.",
   "context": "Results, limits, ratios, commands, hosts, wheel hashes and every sample are in _project/analysis/organized-datagen-certification-0.4.10 (#5384). The harness is _project/scripts/measure_datagen_organized.py (#5319); #5350 bounded validation memory after the first Mac scale 10 runs were stopped. The guide reports the ratios for benchbox-datagen 0.4.10; plain output is faster in 0.4.11.",
   "decisions": [
     {
@@ -440,6 +441,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ae0e08eb5e69465f90566edf12f55446",
+      "session_id": "39c7d45ebf684cada6c4813f016cbaec"
+    },
+    {
+      "actor": "native-table-registration",
+      "at": "2026-12-26T14:35:46Z",
+      "client": "omp-coding-agent",
+      "generation": "977ee99298234657b67cd787ed3d7c99",
+      "op": "finish",
+      "op_id": "fc064d79182d486e9175b6ac2958a196",
       "session_id": "39c7d45ebf684cada6c4813f016cbaec"
     }
   ]

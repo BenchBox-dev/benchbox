@@ -49657,17 +49657,12 @@
       "title": "Integrate native organization without intermediate regeneration"
     },
     "native-organized-certified-evidence": {
-      "claim": {
-        "expires_at": "2026-12-27T14:34:33Z",
-        "generation": "977ee99298234657b67cd787ed3d7c99",
-        "renewals": 0,
-        "worker": "native-table-registration"
-      },
+      "claim": null,
       "needs": [
         "organized-harness-default-and-coverage"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Certify native organization on Apple Silicon and Linux x86-64"
     },
     "native-organized-delivery": {
