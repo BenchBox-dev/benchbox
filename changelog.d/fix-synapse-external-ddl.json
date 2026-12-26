@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Azure Synapse external mode now gives unsized text columns a length (VARCHAR(8000)) and drops an external table only when it exists. After a successful load it also removes external data sources that BenchBox named and no external table uses, and BenchBox-named credentials that no data source uses, but only when the credential is more than 24 hours old; if it cannot check this, it keeps them and logs the commands. Not verified against a live Synapse pool."
+    }
+  ]
+}
