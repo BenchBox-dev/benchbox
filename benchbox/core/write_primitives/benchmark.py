@@ -18,6 +18,7 @@ if TYPE_CHECKING:
         DataFrameWriteOperationsManager,
     )
 
+from benchbox.core.benchmark_mixins import is_duckdb_connection
 from benchbox.core.connection import DatabaseConnection
 from benchbox.core.primitives_benchmark_utils import (
     build_tpch_staging_tables_sql,
@@ -62,6 +63,7 @@ from benchbox.utils.duckdb_extensions import (
     datasketches_skip_reason,
     rewrite_datasketches_install_sql,
 )
+from benchbox.utils.duckdb_paths import duckdb_path
 from benchbox.utils.native_datagen import bind_default_datagen_backend
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
@@ -780,10 +782,12 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         except Exception:
             return False
 
-    def _replace_placeholders(self, sql: str) -> str:
+    def _replace_placeholders(self, sql: str, connection: Any = None) -> str:
         if "{file_path}" in sql:
             if self.output_dir:
                 file_path = str(self.output_dir / "write_primitives_auxiliary")
+                if is_duckdb_connection(connection):
+                    file_path = duckdb_path(file_path)
             else:
                 file_path = ""
 
@@ -962,7 +966,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             effective_sql = self._rewrite_transactional_sql_for_platform(effective_sql, platform_key)
             if (platform_key or "").lower() in {"duckdb", "ducklake"}:
                 effective_sql = rewrite_datasketches_install_sql(effective_sql)
-            write_sql = self._replace_placeholders(effective_sql)
+            write_sql = self._replace_placeholders(effective_sql, connection)
             summed_statements = (
                 split_sql_statements(write_sql, "sqlite")
                 if operation.category == "merge" and (platform_key or "").lower() in _SUMMED_ROWCOUNT_DIALECTS
@@ -1079,7 +1083,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 )
                 continue
 
-            val_sql = self._replace_placeholders(effective_sql)
+            val_sql = self._replace_placeholders(effective_sql, connection)
             val_cursor = connection.execute(val_sql)
             if (val_error := failed_platform_error(val_cursor)) is not None:
                 validation_passed = False

@@ -10,9 +10,13 @@ import pytest
 import zstandard
 
 from benchbox.core.benchmark_mixins import duckdb_insert_from_csv
+from benchbox.core.data_fetch.logical_hash import LogicalColumn, logical_table_hash_from_parquet
+from benchbox.core.dataframe.benchmark_suite import SQLVsDataFrameBenchmark
 from benchbox.core.datavault.etl.transformer import DataVaultETLTransformer
 from benchbox.core.primitives.generator_base import PrimitivesDataGeneratorBase
 from benchbox.core.semi_structured.layouts import inspect_file
+from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN
+from benchbox.core.tpcdi.etl.staging import execute_with_files
 from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 from benchbox.platforms.base.data_loading import DuckDBNativeHandler, DuckDBParquetHandler
 from benchbox.platforms.base.external_scan import detect_external_scan
@@ -171,3 +175,56 @@ def test_compressed_files_of_mixed_codecs_under_a_question_mark_are_refused_by_n
         connection.execute("CREATE TABLE t (id BIGINT)")
         with pytest.raises(ValueError, match=r"run\?1"):
             handler.load_table_bulk("t", [root / "t.csv.gz", root / "t.csv.zst"], connection, None, None)
+
+
+def test_logical_table_hash_reads_only_the_named_file(named):
+    with duckdb.connect() as connection:
+        result = logical_table_hash_from_parquet(
+            con=connection, parquet_path=named / "t.parquet", table="t", columns=[LogicalColumn("id", True)]
+        )
+    assert result.row_count == 1
+
+
+def test_sql_versus_dataframe_suite_reads_only_the_named_file(named):
+    (named / "t.parquet").rename(named / "nation.parquet")
+    connection = SQLVsDataFrameBenchmark._connect_duckdb(named)
+    try:
+        assert ids(connection, "nation") == [1]
+    finally:
+        connection.close()
+
+
+def test_write_primitives_bulk_files_keep_their_own_pattern(named):
+    auxiliary = named / "write_primitives_auxiliary"
+    auxiliary.mkdir()
+    for part in (1, 2):
+        (auxiliary / f"csv_parallel_part{part}.csv").write_text(f"{part}\n", encoding="utf-8")
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=named)
+    with duckdb.connect() as connection:
+        sql = benchmark._replace_placeholders(
+            "SELECT * FROM read_csv('{file_path}/csv_parallel_part*.csv', header=false) ORDER BY ALL", connection
+        )
+        assert connection.execute(sql).fetchall() == [(1,), (2,)]
+
+
+TPCDI_SQL = "SELECT v FROM read_csv($date_path, delim = '|', header = false, columns = {'v': 'INTEGER'}) ORDER BY v"
+
+
+@pytest.mark.parametrize("layout", ["one file", "zst parts", "quarterly files", "parquet"])
+def test_tpcdi_ingest_reads_only_the_named_files(named, layout):
+    if layout == "one file":
+        parameter, expected = str(named / "t.csv"), [1]
+    elif layout == "zst parts":
+        parts = [named / "t.csv.zst", named / "t_01.csv.zst"]
+        parts[1].write_bytes(parts[0].read_bytes())
+        parameter, expected = [str(part) for part in parts], [1, 1]
+    elif layout == "quarterly files":
+        for quarter in (1, 2):
+            (named / f"FINWIRE1967Q{quarter}").write_text(f"{quarter}\n", encoding="utf-8")
+        parameter, expected = str(named / FINWIRE_PATTERN), [1, 2]
+    else:
+        pq.write_table(pa.table({"v": [1]}), named / "date.parquet")
+        parameter, expected = str(named / "date.parquet"), [1]
+    with duckdb.connect() as connection:
+        rows = execute_with_files(connection, None, "probe", TPCDI_SQL, {"date_path": parameter}, fetch=True)
+    assert [row[0] for row in rows] == expected
