@@ -190,9 +190,16 @@ def test_datafusion_dataframe_accepts_a_sorted_request(tmp_path: Path) -> None:
     assert {query["status"] for query in result.query_results} == {"SUCCESS"}
 
 
-@pytest.mark.parametrize("platform", ["pyspark-df", "pyspark", "datafusion-df", "dask-df"])
-def test_platforms_with_exact_decimals_are_not_refused(platform: str) -> None:
-    refuse_organized_parquet(platform, TPCH(scale_factor=0.01, data_organization=_organization()))
+def test_only_platforms_without_exact_decimals_are_refused() -> None:
+    benchmark = TPCH(scale_factor=0.01, data_organization=_organization())
+    refused = set()
+    for platform in ("polars-df", "pandas-df", "pyspark-df", "pyspark", "datafusion-df", "dask-df"):
+        try:
+            refuse_organized_parquet(platform, benchmark)
+        except RunRefusedError:
+            refused.add(platform)
+
+    assert refused == {"polars-df", "pandas-df"}
 
 
 def test_tpcdi_source_file_requests_are_left_to_tpcdi(monkeypatch: pytest.MonkeyPatch) -> None:
