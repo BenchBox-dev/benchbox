@@ -4,6 +4,7 @@
     "The scale factor 3 evidence run for each added digest passed; run URLs recorded.",
     "The TPC-DI cells of the UAT slice pass on the merged revision."
   ],
+  "context": "2026-12-25: pandas fails too, and PySpark was added by #5349. #5357 changes the same DataFrame files and accepts the DataFusion, pandas, Polars and PySpark digests itself, with hosted SF 3 evidence on its final head merged with develop; digests accepted before it merges would be replaced. After it merges, run the check on develop: if it passes, close this item with those run URLs; if not, accept what is missing here. The need on native-direct-parquet-converters-and-derived was removed, because its code merged in #5339 and what is left there does not change these digests.",
   "description": "Problem: shared DataFrame code changed, so TPC-DI results on Polars and DataFusion DataFrames report not_validated until the new digests are accepted, and the advisory UAT slice fails for those two cells. Outcome: one pull request that accepts them, as docs/internal/tpcdi-platform-qualification.md describes. This is also the answer to the review finding that the digest covers shared code: since #5292 it no longer burdens each code pull request, so its scope stays.\nDecision gate: accept only digests of merged develop whose scale factor 3 evidence passes. If that evidence fails, fix the cause; never accept around it.\nGuardrails: use generate_corpus_rule_data.py --accept; no hand edit; no digest removed.",
   "sessions": [
     {
@@ -13,6 +14,14 @@
       "op": "create",
       "op_id": "f20cf6baef27423fb679634a3f61c597",
       "session_id": "4b35640ebe3b4e25947b9c6de56bfa89"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T02:23:44Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7b1ef0697c894f478d86f0922cf92578",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }

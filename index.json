@@ -68413,7 +68413,7 @@
       "claim": null,
       "needs": [
         "zstd-default-output-compression",
-        "native-direct-parquet-converters-and-derived"
+        "tpcdi-native-organization"
       ],
       "priority": "medium",
       "status": "open",
