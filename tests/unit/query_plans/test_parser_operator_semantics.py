@@ -126,9 +126,11 @@ def test_questdb_operator_is_not_guessed_from_filter_text(line, expected):
         ("Hash Right Join", JoinType.RIGHT),
         ("Merge Left Join", JoinType.LEFT),
         ("Hash Full Join", JoinType.FULL),
+        ("Hash IN Join", JoinType.SEMI),
+        ("Hash NOT IN Join", JoinType.ANTI),
     ],
 )
-def test_redshift_outer_joins_stay_joins(operator, expected):
+def test_redshift_joins_keep_their_type(operator, expected):
     cost = "(cost=1.00..2.00 rows=1 width=4)"
     plan = RedshiftQueryPlanParser().parse_explain_output(
         "1",
@@ -176,6 +178,25 @@ def test_bigquery_stage_keeps_every_operation_it_runs():
         (LogicalOperatorType.SCAN, "tpch.orders"),
         (LogicalOperatorType.SCAN, "tpch.lineitem"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("name", "kind", "expected"),
+    [
+        ("Output", "AGGREGATE", LogicalOperatorType.AGGREGATE),
+        ("Output", "SORT", LogicalOperatorType.SORT),
+        ("Input", "JOIN", LogicalOperatorType.JOIN),
+        ("Output", "WRITE", LogicalOperatorType.PROJECT),
+    ],
+)
+def test_bigquery_stage_name_does_not_hide_its_operation(name, kind, expected):
+    plan = _bigquery(
+        _stage(0, "Input", [("READ", ["FROM tpch.orders"])]),
+        _stage(1, name, [("READ", ["FROM __stage00_output"]), (kind, ["$1"])], ["0"]),
+    )
+
+    assert plan.logical_root.operator_type == expected
+    assert [child.table_name for child in plan.logical_root.children] == ["tpch.orders"]
 
 
 def test_bigquery_reading_a_stage_output_is_not_a_table_scan():

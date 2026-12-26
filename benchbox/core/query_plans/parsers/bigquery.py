@@ -142,7 +142,7 @@ class BigQueryQueryPlanParser(QueryPlanParser):
         name = _STAGE_PREFIX_RE.sub("", str(stage.get("name", ""))).strip()
         substeps = self._collect_substeps(stage)
         operations = self._stage_operations(stage)
-        if len(operations) > 1:
+        if operations:
             for kind, logical_type, fields in operations[:-1]:
                 operator = self._create_logical_operator(
                     operator_type=logical_type,
@@ -153,7 +153,7 @@ class BigQueryQueryPlanParser(QueryPlanParser):
                 children = [*children, operator] if logical_type == LogicalOperatorType.SCAN else [operator]
             _, logical_type, kwargs = operations[-1]
         else:
-            logical_type, kwargs = self._single_operation(name, stage, substeps)
+            logical_type, kwargs = self._named_operation(name, stage, substeps)
 
         physical_op = self._create_physical_operator(
             name or "Unknown",
@@ -172,7 +172,7 @@ class BigQueryQueryPlanParser(QueryPlanParser):
             **kwargs,
         )
 
-    def _single_operation(
+    def _named_operation(
         self, name: str, stage: dict[str, Any], substeps: list[str]
     ) -> tuple[LogicalOperatorType, dict[str, Any]]:
         logical_type = self._map_operator_type(name, stage)

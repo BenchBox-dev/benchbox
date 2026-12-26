@@ -226,9 +226,9 @@ class RedshiftQueryPlanParser(QueryPlanParser):
     def _extract_join_type(self, operator_str: str) -> JoinType:
         normalized = operator_str.lower()
 
-        if "anti" in normalized:
+        if "anti" in normalized or normalized.endswith(" not in join"):
             return JoinType.ANTI
-        elif "semi" in normalized:
+        elif "semi" in normalized or normalized.endswith(" in join"):
             return JoinType.SEMI
         elif "left" in normalized:
             return JoinType.LEFT
