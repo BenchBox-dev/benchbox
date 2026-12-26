@@ -46,6 +46,7 @@ on:
       - 'benchbox/platforms/base/data_loading.py'
       - 'tests/integration/platforms/test_trino_live.py'
       - 'tests/integration/platforms/test_presto_live.py'
+      - 'tests/integration/platforms/open_table_parity.py'
       - 'tests/integration/platforms/test_clickhouse_live.py'
       - 'tests/integration/test_plan_capture_synthetic_parsers_live.py'
       - 'benchbox/platforms/gizmosql.py'
@@ -193,6 +194,7 @@ jobs:
                 tests/integration/platforms/test_cedardb*live.py|tests/integration/platforms/test_singlestore*live.py|\
                 tests/integration/platforms/test_firebolt_core*live.py|tests/integration/platforms/test_trino_live.py|\
                 tests/integration/platforms/test_presto_live.py|tests/integration/platforms/test_clickhouse_live.py|\
+                tests/integration/platforms/open_table_parity.py|\
                 tests/integration/test_plan_capture_synthetic_parsers_live.py)
                   docker_changes=true ;;
               esac

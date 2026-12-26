@@ -62,7 +62,7 @@ def _structured_cell(value: Any) -> Any:
         return text
 
 
-def json_cell(value: Any, type_name: str, null_token: str | None) -> Any:
+def json_cell(value: Any, type_name: str, null_token: str | None, *, typed: bool = False) -> Any:
     if value is None:
         return None
     kind = base_type(type_name)
@@ -76,9 +76,10 @@ def json_cell(value: Any, type_name: str, null_token: str | None) -> Any:
         if limit is not None and len(text) > limit:
             raise ValueError(f"value of length {len(text)} does not fit {type_name}")
         return text
-    text = text.strip()
-    if text == (null_token or "") or text.lower() == "null":
-        return None
+    if not typed:
+        text = text.strip()
+        if text == (null_token or "") or text.lower() == "null":
+            return None
     if kind == "boolean":
         lowered = text.lower()
         if lowered in _BOOLEAN_TRUE:
@@ -204,12 +205,14 @@ def _insert_batches(
     column_types: Sequence[str],
     batches: Iterable[Sequence[Sequence[Any]]],
     null_token: str | None,
+    *,
+    typed: bool,
 ) -> int:
     rows_loaded = 0
     for batch in batches:
         row_jsons = [
             json.dumps(
-                [json_cell(cell, kind, null_token) for cell, kind in zip(cells, column_types)],
+                [json_cell(cell, kind, null_token, typed=typed) for cell, kind in zip(cells, column_types)],
                 separators=(",", ":"),
             )
             for cells in batch
@@ -224,10 +227,22 @@ def _open_table_batches(table_dir: Path, table_name: str) -> Iterator[Iterable[A
     from benchbox.platforms.base.data_loading import is_delta_table_dir, open_delta_table, open_iceberg_table
 
     if is_delta_table_dir(table_dir):
-        yield open_delta_table(table_dir).to_pyarrow_dataset().scanner(batch_size=_PARQUET_READ_ROWS).to_batches()
+        from pyarrow.fs import LocalFileSystem, SubTreeFileSystem
+
+        files = SubTreeFileSystem(str(table_dir.resolve()), LocalFileSystem())
+        dataset = open_delta_table(table_dir).to_pyarrow_dataset(filesystem=files)
+        yield dataset.scanner(batch_size=_PARQUET_READ_ROWS).to_batches()
         return
     with open_iceberg_table(table_dir, table_name) as table:
-        yield table.scan().to_arrow_batch_reader()
+        yield _iceberg_batches_by_file(table.scan())
+
+
+def _iceberg_batches_by_file(scan: Any) -> Iterator[Any]:
+    from pyiceberg.io.pyarrow import ArrowScan
+
+    reader = ArrowScan(scan.table_metadata, scan.io, scan.projection(), scan.row_filter, scan.case_sensitive)
+    for task in scan.plan_files():
+        yield from reader.to_record_batches([task])
 
 
 def _rows_by_column_name(batches: Iterable[Any], names: Sequence[str], label: str) -> Iterator[list[list[Any]]]:
@@ -251,7 +266,7 @@ def load_table_folder(
 ) -> int:
     with _open_table_batches(table_dir, qualified_table.rsplit(".", 1)[-1]) as batches:
         rows = _rows_by_column_name(batches, [name for name, _ in columns], f"Table folder {table_dir.name}")
-        return _insert_batches(cursor, qualified_table, [type_name for _, type_name in columns], rows, None)
+        return _insert_batches(cursor, qualified_table, [type_name for _, type_name in columns], rows, None, typed=True)
 
 
 def load_file_batches(
@@ -269,7 +284,8 @@ def load_file_batches(
     column_count = len(column_types)
     batches: Iterator[Sequence[Sequence[Any]]]
 
-    if get_data_extension(file_path) == ".parquet":
+    typed = get_data_extension(file_path) == ".parquet"
+    if typed:
         batches = _iter_parquet_rows(file_path, column_count)
         null_token: str | None = None
     else:
@@ -278,7 +294,7 @@ def load_file_batches(
         batches = _iter_delimited_rows(file_path, column_count, dialect, dialect.delimiter)
         null_token = dialect.null_marker
 
-    return _insert_batches(cursor, qualified_table, column_types, batches, null_token)
+    return _insert_batches(cursor, qualified_table, column_types, batches, null_token, typed=typed)
 
 
 def normalize_existing_files(file_paths: Any) -> list[Path]:

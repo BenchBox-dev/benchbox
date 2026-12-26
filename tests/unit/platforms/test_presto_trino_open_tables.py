@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -21,7 +25,8 @@ LIVE = pa.table({"o_comment": ["", "kept"], "o_orderkey": [1, 2]})
 
 
 class RecordingCursor:
-    def __init__(self) -> None:
+    def __init__(self, columns: list[tuple[str, str]] = SERVER_COLUMNS) -> None:
+        self.columns = columns
         self.rows: list[list[Any]] = []
         self.sql = ""
 
@@ -32,31 +37,36 @@ class RecordingCursor:
             self.rows.extend(json.loads(literal.replace("''", "'")))
 
     def fetchall(self) -> list[Any]:
-        return SERVER_COLUMNS if self.sql.startswith("DESCRIBE") else [[1]]
+        return self.columns if self.sql.startswith("DESCRIBE") else [[1]]
 
     def close(self) -> None:
         pass
 
 
-def _delta_table(root: Path) -> Path:
-    write_deltalake(str(root), STALE)
-    write_deltalake(str(root), LIVE, mode="overwrite")
+def _delta_table(root: Path, stale: pa.Table = STALE, *live: pa.Table) -> Path:
+    write_deltalake(str(root), stale)
+    for index, data in enumerate(live or (LIVE,)):
+        write_deltalake(str(root), data, mode="append" if index else "overwrite")
     return root
 
 
-def _iceberg_table(root: Path) -> Path:
+def _iceberg_table(root: Path, stale: pa.Table = STALE, *live: pa.Table) -> Path:
     catalog = SqlCatalog("test", uri=f"sqlite:///{root.parent}/catalog.db", warehouse=f"file://{root.parent}")
     catalog.create_namespace("ns")
-    table = catalog.create_table("ns.orders", schema=STALE.schema, location=f"file://{root}")
-    table.append(STALE)
-    table.overwrite(LIVE)
+    table = catalog.create_table("ns.orders", schema=stale.schema, location=f"file://{root}")
+    table.append(stale)
+    for index, data in enumerate(live or (LIVE,)):
+        (table.append if index else table.overwrite)(data)
     catalog.engine.dispose()
     return root
 
 
-def _load(adapter_class: type, table_dir: Path) -> tuple[dict[str, int], RecordingCursor]:
+def _load(
+    adapter_class: type, table_dir: Path, cursor: RecordingCursor | None = None, requested_format: str | None = None
+) -> tuple[dict[str, int], RecordingCursor]:
     adapter = adapter_class(catalog="memory", schema="default")
-    cursor = RecordingCursor()
+    adapter.requested_table_format = requested_format
+    cursor = cursor or RecordingCursor()
     benchmark = SimpleNamespace(tables={"orders": [table_dir]})
     stats, _, _ = adapter.load_data(benchmark, SimpleNamespace(cursor=lambda: cursor), table_dir.parent)
     return stats, cursor
@@ -79,3 +89,91 @@ def test_unreadable_table_folder_fails_the_load(tmp_path, adapter_class, marker)
 
     with pytest.raises(RuntimeError, match="orders"):
         _load(adapter_class, table_dir)
+
+
+class FailingCursor(RecordingCursor):
+    def execute(self, sql: str) -> None:
+        if sql.startswith("INSERT"):
+            raise OSError("Query exceeded per-node memory limit: MEMORY_LIMIT_EXCEEDED")
+        super().execute(sql)
+
+
+@pytest.mark.parametrize("build_format", ["delta", "iceberg"])
+@pytest.mark.parametrize(
+    "columns", [SERVER_COLUMNS, [*SERVER_COLUMNS, ("o_missing", "bigint")]], ids=["insert", "column"]
+)
+def test_failed_table_folder_load_lets_the_process_exit(tmp_path, build_format, columns):
+    table_dir = tmp_path / "orders"
+    rows = 200_000
+    data = pa.table({"o_orderkey": pa.array(range(rows)), "o_comment": pa.array(["x" * 20] * rows)})
+    if build_format == "delta":
+        write_deltalake(str(table_dir), data)
+    else:
+        _iceberg_table(table_dir, data, data)
+    child = subprocess.run(
+        [sys.executable, "-m", __name__, str(table_dir), json.dumps(columns)],
+        cwd=Path(__file__).parents[3],
+        env={**os.environ, "OMP_NUM_THREADS": "4"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert child.returncode == 1
+    assert "Failed to load orders from its table folder" in child.stderr
+
+
+class SlowFirstInsertCursor(RecordingCursor):
+    held_bytes = 0
+
+    def execute(self, sql: str) -> None:
+        self.sql = sql
+        if sql.startswith("INSERT") and not self.held_bytes:
+            time.sleep(1)
+            self.held_bytes = pa.total_allocated_bytes()
+
+
+def test_iceberg_folder_is_read_one_data_file_at_a_time(tmp_path):
+    rows = 100_000
+    data = pa.table({"o_orderkey": pa.array(range(rows)), "o_comment": pa.array(["x" * 100] * rows)})
+    table_dir = _iceberg_table(tmp_path / "orders", *[data] * 8)
+    before = pa.total_allocated_bytes()
+
+    _, cursor = _load(TrinoAdapter, table_dir, SlowFirstInsertCursor())
+
+    assert cursor.held_bytes - before < 3 * data.nbytes
+
+
+@pytest.mark.parametrize("build", [_delta_table, _iceberg_table], ids=["delta", "iceberg"])
+def test_table_folder_values_are_not_reread_as_delimited_text(tmp_path, build):
+    values = pa.table(
+        {
+            "o_binary": pa.array([b"", b"\x00"], pa.binary()),
+            "o_char": pa.array(["", "null"]),
+            "o_padded": pa.array(["  x", "NULL"]),
+        }
+    )
+    columns = [("o_binary", "varbinary"), ("o_char", "char(4)"), ("o_padded", "char(4)")]
+
+    _, cursor = _load(TrinoAdapter, build(tmp_path / "orders", values, values), RecordingCursor(columns))
+
+    assert sorted(cursor.rows) == [["", "", "  x"], ["00", "null", "NULL"]]
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_missing_table_folder_fails_the_load(tmp_path, table_format):
+    with pytest.raises(RuntimeError, match="orders"):
+        _load(TrinoAdapter, tmp_path / "orders", requested_format=table_format)
+
+
+def test_failed_table_folder_load_reports_the_memory_limit(tmp_path, caplog):
+    table_dir = _delta_table(tmp_path / "orders")
+
+    with pytest.raises(RuntimeError, match="orders"):
+        _load(PrestoAdapter, table_dir, FailingCursor())
+
+    assert "PRESTO MEMORY LIMIT EXCEEDED" in caplog.text
+
+
+if __name__ == "__main__":
+    _load(TrinoAdapter, Path(sys.argv[1]), FailingCursor(json.loads(sys.argv[2])))
