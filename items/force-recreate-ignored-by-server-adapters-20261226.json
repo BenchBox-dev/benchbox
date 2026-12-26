@@ -5,6 +5,7 @@
     "Platforms that cannot drop a database fail with a clear error when the option is set.",
     "Merged after required CI and a SHIP review."
   ],
+  "closing_note": "Merged as #5386 (b91186ba08), CI green, review: success Pass · review-verdict: SHIP. The new test failed on all five platforms before the fix and passed after it. No live drop was run in that PR.",
   "context": "Approved: owner chose to fix all five platforms, choice dialog, 2026-12-26. Scope found by constructing adapters through the CLI preview; Redshift, Databricks, SingleStore, Synapse and Athena could not be constructed locally.",
   "description": "BenchBox accepts --platform-option force_recreate=true and --force datagen on every platform, but five adapters copy a fixed list of settings in from_config and leave this one out. The run then reuses the existing database without saying so. On 2026-12-25 a BigQuery rerun kept a dataset with known defective addresses because of this. Fix it once in shared adapter construction, so an adapter cannot omit it. Guardrails: do not change behaviour when the option is absent; a platform that cannot drop a database must refuse with an error, never reuse silently.",
   "sessions": [
@@ -23,6 +24,15 @@
       "generation": "3aa6d9fa41474a019a47e7ff54334cdc",
       "op": "take",
       "op_id": "6dca29eedd8f4c0fa02e21410b76405c",
+      "session_id": "2514d23b03904730aff9362a5ab4f80e"
+    },
+    {
+      "actor": "sqlglot-delivery-queue",
+      "at": "2026-12-26T14:38:46Z",
+      "client": "omp-coding-agent",
+      "generation": "3aa6d9fa41474a019a47e7ff54334cdc",
+      "op": "finish",
+      "op_id": "896ab5f4749e479fb1099a99abd5a6fa",
       "session_id": "2514d23b03904730aff9362a5ab4f80e"
     }
   ]
