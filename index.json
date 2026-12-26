@@ -53609,7 +53609,9 @@
     },
     "pr-arm-cancels-its-own-ci-refresh-20261223": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "pr-arm-reopen-repeats-full-ci-20261225"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Stop pr-arm cancelling its own CI refresh and then refusing the PR"
