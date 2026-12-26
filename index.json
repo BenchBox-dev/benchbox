@@ -53022,6 +53022,15 @@
       "status": "open",
       "title": "Decide next platform additions and backlog cleanup from the September 2026 platform evaluation"
     },
+    "platform-format-profiles-and-slow-test-ci-20261226": {
+      "claim": null,
+      "needs": [
+        "parquet-capability-missing-platforms-20261225"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Retire unused FormatSelector, unify platform format profiles, and run changed slow tests in PR CI"
+    },
     "platform-live-integration-tests": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Unused FormatSelector (benchbox/utils/format_selection.py) and is_format_supported are deleted (or verified unused and removed), and CAPABILITIES_REGISTRY and PLATFORM_FORMAT_PREFERENCES are derived from one PlatformFormatProfile table with hoisted alias maps.",
+    "Every PlatformRegistry key, adapter.platform_name, and display_name resolves cleanly in format_capabilities.py (unit test covering all registered platforms).",
+    "Starburst, PySpark SQL, and DuckLake have loader-verified tests for each format added (delta/iceberg/ducklake) before listing; any unproven format remains explicitly excluded with reason recorded.",
+    "SchemaInspector.get_column_count seeks back to 0 on an empty first line and DataFusion _read_tbl_via_pyarrow applies resolved null_marker/string_columns (tests).",
+    "PR CI executes newly added or modified slow test files (so broken slow tests like #5387 cannot land untested), verified on a PR CI run.",
+    "Pull request merged with required CI and hosted review, with changelog fragments for any user-visible changes."
+  ],
+  "context": "Origin: 2026-12-26 native datagen adversarial review (D3, D11, D12) and agent://18680 Step 2 scoping feedback (keep #5396 small and move platform-profile refactor, loader-proven extra formats, and slow-test PR CI here). Note: delimited-first-line-and-char-values-20261226 stays separate until published Trino/Presto results are checked for leading-space CHAR values.",
+  "description": "Problem: format_capabilities.py maintains five unsynchronized dicts (rebuilding alias maps on every call and missing 22 of 54 registry display_names), dead FormatSelector/is_format_supported disagree with get_supported_formats on Athena and QuestDB, Starburst/PySpark SQL/DuckLake omit formats their loaders may support, two delimited edge-case bugs remain in SchemaInspector and DataFusion TBL loading, and PR CI never runs newly added or modified slow tests (hiding #5387 until the release canary).\nOutcome: delete dead FormatSelector/is_format_supported, unify format_capabilities.py onto one PlatformFormatProfile source of truth, add loader-tested formats for Starburst/PySpark SQL/DuckLake, fix the two delimited bugs, and wire PR CI to run changed slow test files.\nDecision gates: (1) Confirm zero product callers of FormatSelector and is_format_supported before deleting. (2) Add each extra format for Starburst, PySpark SQL, or DuckLake only with a real or loader-level test proving it reads that format; never register by inheritance alone. (3) Keep PR CI slow-test selection bounded to newly added/modified slow test files so ordinary PR runtime does not regress.\nGuardrails: preflighted worktree under ~/Developer/worktrees/ from current develop; human commit identity; failing test first; make comment-policy-check and make pr-preflight green; heavy work only under make heavy-run; no changes to #5384 evidence, published results, budgets, or tolerances; no live cloud spend; required CI and hosted review before merge.",
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
+      "at": "2026-12-26T16:06:35Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "20261226000000000000000000000006",
+      "session_id": "abac2d77962c40b58a282a12769926a1"
+    }
+  ]
+}
