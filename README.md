@@ -310,7 +310,7 @@ result; not comparable to TPC Benchmark Results."
   | PySpark, SQL | `pyspark --mode sql` | 4.2.0 | 5 |
   | Databend, SQL | `databend` | 1.2.925-patch-16 | 5 |
   | PySpark, DataFrame | `pyspark-df` | 4.2.0 | 3 |
-  | LakeSail, DataFrame | `lakesail-df` | 0.8.0 | 3 |
+  | LakeSail, DataFrame | `lakesail-df` | 0.8.0 | 5 |
 
   On Dask each step's output is collected into one frame for the Delta commit,
   so the largest table must fit in memory on the client. Dask's incremental
@@ -318,9 +318,10 @@ result; not comparable to TPC Benchmark Results."
   against about 1 s.
 
   At scale factor 5 the historical load runs out of CedarDB's working memory in the
-  8 GiB container, and BenchBox's memory check refuses PySpark and LakeSail in
-  DataFrame mode, which it estimates to need 18 GB. LakeSail needs a Sail server
-  that is already running, and the result records that server's version.
+  8 GiB container, and BenchBox's memory check refuses PySpark in
+  DataFrame mode, which it estimates to need 18 GB. LakeSail DataFrame mode needs
+  a Sail server that is already running, and the result records that server's
+  version.
   The ClickHouse Local version is the chDB package version. DataFusion,
   Polars, pandas, Dask, PySpark and LakeSail DataFrame mode keep the warehouse
   in memory, so durability (clause 3.4.6) is not claimed for them.

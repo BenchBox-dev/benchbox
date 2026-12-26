@@ -337,6 +337,7 @@ class TestTpcdiEstimate:
             ("dask", 5.0),
             ("lakesail", 1.0),
             ("lakesail", 3.0),
+            ("lakesail", 5.0),
         ],
     )
     def test_estimate_stays_above_each_measured_peak_by_the_margin(self, platform, scale_factor):

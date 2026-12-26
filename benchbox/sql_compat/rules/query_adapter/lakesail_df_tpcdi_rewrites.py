@@ -14,7 +14,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     engine_package="pyspark",
     server_engine=True,
     qualified_version="0.8.0",
-    largest_scale_passed=3,
+    largest_scale_passed=5,
     strategies={
         "ingest": "arrow_csv",
         "xml": XML_CLIENT,
