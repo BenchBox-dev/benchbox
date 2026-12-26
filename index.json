@@ -68921,17 +68921,12 @@
       "title": "Remove or justify TPC-DI-only platform config overrides"
     },
     "tpcdi-platform-databend-20261223": {
-      "claim": {
-        "expires_at": "2026-12-27T14:10:56Z",
-        "generation": "c00e17926f914f898773051f1b648e01",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-sql-candidate-profiles-20261220"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: support Databend (local container) in SQL mode"
     },
     "tpcdi-platform-ducklake-20261223": {
