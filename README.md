@@ -309,7 +309,7 @@ result; not comparable to TPC Benchmark Results."
   | Trino, SQL | `trino` | 484 | 5 |
   | PySpark, SQL | `pyspark --mode sql` | 4.2.0 | 5 |
   | Databend, SQL | `databend` | 1.2.925-patch-16 | 5 |
-  | PySpark, DataFrame | `pyspark-df` | 4.2.0 | 3 |
+  | PySpark, DataFrame | `pyspark-df` | 4.2.0 | 5 |
   | LakeSail, DataFrame | `lakesail-df` | 0.8.0 | 5 |
 
   On Dask each step's output is collected into one frame for the Delta commit,
@@ -318,8 +318,7 @@ result; not comparable to TPC Benchmark Results."
   against about 1 s.
 
   At scale factor 5 the historical load runs out of CedarDB's working memory in the
-  8 GiB container, and BenchBox's memory check refuses PySpark in
-  DataFrame mode, which it estimates to need 18 GB. LakeSail DataFrame mode needs
+  8 GiB container. LakeSail DataFrame mode needs
   a Sail server that is already running, and the result records that server's
   version.
   The ClickHouse Local version is the chDB package version. DataFusion,

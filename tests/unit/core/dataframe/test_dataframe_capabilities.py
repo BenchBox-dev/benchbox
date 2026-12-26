@@ -338,6 +338,9 @@ class TestTpcdiEstimate:
             ("lakesail", 1.0),
             ("lakesail", 3.0),
             ("lakesail", 5.0),
+            ("pyspark", 1.0),
+            ("pyspark", 3.0),
+            ("pyspark", 5.0),
         ],
     )
     def test_estimate_stays_above_each_measured_peak_by_the_margin(self, platform, scale_factor):
