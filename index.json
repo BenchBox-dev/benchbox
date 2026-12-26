@@ -49598,7 +49598,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "dropped",
       "title": "Remove Delta and Iceberg data left by replaced or interrupted generations"
     },
     "native-direct-parquet-single-pass": {
