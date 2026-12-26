@@ -54,6 +54,15 @@
       "session": "4b35640ebe3b4e25947b9c6de56bfa89",
       "source": "Owner message in session, 2026-12-24 (after the TPC-DI review)",
       "text": "Verbatim: 'whether the sorting or clustering of TPC-DI inputs is allowed by the spec is irrelevant. this is an additional tuning option for users to evaluate how it impacts etl - not an official version'"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T01:16:52Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialog, 2026-12-25 (tracker review, two questions)",
+      "text": "The guide and the closing of #5037 wait for #5357. This replaces decision 4 of 2026-12-24."
     }
   ],
   "description": "Problem: TPC-DI once refused every file layout. The owner chose to offer changed inputs as an opt-in way to study ETL, never as an official result. Outcome: sorted, clustered, split, Parquet and Zstandard inputs work on the engines where they were run for real, and every other layout, format or engine is refused before any file is written.\nDecision gates: an engine is offered only if all 20 warehouse tables equal the plain run and the 258 audit rows pass. The DataFrame digests of the final head need hosted SF 3 evidence before merging.\nGuardrails: the generated source tree and ordinary runs stay byte-identical. Such results are labelled non-standard and are never ranked or published as official. Files whose order or format matters (XML, FINWIRE, change records, Prospect, audit files) are not sorted.",
@@ -192,6 +201,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "cdefb4693af34770854fc02b0679405a",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T01:16:52Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5866caee989f43279f75ff799e0b3fbd",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
