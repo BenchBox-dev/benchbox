@@ -25,6 +25,15 @@
       "session": "ae13e34a5a264bbf8c8ec93f83ac06ef",
       "source": "Owner choice dialog, 2026-12-26, external-table session",
       "text": "Refreshes stay, but start earlier. The self-cancelling case is fixed in the same PR as pr-arm-reopen-repeats-full-ci-20261225."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T22:52:33Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2026-12-26, CI and release simplification session",
+      "text": "Replaces decision 2. pr-arm stops refreshing PRs: #5419 changes to detect and refuse, and the close/reopen code is deleted. With no refresh, the self-cancelling case cannot occur."
     }
   ],
   "description": "## Problem\nWhen develop changes files related to a pull request, pr-arm closes and reopens the PR to start CI on a fresh merge ref (scripts/pr_stale_base.py:180-192). If develop moves again while it waits, it does so again. The second reopen cancels the first CI run, and pr-arm then reads the cancelled checks as failures and refuses. Seen on #5254 on 2026-12-23: reopened at 13:38 and 13:45 UTC after #5259 and #5262 merged, then refused, although nothing in the PR had failed. On a busy develop this repeats and costs a full CI run each time.\n\n## Change\nDo not start another refresh while one that pr-arm started is still running; decide again when it finishes. Do not count checks cancelled by a newer run on the same head as failures.\n\n## Decision gates\n- First check whether a refresh is needed at all for every related change, now that develop does not require up-to-date branches. Prefer removing refreshes to adding rules about them.\n- A real cancellation or failure in the newest run must still refuse.\n\n## Verification rubric\n- Tests: develop moves twice during a wait and only one refresh starts; checks cancelled by a newer run are waited for; a real failure still refuses.\n\n## Guardrails\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip/xfail, loosen a threshold, raise a time limit to hide a failure, bypass a check or lift a hold.\n- Arm only on hosted SHIP for the current head plus green required CI. One `make pr-rerun` for runner noise; a second failure is investigated.\n- Fix in-scope review findings of any severity; dispute wrong ones with evidence. Return to the owner only for a design change, wider scope, a rejected dispute, or a change that weakens a check.",
@@ -105,6 +114,14 @@
       "op": "update",
       "op_id": "a1f52a514d3448258b3929c7c1618648",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T22:52:33Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "27cc96bda59ffd1d6628b4ec5c0eaa66",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
