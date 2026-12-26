@@ -2001,6 +2001,15 @@ jobs:
           uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v -s \
             tests/integration/core/test_tpcdi_concurrent_reader_visibility.py -k "$select"
 
+      - name: Run the TPC-DI DataFrame family on LakeSail with every SQL entry point refused
+        if: matrix.engine == 'lakesail-df'
+        env:
+          BENCHBOX_REQUIRE_LAKESAIL: '1'
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+        run: >
+          uv run --no-sync -- python -m pytest -m resource_heavy -n 0 -v
+          tests/integration/core/test_tpcdi_dataframe_family_scale.py -k lakesail
+
       - name: Show the failed Doris statements in the frontend logs
         if: ${{ failure() && matrix.engine == 'doris' }}
         run: docker compose -f docker/doris/docker-compose.yml exec -T doris bash -s < scripts/tpcdi/doris_failed_reads.sh

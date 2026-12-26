@@ -13,7 +13,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     admitted=True,
     engine_package="pysail",
     qualified_version="0.8.0",
-    server_engine=True,
+    largest_scale_passed=3,
     strategies={
         "ingest": "arrow_csv",
         "xml": XML_CLIENT,

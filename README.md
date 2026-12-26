@@ -273,7 +273,7 @@ Every TPC-DI result carries this label: "Derived from TPC-DI. Not an audited TPC
 result; not comparable to TPC Benchmark Results."
 
 - **Platform and status.** TPC-DI is in beta. It runs in SQL mode on DuckDB,
-  DataFusion, ClickHouse Local (chDB), ClickHouse server, PostgreSQL, CedarDB, StarRocks, Doris, Databend, DuckLake, Hardcharger, GizmoSQL, Trino and PySpark, and in DataFrame mode on Polars
+  DataFusion, ClickHouse Local (chDB), ClickHouse server, PostgreSQL, CedarDB, StarRocks, Doris, Databend, DuckLake, Hardcharger, GizmoSQL, Trino and PySpark, and in DataFrame mode on LakeSail, Polars
   (`--platform polars-df`), DataFusion 55.0.0 (`--platform datafusion-df`),
   pandas 3.0.5 (`--platform pandas-df`), Dask 2026.8.0 (`--platform dask-df`)
   and PySpark 4.2.0 (`--platform pyspark-df`, which needs Java 17 or 21). A
@@ -310,6 +310,7 @@ result; not comparable to TPC Benchmark Results."
   | PySpark, SQL | `pyspark --mode sql` | 4.2.0 | 3 |
   | Databend, SQL | `databend` | 1.2.925-patch-16 | 5 |
   | PySpark, DataFrame | `pyspark-df` | 4.2.0 | 3 |
+  | LakeSail, DataFrame | `lakesail-df` | 0.8.0 | 3 |
 
   On Dask each step's output is collected into one frame for the Delta commit,
   so the largest table must fit in memory on the client. Dask's incremental
@@ -318,7 +319,9 @@ result; not comparable to TPC Benchmark Results."
 
   At scale factor 5 the historical load runs out of CedarDB's working memory in the
   8 GiB container, and BenchBox's memory check refuses PySpark, which it
-  estimates to need 18 GB.
+  estimates to need 18 GB. It refuses LakeSail DataFrame mode at scale factor 5
+  for the same estimate. LakeSail needs a Sail server that is already running,
+  and its version is the `pysail` package version.
   The ClickHouse Local version is the chDB package version. DataFusion,
   Polars, pandas, Dask and PySpark DataFrame mode keep the warehouse in memory,
   so durability (clause 3.4.6) is not claimed for them.
