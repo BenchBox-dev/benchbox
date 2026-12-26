@@ -70848,7 +70848,7 @@
     "tpchavoc-bigquery-republish-20261226": {
       "claim": null,
       "needs": [
-        "recreate-succeeds-or-stops-20261226",
+        "recreate-protect-unrelated-tables-20261226",
         "tpchavoc-bigquery-row-source-order-20261226"
       ],
       "priority": "medium",
