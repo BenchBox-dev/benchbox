@@ -3,7 +3,7 @@
     "A Livy response in the documented shape gives the right rows and count on both platforms, in a test that fails on the old code.",
     "A result above the Livy row limit is reported correctly or refused, never truncated silently."
   ],
-  "description": "## Problem\nFound by reading on 2026-12-26; not run live. execute_query in benchbox/platforms/azure/fabric_spark_adapter.py and synapse_spark_adapter.py reads rows from data[\"values\"]. Livy source code returns SQL rows under data[\"application/json\"][\"data\"]. Every query would then report 0 rows returned, which breaks row-count checks or publishes a wrong count. Loads on these platforms used to fail before any query ran, so this stayed hidden.\n\n## Change\nRead rows from the key Livy sends, sharing the parsing in LivyStatementMixin that already reads table counts (_external_count_rows, added with managed-spark-load-reports-zero-rows-20261226). Livy returns 1,000 rows by default, so a larger result must not be reported as exactly 1,000 rows.\n\n## Guardrails\nLinked worktree; no live cloud run; raise an error rather than report 0 when the output has no rows key. Do not publish Fabric Spark or Synapse Spark results before this is fixed.",
+  "description": "## Problem\nexecute_query on Fabric Spark and Synapse Spark reads rows from a key Livy does not send, so every query would report 0 rows. Livy also returns at most 1,000 SQL rows by default. Found by reading; not run live.\n\n## Change\nRead rows with one shared parser in LivyStatementMixin, ask for a higher row limit when the session is created, and refuse a result that may be cut off.\n\n## Decision gates\n- Output without rows is a failed query, never 0 rows; DDL still succeeds.\n- A result at a known limit is refused, even though a true 1,000-row result is refused too.\n- Do not publish results from these platforms before this merges.\n\n## Verification rubric\nPass: documented-shape responses give the right rows and count on both platforms, in tests that fail on develop; a missing rows key and a result at the limit both fail the query.\nFail: a truncated or unreadable result is recorded as a success.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "sessions": [
     {
       "actor": "external-tables-completion",
@@ -11,6 +11,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "0c8b26e9b6aa47dba0c67d66a9dcb278",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:21:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "634492ab10ce4eca8dd61a00dcc3a1de",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]
