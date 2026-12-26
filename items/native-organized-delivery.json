@@ -9,6 +9,7 @@
     "The site guide native-organized-generation-guide is merged to next and gives CLI examples, non-goals, measured limits for all 44 cells including any failed cell, unsupported configurations, rollback and recovery.",
     "#5037 is closed unmerged with replacement links and its branch kept. No BenchBox release and no unrelated tracker closure."
   ],
+  "closing_note": "All 116 issues of #5037 are listed there as proven (40), superseded (57) or excluded by the owner (19), with pull requests and tests: issuecomment-8095813100. Guide: site #502, merged to next, 44 of 44 cells. #5037 closed unmerged with replacement links; branch fix/native-organized-bounded-defaults kept at 01a35e059b.",
   "context": "Native organized generation only. Owner decisions 2026-12-20 on BenchBox native-organized-bounded-defaults and native-organized-certified-evidence supersede earlier migration requirements. No legacy inputs, existing-data transforms, SSB rebaseline, mandatory companions, plain contract drift or distributed global shuffle. Verify exact revision, checks and review before merging. Record evidence or exact failure; never certify omissions.\n\nAfter both prerequisites, unblock native-organized-generation-guide on site store and verify merged next documentation before closure. Reconcile every #5037 issue as proven, superseded or explicitly excluded with rationale.\n\n2026-12-20: legacy generation is out of scope for this work by owner decision, but it is not yet removed from develop (ef65d45106 still resolves a 'legacy' backend and ships the C tool trees). Removal stays with datagen-p3-legacy-retirement-decision and datagen-p3-legacy-python-generator-retirement; do not claim it here. Worktrees to remove at close: BenchBox.wt-feat-native-organization-contract after #5194 merges (see multipart-organized-worktrees-cleanup-20261220 for the rest).\n\n2026-12-21: Also confirm the BenchBox-dev/benchbox-site native datagen launch blog post has removed the \"(while retaining the delimited source files for cache compatibility)\" caveat once native-direct-parquet-single-pass and native-direct-parquet-converters-and-derived merge.\n\n2026-12-25: the #5037 map is complete and has no issue without a successor (kept at ~/.cache/ntp/map-5037-final.md until it is published with the guide). Left: the remaining Mac cases (count on native-organized-certified-evidence), the evidence pull request, #5357, the converter item with its Spark and Trino loaders, the guide, then closing #5037.",
   "decisions": [
     {
@@ -212,6 +213,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e623b004dd2246378d497f1027617495",
+      "session_id": "39c7d45ebf684cada6c4813f016cbaec"
+    },
+    {
+      "actor": "native-table-registration",
+      "at": "2026-12-26T14:52:14Z",
+      "client": "omp-coding-agent",
+      "generation": "fb1eb42d5d554f5bbba817a257a46866",
+      "op": "finish",
+      "op_id": "f120e13c30c142718508e84536b21b3e",
       "session_id": "39c7d45ebf684cada6c4813f016cbaec"
     }
   ]
