@@ -15,6 +15,8 @@ INGEST_NATIVE = "read_csv"
 XML_CLIENT = "client_python"
 APPLY_TRANSACTION = "update_insert_transaction"
 APPLY_SHADOW_SWAP = "shadow_swap"
+APPLY_INSERT_OVERWRITE = "insert_overwrite"
+SHADOW_APPLY_STRATEGIES = (APPLY_SHADOW_SWAP, APPLY_INSERT_OVERWRITE)
 APPLY_DELTA_COMMIT = "delta_commit"
 EXECUTION_SQL = "sql"
 EXECUTION_DATAFRAME = "dataframe"
@@ -68,7 +70,7 @@ class TPCDIPlatformProfile:
 
     @property
     def shadow_swap(self) -> bool:
-        return self.strategies["apply"] == APPLY_SHADOW_SWAP
+        return self.strategies["apply"] in SHADOW_APPLY_STRATEGIES
 
     @property
     def qualified_packages(self) -> dict[str, str]:
