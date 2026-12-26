@@ -1701,9 +1701,10 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 continue
             fingerprint = entry.location.removeprefix(root).partition("/")[0]
             if fingerprint not in replaceable:
-                sizes = staging.list_sizes(fingerprint)
+                stored = staging.list_stored_files(fingerprint)
                 try:
-                    manifest = read_manifest(staging, sizes, fingerprint)[0] if any(sizes.values()) else None
+                    holds_data = any(file.size for file in stored.values())
+                    manifest = read_manifest(staging, stored, fingerprint)[0] if holds_data else None
                     replaceable[fingerprint] = (
                         manifest is None or (manifest.get("benchmark"), manifest.get("scale")) == identity
                     )

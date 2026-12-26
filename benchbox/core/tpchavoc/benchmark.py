@@ -34,6 +34,9 @@ class TPCHavocBenchmark(TPCHBenchmark):
     DATAGEN_BENCHMARK_KEY = "tpchavoc"
     query_pairs = staticmethod(revenue_probes)
     pair_control = PAIR_CONTROL
+    TRANSLATION_REWRITES = {
+        "bigquery": (("add_row_source_to_fromless_selects", {"dialect": "bigquery", "source": "UNNEST([1])"}),)
+    }
 
     def __init__(
         self,

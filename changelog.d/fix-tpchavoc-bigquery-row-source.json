@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-Havoc queries 7_v8, 12_v8, 13_v8 and 18_v4 run on BigQuery again. BigQuery had rejected them because of the one-row source used in their correlated subqueries."
+    }
+  ]
+}
