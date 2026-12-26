@@ -38854,7 +38854,9 @@
       "claim": null,
       "needs": [
         "compare-uses-one-arbitrary-run-per-query-20261224",
-        "plan-parsers-drop-or-mislabel-published-plan-content-20261224"
+        "plan-parsers-drop-or-mislabel-published-plan-content-20261224",
+        "plan-parsers-mislabel-operators-and-joins-20261226",
+        "plan-compare-and-load-wrong-timings-20261226"
       ],
       "priority": "low",
       "status": "open",
