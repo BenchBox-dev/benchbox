@@ -13,6 +13,7 @@
     "The list of affected load paths, and the check of published results, is recorded in this item.",
     "Pull request merged with required CI and hosted review, with a changelog fragment."
   ],
+  "closing_note": "https://github.com/BenchBox-dev/BenchBox/pull/5382 (merged 2026-12-26 as 2a0e1f7550; CI green, hosted review with no open findings). Only the line ending is removed now, in the row parser and in the column count for tables without a schema. docker-integration run 51925226471: Trino and Presto text minimum and maximum equal between delimited, Delta and Iceberg loads without rtrim. Affected loads: SQLite, and the INSERT path of Trino, Presto and Starburst; no stored result depended on trimmed values.",
   "context": "Found 2026-12-26 while comparing Trino delimited and Delta loads. Reproduced on develop 84e769aa68: 'a|b ' loads as ['a','b']; a tab-delimited line with an empty first column and values x, y loads as ['x','y'].\n\n2026-12-26, gate answered: the reader is reached by SQLite (DelimitedFileHandler) and by the INSERT fallback of Trino, Presto and Starburst; no other adapter reaches it for .tbl, .dat or .csv. No stored result depends on trimmed values: the published SQLite and Trino bundles hold no value or row digests and their row counts equal DuckDB's; TPC-H value digests come from DuckDB; TPC-DS answer files do not come from these loaders. Fix on fix/delimited-loads-keep-spaces.",
   "description": "Problem: RowBatchProcessor._iter_records (benchbox/platforms/base/data_loading.py) calls line.strip() on every unquoted line. A trailing space in the last column is lost, for example in TPC-H l_comment and ps_comment. In a tab-delimited file an empty first or last column is removed too, so the other values move one column left. Outcome: loaded values equal the file, byte for byte.\nDecision gates: before changing code, list every load path that reaches this reader (known: the generic row loader in data_loading.py and Trino, Presto and Starburst through presto_trino_utils.py) and check whether any published result or stored answer depends on trimmed values. If one does, ask the owner before merging. If none does, remove only the line ending.\nGuardrails: preflighted worktree from current develop. Write the failing test first. Skip empty lines as today. Do not change the quoted (csv) path, the bulk loaders or tolerances. No live cloud run.",
   "sessions": [
@@ -47,6 +48,15 @@
       "generation": "beecc372cb8343ada0d6d9004f2e73af",
       "op": "take",
       "op_id": "c5882a909c0246ec8867ec56d0ce9496",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T09:27:19Z",
+      "client": "omp-coding-agent",
+      "generation": "beecc372cb8343ada0d6d9004f2e73af",
+      "op": "finish",
+      "op_id": "885ba27cea9c4a7aa1878974c9d6fd51",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]

@@ -38803,17 +38803,12 @@
       "title": "Load CHAR values on Trino and Presto without trimming them"
     },
     "delimited-row-loads-trim-values-20261226": {
-      "claim": {
-        "expires_at": "2026-12-27T09:27:15Z",
-        "generation": "beecc372cb8343ada0d6d9004f2e73af",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
-      },
+      "claim": null,
       "needs": [
         "trino-presto-load-delta-iceberg-20261225"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Stop row-by-row delimited loads from trimming the first and last column"
     },
     "demote-falsifiability-lint-to-advisory": {
