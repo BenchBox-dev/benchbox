@@ -43291,10 +43291,15 @@
       "title": "Run independent codex/muse provenance review for soundness-gap issue #4765 (Theseus 0.3.1)"
     },
     "external-table-accepted-limits-review-20261225": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T18:22:19Z",
+        "generation": "ded859f92b6d4247b45bab7647d0fd42",
+        "renewals": 0,
+        "worker": "external-tables-athena"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Confirm or fix the remaining accepted limits of external table uploads"
     },
     "external-table-mode-for-spark-based-cloud-platforms-athena-s": {
