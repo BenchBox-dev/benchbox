@@ -4,7 +4,7 @@
     "Unavailable scan and cost figures are shown as unavailable, not as zero.",
     "Any fix is linked, or the item records that none was needed."
   ],
-  "context": "Recorded as not proven when redshift-trust-results closed.",
+  "context": "Recorded as not proven when redshift-trust-results closed.\n\n2026-12-26 local check. Explorer a5c0b860, core 59b017a6d9, two synthetic DuckDB TPC-H SF0.01 bundles (tbl external and native), local build only. Result: the external run is ranked beside the native one with no label. Both are in cohort tpch-sf0.01-power, both ranking eligible, same variant label DuckDB. Compare shows a Same ranking badge and says native is 33 times better. Medians pool the two. The bundle JSON holds table_mode and external_format; results.duckdb has no column for either. Cost shows as unavailable, not zero; no scan field is shown at all. No published bundle has table_mode, so nothing public is wrong today. Smallest label fix is in core: published_variant_id in benchbox/core/results/execution_variant.py and variant_label in _project/scripts/explorer_pipeline/models.py. Unranking also needs an exclusion in models.py and wording in the site's displayEligibility.ts. Not checked: Parquet external, static result pages, Open local result.",
   "description": "## Problem\nResults now record table_mode and external_format, and comparing native with external runs needs an explicit flag. Explorer lives in BenchBox-dev/benchbox-site and has never been checked with an external result. It could rank an external run beside native ones without saying so.\n\n## Change\nLoad one generated, clearly synthetic external bundle into a local Explorer build. If it loads and is labelled or kept apart, record that and close. Otherwise file the smallest fix in the site repository.\n\n## Decision gates\n- How external results should appear (label, filter or separate ranking) is the owner's choice. Show the current behavior before asking.\n- Publishing any external result is out of scope.\n\n## Verification rubric\nPass: a screenshot and the loaded data show table mode, and the external result is not ranked against native results without a label.\nFail: the bundle is rejected, the mode is missing, or it is mixed in silently.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.\n- Never add the synthetic bundle to the published results.\n- In benchbox-site, follow its own AGENTS.md and required checks; the BenchBox make targets do not exist there.",
   "links": [
     "redshift-trust-results",
@@ -26,6 +26,14 @@
       "op": "update",
       "op_id": "9fa9f61b65e744d28aab09b0580128c4",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T14:35:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c5cd54f96ac94e0bbf8b15af0437436e",
+      "session_id": "909a044c33c44a468fd783ec1b2c604a"
     }
   ]
 }
