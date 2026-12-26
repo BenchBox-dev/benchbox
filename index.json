@@ -57630,10 +57630,15 @@
       "title": "Prepare the BenchBox 0.6.0 final release and hand the owner the tag and PyPI approval"
     },
     "release-v0-6-1-decision-20261220": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T14:17:08Z",
+        "generation": "09bf2b07d95a4814ae684ad53d033fc2",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Decide whether to cut 0.6.1 after a few days of 0.6.0 reports"
     },
     "release-v2-probe-runs-head-script-with-merge-ref-permissions-20261119": {
