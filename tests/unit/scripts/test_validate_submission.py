@@ -15,6 +15,7 @@ from benchbox.core.results.platform_timing import (
     unavailable_platform_timing,
 )
 from benchbox.core.results.timer_scope import RecordedRequest
+from benchbox.core.results.timing_fields import PLATFORM_TIMING_STATUSES
 from benchbox.core.validation.stream_checks import reference_for, stream_checks_record
 from benchbox.platforms.base.timing_contract import TimingContractMixin
 from benchbox.validation.bundle import (
@@ -2037,6 +2038,30 @@ class TestCacheControlGate:
         assert len(errors) == 1 and "1 measured Redshift queries have no trusted query ID (Q6)" in errors[0]
         assert warnings == []
         assert self._id_findings(data, allow_partial_validation=True) == ([], [])
+
+    @pytest.mark.parametrize(
+        ("status", "statement", "client_ms", "trusted"),
+        [
+            ("valid", StatementTiming("505", platform_ms=5.0), 100.0, True),
+            ("suspect", StatementTiming("505", platform_ms=5.0), 1.0, False),
+            ("unavailable", StatementTiming("505"), 100.0, False),
+        ],
+    )
+    def test_redshift_query_id_is_trusted_only_when_its_record_is_valid(self, status, statement, client_ms, trusted):
+        timing = build_platform_timing("redshift.sys_query_history", [statement], client_ms=client_ms)
+        assert (timing["status"], timing["requests"][0]["id"]) == (status, "505")
+        assert status == "valid" or timing["reason"]
+        data = self._redshift_bundle(lambda query: query.update(platform_timing=timing))
+        errors, warnings = self._id_findings(data)
+        assert [("(Q6)" in error) for error in errors] == ([] if trusted else [True])
+        assert warnings == []
+        assert self._id_findings(data, allow_partial_validation=True) == ([], [])
+
+    @pytest.mark.parametrize("status", sorted(PLATFORM_TIMING_STATUSES) + ["unconfirmed", None])
+    def test_no_other_status_makes_a_redshift_query_id_trusted(self, status):
+        data = self._redshift_bundle(lambda query: query["platform_timing"].update(status=status, reason="recorded"))
+        errors, _ = self._id_findings(data)
+        assert bool(errors) is (status != "valid")
 
     def test_redshift_queries_with_ids_pass_and_other_platforms_need_none(self):
         assert self._id_findings(self._redshift_bundle()) == ([], [])

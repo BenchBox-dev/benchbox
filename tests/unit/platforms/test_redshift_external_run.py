@@ -496,7 +496,8 @@ NTH_RUN = f"query_id = (SELECT query_id {PROBE_RUNS} ORDER BY query_id LIMIT 1 O
     ],
 )
 def test_cache_probe_reads_the_session_history_itself(make_adapter, monkeypatch, contradiction, error, message):
-    monkeypatch.setattr("time.sleep", lambda _: None)
+    monkeypatch.setattr("benchbox.platforms.redshift.REDSHIFT_HISTORY_RETRY_DELAY_SECONDS", 0)
+    monkeypatch.setattr("tests.integration.platforms._redshift_cache_probe.HISTORY_WAIT_SECONDS", 0)
     session = CachingRedshift()
     adapter = make_adapter()
     session.register("lake", "lineitem", "s3://owner/lineitem", PARQUET_INPUT, {}, "SELECT 17 AS l_discount")

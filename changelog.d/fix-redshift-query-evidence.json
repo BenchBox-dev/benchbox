@@ -20,7 +20,7 @@
       "category": "changed",
       "breaking": false,
       "lead": "Strict validation and `benchbox submit` now refuse a Redshift result with an unidentified query.",
-      "text": "A successful measured query must have a trusted query ID from Redshift's history; the error names each query without one. Throughput, refresh, maintenance and write operations are exempt, because BenchBox never looks up their IDs; strict validation adds a warning with their number. Validation with `--allow-partial-validation` is unchanged. Redshift results that recorded no server timing at all must be run again before they can be submitted.",
+      "text": "A successful measured query must have a trusted query ID from Redshift's history; the error names each query without one. An ID does not count when its timing record is marked unavailable or suspect. Throughput, refresh, maintenance and write operations are exempt, because BenchBox never looks up their IDs; strict validation adds a warning with their number. Validation with `--allow-partial-validation` is unchanged. Redshift results that recorded no server timing at all must be run again before they can be submitted.",
       "platforms": [
         "redshift"
       ]

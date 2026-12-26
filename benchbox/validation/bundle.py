@@ -152,6 +152,7 @@ def _load_timing_field_helpers():
         module.supports_timing_fields,
         module.client_link_timing_problems,
         module.required_timing_problems,
+        module.PLATFORM_TIMING_VALID_STATUS,
         module.THROUGHPUT_LOOKUP_SKIPPED,
     )
 
@@ -164,6 +165,7 @@ def _load_timing_field_helpers():
     supports_timing_fields,
     client_link_timing_problems,
     required_timing_problems,
+    PLATFORM_TIMING_VALID_STATUS,
     THROUGHPUT_LOOKUP_SKIPPED,
 ) = _load_timing_field_helpers()
 
@@ -1791,7 +1793,7 @@ def _validate_redshift_query_ids(data: dict, vr: ValidationResult) -> None:
         timing = q["platform_timing"] if isinstance(q.get("platform_timing"), dict) else {}
         requests = timing["requests"] if isinstance(timing.get("requests"), list) else []
         ids = [r.get("id") for r in requests if isinstance(r, dict) and r.get("kind") == "query"]
-        if ids and all(ids):
+        if timing.get("status") == PLATFORM_TIMING_VALID_STATUS and ids and all(ids):
             continue
         if (
             writes_only
