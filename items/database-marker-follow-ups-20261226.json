@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "A marker table that a refresh run creates does not allow a later replacement (test that fails before the fix).",
+    "On Trino memory and hive catalogs the marker is written and an interrupted load is rebuilt without --force (live container test for at least one).",
+    "After a replacement on ClickHouse Cloud and Firebolt Cloud the database exists again (tests with fake connections).",
+    "Pull request merged with required CI, hosted review and a changelog fragment."
+  ],
+  "context": "Suggested: for 1, record 'made by BenchBox' as an explicit row and check for it, without breaking markers already written by 0.6.1. For 2, build the marker table with the adapter's _ddl_options. For 3, create the database after the drop. Guardrail: no change may let BenchBox replace a database that holds a user's tables without --force. No live cloud spend.",
+  "description": "Found in the platform sweep of 2026-12-26 and left out of the main fix because each is narrow.\n1. A refresh or maintenance run on a user's own complete database creates benchbox_tuning_metadata there (record_refresh_applied, base/tuning_config.py:192), which then counts as the BenchBox marker. On Snowflake a later run of another benchmark without --force dropped the user's customer table. Develop loses it too.\n2. Trino and Presto on memory and hive catalogs reject NOT NULL, so the marker cannot be written and an interrupted load needs --force. BenchBox already strips NOT NULL from benchmark tables there (presto_trino_adapter_base.py:493).\n3. ClickHouse Cloud and Firebolt Cloud drop the database but never create it again, so the rerun cannot connect.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T20:28:53Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1467e1004d5448208d83a77ee1a79577",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
