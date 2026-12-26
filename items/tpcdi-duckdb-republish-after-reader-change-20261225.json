@@ -5,7 +5,13 @@
     "No bundle recorded with xml: webbed is ranked (test or recorded query).",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
-  "context": "2026-12-25: the TPC-DI session owns the dispatch. Run 51843057220 on f001a363e4 published nothing, because GitHub dropped an engine list that contained test container passwords; the fix is on fix/tpcdi-seed-matrix-output. This item waits for the rerun after that fix, not for 51843057220. Code: benchbox/core/results/corpus_rule.py:149, :1765. Separate: tpcdi-ranking-host-mix-20261223 (one Apple M4 result). Decision 2 on tpcdi-organized-output-port.\n\n2026-12-26: published. Hosted seed run https://github.com/BenchBox-dev/BenchBox/actions/runs/51855954398 (develop 7aacf97263, 25 Dec 22:14 UTC) measured DuckDB at SF 3 and SF 5; https://github.com/BenchBox-dev/BenchBox/pull/5365 merged both bundles as 0758021f3c. In both bundles: audit status OK, validity true, xml client_python; TPC_DI_RPS 2533 (SF 3) and 3444 (SF 5). Left: confirm the audit row count, that both scales rank on develop, and that none of the 8 xml: webbed bundles ranks.",
+  "acceptance_met": [
+    "A hosted seed run publishes DuckDB at SF 3 and SF 5 with 258 of 258 audit rows and xml: client_python; run URL recorded here.",
+    "Both scales have a DuckDB entry in the rankings on develop.",
+    "No bundle recorded with xml: webbed is ranked (test or recorded query).",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "2026-12-25: the TPC-DI session owns the dispatch. Run 51843057220 on f001a363e4 published nothing, because GitHub dropped an engine list that contained test container passwords; the fix is on fix/tpcdi-seed-matrix-output. This item waits for the rerun after that fix, not for 51843057220. Code: benchbox/core/results/corpus_rule.py:149, :1765. Separate: tpcdi-ranking-host-mix-20261223 (one Apple M4 result). Decision 2 on tpcdi-organized-output-port.\n\n2026-12-26: published. Hosted seed run https://github.com/BenchBox-dev/BenchBox/actions/runs/51855954398 (develop 7aacf97263, 25 Dec 22:14 UTC) measured DuckDB at SF 3 and SF 5; https://github.com/BenchBox-dev/BenchBox/pull/5365 merged both bundles as 0758021f3c. In both bundles: audit status OK, validity true, xml client_python; TPC_DI_RPS 2533 (SF 3) and 3444 (SF 5). Left: confirm the audit row count, that both scales rank on develop, and that none of the 8 xml: webbed bundles ranks.\n\n2026-12-26: verified on develop with derive_outcome over all 10 DuckDB TPC-DI bundles: the two new ones have lane 'own' and score tpc_di_rps; the 8 webbed ones have no lane and held_reason retired_xml_reader. Audit 258 of 258 in both new bundles.",
   "description": "Problem: all 8 published DuckDB TPC-DI bundles used the retired XML extension, so none is ranked and SF 5 has no ranking at all. The owner decided on 2026-12-24 to replace the reader (done, #5342), rerun, and withdraw the old results from the rankings. Outcome: ranked DuckDB results at SF 3 and SF 5 with the new reader.\nDecision gates: publish only results from merged develop that pass the audit. Do not compare old and new timings. Old bundles stay in history; do not delete them.\nGuardrails: preflighted worktree from current develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). Add new bundles only; do not edit or delete a published bundle. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
     {
@@ -38,6 +44,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3f63cd9cc2e44c609a70419aadc81e90",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T03:15:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6eef9830641a4bca8f1473dbde24d289",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
