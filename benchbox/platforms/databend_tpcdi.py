@@ -8,6 +8,7 @@ from threading import Lock
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.database_hooks import FILENAME_COLUMN, DatabaseAPIHooks, unwrap
+from benchbox.core.tpcdi.hooks import warehouse_rebuild
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE, profile_for
 from benchbox.platforms.mysql_wire_tpcdi import MySqlWireTPCDIHooks, bind_named_parameters, sql_literal
 
@@ -31,7 +32,6 @@ class _Rows(list):
 
 class DatabendTPCDIHooks(DatabaseAPIHooks):
     platform = PLATFORM
-    clone_table = MySqlWireTPCDIHooks.clone_table
     visibility_session = MySqlWireTPCDIHooks.visibility_session
     execute = MySqlWireTPCDIHooks.execute
 
@@ -53,42 +53,50 @@ class DatabendTPCDIHooks(DatabaseAPIHooks):
                 "Start the tested server with docker/databend/docker-compose.yml."
             )
 
-    def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
-        typed = {table: f"{clone}__typed" for table, clone in swaps.items() if table.lower() != SHARED_APPEND_TABLE}
-        try:
-            for table, relation in typed.items():
-                self.drop_table(connection, relation)
-                self.execute(connection, f"CREATE TABLE {relation} LIKE {table}")
-                self.execute(connection, f"INSERT INTO {relation} SELECT * FROM {swaps[table]}")
-            self._swap(connection, typed, swaps)
-        finally:
-            for relation in typed.values():
-                self.drop_table(connection, relation)
-        for clone in swaps.values():
-            self.drop_table(connection, clone)
+    def clone_table(self, connection: Any, table: str, clone: str) -> None:
+        self.drop_table(connection, clone)
+        self.execute(connection, f"CREATE TABLE {clone} LIKE {table}")
+        if table.lower() != SHARED_APPEND_TABLE:
+            self.execute(connection, f"INSERT INTO {clone} SELECT * FROM {table}")
 
-    def _swap(self, connection: Any, typed: Mapping[str, str], swaps: Mapping[str, str]) -> None:
+    def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
         with self._visibility_lock:
-            swapped: list[str] = []
+            swapped: list[tuple[str, str]] = []
             try:
-                for table, relation in typed.items():
-                    self.execute(connection, f"ALTER TABLE {table} SWAP WITH {relation}")
-                    swapped.append(table)
+                for table, clone in swaps.items():
+                    if table.lower() != SHARED_APPEND_TABLE:
+                        self.execute(connection, f"ALTER TABLE {table} SWAP WITH {clone}")
+                        swapped.append((table, clone))
                 for table, clone in swaps.items():
                     if table.lower() == SHARED_APPEND_TABLE:
                         self.execute(connection, f"INSERT INTO {table} SELECT * FROM {clone}")
             except BaseException:
-                for table in reversed(swapped):
-                    self.execute(connection, f"ALTER TABLE {table} SWAP WITH {typed[table]}")
+                for table, clone in reversed(swapped):
+                    self.execute(connection, f"ALTER TABLE {table} SWAP WITH {clone}")
                 raise
+            for clone in swaps.values():
+                self.drop_table(connection, clone)
 
     def open_visibility_connection(self, connection: Any) -> Any:
         adapter: Any = self._adapter
         return adapter.open_session()
 
     def _run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None) -> Any:
+        if rebuild := warehouse_rebuild(sql):
+            return self._rebuild(raw, *rebuild, parameters)
         bound = bind_named_parameters(sql, parameters) if parameters else sql
         return _Rows(row.values() for row in raw.query_iter(bound))
+
+    def _rebuild(self, raw: Any, target: str, select: str, parameters: Mapping[str, Any] | None) -> Any:
+        relation = f"{target}__declared"
+        self._run(raw, f"DROP TABLE IF EXISTS {relation}", None)
+        self._run(raw, f"CREATE TABLE {relation} LIKE {target}", None)
+        try:
+            result = self._run(raw, f"INSERT INTO {relation} {select}", parameters)
+            self._run(raw, f"ALTER TABLE {target} SWAP WITH {relation}", None)
+        finally:
+            self._run(raw, f"DROP TABLE IF EXISTS {relation}", None)
+        return result
 
     def load_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:
         if not paths:

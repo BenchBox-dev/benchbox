@@ -7,7 +7,8 @@ from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.tpcdi.hooks import TPCDIHooks
+from benchbox.core.tpcdi.etl.apply import SHADOW_SUFFIX
+from benchbox.core.tpcdi.hooks import TPCDIHooks, warehouse_rebuild
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
 from benchbox.platforms.clickhouse.statements import prepare_clickhouse_statements
 from benchbox.sql_compat.rules.ddl_optimize.clickhouse_ddl_rewrites import LOWERCASE_IDENTIFIERS
@@ -69,19 +70,23 @@ class _VisibilitySession:
         self.client.close()
 
 
-def _as_declared(client: Any, table: str, clone: str) -> str:
-    declared = client.execute(f"DESCRIBE {table}")
-    if client.execute(f"DESCRIBE {clone}") == declared:
-        return clone
-    relation = f"{clone}__declared"
-    client.execute(f"DROP TABLE IF EXISTS {relation}")
-    client.execute(f"CREATE TABLE {relation} AS {table}")
+def _rebuild(client: Any, target: str, select: str, bound: dict[str, Any] | None) -> Any:
+    def run(sql: str) -> Any:
+        result = None
+        for prepared in prepare_clickhouse_statements(sql):
+            result = client.execute(prepared, bound)
+        return result
+
+    name = target if target.endswith(SHADOW_SUFFIX) else target.lower()
+    relation = f"{name}__declared"
+    run(f"DROP TABLE IF EXISTS {relation}")
+    run(f"CREATE TABLE {relation} AS {name}")
     try:
-        client.execute(f"INSERT INTO {relation} SELECT * FROM {clone} SETTINGS insert_null_as_default = 0")
-    except BaseException:
-        client.execute(f"DROP TABLE {relation}")
-        raise
-    return relation
+        result = run(f"INSERT INTO {relation} {select} SETTINGS insert_null_as_default = 0")
+        run(f"EXCHANGE TABLES {name} AND {relation}")
+    finally:
+        run(f"DROP TABLE IF EXISTS {relation}")
+    return result
 
 
 class ClickHouseLocalTPCDIHooks(TPCDIHooks):
@@ -124,6 +129,8 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
 
     @staticmethod
     def _run(client: Any, sql: str, bound: dict[str, Any] | None) -> Any:
+        if rebuild := warehouse_rebuild(sql):
+            return _rebuild(client, *rebuild, bound)
         result = None
         dropping_table = _DROP_TABLE.match(sql)
         if dropping_table or _CREATE_TABLE.match(sql):
@@ -189,30 +196,23 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
 
     def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
         client = _client(connection)
-        declared: dict[str, str] = {}
-        try:
-            for table, clone in swaps.items():
-                if table.lower() != SHARED_APPEND_TABLE:
-                    declared[table.lower()] = _as_declared(client, table.lower(), clone)
-            with self._visibility_lock:
-                exchanged = []
-                try:
-                    for table, relation in declared.items():
-                        exchange = f"EXCHANGE TABLES {table} AND {relation}"
+        with self._visibility_lock:
+            exchanged = []
+            try:
+                for table, clone in swaps.items():
+                    if table.lower() != SHARED_APPEND_TABLE:
+                        exchange = f"EXCHANGE TABLES {table.lower()} AND {clone}"
                         client.execute(exchange)
                         exchanged.append(exchange)
-                    for table, clone in swaps.items():
-                        if table.lower() == SHARED_APPEND_TABLE:
-                            client.execute(f"INSERT INTO {SHARED_APPEND_TABLE} SELECT * FROM {clone}")
-                except BaseException:
-                    for exchange in reversed(exchanged):
-                        client.execute(exchange)
-                    raise
-        finally:
-            for relation in set(declared.values()).difference(swaps.values()):
-                self.drop_table(connection, relation)
-        for clone in swaps.values():
-            self.drop_table(connection, clone)
+                for table, clone in swaps.items():
+                    if table.lower() == SHARED_APPEND_TABLE:
+                        client.execute(f"INSERT INTO {SHARED_APPEND_TABLE} SELECT * FROM {clone}")
+            except BaseException:
+                for exchange in reversed(exchanged):
+                    client.execute(exchange)
+                raise
+            for clone in swaps.values():
+                self.drop_table(connection, clone)
 
     def drop_table(self, connection: Any, table: str) -> None:
         client = _client(connection)

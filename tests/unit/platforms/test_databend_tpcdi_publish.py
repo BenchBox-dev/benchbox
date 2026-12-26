@@ -10,7 +10,7 @@ from benchbox.platforms.databend_tpcdi import DatabendTPCDIHooks
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
 
-@pytest.mark.parametrize("failing", ["ALTER TABLE account SWAP WITH account_next__typed", "INSERT INTO dimessages"])
+@pytest.mark.parametrize("failing", ["ALTER TABLE account SWAP WITH account_next", "INSERT INTO dimessages"])
 def test_a_failed_publication_swaps_the_replaced_tables_back(failing):
     sent: list[str] = []
 
@@ -28,22 +28,28 @@ def test_a_failed_publication_swaps_the_replaced_tables_back(failing):
         DatabendTPCDIHooks(MagicMock()).publish(connection, swaps)
 
     swapped = [sql for sql in sent if sql.startswith("ALTER TABLE customer")]
-    assert swapped == ["ALTER TABLE customer SWAP WITH customer_next__typed"] * 2
-    assert not any(sql.endswith(f"DROP TABLE IF EXISTS {clone}") for sql in sent for clone in swaps.values())
+    assert swapped == ["ALTER TABLE customer SWAP WITH customer_next"] * 2
+    assert not any(sql.startswith("DROP") for sql in sent)
 
 
-def test_a_published_table_keeps_the_definition_of_the_table_it_replaces() -> None:
+def test_a_rebuilt_table_is_written_once_into_the_declared_definition() -> None:
     sent: list[str] = []
     connection = MagicMock()
     connection.query_iter.side_effect = lambda sql: sent.append(sql) or iter(())
+    hooks = DatabendTPCDIHooks(MagicMock())
 
-    DatabendTPCDIHooks(MagicMock()).publish(connection, {"customer": "customer_next"})
+    hooks.clone_table(connection, "DimAccount", "DimAccount__shadow")
+    hooks.execute(connection, "CREATE OR REPLACE TABLE DimAccount__shadow AS SELECT 1 AS SK_AccountID")
+    hooks.publish(connection, {"DimAccount": "DimAccount__shadow"})
 
-    assert sent.index("CREATE TABLE customer_next__typed LIKE customer") < sent.index(
-        "INSERT INTO customer_next__typed SELECT * FROM customer_next"
-    )
-    assert "ALTER TABLE customer SWAP WITH customer_next__typed" in sent
-    assert "ALTER TABLE customer SWAP WITH customer_next" not in sent
+    assert [sql for sql in sent if not sql.startswith("DROP")] == [
+        "CREATE TABLE DimAccount__shadow LIKE DimAccount",
+        "INSERT INTO DimAccount__shadow SELECT * FROM DimAccount",
+        "CREATE TABLE DimAccount__shadow__declared LIKE DimAccount__shadow",
+        "INSERT INTO DimAccount__shadow__declared SELECT 1 AS SK_AccountID",
+        "ALTER TABLE DimAccount__shadow SWAP WITH DimAccount__shadow__declared",
+        "ALTER TABLE DimAccount SWAP WITH DimAccount__shadow",
+    ]
 
 
 @pytest.mark.parametrize(

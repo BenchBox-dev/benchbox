@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, TPCDIPlatformProfile, profile_for
+from benchbox.core.tpcdi.schema import TABLES
 from benchbox.utils.duckdb_extensions import finish_unfinished_result
 
 if TYPE_CHECKING:
@@ -12,6 +14,16 @@ if TYPE_CHECKING:
 
 DEFAULT_PLATFORM = "duckdb"
 DELTA_ENGINE_SETTINGS: Mapping[str, str | int] = {"TOKIO_WORKER_THREADS": 2}
+
+_REBUILD = re.compile(r"^\s*CREATE\s+OR\s+REPLACE\s+TABLE\s+(\w+)\s+AS\s+((?:SELECT|WITH)\b.*?)[\s;]*$", re.I | re.S)
+_WAREHOUSE_TABLES = frozenset(table.lower() for table in TABLES)
+
+
+def warehouse_rebuild(sql: str) -> tuple[str, str] | None:
+    match = _REBUILD.match(sql)
+    if match is None or match.group(1).lower().partition("__")[0] not in _WAREHOUSE_TABLES:
+        return None
+    return match.group(1), match.group(2)
 
 
 class TPCDIHooks:
