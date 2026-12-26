@@ -8,6 +8,7 @@ from benchbox.core.deployment import deployment_class
 from benchbox.core.removed_options import reject_removed_keywords
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
+from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
 from benchbox.utils.dependencies import check_platform_dependencies, get_dependency_error_message
 
 from .deployment_mode import CLICKHOUSE_DEPLOYMENT_MODE_VALUES, resolve_clickhouse_deployment_mode
@@ -98,6 +99,11 @@ class ClickHouseAdapter(
                     "\nFor more information about chDB, visit: https://github.com/chdb-io/chdb"
                 )
             self._setup_local_mode(config)
+            self.database_marker_write_sql = f"CREATE VIEW IF NOT EXISTS {DATABASE_MARKER} AS SELECT 1"
+            self.database_marker_replaceable_sql = (
+                f"SELECT countIf(name = '{DATABASE_MARKER}') > 0 OR count() = 0 "
+                "FROM system.tables WHERE database = currentDatabase()"
+            )
         elif self.deployment_mode == "cloud":
             import importlib.util
 

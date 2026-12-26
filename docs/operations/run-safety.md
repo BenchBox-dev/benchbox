@@ -61,6 +61,11 @@ Deleting the target database means: a local database file or directory is delete
 is dropped, except Snowflake (drops this benchmark's tables and tuning metadata, keeps the database) and Databricks
 (truncates every table in the schema). Platforms that cannot drop a database refuse the run instead.
 
+Without `--force`, a local DuckDB, SQLite or ClickHouse database that cannot be reused is deleted and rebuilt only if it
+holds a BenchBox marker (written when BenchBox starts loading it) or holds no tables or views. Otherwise the run stops
+and names the file. Incomplete or incompatible databases made by earlier versions have no marker, so they need
+`--force datagen` once.
+
 ## Generation time estimate
 
 Before TPC-H or TPC-DS data generation, and before TPC-H or TPC-DS query generation, BenchBox prints a rough estimate

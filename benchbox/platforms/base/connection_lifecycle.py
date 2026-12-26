@@ -12,12 +12,17 @@ from benchbox.utils.printing import quiet_console
 if TYPE_CHECKING:
     from benchbox.platforms.base.models import ConnectionConfig
 
+DATABASE_MARKER = "benchbox_database_marker"
+_EARLIER_MARKER_TABLES = frozenset({"benchbox_tuning_metadata", "__benchbox_refresh_state__"})
+
 
 class ConnectionLifecycleMixin:
     platform_name: str
     logger: logging.Logger
     connection_pool: Any
     platform_config: dict[str, Any]
+    database_marker_write_sql: str | None = None
+    database_marker_replaceable_sql: str | None = None
 
     def test_connection(self, connection_config: ConnectionConfig | None = None) -> bool:
         try:
@@ -325,6 +330,12 @@ class ConnectionLifecycleMixin:
                     "and dropping it would delete them. Remove them yourself, or re-run with --force datagen "
                     "to drop the whole database."
                 )
+            elif is_file_based and not self.force_recreate and not self._may_delete_database(**connection_config):
+                raise RuntimeError(
+                    f"refusing to delete {db_path}: it has no BenchBox marker, so BenchBox cannot tell that it "
+                    "made this database. It was left unchanged. Use another database path, or re-run with "
+                    "--force datagen to delete and rebuild it."
+                )
             elif is_file_based:
                 db_path_obj = Path(db_path)
                 if db_path_obj.is_file():
@@ -343,6 +354,22 @@ class ConnectionLifecycleMixin:
         except Exception as e:
             self.logger.error(f"Failed to remove database: {e}")
             raise RuntimeError(f"Could not remove existing database: {e}") from e
+
+    def write_database_marker(self, connection: Any) -> None:
+        if self.database_marker_write_sql and not (self.dry_run or getattr(self, "dry_run_mode", False)):
+            connection.execute(self.database_marker_write_sql)
+
+    def _may_delete_database(self, **connection_config) -> bool:
+        from benchbox.platforms.base.validation import ConnectionValidator
+
+        with ConnectionValidator(self, connection_config).create_temporary_connection() as connection:
+            if _EARLIER_MARKER_TABLES.intersection(name.lower() for name in self._get_existing_tables(connection)):
+                return True
+            if not self.database_marker_replaceable_sql:
+                return False
+            result = connection.execute(self.database_marker_replaceable_sql)
+            rows = result if isinstance(result, list) else result.fetchall()
+            return bool(rows[0][0])
 
     def reset_database_in_place(self, **connection_config) -> bool:
         return False

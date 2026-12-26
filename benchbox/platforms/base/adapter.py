@@ -1191,6 +1191,8 @@ class PlatformAdapter(
         benchmark_schema_loader = self._benchmark_schema_loader(benchmark)
         data_dir = Path(benchmark.output_dir) if hasattr(benchmark, "output_dir") else Path(".")
 
+        self.write_database_marker(connection)
+
         if self.table_mode == "external":
             return self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)
 

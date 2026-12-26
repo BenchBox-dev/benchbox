@@ -29,6 +29,7 @@ from benchbox.utils.printing import diagnostic, emit
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.arrow_result import ArrowRows, fetch_result
+from .base.connection_lifecycle import DATABASE_MARKER
 from .base.ddl_helpers import translate_schema_with_tpcds_fk_strip
 from .base.external_scan import (
     detect_external_scan,
@@ -389,6 +390,11 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
     applied_system_defaults = frozenset({"memory_limit", "thread_limit"})
     index_ddl_unsupported_reason: str | None = None
     _catalog_lookup_active: bool = False
+    database_marker_write_sql: str | None = f"CREATE OR REPLACE MACRO {DATABASE_MARKER}() AS 1"
+    database_marker_replaceable_sql: str | None = (
+        f"SELECT EXISTS (SELECT 1 FROM duckdb_functions() WHERE function_name = '{DATABASE_MARKER}') "
+        "OR NOT EXISTS (SELECT 1 FROM duckdb_tables() UNION ALL SELECT 1 FROM duckdb_views() WHERE NOT internal)"
+    )
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)

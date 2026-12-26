@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     )
 
 from .base import DriverIsolationCapability, PlatformAdapter
+from .base.connection_lifecycle import DATABASE_MARKER
 from .base.connection_wrappers import _make_stream_cursor
 from .base.ddl_helpers import translate_schema_with_tpcds_fk_strip
 
@@ -234,6 +235,11 @@ class SQLiteAdapter(PlatformAdapter):
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
     supports_refresh_functions = True
+    database_marker_write_sql = f"CREATE VIEW IF NOT EXISTS {DATABASE_MARKER} AS SELECT 1"
+    database_marker_replaceable_sql = (
+        f"SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = '{DATABASE_MARKER}') "
+        "OR NOT EXISTS (SELECT 1 FROM sqlite_master)"
+    )
 
     @property
     def platform_name(self) -> str:
@@ -405,7 +411,8 @@ class SQLiteAdapter(PlatformAdapter):
         _register_sqlite_compatibility_functions(conn)
 
         conn.execute("PRAGMA foreign_keys = ON")
-        conn.execute("PRAGMA journal_mode = WAL")
+        if not getattr(self, "_validating_database", False):
+            conn.execute("PRAGMA journal_mode = WAL")
         conn.execute("PRAGMA synchronous = NORMAL")
         conn.execute("PRAGMA cache_size = 10000")
         conn.execute("PRAGMA temp_store = MEMORY")
