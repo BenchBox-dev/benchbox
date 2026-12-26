@@ -25,7 +25,7 @@
       "text": "Refuse to replace a view BenchBox cannot show it made. Replace one only in a database that carries the BenchBox marker, or when the view has exactly the form BenchBox writes. Some older external databases may need --force datagen once."
     }
   ],
-  "description": "## Problem\nIn external mode DuckDB runs CREATE OR REPLACE VIEW for each benchmark table (benchbox/platforms/duckdb.py). If the database holds a user's own view called, for example, orders, it is replaced without warning. MotherDuck uses the same function. Hardcharger has its own `_replace_view` with the same effect. The owner's rule is that BenchBox never drops or replaces what it did not create. Only the view definition is lost, not data. Real tables are already protected.\n\n## Change\nBefore replacing a view, check that BenchBox could have made it; otherwise stop and name it. Prefer the pattern of `_refuse_unreplaceable_views` in clickhouse_cloud.py.\n\n## Decision gates\n- Owner: confirm that this limit, accepted on 2026-12-23, should now be fixed. If not, drop this item with that reason.\n- The check must be able to recognise BenchBox's own views from earlier versions. If it cannot without a marker, show the owner the choice between a marker and requiring --force.\n\n## Verification rubric\nPass: a user view with a benchmark table name is left unchanged and the run stops with its name; a second BenchBox external run, and one with a new data folder, still work without extra flags.\nFail: any user view changes, or normal repeat runs start failing.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.",
+  "description": "## Problem\nExternal mode on DuckDB, MotherDuck and Hardcharger runs CREATE OR REPLACE VIEW for each benchmark table. A user's own view with such a name is replaced without warning (reproduced on DuckDB). Only the view definition is lost.\n\n## Change\nBefore replacing a view, show that BenchBox made it: the database carries the BenchBox marker, or the view has exactly the form BenchBox writes. Otherwise stop and name the view. MotherDuck and Hardcharger have no marker, so they use the form check. Follow _refuse_unreplaceable_views in clickhouse_cloud.py.\n\n## Decision gates\n- Decided by the owner: refuse. Some older databases may need --force datagen once.\n- The marker must not allow replacing a view that is clearly not a file view.\n- DuckLake is out of scope: the owner accepted its --force behaviour.\n\n## Verification rubric\nPass: tests on real DuckDB files keep a user's view and stop with its name; a second external run, and one with a new data folder, work without extra options.\nFail: any user view changes, or normal repeat runs stop.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "links": [
     "benchbox/platforms/duckdb.py",
     "benchbox/platforms/motherduck.py",
@@ -64,6 +64,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "15ccb439761d46ddb1186372cc48c5ea",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:21:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5478716e6a8f40ba83f2b1439c81c0eb",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]
