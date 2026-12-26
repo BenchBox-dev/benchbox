@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "The item records whether a real run can produce a repeated path and which adapters share the load path.",
+    "A test shows a repeated path is refused in native and external DuckDB mode, naming the table and file, before any table or view is created.",
+    "A test shows that different files, including equal names in different folders, still load."
+  ],
+  "context": "Found while reviewing the abandoned fix/verified-external-readers worktree.",
+  "description": "## Problem\nIf a table's file list names the same file twice, DuckDB loads its rows twice and reports no error. Reproduced on develop on 2026-12-26 with a hand-made list: `{\"events\": [a.parquet, a.parquet]}`, where a.parquet holds one row, gave two rows in native mode (`load_data`) and in external mode (`create_external_tables`).\nNot known: whether a generator or manifest ever produces such a list, and whether other adapters behave the same. The shared cloud upload already refuses two files with the same upload name (`upload_dataset` in benchbox/platforms/base/dataset_upload.py).\n\n## Change\nRefuse a repeated source file before loading, with an error naming the table and the file. Put one check where native and external loads both get their file list, if such a place exists. Closed PR 5022 (head 88f36363cf) has `validate_unique_table_paths` in benchbox/platforms/base/data_loading.py as a starting point.\n\n## Decision gates\n1. First find out whether a real run can produce a repeated path, and which adapters share the load path. Record both here.\n2. If no real run can produce one, ask the owner whether to add the check or drop this item. Do not build it on assumption.\n\n## Verification rubric\nPass: tests show that a repeated path is refused in native and external mode before any table or view is created, and that different files, including ones with equal names in different folders, still load.\nFail: rows are silently removed instead of refused, or a valid list is refused.\n\n## Guardrails\n- Refuse; never drop the repeat silently.\n- Compare paths only. Do not read or hash file contents, and do not add a file system scan per file at large scale factors.\n- Do not revive the rest of PR 5022, which was closed after its final review rejection.\n- PR 5396 also changes Parquet loading. Check its state before editing the same code.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5022",
+    "external-mixed-source-files-dropped-20261225"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T16:54:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "750e153f3a4f4da5bb0f05c50dcbe5e5",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
