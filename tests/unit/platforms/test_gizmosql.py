@@ -5,8 +5,9 @@ import logging
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pyarrow as pa
 import pytest
@@ -29,6 +30,7 @@ from benchbox.platforms.gizmosql import (
     parse_session_settings,
     setting_literal,
 )
+from benchbox.platforms.gizmosql_tpcdi import GizmoSQLTPCDIHooks
 from tests.utilities.gizmosql_fakes import FakeDriver, FakeGizmoSQLServer
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -1299,3 +1301,17 @@ def test_named_parameters_are_bound_by_position_outside_quoted_text():
 
 def test_a_statement_without_parameters_binds_nothing():
     assert bind_by_position("SELECT 1", {}) == ("SELECT 1", None)
+
+
+def test_tpcdi_sends_an_arrow_table_in_batches_below_the_message_limit() -> None:
+    table = pa.table({"name": ["x" * 100] * 1000})
+    adapter = SimpleNamespace(ingest_batch_bytes=10_000)
+    connection = Mock()
+
+    GizmoSQLTPCDIHooks(adapter).load_arrow(connection, "source", table)
+
+    _, reader = connection.cursor.return_value.adbc_ingest.call_args.args
+    batches = list(reader)
+    assert len(batches) > 1
+    assert max(batch.nbytes for batch in batches) <= 10_000
+    assert sum(batch.num_rows for batch in batches) == 1000

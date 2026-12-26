@@ -5,6 +5,7 @@ from typing import Any
 from benchbox.core.tpcdi.hooks import DuckDBSessionHooks
 
 TPCDI_BENCHMARK_ID = "tpcdi"
+ARROW_BATCH_BYTES = 8 * 1024 * 1024
 
 
 class DuckDBTPCDIHooks(DuckDBSessionHooks):
@@ -24,7 +25,9 @@ class ADBCDuckDBTPCDIHooks(DuckDBTPCDIHooks):
     def load_arrow(self, connection: Any, relation: str, table: Any) -> None:
         cursor = connection.cursor()
         try:
-            cursor.adbc_ingest(relation, table, mode="create", temporary=True)
+            limit = getattr(self._adapter, "ingest_batch_bytes", ARROW_BATCH_BYTES)
+            rows = max(1, table.num_rows * limit // max(table.nbytes, 1))
+            cursor.adbc_ingest(relation, table.to_reader(max_chunksize=rows), mode="create", temporary=True)
         finally:
             cursor.close()
 

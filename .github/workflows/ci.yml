@@ -1842,7 +1842,7 @@ jobs:
               IFS=, read -r -a pairs <<< "$platform_options"
               for pair in "${pairs[@]}"; do option+=(--platform-option "$pair"); done
             fi
-            uv run --no-sync -- python scripts/tpcdi/local_server.py "$platform"
+            uv run --no-sync -- python scripts/tpcdi/local_server.py "$platform" < /dev/null
             BENCHBOX_OUTPUT_DIR="$out" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$exports/$platform" \
               benchbox run --platform "$platform" --benchmark tpcdi --scale 0.01 --phases generate,load,power "${option[@]}" --non-interactive < /dev/null
             if [ -e "$marker" ]; then echo "Java was invoked"; exit 1; fi
