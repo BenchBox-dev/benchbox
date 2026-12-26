@@ -21,6 +21,16 @@ class DuckDBTPCDIHooks(DuckDBSessionHooks):
 
 
 class ADBCDuckDBTPCDIHooks(DuckDBTPCDIHooks):
+    def load_arrow(self, connection: Any, relation: str, table: Any) -> None:
+        cursor = connection.cursor()
+        try:
+            cursor.adbc_ingest(relation, table, mode="create", temporary=True)
+        finally:
+            cursor.close()
+
+    def drop_table(self, connection: Any, table: str) -> None:
+        self.execute(connection, f"DROP TABLE IF EXISTS {table}")
+
     def export_arrow(self, connection: Any, table: str) -> Any:
         cursor = connection.cursor()
         try:
