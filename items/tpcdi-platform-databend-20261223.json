@@ -8,6 +8,15 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
+  "acceptance_met": [
+    "The SQL ran on a real server before the PR opened. The merged PR admits only this engine: profile, hooks and tests, with a completed hosted review and required CI.",
+    "Hosted SF0.01 cell on the merged head: the engine's own audit is 258 of 258 and the 20-table comparison with DuckDB exits 0 with 0 unaccepted differences.",
+    "Reader tests for this engine's publish method pass with at least 20 overlapping reads: each step is seen whole, no table is ever missing, no orphan rows, and prior data is intact after a mid-batch failure (clauses 4.3.5.2, 4.3.5.8).",
+    "Hosted SF3 evidence on the merged head: own audit 258 of 258 within 2 hours and all 20 tables equal to the DuckDB run from the same data.",
+    "If the audit SQL is changed: the 28-case broken-warehouse matrix has 0 disagreements, the original and changed audit agree on DuckDB at SF3 and SF5, and the published result lists each change. If it is not changed, the PR says so.",
+    "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
+    "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
+  ],
   "context": "State 2026-12-23: PostgreSQL profile; schema DDL failed on type TIME. Needs a type map, then a rerun. Local container only. Discovery rounds: 51350685321 and https://github.com/BenchBox-dev/benchbox/actions/runs/51368928051 . Discovery code: branch chore/tpcdi-remaining-engines and the discovery branches named in the tracker history.\n\n2026-12-24: PostgreSQL code is on develop (d4eca2e39f), so discovery can start. The support PR lands after PySpark SQL, one engine at a time.\n\n2026-12-24 statement sweep, run 51601391182: 42 of the ETL and audit units fail on the local container. With ForkDiscoveryGaps; fork PR #279.\n\n2026-12-24: fork #279 merged as 540e37f9e9 (databend_functions), unreleased. Full statement sweep to be rerun, then SF0.01 attempt 1 of 3.\n\n2026-12-24, sweep on the never-merge branch: 6 of 198 units fail (was 42), all from INTERVAL before AND/OR, fork #285. Next: one more sweep, then SF0.01 attempt 1.\n\n2026-12-25, verified from artifacts: SF0.01 attempt 1 PASSED, run 51712706467 at 8f64a1f022 (Databend 1.2.881, draft wheel with fork #285): 198/198 units, 258/258, export identical to DuckDB, 5 of 5 reader, mid-batch and two-change tests. DDL inside a transaction commits it in Databend, so steps publish by shadow table and SWAP WITH (shared StarRocks logic), whole per table. Audit rewrites: the four PostgreSQL rules plus databend_functions; proof matrix still open. Next: SF3 attempt 1 and the proof.\n\n2026-12-25: SF0.1 pre-check on 1.2.881 gave 256/258 (run 51719831239): the server`s join runtime filter drops a matching row; a three-table query reproduces it, 1.2.978-patch-1 is right. No SF3 attempt spent. Decision: no engine setting; move the shared pin to 1.2.925-patch-16 if it proves right, else 1.2.978-patch-1, and refuse older servers for TPC-DI. No Databend result is published. Audit matrix: 28 cases, 0 disagreements, 44 of 44 checks reached; SF3 and SF5 original against changed audit still open.\n\n2026-12-25, verified from the job log: run 51728295661 at af3308cd03, Databend 1.2.925-patch-16, default settings: 198/198 units; SF0.01, SF0.1 and SF3 (attempt 1 of 3) 258/258 with identical exports; matrix 28 cases, 0 disagreements; original and changed audit agree on DuckDB at SF3. SF3 load 284 s, audit 3390 s, server peak 4.4 GiB. Open: SF5, original against changed audit at SF5, SQLGlot 30.41.0.8 adoption, support PR (alone, last in the queue, also moves the shared image pin).\n\n2026-12-25, verified: SF5 PASSED, run 51739230828: 258/258, identical to DuckDB, original and changed audit agree on DuckDB; load 1094 s, audit 3753 s. Tested limit 5. Support PR last in the queue, after SQLGlot 30.41.0.8 is adopted.\n\n2026-12-25, worker report: 80,004 reads over 6,403 SWAP WITH publications, 0 failed (branch af3308cd03).",
   "decisions": [
     {
@@ -117,6 +126,14 @@
       "generation": "c00e17926f914f898773051f1b648e01",
       "op": "take",
       "op_id": "f3469a4d2b51278e8603b850a1ea161a",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T14:11:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4f4efba77ed017d5669ca74d7fb2ace4",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
