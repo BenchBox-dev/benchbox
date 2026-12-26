@@ -3,7 +3,8 @@ from __future__ import annotations
 import datetime
 import json
 import re
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from logging import Logger
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -197,6 +198,62 @@ def has_structured_type(column_types: Sequence[str]) -> bool:
     return any(base_type(type_name) in _STRUCTURED_BASE_TYPES for type_name in column_types)
 
 
+def _insert_batches(
+    cursor: Any,
+    qualified_table: str,
+    column_types: Sequence[str],
+    batches: Iterable[Sequence[Sequence[Any]]],
+    null_token: str | None,
+) -> int:
+    rows_loaded = 0
+    for batch in batches:
+        row_jsons = [
+            json.dumps(
+                [json_cell(cell, kind, null_token) for cell, kind in zip(cells, column_types)],
+                separators=(",", ":"),
+            )
+            for cells in batch
+        ]
+        _flush_inserts(cursor, qualified_table, column_types, row_jsons)
+        rows_loaded += len(row_jsons)
+    return rows_loaded
+
+
+@contextmanager
+def _open_table_batches(table_dir: Path, table_name: str) -> Iterator[Iterable[Any]]:
+    from benchbox.platforms.base.data_loading import is_delta_table_dir, open_delta_table, open_iceberg_table
+
+    if is_delta_table_dir(table_dir):
+        yield open_delta_table(table_dir).to_pyarrow_dataset().scanner(batch_size=_PARQUET_READ_ROWS).to_batches()
+        return
+    with open_iceberg_table(table_dir, table_name) as table:
+        yield table.scan().to_arrow_batch_reader()
+
+
+def _rows_by_column_name(batches: Iterable[Any], names: Sequence[str], label: str) -> Iterator[list[list[Any]]]:
+    for batch in batches:
+        by_lower = {name.lower(): index for index, name in enumerate(batch.schema.names)}
+        missing = [name for name in names if name.lower() not in by_lower]
+        if missing:
+            raise ValueError(f"{label} is missing columns: {', '.join(missing)}")
+        for offset in range(0, batch.num_rows, _PARQUET_READ_ROWS):
+            chunk = batch.slice(offset, _PARQUET_READ_ROWS)
+            columns = [chunk.column(by_lower[name.lower()]).to_pylist() for name in names]
+            yield [list(row) for row in zip(*columns)]
+
+
+def load_table_folder(
+    cursor: Any,
+    table_dir: Path,
+    qualified_table: str,
+    *,
+    columns: Sequence[tuple[str, str]],
+) -> int:
+    with _open_table_batches(table_dir, qualified_table.rsplit(".", 1)[-1]) as batches:
+        rows = _rows_by_column_name(batches, [name for name, _ in columns], f"Table folder {table_dir.name}")
+        return _insert_batches(cursor, qualified_table, [type_name for _, type_name in columns], rows, None)
+
+
 def load_file_batches(
     cursor: Any,
     file_path: Path,
@@ -210,7 +267,6 @@ def load_file_batches(
     if column_types is None:
         column_types = fetch_column_types(cursor, qualified_table)
     column_count = len(column_types)
-    rows_loaded = 0
     batches: Iterator[Sequence[Sequence[Any]]]
 
     if get_data_extension(file_path) == ".parquet":
@@ -222,18 +278,7 @@ def load_file_batches(
         batches = _iter_delimited_rows(file_path, column_count, dialect, dialect.delimiter)
         null_token = dialect.null_marker
 
-    for batch in batches:
-        row_jsons = [
-            json.dumps(
-                [json_cell(cell, kind, null_token) for cell, kind in zip(cells, column_types)],
-                separators=(",", ":"),
-            )
-            for cells in batch
-        ]
-        _flush_inserts(cursor, qualified_table, column_types, row_jsons)
-        rows_loaded += len(row_jsons)
-
-    return rows_loaded
+    return _insert_batches(cursor, qualified_table, column_types, batches, null_token)
 
 
 def normalize_existing_files(file_paths: Any) -> list[Path]:

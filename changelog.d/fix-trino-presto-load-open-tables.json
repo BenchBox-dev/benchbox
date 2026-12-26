@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed Trino and Presto loading Delta and Iceberg tables as 0 rows. The loader now reads the table's current rows, and a table folder that cannot be read fails the load."
+    }
+  ]
+}

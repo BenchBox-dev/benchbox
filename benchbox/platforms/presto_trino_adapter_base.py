@@ -19,6 +19,7 @@ from benchbox.platforms.presto_trino_bulk import BulkLoadSettings, bulk_load_tab
 from benchbox.platforms.presto_trino_utils import (
     fetch_columns,
     load_file_batches,
+    load_table_folder,
     normalize_existing_files,
     show_tables_lower,
     validate_catalog_exists,
@@ -556,6 +557,12 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
         columns = fetch_columns(cursor, qualified_table)
         column_types = [type_name for _, type_name in columns]
 
+        if any(path.is_dir() for path in valid_files):
+            if self.source_catalog:
+                self.logger.warning(f"External-table bulk load skipped for {qualified_table}: it is a table folder")
+            rows_loaded = sum(load_table_folder(cursor, path, qualified_table, columns=columns) for path in valid_files)
+            return rows_loaded, len(valid_files)
+
         if self.source_catalog:
             bulk_rows = bulk_load_table(
                 cursor,
@@ -634,6 +641,8 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
                     )
 
                 except Exception as e:
+                    if any(path.is_dir() for path in normalize_existing_files(file_paths)):
+                        raise RuntimeError(f"Failed to load {table_name} from its table folder: {e}") from e
                     error_str = str(e)
                     self.logger.error(f"Failed to load {table_name}: {error_str[:100]}...")
                     self._log_memory_limit_guidance(error_str)
