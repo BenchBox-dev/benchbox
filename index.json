@@ -28353,6 +28353,13 @@
       "status": "done",
       "title": "Athena Configuration Validation"
     },
+    "athena-load-record-from-ctas-manifest-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Record only the files Athena wrote, so a later load cannot delete another writer's file"
+    },
     "athena-native-stale-staging-files-20261225": {
       "claim": null,
       "needs": [],
