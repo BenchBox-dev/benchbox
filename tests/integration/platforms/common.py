@@ -142,6 +142,9 @@ def install_databricks_stub(monkeypatch, *, catalog: str = "main", schema: str =
         def upload(self, *_args: Any, **_kwargs: Any) -> None:
             return None
 
+        def delete(self, *_args: Any, **_kwargs: Any) -> None:
+            return None
+
     class _WorkspaceClient:
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             self.args = args
@@ -150,6 +153,9 @@ def install_databricks_stub(monkeypatch, *, catalog: str = "main", schema: str =
 
     sdk_module = types.ModuleType("databricks.sdk")
     sdk_module.WorkspaceClient = _WorkspaceClient
+
+    errors_module = types.ModuleType("databricks.sdk.errors")
+    errors_module.NotFound = type("NotFound", (Exception,), {})
 
     root_module = types.ModuleType("databricks")
     root_module.__path__ = []
@@ -160,6 +166,7 @@ def install_databricks_stub(monkeypatch, *, catalog: str = "main", schema: str =
 
     monkeypatch.setitem(sys.modules, "databricks", root_module)
     monkeypatch.setitem(sys.modules, "databricks.sdk", sdk_module)
+    monkeypatch.setitem(sys.modules, "databricks.sdk.errors", errors_module)
     monkeypatch.setitem(sys.modules, "databricks.sql", sql_module)
     monkeypatch.setitem(sys.modules, "databricks.sql.client", client_module)
 

@@ -1395,6 +1395,8 @@ class DatabricksAdapter(PlatformAdapter):
         )
         if reuse_result is not None:
             return reuse_result
+
+        self._delete_uc_manifest(uc_volume_path, workspace)
         uploaded_files: dict[str, Any] = {}
         for table_name, file_path in data_files.items():
             local_paths = self._collect_local_paths_for_table(table_name, file_path)
@@ -1740,11 +1742,26 @@ class DatabricksAdapter(PlatformAdapter):
             self.logger.error(f"Failed to upload {local_path.name} to UC Volume: {e}")
             raise RuntimeError(f"Failed to upload {local_path.name} to {uc_volume_path}: {e}") from e
 
+    @staticmethod
+    def _uc_manifest_target(uc_volume_path: str) -> str:
+        target_path = uc_volume_path.replace("dbfs:", "")
+        if target_path.endswith("/" + MANIFEST_FILENAME):
+            return target_path
+        return target_path.rstrip("/") + "/" + MANIFEST_FILENAME
+
+    def _delete_uc_manifest(self, uc_volume_path: str, workspace: Any) -> None:
+        from databricks.sdk.errors import NotFound
+
+        try:
+            workspace.files.delete(self._uc_manifest_target(uc_volume_path))
+        except NotFound:
+            return
+        except Exception as e:
+            raise RuntimeError(f"Failed to delete the old manifest in {uc_volume_path}: {e}") from e
+
     def _upload_manifest_to_uc_volume(self, manifest_path: Path, uc_volume_path: str, workspace: Any) -> None:
         try:
-            target_path = uc_volume_path.replace("dbfs:", "")
-            if not target_path.endswith("/" + MANIFEST_FILENAME):
-                target_path = target_path.rstrip("/") + "/" + MANIFEST_FILENAME
+            target_path = self._uc_manifest_target(uc_volume_path)
 
             with open(manifest_path, "rb") as fh:
                 content = fh.read()

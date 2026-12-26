@@ -12,7 +12,7 @@ from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, DataGenerationMan
 
 pytest.importorskip("databricks.sdk")
 
-from databricks.sdk.errors import NotFound
+from databricks.sdk.errors import NotFound, PermissionDenied
 from databricks.sdk.service.files import DownloadResponse, FilesAPI, GetMetadataResponse
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -30,6 +30,12 @@ class Volume:
         self.files.upload.side_effect = self._upload
         self.files.download.side_effect = self._download
         self.files.get_metadata.side_effect = self._get_metadata
+        self.files.delete.side_effect = self._delete
+
+    def _delete(self, file_path):
+        if file_path not in self.store:
+            raise NotFound(file_path)
+        del self.store[file_path]
 
     def _upload(self, file_path, contents, *, overwrite=None):
         self.uploads.append(file_path)
@@ -185,6 +191,49 @@ def test_missing_or_unreadable_remote_data_is_uploaded_again(adapter, volume, tm
     load(adapter, tmp_path)
 
     assert f"{ROOT}/orders.tbl" in volume.uploads
+
+
+def test_interrupted_upload_does_not_leave_the_older_dataset_reusable(adapter, volume, tmp_path):
+    write_dataset(tmp_path, dataset())
+    load(adapter, tmp_path)
+    changed = dataset()
+    changed["orders"] = {"tbl": {"orders.tbl": b"x" * 10}}
+    changed["lineitem"] = {"tbl": {"lineitem.tbl.1": b"c" * 5, "lineitem.tbl.2": b"d" * 6}}
+    write_dataset(tmp_path, changed)
+
+    def interrupt(file_path, contents, *, overwrite=None):
+        if file_path.endswith("lineitem.tbl.1"):
+            raise ConnectionError("interrupted")
+        volume._upload(file_path, contents, overwrite=overwrite)
+
+    volume.files.upload.side_effect = interrupt
+    with pytest.raises(RuntimeError, match="interrupted"):
+        load(adapter, tmp_path)
+    assert volume.store[f"{ROOT}/orders.tbl"] == b"x" * 10
+    volume.files.upload.side_effect = volume._upload
+
+    write_dataset(tmp_path, dataset())
+    load(adapter, tmp_path)
+
+    assert volume.store[f"{ROOT}/orders.tbl"] == b"o" * 10
+
+
+def test_failed_manifest_delete_writes_no_data(adapter, volume, tmp_path):
+    write_dataset(tmp_path, dataset())
+    volume.files.delete.side_effect = PermissionDenied("denied")
+
+    with pytest.raises(RuntimeError, match="denied"):
+        load(adapter, tmp_path)
+
+    assert volume.uploads == []
+
+
+def test_first_upload_without_a_remote_manifest_succeeds(adapter, volume, tmp_path):
+    write_dataset(tmp_path, dataset())
+
+    assert load(adapter, tmp_path)
+
+    assert volume.uploads[-1] == f"{ROOT}/{MANIFEST_FILENAME}"
 
 
 def test_reuse_uses_the_adapter_credentials(adapter, tmp_path):

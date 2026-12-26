@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Databricks native loads now reuse unchanged files already in a Unity Catalog Volume instead of uploading them again. A changed, missing or unreadable file still causes a new upload. Not yet verified against a live Databricks workspace."
+      "text": "Databricks native loads now reuse unchanged files already in a Unity Catalog Volume instead of uploading them again. A changed, missing or unreadable file still causes a new upload, and an upload removes the old BenchBox manifest from the folder first, so an interrupted upload is never reused. Not yet verified against a live Databricks workspace."
     }
   ]
 }
