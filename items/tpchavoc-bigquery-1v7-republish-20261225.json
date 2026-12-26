@@ -6,7 +6,7 @@
     "All three bundles pass scripts/validate_submission.py with 0 errors and are on develop through a merged PR with hosted SHIP.",
     "Temporary datasets are gone."
   ],
-  "context": "Approved: owner chose to rerun the three results, choice dialog, 2026-12-25. The dialog did not state the cost; the cap was set afterwards and reported to the owner. Related: live-cloud-benchmark-tpc-variants-experimental owns the wider campaign.\n\n2026-12-25/26: paused, waiting for the owner. SF 0.1 stopped at the gate: 1_v7 ran over 20 minutes without a result, so nothing was published. Cause: the BigQuery form looks up each list element by position (SAFE_OFFSET), which grows with the square of the list length; #5224 had checked it only at SF 0.01. Live tests: separate lists joined by offset work at SF 0.1 (3 s) and SF 1 (9 s) but run out of memory at SF 10; one ARRAY_AGG of STRUCT(price, discount, tax) without ORDER BY runs at SF 10 in 18 s with exact values. Proposed: change the fork's BigQuery form, release, adopt, then rerun. Also: runs load into and reuse the shared tpch_sf*_notuning_noconstraints datasets, whose SF 0.1 copy has the address defect; force_recreate did not reload it. Nothing was replaced. Backups named tpchavoc_sf{01,1,10}_notuning_noconstraints_bak20261225 were created and can be dropped. Spend so far is under USD 0.15.\n\n2026-12-26: waits for tpchavoc-1v7-two-stage-20261226, which replaces the 1_v7 SQL that did not finish here. Restart from SF 0.1 on a develop commit that contains it.",
+  "context": "Approved: owner chose to rerun the three results, choice dialog, 2026-12-25. The dialog did not state the cost; the cap was set afterwards and reported to the owner. Related: live-cloud-benchmark-tpc-variants-experimental owns the wider campaign.\n\n2026-12-25/26: paused, waiting for the owner. SF 0.1 stopped at the gate: 1_v7 ran over 20 minutes without a result, so nothing was published. Cause: the BigQuery form looks up each list element by position (SAFE_OFFSET), which grows with the square of the list length; #5224 had checked it only at SF 0.01. Live tests: separate lists joined by offset work at SF 0.1 (3 s) and SF 1 (9 s) but run out of memory at SF 10; one ARRAY_AGG of STRUCT(price, discount, tax) without ORDER BY runs at SF 10 in 18 s with exact values. Proposed: change the fork's BigQuery form, release, adopt, then rerun. Also: runs load into and reuse the shared tpch_sf*_notuning_noconstraints datasets, whose SF 0.1 copy has the address defect; force_recreate did not reload it. Nothing was replaced. Backups named tpchavoc_sf{01,1,10}_notuning_noconstraints_bak20261225 were created and can be dropped. Spend so far is under USD 0.15.\n\n2026-12-26: waits for tpchavoc-1v7-two-stage-20261226, which replaces the 1_v7 SQL that did not finish here. Restart from SF 0.1 on a develop commit that contains it.\n\n2026-12-26: 1_v7 (#5379) and force_recreate (#5386) merged. Backups of the three tpch_sf datasets end in _bak20261226. SF 0.1 was rebuilt with clean data at 14:40 UTC; the run was cut off at 14:52 by a forced restart of the Mac (21.7 GB billed, nothing published). Before that, three queries failed with 'LEFT SEMI/ANTISEMI JOIN cannot be used without a condition that is an equality'. Fix those before rerunning.",
   "decisions": [
     {
       "actor": "tpchavoc-bigquery-rerun",
@@ -85,6 +85,14 @@
       "generation": "c6de04b7dc8742e7902eca6d7d61a9be",
       "op": "take",
       "op_id": "01a470241cd3466ba0e7ff73703f2f08",
+      "session_id": "0518f47484eb49fdacdd4814564bb6be"
+    },
+    {
+      "actor": "tpchavoc-bigquery-rerun",
+      "at": "2026-12-26T14:59:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "29c75854a574414ab407b3f97f137073",
       "session_id": "0518f47484eb49fdacdd4814564bb6be"
     }
   ]
