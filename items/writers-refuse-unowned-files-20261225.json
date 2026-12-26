@@ -5,7 +5,7 @@
     "A dataset written by v0.6.0 can still be regenerated (test or recorded run).",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
-  "context": "Probed 2026-12-25: Parquet conversion replaced a user's region.parquet; the other writers were read, not run. Code: benchbox/utils/format_converters/parquet_converter.py:217-225, vortex_converter.py:143, core/runner/conversion.py:210-215, core/tpcds_obt/benchmark.py:216-221, utils/native_datagen.py:351-363.",
+  "context": "Probed 2026-12-25: Parquet conversion replaced a user's region.parquet; the other writers were read, not run. Code: benchbox/utils/format_converters/parquet_converter.py:217-225, vortex_converter.py:143, core/runner/conversion.py:210-215, core/tpcds_obt/benchmark.py:216-221, utils/native_datagen.py:351-363.\n\n2026-12-26: Consolidated into native-open-table-atomic-publication-20261226. Close together when that PR merges.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -34,6 +34,14 @@
       "op": "decide",
       "op_id": "d18f09b676f9433f8827fe204ec7080b",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
+      "at": "2026-12-26T16:07:47Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "20261226000000000000000000000011",
+      "session_id": "abac2d77962c40b58a282a12769926a1"
     }
   ]
 }
