@@ -5,7 +5,7 @@
     "benchbox-site PR targeting next passes site build/link checks and hosted review and is merged."
   ],
   "context": "Origin: 2026-12-26 native datagen adversarial review (D13), Owner Decisions A1/A2/A5, and agent://18680 Step 3a/6 review feedback. Targets repository BenchBox-dev/benchbox-site (next branch).",
-  "description": "Problem: benchbox-site next (after #502/#505) omits four direct-Parquet benchmarks from docs/reference/cli/datagen.md, and docs/usage/organized-data-generation.md will be inaccurate once reuse drops SHA-256 checks (Decision A2), sorted Delta/Iceberg writes unsorted tables directly (Step 3b-1), and PySpark/Polars/pandas Parquet support updates (#5396 and Step 4a).\nOutcome: one focused benchbox-site PR targeting next brings datagen.md, organized-data-generation.md, and data-organization-strategies.md into exact parity with BenchBox develop.\nDecision gates: (1) Verify every documented platform, format, CLI flag, and error message directly against BenchBox develop HEAD before opening the site PR. (2) Do not merge into main unless separately authorized; target next only.\nGuardrails: preflighted worktree of BenchBox-dev/benchbox-site under ~/Developer/worktrees/ from origin/next; human commit identity; site build/test checks green; no changes to published Explorer results; required CI and hosted review before merge.",
+  "description": "Problem: benchbox-site next (after #502/#505) omits four direct-Parquet benchmarks from docs/reference/cli/datagen.md, and docs/usage/organized-data-generation.md will be inaccurate once reuse drops SHA-256 checks (native-no-digest-reuse-and-single-evaluator-20261226), sorted Delta/Iceberg writes unsorted tables directly (native-open-table-atomic-publication-20261226), and PySpark/Polars/pandas Parquet support updates (#5396 and dataframe-loads-native-parquet-decimal-20261212).\nOutcome: one focused benchbox-site PR targeting next brings datagen.md, organized-data-generation.md, and data-organization-strategies.md into exact parity with BenchBox develop.\nDecision gates: (1) Verify every documented platform, format, CLI flag, and error message directly against BenchBox develop HEAD before opening the site PR. (2) Do not merge into main unless separately authorized; target next only.\nGuardrails: preflighted worktree of BenchBox-dev/benchbox-site under ~/Developer/worktrees/ from origin/next; human commit identity; site build/test checks green; no changes to published Explorer results; required CI and hosted review before merge.",
   "sessions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
@@ -13,6 +13,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "20261226000000000000000000000008",
+      "session_id": "abac2d77962c40b58a282a12769926a1"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
+      "at": "2026-12-26T16:10:15Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "20261226000000000000000000000023",
       "session_id": "abac2d77962c40b58a282a12769926a1"
     }
   ]
