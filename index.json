@@ -68547,7 +68547,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Republish the DuckDB TPC-DI results measured with the new XML reader"
     },
     "tpcdi-enhanced-parallel-support-decision": {
