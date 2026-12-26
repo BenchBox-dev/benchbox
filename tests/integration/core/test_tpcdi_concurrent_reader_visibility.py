@@ -282,9 +282,13 @@ def loaded_warehouse(
             hooks.execute(session, f"PREPARE shape_probe AS SELECT * FROM {PREPARED_TABLE}")
         yield Warehouse(hooks, connection, runtime, session, spell)
         after = table_shapes(hooks, session)
-        assert after == before, {
-            table: (before[table], after[table]) for table in before if before[table] != after[table]
-        }
+        changed = [
+            (table, old[:3], new[:3])
+            for table in before
+            for old, new in zip(before[table], after[table], strict=True)
+            if old != new
+        ]
+        assert not changed, f"{len(changed)} columns changed: {changed[:12]}"
         if prepare:
             assert hooks.execute(session, "EXECUTE shape_probe").fetchall()
     finally:
