@@ -49644,6 +49644,15 @@
       "status": "open",
       "title": "Remove reuse SHA-256 hashing, unify dataset reuse evaluation, and resolve CLI options once"
     },
+    "native-open-table-atomic-publication-20261226": {
+      "claim": null,
+      "needs": [
+        "native-no-digest-reuse-and-single-evaluator-20261226"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Make multi-file/open-table publication atomic with lock-checked cleanup and direct unsorted Delta/Iceberg"
+    },
     "native-option-explicit-errors": {
       "claim": null,
       "needs": [],
