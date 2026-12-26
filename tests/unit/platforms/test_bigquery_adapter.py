@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base import DriverIsolationCapability
 from benchbox.platforms.bigquery import BigQueryAdapter
 from benchbox.utils.dialect_utils import unqualified_table_names
@@ -1588,6 +1589,65 @@ class TestBigQuerySqlGenerationHelpers:
         assert qualified.startswith("MERGE INTO `test-project.test_dataset.MERGE_OPS_TARGET` AS target")
         assert "FROM `test-project.test_dataset.ORDERS`" in qualified
         assert "USING (" in qualified
+
+    @pytest.mark.parametrize(
+        ("cloud", "local_name", "lost"),
+        [
+            (["gs://b/orders/_delta_log/0.json"], "orders.parquet", "orders.parquet"),
+            (["gs://b/orders/metadata/v1.metadata.json"], "orders.parquet", "orders.parquet"),
+            (["gs://b/orders.parquet"], "orders.tbl", "orders.tbl"),
+            (["gs://b/orders/_delta_log/0.json", "gs://b/more/x.parquet"], None, "gs://b/more/x.parquet"),
+            (["gs://b/orders/metadata/v1.metadata.json", "gs://b/more/x.parquet"], None, "gs://b/more/x.parquet"),
+            (["gs://b/a/_delta_log/0.json", "gs://b/b/_delta_log/0.json"], None, "gs://b/b/_delta_log/0.json"),
+            (["gs://b/orders.parquet", "gs://b/orders.tbl"], None, "gs://b/orders.tbl"),
+        ],
+    )
+    def test_external_sources_that_would_lose_files_are_refused(
+        self, dependencies_available, tmp_path, cloud, local_name, lost
+    ):
+        adapter = BigQueryAdapter(
+            project_id="test-project",
+            dataset_id="test_dataset",
+            storage_bucket="benchbox-bucket",
+            biglake_connection="test-project.us.benchbox",
+        )
+        paths = list(cloud)
+        if local_name:
+            (tmp_path / local_name).write_text("x")
+            paths.append(tmp_path / local_name)
+        with pytest.raises(ConfigurationError, match=f"'orders'.*{re.escape(lost)}"):
+            adapter._external_table_sources("orders", paths)
+
+    def test_a_local_delta_folder_beside_cloud_files_is_refused(self, dependencies_available, tmp_path):
+        (tmp_path / "orders" / "_delta_log").mkdir(parents=True)
+        (tmp_path / "orders" / "_delta_log" / "0.json").write_text("{}")
+        adapter = BigQueryAdapter(
+            project_id="test-project",
+            dataset_id="test_dataset",
+            storage_bucket="benchbox-bucket",
+            biglake_connection="test-project.us.benchbox",
+        )
+        with pytest.raises(ConfigurationError, match=r"'orders'.*gs://b/x\.parquet"):
+            adapter._external_table_sources("orders", [tmp_path / "orders", "gs://b/x.parquet"])
+
+    def test_external_sources_that_all_reach_the_table_are_kept(self, dependencies_available, tmp_path):
+        adapter = BigQueryAdapter(
+            project_id="test-project",
+            dataset_id="test_dataset",
+            storage_bucket="benchbox-bucket",
+            biglake_connection="test-project.us.benchbox",
+        )
+        delta = ["gs://b/orders/_delta_log/0.json", "gs://b/orders/_delta_log/1.json", "gs://b/orders/x.parquet"]
+        assert adapter._external_table_sources("orders", delta)[:2] == ("DELTA_LAKE", ["gs://b/orders/"])
+        iceberg = ["gs://b/orders/metadata/v1.metadata.json", "gs://b/orders/data/x.parquet"]
+        assert adapter._external_table_sources("orders", iceberg)[:2] == ("ICEBERG", iceberg[:1])
+        local = tmp_path / "orders_1.parquet"
+        local.write_text("x")
+        assert adapter._external_table_sources("orders", ["gs://b/orders_0.parquet", local])[:3] == (
+            "PARQUET",
+            ["gs://b/orders_0.parquet"],
+            [(local, local.name)],
+        )
 
     def test_external_table_sources_requires_biglake_for_delta(self, dependencies_available):
         with tempfile.TemporaryDirectory() as tmpdir:

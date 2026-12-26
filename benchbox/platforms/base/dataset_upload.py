@@ -202,6 +202,14 @@ def dataset_identity(benchmark: Any) -> tuple[str, float | None]:
     ) else scale
 
 
+def refuse_ignored_sources(table: str, file_format: str, ignored: Sequence[object]) -> None:
+    if ignored:
+        raise ConfigurationError(
+            f"Table '{table}' mixes data sources. Loading it as {file_format} would leave out "
+            f"{', '.join(map(str, ignored))}. Keep one Delta table, one Iceberg table, or only Parquet files."
+        )
+
+
 def table_source_files(table: str, paths: Sequence[Path]) -> tuple[str, list[tuple[Path, str]], Path | None]:
     directory = next((path for path in paths if (path / "_delta_log").is_dir() or is_iceberg_directory(path)), None)
     if directory is None:
@@ -212,11 +220,7 @@ def table_source_files(table: str, paths: Sequence[Path]) -> tuple[str, list[tup
         file_format = "delta" if (directory / "_delta_log").is_dir() else "iceberg"
         files = directory_files(directory)
         ignored = [path for path in paths if not path.is_relative_to(directory)]
-    if ignored:
-        raise ConfigurationError(
-            f"Table '{table}' mixes data sources. Loading it as {file_format} would leave out "
-            f"{', '.join(map(str, ignored))}. Keep one Delta folder, one Iceberg folder, or only Parquet files."
-        )
+    refuse_ignored_sources(table, file_format, ignored)
     return file_format, files, directory
 
 
