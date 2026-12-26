@@ -475,11 +475,18 @@ def _havoc_1_v7_findings(empty_tpch, tmp_path: Path) -> set[tuple[str, str, str,
     return {f.key for f in report.unexplained if f.check == "error"}
 
 
-def test_the_sqlite_list_aggregate_dispatch_omission_fails_the_gate(empty_tpch, tmp_path, monkeypatch):
-    from benchbox.core.tpchavoc import dialect_compat
+def test_untranslated_sqlite_sql_fails_the_gate(empty_tpch, tmp_path, monkeypatch):
+    from benchbox.core.tpchavoc import benchmark
 
     assert _havoc_1_v7_findings(empty_tpch, tmp_path) == set()
-    monkeypatch.setattr(dialect_compat, "LIST_AGGREGATE_DIALECTS", dialect_compat.LIST_AGGREGATE_DIALECTS - {"sqlite"})
+    rewrite = benchmark.rewrite_dialect_variant
+    monkeypatch.setattr(
+        benchmark,
+        "rewrite_dialect_variant",
+        lambda query_id, query, target: (
+            "SELECT LIST_SUM(LIST(l_tax)) FROM lineitem" if target == "sqlite" else rewrite(query_id, query, target)
+        ),
+    )
     assert _havoc_1_v7_findings(empty_tpch, tmp_path) == {("tpchavoc", "1_v7", "sqlite", "error")}
 
 

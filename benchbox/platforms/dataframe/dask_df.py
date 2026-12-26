@@ -6,12 +6,13 @@ from __future__ import annotations
 
 import json
 import logging
-import re
+import os
 import shutil
 import tempfile
 from collections import Counter
 from dataclasses import asdict
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -28,10 +29,12 @@ except ImportError:
 
 try:
     import pandas as pd
+    import pyarrow as pa
 
     PANDAS_AVAILABLE = True
 except ImportError:
     pd = None
+    pa = None
     PANDAS_AVAILABLE = False
 
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
@@ -69,7 +72,6 @@ _RESOURCE_ENVELOPE_PATTERNS = (
     "memory budget",
     "memoryerror",
 )
-_DEFAULT_LOCAL_MEMORY_LIMIT = "2GB"
 _DEFAULT_LOCAL_WORKER_CAP = 2
 _DEFAULT_LOCAL_THREADS_PER_WORKER_CAP = 2
 _SINGLE_PARTITION_MAX_INPUT_BYTES = 64 * 1024 * 1024
@@ -82,21 +84,20 @@ def _estimated_in_memory_bytes(path: Path) -> int:
     return size * _COMPRESSED_INPUT_EXPANSION if Path(path).suffix.lower() in _COMPRESSED_INPUT_SUFFIXES else size
 
 
+def _restore_partition_types(part: Any, declared: dict[str, Any]) -> Any:
+    changed = {name: dtype for name, dtype in declared.items() if part[name].dtype != dtype}
+    if not changed:
+        return part
+    restored = part.copy(deep=False)
+    for name, dtype in changed.items():
+        values = part[name].astype(object)
+        array = pa.array(values.where(values.notna(), None).tolist(), type=dtype.pyarrow_dtype)
+        restored[name] = pd.Series(pd.arrays.ArrowExtensionArray(array), index=part.index)
+    return restored
+
+
 class DaskResourceEnvelopeError(RuntimeError):
     pass
-
-
-def _cap_default_memory_limit(memory_limit: str) -> str:
-    match = re.match(r"^\s*(\d+(?:\.\d+)?)\s*(gib|gb)\s*$", memory_limit, re.IGNORECASE)
-    if match is None:
-        return memory_limit
-
-    value = float(match.group(1))
-    if value < 1:
-        return "1GB"
-    if value > 2:
-        return _DEFAULT_LOCAL_MEMORY_LIMIT
-    return memory_limit
 
 
 _LOCAL_SCHEDULER_ENGINES = {
@@ -260,9 +261,6 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
                 _DEFAULT_LOCAL_THREADS_PER_WORKER_CAP,
             )
 
-        if not self._memory_limit_configured and defaults.memory.memory_limit is not None:
-            self._memory_limit = _cap_default_memory_limit(defaults.memory.memory_limit)
-
         if defaults.memory.spill_to_disk:
             self._spill_to_disk = True
 
@@ -319,8 +317,18 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
                 if self._spill_directory is not None:
                     cluster_kwargs["local_directory"] = str(self._spill_directory)
 
-                self._cluster = LocalCluster(**cluster_kwargs)
-                self._client = Client(self._cluster)
+                before = dict(os.environ)
+                try:
+                    self._cluster = LocalCluster(**cluster_kwargs)
+                    self._client = Client(self._cluster)
+                finally:
+                    self._cluster_environment = {
+                        key: (before.get(key), value) for key, value in os.environ.items() if before.get(key) != value
+                    }
+                if self._memory_limit is None and hasattr(self._client, "scheduler_info"):
+                    workers = self._client.scheduler_info()["workers"].values()
+                    applied = min((worker["memory_limit"] for worker in workers), default=None)
+                    self._memory_limit = f"{applied / 2**30:.2f}GiB" if applied else None
                 deadline = current_run_deadline()
                 if deadline is not None:
                     deadline.register_diagnostic(self, "dask cluster state", self._cluster_state)
@@ -382,7 +390,18 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
                 logger.debug(f"Failed to close Dask cluster: {e}")
             self._cluster = None
 
+        self._restore_cluster_environment()
         self._cleanup_owned_spill_directory()
+
+    def _restore_cluster_environment(self) -> None:
+        for key, (previous, value) in getattr(self, "_cluster_environment", {}).items():
+            if os.environ.get(key) != value:
+                continue
+            if previous is None:
+                del os.environ[key]
+            else:
+                os.environ[key] = previous
+        self._cluster_environment = {}
 
     def _cleanup_owned_spill_directory(self) -> None:
         if not getattr(self, "_owns_spill_directory", False):
@@ -407,6 +426,15 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
     @property
     def platform_name(self) -> str:
         return "Dask"
+
+    def restore_declared_types(self, df: DaskDF) -> DaskDF:
+        declared = {name: dtype for name, dtype in df._meta.dtypes.items() if isinstance(dtype, pd.ArrowDtype)}
+        return df.map_partitions(partial(_restore_partition_types, declared=declared), meta=df._meta)
+
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.dataframe.dask_df_tpcdi import DaskDataFrameTPCDIHooks
+
+        return DaskDataFrameTPCDIHooks()
 
     def create_etl_context(self, partitions: int = 4) -> Any:
         from benchbox.platforms.dataframe.pandas_family_etl import PandasEtlContext
@@ -504,6 +532,8 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
 
     OBSERVED_ENGINE_SOURCE = "runtime_state"
 
+    closes_after_run = True
+
     def observe_execution_engine(self, lazy: Any) -> str | None:
         from dask.base import get_scheduler
 
@@ -545,7 +575,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
             f"use_distributed={self.use_distributed}, "
             f"n_workers={self.n_workers}, "
             f"threads_per_worker={self.threads_per_worker}, "
-            f"memory_limit={getattr(self, '_memory_limit', None) or 'unbounded'}, "
+            f"memory_limit={getattr(self, '_memory_limit', None) or 'dask default'}, "
             f"spill_to_disk={getattr(self, '_spill_to_disk', False)}, "
             "spill_directory="
             f"{getattr(self, '_spill_directory', None) or getattr(self, '_configured_spill_directory', None) or 'default'}"

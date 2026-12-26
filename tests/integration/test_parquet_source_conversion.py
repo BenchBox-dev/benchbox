@@ -23,19 +23,20 @@ pytestmark = [
 )
 def test_tables_converted_from_parquet_keep_every_row(tmp_path: Path, name: str, table_format: str) -> None:
     _skip_unless_extensions(table_format)
-    generate = ["datagen", "--benchmark", name, "--scale", "0.01", "--format", "parquet", "--output", str(tmp_path)]
-    convert = ["convert", "--input", str(tmp_path), "--format", table_format, "--benchmark", name]
+    dataset = tmp_path / f"{name}_sf001"
+    generate = ["datagen", "--benchmark", name, "--scale", "0.01", "--format", "parquet", "--output", str(dataset)]
+    convert = ["convert", "--input", str(dataset), "--format", table_format, "--benchmark", name]
     for command in (generate, convert):
         result = run_cli_command(command)
         assert result.returncode == 0, result.stdout + result.stderr
 
-    tables = json.loads((tmp_path / MANIFEST_FILENAME).read_text(encoding="utf-8"))["tables"]
+    tables = json.loads((dataset / MANIFEST_FILENAME).read_text(encoding="utf-8"))["tables"]
     connection = duckdb.connect()
     try:
         connection.execute(f"LOAD {table_format}")
         for table, data in tables.items():
-            source = [str(tmp_path / entry["path"]) for entry in data["formats"]["parquet"]]
-            target = tmp_path / data["formats"][table_format][0]["path"]
+            source = [str(dataset / entry["path"]) for entry in data["formats"]["parquet"]]
+            target = dataset / data["formats"][table_format][0]["path"]
             relation = f"read_vortex('{target}')"
             if table_format == "ducklake":
                 catalog = target / "metadata.ducklake"

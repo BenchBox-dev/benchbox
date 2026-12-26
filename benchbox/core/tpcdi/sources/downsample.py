@@ -6,8 +6,8 @@ import itertools
 import os
 import re
 import shutil
-import tempfile
 import time
+import uuid
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
@@ -686,7 +686,8 @@ def downsample(
     source_manifest = _check_source(root)
     fraction = float(target_scale) / SOURCE_SCALE
     out.parent.mkdir(parents=True, exist_ok=True)
-    partial = Path(tempfile.mkdtemp(prefix=f".{out.name}.", suffix=".partial", dir=out.parent))
+    partial = out.parent / f".{out.name}.{uuid.uuid4().hex}.partial"
+    partial.mkdir()
     try:
         result = _downsample(root, partial, float(target_scale), fraction, seed, source_manifest, covered_tax_rates)
         if out.exists():

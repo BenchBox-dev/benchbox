@@ -4,7 +4,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "`benchbox uploads <root-uri>` lists the dataset folders BenchBox uploaded under a staging location, and `--delete <fingerprint>` removes the ones you name after you confirm (or pass `--yes`). Only files listed in the dataset's manifest are deleted. External tables that use a deleted folder stop working."
+      "text": "`benchbox uploads <root-uri>` lists the dataset folders BenchBox uploaded under a staging location, and `--delete <fingerprint>` removes the ones you name after you confirm (or pass `--yes`). Only files listed in the dataset's manifest are deleted. External tables that use a deleted folder stop working. Not yet verified on live cloud storage."
     }
   ]
 }

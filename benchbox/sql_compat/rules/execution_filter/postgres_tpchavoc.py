@@ -14,22 +14,8 @@ POSTGRES_TPCHAVOC_SKIPS: dict[str, str] = {
     "13_v9": "PostgreSQL-family engines reject aggregate expressions inside window definitions.",
 }
 
-POSTGRES_DUCKDB_BACKED_TPCHAVOC_SKIPS: dict[str, str] = {
-    "1_v7": (
-        "The PostgreSQL form of the LIST aggregate variant reads its arrays with a multi-argument `UNNEST`, which "
-        "DuckDB rejects (`No function matches the given name and argument types 'unnest(DECIMAL(15,2)[], "
-        "DECIMAL(15,2)[])'`), and this engine can plan a query in DuckDB."
-    ),
-}
-
-_POSTGRES_TPCHAVOC_PLATFORM_SKIPS: dict[str, dict[str, str]] = {
-    "pg-duckdb": {**POSTGRES_TPCHAVOC_SKIPS, **POSTGRES_DUCKDB_BACKED_TPCHAVOC_SKIPS},
-    "pg-mooncake": {**POSTGRES_TPCHAVOC_SKIPS, **POSTGRES_DUCKDB_BACKED_TPCHAVOC_SKIPS},
-    "timescaledb": POSTGRES_TPCHAVOC_SKIPS,
-}
-
-for _platform, _platform_skips in _POSTGRES_TPCHAVOC_PLATFORM_SKIPS.items():
-    for _query_id, _reason in _platform_skips.items():
+for _platform in ("pg-duckdb", "pg-mooncake", "timescaledb"):
+    for _query_id, _reason in POSTGRES_TPCHAVOC_SKIPS.items():
         REGISTRY.register(
             CompatibilityDecision(
                 rule_id=f"execution_filter.{_platform}.tpchavoc.{_query_id}",

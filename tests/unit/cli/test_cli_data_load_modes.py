@@ -457,6 +457,25 @@ class TestCLIDataLoadModes:
             execution_context.compression_level,
         ) == (enabled, compression_type, level)
 
+    def test_quick_restart_of_a_tpcdi_run_saved_without_compression(self):
+        saved = {
+            "database": "duckdb",
+            "benchmark": "tpcdi",
+            "scale": 0.01,
+            "phases": ["generate", "load", "power"],
+            "tuning_mode": "notuning",
+            "table_mode": "native",
+            "compress_data": False,
+            "compression_type": "none",
+        }
+
+        with _mock_quick_restart(saved) as mocks:
+            result = self.runner.invoke(cli, ["run"])
+
+        assert result.exit_code == 0, result.output
+        config = mocks["orchestrator"].return_value.execute_benchmark.call_args.args[0]
+        assert (config.name, config.compress_data) == ("tpcdi", False)
+
     @pytest.mark.parametrize(
         ("table_format", "codec"),
         [("parquet", "zstd"), ("parquet:snappy", "snappy")],

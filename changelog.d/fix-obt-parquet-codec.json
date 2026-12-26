@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DS One Big Table Parquet files now use the requested codec (zstd by default, or snappy, gzip or none) instead of always Snappy. Data generated earlier is regenerated once."
+    }
+  ]
+}

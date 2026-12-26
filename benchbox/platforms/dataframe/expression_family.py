@@ -44,6 +44,7 @@ from benchbox.platforms.dataframe.unified_frame import (
     UnifiedLazyFrame,
     UnifiedWhen,
     _defer_datafusion_operation,
+    datafusion_average,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.hive_paths import hive_partition_keys, require_hive_parquet_support
@@ -396,9 +397,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
             return UnifiedExpr(F.avg(column))
 
         if platform == "DataFusion":
-            from datafusion import functions as df_f
-
-            return UnifiedExpr(df_f.avg(df_col(column)))
+            return UnifiedExpr(datafusion_average(df_col(column)))
 
         import polars as pl
 

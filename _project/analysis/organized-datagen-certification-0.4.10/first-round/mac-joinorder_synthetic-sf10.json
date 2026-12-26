@@ -1,0 +1,121 @@
+{
+  "command": [
+    "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10/.venv/bin/python",
+    "-m",
+    "_project.scripts.measure_datagen_organized",
+    "--released-wheel",
+    "~/.cache/ntp/cert/benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+    "--workdir",
+    "~/Developer/benchmark_runs/cert-joinorder_synthetic-10",
+    "--case",
+    "joinorder_synthetic",
+    "--scales",
+    "10",
+    "--runs",
+    "3",
+    "--timeout",
+    "900",
+    "--validation-timeout",
+    "3600",
+    "--report",
+    "~/.cache/ntp/cert/mac/joinorder_synthetic-10.json"
+  ],
+  "started_at": "2026-12-25T12:01:34.653016+00:00",
+  "host": {
+    "key": "macos-arm64",
+    "hostname": "redacted",
+    "platform": "macOS-27.0.1-arm64-arm-64bit",
+    "cpu_model": "Apple M4",
+    "cpus": 10,
+    "loadavg_start": [
+      2.36865234375,
+      2.494140625,
+      2.67578125
+    ],
+    "free_disk_bytes": 66996785152,
+    "storage": {
+      "workdir": "~/Developer/benchmark_runs/cert-joinorder_synthetic-10",
+      "target": "/System/Volumes/Data",
+      "source": "/dev/disk3s5",
+      "fstype": "apfs",
+      "system_data_volume": true
+    },
+    "python": "3.12.15",
+    "github": {
+      "GITHUB_RUN_ID": null,
+      "GITHUB_RUN_ATTEMPT": null,
+      "GITHUB_JOB": null,
+      "RUNNER_NAME": null,
+      "ImageVersion": null
+    }
+  },
+  "evidence": {
+    "wheel": {
+      "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+      "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+      "version": "0.4.10"
+    },
+    "source_revision": "d69571a119fc34aa5f64f11f6ff3604101f191e6",
+    "source_dirty": false,
+    "hostname": "redacted",
+    "cpu_model": "Apple M4"
+  },
+  "limitations": [
+    "Both arms write Zstandard. The plain Parquet budgets were measured with Snappy and are unchanged.",
+    "One Python bytecode cache serves every worker of the run and both arms of each case are run once, untimed, at SF 0.01 before its first timed sample, so the timed window excludes compiling Python source."
+  ],
+  "settings": {
+    "codec": "zstd",
+    "row_group_rows": 122880,
+    "runs": 3,
+    "worker_timeout_s": 900.0,
+    "validation_timeout_s": 3600.0,
+    "validation_memory_limit_mib": 9830,
+    "cleared_thread_env": [
+      "RAYON_NUM_THREADS",
+      "RAYON_RS_NUM_CPUS",
+      "OMP_NUM_THREADS",
+      "OMP_THREAD_LIMIT",
+      "ARROW_IO_THREADS"
+    ],
+    "budget_basis": "2x the plain Parquet budgets of docs/internal/adr/adr-benchbox-datagen.md: median wall time and every sample's peak RSS.",
+    "rss_accounting": "The larger of the worker OS high-water mark at work completion and the process-tree peak sampled every 20 ms during the work window.",
+    "diagnostic_reason": null
+  },
+  "complete": false,
+  "ok": false,
+  "run_failures": [],
+  "warmup_failures": [],
+  "results": [
+    {
+      "case": "joinorder_synthetic",
+      "scale": 10.0,
+      "table": "cast_info",
+      "layout": {
+        "mode": "z_order",
+        "spec": {
+          "version": 1,
+          "parquet": {
+            "row_group_rows": 122880
+          },
+          "clustering": {
+            "method": "zorder",
+            "columns": [
+              "movie_id",
+              "person_id"
+            ],
+            "bits_per_column": 64
+          }
+        }
+      },
+      "plain_budget": [
+        100.0,
+        1024
+      ],
+      "organized_budget": null,
+      "verdict": "missing sample",
+      "detail": "cell not finished",
+      "samples": []
+    }
+  ]
+}

@@ -56,7 +56,31 @@ def _refresh_column_type(sql_type: str, nullable: bool) -> str:
     return f"Nullable({base})" if nullable else base
 
 
-class ClickHouseLocalAdapter(ClickHouseAdapter):
+class ClickHouseTPCDILayoutGuard:
+    def run_enhanced_benchmark(self: Any, benchmark: Any, **run_config: Any) -> BenchmarkResults:
+        if _is_tpcdi(benchmark):
+            self._validate_tpcdi_layout()
+        return super().run_enhanced_benchmark(benchmark, **run_config)
+
+    def _benchmark_schema_loader(self: Any, benchmark: Any) -> Callable[[Any], dict[str, int]] | None:
+        if _is_tpcdi(benchmark):
+            self._validate_tpcdi_layout()
+            return lambda connection: benchmark.run_skipped_data_load(self, connection)
+        return super()._benchmark_schema_loader(benchmark)
+
+    def _validate_tpcdi_layout(self: Any) -> None:
+        from benchbox.core.run_service import RunRefusedError
+
+        config = self.user_tuning_configuration()
+        if config is not None:
+            tables = sorted(name for name, tuning in config.table_tunings.items() if tuning.has_any_tuning())
+            if tables:
+                raise RunRefusedError(
+                    f"TPC-DI uses a fixed {self.platform_name} table layout; remove table tuning for {', '.join(tables)}."
+                )
+
+
+class ClickHouseLocalAdapter(ClickHouseTPCDILayoutGuard, ClickHouseAdapter):
     plan_capture_phase_eligible = True
     supports_refresh_functions = True
     supports_native_refresh_ingest = True
@@ -78,27 +102,6 @@ class ClickHouseLocalAdapter(ClickHouseAdapter):
         config = dict(config)
         config[DEPLOYMENT_SELECTOR_OPTION] = "local"
         return super().from_config(config)
-
-    def run_enhanced_benchmark(self, benchmark: Any, **run_config: Any) -> BenchmarkResults:
-        if _is_tpcdi(benchmark):
-            self._validate_tpcdi_layout()
-        return super().run_enhanced_benchmark(benchmark, **run_config)
-
-    def _benchmark_schema_loader(self, benchmark: Any) -> Callable[[Any], dict[str, int]] | None:
-        if _is_tpcdi(benchmark):
-            return lambda connection: benchmark.run_skipped_data_load(self, connection)
-        return super()._benchmark_schema_loader(benchmark)
-
-    def _validate_tpcdi_layout(self) -> None:
-        from benchbox.core.run_service import RunRefusedError
-
-        config = self.user_tuning_configuration()
-        if config is not None:
-            tables = sorted(name for name, tuning in config.table_tunings.items() if tuning.has_any_tuning())
-            if tables:
-                raise RunRefusedError(
-                    f"TPC-DI uses a fixed ClickHouse Local table layout; remove table tuning for {', '.join(tables)}."
-                )
 
     def tpcdi_hooks(self) -> Any:
         from benchbox.platforms.clickhouse_local_tpcdi import ClickHouseLocalTPCDIHooks

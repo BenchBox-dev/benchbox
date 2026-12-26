@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "TPC-DI in SQL mode on StarRocks, Trino and PySpark has now passed scale factor 5, so runs at that scale no longer warn."
+    }
+  ]
+}

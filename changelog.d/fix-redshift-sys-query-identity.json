@@ -5,7 +5,7 @@
       "category": "fixed",
       "breaking": false,
       "lead": "Redshift query timing now comes from the query you ran, on every deployment type.",
-      "text": "Provisioned clusters, including RA3 and RG, now report result-cache hits, planning time and compile time from SYS_QUERY_HISTORY, as Serverless already did. BenchBox matches history by session, statement text and run order, and reports timing as unavailable when history does not match what it submitted.",
+      "text": "Provisioned clusters, including RA3 and RG, now report result-cache hits, planning time and compile time from SYS_QUERY_HISTORY, as Serverless already did. BenchBox matches history by session, statement text and run order, and reports timing as unavailable when history does not match what it submitted. Not yet verified on a live Redshift endpoint.",
       "details": [
         "Redshift results no longer include placeholder values for scanned bytes (always zero), CPU time (a copy of elapsed time) or slots (always one). These were never measurements. Treat them as missing in older results."
       ],

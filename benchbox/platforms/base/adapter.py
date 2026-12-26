@@ -117,7 +117,10 @@ def _rejecting_removed_keywords(from_config: Callable[..., Any]) -> Callable[...
     def checked(cls: type, config: Mapping[str, Any], *args: Any, **kwargs: Any) -> Any:
         if isinstance(config, Mapping):
             reject_removed_adapter_keywords(cls, config)
-        return from_config(cls, config, *args, **kwargs)
+        adapter = from_config(cls, config, *args, **kwargs)
+        if isinstance(config, Mapping) and config.get("force_recreate"):
+            adapter.force_recreate = True
+        return adapter
 
     checked.rejects_removed_keywords = True
     return checked
@@ -1190,6 +1193,8 @@ class PlatformAdapter(
     def _setup_fresh_database_phases(self, benchmark, connection: Any, effective_tuning_config) -> tuple:
         benchmark_schema_loader = self._benchmark_schema_loader(benchmark)
         data_dir = Path(benchmark.output_dir) if hasattr(benchmark, "output_dir") else Path(".")
+
+        self.write_database_marker(connection)
 
         if self.table_mode == "external":
             return self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)

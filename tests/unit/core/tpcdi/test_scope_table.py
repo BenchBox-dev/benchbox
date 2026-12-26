@@ -45,14 +45,14 @@ def test_admitted_profiles_are_supported_in_their_mode() -> None:
 
 
 def test_a_manifest_platform_without_a_decision_is_not_evaluated() -> None:
-    entries = [entry for entry in load_dispositions() if entry["platform"] != "trino"]
-    row = _row("trino", "sql", entries)
+    entries = [entry for entry in load_dispositions() if entry["platform"] != "presto"]
+    row = _row("presto", "sql", entries)
     assert (row.disposition, row.detail) == (NOT_EVALUATED, "")
 
 
 def test_recorded_dispositions_render_their_detail() -> None:
-    assert _row("trino", "sql").disposition == PLANNED
-    assert "tpcdi-25-platform-trino-20261120" in _row("trino", "sql").detail
+    assert _row("presto", "sql").disposition == PLANNED
+    assert "tpcdi-26-platform-presto-20261120" in _row("presto", "sql").detail
     family = _row("citus", "sql")
     assert family.disposition == FAMILY
     assert "postgresql" in family.detail and "tpcdi-local-family-coverage-20261220" in family.detail

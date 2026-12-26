@@ -627,3 +627,29 @@ class TestLedgerTrustDelegation:
         builder = SimpleNamespace()
         stub._write_applied_tuning_ledger(builder)
         assert calls == [(stub._applied_tuning_ledger, stub._tuning_config, builder)]
+
+
+@pytest.mark.skipif(not DASK_AVAILABLE, reason="Dask not installed")
+def test_a_default_dask_cluster_records_the_limit_its_workers_got(monkeypatch):
+    class FakeCluster:
+        def __init__(self, **kwargs):
+            assert "memory_limit" not in kwargs
+            self.scheduler = SimpleNamespace(address="tcp://fixture:8786")
+            self.workers = {}
+
+    class FakeClient:
+        def __init__(self, cluster):
+            self.cluster = cluster
+
+        def scheduler_info(self):
+            return {"workers": {"tcp://a": {"memory_limit": 8 << 30}}}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("benchbox.platforms.dataframe.dask_df.LocalCluster", FakeCluster)
+    monkeypatch.setattr("benchbox.platforms.dataframe.dask_df.Client", FakeClient)
+
+    adapter = DaskDataFrameAdapter(execution_engine="distributed")
+
+    assert adapter.get_platform_info()["memory_limit"] == "8.00GiB"

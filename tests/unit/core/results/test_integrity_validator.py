@@ -1177,8 +1177,8 @@ def test_unknown_future_native_vector_version_is_not_verified() -> None:
     assert next(c for c in report.checks if c.name == "vector_dimensions").status == CheckStatus.FAIL
 
 
-@pytest.mark.parametrize("release", ["0.4.7", "0.4.9", "0.4.10"])
-def test_adopted_releases_have_scale_evidence(release: str) -> None:
+@pytest.mark.parametrize("release", ["0.4.7", "0.4.9", "0.4.10", "0.4.11"])
+def test_recorded_releases_have_scale_evidence(release: str) -> None:
     from benchbox.utils.datagen_scale_evidence import RELEASE_SCALE_EVIDENCE, UNCHANGED_SOURCE_EVIDENCE
 
     assert RELEASE_SCALE_EVIDENCE[("tpch", release)] == frozenset({1.0, 10.0})

@@ -453,6 +453,10 @@ def _running(outputs: dict[str, str]) -> set[str]:
             {"clickhouse", "trino", "presto", "singlestore", "firebolt", "cedardb", "gizmosql", "hardcharger"},
         ),
         ({"tests/integration/platforms/test_gizmosql_tpch_live.py": "x\n"}, {"gizmosql"}),
+        (
+            {"tests/integration/platforms/open_table_parity.py": "x\n"},
+            {"clickhouse", "trino", "presto", "singlestore", "firebolt", "cedardb"},
+        ),
         ({"pyproject.toml": PYPROJECT.replace("gizmosql==1.39.0", "gizmosql==1.40.0")}, {"gizmosql"}),
         (
             {"pyproject.toml": PYPROJECT.replace("adbc-driver-hardcharger>=2.7.2", "adbc-driver-hardcharger>=2.8")},

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "In earlier releases, a Dask DataFrame run on the default distributed engine left OMP_NUM_THREADS, MKL_NUM_THREADS and OPENBLAS_NUM_THREADS set to 1, along with other variables, so engines run later in the same process could be limited to one thread. A run now closes its Dask adapter when it ends, and closing it restores the environment."
+    }
+  ]
+}

@@ -53,6 +53,12 @@ def _drop_removed_config_keys(config_data: dict[str, Any]) -> None:
             console.print(f"[yellow]Warning: {REMOVED_CONFIG_KEY_MESSAGE.format(key=key)}[/yellow]")
 
 
+def _drop_console_export_format(config_data: dict[str, Any]) -> None:
+    output = config_data.get("output")
+    if isinstance(output, dict) and isinstance(output.get("formats"), list):
+        output["formats"] = [name for name in output["formats"] if name != "console"]
+
+
 _CONFIG_VALIDATION_RULES: list[tuple[str, int, Any, str]] = [
     ("benchmarks.default_scale", 0, lambda v: v > 0, "Invalid default scale factor"),
     ("execution.max_workers", 0, lambda v: v > 0, "Invalid max workers value"),
@@ -199,6 +205,7 @@ class ConfigManager:
                         return self._get_default_config()
 
                     _drop_removed_config_keys(config_data)
+                    _drop_console_export_format(config_data)
                     default_config = self._get_default_config()
                     merged_config = deep_merge_dicts(default_config.model_dump(), config_data)
                     return BenchBoxConfig(**merged_config)
@@ -233,7 +240,7 @@ class ConfigManager:
                 "continue_on_error": False,
             },
             output={
-                "formats": ["json", "console"],
+                "formats": ["json"],
                 "timestamp_format": "%Y%m%d_%H%M%S",
                 "submit_to_service": False,
                 "service_url": "https://api.benchbox.dev/v1",

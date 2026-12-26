@@ -30,9 +30,11 @@ VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT = {
 VECTOR_SEARCH_UNCHANGED_WIDTH = 128
 VECTOR_SEARCH_COUNT_METADATA_KEY = "vector_count_revision"
 _HAVOC_REVENUE_IDS = tuple(f"{q}_v{v}" for q in (6, 19) for v in range(1, 11))
+_HAVOC_TWO_STAGE_ID = "1_v7"
+_HAVOC_REVISED_IDS = (*_HAVOC_REVENUE_IDS, _HAVOC_TWO_STAGE_ID)
 
 CURRENT_QUERY_REVISIONS: dict[str, dict[str, str]] = {
-    "tpchavoc": dict.fromkeys(_HAVOC_REVENUE_IDS, "r2"),
+    "tpchavoc": dict.fromkeys(_HAVOC_REVISED_IDS, "r2"),
     CLICKBENCH_BENCHMARK_ID: {
         CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_LIMIT_OFFSET,
     },
@@ -42,7 +44,7 @@ CURRENT_QUERY_REVISIONS: dict[str, dict[str, str]] = {
 }
 
 LEGACY_QUERY_REVISIONS: dict[str, dict[str, str]] = {
-    "tpchavoc": dict.fromkeys(_HAVOC_REVENUE_IDS, "r1"),
+    "tpchavoc": dict.fromkeys(_HAVOC_REVISED_IDS, "r1"),
     CLICKBENCH_BENCHMARK_ID: {
         CLICKBENCH_Q43_QUERY_ID: CLICKBENCH_Q43_REVISION_UNPAGINATED,
     },
@@ -56,6 +58,10 @@ _TRANSITION_NOTES: dict[tuple[str, str], str] = {
         (("tpchavoc", key) for key in _HAVOC_REVENUE_IDS),
         "TPC-Havoc Q6 and Q19 SQL now bind run inputs and use explicit bounds. "
         "Re-run older SQL baselines; these timings are excluded from direct deltas.",
+    ),
+    ("tpchavoc", _HAVOC_TWO_STAGE_ID): (
+        "TPC-Havoc 1_v7 SQL changed from array aggregation to two-stage aggregation; "
+        "pre-change and post-change 1_v7 timings are separated and excluded from direct deltas."
     ),
     (CLICKBENCH_BENCHMARK_ID, CLICKBENCH_Q43_QUERY_ID): (
         "ClickBench Q43 added LIMIT 10 OFFSET 1000 to match upstream; "

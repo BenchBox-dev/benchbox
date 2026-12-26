@@ -180,6 +180,8 @@ class DuckLakeAdapter(DuckDBAdapter):
     previews_external_views = False
     applied_system_defaults = frozenset({"memory_limit"})
     index_ddl_unsupported_reason = "ducklake: CREATE INDEX unsupported"
+    database_marker_write_sql = None
+    database_marker_replaceable_sql = None
 
     @property
     def platform_name(self) -> str:
@@ -187,6 +189,11 @@ class DuckLakeAdapter(DuckDBAdapter):
 
     def get_tuning_introspector(self) -> None:
         return None
+
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.ducklake_tpcdi import DuckLakeTPCDIHooks
+
+        return DuckLakeTPCDIHooks(self)
 
     @staticmethod
     def add_cli_arguments(parser) -> None:
@@ -845,6 +852,7 @@ class DuckLakeAdapter(DuckDBAdapter):
         platform_info["data_path"] = str(self.data_path)
         platform_info["data_path_is_cloud"] = self._data_path_is_cloud
         platform_info["configuration"]["catalog_backend"] = self.catalog
+        platform_info["configuration"]["sql_engine"] = "DuckDB"
         platform_info["configuration"]["metadata_path"] = str(self.metadata_path)
         platform_info["configuration"]["data_path"] = str(self.data_path)
         platform_info["configuration"]["data_path_is_cloud"] = self._data_path_is_cloud

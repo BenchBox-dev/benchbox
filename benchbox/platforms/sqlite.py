@@ -55,6 +55,9 @@ def _split_sqlite_script(sql: str) -> list[str]:
     return [statement for statement in statements if statement.strip("; \t\r\n")]
 
 
+_BENCHBOX_APPLICATION_ID = int.from_bytes(b"BBox", "big")
+
+
 class _SQLiteScriptConnection(_ScriptConnectionBase):
     def execute(self, sql, parameters=()):
         if parameters or ";" not in sql:
@@ -234,6 +237,11 @@ class SQLiteAdapter(PlatformAdapter):
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
     supports_refresh_functions = True
+    database_marker_write_sql = f"PRAGMA application_id = {_BENCHBOX_APPLICATION_ID}"
+    database_marker_replaceable_sql = (
+        f"SELECT application_id = {_BENCHBOX_APPLICATION_ID} OR NOT EXISTS (SELECT 1 FROM sqlite_master) "
+        "FROM pragma_application_id"
+    )
 
     @property
     def platform_name(self) -> str:
@@ -405,7 +413,8 @@ class SQLiteAdapter(PlatformAdapter):
         _register_sqlite_compatibility_functions(conn)
 
         conn.execute("PRAGMA foreign_keys = ON")
-        conn.execute("PRAGMA journal_mode = WAL")
+        if not getattr(self, "_validating_database", False):
+            conn.execute("PRAGMA journal_mode = WAL")
         conn.execute("PRAGMA synchronous = NORMAL")
         conn.execute("PRAGMA cache_size = 10000")
         conn.execute("PRAGMA temp_store = MEMORY")

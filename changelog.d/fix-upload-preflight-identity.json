@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "BenchBox now checks a dataset folder in cloud staging before it writes, so `--force upload` no longer rewrites files and then stops because of a file BenchBox did not upload. Reuse now also detects a file replaced by one of the same size, using the ETag, generation or modification time from the storage listing, and uploads the dataset again. Uploads from earlier versions are still compared by size only, with a warning. Not yet verified on the live services."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`benchbox uploads --delete` now deletes nothing from a dataset folder when a listed file changed after the upload, and no longer slows down sharply for folders with many files."
+    }
+  ]
+}

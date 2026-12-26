@@ -246,6 +246,20 @@ def test_the_metric_is_withheld_unless_every_audit_test_ran_and_passed(results):
     assert metrics is None
 
 
+def test_a_laid_out_source_is_recorded_and_the_result_carries_no_metric():
+    records = (record(phases.INITIALIZATION_PHASE, 0, 1), *measured_records())
+    passed = outcome_with((AuditResult("DimTrade row count", 1, "OK", "", True),))
+    layout = {"request": "parts=4", "preparation_seconds": 0.5, "size_bytes": 1024}
+    evidence = (native_manifest(), records, passed, validity_with(), default_profile())
+
+    plain, plain_metrics = build_tpcdi_evidence(*evidence, staging_unchanged=True)
+    block, metrics = build_tpcdi_evidence(*evidence, staging_unchanged=True, input_layout=layout)
+
+    assert plain_metrics is not None and "input_layout" not in plain["source"]
+    assert metrics is None
+    assert block["source"] == {**plain["source"], "input_layout": layout}
+
+
 @pytest.mark.parametrize(
     ("latest", "expected"),
     [(1, False), (2, False), (3, True)],

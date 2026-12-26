@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "TPC-DI now runs on a Databend server with `--platform databend`. It needs server version 1.2.925-patch-16 or newer and refuses an older one, which can silently return too few rows from some joins."
+    }
+  ]
+}

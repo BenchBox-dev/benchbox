@@ -197,6 +197,26 @@ class ClickHouseSetupMixin:
         else:
             raise ValueError(f"Unknown ClickHouse deployment mode: {self.deployment_mode}")
 
+    def open_server_session(self, database: str, **connection_config) -> Any:
+        params = self._get_connection_params(**connection_config)
+        client = ClickHouseClient(
+            **params,
+            database=database,
+            connect_timeout=30,
+            send_receive_timeout=self.send_receive_timeout,
+            sync_request_timeout=self.send_receive_timeout,
+        )
+        client.execute("SELECT 1")
+        endpoint = HttpEndpoint(
+            host=params["host"],
+            port=self.http_port,
+            database=database,
+            username=params["user"],
+            password=params["password"],
+            secure=bool(params["secure"]),
+        )
+        return ClickHouseServerConnection(client, endpoint)
+
     def _create_server_connection(self, **connection_config) -> Any:
         self.handle_existing_database(**connection_config)
 
@@ -206,26 +226,9 @@ class ClickHouseSetupMixin:
         try:
             admin_kwargs = {key: value for key, value in connection_config.items() if key != "database"}
             self._ensure_server_database_exists(database, **admin_kwargs)
-            client = ClickHouseClient(
-                **params,
-                database=database,
-                connect_timeout=30,
-                send_receive_timeout=self.send_receive_timeout,
-                sync_request_timeout=self.send_receive_timeout,
-            )
-
-            client.execute("SELECT 1")
+            connection = self.open_server_session(database, **connection_config)
             self.logger.info(f"Connected to ClickHouse server at {params['host']}:{params['port']}")
-
-            endpoint = HttpEndpoint(
-                host=params["host"],
-                port=self.http_port,
-                database=database,
-                username=params["user"],
-                password=params["password"],
-                secure=bool(params["secure"]),
-            )
-            return ClickHouseServerConnection(client, endpoint)
+            return connection
 
         except Exception as e:
             self.logger.error(f"Failed to connect to ClickHouse server: {e}")

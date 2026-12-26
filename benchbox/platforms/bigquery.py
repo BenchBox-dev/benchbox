@@ -45,7 +45,7 @@ from benchbox.utils.printing import emit
 from ..utils.dependencies import check_platform_dependencies, get_dependency_error_message
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.data_loading import NO_BENCHMARK, DataSource, resolve_adapter_data_source, resolve_csv_dialect
-from .base.dataset_upload import table_source_files, upload_benchmark_tables
+from .base.dataset_upload import refuse_ignored_sources, table_source_files, upload_benchmark_tables
 from .base.runtime_metadata import build_default_normalized_result_metadata
 
 try:
@@ -1432,10 +1432,9 @@ class BigQueryAdapter(PlatformAdapter):
     ) -> tuple[str, list[str], list[tuple[Path, str]], Path | None]:
         valid_files = self._filter_valid_files(file_paths, allow_cloud=True)
         cloud = [str(path) for path in valid_files if is_cloud_path(str(path))]
-        local_format, files, directory = table_source_files(
-            [path for path in valid_files if not is_cloud_path(str(path))]
-        )
-        delta_uris = [uri.split("/_delta_log", 1)[0] + "/" for uri in cloud if "/_delta_log" in uri]
+        local = [path for path in valid_files if not is_cloud_path(str(path))]
+        local_format, files, directory = table_source_files(table_name.lower(), local)
+        delta_uris = list(dict.fromkeys(uri.split("/_delta_log", 1)[0] + "/" for uri in cloud if "/_delta_log" in uri))
         metadata_uris = [uri for uri in cloud if uri.lower().endswith(".metadata.json")]
         if delta_uris or local_format == "delta":
             source_format, uris = "DELTA_LAKE", delta_uris
@@ -1449,13 +1448,20 @@ class BigQueryAdapter(PlatformAdapter):
         else:
             source_format, uris = "PARQUET", [uri for uri in cloud if uri.lower().endswith(".parquet")]
 
-        if source_format != {"delta": "DELTA_LAKE"}.get(local_format, local_format.upper()):
-            files, directory = [], None
         if not uris and not files:
             raise ValueError(
                 f"BigQuery external mode requires Parquet files, Delta directories, or Iceberg "
                 f"directories for table '{table_name.upper()}'. No supported sources were found."
             )
+        if source_format == "PARQUET":
+            ignored = [uri for uri in cloud if uri not in uris] + ([] if files else local)
+        else:
+            root = next(iter(uris), None)
+            if root and source_format == "ICEBERG":
+                root = f"{root.rsplit('/metadata/', 1)[0]}/"
+            ignored = [uri for uri in cloud if root is None or not f"{uri.rstrip('/')}/".startswith(root)]
+            ignored += local if root else []
+        refuse_ignored_sources(table_name.lower(), source_format, ignored)
         if source_format != "PARQUET" and not self.biglake_connection:
             raise ValueError(
                 f"BigQuery {'Delta' if source_format == 'DELTA_LAKE' else 'Iceberg'} external mode requires "

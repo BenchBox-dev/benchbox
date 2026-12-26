@@ -6,7 +6,6 @@ import duckdb
 import pytest
 
 from benchbox.core.tpchavoc.benchmark import TPCHavocBenchmark
-from benchbox.core.tpchavoc.dialect_compat import LIST_AGGREGATE_DIALECTS, LIST_AGGREGATE_VARIANT_IDS
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -26,17 +25,10 @@ LINEITEM_ROWS = [
 ]
 
 
-def test_sqlite_is_a_list_aggregate_dialect():
-    assert "sqlite" in LIST_AGGREGATE_DIALECTS
-    assert {"1_v7"} == LIST_AGGREGATE_VARIANT_IDS
-
-
-def test_sqlite_list_aggregate_variant_matches_duckdb():
+def test_sqlite_two_stage_aggregation_variant_matches_duckdb():
     benchmark = TPCHavocBenchmark(scale_factor=0.01)
     sqlite_sql = benchmark.get_query("1_v7", dialect="sqlite")
     duckdb_sql = benchmark.get_query("1_v7", dialect="duckdb")
-    for duckdb_function in ("LIST(", "LIST_SUM", "LIST_AVG", "LIST_ZIP", "LIST_TRANSFORM"):
-        assert duckdb_function not in sqlite_sql.upper()
 
     marks = ", ".join("?" * 9)
     with sqlite3.connect(":memory:") as lite, duckdb.connect(":memory:") as duck:

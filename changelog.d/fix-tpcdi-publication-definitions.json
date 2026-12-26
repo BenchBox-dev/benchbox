@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DI on ClickHouse, chDB and DataFusion no longer changes which warehouse columns allow NULL when a step publishes its tables."
+    }
+  ]
+}

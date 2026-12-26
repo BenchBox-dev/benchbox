@@ -299,6 +299,7 @@ class Ledger:
     temp_entries_at_start: frozenset[str] = field(default_factory=temp_entries)
     driver_calls: dict[str, int] = field(default_factory=dict)
     statements_seen: dict[str, int] = field(default_factory=dict)
+    uploaded_objects: set[tuple[str, str]] = field(default_factory=set)
 
     def rows_now(self) -> list[Any]:
         for pattern, rows in self.scripted:
@@ -321,9 +322,12 @@ class Ledger:
 
     def count_stream(self) -> bytes:
         counted = COUNT_TARGET.search(self.last_sql)
-        if not counted:
+        if "benchbox_database_marker" in self.last_sql:
+            table = pa.table({"marked": [1]})
+        elif counted:
+            table = pa.table({"count()": [1 + self.inserted.get(table_key(counted.group(1)), 0)]})
+        else:
             return b""
-        table = pa.table({"count()": [1 + self.inserted.get(table_key(counted.group(1)), 0)]})
         sink = pa.BufferOutputStream()
         with pa.ipc.new_stream(sink, table.schema) as writer:
             writer.write_table(table)
@@ -349,8 +353,17 @@ class Ledger:
             self.record_sql(name, destructive)
         elif texts:
             self.statements_seen[self.phase] = self.statements_seen.get(self.phase, 0) + len(texts)
+        if leaf == "upload_file" and self.phase == "post":
+            _, bucket, key = args
+            self.uploaded_objects.add((bucket, key))
         if not destructive and DESTRUCTIVE_CALL.match(leaf):
-            self.record("call", name, True)
+            self.record("call", name, not self._deletes_only_own_uploads(leaf, kwargs))
+
+    def _deletes_only_own_uploads(self, leaf: str, kwargs: dict[str, Any]) -> bool:
+        if leaf != "delete_objects" or self.stage != "load_data":
+            return False
+        targets = {(kwargs["Bucket"], entry["Key"]) for entry in kwargs["Delete"]["Objects"]}
+        return bool(targets) and targets <= self.uploaded_objects
 
     def may_delete_for_real(self, target: Path) -> bool:
         resolved = target.resolve()
@@ -1756,6 +1769,28 @@ def test_ledger_flags_destructive_driver_calls(call, tmp_path):
     probe.record_call(call, ("target",), {})
 
     assert probe.violations()
+
+
+@pytest.mark.parametrize(
+    ("bucket", "keys", "stage", "flagged"),
+    [
+        ("bench-bucket", ["staging/part-0"], "load_data", False),
+        ("bench-bucket", ["staging/part-0", "staging/other"], "load_data", True),
+        ("other-bucket", ["staging/part-0"], "load_data", True),
+        ("bench-bucket", [], "load_data", True),
+        ("bench-bucket", ["staging/part-0"], "second_connection", True),
+    ],
+)
+def test_ledger_allows_only_deletes_of_objects_this_run_uploaded(bucket, keys, stage, flagged, tmp_path):
+    probe = ledger_with(tmp_path, "athena", [])
+    probe.stage = "load_data"
+    probe.record_call("client.upload_file", ("part-0", "bench-bucket", "staging/part-0"), {})
+    probe.stage = stage
+    probe.record_call(
+        "client.delete_objects", (), {"Bucket": bucket, "Delete": {"Objects": [{"Key": key} for key in keys]}}
+    )
+
+    assert bool(probe.violations()) is flagged
 
 
 @pytest.mark.parametrize("library", ["fsspec", "gcsfs", "s3fs"])

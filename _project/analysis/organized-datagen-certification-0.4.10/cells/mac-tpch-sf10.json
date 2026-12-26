@@ -1,0 +1,637 @@
+{
+  "command": [
+    "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+    "-m",
+    "_project.scripts.measure_datagen_organized",
+    "--released-wheel",
+    "~/.cache/ntp/cert/benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+    "--workdir",
+    "~/Developer/benchmark_runs/cert-tpch-10",
+    "--case",
+    "tpch",
+    "--scales",
+    "10",
+    "--runs",
+    "3",
+    "--timeout",
+    "900",
+    "--validation-timeout",
+    "3600",
+    "--report",
+    "~/.cache/ntp/cert/mac/tpch-10.json"
+  ],
+  "started_at": "2026-12-26T11:37:42.846970+00:00",
+  "host": {
+    "key": "macos-arm64",
+    "hostname": "redacted",
+    "platform": "macOS-27.0.1-arm64-arm-64bit",
+    "cpu_model": "Apple M4",
+    "cpus": 10,
+    "loadavg_start": [
+      1.80712890625,
+      2.08544921875,
+      2.20947265625
+    ],
+    "free_disk_bytes": 163003305984,
+    "storage": {
+      "workdir": "~/Developer/benchmark_runs/cert-tpch-10",
+      "target": "/System/Volumes/Data",
+      "source": "/dev/disk3s5",
+      "fstype": "apfs",
+      "system_data_volume": true
+    },
+    "python": "3.12.15",
+    "github": {
+      "GITHUB_RUN_ID": null,
+      "GITHUB_RUN_ATTEMPT": null,
+      "GITHUB_JOB": null,
+      "RUNNER_NAME": null,
+      "ImageVersion": null
+    }
+  },
+  "evidence": {
+    "wheel": {
+      "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+      "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+      "version": "0.4.10"
+    },
+    "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+    "source_dirty": false,
+    "hostname": "redacted",
+    "cpu_model": "Apple M4"
+  },
+  "limitations": [
+    "Both arms write Zstandard. The plain Parquet budgets were measured with Snappy and are unchanged.",
+    "One Python bytecode cache serves every worker of the run and both arms of each case are run once, untimed, at SF 0.01 before its first timed sample, so the timed window excludes compiling Python source."
+  ],
+  "settings": {
+    "codec": "zstd",
+    "row_group_rows": 122880,
+    "runs": 3,
+    "worker_timeout_s": 900.0,
+    "validation_timeout_s": 3600.0,
+    "validation_memory_limit_mib": 3072,
+    "cleared_thread_env": [
+      "RAYON_NUM_THREADS",
+      "RAYON_RS_NUM_CPUS",
+      "OMP_NUM_THREADS",
+      "OMP_THREAD_LIMIT",
+      "ARROW_IO_THREADS"
+    ],
+    "budget_basis": "2x the plain Parquet budgets of docs/internal/adr/adr-benchbox-datagen.md: median wall time and every sample's peak RSS.",
+    "rss_accounting": "The larger of the worker OS high-water mark at work completion and the process-tree peak sampled every 20 ms during the work window.",
+    "diagnostic_reason": null
+  },
+  "complete": true,
+  "ok": true,
+  "run_failures": [],
+  "warmup_failures": [],
+  "results": [
+    {
+      "case": "tpch",
+      "scale": 10.0,
+      "table": "lineitem",
+      "layout": {
+        "mode": "hive",
+        "spec": {
+          "version": 1,
+          "parquet": {
+            "row_group_rows": 122880
+          },
+          "partition_by": [
+            {
+              "column": "l_returnflag",
+              "transform": "identity"
+            },
+            {
+              "column": "l_linestatus",
+              "transform": "identity"
+            }
+          ],
+          "hive_partitioning": true,
+          "drop_partition_columns": true,
+          "sort": [
+            {
+              "column": "l_shipdate",
+              "direction": "asc",
+              "nulls": "last"
+            }
+          ]
+        }
+      },
+      "plain_budget": [
+        40.0,
+        2048
+      ],
+      "organized_budget": [
+        80.0,
+        4096
+      ],
+      "verdict": "pass",
+      "detail": "median wall 18.62 s and peak RSS 1623 MiB are within budget",
+      "samples": [
+        {
+          "arm": "plain",
+          "repetition": 0,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "tpch",
+            "10.0",
+            "~/Developer/benchmark_runs/cert-tpch-10/tpch-0gg00vwa/plain",
+            "plain"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            1.982421875,
+            2.1171875,
+            2.2197265625
+          ],
+          "free_disk_before_bytes": 162964602880,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 12.216519916895777,
+          "sampled_tree_peak_rss_mib": 1163.859375,
+          "peak_scratch_bytes": 2959839420,
+          "free_disk_after_bytes": 159975329792,
+          "loadavg_end": [
+            3.6884765625,
+            2.47607421875,
+            2.34521484375
+          ],
+          "data": "data",
+          "wall_s": 11.478808999992907,
+          "worker_setup_peak_rss_mib": 144.65625,
+          "worker_peak_rss_mib": 1165.703125,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-p4o_u1_u/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 1165.703125,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "008f423878e379b64e9e147716aca497a8b7367c3d0bbbd3d07c3cbc073cf5af",
+            "customer.parquet": "8eb31dcdf952345c864aacb3cd373e9143608925e8e76903faa977d4406adc32",
+            "lineitem.parquet": "08eec5818e7de3bc1c8fd68024707c83dcf632d9861f9f238eec2f4f9bbd71a9",
+            "nation.parquet": "3a6f29ce403b7c674c1534a4e687ee8a03be7a4ec6e5f6f7f0352ada41e39f2d",
+            "orders.parquet": "defe9950d2cfe022fe291006c35506df42a93451184f7cb30e9cafa4d48704a5",
+            "part.parquet": "9c43966b90d3ff5f4c53df21e7e61346e36a4e180f2a562c5fe24facef5662df",
+            "partsupp.parquet": "e685d4e2b15fc8c88dddfab65b5a92edf71d2bb7d89b4a566de2f10437c1acdd",
+            "region.parquet": "29782b33cee7d82e20fd60361decea17a47e7482ab7dac829326676606d6dd53",
+            "supplier.parquet": "79ca31d230f29b3d25a7654fbaf8fd14ac747e2cc3cfab5c82577e4a70db5ad9"
+          }
+        },
+        {
+          "arm": "organized",
+          "repetition": 0,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "tpch",
+            "10.0",
+            "~/Developer/benchmark_runs/cert-tpch-10/tpch-0gg00vwa/organized",
+            "organized"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            4.03369140625,
+            2.5673828125,
+            2.3779296875
+          ],
+          "free_disk_before_bytes": 159974346752,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 22.22095379186794,
+          "sampled_tree_peak_rss_mib": 1276.484375,
+          "peak_scratch_bytes": 5966788133,
+          "free_disk_after_bytes": 155961712640,
+          "loadavg_end": [
+            6.56396484375,
+            3.26708984375,
+            2.63427734375
+          ],
+          "data": "data",
+          "wall_s": 20.896654500160366,
+          "worker_setup_peak_rss_mib": 141.953125,
+          "worker_peak_rss_mib": 1277.3125,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-p4o_u1_u/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 1277.3125,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "fd2801f43b561d3ef940b5a4bcea5a55be2a0433d01292250bbec2865db5ee24",
+            "customer.parquet": "8eb31dcdf952345c864aacb3cd373e9143608925e8e76903faa977d4406adc32",
+            "lineitem/l_returnflag=A/l_linestatus=F/part-00000.parquet": "d54957d7388b0e4800727bca8394c2602332c3d0a50dcf5834a117c3e5face05",
+            "lineitem/l_returnflag=N/l_linestatus=F/part-00000.parquet": "d8ecb924c61cfb498146266bf963cd83bca1924ed00103397c871f70c5cd4777",
+            "lineitem/l_returnflag=N/l_linestatus=O/part-00000.parquet": "9d855770326d17e02a522ef6077ff8db421b6d275bc6f0e094ed8e10b3c2dad2",
+            "lineitem/l_returnflag=R/l_linestatus=F/part-00000.parquet": "38b795533315f0569f650e114ace15d74fd78f4f732080b048dc0d4c5f6bf6de",
+            "nation.parquet": "3a6f29ce403b7c674c1534a4e687ee8a03be7a4ec6e5f6f7f0352ada41e39f2d",
+            "orders.parquet": "defe9950d2cfe022fe291006c35506df42a93451184f7cb30e9cafa4d48704a5",
+            "part.parquet": "9c43966b90d3ff5f4c53df21e7e61346e36a4e180f2a562c5fe24facef5662df",
+            "partsupp.parquet": "e685d4e2b15fc8c88dddfab65b5a92edf71d2bb7d89b4a566de2f10437c1acdd",
+            "region.parquet": "29782b33cee7d82e20fd60361decea17a47e7482ab7dac829326676606d6dd53",
+            "supplier.parquet": "79ca31d230f29b3d25a7654fbaf8fd14ac747e2cc3cfab5c82577e4a70db5ad9"
+          },
+          "validation": {
+            "table_rows": {
+              "nation": 25,
+              "region": 5,
+              "part": 2000000,
+              "supplier": 100000,
+              "partsupp": 8000000,
+              "customer": 1500000,
+              "orders": 15000000,
+              "lineitem": 59986052
+            },
+            "organized_files": 4,
+            "method": "full",
+            "memory_limit_mib": 3072,
+            "spill_directory": "~/Developer/benchmark_runs/cert-tpch-10/tpch-0gg00vwa/validation/spill",
+            "seconds": 54.31858679209836
+          },
+          "peak_validation_spill_bytes": 359104512
+        },
+        {
+          "arm": "organized",
+          "repetition": 1,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "tpch",
+            "10.0",
+            "~/Developer/benchmark_runs/cert-tpch-10/tpch-r9hho686/organized",
+            "organized"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            6.591796875,
+            3.853515625,
+            2.892578125
+          ],
+          "free_disk_before_bytes": 160742531072,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 19.77348812483251,
+          "sampled_tree_peak_rss_mib": 1623.21875,
+          "peak_scratch_bytes": 5958835365,
+          "free_disk_after_bytes": 157797613568,
+          "loadavg_end": [
+            6.05126953125,
+            3.90966796875,
+            2.9345703125
+          ],
+          "data": "data",
+          "wall_s": 18.619824042078108,
+          "worker_setup_peak_rss_mib": 144.484375,
+          "worker_peak_rss_mib": 1623.25,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-p4o_u1_u/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 1623.25,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "fd2801f43b561d3ef940b5a4bcea5a55be2a0433d01292250bbec2865db5ee24",
+            "customer.parquet": "8eb31dcdf952345c864aacb3cd373e9143608925e8e76903faa977d4406adc32",
+            "lineitem/l_returnflag=A/l_linestatus=F/part-00000.parquet": "d54957d7388b0e4800727bca8394c2602332c3d0a50dcf5834a117c3e5face05",
+            "lineitem/l_returnflag=N/l_linestatus=F/part-00000.parquet": "d8ecb924c61cfb498146266bf963cd83bca1924ed00103397c871f70c5cd4777",
+            "lineitem/l_returnflag=N/l_linestatus=O/part-00000.parquet": "9d855770326d17e02a522ef6077ff8db421b6d275bc6f0e094ed8e10b3c2dad2",
+            "lineitem/l_returnflag=R/l_linestatus=F/part-00000.parquet": "38b795533315f0569f650e114ace15d74fd78f4f732080b048dc0d4c5f6bf6de",
+            "nation.parquet": "3a6f29ce403b7c674c1534a4e687ee8a03be7a4ec6e5f6f7f0352ada41e39f2d",
+            "orders.parquet": "defe9950d2cfe022fe291006c35506df42a93451184f7cb30e9cafa4d48704a5",
+            "part.parquet": "9c43966b90d3ff5f4c53df21e7e61346e36a4e180f2a562c5fe24facef5662df",
+            "partsupp.parquet": "e685d4e2b15fc8c88dddfab65b5a92edf71d2bb7d89b4a566de2f10437c1acdd",
+            "region.parquet": "29782b33cee7d82e20fd60361decea17a47e7482ab7dac829326676606d6dd53",
+            "supplier.parquet": "79ca31d230f29b3d25a7654fbaf8fd14ac747e2cc3cfab5c82577e4a70db5ad9"
+          },
+          "validation": {
+            "method": "sha256",
+            "validated_repetition": 0
+          }
+        },
+        {
+          "arm": "plain",
+          "repetition": 1,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "tpch",
+            "10.0",
+            "~/Developer/benchmark_runs/cert-tpch-10/tpch-r9hho686/plain",
+            "plain"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            6.046875,
+            3.9443359375,
+            2.9521484375
+          ],
+          "free_disk_before_bytes": 157796462592,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 10.848836542107165,
+          "sampled_tree_peak_rss_mib": 1208.484375,
+          "peak_scratch_bytes": 2959839420,
+          "free_disk_after_bytes": 154797686784,
+          "loadavg_end": [
+            6.4462890625,
+            4.0947265625,
+            3.0166015625
+          ],
+          "data": "data",
+          "wall_s": 9.917559083085507,
+          "worker_setup_peak_rss_mib": 144.515625,
+          "worker_peak_rss_mib": 1208.484375,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-p4o_u1_u/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 1208.484375,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "008f423878e379b64e9e147716aca497a8b7367c3d0bbbd3d07c3cbc073cf5af",
+            "customer.parquet": "8eb31dcdf952345c864aacb3cd373e9143608925e8e76903faa977d4406adc32",
+            "lineitem.parquet": "08eec5818e7de3bc1c8fd68024707c83dcf632d9861f9f238eec2f4f9bbd71a9",
+            "nation.parquet": "3a6f29ce403b7c674c1534a4e687ee8a03be7a4ec6e5f6f7f0352ada41e39f2d",
+            "orders.parquet": "defe9950d2cfe022fe291006c35506df42a93451184f7cb30e9cafa4d48704a5",
+            "part.parquet": "9c43966b90d3ff5f4c53df21e7e61346e36a4e180f2a562c5fe24facef5662df",
+            "partsupp.parquet": "e685d4e2b15fc8c88dddfab65b5a92edf71d2bb7d89b4a566de2f10437c1acdd",
+            "region.parquet": "29782b33cee7d82e20fd60361decea17a47e7482ab7dac829326676606d6dd53",
+            "supplier.parquet": "79ca31d230f29b3d25a7654fbaf8fd14ac747e2cc3cfab5c82577e4a70db5ad9"
+          }
+        },
+        {
+          "arm": "plain",
+          "repetition": 2,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "tpch",
+            "10.0",
+            "~/Developer/benchmark_runs/cert-tpch-10/tpch-jjdadbfm/plain",
+            "plain"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            6.4462890625,
+            4.0947265625,
+            3.0166015625
+          ],
+          "free_disk_before_bytes": 160717967360,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 10.823024709010497,
+          "sampled_tree_peak_rss_mib": 1327.8125,
+          "peak_scratch_bytes": 2959839417,
+          "free_disk_after_bytes": 157737955328,
+          "loadavg_end": [
+            6.45703125,
+            4.17333984375,
+            3.056640625
+          ],
+          "data": "data",
+          "wall_s": 9.935435292078182,
+          "worker_setup_peak_rss_mib": 144.625,
+          "worker_peak_rss_mib": 1327.828125,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-p4o_u1_u/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 1327.828125,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "008f423878e379b64e9e147716aca497a8b7367c3d0bbbd3d07c3cbc073cf5af",
+            "customer.parquet": "8eb31dcdf952345c864aacb3cd373e9143608925e8e76903faa977d4406adc32",
+            "lineitem.parquet": "08eec5818e7de3bc1c8fd68024707c83dcf632d9861f9f238eec2f4f9bbd71a9",
+            "nation.parquet": "3a6f29ce403b7c674c1534a4e687ee8a03be7a4ec6e5f6f7f0352ada41e39f2d",
+            "orders.parquet": "defe9950d2cfe022fe291006c35506df42a93451184f7cb30e9cafa4d48704a5",
+            "part.parquet": "9c43966b90d3ff5f4c53df21e7e61346e36a4e180f2a562c5fe24facef5662df",
+            "partsupp.parquet": "e685d4e2b15fc8c88dddfab65b5a92edf71d2bb7d89b4a566de2f10437c1acdd",
+            "region.parquet": "29782b33cee7d82e20fd60361decea17a47e7482ab7dac829326676606d6dd53",
+            "supplier.parquet": "79ca31d230f29b3d25a7654fbaf8fd14ac747e2cc3cfab5c82577e4a70db5ad9"
+          }
+        },
+        {
+          "arm": "organized",
+          "repetition": 2,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "tpch",
+            "10.0",
+            "~/Developer/benchmark_runs/cert-tpch-10/tpch-jjdadbfm/organized",
+            "organized"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            6.45703125,
+            4.17333984375,
+            3.056640625
+          ],
+          "free_disk_before_bytes": 157737951232,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 19.28634091699496,
+          "sampled_tree_peak_rss_mib": 1585.5,
+          "peak_scratch_bytes": 5950901000,
+          "free_disk_after_bytes": 154795327488,
+          "loadavg_end": [
+            7.86328125,
+            4.63330078125,
+            3.24658203125
+          ],
+          "data": "data",
+          "wall_s": 18.394687459105626,
+          "worker_setup_peak_rss_mib": 144.703125,
+          "worker_peak_rss_mib": 1585.546875,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-p4o_u1_u/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 1585.546875,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "fd2801f43b561d3ef940b5a4bcea5a55be2a0433d01292250bbec2865db5ee24",
+            "customer.parquet": "8eb31dcdf952345c864aacb3cd373e9143608925e8e76903faa977d4406adc32",
+            "lineitem/l_returnflag=A/l_linestatus=F/part-00000.parquet": "d54957d7388b0e4800727bca8394c2602332c3d0a50dcf5834a117c3e5face05",
+            "lineitem/l_returnflag=N/l_linestatus=F/part-00000.parquet": "d8ecb924c61cfb498146266bf963cd83bca1924ed00103397c871f70c5cd4777",
+            "lineitem/l_returnflag=N/l_linestatus=O/part-00000.parquet": "9d855770326d17e02a522ef6077ff8db421b6d275bc6f0e094ed8e10b3c2dad2",
+            "lineitem/l_returnflag=R/l_linestatus=F/part-00000.parquet": "38b795533315f0569f650e114ace15d74fd78f4f732080b048dc0d4c5f6bf6de",
+            "nation.parquet": "3a6f29ce403b7c674c1534a4e687ee8a03be7a4ec6e5f6f7f0352ada41e39f2d",
+            "orders.parquet": "defe9950d2cfe022fe291006c35506df42a93451184f7cb30e9cafa4d48704a5",
+            "part.parquet": "9c43966b90d3ff5f4c53df21e7e61346e36a4e180f2a562c5fe24facef5662df",
+            "partsupp.parquet": "e685d4e2b15fc8c88dddfab65b5a92edf71d2bb7d89b4a566de2f10437c1acdd",
+            "region.parquet": "29782b33cee7d82e20fd60361decea17a47e7482ab7dac829326676606d6dd53",
+            "supplier.parquet": "79ca31d230f29b3d25a7654fbaf8fd14ac747e2cc3cfab5c82577e4a70db5ad9"
+          },
+          "validation": {
+            "method": "sha256",
+            "validated_repetition": 0
+          }
+        }
+      ],
+      "summaries": {
+        "plain": {
+          "median_wall_s": 9.935435292078182,
+          "max_peak_rss_mib": 1327.828125
+        },
+        "organized": {
+          "median_wall_s": 18.619824042078108,
+          "max_peak_rss_mib": 1623.25
+        }
+      },
+      "organized_to_plain": {
+        "median_wall_s": 1.8740823622417677,
+        "max_peak_rss_mib": 1.2224850260646498
+      },
+      "execution_order": [
+        "plain",
+        "organized",
+        "organized",
+        "plain",
+        "plain",
+        "organized"
+      ]
+    }
+  ]
+}

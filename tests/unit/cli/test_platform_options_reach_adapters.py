@@ -82,6 +82,7 @@ OPTION_CASES: dict[str, dict[str, tuple[str, str, Any]]] = {
         "shuffle_partitions": ("64", "shuffle_partitions", 64),
         "fetch_mode": ("rows", "fetch_mode", "rows"),
         "allow_third_party_extensions": ("true", "allow_third_party_extensions", True),
+        "table_format": ("delta", "table_format", "delta"),
     },
     "spark": {
         "adaptive_enabled": ("false", "adaptive_enabled", False),
@@ -259,6 +260,24 @@ def test_force_upload_alone_does_not_recreate_the_database(monkeypatch: pytest.M
     kwargs = _constructor_kwargs(monkeypatch, tmp_path, "duckdb", extra_args=("--force", "upload"))
 
     assert not kwargs.get("force_recreate")
+
+
+@pytest.mark.parametrize("platform", ["bigquery", "trino", "presto", "starrocks", "firebolt"])
+@pytest.mark.parametrize("requested", [False, True])
+def test_force_recreate_survives_from_config_on_adapters_that_copy_selected_settings(
+    monkeypatch: pytest.MonkeyPatch, platform: str, requested: bool
+) -> None:
+    adapter_class = _dry_run_adapter_class(platform)
+
+    def record(self: Any, **config: Any) -> None:
+        self.force_recreate = config.get("force_recreate", False)
+
+    monkeypatch.setattr(adapter_class, "__init__", record)
+    options = {"force_recreate": True} if requested else {}
+    config = get_platform_config(DatabaseConfig(type=platform, name=platform, options=options), SYSTEM_PROFILE)
+    config.update(benchmark="tpch", scale_factor=0.01, project_id="p", username="u", password="p", url="http://h")
+
+    assert adapter_class.from_config(config).force_recreate is requested
 
 
 def test_runtime_force_recreate_is_lifted_from_nested_options() -> None:

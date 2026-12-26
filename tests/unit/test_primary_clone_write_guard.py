@@ -106,6 +106,55 @@ def test_paths_inside_linked_worktree_are_allowed(repo: tuple[Path, Path], relat
     assert _run_guard(_payload("Write", linked, file_path=relative)).returncode == 0
 
 
+def test_edit_across_many_folders_lists_worktrees_once_and_still_refuses_a_primary_target(
+    repo: tuple[Path, Path], tmp_path: Path
+) -> None:
+    primary, linked = repo
+    folders = [linked / f"folder{index}" for index in range(10)]
+    for folder in folders:
+        folder.mkdir()
+    real_git = shutil.which("git")
+    assert real_git is not None
+    shim_dir = tmp_path / "shim"
+    shim_dir.mkdir()
+    calls = tmp_path / "git-calls.log"
+    shim = shim_dir / "git"
+    shim.write_text(
+        f'#!/bin/sh\necho "$*" >> {shlex.quote(str(calls))}\nexec {shlex.quote(real_git)} "$@"\n', encoding="utf-8"
+    )
+    shim.chmod(0o755)
+    env = {"PATH": f"{shim_dir}{os.pathsep}{os.environ['PATH']}"}
+    linked_targets = [str(folder / "file.py") for folder in folders]
+
+    allowed = _run_guard(_payload("ast_edit", primary, paths=linked_targets), env=env)
+    listings = sum(
+        line.endswith("worktree list --porcelain") for line in calls.read_text(encoding="utf-8").splitlines()
+    )
+    refused = _run_guard(_payload("ast_edit", primary, paths=[*linked_targets, "app.txt"]), env=env)
+
+    assert allowed.returncode == 0
+    assert listings == 1
+    assert refused.returncode == 2
+    assert str(primary / "app.txt") in refused.stderr
+    assert "folder0" not in refused.stderr
+
+
+def test_primary_write_is_refused_when_git_trusts_only_the_worktree_paths(
+    repo: tuple[Path, Path], tmp_path: Path
+) -> None:
+    primary, linked = repo
+    config = tmp_path / "gitconfig"
+    config.write_text(f"[safe]\n\tdirectory = {primary}\n\tdirectory = {linked}\n", encoding="utf-8")
+    env = {
+        "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1",
+        "GIT_CONFIG_GLOBAL": str(config),
+        "GIT_CONFIG_SYSTEM": os.devnull,
+    }
+
+    assert _run_guard(_payload("Edit", primary, file_path="app.txt"), env=env).returncode == 2
+    assert _run_guard(_payload("Edit", primary, file_path=str(linked / "app.txt")), env=env).returncode == 0
+
+
 def test_linked_worktree_nested_inside_primary_is_allowed(repo: tuple[Path, Path]) -> None:
     primary, _ = repo
     nested = primary / ".claude" / "worktrees" / "nested"

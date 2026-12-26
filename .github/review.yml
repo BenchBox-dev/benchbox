@@ -188,6 +188,7 @@ classifier:
     - benchbox/core/tpcdi/ci_cells.py
     - scripts/tpcdi/compare_cross_engine.py
     - .github/actions/tpcdi-engine/action.yml
+    - scripts/tpcdi/local_server.py
   logic_paths:
     - benchbox/core/equivalence/*
     - benchbox/core/expected_results/*

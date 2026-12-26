@@ -11,6 +11,7 @@ from benchbox.platforms.trino import TrinoAdapter
 
 from .common import SmokeBenchmark
 from .conftest import skip_unless_docker_service
+from .open_table_parity import assert_open_tables_match_delimited
 
 pytestmark = [
     pytest.mark.integration,
@@ -84,6 +85,11 @@ class TestLiveTrinoQueryExecution:
             assert isinstance(result, dict)
         finally:
             trino_adapter.close_connection(connection)
+
+
+@pytest.mark.timeout(900)
+def test_delta_and_iceberg_folders_load_like_delimited_tpch(trino_adapter, tmp_path):
+    assert_open_tables_match_delimited(trino_adapter, tmp_path)
 
 
 class TestLiveTrinoBulkLoad:

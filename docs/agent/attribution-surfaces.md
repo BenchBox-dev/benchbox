@@ -35,7 +35,8 @@ that class: a tool convention is not authorization.
 
 ## Why the rule is advisory, not enforced
 
-A commit trailer can be caught: a commit passes through
+A commit trailer, or a subject ending in an agent name such as `[CLAUDE]`, can
+be caught: a commit passes through
 `.git/hooks/commit-msg`, where `scripts/check_agent_trailers.sh` rejects it. A
 GitHub comment has no such chokepoint. The agent calls the GitHub API directly,
 and no repository-side control sits in that path. Any mechanical check here

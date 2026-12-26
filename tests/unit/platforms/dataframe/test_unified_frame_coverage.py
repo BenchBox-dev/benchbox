@@ -31,6 +31,9 @@ class _DFExpr:
     def is_null(self):
         return _DFExpr(("is_null", self.value))
 
+    def cast(self, dtype):
+        return _DFExpr(("cast", self.value, str(dtype)))
+
     def filter(self, condition):
         return _DFAggExpr(("filtered", self.value, getattr(condition, "value", condition)))
 

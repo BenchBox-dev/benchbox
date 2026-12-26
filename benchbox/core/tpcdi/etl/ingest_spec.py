@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
@@ -86,6 +87,17 @@ def resolve_paths(value: str | Sequence[str]) -> list[str]:
     if not isinstance(value, str):
         return [str(path) for path in value]
     path = Path(value)
+    if prepared := prepared_paths(path):
+        return prepared
     if path.name != FINWIRE_PATTERN:
         return [value]
     return sorted(str(match) for match in path.parent.glob(FINWIRE_PATTERN))
+
+
+def prepared_paths(path: Path) -> list[str]:
+    if path.is_file():
+        return []
+    stem = "FINWIRE" if path.name == FINWIRE_PATTERN else path.stem
+    suffix = re.escape(path.suffix)
+    name = re.compile(rf"{stem}(_\d{{2,}})?(\.parquet|{suffix}\.zst)|{stem}_\d{{2,}}{suffix}")
+    return sorted(str(match) for match in path.parent.glob(f"{stem}*") if name.fullmatch(match.name))

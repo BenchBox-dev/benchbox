@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DI on StarRocks and Apache Doris now publishes each table with INSERT OVERWRITE, so another session no longer finds the table missing for a moment."
+    }
+  ]
+}

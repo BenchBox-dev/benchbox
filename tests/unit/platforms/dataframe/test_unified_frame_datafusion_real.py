@@ -709,7 +709,7 @@ def test_datafusion_computed_integral_division(dtype):
 
 @pytest.mark.skipif(not HAS_DATAFUSION, reason="datafusion not installed")
 @pytest.mark.parametrize("dtype", [pa.decimal128(30, 2), pa.decimal256(40, 4)] if HAS_DATAFUSION else [])
-def test_datafusion_decimal_division_preserves_native_values_and_types(dtype):
+def test_datafusion_decimal_division_is_double(dtype):
     ctx = datafusion.SessionContext()
     table = pa.table(
         {
@@ -736,30 +736,31 @@ def test_datafusion_decimal_division_preserves_native_values_and_types(dtype):
         (wrapped_literal / amount).alias("wrapped_decimal_literal"),
     ]
     f = datafusion.functions
+
+    def double(expression):
+        return expression.cast(pa.float64())
+
+    def nonzero(name):
+        return double(f.nullif(datafusion.col(name), datafusion.lit(0)))
+
     expected = native_frame.select(
-        (datafusion.col("amount") / f.nullif(datafusion.col("divisor"), datafusion.lit(0))).alias("decimal_by_integer"),
-        (datafusion.col("amount") / f.nullif(datafusion.col("decimal_divisor"), datafusion.lit(0))).alias(
-            "decimal_by_decimal"
-        ),
-        (datafusion.col("amount") / datafusion.lit(4)).alias("decimal_by_literal"),
-        (datafusion.lit(4) / f.nullif(datafusion.col("amount"), datafusion.lit(0))).alias("integer_by_decimal"),
-        (datafusion.lit(literal_value) / f.nullif(datafusion.col("amount"), datafusion.lit(0))).alias(
-            "decimal_literal_by_decimal"
-        ),
-        (datafusion.lit(literal) / f.nullif(datafusion.col("amount"), datafusion.lit(0))).alias(
-            "wrapped_decimal_literal"
-        ),
+        (double(datafusion.col("amount")) / nonzero("divisor")).alias("decimal_by_integer"),
+        (double(datafusion.col("amount")) / nonzero("decimal_divisor")).alias("decimal_by_decimal"),
+        (double(datafusion.col("amount")) / datafusion.lit(4.0)).alias("decimal_by_literal"),
+        (datafusion.lit(4.0) / nonzero("amount")).alias("integer_by_decimal"),
+        (double(datafusion.lit(literal_value)) / nonzero("amount")).alias("decimal_literal_by_decimal"),
+        (double(datafusion.lit(literal)) / nonzero("amount")).alias("wrapped_decimal_literal"),
     ).to_arrow_table()
 
     result = frame.select(expressions).collect()
 
     assert result.schema.equals(expected.schema)
     assert result.equals(expected)
-    assert all(pa.types.is_decimal(field.type) for field in result.schema)
+    assert all(field.type == pa.float64() for field in result.schema)
 
 
 @pytest.mark.skipif(not HAS_DATAFUSION, reason="datafusion not installed")
-def test_datafusion_decimal_division_keeps_full_numerator_range():
+def test_datafusion_decimal_division_covers_full_numerator_range():
     ctx = datafusion.SessionContext()
     value = Decimal("110000000000000000000000000000000.00")
     table = pa.table({"amount": pa.array([value], type=pa.decimal128(38, 2)), "divisor": [1000]})
@@ -767,10 +768,8 @@ def test_datafusion_decimal_division_keeps_full_numerator_range():
     frame = UnifiedLazyFrame(native_frame, SimpleNamespace(platform_name="DataFusion"))
 
     result = frame.select((UnifiedExpr(datafusion.col("amount")) / 1000).alias("ratio")).collect()
-    expected = native_frame.select((datafusion.col("amount") / datafusion.lit(1000)).alias("ratio")).to_arrow_table()
-
-    assert result.schema.equals(expected.schema)
-    assert result.equals(expected)
+    assert result.schema.field("ratio").type == pa.float64()
+    assert result.column("ratio").to_pylist() == [pytest.approx(float(value) / 1000, rel=1e-15)]
 
 
 @pytest.mark.skipif(not HAS_DATAFUSION, reason="datafusion not installed")
@@ -789,8 +788,8 @@ def test_datafusion_division_binds_each_input_schema():
 
     assert integer_result.column("ratio").to_pylist() == [0.25]
     assert integer_result.schema.field("ratio").type == pa.float64()
-    assert decimal_result.column("ratio").to_pylist() == [Decimal("2251799813685248.300000")]
-    assert decimal_result.schema.field("ratio").type == pa.decimal128(34, 6)
+    assert decimal_result.column("ratio").to_pylist() == [float(Decimal("9007199254740993.20")) / 4]
+    assert decimal_result.schema.field("ratio").type == pa.float64()
 
 
 @pytest.mark.skipif(not HAS_DATAFUSION, reason="datafusion not installed")
@@ -878,8 +877,8 @@ def test_datafusion_division_over_aggregate_operands():
     f = datafusion.functions
     native_expressions = [
         (f.sum(datafusion.col("a")).cast(pa.float64()) / f.sum(datafusion.col("b"))).alias("integer_ratio"),
-        (f.sum(datafusion.col("amount")) / f.sum(datafusion.col("b"))).alias("decimal_ratio"),
-        (datafusion.lit(4) / f.sum(datafusion.col("amount"))).alias("reverse_ratio"),
+        (f.sum(datafusion.col("amount")).cast(pa.float64()) / f.sum(datafusion.col("b"))).alias("decimal_ratio"),
+        (datafusion.lit(4.0) / f.sum(datafusion.col("amount")).cast(pa.float64())).alias("reverse_ratio"),
         f.sum(datafusion.col("a").cast(pa.float64()) / datafusion.col("b"))
         .filter(datafusion.col("a") > datafusion.lit(1))
         .build()

@@ -212,10 +212,9 @@ def test_enumerate_records_dataframe_pruned_mutation_and_maintenance_gates():
         assert pruned[(platform, "write_primitives")].rule_id == (
             f"uat.compat.{platform}.write_primitives.benchmark_gate"
         )
-    tpcdi_dataframe = {"datafusion-df", "pandas-df", "polars-df", "pyspark-df"}
+    tpcdi_dataframe = {"dask-df", "datafusion-df", "pandas-df", "polars-df", "pyspark-df"}
     assert {c.platform for c in result.cells if c.benchmark == "tpcdi"} == tpcdi_dataframe
     tpcdi_rows = [c for c in result.compatibility_pruned if c.benchmark == "tpcdi"]
-    assert tpcdi_rows
     assert {c.rule_id for c in tpcdi_rows} == {
         f"uat.compat.{p}.tpcdi.benchmark_gate" for p in matrix.DATAFRAME_PLATFORMS if p not in tpcdi_dataframe
     }

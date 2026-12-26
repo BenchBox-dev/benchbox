@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed interactive runs ending with `Unknown export format: console` after writing the JSON result, which also skipped the charts, publishing and saving the run for quick restart. The default `output.formats` is now `[\"json\"]`. A saved configuration that still lists `console` keeps working and is not rewritten."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed the tuning wizard enabling constraints the chosen platform does not apply, which made the run fail with `Invalid tuning configuration` (for example on DuckDB with every default accepted). The wizard now leaves those constraints out and says which. A tuning file that asks for an unsupported constraint still gets the error."
+    }
+  ]
+}

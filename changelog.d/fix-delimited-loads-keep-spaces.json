@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "SQLite loads, and Trino, Presto and Starburst INSERT loads, of unquoted delimited files now keep leading and trailing spaces and empty first or last tab-separated columns instead of trimming each line."
+    }
+  ]
+}

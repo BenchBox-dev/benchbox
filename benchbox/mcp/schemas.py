@@ -13,6 +13,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
+import psutil
+
 from benchbox.core.constants import MCP_DATA_ONLY_ALIASES, MCP_MODE_CHOICES, VALID_PHASES
 from benchbox.core.removed_options import removed_option_message
 
@@ -354,8 +356,6 @@ class DaskResourceEnvelope:
 
 _DASK_DEFAULT_WORKERS = 2
 _DASK_DEFAULT_THREADS_PER_WORKER = 2
-_DASK_DEFAULT_MEMORY_PER_WORKER_BYTES = float(2 << 30)
-
 MCP_DASK_MAX_WORKERS_ENV = "BENCHBOX_MCP_DASK_MAX_WORKERS"
 MCP_DASK_MAX_TOTAL_THREADS_ENV = "BENCHBOX_MCP_DASK_MAX_TOTAL_THREADS"
 MCP_DASK_MAX_TOTAL_MEMORY_ENV = "BENCHBOX_MCP_DASK_MAX_TOTAL_MEMORY"
@@ -404,7 +404,7 @@ def load_dask_resource_envelope() -> DaskResourceEnvelope:
     )
 
 
-def _validate_dask_options(normalized: Mapping[str, object]) -> None:
+def _validate_dask_options(normalized: dict[str, object]) -> None:
     envelope = load_dask_resource_envelope()
 
     workers = normalized.get("n_workers", _DASK_DEFAULT_WORKERS)
@@ -420,13 +420,24 @@ def _validate_dask_options(normalized: Mapping[str, object]) -> None:
         raise MCPValidationError("Dask 'n_workers' x 'threads_per_worker' exceeds the server's total thread budget")
 
     memory_limit = normalized.get("memory_limit")
-    per_worker_bytes = (
-        _memory_size_bytes(str(memory_limit)) if memory_limit is not None else _DASK_DEFAULT_MEMORY_PER_WORKER_BYTES
-    )
+    if memory_limit is None:
+        if _host_memory_bytes() > envelope.max_total_memory_bytes:
+            share = min(int(envelope.max_total_memory_bytes // workers), MAX_MEMORY_LIMIT_BYTES)
+            normalized["memory_limit"] = f"{share >> 30}GB" if share >= 1 << 30 else f"{share >> 20}MB"
+        return
+    per_worker_bytes = _memory_size_bytes(str(memory_limit))
     if per_worker_bytes is None:
         raise MCPValidationError("Platform option 'memory_limit' must use a bounded memory size")
     if workers * per_worker_bytes > envelope.max_total_memory_bytes:
         raise MCPValidationError("Dask 'n_workers' x 'memory_limit' exceeds the server's total memory budget")
+
+
+def _host_memory_bytes() -> int:
+    try:
+        from distributed.system import MEMORY_LIMIT
+    except ImportError:
+        return psutil.virtual_memory().total
+    return MEMORY_LIMIT
 
 
 def resolve_platform_policy_key(platform: str) -> str:

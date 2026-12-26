@@ -178,6 +178,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
     physical_identifier_case = "lower"
     timing_method = TIMING_METHOD_QUERY_ONLY
     _df_caching_supported = False
+    configures_delta_from_layout = True
 
     plan_capture_phase_eligible = True
 

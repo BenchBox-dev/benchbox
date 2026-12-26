@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed the seed corpus workflow running no TPC-DI cell. It now keeps server options out of the generated matrix and fails when requested TPC-DI cells did not run."
+    }
+  ]
+}

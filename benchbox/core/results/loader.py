@@ -284,13 +284,14 @@ def _execution_receipt(
         if requested:
             context["phases"] = list(dict.fromkeys(requested))
     for key, kind in (
+        ("seed", int),
         ("execution_engine", str),
         ("query_generator", dict),
         ("table_mode", str),
         ("external_format", str),
     ):
         value = config.get(key)
-        if isinstance(value, kind) and value:
+        if isinstance(value, kind) and (value or kind is int):
             metadata = metadata or {}
             metadata["run_config"] = {**metadata.get("run_config", {}), key: value}
     return metadata, context, status, facts

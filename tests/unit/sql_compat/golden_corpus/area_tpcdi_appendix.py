@@ -9,7 +9,7 @@ from ._tpcdi_platform import APPENDIX_NAMES, appendix_chunks, render_appendix, r
 AREA = "area_tpcdi_appendix"
 
 TPCDI_APPENDIX_TARGETS = ("duckdb", "postgresql", "snowflake", "clickhouse", "datafusion", "trino")
-CHUNKED_TARGETS = ("datafusion", "postgresql")
+CHUNKED_TARGETS = ("datafusion", "postgresql", "trino")
 
 
 def case_id(target: str, name: str) -> str:

@@ -49,8 +49,27 @@ def starrocks_adapter(database: str):
     return StarRocksAdapter(host="localhost", port=port, http_port=http_port, database=database)
 
 
+def doris_adapter(database: str):
+    from benchbox.platforms.doris import DorisAdapter
+
+    port = int(os.getenv("DORIS_HOST_PORT", "19031"))
+    if not os.environ.get("BENCHBOX_REQUIRE_DORIS"):
+        skip_unless_docker_service("localhost", port, platform="Doris")
+    return DorisAdapter(
+        host="localhost",
+        port=port,
+        http_port=int(os.getenv("DORIS_HTTP_PORT", "18030")),
+        be_http_port=int(os.getenv("DORIS_BE_HTTP_PORT", "18040")),
+        database=database,
+    )
+
+
 @pytest.fixture(
-    scope="module", params=[pytest.param(starrocks_adapter, marks=pytest.mark.live_starrocks, id="starrocks")]
+    scope="module",
+    params=[
+        pytest.param(starrocks_adapter, marks=pytest.mark.live_starrocks, id="starrocks"),
+        pytest.param(doris_adapter, marks=pytest.mark.live_doris, id="doris"),
+    ],
 )
 def loader(request):
     pytest.importorskip("pymysql")

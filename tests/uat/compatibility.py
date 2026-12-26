@@ -588,6 +588,13 @@ def _tpcdi_scale_generable(scale: float) -> bool:
 
 
 def _tpcdi_rule(platform: str, scale: float | None) -> CompatibilityRule | None:
+    if platform == "trino":
+        return _benchmark_gate_rule(
+            platform,
+            "tpcdi",
+            reason="UAT launches Trino with catalog=memory, and TPC-DI needs an Iceberg catalog",
+            evidence="tests/uat/docker_assets.py _PLATFORM_STATIC_OPTS; TrinoTPCDIHooks refuses other connectors",
+        )
     platform_reason = tpcdi_refusal(platform=platform)
     if platform_reason is not None:
         return _benchmark_gate_rule(platform, "tpcdi", reason=platform_reason, evidence=_TPCDI_PLATFORM_EVIDENCE)

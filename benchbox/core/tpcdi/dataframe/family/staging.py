@@ -7,6 +7,7 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.csv as pacsv
+import pyarrow.parquet as pq
 
 from benchbox.core.tpcdi import xml_client
 from benchbox.core.tpcdi.dataframe.common import arrow_type, table_schema
@@ -71,6 +72,8 @@ def _sequenced(table: pa.Table, batch_id: int | None) -> pa.Table:
 
 
 def _read_text(source: Path, spec: IngestSpec) -> pa.Table:
+    if source.suffix == ".parquet":
+        return pq.read_table(source)
     columns = {name: pa.string() for name, _ in spec.columns}
     if source.stat().st_size == 0:
         return pa.schema(columns).empty_table()
@@ -123,7 +126,7 @@ def read_finwire(batch_dir: Path) -> pa.Table:
 
 def read_customer_mgmt(source: Path) -> pa.Table:
     sql = (INGEST_DIR / "customer_mgmt.sql").read_text(encoding="utf-8")
-    fields = xml_client.parse(sql, source)
+    fields = xml_client.parse(sql, resolve_paths(str(source)))
     blanked = {
         name: pc.if_else(pc.equal(fields[name], ""), pa.scalar(None, pa.string()), fields[name])
         for name in (*[name for name, _ in CUSTOMER_MGMT_COLUMNS if name != "update_ts"], *PHONE_FIELDS, "actionts")
@@ -135,7 +138,12 @@ def read_customer_mgmt(source: Path) -> pa.Table:
 def typed(ctx: FamilyContext, table: pa.Table, columns: Sequence[tuple[str, str]]) -> Any:
     frame = ctx.from_arrow(table)
     extras = [ctx.col(name) for name in (SEQUENCE, "batchid") if name in table.column_names]
-    projected = [ctx.parse_text(ctx.col(name), arrow_type(sql_type)).alias(name) for name, sql_type in columns]
+    projected = [
+        ctx.parse_text(ctx.col(name), arrow_type(sql_type)).alias(name)
+        if pa.types.is_string(table.schema.field(name).type)
+        else ctx.col(name)
+        for name, sql_type in columns
+    ]
     return frame.select(*projected, *extras)
 
 

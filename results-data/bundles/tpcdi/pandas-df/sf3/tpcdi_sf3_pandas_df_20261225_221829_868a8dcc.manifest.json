@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpcdi_sf3_pandas_df_20261225_221829_868a8dcc.json",
+  "bundle_hash": "784697a373cb23d166c3c3cc09ed497c5454358f0d58a71961aa09d697e489b6",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

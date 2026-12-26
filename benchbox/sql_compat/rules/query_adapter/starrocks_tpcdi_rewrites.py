@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from benchbox.core.tpcdi.platform_profile import (
-    APPLY_SHADOW_SWAP,
+    APPLY_INSERT_OVERWRITE,
     XML_CLIENT,
     TPCDIPlatformProfile,
 )
@@ -11,7 +11,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="starrocks",
     dialect="starrocks",
     admitted=True,
-    largest_scale_passed=3,
+    largest_scale_passed=5,
     engine_package="pymysql",
     qualified_version="4.1.8",
     server_engine=True,
@@ -19,7 +19,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     strategies={
         "ingest": "stream_load",
         "xml": XML_CLIENT,
-        "apply": APPLY_SHADOW_SWAP,
+        "apply": APPLY_INSERT_OVERWRITE,
         "boolean": "boolean",
     },
     etl_rewrites=(

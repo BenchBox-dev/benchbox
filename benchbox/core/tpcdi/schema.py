@@ -80,6 +80,13 @@ def get_all_create_table_sql(dialect: str = "standard") -> str:
     return "\n\n".join(get_create_table_sql(table_name, dialect) for table_name in TABLE_ORDER)
 
 
+def _layout_options(profile: TPCDIPlatformProfile | None) -> dict[str, Any]:
+    if profile is None:
+        return {}
+    layout = {"default_layout": {"format": profile.table_format}} if profile.table_format else {}
+    return layout | dict(profile.ddl_options)
+
+
 def _translate_create_table(table_name: str, dialect: str, profile: TPCDIPlatformProfile | None = None) -> str:
     platform = dialect.lower()
     profile = profile or profile_for(platform)
@@ -96,7 +103,7 @@ def _translate_create_table(table_name: str, dialect: str, profile: TPCDIPlatfor
         "postgres",
         identify=False,
         type_map=_time_type_map(platform, profile),
-        **(dict(profile.ddl_options) if profile else {}),
+        **_layout_options(profile),
     )[0]
 
 

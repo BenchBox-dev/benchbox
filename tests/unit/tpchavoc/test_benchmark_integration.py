@@ -30,13 +30,9 @@ def test_benchmark_exposes_variant_helpers(tmp_path):
 def test_postgres_family_platform_skips_unsupported_variants(tmp_path):
     benchmark = TPCHavocBenchmark(output_dir=tmp_path)
 
-    duckdb_backed = set(POSTGRES_TPCHAVOC_SKIPS) | {"1_v7"}
-    assert set(benchmark.get_platform_skip_queries("pg-duckdb")) == duckdb_backed
-    assert set(benchmark.get_platform_skip_queries("pg_duckdb")) == duckdb_backed
-    assert set(benchmark.get_platform_skip_queries("pg-mooncake")) == duckdb_backed
-    assert set(benchmark.get_platform_skip_queries("pg_mooncake")) == duckdb_backed
-    assert set(benchmark.get_platform_skip_queries("timescaledb")) == set(POSTGRES_TPCHAVOC_SKIPS)
-    assert "1_v7" not in benchmark.get_platform_skip_queries("postgresql")
+    for platform in ("pg-duckdb", "pg_duckdb", "pg-mooncake", "pg_mooncake", "timescaledb"):
+        assert set(benchmark.get_platform_skip_queries(platform)) == set(POSTGRES_TPCHAVOC_SKIPS)
+    assert benchmark.get_platform_skip_queries("postgresql") == []
     assert benchmark.get_platform_skip_queries("duckdb") == []
     assert benchmark.get_platform_skip_queries("sqlite") == ["5_v8"]
     assert benchmark.get_platform_skip_queries("SQLite") == ["5_v8"]

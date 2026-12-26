@@ -515,6 +515,13 @@ def test_platforms_without_partition_support_refuse_hive_files(platform):
     [
         ("parts=4", {"parts": 4}),
         (
+            "sort=Trade.t_dts, sort=trade.t_id,cluster=WatchHistory.w_c_id,cluster=WatchHistory.w_s_symb",
+            {
+                "table_configs": {"trade": [{"name": "t_dts", "order": "asc"}, {"name": "t_id", "order": "asc"}]},
+                "table_cluster_configs": {"watchhistory": ["w_c_id", "w_s_symb"]},
+            },
+        ),
+        (
             "partition=Orders.o_orderstatus, parts=4,partition=nation.n_name,partition=orders.o_clerk,max-partitions=20",
             {
                 "physical_partitioning": True,
@@ -531,7 +538,8 @@ def test_file_layout_text(text, expected):
 
 @pytest.mark.parametrize(
     "text",
-    ["", "hive", "parts", "parts=0", "parts=-1", "parts=²", "partitioned=1", "parts=2,parts=3", "max-partitions=5"],
+    ["", "hive", "parts", "parts=0", "parts=-1", "parts=²", "partitioned=1", "parts=2,parts=3", "max-partitions=5"]
+    + ["sort=Trade", "cluster=.t_id", "sort=Trade.t_id,sort=trade.T_ID"],
 )
 def test_invalid_file_layout_text(text):
     with pytest.raises(ValueError):

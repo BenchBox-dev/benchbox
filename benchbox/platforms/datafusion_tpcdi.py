@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
+from functools import partial
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 
@@ -55,16 +56,17 @@ def _csv_schema(spec: IngestSpec) -> pa.Schema:
     return pa.schema(fields)
 
 
-def _snapshot(frame: DataFrame) -> list[list[pa.RecordBatch]]:
+def _snapshot(frame: DataFrame, declared: pa.Schema | None = None) -> list[list[pa.RecordBatch]]:
     import pyarrow as pa
 
     schema = frame.schema()
+    target = schema if declared is None else declared
     partitions = [
-        [pa.RecordBatch.from_arrays(batch.columns, schema=schema) for batch in partition]
+        [pa.RecordBatch.from_arrays(batch.columns, schema=schema).cast(target) for batch in partition]
         for partition in frame.collect_partitioned()
         if partition
     ]
-    return partitions or [[pa.RecordBatch.from_pylist([], schema=schema)]]
+    return partitions or [[pa.RecordBatch.from_pylist([], schema=target)]]
 
 
 def _bound_ctas(
@@ -128,28 +130,37 @@ class DataFusionTPCDIHooks(TPCDIHooks):
 
         if not paths:
             raise FileNotFoundError(f"No input matches {spec.parameter}")
-        options = (
-            CsvReadOptions()
-            .with_schema(_csv_schema(spec))
-            .with_has_header(spec.header)
-            .with_delimiter(spec.delimiter)
-            .with_quote(spec.quote or "\0")
-            .with_escape(spec.escape if spec.escape and spec.escape != spec.quote else None)
-            .with_file_extension("")
-        )
-        if spec.null_string is not None:
-            options.with_null_regex(f"^{re.escape(spec.null_string)}$")
+        schema = _csv_schema(spec)
+        parquet = paths[0].endswith(".parquet")
+        if parquet:
+            read = connection.read_parquet
+        else:
+            options = (
+                CsvReadOptions()
+                .with_schema(schema)
+                .with_has_header(spec.header)
+                .with_delimiter(spec.delimiter)
+                .with_quote(spec.quote or "\0")
+                .with_escape(spec.escape if spec.escape and spec.escape != spec.quote else None)
+                .with_file_extension("")
+            )
+            if spec.null_string is not None:
+                options.with_null_regex(f"^{re.escape(spec.null_string)}$")
+            if paths[0].endswith(".zst"):
+                options.with_file_compression_type("zstd")
+            read = partial(connection.read_csv, options=options)
         if spec.filename:
-            frames = (connection.read_csv(path, options=options).with_column("filename", lit(path)) for path in paths)
+            frames = (read(path).with_column("filename", lit(path)) for path in paths)
             frame = next(frames)
             for other in frames:
                 frame = frame.union(other)
         else:
-            frame = connection.read_csv(list(paths), options=options)
-        for name, sql_type in spec.columns:
-            if sql_type == "BOOLEAN":
+            frame = read(list(paths))
+        for (name, sql_type), field in zip(spec.columns, schema):
+            if sql_type == "BOOLEAN" or parquet:
                 column = name.lower()
-                frame = frame.with_column(column, col(column).cast(pa.bool_()))
+                target = pa.bool_() if sql_type == "BOOLEAN" else field.type
+                frame = frame.with_column(column, col(column).cast(target))
         connection.register_view(relation, frame)
 
     def load_arrow(self, connection: DataFusionConnectionCompat, relation: str, table: pa.Table) -> None:
@@ -164,9 +175,16 @@ class DataFusionTPCDIHooks(TPCDIHooks):
     def publish(self, connection: DataFusionConnectionCompat, swaps: Mapping[str, str]) -> None:
         from datafusion.catalog import Schema
 
+        targets = {table.lower(): clone.lower() for table, clone in swaps.items()}
+        messages = targets.pop(SHARED_APPEND_TABLE, None)
+        for table, clone in targets.items():
+            declared = connection.table(table).schema()
+            rebuilt = connection.table(clone)
+            if rebuilt.schema() != declared:
+                batches = _snapshot(rebuilt, declared)
+                connection.deregister_table(clone)
+                connection.register_record_batches(clone, batches)
         with self._visibility_lock:
-            targets = {table.lower(): clone.lower() for table, clone in swaps.items()}
-            messages = targets.pop(SHARED_APPEND_TABLE, None)
             catalog = connection.catalog()
             current = catalog.schema()
             published = Schema.memory_schema()

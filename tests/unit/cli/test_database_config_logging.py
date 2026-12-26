@@ -101,3 +101,10 @@ def test_available_databases_is_detected_on_first_access_and_cached(monkeypatch)
     assert duckdb_info["name"]
     if "clickhouse" in detected:
         assert set(detected["clickhouse"]) >= {"supports_server", "supports_embedded"}
+
+
+@pytest.mark.parametrize("platform", ["lakesail", "pyspark"])
+def test_a_platform_config_keeps_the_requested_execution_mode(platform):
+    config = DatabaseManager().create_config(platform, {}, {"execution_mode": "dataframe"})
+
+    assert config.execution_mode == "dataframe"

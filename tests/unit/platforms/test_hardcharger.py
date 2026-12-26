@@ -16,6 +16,7 @@ from benchbox.core.results.platform_options import REDACTED_VALUE
 from benchbox.platforms.base import PlatformAdapter
 from benchbox.platforms.base.data_loading import DataLoadingError
 from benchbox.platforms.hardcharger import HardchargerAdapter, HardchargerReadOnlyError
+from benchbox.platforms.hardcharger_tpcdi import HardchargerTPCDIHooks
 from benchbox.utils.dialect_utils import resolve_sql_dialect
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -298,6 +299,19 @@ def test_execution_engine_sets_distribution_once_per_query_session(engine: str, 
         "explicit",
     )
     assert receipt["applied_native"] == {"hardcharger.distribution": engine}
+
+
+def test_tpcdi_sessions_apply_the_recorded_execution_engine() -> None:
+    adapter = HardchargerAdapter(dry_run=True, execution_engine="off")
+    hooks = HardchargerTPCDIHooks(adapter)
+    writer, reader = Mock(), Mock()
+
+    with patch.object(target=adapter, attribute="new_stream_connection", return_value=reader):
+        hooks.prepare_session(writer)
+        hooks.visibility_session(writer)
+
+    for connection in (writer, reader):
+        connection.execute.assert_called_once_with("SET SESSION hardcharger.distribution = 'off'")
 
 
 def test_default_execution_engine_sends_nothing() -> None:

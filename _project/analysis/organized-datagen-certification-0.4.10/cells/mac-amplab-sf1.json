@@ -1,0 +1,586 @@
+{
+  "command": [
+    "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+    "-m",
+    "_project.scripts.measure_datagen_organized",
+    "--released-wheel",
+    "~/.cache/ntp/cert/benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+    "--workdir",
+    "~/Developer/benchmark_runs/cert-amplab-1",
+    "--case",
+    "amplab",
+    "--scales",
+    "1",
+    "--runs",
+    "3",
+    "--timeout",
+    "900",
+    "--validation-timeout",
+    "3600",
+    "--report",
+    "~/.cache/ntp/cert/mac/amplab-1.json"
+  ],
+  "started_at": "2026-12-25T16:45:36.235545+00:00",
+  "host": {
+    "key": "macos-arm64",
+    "hostname": "redacted",
+    "platform": "macOS-27.0.1-arm64-arm-64bit",
+    "cpu_model": "Apple M4",
+    "cpus": 10,
+    "loadavg_start": [
+      2.36572265625,
+      1.93994140625,
+      2.46533203125
+    ],
+    "free_disk_bytes": 196974354432,
+    "storage": {
+      "workdir": "~/Developer/benchmark_runs/cert-amplab-1",
+      "target": "/System/Volumes/Data",
+      "source": "/dev/disk3s5",
+      "fstype": "apfs",
+      "system_data_volume": true
+    },
+    "python": "3.12.15",
+    "github": {
+      "GITHUB_RUN_ID": null,
+      "GITHUB_RUN_ATTEMPT": null,
+      "GITHUB_JOB": null,
+      "RUNNER_NAME": null,
+      "ImageVersion": null
+    }
+  },
+  "evidence": {
+    "wheel": {
+      "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+      "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+      "version": "0.4.10"
+    },
+    "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+    "source_dirty": false,
+    "hostname": "redacted",
+    "cpu_model": "Apple M4"
+  },
+  "limitations": [
+    "Both arms write Zstandard. The plain Parquet budgets were measured with Snappy and are unchanged.",
+    "One Python bytecode cache serves every worker of the run and both arms of each case are run once, untimed, at SF 0.01 before its first timed sample, so the timed window excludes compiling Python source."
+  ],
+  "settings": {
+    "codec": "zstd",
+    "row_group_rows": 122880,
+    "runs": 3,
+    "worker_timeout_s": 900.0,
+    "validation_timeout_s": 3600.0,
+    "validation_memory_limit_mib": 3072,
+    "cleared_thread_env": [
+      "RAYON_NUM_THREADS",
+      "RAYON_RS_NUM_CPUS",
+      "OMP_NUM_THREADS",
+      "OMP_THREAD_LIMIT",
+      "ARROW_IO_THREADS"
+    ],
+    "budget_basis": "2x the plain Parquet budgets of docs/internal/adr/adr-benchbox-datagen.md: median wall time and every sample's peak RSS.",
+    "rss_accounting": "The larger of the worker OS high-water mark at work completion and the process-tree peak sampled every 20 ms during the work window.",
+    "diagnostic_reason": null
+  },
+  "complete": true,
+  "ok": true,
+  "run_failures": [],
+  "warmup_failures": [],
+  "results": [
+    {
+      "case": "amplab",
+      "scale": 1.0,
+      "table": "uservisits",
+      "layout": {
+        "mode": "sort",
+        "spec": {
+          "version": 1,
+          "parquet": {
+            "row_group_rows": 122880
+          },
+          "sort": [
+            {
+              "column": "visitDate",
+              "direction": "asc",
+              "nulls": "last"
+            },
+            {
+              "column": "sourceIP",
+              "direction": "asc",
+              "nulls": "last"
+            }
+          ]
+        }
+      },
+      "plain_budget": [
+        10.0,
+        512
+      ],
+      "organized_budget": [
+        20.0,
+        1024
+      ],
+      "verdict": "pass",
+      "detail": "median wall 1.77 s and peak RSS 456 MiB are within budget",
+      "samples": [
+        {
+          "arm": "plain",
+          "repetition": 0,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "amplab",
+            "1.0",
+            "~/Developer/benchmark_runs/cert-amplab-1/amplab-rkbjny2q/plain",
+            "plain"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            2.33642578125,
+            1.94091796875,
+            2.46240234375
+          ],
+          "free_disk_before_bytes": 196921901056,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 3.010242624906823,
+          "sampled_tree_peak_rss_mib": 271.46875,
+          "peak_scratch_bytes": 109378543,
+          "free_disk_after_bytes": 196817100800,
+          "loadavg_end": [
+            2.33642578125,
+            1.94091796875,
+            2.46240234375
+          ],
+          "data": "data",
+          "wall_s": 2.247078999876976,
+          "worker_setup_peak_rss_mib": 144.53125,
+          "worker_peak_rss_mib": 277.453125,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-9331jk8l/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 277.453125,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "bd91e39917072624a103d79670516d193230c9fde857a825373effd962ba6611",
+            "documents.parquet": "ad27f3bf6819614ea74631909ab3f06627d9ca476e344e5b9daef216f6593091",
+            "rankings.parquet": "1b586f809858f00a40eb4007d31cf1c115c04deb5fa46e5807b315e9ed8b062c",
+            "uservisits.parquet": "8aa4270c8cb12b82e769825c0c911eb58864d4da8798a1b723b75eecd492141d"
+          }
+        },
+        {
+          "arm": "organized",
+          "repetition": 0,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "amplab",
+            "1.0",
+            "~/Developer/benchmark_runs/cert-amplab-1/amplab-rkbjny2q/organized",
+            "organized"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            2.33642578125,
+            1.94091796875,
+            2.46240234375
+          ],
+          "free_disk_before_bytes": 196817080320,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 2.5471970411017537,
+          "sampled_tree_peak_rss_mib": 448.0,
+          "peak_scratch_bytes": 174863801,
+          "free_disk_after_bytes": 196705026048,
+          "loadavg_end": [
+            3.59033203125,
+            2.20751953125,
+            2.55322265625
+          ],
+          "data": "data",
+          "wall_s": 1.7726667090319097,
+          "worker_setup_peak_rss_mib": 144.59375,
+          "worker_peak_rss_mib": 455.984375,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-9331jk8l/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 455.984375,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "b786a7d1e8b449ea8054c10c44f71de25a0fd30173f55d49694933c7a6dc62f8",
+            "documents.parquet": "ad27f3bf6819614ea74631909ab3f06627d9ca476e344e5b9daef216f6593091",
+            "rankings.parquet": "1b586f809858f00a40eb4007d31cf1c115c04deb5fa46e5807b315e9ed8b062c",
+            "uservisits.parquet": "f9ad279c2188278eeebdb60c4b13a36301b6251ea435be84c746f77171820f7b"
+          },
+          "validation": {
+            "table_rows": {
+              "rankings": 250000,
+              "documents": 125000,
+              "uservisits": 2500000
+            },
+            "organized_files": 1,
+            "method": "full",
+            "memory_limit_mib": 3072,
+            "spill_directory": "~/Developer/benchmark_runs/cert-amplab-1/amplab-rkbjny2q/validation/spill",
+            "seconds": 1.7511599159333855
+          },
+          "peak_validation_spill_bytes": 0
+        },
+        {
+          "arm": "organized",
+          "repetition": 1,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "amplab",
+            "1.0",
+            "~/Developer/benchmark_runs/cert-amplab-1/amplab-58vcuwu6/organized",
+            "organized"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            3.59033203125,
+            2.20751953125,
+            2.55322265625
+          ],
+          "free_disk_before_bytes": 196912414720,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 2.517404500162229,
+          "sampled_tree_peak_rss_mib": 429.40625,
+          "peak_scratch_bytes": 191921111,
+          "free_disk_after_bytes": 196792094720,
+          "loadavg_end": [
+            3.783203125,
+            2.27001953125,
+            2.5732421875
+          ],
+          "data": "data",
+          "wall_s": 1.7473808750510216,
+          "worker_setup_peak_rss_mib": 144.5625,
+          "worker_peak_rss_mib": 429.40625,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-9331jk8l/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 429.40625,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "b786a7d1e8b449ea8054c10c44f71de25a0fd30173f55d49694933c7a6dc62f8",
+            "documents.parquet": "ad27f3bf6819614ea74631909ab3f06627d9ca476e344e5b9daef216f6593091",
+            "rankings.parquet": "1b586f809858f00a40eb4007d31cf1c115c04deb5fa46e5807b315e9ed8b062c",
+            "uservisits.parquet": "f9ad279c2188278eeebdb60c4b13a36301b6251ea435be84c746f77171820f7b"
+          },
+          "validation": {
+            "method": "sha256",
+            "validated_repetition": 0
+          }
+        },
+        {
+          "arm": "plain",
+          "repetition": 1,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "amplab",
+            "1.0",
+            "~/Developer/benchmark_runs/cert-amplab-1/amplab-58vcuwu6/plain",
+            "plain"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            3.783203125,
+            2.27001953125,
+            2.5732421875
+          ],
+          "free_disk_before_bytes": 196792074240,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 3.061389375012368,
+          "sampled_tree_peak_rss_mib": 276.71875,
+          "peak_scratch_bytes": 109378542,
+          "free_disk_after_bytes": 196674232320,
+          "loadavg_end": [
+            3.783203125,
+            2.27001953125,
+            2.5732421875
+          ],
+          "data": "data",
+          "wall_s": 2.2739741671830416,
+          "worker_setup_peak_rss_mib": 144.5625,
+          "worker_peak_rss_mib": 284.28125,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-9331jk8l/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 284.28125,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "bd91e39917072624a103d79670516d193230c9fde857a825373effd962ba6611",
+            "documents.parquet": "ad27f3bf6819614ea74631909ab3f06627d9ca476e344e5b9daef216f6593091",
+            "rankings.parquet": "1b586f809858f00a40eb4007d31cf1c115c04deb5fa46e5807b315e9ed8b062c",
+            "uservisits.parquet": "8aa4270c8cb12b82e769825c0c911eb58864d4da8798a1b723b75eecd492141d"
+          }
+        },
+        {
+          "arm": "plain",
+          "repetition": 2,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "amplab",
+            "1.0",
+            "~/Developer/benchmark_runs/cert-amplab-1/amplab-8tgvf9vc/plain",
+            "plain"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            3.783203125,
+            2.27001953125,
+            2.5732421875
+          ],
+          "free_disk_before_bytes": 196889477120,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 2.9890469999518245,
+          "sampled_tree_peak_rss_mib": 281.046875,
+          "peak_scratch_bytes": 109378543,
+          "free_disk_after_bytes": 196778926080,
+          "loadavg_end": [
+            3.72021484375,
+            2.28173828125,
+            2.57568359375
+          ],
+          "data": "data",
+          "wall_s": 2.192401209147647,
+          "worker_setup_peak_rss_mib": 144.546875,
+          "worker_peak_rss_mib": 282.46875,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-9331jk8l/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 282.46875,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "bd91e39917072624a103d79670516d193230c9fde857a825373effd962ba6611",
+            "documents.parquet": "ad27f3bf6819614ea74631909ab3f06627d9ca476e344e5b9daef216f6593091",
+            "rankings.parquet": "1b586f809858f00a40eb4007d31cf1c115c04deb5fa46e5807b315e9ed8b062c",
+            "uservisits.parquet": "8aa4270c8cb12b82e769825c0c911eb58864d4da8798a1b723b75eecd492141d"
+          }
+        },
+        {
+          "arm": "organized",
+          "repetition": 2,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "amplab",
+            "1.0",
+            "~/Developer/benchmark_runs/cert-amplab-1/amplab-8tgvf9vc/organized",
+            "organized"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            3.72021484375,
+            2.28173828125,
+            2.57568359375
+          ],
+          "free_disk_before_bytes": 196778913792,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 2.5518709998577833,
+          "sampled_tree_peak_rss_mib": 437.125,
+          "peak_scratch_bytes": 347595264,
+          "free_disk_after_bytes": 196673605632,
+          "loadavg_end": [
+            4.22265625,
+            2.40966796875,
+            2.619140625
+          ],
+          "data": "data",
+          "wall_s": 1.7737388748209924,
+          "worker_setup_peak_rss_mib": 144.515625,
+          "worker_peak_rss_mib": 437.125,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-9331jk8l/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 437.125,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "b786a7d1e8b449ea8054c10c44f71de25a0fd30173f55d49694933c7a6dc62f8",
+            "documents.parquet": "ad27f3bf6819614ea74631909ab3f06627d9ca476e344e5b9daef216f6593091",
+            "rankings.parquet": "1b586f809858f00a40eb4007d31cf1c115c04deb5fa46e5807b315e9ed8b062c",
+            "uservisits.parquet": "f9ad279c2188278eeebdb60c4b13a36301b6251ea435be84c746f77171820f7b"
+          },
+          "validation": {
+            "method": "sha256",
+            "validated_repetition": 0
+          }
+        }
+      ],
+      "summaries": {
+        "plain": {
+          "median_wall_s": 2.247078999876976,
+          "max_peak_rss_mib": 284.28125
+        },
+        "organized": {
+          "median_wall_s": 1.7726667090319097,
+          "max_peak_rss_mib": 455.984375
+        }
+      },
+      "organized_to_plain": {
+        "median_wall_s": 0.7888760070869606,
+        "max_peak_rss_mib": 1.6039903264812576
+      },
+      "execution_order": [
+        "plain",
+        "organized",
+        "organized",
+        "plain",
+        "plain",
+        "organized"
+      ]
+    }
+  ]
+}

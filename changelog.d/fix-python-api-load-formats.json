@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Loading data from Python (setup_database and load_data_to_database) now loads tables split into several files, and Parquet tables on a DuckDB connection, instead of raising TypeError or silently loading no rows.",
+      "details": [
+        "A format the connection cannot load, such as Parquet on a non-DuckDB connection for benchmarks other than Read Primitives setup_database, is refused by table and format before anything is loaded.",
+        "A non-empty delimited file that yields no rows now raises an error, and compressed delimited files load on non-DuckDB connections."
+      ],
+      "benchmarks": ["ssb", "clickbench", "amplab", "nyctaxi", "tsbs_devops", "read_primitives"]
+    }
+  ]
+}

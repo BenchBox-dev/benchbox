@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import importlib.util
 import json
 import os
 import subprocess
@@ -26,6 +27,8 @@ from benchbox.core.results.result_outcome import facts_for_result, facts_from_js
 from benchbox.core.results.schema import SchemaV2Validator, build_result_payload
 from benchbox.core.results.submit_classification import classify_result_path
 from benchbox.core.results.tpcdi_audit import tpcdi_bundle_view
+from benchbox.core.tpcdi.platform_profile import profile_for
+from benchbox.core.tpcdi.result_block import _etl_evidence
 from benchbox.validation.bundle import validate_bundles
 from tests.fixtures.tpcdi_result import (
     as_polars_dataframe,
@@ -683,6 +686,19 @@ def test_an_etl_platform_naming_the_result_platform_has_no_problems() -> None:
     assert corpus_rule.tpcdi_evidence_problems(payload) == ()
 
 
+def test_a_doris_result_named_apache_doris_has_no_problems() -> None:
+    rule = corpus_rule.load_data()
+    payload = complete_payload()
+    payload["platform"]["name"] = "Apache Doris"
+    etl, audit, key = _block(payload)["etl"], _block(payload)["audit"], "doris:sql"
+    etl["platform"] = "doris"
+    etl["strategies"] = dict(rule["tpcdi_etl"]["accepted_strategies"][key][-1])
+    etl["sql_sha256"] = rule["tpcdi_etl"]["accepted_sql_sha256"][key][-1]
+    audit["approved_modifications"] = list(rule["tpcdi_audit"]["approved_modifications"][key])
+    audit["executed_sql_sha256"] = rule["tpcdi_audit"]["executed_sql_sha256_by_platform"][key][-1]
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+
+
 def test_dataframe_evidence_accepts_the_export_audit_role(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     open_tpcdi_status(monkeypatch)
     payload = as_polars_dataframe(complete_payload())
@@ -835,6 +851,55 @@ def test_direct_publisher_requires_a_tpcdi_pass(tmp_path: Path) -> None:
     receipt = BundlePublisher(published).publish(_write(tmp_path, payload))
     assert not receipt.success
     assert not published.exists()
+
+
+NOT_STANDARD = "The ETL read a tuned copy of the source files; the run is not a standard TPC-DI result."
+
+
+def _laid_out_payload() -> dict[str, Any]:
+    payload = complete_payload()
+    _block(payload)["source"]["input_layout"] = {
+        "request": "sort=Trade.t_id,parts=4",
+        "preparation_seconds": 0.5,
+        "size_bytes": 1024,
+    }
+    return payload
+
+
+def test_a_laid_out_run_cannot_be_published(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    open_tpcdi_status(monkeypatch)
+    published = tmp_path / "published"
+
+    assert validate_bundles([_write(tmp_path, _laid_out_payload())])[0].errors == [NOT_STANDARD]
+    assert not BundlePublisher(published).publish(_write(tmp_path, _laid_out_payload())).success
+    assert not published.exists()
+
+
+def test_a_laid_out_run_is_not_ranked() -> None:
+    facts = corpus_rule.facts_from_result(_laid_out_payload())
+
+    outcome = corpus_rule.derive_outcome(facts, data=open_rule_data())
+
+    assert (outcome.lanes, outcome.public_admission, outcome.maintainer_admission) == ((), False, False)
+
+
+def test_a_laid_out_run_does_not_qualify(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    open_tpcdi_status(monkeypatch)
+    script = Path(__file__).parents[4] / "scripts" / "tpcdi" / "check_subscale_result.py"
+    spec = importlib.util.spec_from_file_location("check_subscale_result", script)
+    assert spec is not None and spec.loader is not None
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    (tmp_path / "results").mkdir()
+    result = tmp_path / "results" / "result.json"
+    payload = complete_payload(0.01)
+    result.write_text(json.dumps(payload), encoding="utf-8")
+    assert gate.main(str(tmp_path)) == 0
+    _block(payload)["source"]["input_layout"] = _block(_laid_out_payload())["source"]["input_layout"]
+    result.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(AssertionError, match="tuned copy of the source files"):
+        gate.main(str(tmp_path))
 
 
 def test_foreign_benchmark_cannot_carry_a_tpcdi_block(tmp_path: Path) -> None:
@@ -1577,3 +1642,13 @@ def test_every_standard_tpcdi_scale_has_registry_cases_for_staging_and_bundles()
     for scale in TPCDI_STANDARD_SCALES:
         assert registry.current_entries("tpcdi", registry.PURPOSE_FRESHNESS, scale)
         assert registry.current_entries("tpcdi", registry.PURPOSE_CORPUS, scale)
+
+
+def test_a_display_name_ending_in_sql_matches_the_etl_platform() -> None:
+    payload = complete_payload()
+    payload["platform"]["name"] = "PySpark SQL"
+    _block(payload)["etl"] = _etl_evidence(profile_for("pyspark"))
+
+    assert "The ETL provenance does not match the shipped TPC-DI profile." not in corpus_rule.tpcdi_evidence_problems(
+        payload
+    )

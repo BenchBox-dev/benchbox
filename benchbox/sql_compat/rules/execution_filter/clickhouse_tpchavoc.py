@@ -6,7 +6,6 @@ from benchbox.sql_compat.decision import CompatibilityDecision, FailureMode, Ski
 from benchbox.sql_compat.registry import REGISTRY
 
 CLICKHOUSE_TPCHAVOC_SKIPS: dict[str, str] = {
-    "1_v7": "ClickHouse has no DuckDB `LIST` aggregate / `list_transform`/`list_zip` lambda forms this variant uses (`Syntax error` at the `->` lambda).",
     "1_v10": "ClickHouse rejects a GROUP BY whose key is a CASE aliased to the same name as a column it references (alias shadowing, Code 215 NOT_AN_AGGREGATE).",
     "3_v1": "ClickHouse does not support correlated subqueries in ORDER BY (Code 48 NOT_IMPLEMENTED).",
     "3_v9": "ClickHouse rejects a window function used in WHERE (Code 184 ILLEGAL_AGGREGATION).",

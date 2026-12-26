@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpcdi_sf3_starrocks_sql_20261226_054444_4c97c59e.json",
+  "bundle_hash": "ddaeeccaeac546c02a10b4e283eddb53ea6480a5ebae68de4912deee823fcb51",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

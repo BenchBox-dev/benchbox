@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "--platform lakesail-df keeps its DataFrame mode in the database config; before, dry run previewed it as SQL mode and mode-gated benchmarks refused it as SQL."
+    }
+  ]
+}

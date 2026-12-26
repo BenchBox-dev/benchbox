@@ -489,7 +489,9 @@ class BenchmarkManager:
         scale_factor = self._prompt_scale(benchmark_id, benchmark_info, system_profile)
         concurrency = self._prompt_concurrency(benchmark_info, system_profile)
         queries = None
-        compress_data, compression_type, compression_level = self._prompt_compression()
+        compress_data, compression_type, compression_level = (
+            (False, "zstd", None) if benchmark_id == "tpcdi" else self._prompt_compression()
+        )
 
         self._display_configuration_summary(
             benchmark_id,
