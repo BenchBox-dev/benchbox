@@ -126,6 +126,53 @@ def test_dates_read_as_numbers_are_an_error_not_wrong_results(register, tmp_path
         register(files, ORDERS, cursor=_Cursor(date_type))
 
 
+class _StagedCursor(_Cursor):
+    def __init__(self, stage):
+        super().__init__()
+        self.stage = stage
+        self.rows = []
+
+    def execute(self, sql, *args):
+        super().execute(sql, *args)
+        self.rows = []
+        inferred = re.search(r"INFER_SCHEMA\( ?LOCATION => '@[^/]+/([^']*)'", self.statements[-1])
+        if inferred:
+            holders = {}
+            for path in sorted((self.stage / inferred[1]).rglob("*.parquet")):
+                for name in pq.read_schema(path).names:
+                    holders.setdefault(name, []).append(path.relative_to(self.stage).as_posix())
+            self.rows = [(name, ", ".join(files)) for name, files in holders.items()]
+
+    def fetchall(self):
+        return self.rows
+
+
+@pytest.mark.parametrize(
+    "second",
+    [["o_orderkey"], ["o_orderkey", "order_date"], ["o_orderkey", "O_ORDERDATE"]],
+    ids=["missing", "renamed", "other case"],
+)
+def test_a_staged_file_with_different_columns_is_named_before_the_table_is_created(register, tmp_path, second):
+    _parquet(tmp_path / "bench/orders/part-0.parquet", ORDER_COLUMNS)
+    _parquet(tmp_path / "bench/orders/part-1.parquet", second)
+    cursor = _StagedCursor(tmp_path)
+
+    with pytest.raises(ValueError, match="orders.*o_orderdate.*part-1.parquet") as error:
+        register({"orders": ["s3://bucket/staging/bench/orders/"]}, ORDERS, cursor=cursor)
+
+    assert "part-0" not in str(error.value)
+    assert not any(sql.startswith("CREATE OR REPLACE EXTERNAL TABLE") for sql in cursor.statements)
+
+
+def test_staged_files_that_match_register_even_with_extra_columns(register, tmp_path):
+    _parquet(tmp_path / "bench/orders/part-0.parquet", ORDER_COLUMNS)
+    _parquet(tmp_path / "bench/orders/part-1.parquet", [*reversed(ORDER_COLUMNS), "note"])
+
+    stats, _ = register({"orders": ["s3://bucket/staging/bench/orders/"]}, ORDERS, cursor=_StagedCursor(tmp_path))
+
+    assert stats == {"ORDERS": 3}
+
+
 def test_delta_table_uses_its_data_files_and_documented_options(register, tmp_path):
     table = tmp_path / "orders"
     _parquet(table / "part-0.parquet", ORDER_COLUMNS)
