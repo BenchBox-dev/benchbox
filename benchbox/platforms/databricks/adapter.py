@@ -1375,18 +1375,7 @@ class DatabricksAdapter(PlatformAdapter):
         data_dir: Path,
         force_upload: bool = False,
     ) -> dict[str, str]:
-        try:
-            from databricks.sdk import WorkspaceClient
-        except ImportError:
-            raise ImportError(
-                get_package_install_message("databricks-sdk", "databricks-sdk required for UC Volume uploads.")
-            ) from None
-
-        workspace = WorkspaceClient(
-            host=f"https://{self.server_hostname}",
-            token=self.access_token,
-        )
-
+        workspace = self._get_workspace_client()
         volume_path = uc_volume_path.replace("dbfs:", "")
 
         from benchbox.utils.cloud_storage import DatabricksPath
@@ -1397,7 +1386,7 @@ class DatabricksAdapter(PlatformAdapter):
         manifest_path = self._resolve_uc_manifest_path(data_dir)
 
         upload_root = self._resolve_local_upload_root(data_dir)
-        uc_manifest = self._build_uc_manifest(manifest_path, data_files, upload_root)
+        uc_manifest, stamps = self._build_uc_manifest(manifest_path, data_files, upload_root)
         reuse_result = self._try_reuse_uc_volume_data(uc_volume_path, uc_manifest, force_upload, workspace)
         if reuse_result is not None:
             return reuse_result
@@ -1416,6 +1405,7 @@ class DatabricksAdapter(PlatformAdapter):
                 uploaded_files[table_name] = result
 
         if uc_manifest is not None:
+            self._confirm_uc_files_sent(uc_volume_path, uc_manifest, uploaded_files, stamps)
             try:
                 self._upload_manifest_to_uc_volume(uc_manifest, uc_volume_path, workspace)
             except Exception as e:
@@ -1605,14 +1595,41 @@ class DatabricksAdapter(PlatformAdapter):
         self.log_verbose("Reusing existing data from UC Volume (validation passed)")
         return self._get_remote_file_uris_from_manifest(uc_volume_path, uc_manifest)
 
+    @staticmethod
+    def _file_stamp(path: Path) -> tuple[int, int] | None:
+        try:
+            stat = path.stat()
+        except OSError:
+            return None
+        return stat.st_size, stat.st_mtime_ns
+
+    def _confirm_uc_files_sent(
+        self,
+        uc_volume_path: str,
+        uc_manifest: dict[str, Any],
+        uploaded_files: dict[str, Any],
+        stamps: dict[Path, tuple[int, int] | None],
+    ) -> None:
+        listed, sent = (
+            {uri for value in mapping.values() for uri in self._normalize_table_file_inputs(value)}
+            for mapping in (self._get_remote_file_uris_from_manifest(uc_volume_path, uc_manifest), uploaded_files)
+        )
+        changed = [str(path) for path, stamp in stamps.items() if self._file_stamp(path) != stamp]
+        if listed - sent or changed:
+            raise RuntimeError(
+                "Data files changed or disappeared during the upload, so BenchBox is not writing an upload manifest. "
+                f"Not sent: {sorted(listed - sent)}. Changed: {sorted(changed)}. Run again."
+            )
+
     def _build_uc_manifest(
         self, manifest_path: Path, data_files: dict[str, Any], upload_root: Path
-    ) -> dict[str, Any] | None:
+    ) -> tuple[dict[str, Any] | None, dict[Path, tuple[int, int] | None]]:
         if not manifest_path.exists():
-            return None
+            return None, {}
         planned = self._plan_uc_uploads(data_files, upload_root)
         if not planned:
-            return None
+            return None, {}
+        stamps = {path: self._file_stamp(path) for entries in planned.values() for path, _remote in entries}
         try:
             local_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             generated = generation_entries(manifest_path.parent)
@@ -1622,9 +1639,10 @@ class DatabricksAdapter(PlatformAdapter):
             }
         except (OSError, ValueError) as e:
             self.log_verbose(f"Not recording an upload manifest, so this data cannot be reused: {e}")
-            return None
+            return None, {}
         formats = sorted({name for table in tables.values() for name in table["formats"]})
-        return {**local_manifest, "version": 2, "tables": tables, "formats": formats, "format_preference": formats}
+        manifest = {**local_manifest, "version": 2, "tables": tables, "formats": formats, "format_preference": formats}
+        return manifest, stamps
 
     @staticmethod
     def _uc_table_formats(
@@ -2708,8 +2726,13 @@ class DatabricksAdapter(PlatformAdapter):
         statement_id = getattr(cursor, "query_id", None)
         return statement_id if isinstance(statement_id, str) and statement_id else None
 
-    def _query_history_client(self) -> Any:
-        from databricks.sdk import WorkspaceClient
+    def _get_workspace_client(self) -> Any:
+        try:
+            from databricks.sdk import WorkspaceClient
+        except ImportError:
+            raise ImportError(
+                get_package_install_message("databricks-sdk", "databricks-sdk required for Databricks API access.")
+            ) from None
 
         return WorkspaceClient(host=f"https://{self.server_hostname}", token=self.access_token)
 
@@ -2717,7 +2740,7 @@ class DatabricksAdapter(PlatformAdapter):
         from databricks.sdk.service.sql import QueryFilter
 
         wanted = list(dict.fromkeys(statement_ids))
-        client = self._query_history_client()
+        client = self._get_workspace_client()
         found: dict[str, Any] = {}
         deadline = mono_time() + _QUERY_HISTORY_BUDGET_SECONDS
         delay = _QUERY_HISTORY_INITIAL_DELAY_SECONDS

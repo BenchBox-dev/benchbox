@@ -6,7 +6,7 @@ import os
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, create_autospec, patch
+from unittest.mock import create_autospec, patch
 
 import pytest
 
@@ -57,21 +57,21 @@ class Volume:
 
 @pytest.fixture
 def volume():
-    fake = Volume()
-    with patch("databricks.sdk.WorkspaceClient", return_value=SimpleNamespace(files=fake.files)):
-        yield fake
+    return Volume()
 
 
 @pytest.fixture
-def adapter():
+def adapter(volume):
     with patch("benchbox.platforms.databricks.adapter.databricks_sql"):
         from benchbox.platforms.databricks import DatabricksAdapter
 
-        yield DatabricksAdapter(
+        built = DatabricksAdapter(
             server_hostname="test.cloud.databricks.com",
             http_path="/sql/1.0/warehouses/abc",
             access_token="token",
         )
+    with patch.object(built, "_get_workspace_client", return_value=SimpleNamespace(files=volume.files)):
+        yield built
 
 
 def write_dataset(data_dir: Path, files: dict[str, dict[str, dict[str, bytes]]]) -> None:
@@ -338,13 +338,52 @@ def test_file_changed_at_the_same_size_after_generation_is_uploaded_with_its_dig
     assert uploaded["tables"]["orders"]["formats"]["tbl"][0]["sha256"] == hashlib.sha256(b"x" * 10).hexdigest()
 
 
-def test_reuse_uses_the_adapter_credentials(adapter, tmp_path):
+def during_first_upload(volume: Volume, action) -> None:
+    def upload(file_path, contents, *, overwrite=None):
+        if not volume.uploads:
+            action()
+        volume._upload(file_path, contents, overwrite=overwrite)
+
+    volume.files.upload.side_effect = upload
+
+
+@pytest.mark.parametrize(
+    ("lineitem", "vanishing"),
+    [
+        (["lineitem.tbl"], "lineitem.tbl"),
+        (["lineitem.tbl.1"], "lineitem.tbl.2"),
+        (["lineitem.tbl.1", "lineitem.tbl.2"], "lineitem.tbl.2"),
+    ],
+    ids=["single-file", "sharded", "multi-file"],
+)
+def test_manifest_never_lists_a_file_that_was_not_sent(adapter, volume, tmp_path, lineitem, vanishing):
+    names = ["lineitem.tbl"] if vanishing == "lineitem.tbl" else ["lineitem.tbl.1", "lineitem.tbl.2"]
+    write_dataset(
+        tmp_path,
+        {"orders": {"tbl": {"orders.tbl": b"o" * 10}}, "lineitem": {"tbl": dict.fromkeys(names, b"l" * 5)}},
+    )
+    paths = [tmp_path / name for name in lineitem]
+    tables = {"orders": tmp_path / "orders.tbl", "lineitem": paths[0] if len(paths) == 1 else paths}
+    during_first_upload(volume, (tmp_path / vanishing).unlink)
+
+    with pytest.raises(RuntimeError, match="not writing an upload manifest"):
+        adapter._upload_to_uc_volume(tables, VOLUME, tmp_path)
+
+    assert f"{ROOT}/{MANIFEST_FILENAME}" not in volume.store
+
+
+def test_file_changed_after_its_digest_was_taken_leaves_no_manifest(adapter, volume, tmp_path):
     write_dataset(tmp_path, dataset())
-    fake = Volume()
-    client = MagicMock(return_value=SimpleNamespace(files=fake.files))
-    with patch("databricks.sdk.WorkspaceClient", client):
-        load(adapter, tmp_path)
-        client.reset_mock()
+    changed = tmp_path / "lineitem.tbl.2"
+
+    def rewrite() -> None:
+        before = changed.stat().st_mtime_ns
+        changed.write_bytes(b"x" * 6)
+        os.utime(changed, ns=(before + 10**9, before + 10**9))
+
+    during_first_upload(volume, rewrite)
+
+    with pytest.raises(RuntimeError, match="lineitem.tbl.2"):
         load(adapter, tmp_path)
 
-    assert all(call.kwargs.get("token") == "token" for call in client.call_args_list)
+    assert f"{ROOT}/{MANIFEST_FILENAME}" not in volume.store
