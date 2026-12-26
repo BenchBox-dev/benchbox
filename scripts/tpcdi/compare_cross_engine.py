@@ -122,9 +122,6 @@ def main(argv: list[str]) -> int:
     if argv == ["--mirror-env"]:
         print("\n".join(mirrored_image_variables(Path(__file__).resolve().parents[2])))
         return 0
-    if argv == ["--engines"]:
-        print(json.dumps(compared_engines()))
-        return 0
     if argv[:1] == ["--needs-jvm"] and len(argv) == 2:
         print(json.dumps(any(cell.needs_jvm for cell in cells_for(argv[1]))))
         return 0

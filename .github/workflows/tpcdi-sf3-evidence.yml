@@ -66,6 +66,13 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 2
+
+      - name: Resolve the tested base commit
+        id: merge-base
+        if: github.event_name == 'pull_request'
+        uses: ./.github/actions/tested-base
 
       - name: Set up Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -77,10 +84,12 @@ jobs:
 
       - name: List the engines compared with DuckDB
         id: list
+        env:
+          BASE_SHA: ${{ steps.merge-base.outputs.sha }}
         run: |
           set -euo pipefail
           uv sync
-          engines="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --engines)"
+          engines="$(uv run --no-sync python -m scripts.tpcdi.select_evidence_engines --base "$BASE_SHA")"
           echo "engines=$engines" >> "$GITHUB_OUTPUT"
 
   sf3-evidence:
