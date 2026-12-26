@@ -45412,6 +45412,13 @@
       "status": "done",
       "title": "Confirm the guards-fix skill-sync containment on the machine with the real CLI"
     },
+    "guided-platform-options-lost-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Pass platform options from a guided run to the adapter"
+    },
     "gw-cache-discipline": {
       "claim": null,
       "needs": [

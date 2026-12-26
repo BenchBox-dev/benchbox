@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Guided answers reach the adapter.",
+    "Command-line platform options reach the adapter in a guided run.",
+    "The run summary matches the options used."
+  ],
+  "description": "## Problem\nIn a guided run, answers to platform-option questions do not reach the adapter. On Redshift, answering external_table_action=create asks for storage, but the run still attaches to existing tables. By reading, --platform-option values given on the command line look lost in the same way when the guide chooses the database. It probably affects other platforms. Found on 2026-12-26; it is older than the current work.\n\n## Change\nMerge guided answers and command-line platform options into the database configuration the run uses, in one place.\n\n## Decision gates\n- Reproduce first through the guided flow with a recording adapter, on Redshift and one other platform.\n- An explicit command-line value wins over a guided answer or a saved credential.\n- If some options were meant to be left out, list them and record why.\n\n## Verification rubric\nPass: tests that fail on develop show that a guided answer and a command-line option both reach the adapter on at least two platforms, and the summary shown to the user matches what runs.\nFail: an option is shown or asked for but not used.\n\n## Guardrails\nLinked worktree; named paths; pinned human identity; no agent attribution; no live cloud call; never loosen a check; never print credentials; arm only after CI and hosted review pass and the 0.6.1 merge pause has ended.",
+  "sessions": [
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T19:05:13Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b20bbc1c8c444a1e8f5015d46dba41aa",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    }
+  ]
+}
