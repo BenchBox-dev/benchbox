@@ -747,8 +747,12 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     def _finish_measurement(self, builder: Any, host_load_start: dict[str, Any], platform_info: dict[str, Any]) -> None:
         self._attach_applied_tuning_ledger(builder)
         self._stamp_host_load(builder, host_load_start)
+        builder.set_failed_task_attempts(self.failed_task_attempts())
         builder.mark_completed()
         self._finalize_engine_observation(platform_info)
+
+    def failed_task_attempts(self) -> int:
+        return 0
 
     def _record_paired_diagnostics(
         self,

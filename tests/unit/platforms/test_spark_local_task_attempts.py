@@ -1,13 +1,21 @@
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 
+import jsonschema
 import pytest
 
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration, ParallelismConfiguration
+from benchbox.core.publishing.admission import publish_admission
+from benchbox.core.results.bundle_json_schema import build_result_bundle_schema
+from benchbox.core.results.comparison_identity import comparison_identity
+from benchbox.core.results.loader import load_result_file
+from benchbox.core.results.schema import build_result_payload
 from benchbox.platforms.spark import SparkAdapter
 from benchbox.utils.spark_local import local_master
+from tests.fixtures.result_dict_fixtures import make_benchmark_results
 from tests.utilities.optional_engines import pyspark_skip_reason, pyspark_usable
 
 pytestmark = [
@@ -18,13 +26,13 @@ pytestmark = [
 ]
 
 FAILS_ONCE = """
-import logging
 from pyspark import TaskContext
 from pyspark.sql import SparkSession
-from benchbox.utils.spark_local import local_master, warn_retried_tasks
+from benchbox.platforms.pyspark.sql_adapter import PySparkSQLAdapter
+from benchbox.utils.spark_local import local_master
 
-logging.basicConfig(format="LOG %(message)s")
 spark = SparkSession.builder.master(local_master(2)).getOrCreate()
+adapter = PySparkSQLAdapter()
 
 
 def fail_first_attempt(values):
@@ -33,19 +41,52 @@ def fail_first_attempt(values):
     return values
 
 
-warn_retried_tasks(spark)
+print("COUNT", adapter.failed_task_attempts(spark))
 print("TOTAL", spark.sparkContext.parallelize(range(10), 2).mapPartitions(fail_first_attempt).sum())
-warn_retried_tasks(spark)
+print("COUNT", adapter.failed_task_attempts(spark))
 spark.stop()
 """
 
 
-def test_a_task_that_fails_once_is_run_again_and_reported(spark_runtime_environment):
+def test_a_task_that_fails_once_is_run_again_counted_and_logged(spark_runtime_environment):
     completed = subprocess.run([sys.executable, "-c", FAILS_ONCE], capture_output=True, text=True, timeout=240)
 
-    assert "TOTAL 45" in completed.stdout, completed.stderr[-4000:]
-    warnings = [line for line in completed.stderr.splitlines() if line.startswith("LOG ")]
-    assert len(warnings) == 1 and warnings[0].startswith("LOG 1 Spark task attempt(s) failed"), warnings
+    printed = [line for line in completed.stdout.splitlines() if line.startswith(("COUNT", "TOTAL"))]
+    assert printed == ["COUNT 0", "TOTAL 45", "COUNT 1"], completed.stderr[-4000:]
+    assert completed.stderr.count("Spark retried 1 failed task attempts; their time is included") == 1
+
+
+def exported(attempts: int) -> dict:
+    result = make_benchmark_results(
+        platform="PySpark SQL", benchmark_id="tpch", scale_factor=1.0, validation_status="PASSED"
+    )
+    result.failed_task_attempts = attempts
+    return json.loads(json.dumps(build_result_payload(result), default=str))
+
+
+def test_the_count_is_exported_and_reloaded_and_changes_nothing_else(tmp_path):
+    retried, clean = exported(1), exported(0)
+
+    assert retried["execution"].pop("failed_task_attempts") == 1
+    assert "failed_task_attempts" not in clean["execution"]
+    assert retried["summary"]["validation"] == clean["summary"]["validation"] == "passed"
+
+    retried["execution"]["failed_task_attempts"] = 1
+    assert not list(jsonschema.Draft202012Validator(build_result_bundle_schema()).iter_errors(retried))
+    path = tmp_path / "result.json"
+    path.write_text(json.dumps(retried))
+    loaded, _ = load_result_file(path)
+    assert loaded.failed_task_attempts == 1
+    assert loaded.validation_status.upper() == "PASSED"
+
+    assert comparison_identity(retried, "pyspark") == comparison_identity(clean, "pyspark")
+    assert publish_admission(loaded, "local") == publish_admission(exported_result(tmp_path, clean), "local")
+
+
+def exported_result(tmp_path, payload: dict):
+    path = tmp_path / "clean.json"
+    path.write_text(json.dumps(payload))
+    return load_result_file(path)[0]
 
 
 def test_local_masters_allow_four_attempts_and_a_configured_master_is_unchanged():

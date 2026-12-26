@@ -985,6 +985,8 @@ def _add_execution_section(payload: dict[str, Any], result: BenchmarkResults, dr
 
     payload.setdefault("execution", {})["config_capture"] = CONFIG_CAPTURE_VERSION
     _record_derived_seed(payload["execution"], result)
+    if result.failed_task_attempts > 0:
+        payload["execution"]["failed_task_attempts"] = result.failed_task_attempts
     _inject_query_diagnostics(payload["execution"], result)
     details = getattr(result, "validation_details", None)
     details = details if isinstance(details, Mapping) else {}

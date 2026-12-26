@@ -12,7 +12,7 @@ def local_master(threads: int | str = "*") -> str:
     return f"local[{threads},{LOCAL_TASK_ATTEMPTS}]"
 
 
-def warn_retried_tasks(session: Any) -> None:
+def failed_task_attempts(session: Any) -> int:
     try:
         context = session.sparkContext._jsc.sc()
         context.listenerBus().waitUntilEmpty()
@@ -20,10 +20,8 @@ def warn_retried_tasks(session: Any) -> None:
         failed = sum(executors.apply(index).failedTasks() for index in range(executors.size()))
     except Exception as error:
         logger.debug("Could not read Spark task attempts: %s", error)
-        return
-    if isinstance(failed, int) and failed > 0:
-        logger.warning(
-            "%d Spark task attempt(s) failed in this session. A failed task is run again, up to the attempt limit "
-            "of the Spark master, and the time of every failed attempt is included in the measured times.",
-            failed,
-        )
+        return 0
+    if not isinstance(failed, int) or failed <= 0:
+        return 0
+    logger.warning("Spark retried %d failed task attempts; their time is included in the results.", failed)
+    return failed

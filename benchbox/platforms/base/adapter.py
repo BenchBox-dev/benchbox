@@ -541,6 +541,9 @@ class PlatformAdapter(
 
         pass
 
+    def failed_task_attempts(self, connection: Any) -> int:
+        return 0
+
     def close_connection(self, connection: Any) -> None:
         if connection and hasattr(connection, "close"):
             connection.close()
@@ -943,6 +946,7 @@ class PlatformAdapter(
                 test_execution_type=execution_type,
             )
             result.effective_session_config = self.effective_session_config_payload()
+            result.failed_task_attempts = self.failed_task_attempts(connection)
             self.stamp_timing_contract(result)
             return result
 

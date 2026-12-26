@@ -10,7 +10,7 @@ from types import ModuleType
 
 from benchbox.sql_compat.semi_structured import translate_variant_query
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.spark_local import local_master, warn_retried_tasks
+from benchbox.utils.spark_local import failed_task_attempts, local_master
 
 from .queries import external_queries
 
@@ -104,7 +104,7 @@ def _spark_reader(paths: list[Path], threads: int) -> Iterator[Callable[[str], l
     finally:
         try:
             if session is not None:
-                warn_retried_tasks(session)
+                failed_task_attempts(session)
                 session.stop()
             elif context is not None:
                 context.stop()
