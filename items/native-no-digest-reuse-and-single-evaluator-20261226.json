@@ -7,7 +7,7 @@
     "All seven premature option-resolution cases (CLI codec before tuning/layout/interactive, TPC-DI table_format mutation, runner pre-gen format check including load_only, plain decimal Parquet refusal before generation, DataFrame memory guard ordering, Delta/Iceberg manifest compression, dryrun codec) are resolved through one effective-options pass (tests).",
     "Pull request merged with required CI and hosted review, with changelog fragments for user-visible changes."
   ],
-  "context": "Origin: 2026-12-26 native datagen adversarial review (D2, D10, S2) and Owner Decision A2. Measured on develop 2994c18387: organized reuse hashes single-threaded twice per run (~5.4-10.8s at SF 10), DataFrame _compute_source_hash hashes every source file on cache hits (~1.2-3.4s at SF 10), and a single reuse+load reads _datagen_manifest.json 12-16 times. Consolidates invalid-layout-request-discards-good-data-20261225 and quick-restart-keeps-codec-20261225. Coordinates guide wording update in native-site-guide-accuracy-20261226.",
+  "context": "Origin: 2026-12-26 native datagen adversarial review (D2, D10, S2) and Owner Decision A2. Measured on develop 2994c18387: organized reuse hashes single-threaded twice per run (~5.4-10.8s at SF 10), DataFrame _compute_source_hash hashes every source file on cache hits (~1.2-3.4s at SF 10), and a single reuse+load reads _datagen_manifest.json 12-16 times. Consolidates invalid-layout-request-discards-good-data-20261225 and quick-restart-keeps-codec-20261225. Coordinates guide wording update in native-site-guide-accuracy-20261226.\n\nPrepared feat/native-reuse-effective-options at 0fdb0f5cdc and passed agent-write-preflight. No implementation or PR yet. #5396 remains at 174016ed15 with failing checks; the owner is prioritizing server-database-drop-needs-marker-20261226 before pushing its fix. Refresh from origin/develop after #5396 merges and its item closes, then take this item and cover the invalid-layout and quick-restart cases on this branch.",
   "decisions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
@@ -36,6 +36,14 @@
       "op": "decide",
       "op_id": "20261226000000000000000000000009",
       "session_id": "abac2d77962c40b58a282a12769926a1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T17:53:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "938368979d49491e808aaba7b53198a9",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
