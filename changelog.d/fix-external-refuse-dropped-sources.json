@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "BigQuery and Redshift external mode now stop before uploading when one table's sources mix a Delta or Iceberg folder with other files, or Parquet with another file type. The error names the table and the files. Before, the extra files were left out without an error, so the table had missing rows."
+    }
+  ]
+}

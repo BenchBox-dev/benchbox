@@ -1433,7 +1433,7 @@ class BigQueryAdapter(PlatformAdapter):
         valid_files = self._filter_valid_files(file_paths, allow_cloud=True)
         cloud = [str(path) for path in valid_files if is_cloud_path(str(path))]
         local_format, files, directory = table_source_files(
-            [path for path in valid_files if not is_cloud_path(str(path))]
+            table_name.lower(), [path for path in valid_files if not is_cloud_path(str(path))]
         )
         delta_uris = [uri.split("/_delta_log", 1)[0] + "/" for uri in cloud if "/_delta_log" in uri]
         metadata_uris = [uri for uri in cloud if uri.lower().endswith(".metadata.json")]
