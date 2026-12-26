@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "NYC Taxi synthetic fallback data now loads with --datagen-backend native instead of failing with a missing or stale manifest, and later runs reuse it without retrying the TLC download."
+    }
+  ]
+}

@@ -35,6 +35,7 @@ from benchbox.core.contracts import (
     as_statistics_phase_runner,
 )
 from benchbox.core.generation_estimate import DATA_GENERATION, QUERY_GENERATION, announce_generation_estimate
+from benchbox.core.library_synthetic import settle_source_binding
 from benchbox.core.loaded_tables import require_loaded_tables
 from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.corpus_rule import row_count_reference_exists
@@ -88,7 +89,7 @@ from benchbox.platforms.dataframe.benchmark_mixin import (
     refuse_insufficient_generation_memory,
 )
 from benchbox.utils.cloud_storage import CloudStagingPath, create_path_handler, is_cloud_path
-from benchbox.utils.datagen_backend import NATIVE_SYNTHETIC_BENCHMARKS, resolve_bound_backend
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, NATIVE_SYNTHETIC_BENCHMARKS, resolve_bound_backend
 from benchbox.utils.datagen_contract import bundle_contract_record
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, layout_requested, load_manifest
 from benchbox.utils.dialect_utils import (
@@ -2830,6 +2831,15 @@ def _manifest_matches_effective_configuration(
     return manifest_matches_compression(manifest, expected_compression)
 
 
+def _recorded_selection_is_configured(benchmark: Any, manifest: Mapping[str, Any]) -> bool:
+    selection = manifest.get("native_table_selection")
+    if not selection:
+        return True
+    implementation = getattr(benchmark, "_impl", benchmark)
+    configured = getattr(implementation, "_get_active_tables", None)
+    return callable(configured) and set(selection) == set(configured())
+
+
 def _validate_manifest_if_present(
     benchmark: Any,
     config: BenchmarkConfig,
@@ -2864,7 +2874,7 @@ def _validate_manifest_if_present(
         if float(manifest.get("scale_factor", -1)) != float(config.scale_factor):
             return False, None, "foreign"
 
-        if manifest.get("native_table_selection"):
+        if not _recorded_selection_is_configured(benchmark, manifest):
             logger.warning("Cached data holds only the tables %s; regenerating", manifest["native_table_selection"])
             return False, None, "present"
 
@@ -2872,6 +2882,11 @@ def _validate_manifest_if_present(
 
         config_options = getattr(config, "options", None) or {}
         bound_backend = resolve_bound_backend(benchmark, config_options)
+        cached_fallback = (
+            manifest_benchmark == "nyctaxi"
+            and not config_options.get("datagen_backend_explicit")
+            and {entry.get("source") for entry in (manifest.get("source_provenance") or {}).values()} == {"synthetic"}
+        )
         probe = SimpleNamespace(output_dir=output_dir, tables=None)
         requested_format = str(config_options.get("table_format") or "").lower() or None
         _populate_tables_from_manifest(probe, manifest, table_format=requested_format)
@@ -2886,7 +2901,7 @@ def _validate_manifest_if_present(
         reason = describe_datagen_staleness(
             manifest,
             benchmark=manifest_benchmark,
-            expected_backend=bound_backend.name,
+            expected_backend=NATIVE_BACKEND_NAME if cached_fallback else bound_backend.name,
             expected_table_format=expected_table_format,
         ) or _cached_format_unusable(
             manifest,
@@ -2916,11 +2931,13 @@ def _validate_manifest_if_present(
                 if not _validate_manifest_entry(entry, output_dir, table_name):
                     return False, None, "present"
 
-        if not _loaded_entries_valid(manifest, output_dir, probe, config_options, platform_name, platform_config):
+        if not _loaded_entries_valid(
+            manifest, output_dir, probe, config_options, platform_name, platform_config
+        ) or _check_table_directory_collisions(output_dir, tables):
             return False, None, "present"
 
-        if _check_table_directory_collisions(output_dir, tables):
-            return False, None, "present"
+        if cached_fallback:
+            settle_source_binding(getattr(benchmark, "_impl", benchmark), synthetic=True)
 
         return True, manifest, "present"
     except Exception:
