@@ -1993,6 +1993,7 @@ jobs:
           platform="${ENGINE%-df}"
           required="${platform^^}"
           export "BENCHBOX_REQUIRE_${required//-/_}=1"
+          if [ "$ENGINE" = velox ]; then export TMPDIR="$BENCHBOX_DATA_DIR"; fi
           case "$ENGINE" in
             pyspark-df) select="pyspark and not pyspark_sql" ;;
             *) select="$platform" ;;

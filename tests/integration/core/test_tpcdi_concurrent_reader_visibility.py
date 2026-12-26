@@ -260,7 +260,17 @@ class Warehouse:
 
 
 SHAPE_CHECKED_PLATFORMS = frozenset(
-    {"clickhouse-local", "clickhouse-server", "databend", "datafusion", "duckdb", "ducklake", "gizmosql", "hardcharger"}
+    {
+        "clickhouse-local",
+        "clickhouse-server",
+        "databend",
+        "datafusion",
+        "duckdb",
+        "ducklake",
+        "gizmosql",
+        "hardcharger",
+        "velox",
+    }
 )
 PREPARING_PLATFORMS = frozenset({"duckdb", "ducklake", "gizmosql", "hardcharger"})
 PREPARED_TABLE = "DimAccount"
@@ -1386,6 +1396,65 @@ def databend_engine() -> tuple[TPCDIHooks, Any]:
             raise
         pytest.skip(f"no Databend server: {error}")
     return adapter.tpcdi_hooks(), connection
+
+
+def velox_engine(monkeypatch: pytest.MonkeyPatch) -> tuple[TPCDIHooks, Any]:
+    if not os.environ.get("BENCHBOX_REQUIRE_VELOX"):
+        pytest.skip("set BENCHBOX_REQUIRE_VELOX=1 with a Delta-enabled Velox Connect server")
+    from benchbox.platforms import get_platform_adapter
+
+    monkeypatch.setenv("SPARK_CONNECT_MODE_ENABLED", "1")
+    adapter = get_platform_adapter("velox:remote", table_format="delta", benchmark="tpcdi", scale_factor=0.01)
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
+def velox_reader(hooks: TPCDIHooks, connection: Any) -> Query:
+    session = hooks.visibility_session(connection).connection
+
+    def query(sql: str) -> tuple[Any, ...]:
+        rows = session.sql(sql).collect()
+        return tuple(rows[0]) if rows else ()
+
+    return query
+
+
+@pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
+def test_velox_reader_sees_each_step_only_before_or_after_a_replacement(staging, monkeypatch, capsys):
+    hooks, connection = velox_engine(monkeypatch)
+    park = Park()
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
+        query = velox_reader(hooks, connection)
+        park_before_publication(hooks, park, monkeypatch)
+        observation = observe(warehouse.write(staging), lambda: read_state(query), park)
+    report(capsys, "velox", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+@pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
+def test_velox_reader_follows_the_specification_between_replacements(staging, monkeypatch, capsys):
+    hooks, connection = velox_engine(monkeypatch)
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
+        query = velox_reader(hooks, connection)
+        recorder = Recorder(query, lambda: query(MARKER_INSERT))
+        record_between_steps(recorder, monkeypatch)
+        inside = record_inside_publication(hooks, recorder, [(hooks, "execute")], monkeypatch)
+        record_batch(warehouse, staging, recorder)
+    with capsys.disabled():
+        print(f"\nvelox: {len(recorder.snapshots)} reader passes, {len(inside)} inside publications")
+    assert inside
+
+
+@pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
+def test_velox_failed_publication_leaves_the_state_unchanged(staging, monkeypatch):
+    hooks, connection = velox_engine(monkeypatch)
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
+        assert_a_failed_append_changes_nothing(warehouse, staging, monkeypatch)
+
+
+@pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
+def test_velox_mid_batch_failure_keeps_the_committed_steps(staging, monkeypatch):
+    hooks, connection = velox_engine(monkeypatch)
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
+        fail_mid_batch(warehouse, staging, monkeypatch)
 
 
 ADMITTED_ENGINES: dict[str, Callable[[Path], tuple[TPCDIHooks, Any]]] = {
