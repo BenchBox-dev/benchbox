@@ -1227,12 +1227,11 @@ def _size_tsql_text_columns(ddl: str, read: str) -> str:
     from benchbox._vendor.sqlglot import exp
 
     statements = [statement for statement in sqlglot.parse(ddl, read=read) if statement is not None]
+    declared = (column.args.get("kind") for statement in statements for column in statement.find_all(exp.ColumnDef))
     unsized = [
         data_type
-        for statement in statements
-        for column in statement.find_all(exp.ColumnDef)
-        for data_type in column.find_all(exp.DataType)
-        if data_type.this.name in _TSQL_SIZED_TEXT and not data_type.expressions
+        for data_type in declared
+        if isinstance(data_type, exp.DataType) and data_type.this.name in _TSQL_SIZED_TEXT and not data_type.expressions
     ]
     if not unsized:
         return ddl
