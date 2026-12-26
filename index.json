@@ -38587,6 +38587,13 @@
       "status": "done",
       "title": "Migrate DataVault hash key schema from VARCHAR(32) to VARCHAR(64) and enable SHA-256"
     },
+    "datavault-tsql-ddl-parse-error-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Generate Data Vault tables for Synapse and Fabric Warehouse"
+    },
     "ddl-dialect-policy-migration": {
       "claim": null,
       "needs": [],

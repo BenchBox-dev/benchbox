@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The parse error is reproduced and its cause is recorded here.",
+    "Data Vault DDL generates for Synapse and Fabric Warehouse, or the run refuses the combination with a clear message before it starts.",
+    "The every-benchmark DDL test no longer needs its Data Vault exception, or the exception names the recorded reason."
+  ],
+  "context": "Guardrails: fix how the source dialect is passed, not the generated text; no other platform's DDL may change; no live cloud call.",
+  "description": "Generating the Data Vault schema for the tsql dialect stops with a parse error, because the bracketed T-SQL schema text is read as the standard (Postgres) dialect. The run therefore stops before it creates a table. Found offline while testing text-column lengths; no wrong data is loaded.",
+  "sessions": [
+    {
+      "actor": "external-tables-ci",
+      "at": "2026-12-26T22:20:01Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "25d59435833a80afea527b5f3bb57283",
+      "session_id": "223c1cf0c9c042699e98e232b3076584"
+    }
+  ]
+}
