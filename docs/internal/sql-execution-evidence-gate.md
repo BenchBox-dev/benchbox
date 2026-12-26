@@ -315,13 +315,10 @@ The gate is built to catch the regressions that the text corpus accepted:
   runs, for example `(0.0, None, None) != (21.0, 108654.84, -11795.43)`. The same
   gate on 30.24.0.13 passes.
 
-- The SQLite list-aggregate dispatch omission (TPC-Havoc `1_v7`, fixed in
-  #3426). `test_the_sqlite_list_aggregate_dispatch_omission_fails_the_gate`
-  removes `sqlite` from `LIST_AGGREGATE_DIALECTS`, emits `1_v7` through the real
-  benchmark and requires an `error` finding for `tpchavoc 1_v7` on sqlite
-  (`near "[0]": syntax error`); with the real set the finding is absent. Run on
-  the full gate, the same mutation exits 1 with that single unexplained
-  difference.
+- SQL left in another engine's syntax. `test_untranslated_sqlite_sql_fails_the_gate`
+  makes the real benchmark emit DuckDB list functions for TPC-Havoc `1_v7` on
+  SQLite and requires an `error` finding for `tpchavoc 1_v7` on sqlite; with the
+  real translation the finding is absent.
 - Unpadded dates in OBT queries (wheel 30.24.0.12). Running the gate with
   `--benchmarks tpcds_obt --engines sqlite,duckdb --candidate-ref <commit>` at a
   commit whose `benchbox/_vendor` is the 30.24.0.12 wheel exits 1: Q16, Q94 and

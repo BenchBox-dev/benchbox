@@ -2957,17 +2957,12 @@ class TestSubmissionDeterministicGates:
         from benchbox.sql_compat.rules.execution_filter.cloud_tpchavoc import CLOUD_TPCHAVOC_SKIPS
         from benchbox.sql_compat.rules.execution_filter.datafusion_tpchavoc import DATAFUSION_TPCHAVOC_SKIPS
         from benchbox.sql_compat.rules.execution_filter.lakesail_tpchavoc import LAKESAIL_TPCHAVOC_SKIPS
-        from benchbox.sql_compat.rules.execution_filter.list_aggregate_tpchavoc import (
-            LIST_AGGREGATE_TPCHAVOC_PLATFORM_ALIASES,
-            LIST_AGGREGATE_TPCHAVOC_SKIPS,
-        )
         from benchbox.sql_compat.rules.execution_filter.postgres_tpchavoc import POSTGRES_TPCHAVOC_SKIPS
         from benchbox.sql_compat.rules.execution_filter.sqlite_tpchavoc import SQLITE_TPCHAVOC_SKIPS
         from benchbox.sql_compat.rules.execution_filter.starrocks_tpchavoc import STARROCKS_TPCHAVOC_SKIPS
         from benchbox.validation.bundle import (
             TPCHAVOC_CANONICAL_VARIANTS,
             TPCHAVOC_DOCUMENTED_SKIPS,
-            TPCHAVOC_LIST_AGGREGATE_SKIP_PLATFORMS,
             _tpchavoc_documented_skips,
         )
 
@@ -2980,15 +2975,10 @@ class TestSubmissionDeterministicGates:
             "lakesail": frozenset(LAKESAIL_TPCHAVOC_SKIPS),
             "postgres": frozenset(POSTGRES_TPCHAVOC_SKIPS),
             "snowflake": frozenset(CLOUD_TPCHAVOC_SKIPS["snowflake"]),
-            "databricks": frozenset(CLOUD_TPCHAVOC_SKIPS["databricks"]),
             "bigquery": frozenset(CLOUD_TPCHAVOC_SKIPS["bigquery"]),
             "sqlite": frozenset(SQLITE_TPCHAVOC_SKIPS),
-            "starrocks": frozenset(STARROCKS_TPCHAVOC_SKIPS) | {"1_v7"},
+            "starrocks": frozenset(STARROCKS_TPCHAVOC_SKIPS),
         } == TPCHAVOC_DOCUMENTED_SKIPS
-        assert frozenset(LIST_AGGREGATE_TPCHAVOC_SKIPS) == TPCHAVOC_LIST_AGGREGATE_SKIP_PLATFORMS
-        from benchbox.validation.bundle import TPCHAVOC_LIST_AGGREGATE_PLATFORM_ALIASES
-
-        assert TPCHAVOC_LIST_AGGREGATE_PLATFORM_ALIASES == LIST_AGGREGATE_TPCHAVOC_PLATFORM_ALIASES
         benchmark = object.__new__(TPCHavocBenchmark)
         for platform in (
             "DataFusion",

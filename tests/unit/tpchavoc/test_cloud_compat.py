@@ -68,44 +68,6 @@ def test_filtered_aggregate_rewrite_preserves_null_and_distinct_semantics():
         assert duckdb.sql(executable).fetchall() == expected
 
 
-def test_q1_v7_list_aggregate_rewrite_runs_only_where_proven_live():
-    benchmark = TPCHavocBenchmark(scale_factor=0.1)
-    queries = {dialect: benchmark.get_query("1_v7", dialect=dialect) for dialect in CLOUD_TPCHAVOC_SKIPS}
-
-    for dialect, query in queries.items():
-        assert ("1_v7" in CLOUD_TPCHAVOC_SKIPS[dialect]) == (dialect != "bigquery")
-        assert sqlglot.parse_one(query, read=dialect)
-    for dialect in ("bigquery", "databricks", "snowflake"):
-        for duckdb_function in ("LIST_SUM", "LIST_AVG", "LIST_ZIP", "LIST_TRANSFORM"):
-            assert duckdb_function not in queries[dialect].upper()
-
-    assert "ARRAY_AGG(COALESCE(TO_VARIANT(l_quantity)" in queries["snowflake"]
-    assert "WITHIN GROUP (ORDER BY l_orderkey, l_linenumber)" in queries["snowflake"]
-    assert "REDUCE(TRANSFORM(ARRAYS_ZIP(prices, discounts, taxes)" in queries["snowflake"]
-    assert "ARRAY_AGG(" in queries["bigquery"]
-    assert "ORDER BY l_orderkey, l_linenumber" in queries["bigquery"]
-    assert "FROM UNNEST(" in queries["bigquery"]
-    assert "SAFE_OFFSET(" in queries["bigquery"]
-    assert "COLLECT_LIST(" in queries["databricks"]
-    assert "SORT_ARRAY(" in queries["databricks"]
-    assert "AGGREGATE(" in queries["databricks"]
-    assert "ZIP_WITH(" in queries["databricks"]
-
-
-def test_q1_v7_spark_dialect_is_rewritten_like_databricks():
-    benchmark = TPCHavocBenchmark(scale_factor=0.1)
-
-    assert benchmark.get_query("1_v7", dialect="spark") == benchmark.get_query("1_v7", dialect="databricks")
-
-
-def test_q1_v7_get_query_and_get_queries_agree_on_every_list_aggregate_dialect():
-    from benchbox.core.tpchavoc.dialect_compat import LIST_AGGREGATE_DIALECTS
-
-    benchmark = TPCHavocBenchmark(scale_factor=0.1)
-    for dialect in sorted(LIST_AGGREGATE_DIALECTS):
-        assert benchmark.get_queries(dialect=dialect)["1_v7"] == benchmark.get_query("1_v7", dialect=dialect)
-
-
 def test_snowflake_2_v2_stays_skipped_until_live_compile_passes():
     benchmark = TPCHavocBenchmark(scale_factor=0.1)
     query = benchmark.get_query("2_v2", dialect="snowflake")
@@ -131,7 +93,7 @@ def test_cloud_skips_flow_through_benchmark_runtime_mapping():
     benchmark = TPCHavocBenchmark(scale_factor=0.1)
 
     for platform in ("BigQuery", "Snowflake", "Databricks"):
-        assert set(benchmark.get_platform_skip_queries(platform)) == set(CLOUD_TPCHAVOC_SKIPS[platform.lower()])
+        assert set(benchmark.get_platform_skip_queries(platform)) == set(CLOUD_TPCHAVOC_SKIPS.get(platform.lower(), {}))
     assert benchmark.get_platform_skip_queries("DuckDB") == []
 
 

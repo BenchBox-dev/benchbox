@@ -5,15 +5,11 @@ import pytest
 from benchbox._vendor import sqlglot
 from benchbox._vendor.sqlglot import exp
 from benchbox.core.tpchavoc.benchmark import TPCHavocBenchmark
-from benchbox.core.tpchavoc.dialect_compat import (
-    LIST_AGGREGATE_VARIANT_IDS,
-    PRESTO_ALIAS_VARIANT_IDS,
-    PRESTO_WINDOW_FILTER_VARIANT_IDS,
-)
+from benchbox.core.tpchavoc.dialect_compat import PRESTO_ALIAS_VARIANT_IDS, PRESTO_WINDOW_FILTER_VARIANT_IDS
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-PRESTO_REWRITTEN_VARIANT_IDS = PRESTO_ALIAS_VARIANT_IDS | PRESTO_WINDOW_FILTER_VARIANT_IDS | LIST_AGGREGATE_VARIANT_IDS
+PRESTO_REWRITTEN_VARIANT_IDS = PRESTO_ALIAS_VARIANT_IDS | PRESTO_WINDOW_FILTER_VARIANT_IDS
 
 
 @pytest.fixture(scope="module", params=("presto", "trino", "athena"))
@@ -67,30 +63,6 @@ def test_presto_window_filter_covers_star_and_distinct(dialect, sql):
 
     assert "FILTER" not in rewritten.upper()
     assert "IF(x > 0" in rewritten
-
-
-def test_presto_list_aggregate_variant_orders_arrays_and_reduces_with_presto_functions(presto_trino_queries):
-    dialect, queries = presto_trino_queries
-    for query_id in LIST_AGGREGATE_VARIANT_IDS:
-        query = queries[query_id]
-        tree = sqlglot.parse_one(query, read=dialect)
-        with_ = tree.find(exp.With)
-        assert with_ is not None and with_.expressions[0].alias == "aggregated"
-        arrays = list(with_.find_all(exp.ArrayAgg))
-        assert {aggregate.find(exp.Column).name for aggregate in arrays} == {
-            "l_quantity",
-            "l_extendedprice",
-            "l_discount",
-            "l_tax",
-        }
-        for aggregate in arrays:
-            order = aggregate.find(exp.Order)
-            assert order is not None
-            assert [ordered.this.name for ordered in order.expressions] == ["l_orderkey", "l_linenumber"]
-        assert "REDUCE(" in query
-        assert tree.find(exp.Unnest) is None
-        for duckdb_function in ("LIST_SUM", "LIST_AVG", "LIST_ZIP", "LIST_TRANSFORM", "LEN("):
-            assert duckdb_function not in query.upper()
 
 
 @pytest.mark.parametrize("platform", ("presto", "trino", "athena"))
