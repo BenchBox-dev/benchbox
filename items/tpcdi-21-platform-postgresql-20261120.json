@@ -14,7 +14,8 @@
     "Reader tests for this engine's publish method pass with at least 20 overlapping reads: each step is seen whole, no table is ever missing, no orphan rows, and prior data is intact after a mid-batch failure (clauses 4.3.5.2, 4.3.5.8).",
     "Hosted SF3 evidence on the merged head: own audit 258 of 258 within 2 hours and all 20 tables equal to the DuckDB run from the same data.",
     "If the audit SQL is changed: the 28-case broken-warehouse matrix has 0 disagreements, the original and changed audit agree on DuckDB at SF3 and SF5, and the published result lists each change. If it is not changed, the PR says so.",
-    "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed."
+    "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
+    "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
   "context": "Merged #5258 as d4eca2e39f (SHIP), PostgreSQL 18.6. On head 2258028a35: CI 51540912654 and SF3 evidence 51540912593 green, 258/258, 20 tables equal; reader tests including the mid-batch failure passed on a real server. Audit proof: job 158576359898, 28 broken warehouses with 0 disagreements, 125/126 changed checks exercised; original and changed audit equal on DuckDB at SF3 and SF5. SF5 (run 51574481167) ran out of memory in the audit. Largest scale: 3. Open: publish the SF3 result through the generated seed cells (branch ci/seed-tpcdi-server-cells).",
   "decisions": [
@@ -410,6 +411,14 @@
       "generation": "49f84f81612b49bc94e39780b2fb72eb",
       "op": "take",
       "op_id": "a2e61ca1e7cf52e31d5a54679453680e",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T14:08:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "76715a9457ccd1bb8194b7d3850e689d",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
