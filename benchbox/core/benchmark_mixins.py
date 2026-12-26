@@ -4,9 +4,18 @@
 
 from __future__ import annotations
 
+import csv
+import logging
+from collections.abc import Callable, Iterable, Mapping
+from contextlib import AbstractContextManager
+from functools import partial
+from itertools import islice
+from pathlib import Path
 from typing import Any, Optional, Union
 
+from benchbox.core.connection import DatabaseConnection
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.file_format import get_data_extension
 
 _NO_NULL_SENTINEL = "<<benchbox-no-null>>"
 
@@ -44,6 +53,101 @@ def duckdb_insert_from_csv(
     )
     row = connection.execute(sql).fetchone()
     return int(row[0]) if row else 0
+
+
+def table_data_files(table_name: str, source: Any) -> list[Path]:
+    paths = [Path(path) for path in (source if isinstance(source, list) else [source])]
+    missing = [path for path in paths if not path.exists()]
+    if missing and len(missing) < len(paths):
+        raise FileNotFoundError(f"Table '{table_name}' is missing data file {missing[0]}")
+    return [] if missing else paths
+
+
+def _table_file_format(path: Path) -> str:
+    if path.is_dir():
+        if (path / "_delta_log").is_dir():
+            return "delta"
+        return "iceberg" if (path / "metadata").is_dir() else "directory"
+    extension = get_data_extension(path)
+    if extension in (".tbl", ".csv", ".dat"):
+        return "delimited"
+    return (extension or path.suffix).lstrip(".") or "unknown"
+
+
+def require_table_format(table_name: str, files: list[Path], accepted: set[str]) -> str:
+    formats = {_table_file_format(path) for path in files}
+    if len(formats) != 1 or not formats <= accepted:
+        raise ValueError(
+            f"Cannot load table '{table_name}' from {', '.join(sorted(formats))} data with this connection "
+            f"(supported here: {', '.join(sorted(accepted))}). Load it with the benchbox command line instead."
+        )
+    return formats.pop()
+
+
+def _native_connection(connection: Any) -> Any:
+    return connection.connection if isinstance(connection, DatabaseConnection) else connection
+
+
+def _is_duckdb(connection: Any) -> bool:
+    try:
+        import duckdb
+    except ImportError:
+        return False
+    return isinstance(connection, duckdb.DuckDBPyConnection)
+
+
+def plan_table_loads(
+    connection: Any, sources: Mapping[str, Any], table_names: Iterable[str]
+) -> dict[str, tuple[str, list[Path]]]:
+    accepted = {"delimited", "parquet"} if _is_duckdb(_native_connection(connection)) else {"delimited"}
+
+    plan: dict[str, tuple[str, list[Path]]] = {}
+    for table_name in table_names:
+        if table_name not in sources:
+            continue
+        files = table_data_files(table_name, sources[table_name])
+        file_format = require_table_format(table_name, files, accepted) if files else "delimited"
+        plan[table_name] = (file_format, files)
+    return plan
+
+
+def open_delimited(path: Path) -> AbstractContextManager[Any]:
+    from benchbox.platforms.base.data_loading import FileFormatRegistry
+
+    return FileFormatRegistry.get_compression_handler(path).open(path, newline="")
+
+
+def require_rows_loaded(table_name: str, path: Path, rows: int, *, skip_header: bool = False) -> int:
+    if rows:
+        return rows
+    with open_delimited(path) as handle:
+        if skip_header:
+            next(handle, None)
+        if any(line.strip() for line in handle):
+            raise ValueError(f"Loaded 0 rows into table '{table_name}' from non-empty delimited file {path}")
+    return rows
+
+
+def load_planned_table(
+    connection: Any,
+    benchmark: Any,
+    table_name: str,
+    file_format: str,
+    files: list[Path],
+    load_delimited: Callable[[Path], int],
+    *,
+    skip_header: bool = False,
+) -> int:
+    if file_format != "parquet":
+        return sum(
+            require_rows_loaded(table_name, path, load_delimited(path), skip_header=skip_header) for path in files
+        )
+
+    from benchbox.platforms.base.data_loading import DuckDBParquetHandler
+
+    return DuckDBParquetHandler(None).load_table_bulk(
+        table_name, files, _native_connection(connection), benchmark, logging.getLogger(__name__)
+    )
 
 
 def order_available_tables(full_order: list[str], available_tables: list[str]) -> list[str]:
@@ -86,15 +190,25 @@ class DataGenerationMixin:
         if tables is None:
             tables = list(self.tables.keys())
 
+        table_schema = self._get_table_schema()
+        plan = plan_table_loads(connection, self.tables, [name for name in tables if name in table_schema])
+        for table_name, (_, files) in plan.items():
+            if not files:
+                raise FileNotFoundError(f"Data file for table '{table_name}' does not exist: {self.tables[table_name]}")
+
         self._execute_schema_sql(connection)
 
-        table_schema = self._get_table_schema()
         batch_size = self._get_data_loading_batch_size()
 
-        for table_name in tables:
-            if table_name not in self.tables or table_name not in table_schema:
-                continue
-            self._load_single_table(connection, table_name, table_schema[table_name], batch_size)
+        for table_name, (file_format, files) in plan.items():
+            load_delimited = partial(
+                self._load_single_file,
+                connection,
+                table_name,
+                table_def=table_schema[table_name],
+                batch_size=batch_size,
+            )
+            load_planned_table(connection, self, table_name, file_format, files, load_delimited)
 
         if hasattr(connection, "commit"):
             connection.commit()
@@ -109,40 +223,33 @@ class DataGenerationMixin:
                 if statement.strip():
                     cursor.execute(statement)
 
-    def _load_single_table(self, connection: Any, table_name: str, table_def: dict, batch_size: int | None) -> None:
-        import csv
+    def _load_single_file(
+        self, connection: Any, table_name: str, file_path: Path, *, table_def: dict, batch_size: int | None
+    ) -> int:
+        columns = [col["name"] for col in table_def["columns"]]
 
-        file_path = self.tables[table_name]
+        copied = duckdb_insert_from_csv(connection, table_name, file_path, len(columns), skip_malformed=False)
+        if copied is not None:
+            return copied
 
-        if (
-            duckdb_insert_from_csv(connection, table_name, file_path, len(table_def["columns"]), skip_malformed=False)
-            is not None
-        ):
-            return
+        placeholders = ",".join(["?" for _ in columns])
+        insert_sql = f"INSERT INTO {table_name} VALUES ({placeholders})"
+        rows_loaded = 0
 
-        with open(file_path, encoding="utf-8") as handle:
+        with open_delimited(file_path) as handle:
             reader = csv.reader(handle, delimiter="|")
 
-            columns = [col["name"] for col in table_def["columns"]]
-            placeholders = ",".join(["?" for _ in columns])
-            insert_sql = f"INSERT INTO {table_name} VALUES ({placeholders})"
-
             if hasattr(connection, "executemany"):
-                if batch_size:
-                    batch = []
-                    for row in reader:
-                        batch.append(row)
-                        if len(batch) >= batch_size:
-                            connection.executemany(insert_sql, batch)
-                            batch = []
-                    if batch:
-                        connection.executemany(insert_sql, batch)
-                else:
-                    connection.executemany(insert_sql, list(reader))
+                while batch := list(islice(reader, batch_size)):
+                    connection.executemany(insert_sql, batch)
+                    rows_loaded += len(batch)
             else:
                 cursor = connection.cursor()
                 for row in reader:
                     cursor.execute(insert_sql, row)
+                    rows_loaded += 1
+
+        return rows_loaded
 
 
 class QueryCategoryFacadeMixin:

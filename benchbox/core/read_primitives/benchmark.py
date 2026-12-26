@@ -9,7 +9,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, Union
 
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
-from benchbox.core.benchmark_mixins import DataGenerationMixin
+from benchbox.core.benchmark_mixins import (
+    DataGenerationMixin,
+    open_delimited,
+    require_rows_loaded,
+    require_table_format,
+)
 from benchbox.core.query_catalog_base import QuerySkippedError, TranslatableQueryMixin
 from benchbox.utils.native_datagen import bind_default_datagen_backend
 
@@ -366,6 +371,37 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
 
         logger.info("Loading Read Primitives data into database...")
 
+        table_order = [
+            "region",
+            "nation",
+            "customer",
+            "supplier",
+            "part",
+            "partsupp",
+            "orders",
+            "lineitem",
+        ]
+
+        table_files: dict[str, list[Path]] = {}
+        for table_name in table_order:
+            if table_name not in self.tables:
+                logger.warning(f"Skipping {table_name} - no data file found")
+                continue
+
+            source = self.tables[table_name]
+            data_files = [Path(path) for path in (source if isinstance(source, list) else [source])]
+            absent = [path for path in data_files if not path.exists()]
+            if absent:
+                tbl_file = Path(self.output_dir) / f"{table_name}.tbl"
+                if tbl_file.exists():
+                    data_files = [tbl_file]
+                else:
+                    logger.warning(f"Skipping {table_name} - data file does not exist: {absent[0]}")
+                    continue
+
+            require_table_format(table_name, data_files, {"delimited", "parquet", "delta", "iceberg"})
+            table_files[table_name] = data_files
+
         try:
             schema_sql = self.get_create_tables_sql()
             if ";" in schema_sql:
@@ -383,33 +419,7 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         total_rows = 0
         loaded_tables = 0
 
-        table_order = [
-            "region",
-            "nation",
-            "customer",
-            "supplier",
-            "part",
-            "partsupp",
-            "orders",
-            "lineitem",
-        ]
-
-        for table_name in table_order:
-            if table_name not in self.tables:
-                logger.warning(f"Skipping {table_name} - no data file found")
-                continue
-
-            source = self.tables[table_name]
-            data_files = [Path(path) for path in (source if isinstance(source, list) else [source])]
-            absent = [path for path in data_files if not path.exists()]
-            if absent:
-                tbl_file = Path(self.output_dir) / f"{table_name}.tbl"
-                if tbl_file.exists():
-                    data_files = [tbl_file]
-                else:
-                    logger.warning(f"Skipping {table_name} - data file does not exist: {absent[0]}")
-                    continue
-
+        for table_name, data_files in table_files.items():
             try:
                 logger.info(f"Loading data for {table_name.upper()}...")
                 rows_loaded = sum(self._load_table_data(connection, table_name, path) for path in data_files)
@@ -471,7 +481,7 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
 
         delimiter = get_delimiter_for_file(data_file)
 
-        with open(data_file, newline="", encoding="utf-8") as f:
+        with open_delimited(data_file) as f:
             reader = csv.reader(f, delimiter=delimiter)
 
             for row in reader:
@@ -484,7 +494,7 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
                 connection.execute(insert_sql, row)
                 rows_loaded += 1
 
-        return rows_loaded
+        return require_rows_loaded(table_name, data_file, rows_loaded)
 
     def _get_default_benchmark_type(self) -> str:
         return "mixed"

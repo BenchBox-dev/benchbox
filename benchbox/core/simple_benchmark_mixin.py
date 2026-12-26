@@ -7,10 +7,16 @@ from __future__ import annotations
 import csv
 import inspect
 import logging
+from functools import partial
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.benchmark_mixins import duckdb_insert_from_csv
+from benchbox.core.benchmark_mixins import (
+    duckdb_insert_from_csv,
+    load_planned_table,
+    open_delimited,
+    plan_table_loads,
+)
 from benchbox.core.connection import DatabaseConnection
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
@@ -115,6 +121,8 @@ class SimpleBenchmarkMixin:
 
         logger.info("Loading %s data into database...", label)
 
+        plan = plan_table_loads(connection, self.tables, self._table_load_order)
+
         try:
             schema_sql = self.get_create_tables_sql()
             if ";" in schema_sql:
@@ -133,18 +141,19 @@ class SimpleBenchmarkMixin:
         loaded_tables = 0
 
         for table_name in self._table_load_order:
-            if table_name not in self.tables:
+            if table_name not in plan:
                 logger.warning("Skipping %s - no data file found", table_name)
                 continue
 
-            data_file = Path(self.tables[table_name])
-            if not data_file.exists():
-                logger.warning("Skipping %s - data file does not exist: %s", table_name, data_file)
+            file_format, data_files = plan[table_name]
+            if not data_files:
+                logger.warning("Skipping %s - data file does not exist: %s", table_name, self.tables[table_name])
                 continue
 
             try:
                 logger.info("Loading data for %s...", table_name.upper())
-                rows_loaded = self._load_table_data(connection, table_name, data_file)
+                load_delimited = partial(self._load_table_data, connection, table_name)
+                rows_loaded = load_planned_table(connection, self, table_name, file_format, data_files, load_delimited)
 
                 total_rows += rows_loaded
                 loaded_tables += 1
@@ -174,7 +183,7 @@ class SimpleBenchmarkMixin:
 
         rows_loaded = 0
 
-        with open(data_file, newline="", encoding="utf-8") as f:
+        with open_delimited(data_file) as f:
             reader = csv.reader(f, delimiter="|")
 
             for row in reader:
