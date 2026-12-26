@@ -5,7 +5,7 @@
     "Published PySpark DataFrame bundles were checked for this query and the result is recorded here.",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
-  "context": "Measured 2026-12-26 at SF 0.01 while working on polars-pandas-refuse-organized-parquet-20261225. Not a decimal fault. Code: benchbox/core/tpch/dataframe_queries.py, Q8.",
+  "context": "Measured 2026-12-26 at SF 0.01 while working on polars-pandas-refuse-organized-parquet-20261225. Not a decimal fault. Code: benchbox/core/tpch/dataframe_queries.py, Q8.\n\n2026-12-26: #5383 fixed the underlying Q8 expression and #5396 (commit f934565478) adds Q8/Q11/Q15 decimal Parquet verification against DuckDB. Audit remaining TPC-H/TPC-DS/SSB queries and published bundles after #5396 merges, then close.",
   "description": "Problem: on PySpark DataFrame, TPC-H Q8 gives NULL where DuckDB gives 0, on plain data as well. The sum over no matching rows is NULL in Spark, and the query does not turn it into 0. Outcome: Q8 equals the SQL result.\nDecision gates: find out whether the shared query or the PySpark expression layer should handle an empty conditional sum. If the layer is changed, check every query that uses it. If published PySpark results hold this value, tell the owner before touching them.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
     {
@@ -15,6 +15,14 @@
       "op": "create",
       "op_id": "4a7a6258ce694e7eb1bbc458a5599024",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
+      "at": "2026-12-26T16:07:58Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "20261226000000000000000000000014",
+      "session_id": "abac2d77962c40b58a282a12769926a1"
     }
   ]
 }
