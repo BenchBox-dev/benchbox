@@ -8,7 +8,7 @@
   "acceptance_met": [
     "Reproduce the missing table on real StarRocks with at least 20,000 overlapping reads, and measure the same on Doris; record the counts."
   ],
-  "context": "Reported 2026-12-25. The published StarRocks and Doris SF3 results keep their numbers unless the new statement changes load time by more than run-to-run noise; if so republish.\n\n2026-12-25, reported by the worker, run 51863535844, 80,000 overlapping reads per statement. Missing table: StarRocks SWAP WITH 24, Doris REPLACE WITH TABLE 47; INSERT OVERWRITE 0 on both, with 0 wrong and 0 mixed reads, and failed statements left the state unchanged. Doris had one unexplained empty errCode 2 under INSERT OVERWRITE; a control run is checking it. Decision by the lead: INSERT OVERWRITE for both, shared code, rollback restores the old contents.",
+  "context": "Reported 2026-12-25. The published StarRocks and Doris SF3 results keep their numbers unless the new statement changes load time by more than run-to-run noise; if so republish.\n\n2026-12-25, reported by the worker, run 51863535844, 80,000 overlapping reads per statement. Missing table: StarRocks SWAP WITH 24, Doris REPLACE WITH TABLE 47; INSERT OVERWRITE 0 on both, with 0 wrong and 0 mixed reads, and failed statements left the state unchanged. Doris had one unexplained empty errCode 2 under INSERT OVERWRITE; a control run is checking it. Decision by the lead: INSERT OVERWRITE for both, shared code, rollback restores the old contents.\n\n2026-12-26: fix merged as #5367 (e218cba352). Still open: SF3 time comparison (republish if beyond noise), the new test run against the old statements, and an unexplained Doris error (errCode 2, empty message) in 2 of 640,000 reads during publication. Other engines, 80,000 overlapping reads each, 0 bad reads: PostgreSQL 18.6, CedarDB v2026-12-02 (run 51870462635), DuckDB 2.0.1, DataFusion 55.0.0 (51866945642), ClickHouse Local 26.11.1 (51875794295), ClickHouse server (51870702380), Trino (51866289555), plus HardCharger, GizmoSQL, DuckLake and Databend. DataFusion and ClickHouse Local depend on the BenchBox in-process lock: with it bypassed both showed mixed or rolled-back data, and no atomic multi-table alternative was found. PySpark SQL probe is being rerun.",
   "description": "On BenchBox PR #5364 (a SQLGlot adoption that changes no SQL), tpcdi-engine (starrocks) job 160330310578 failed: 1 of 498 reads from a second connection got \"Unknown table exchanged\" while BenchBox published with ALTER TABLE ... SWAP WITH. Clause 4.3.5.8 does not allow a table to be missing for a session BenchBox does not manage. StarRocks is supported on develop (#5311), so this is a defect there, not in #5364. Doris publishes with ALTER TABLE ... REPLACE WITH TABLE and may have the same gap. Audit results and warehouse contents are not affected.\n\n## Decision gates\n- A single statement that keeps the table name, such as INSERT OVERWRITE, passes the loaded reader test: use it.\n- No statement does on an engine: tell the owner; that engine must be refused again until one does.\n\n## Guardrails\n- No retry, lower read count, sleep or BenchBox lock as the fix, and no engine setting. Never rerun a red reader test to green without naming this item.",
   "sessions": [
     {
@@ -25,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "227e1ca812a34a91955348ba9210e96d",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T01:36:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "dc94a65fbfa746bba1c9caf970ceb8cb",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
