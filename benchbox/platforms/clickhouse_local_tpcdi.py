@@ -69,6 +69,16 @@ class _VisibilitySession:
         self.client.close()
 
 
+def _as_declared(client: Any, table: str, clone: str) -> str:
+    if client.execute(f"DESCRIBE {clone}") == client.execute(f"DESCRIBE {table}"):
+        return clone
+    relation = f"{clone}__declared"
+    client.execute(f"DROP TABLE IF EXISTS {relation}")
+    client.execute(f"CREATE TABLE {relation} AS {table}")
+    client.execute(f"INSERT INTO {relation} SELECT * FROM {clone}")
+    return relation
+
+
 class ClickHouseLocalTPCDIHooks(TPCDIHooks):
     platform = PLATFORM
 
@@ -178,7 +188,7 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
         try:
             for table, clone in swaps.items():
                 if table.lower() != SHARED_APPEND_TABLE:
-                    declared[table.lower()] = self._as_declared(client, table.lower(), clone)
+                    declared[table.lower()] = _as_declared(client, table.lower(), clone)
             with self._visibility_lock:
                 exchanged = []
                 try:
@@ -198,16 +208,6 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
                 self.drop_table(connection, relation)
         for clone in swaps.values():
             self.drop_table(connection, clone)
-
-    @staticmethod
-    def _as_declared(client: Any, table: str, clone: str) -> str:
-        if client.execute(f"DESCRIBE {clone}") == client.execute(f"DESCRIBE {table}"):
-            return clone
-        relation = f"{clone}__declared"
-        client.execute(f"DROP TABLE IF EXISTS {relation}")
-        client.execute(f"CREATE TABLE {relation} AS {table}")
-        client.execute(f"INSERT INTO {relation} SELECT * FROM {clone}")
-        return relation
 
     def drop_table(self, connection: Any, table: str) -> None:
         client = _client(connection)
