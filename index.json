@@ -49617,6 +49617,16 @@
       "status": "done",
       "title": "Inventory dynamic query draws and freeze independent replay cases"
     },
+    "native-harness-and-test-consolidation-20261226": {
+      "claim": null,
+      "needs": [
+        "adopt-benchbox-datagen-0-4-11",
+        "native-shared-open-table-readers-and-resolver-20261226"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Compact future certification harness reports, unify budget tables, and deduplicate native datagen tests"
+    },
     "native-layout-publication-reconciliation": {
       "claim": null,
       "needs": [
