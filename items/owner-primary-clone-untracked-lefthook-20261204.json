@@ -33,6 +33,7 @@
     }
   ],
   "description": "## Problem\nAn untracked lefthook.yml (comments-only template, likely from `lefthook install`) appeared in the primary clone /Users/joe/Developer/BenchBox at 2026-12-03 21:52. It tripped the primary-snapshot guard in make pr-open. Agents may not edit or delete primary-clone files; its origin is unknown.\n\n## Decision gates\nOwner-only: keep, delete, or commit it through a PR. Agents take no action on the file.\n\n## Verification rubric\nPass: the owner's choice is recorded here and `git -C /Users/joe/Developer/BenchBox status --porcelain lefthook.yml` matches it.\n\n## Guardrails\n- Agents never modify, revert or delete files in the primary clone.",
+  "drop_reason": "Owner decision 2026-12-26: the untracked lefthook.yml has been gone from the primary clone since 2026-12-08, confirmed absent today, so nothing is left to decide.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:0291758b28734f2438aa84c6",
@@ -72,6 +73,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "6d088490c41549889433275261445d76",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T14:23:48Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "9895b06aa4c243ae9f3f8cfca97d6580",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]

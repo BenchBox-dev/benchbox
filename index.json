@@ -52184,7 +52184,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Owner: decide on the untracked lefthook.yml in the primary clone"
     },
     "package-coffeeshop-seeds-and-restore-reference-parity": {
