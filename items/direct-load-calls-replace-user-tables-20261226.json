@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "A table BenchBox did not create survives each of the three calls without an explicit force option, or the call stops and names the table",
+    "Each fix has a test that fails on the old code",
+    "A complete BenchBox database still loads and reloads through the same calls",
+    "Databend is tested for case 1"
+  ],
+  "context": "Decision gate: if a call cannot tell who made a table, it must stop, not replace. If protecting case 1 needs a new public option, ask the owner first. Guardrails: reuse the marker and created_table_names from the server database fix; add no second ownership rule; do not change published results. Reviewer scripts were in /tmp and may be gone.",
+  "description": "Python code can call the loading steps by hand, without run_benchmark. Those calls do not pass the check that protects a user's tables in a server or local database. Reproduced with fakes and real DuckDB on 2026-12-26; develop behaves the same.\n\n1. adapter.create_connection() then adapter.create_schema(benchmark, connection) replaces an unmarked user table such as orders on Trino, Redshift and Firebolt Core. PostgreSQL and StarRocks stop with an error. Databend was not settled.\n2. load_data(connection) on Transaction Primitives and Write Primitives replaces a user's txn_orders or update_ops_orders on real DuckDB.\n3. The PostgreSQL helper in benchbox/core/tpchavoc/equivalence.py drops the eight TPC-H tables in the configured database on purpose.\n\nThe command line, the MCP server, run_benchmark and open_loaded_database are protected.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T23:28:47Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b4e9b683bdd74131a06a9cc55ceaadd2",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

@@ -40048,6 +40048,13 @@
       "status": "done",
       "title": "Implement or refuse TPC-DS variant queries 14b, 23b and 39b on the DataFrame side"
     },
+    "direct-load-calls-replace-user-tables-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Protect a user's tables in direct create_schema and load_data calls"
+    },
     "disable-auto-merge-is-not-durable": {
       "claim": null,
       "needs": [],
