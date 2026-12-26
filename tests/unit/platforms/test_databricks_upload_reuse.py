@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -304,6 +306,36 @@ def test_chunk_that_vanishes_mid_upload_stops_the_load(adapter, volume, tmp_path
         adapter._upload_to_uc_volume({"lineitem": tmp_path / "lineitem.tbl.1"}, VOLUME, tmp_path)
 
     assert f"{ROOT}/{MANIFEST_FILENAME}" not in volume.store
+
+
+def test_unchanged_dataset_is_reused_without_hashing_data_files(adapter, volume, tmp_path):
+    write_dataset(tmp_path, dataset())
+    load(adapter, tmp_path)
+    volume.uploads.clear()
+    volume.downloads.clear()
+
+    with patch("benchbox.platforms.databricks.adapter.file_sha256") as hashed:
+        load(adapter, tmp_path)
+
+    hashed.assert_not_called()
+    assert volume.uploads == []
+    assert volume.downloads == [f"{ROOT}/{MANIFEST_FILENAME}"]
+
+
+def test_file_changed_at_the_same_size_after_generation_is_uploaded_with_its_digest(adapter, volume, tmp_path):
+    write_dataset(tmp_path, dataset())
+    load(adapter, tmp_path)
+    volume.uploads.clear()
+    changed = tmp_path / "orders.tbl"
+    changed.write_bytes(b"x" * 10)
+    written = (tmp_path / MANIFEST_FILENAME).stat().st_mtime_ns
+    os.utime(changed, ns=(written + 10**9, written + 10**9))
+
+    load(adapter, tmp_path)
+
+    assert volume.store[f"{ROOT}/orders.tbl"] == b"x" * 10
+    uploaded = json.loads(volume.store[f"{ROOT}/{MANIFEST_FILENAME}"])
+    assert uploaded["tables"]["orders"]["formats"]["tbl"][0]["sha256"] == hashlib.sha256(b"x" * 10).hexdigest()
 
 
 def test_reuse_uses_the_adapter_credentials(adapter, tmp_path):

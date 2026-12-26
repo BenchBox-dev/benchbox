@@ -649,6 +649,29 @@ def verify_file_digests(manifest: dict[str, Any], root: Path, tables: Iterable[s
         raise ValueError(f"Files changed since generation: {changed}")
 
 
+def generation_entries(manifest_dir: Path | None) -> dict[Path, dict[str, Any]]:
+    if manifest_dir is None:
+        return {}
+    manifest_path = manifest_dir / MANIFEST_FILENAME
+    try:
+        manifest = load_manifest(manifest_path)
+        written = manifest_path.stat().st_mtime_ns
+    except (OSError, ValueError):
+        return {}
+    entries: dict[Path, dict[str, Any]] = {}
+    for table in manifest.get("tables", {}).values():
+        groups = table.get("formats", {}).values() if isinstance(table, dict) else [table]
+        for group in groups:
+            for entry in group:
+                path = (manifest_dir / str(entry.get("path", ""))).resolve()
+                if not path.is_file():
+                    continue
+                stat = path.stat()
+                if stat.st_mtime_ns <= written and entry.get("size_bytes") == stat.st_size:
+                    entries[path] = entry
+    return entries
+
+
 def get_table_files(
     manifest: dict[str, Any],
     table_name: str,

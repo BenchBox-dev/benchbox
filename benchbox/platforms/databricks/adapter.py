@@ -43,6 +43,7 @@ from benchbox.platforms.base.tuning import make_informational_constraint_applier
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     file_sha256,
+    generation_entries,
     get_available_formats,
     get_table_files,
     recorded_sha256,
@@ -1614,8 +1615,9 @@ class DatabricksAdapter(PlatformAdapter):
             return None
         try:
             local_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            generated = generation_entries(manifest_path.parent)
             tables = {
-                table: {"formats": self._uc_table_formats(local_manifest, table, entries)}
+                table: {"formats": self._uc_table_formats(local_manifest, generated, table, entries)}
                 for table, entries in planned.items()
             }
         except (OSError, ValueError) as e:
@@ -1626,7 +1628,10 @@ class DatabricksAdapter(PlatformAdapter):
 
     @staticmethod
     def _uc_table_formats(
-        local_manifest: dict[str, Any], table: str, entries: list[tuple[Path, str]]
+        local_manifest: dict[str, Any],
+        generated: dict[Path, dict[str, Any]],
+        table: str,
+        entries: list[tuple[Path, str]],
     ) -> dict[str, list[dict[str, Any]]]:
         for file_format in get_available_formats(local_manifest, table) or [None]:
             listed = {str(e.get("path")): e for e in get_table_files(local_manifest, table, file_format)}
@@ -1639,7 +1644,7 @@ class DatabricksAdapter(PlatformAdapter):
                     {
                         **listed[name],
                         "size_bytes": path.stat().st_size,
-                        "sha256": recorded_sha256(listed[name]) or file_sha256(path),
+                        "sha256": recorded_sha256(generated.get(path.resolve(), {})) or file_sha256(path),
                     }
                     for path, name in entries
                 ]

@@ -12,7 +12,7 @@ from typing import Any, Protocol
 
 import benchbox
 from benchbox.core.exceptions import ConfigurationError
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256, load_manifest, recorded_sha256
+from benchbox.utils.datagen_manifest import file_sha256, generation_entries, recorded_sha256
 from benchbox.utils.iceberg_layout import is_iceberg_directory, relocate_iceberg_table
 
 logger = logging.getLogger(__name__)
@@ -127,7 +127,7 @@ def upload_dataset(
             raise ConfigurationError(f"Table {table} has several source files with the same upload name")
 
     scale = float(scale) if isinstance(scale, int) else scale
-    generated = _generation_entries(manifest_dir)
+    generated = generation_entries(manifest_dir)
     described: list[tuple[str, str, int, str]] = []
     row_counts: dict[str, int | None] = {}
     for table, files in sorted(tables.items()):
@@ -135,8 +135,6 @@ def upload_dataset(
         for local_path, relative_path in sorted(files, key=lambda item: item[1]):
             size = local_path.stat().st_size
             entry = generated.get(local_path.resolve(), {})
-            if entry.get("size_bytes") != size:
-                entry = {}
             counts.append(entry.get("row_count"))
             described.append((table, relative_path, size, recorded_sha256(entry) or file_sha256(local_path)))
         row_counts[table] = sum(counts) if all(isinstance(count, int) for count in counts) else None
@@ -266,23 +264,3 @@ def upload_benchmark_tables(
             relocate=relocate if file_format == "iceberg" else None,
         )
     return locations, metadata_locations, uploaded
-
-
-def _generation_entries(manifest_dir: Path | None) -> dict[Path, dict[str, Any]]:
-    if manifest_dir is None:
-        return {}
-    manifest_path = manifest_dir / MANIFEST_FILENAME
-    try:
-        manifest = load_manifest(manifest_path)
-        written = manifest_path.stat().st_mtime_ns
-    except (OSError, ValueError):
-        return {}
-    entries: dict[Path, dict[str, Any]] = {}
-    for table in manifest.get("tables", {}).values():
-        groups = table.get("formats", {}).values() if isinstance(table, dict) else [table]
-        for group in groups:
-            for entry in group:
-                path = (manifest_dir / str(entry.get("path", ""))).resolve()
-                if path.is_file() and path.stat().st_mtime_ns <= written:
-                    entries[path] = entry
-    return entries
