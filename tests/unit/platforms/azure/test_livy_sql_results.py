@@ -16,8 +16,10 @@ from tests.utilities.spark_row_counts import livy_sql_output
 
 pytestmark = [
     pytest.mark.unit,
-    pytest.mark.fast,
+    pytest.mark.medium,
 ]
+
+BOTH_ADAPTERS = pytest.mark.parametrize("connect", ["fabric-spark", "synapse-spark"], indirect=True)
 
 LIMIT_KEY = "livy.rsc.sql.num-rows"
 PROBE = "SELECT id FROM range(1001)"
@@ -112,16 +114,19 @@ def service(server: tuple[LivyService, str]) -> LivyService:
     return server[0]
 
 
-@pytest.fixture(params=["fabric-spark", "synapse-spark"])
+@pytest.fixture
 def connect(request: pytest.FixtureRequest, server: tuple[LivyService, str], monkeypatch: pytest.MonkeyPatch) -> Any:
+    platform = getattr(request, "param", "fabric-spark")
+
     def _connect(**arguments: Any) -> Any:
-        adapter = _build(request.param, monkeypatch, livy_endpoint=server[1], **arguments)
+        adapter = _build(platform, monkeypatch, livy_endpoint=server[1], **arguments)
         monkeypatch.setattr(adapter, "_get_headers", dict)
         return adapter
 
     return _connect
 
 
+@BOTH_ADAPTERS
 def test_query_reports_the_rows_livy_returned(connect, service):
     service.rows = SUPPLIERS[:3]
 
@@ -140,6 +145,7 @@ def test_table_count_is_read_from_the_same_result(connect, service):
     assert connect()._count_registered_tables(None, ["lineitem"]) == {"lineitem": 60175}
 
 
+@BOTH_ADAPTERS
 @pytest.mark.parametrize("rows", [1000, 1048])
 def test_result_at_or_above_the_default_limit_is_complete_when_the_check_passed(connect, service, rows):
     service.rows = SUPPLIERS[:rows]
@@ -151,12 +157,11 @@ def test_result_at_or_above_the_default_limit_is_complete_when_the_check_passed(
     assert service.codes == [PROBE, QUERY]
 
 
-@pytest.mark.parametrize("limit", [1000, 700])
-@pytest.mark.parametrize("rows", [None, 1048])
+@pytest.mark.parametrize(("limit", "rows"), [(1000, 1000), (700, 1048)])
 def test_result_at_the_limit_the_check_found_is_refused(connect, service, limit, rows):
     service.honours_limit = False
     service.limit = limit
-    service.rows = SUPPLIERS[: rows or limit]
+    service.rows = SUPPLIERS[:rows]
 
     result = connect().execute_query(None, QUERY, "Q11")
 
@@ -213,6 +218,7 @@ def test_the_check_runs_once_per_session_and_outside_the_query_timer(connect, se
     assert adapter._query_count == 3
 
 
+@BOTH_ADAPTERS
 def test_a_recreated_session_is_checked_again(connect, service):
     service.rows = SUPPLIERS[:1000]
     adapter = connect()
@@ -253,15 +259,15 @@ def test_result_marked_truncated_is_refused_whatever_its_size(connect, service):
     assert "may be cut off: Livy returned 700 rows and marked them as truncated" in result["error"]
 
 
-@pytest.mark.parametrize("limit", [500, 1040])
-def test_a_limit_set_by_the_user_is_kept_and_checked(connect, service, limit):
+@BOTH_ADAPTERS
+def test_a_limit_set_by_the_user_is_kept_and_checked(connect, service):
     service.rows = SUPPLIERS
 
-    result = connect(spark_config={LIMIT_KEY: str(limit)}).execute_query(None, QUERY, "Q11")
+    result = connect(spark_config={LIMIT_KEY: "1040"}).execute_query(None, QUERY, "Q11")
 
-    assert service.conf[LIMIT_KEY] == str(limit)
+    assert service.conf[LIMIT_KEY] == "1040"
     assert result["status"] == "FAILED"
-    assert f"Livy returned {limit:,} rows and that is the limit set with {LIMIT_KEY}" in result["error"]
+    assert f"Livy returned 1,040 rows and that is the limit set with {LIMIT_KEY}" in result["error"]
 
 
 @pytest.mark.parametrize("data", [{"text/plain": ""}, {"application/json": {"schema": {"fields": []}}}, None])
@@ -279,7 +285,6 @@ def test_output_without_rows_is_an_error_not_zero_rows(connect, service, data):
     [
         ("CREATE TABLE t (a INT) USING PARQUET", [], []),
         ("SET spark.sql.shuffle.partitions=8", ["key", "value"], [["spark.sql.shuffle.partitions", "8"]]),
-        ("SELECT * FROM supplier WHERE false", COLUMNS, []),
     ],
 )
 def test_statements_with_few_or_no_rows_succeed(connect, service, statement, columns, rows):

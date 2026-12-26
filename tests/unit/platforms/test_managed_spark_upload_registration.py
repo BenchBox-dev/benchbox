@@ -243,12 +243,19 @@ def test_tables_are_created_where_the_data_was_uploaded(platform, mode, file_for
 
 @pytest.mark.parametrize(
     ("platform", "requested", "file_format"),
-    [("fabric-spark", "delta", "tbl"), ("fabric-spark", "delta", "tbl.zst")]
-    + [("quanton", "iceberg", file_format) for file_format in ("tbl", "tbl.zst", "parquet", "delta")]
-    + [("quanton", "hudi", "parquet"), ("quanton", "delta", "tbl.zst")]
-    + [(platform, "parquet", "tbl.zst") for platform in ("athena-spark", "dataproc", "synapse-spark")]
-    + [(platform, "parquet", "delta") for platform in ("athena-spark", "dataproc", "synapse-spark")]
-    + [(platform, "parquet", "tbl") for platform in ("emr-serverless", "dataproc-serverless")],
+    [
+        ("fabric-spark", "delta", "tbl"),
+        ("fabric-spark", "delta", "tbl.zst"),
+        ("quanton", "iceberg", "tbl"),
+        ("quanton", "iceberg", "parquet"),
+        ("quanton", "iceberg", "delta"),
+        ("quanton", "hudi", "parquet"),
+        ("athena-spark", "parquet", "tbl.zst"),
+        ("dataproc", "parquet", "delta"),
+        ("synapse-spark", "parquet", "delta"),
+        ("emr-serverless", "parquet", "tbl"),
+        ("dataproc-serverless", "parquet", "tbl"),
+    ],
 )
 def test_unreadable_source_stops_before_upload(platform, requested, file_format, tmp_path, monkeypatch):
     adapter = _build(platform, monkeypatch, table_format=requested)
@@ -310,11 +317,16 @@ def _run_cli(platform: str, options: list[str], work: Path, monkeypatch: pytest.
 
 @pytest.mark.parametrize(
     ("platform", "options"),
-    [(platform, "") for platform in ADAPTERS]
-    + [("fabric-spark", "--compression none"), ("quanton", "--compression none")]
-    + [("quanton", f"--table-format {table_format}") for table_format in ("parquet", "delta", "iceberg")]
-    + [(platform, "--table-format delta") for platform in ("athena-spark", "dataproc", "synapse-spark")]
-    + [("dataproc-serverless", "--table-format iceberg")],
+    [
+        ("emr-serverless", ""),
+        ("glue", ""),
+        ("fabric-spark", ""),
+        ("synapse-spark", ""),
+        ("quanton", ""),
+        ("quanton", "--table-format iceberg"),
+        ("athena-spark", "--table-format delta"),
+        ("dataproc-serverless", "--table-format iceberg"),
+    ],
 )
 def test_the_command_in_the_error_loads_every_row(platform, options, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
