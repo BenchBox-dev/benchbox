@@ -49674,7 +49674,9 @@
     },
     "native-manifest-builder-single-path-20261221": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "native-shared-open-table-readers-and-resolver-20261226"
+      ],
       "priority": "low",
       "status": "open",
       "title": "Build native manifests in one place for generators and part-set verification"
