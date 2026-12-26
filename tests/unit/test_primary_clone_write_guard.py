@@ -127,7 +127,9 @@ def test_edit_across_many_folders_lists_worktrees_once_and_still_refuses_a_prima
     linked_targets = [str(folder / "file.py") for folder in folders]
 
     allowed = _run_guard(_payload("ast_edit", primary, paths=linked_targets), env=env)
-    listings = calls.read_text(encoding="utf-8").splitlines().count("worktree list --porcelain")
+    listings = sum(
+        line.endswith("worktree list --porcelain") for line in calls.read_text(encoding="utf-8").splitlines()
+    )
     refused = _run_guard(_payload("ast_edit", primary, paths=[*linked_targets, "app.txt"]), env=env)
 
     assert allowed.returncode == 0
@@ -135,6 +137,22 @@ def test_edit_across_many_folders_lists_worktrees_once_and_still_refuses_a_prima
     assert refused.returncode == 2
     assert str(primary / "app.txt") in refused.stderr
     assert "folder0" not in refused.stderr
+
+
+def test_primary_write_is_refused_when_git_trusts_only_the_worktree_paths(
+    repo: tuple[Path, Path], tmp_path: Path
+) -> None:
+    primary, linked = repo
+    config = tmp_path / "gitconfig"
+    config.write_text(f"[safe]\n\tdirectory = {primary}\n\tdirectory = {linked}\n", encoding="utf-8")
+    env = {
+        "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1",
+        "GIT_CONFIG_GLOBAL": str(config),
+        "GIT_CONFIG_SYSTEM": os.devnull,
+    }
+
+    assert _run_guard(_payload("Edit", primary, file_path="app.txt"), env=env).returncode == 2
+    assert _run_guard(_payload("Edit", primary, file_path=str(linked / "app.txt")), env=env).returncode == 0
 
 
 def test_linked_worktree_nested_inside_primary_is_allowed(repo: tuple[Path, Path]) -> None:

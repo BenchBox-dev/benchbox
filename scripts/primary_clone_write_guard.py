@@ -151,7 +151,7 @@ def repository_layout(cwd: Path) -> tuple[Path, Path, list[Path]] | None:
 
 @functools.cache
 def _layout_of(common_dir: Path) -> tuple[Path, Path, list[Path]] | None:
-    listing = _git(["worktree", "list", "--porcelain"], common_dir)
+    listing = _git([f"--git-dir={common_dir}", "worktree", "list", "--porcelain"], common_dir)
     if listing is None:
         return None
     worktrees = [
