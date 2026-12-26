@@ -26,6 +26,7 @@ import pytest
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.tuning.applied_ledger import AppliedTuningLedger
 from benchbox.core.tuning.interface import UnifiedTuningConfiguration
+from benchbox.platforms.base import PlatformAdapter
 
 pytestmark = [
     pytest.mark.unit,
@@ -1436,7 +1437,8 @@ def test_no_destructive_ops_after_first_connection_decision(case, world, ledger)
 
 
 @pytest.mark.parametrize("case", CASE_PARAMS)
-def test_no_destructive_ops_in_default_reuse_mode(case, world, ledger):
+def test_no_destructive_ops_in_default_reuse_mode(case, world, ledger, monkeypatch):
+    monkeypatch.setattr(PlatformAdapter, "_may_delete_database", lambda self, **connection_config: True)
     refusal = DEFAULT_MODE_REFUSALS.get(case.id)
     if refusal is not None:
         with pytest.raises(RuntimeError, match=re.escape(refusal)):

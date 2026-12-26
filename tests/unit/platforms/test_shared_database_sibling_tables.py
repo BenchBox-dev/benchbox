@@ -21,7 +21,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 class _SharedServerAdapter(PlatformAdapter):
     def __init__(self, server_tables: set[str]):
         super().__init__()
-        self.server_tables = server_tables
+        self.server_tables = server_tables | {"benchbox_tuning_metadata"}
         self.dropped = 0
         self.force_recreate = False
 

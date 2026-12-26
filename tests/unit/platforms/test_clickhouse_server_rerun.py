@@ -177,7 +177,7 @@ def test_create_schema_refuses_before_any_create_when_tables_already_exist(serve
 
 
 def test_tuned_rerun_still_drops_and_recreates_without_force(server, tpch):
-    server.seed(rows={**TPCH_ROWS, "lineitem": 7})
+    server.seed(rows={**TPCH_ROWS, "lineitem": 7, "benchbox_tuning_metadata": 0})
     adapter = _adapter(tpch, tuning_enabled=True, unified_tuning_configuration=UnifiedTuningConfiguration())
 
     connection = adapter.create_connection()

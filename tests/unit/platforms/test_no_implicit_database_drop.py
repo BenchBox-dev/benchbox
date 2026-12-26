@@ -121,8 +121,15 @@ def test_database_whose_tables_cannot_be_listed_is_not_dropped(redshift, monkeyp
     assert server.dropped == []
 
 
+def test_incomplete_database_without_a_marker_is_refused(redshift):
+    server = _Server(public=["orders"])
+    with pytest.raises(RuntimeError, match="database 'analytics'.*no BenchBox marker"):
+        redshift(server).create_connection()
+    assert server.dropped == []
+
+
 def test_incomplete_benchbox_database_is_still_recreated(redshift):
-    server = _Server(public=["orders"], external_schemas=["public_external"])
+    server = _Server(public=["orders", "benchbox_tuning_metadata"], external_schemas=["public_external"])
     redshift(server).create_connection()
     assert server.dropped == ['DROP DATABASE "analytics"']
 
