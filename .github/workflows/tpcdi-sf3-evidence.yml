@@ -31,6 +31,7 @@ on:
       - 'benchbox/platforms/dataframe/pandas_df.py'
       - 'benchbox/platforms/dataframe/pandas_family_etl.py'
       - 'benchbox/platforms/dataframe/pandas_family_expr.py'
+      - 'benchbox/platforms/dataframe/dask_df.py'
       - 'benchbox/platforms/dataframe/pyspark_df.py'
       - 'benchbox/platforms/pyspark/session.py'
       - 'benchbox/platforms/_spark_helpers.py'
