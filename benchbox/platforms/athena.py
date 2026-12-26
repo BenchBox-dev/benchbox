@@ -79,6 +79,7 @@ ATHENA_STATISTICS_FIELDS = (
 
 
 class AthenaAdapter(PlatformAdapter):
+    guards_unmarked_tables = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     platform_timing_source = "athena.get_query_execution"
     platform_timing_definition = "server_complete"

@@ -153,3 +153,20 @@ def test_only_a_marked_schema_is_reset_and_other_tables_are_kept(adapter, marker
     emptied = [sql for sql in executed if not sql.startswith("SHOW")]
     expected = ["TRUNCATE TABLE cat.sch.`orders`", "TRUNCATE TABLE cat.sch.`benchbox_tuning_metadata`"]
     assert emptied == (expected if marker else [])
+
+
+def test_a_new_catalog_is_created_and_selected_before_the_marker(adapter):
+    adapter.create_catalog = True
+    adapter._ensure_session_cache_disabled = MagicMock()
+    connection, executed = _connection([])
+
+    adapter.write_database_marker(connection)
+
+    marker = next(i for i, sql in enumerate(executed) if "benchbox_tuning_metadata" in sql)
+    assert executed[:4] == [
+        "CREATE CATALOG IF NOT EXISTS cat",
+        "CREATE SCHEMA IF NOT EXISTS cat.sch",
+        "USE CATALOG cat",
+        "USE SCHEMA sch",
+    ]
+    assert marker > 3

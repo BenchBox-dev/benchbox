@@ -125,13 +125,14 @@ class TestShowTablesLower:
         cursor.execute.assert_called_once_with("SHOW TABLES")
         cursor.close.assert_called_once_with()
 
-    def test_returns_empty_list_and_closes_cursor_on_error(self) -> None:
+    def test_a_failed_listing_raises_and_closes_the_cursor(self) -> None:
         cursor = MagicMock()
         cursor.execute.side_effect = RuntimeError("boom")
         connection = MagicMock()
         connection.cursor.return_value = cursor
 
-        assert show_tables_lower(connection) == []
+        with pytest.raises(RuntimeError, match="boom"):
+            show_tables_lower(connection)
         cursor.close.assert_called_once_with()
 
 

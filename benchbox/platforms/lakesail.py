@@ -418,6 +418,9 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
             self.logger.error(f"Failed to connect to LakeSail Sail: {e}")
             raise
 
+    def _create_database_container(self, connection: Any) -> None:
+        purge_orphaned_warehouse_directory(connection, logger=self.logger)
+
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
 
@@ -430,7 +433,7 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
                 spark,
                 statements,
                 logger=self.logger,
-                on_pre_loop=lambda s: purge_orphaned_warehouse_directory(s, logger=self.logger),
+                on_pre_loop=self._create_database_container,
             )
             self.logger.info("Schema created")
 

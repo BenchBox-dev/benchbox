@@ -1186,17 +1186,6 @@ class TestGetExistingTables:
         assert "orders" in result
         assert "LINEITEM" not in result
 
-    def test_returns_empty_list_on_exception(self):
-        adapter = _make_adapter()
-        mock_conn = Mock()
-        mock_cursor = Mock()
-        mock_cursor.execute.side_effect = RuntimeError("no access")
-        mock_conn.cursor.return_value = mock_cursor
-
-        result = adapter._get_existing_tables(mock_conn)
-
-        assert result == []
-
 
 class TestValidateDataIntegrity:
     def test_returns_passed_when_all_tables_accessible(self):

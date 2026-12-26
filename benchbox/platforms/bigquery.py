@@ -882,13 +882,8 @@ class BigQueryAdapter(PlatformAdapter):
         return kinds
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
-        try:
-            dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
-            tables = list(connection.list_tables(dataset_ref))
-            return [table.table_id.lower() for table in tables]
-        except Exception as e:
-            self.log_very_verbose(f"Failed to list tables: {e}")
-            return []
+        dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
+        return [table.table_id.lower() for table in connection.list_tables(dataset_ref)]
 
     def _validate_data_integrity(
         self, benchmark, connection: Any, table_stats: dict[str, int]

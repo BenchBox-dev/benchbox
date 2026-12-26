@@ -445,10 +445,9 @@ class PgMooncakeAdapter(PostgreSQLAdapter):
             tables = [row[0].lower() for row in cursor.fetchall()]
             should_commit = True
             return tables
-        except Exception as e:
-            self.logger.warning(f"Failed to get pg_mooncake tables: {e}")
+        except Exception:
             connection.rollback()
-            return []
+            raise
         finally:
             cursor.close()
             if should_commit:

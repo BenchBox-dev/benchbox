@@ -468,15 +468,12 @@ class MySqlWireLifecycleMixin:
             return False
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
+        cursor = connection.cursor()
         try:
-            cursor = connection.cursor()
             cursor.execute("SHOW TABLES")
-            rows = cursor.fetchall()
+            return [row[0].lower() for row in cursor.fetchall()]
+        finally:
             cursor.close()
-            return [row[0].lower() for row in rows]
-        except Exception as exc:
-            self.logger.debug(f"Failed to get existing tables: {exc}")
-            return []
 
     def _populate_connection_health_details(
         self, cursor: Any, warnings: list[str], connection_info: dict[str, Any]

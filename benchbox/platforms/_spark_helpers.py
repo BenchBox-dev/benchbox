@@ -170,10 +170,7 @@ def is_spark_connect_reachable(endpoint: str, *, timeout: float = 2.0) -> bool:
 
 
 def list_spark_tables(connection: Any) -> list[str]:
-    try:
-        return [t.name.lower() for t in connection.catalog.listTables()]
-    except Exception:
-        return []
+    return [t.name.lower() for t in connection.catalog.listTables()]
 
 
 def analyze_spark_table(connection: Any, table_name: str, *, logger: logging.Logger) -> None:

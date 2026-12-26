@@ -3129,14 +3129,13 @@ class TestGetExistingTables:
         assert result == ["customer", "lineitem"]
 
     @patch("benchbox.platforms.bigquery.bigquery")
-    def test_returns_empty_on_error(self, mock_bigquery):
+    def test_a_failed_listing_is_not_an_empty_dataset(self, mock_bigquery):
         adapter = BigQueryAdapter(project_id="proj", dataset_id="ds")
         mock_conn = Mock()
-        mock_conn.list_tables.side_effect = Exception("dataset not found")
-        mock_conn.dataset.side_effect = Exception("dataset not found")
+        mock_conn.list_tables.side_effect = RuntimeError("backend error")
 
-        result = adapter._get_existing_tables(mock_conn)
-        assert result == []
+        with pytest.raises(RuntimeError, match="backend error"):
+            adapter._get_existing_tables(mock_conn)
 
 
 @pytest.mark.usefixtures("dependencies_available")

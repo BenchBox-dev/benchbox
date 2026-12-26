@@ -279,6 +279,7 @@ _QUERY_HISTORY_MAX_DELAY_SECONDS = 4.0
 
 class DatabricksAdapter(PlatformAdapter):
     marks_server_database = True
+    resets_tables_in_place = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     platform_timing_source = "databricks.query_history_api"
     platform_timing_definition = "server_complete"
@@ -1242,6 +1243,21 @@ class DatabricksAdapter(PlatformAdapter):
             self.logger.error(f"Failed to connect to Databricks: {e}")
             raise
 
+    def _create_database_container(self, connection: Any) -> None:
+        cursor = connection.cursor()
+        try:
+            if self.create_catalog:
+                cursor.execute(f"CREATE CATALOG IF NOT EXISTS {self.catalog}")
+                self.create_catalog = False
+            cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {self.catalog}.{self.schema}")
+            self.log_verbose(f"Created schema: {self.catalog}.{self.schema}")
+
+            cursor.execute(f"USE CATALOG {self.catalog}")
+            cursor.execute(f"USE SCHEMA {self.schema}")
+            self.log_very_verbose(f"Set schema context to: {self.catalog}.{self.schema}")
+        finally:
+            cursor.close()
+
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
         self.log_operation_start("Schema creation", f"benchmark: {benchmark.__class__.__name__}")
@@ -1253,20 +1269,8 @@ class DatabricksAdapter(PlatformAdapter):
         )
 
         try:
+            self._create_database_container(connection)
             cursor = connection.cursor()
-
-            if self.create_catalog:
-                cursor.execute(f"CREATE CATALOG IF NOT EXISTS {self.catalog}")
-                cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {self.catalog}.{self.schema}")
-                self.log_verbose(f"Created catalog and schema: {self.catalog}.{self.schema}")
-                self.create_catalog = False
-            else:
-                cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {self.catalog}.{self.schema}")
-                self.log_verbose(f"Created schema: {self.catalog}.{self.schema}")
-
-            cursor.execute(f"USE CATALOG {self.catalog}")
-            cursor.execute(f"USE SCHEMA {self.schema}")
-            self.log_very_verbose(f"Set schema context to: {self.catalog}.{self.schema}")
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
@@ -2992,16 +2996,12 @@ class DatabricksAdapter(PlatformAdapter):
         return {name.lower(): kinds.get(table_type, TABLE) for name, table_type in rows if name.lower() in names}
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
+        cursor = connection.cursor()
         try:
-            cursor = connection.cursor()
             cursor.execute(f"SHOW TABLES IN {self.catalog}.{self.schema}")
-            result = cursor.fetchall()
+            return [row[1] for row in cursor.fetchall() if not row[2]]
+        finally:
             cursor.close()
-
-            return [row[1] for row in result if not row[2]]
-        except Exception as e:
-            self.logger.debug(f"Failed to get existing tables: {e}")
-            return []
 
     def close_connection(self, connection: Any) -> None:
         try:

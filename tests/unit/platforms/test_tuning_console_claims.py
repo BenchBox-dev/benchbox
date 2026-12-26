@@ -52,7 +52,7 @@ def postgres_adapter(monkeypatch):
 def run_fresh_setup(adapter, config, tmp_path):
     benchmark = Mock()
     benchmark.output_dir = tmp_path
-    return adapter._setup_fresh_database_phases(benchmark, Mock(), config)
+    return adapter._setup_fresh_database_phases(benchmark, MagicMock(), config)
 
 
 class FakeMetadataManager:
@@ -187,7 +187,7 @@ def run_until_session_configuration(adapter, config, tmp_path, *, reused: bool):
 
     def connect(**_kwargs):
         adapter.database_was_reused = reused
-        return Mock()
+        return MagicMock()
 
     adapter.get_effective_tuning_configuration = Mock(return_value=config)
     adapter.create_connection = connect

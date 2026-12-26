@@ -7,6 +7,7 @@ import re
 import time
 import uuid
 from collections.abc import Iterator, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -146,6 +147,7 @@ _EXTERNAL_STAGE_PREFIX = "BENCHBOX_EXTERNAL_STAGE_"
 
 class SnowflakeAdapter(PlatformAdapter):
     marks_server_database = True
+    resets_tables_in_place = True
     gateway_endpoint: GatewayEndpoint | None = None
     plan_capture_phase_eligible = True
     supports_refresh_functions = True
@@ -1838,13 +1840,12 @@ class SnowflakeAdapter(PlatformAdapter):
         return kinds
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
+        cursor = connection.cursor()
         try:
-            cursor = connection.cursor()
             cursor.execute("SHOW TABLES")
-            tables = [row[1].lower() for row in cursor.fetchall()]
-            return tables
-        except Exception:
-            return []
+            return [row[1].lower() for row in cursor.fetchall()]
+        finally:
+            cursor.close()
 
     def _validate_data_integrity(
         self, benchmark, connection: Any, table_stats: dict[str, int]
@@ -1855,7 +1856,9 @@ class SnowflakeAdapter(PlatformAdapter):
             accessible_tables = []
             inaccessible_tables = []
 
-            actual_names = {name.lower(): name for name in self._get_existing_tables(connection)}
+            actual_names: dict[str, str] = {}
+            with suppress(Exception):
+                actual_names = {name.lower(): name for name in self._get_existing_tables(connection)}
 
             cursor = connection.cursor()
             for table_name in table_stats:

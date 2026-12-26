@@ -8,6 +8,7 @@ from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -96,13 +97,102 @@ def test_users_own_tables_are_refused_by_name_and_left_intact(tmp_path: Path) ->
     assert _sql(storage, "SELECT id FROM orders") == [(7,)]
 
 
-def test_a_users_database_is_never_marked(tmp_path: Path) -> None:
+def _load(adapter: _ServerAdapter) -> list[str]:
+    created: list[str] = []
+    adapter.create_schema = lambda benchmark, connection: created.append("schema") or 0.0
+    adapter.load_data = lambda benchmark, connection, data_dir: (dict.fromkeys(benchmark.get_schema(), 1), 0.0, None)
+    adapter.open_loaded_database(adapter.benchmark_instance).close()
+    return created
+
+
+def _tables(storage: Path) -> set[str]:
+    return {name for (name,) in _sql(storage, "SELECT name FROM sqlite_master WHERE type = 'table'")}
+
+
+def test_users_tables_survive_an_existence_check_that_missed_the_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     storage = tmp_path / "server"
     _user_tables(storage)
-    with closing(sqlite3.connect(storage)) as connection:
-        _ServerAdapter(storage).write_database_marker(connection)
+    adapter = _ServerAdapter(storage)
+    monkeypatch.setattr(adapter, "check_server_database_exists", lambda **connection_config: False)
+    monkeypatch.setattr(adapter, "create_schema", lambda benchmark, connection: pytest.fail("tables were replaced"))
 
-    assert _sql(storage, "SELECT name FROM sqlite_master ORDER BY name") == [("customer",), ("orders",)]
+    with pytest.raises(
+        RuntimeError, match=r"customer, orders in database 'shop'.*--force datagen to drop the whole database"
+    ):
+        adapter.open_loaded_database(adapter.benchmark_instance)
+
+    assert _tables(storage) == {"customer", "orders"}
+    assert _sql(storage, "SELECT id FROM orders") == [(7,)]
+
+
+@pytest.mark.parametrize("seen", [True, False])
+def test_a_database_whose_tables_cannot_be_listed_is_neither_reused_nor_loaded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, seen: bool
+) -> None:
+    storage = tmp_path / "server"
+    _user_tables(storage)
+    adapter = _ServerAdapter(storage)
+
+    def fail(connection: Any) -> list[str]:
+        raise ConnectionError("503 backend error")
+
+    monkeypatch.setattr(adapter, "_get_existing_tables", fail)
+    monkeypatch.setattr(adapter, "check_server_database_exists", lambda **connection_config: seen)
+    monkeypatch.setattr(adapter, "create_schema", lambda benchmark, connection: pytest.fail("tables were replaced"))
+
+    with pytest.raises(RuntimeError, match="Could not check.*503 backend error"):
+        adapter.open_loaded_database(adapter.benchmark_instance)
+
+    assert adapter.drop_calls == []
+    assert _tables(storage) == {"customer", "orders"}
+
+
+class _SharedSchemaAdapter(_ServerAdapter):
+    resets_tables_in_place = True
+
+    def reset_database_in_place(self, **connection_config: Any) -> bool:
+        for table in _tables(self.storage) & set(self._benchmark_table_names()):
+            _sql(self.storage, f"DELETE FROM {table}")
+        return True
+
+
+@pytest.mark.parametrize("other_tables", [(), ("ledger",)])
+def test_a_forced_reset_marks_only_a_schema_without_other_tables(tmp_path: Path, other_tables: tuple[str, ...]) -> None:
+    storage = tmp_path / "server"
+    _user_tables(storage)
+    for name in other_tables:
+        _sql(storage, f"CREATE TABLE {name} (id INTEGER)")
+
+    _load(_SharedSchemaAdapter(storage, force_recreate=True))
+
+    assert ("benchbox_tuning_metadata" in _tables(storage)) is (not other_tables)
+    assert _tables(storage) >= {"customer", "orders", *other_tables}
+
+
+def test_a_shared_schema_without_benchmark_tables_is_loaded_and_left_unmarked(tmp_path: Path) -> None:
+    storage = tmp_path / "server"
+    _sql(storage, "CREATE TABLE ledger (id INTEGER)", "INSERT INTO ledger VALUES (7)")
+
+    assert _load(_SharedSchemaAdapter(storage)) == ["schema"]
+
+    assert _sql(storage, "SELECT id FROM ledger") == [(7,)]
+    assert _tables(storage) == {"ledger"}
+
+
+def test_a_shared_schema_refusal_names_the_tables_that_would_be_replaced(tmp_path: Path) -> None:
+    storage = tmp_path / "server"
+    _user_tables(storage)
+    _sql(storage, "CREATE TABLE ledger (id INTEGER)")
+
+    with pytest.raises(RuntimeError) as refusal:
+        _SharedSchemaAdapter(storage).create_connection()
+
+    assert "customer, orders in database 'shop'" in str(refusal.value)
+    assert "--force datagen to replace only these tables" in str(refusal.value)
+    assert "ledger" not in str(refusal.value)
+    assert _sql(storage, "SELECT id FROM orders") == [(7,)]
 
 
 def test_an_interrupted_load_is_replaced_by_the_next_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -158,12 +248,39 @@ def test_the_refusal_names_the_schema_on_a_platform_without_databases() -> None:
     assert adapter._server_database_name(schema=None) == "tpch_sf1"
 
 
+def _marks(adapter: _ServerAdapter, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    steps: list[str] = []
+    monkeypatch.setattr(adapter, "_create_database_container", lambda connection: steps.append("container"))
+    monkeypatch.setattr(TuningMetadataManager, "create_metadata_table", lambda self: not steps.append("marker"))
+    with closing(sqlite3.connect(adapter.storage)) as connection:
+        adapter.write_database_marker(connection)
+    return steps
+
+
+def test_an_external_run_does_not_mark_the_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter = _ServerAdapter(tmp_path / "shop.db")
+    adapter.table_mode = "external"
+
+    assert _marks(adapter, monkeypatch) == []
+
+
 @pytest.mark.parametrize(("schema", "marked"), [("dbo", True), ("bench", False)])
 def test_synapse_marks_only_the_schema_its_marker_is_created_in(schema: str, marked: bool) -> None:
     adapter = AzureSynapseAdapter.__new__(AzureSynapseAdapter)
     adapter.schema = schema
 
     assert adapter.marks_server_database is marked
+
+
+def test_synapse_keeps_a_users_tables_in_a_schema_it_cannot_mark(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("benchbox.platforms.azure_synapse.check_platform_dependencies", lambda *a, **k: (True, []))
+    adapter = AzureSynapseAdapter(server="h", username="u", password="p", database="shop", schema="bench")
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"orders": {}})
+    connection = MagicMock()
+    connection.cursor.return_value.fetchall.return_value = [("ORDERS",)]
+
+    with pytest.raises(RuntimeError, match="refusing to replace.*orders"):
+        adapter.write_database_marker(connection)
 
 
 def test_every_platform_that_drops_a_server_database_marks_the_ones_it_makes() -> None:

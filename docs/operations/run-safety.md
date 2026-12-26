@@ -75,6 +75,14 @@ warns, and replacing an incomplete database there needs `--force datagen`. That 
 Synapse with a schema other than `dbo`.
 
 Databricks and Snowflake keep the database or schema and reset only this benchmark's tables in it, under the same rule.
+If it holds other tables but none with this benchmark's names, the run loads into it and leaves the other tables alone.
+It is not marked then, so replacing that load needs `--force datagen`.
+
+If BenchBox cannot list the tables in an existing database, the run stops and changes nothing.
+
+This rule does not cover Fabric Warehouse, QuestDB and Snowpark Connect. On those platforms every run that loads data
+replaces the tables that share a name with the benchmark's tables, with or without `--force`. Use a database that holds
+none of your own tables.
 
 ## Generation time estimate
 

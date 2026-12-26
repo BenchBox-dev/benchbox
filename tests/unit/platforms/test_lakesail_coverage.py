@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import re
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -809,16 +811,14 @@ class TestLakeSailGetExistingTables:
 
         assert tables == ["orders", "lineitem"]
 
-    def test_get_existing_tables_exception_returns_empty(self, mock_pyspark):
+    def test_a_failed_listing_is_not_an_empty_catalog(self, mock_pyspark):
         from benchbox.platforms.lakesail import LakeSailAdapter
 
         _, mock_session = mock_pyspark
         mock_session.catalog.listTables.side_effect = RuntimeError("catalog error")
 
-        adapter = LakeSailAdapter()
-        tables = adapter._get_existing_tables(mock_session)
-
-        assert tables == []
+        with pytest.raises(RuntimeError, match="catalog error"):
+            LakeSailAdapter()._get_existing_tables(mock_session)
 
 
 class TestLakeSailAnalyzeTable:
@@ -830,6 +830,41 @@ class TestLakeSailAnalyzeTable:
 
         adapter = LakeSailAdapter()
         adapter.analyze_table(mock_session, "orders")
+
+
+class _LeftoverWarehouse:
+    def __init__(self, directories: set[str]):
+        self.directories = directories
+        self.tables: list[str] = []
+        self.catalog = SimpleNamespace(listTables=lambda: [SimpleNamespace(name=name) for name in self.tables])
+
+    def sql(self, query: str) -> SimpleNamespace:
+        created = re.match(r"\s*CREATE TABLE (?:IF NOT EXISTS )?`?(\w+)", query)
+        if created:
+            name = created[1].lower()
+            if name in self.directories:
+                raise RuntimeError(f"[LOCATION_ALREADY_EXISTS] the location of {name} already exists")
+            self.tables.append(name)
+            self.directories.add(name)
+        elif query.startswith("DROP DATABASE"):
+            self.directories.clear()
+        rows = [("bench",)] if "current_database" in query else []
+        return SimpleNamespace(collect=lambda: rows, columns=[])
+
+
+def test_leftover_table_directories_are_cleared_before_the_marker_is_created(mock_pyspark):
+    from benchbox.platforms.lakesail import LakeSailAdapter
+
+    benchmark = SimpleNamespace(get_schema=lambda: {"orders": {}})
+    adapter = LakeSailAdapter(database="bench", table_format="parquet")
+    adapter.benchmark_instance = benchmark
+    warehouse = _LeftoverWarehouse({"orders"})
+
+    adapter.write_database_marker(warehouse)
+    with patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE orders (id INT)"):
+        adapter.create_schema(benchmark, warehouse)
+
+    assert warehouse.tables == ["benchbox_tuning_metadata", "orders"]
 
 
 class TestBuildLakeSailConfig:

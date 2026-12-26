@@ -24,6 +24,8 @@ class ConnectionLifecycleMixin:
     database_marker_write_sql: str | None = None
     database_marker_replaceable_sql: str | None = None
     marks_server_database = False
+    guards_unmarked_tables = False
+    resets_tables_in_place = False
 
     def test_connection(self, connection_config: ConnectionConfig | None = None) -> bool:
         try:
@@ -251,7 +253,7 @@ class ConnectionLifecycleMixin:
 
     def _refuse_unsafe_replacement(self, validation_result: Any, db_info: str) -> None:
         check_error = getattr(validation_result, "check_error", None)
-        if isinstance(check_error, str) and not getattr(validation_result, "is_valid", False):
+        if isinstance(check_error, str):
             raise RuntimeError(
                 f"Could not check existing database {db_info}: {check_error}. "
                 "BenchBox will not drop a database it could not inspect. Fix the problem and re-run, "
@@ -322,6 +324,9 @@ class ConnectionLifecycleMixin:
             may_remove = self.force_recreate or self._may_delete_database(**connection_config)
             if may_remove and not is_file_based and self.reset_database_in_place(**connection_config):
                 self.logger.warning("Reset the existing tables in place; the database was kept for reload")
+            elif self.resets_tables_in_place and not may_remove:
+                self._refuse_to_replace(self._existing_benchmark_tables(**connection_config), **connection_config)
+                self.log_verbose("The database holds none of this benchmark's tables, so nothing in it is reset")
             elif foreign_tables:
                 shown = ", ".join(foreign_tables[:10]) + (
                     f" and {len(foreign_tables) - 10} more" if len(foreign_tables) > 10 else ""
@@ -364,26 +369,62 @@ class ConnectionLifecycleMixin:
         if self.database_marker_write_sql:
             if self._is_marked_or_empty(connection):
                 connection.execute(self.database_marker_write_sql)
-        elif self.marks_server_database and not getattr(self, "skip_database_management", False):
-            self._mark_empty_server_database(connection)
+        elif (
+            (self.marks_server_database or self.guards_unmarked_tables)
+            and getattr(self, "table_mode", "native") != "external"
+            and not getattr(self, "skip_database_management", False)
+        ):
+            self._mark_new_server_database(connection)
 
-    def _mark_empty_server_database(self, connection: Any) -> None:
+    def _mark_new_server_database(self, connection: Any) -> None:
         from benchbox.core.tuning.metadata import TuningMetadataManager
 
+        self._create_database_container(connection)
         try:
-            self._create_database_container(connection)
-            if self._get_existing_tables(connection) or self.unlisted_objects_in_database(connection):
-                return
-            marked = TuningMetadataManager(self, connection=connection).create_metadata_table()
-            self._commit_if_supported(connection)
+            existing = {name.lower() for name in self._get_existing_tables(connection)}
+        except Exception as e:
+            raise RuntimeError(
+                f"Could not check which tables database '{self._server_database_name()}' holds: {e}. "
+                "BenchBox will not load into a database it could not inspect."
+            ) from e
+        if existing & BOOKKEEPING_TABLES:
+            return
+        own = self._tables_of_this_benchmark(existing)
+        if not self.force_recreate:
+            self._refuse_to_replace(own)
+        marked = False
+        try:
+            if self.marks_server_database and existing == own and not self.unlisted_objects_in_database(connection):
+                marked = TuningMetadataManager(self, connection=connection).create_metadata_table()
+                self._commit_if_supported(connection)
         except Exception as e:
             self.logger.debug(f"Could not mark the database: {e}")
-            marked = False
         if not marked:
             self.logger.warning(
                 "Could not mark this database as made by BenchBox. If this load is interrupted, the next run "
                 "needs --force datagen to replace the database."
             )
+
+    def _tables_of_this_benchmark(self, existing: set[str]) -> set[str]:
+        expected = self._get_expected_tables(self._current_benchmark())
+        return existing if expected is None else existing.intersection(expected)
+
+    def _existing_benchmark_tables(self, **connection_config) -> set[str]:
+        from benchbox.platforms.base.validation import ConnectionValidator
+
+        with ConnectionValidator(self, connection_config).create_temporary_connection() as connection:
+            return self._tables_of_this_benchmark({name.lower() for name in self._get_existing_tables(connection)})
+
+    def _refuse_to_replace(self, tables: set[str], **connection_config) -> None:
+        if not tables:
+            return
+        action = "replace only these tables" if self.resets_tables_in_place else "drop the whole database"
+        raise RuntimeError(
+            f"refusing to replace table(s) {', '.join(sorted(tables))} in database "
+            f"'{self._server_database_name(**connection_config)}': it has no BenchBox marker, so BenchBox cannot tell "
+            "that it made them. They were left unchanged. Use another database name, or re-run with "
+            f"--force datagen to {action}."
+        )
 
     @staticmethod
     def _commit_if_supported(connection: Any) -> None:

@@ -1812,15 +1812,14 @@ class TestSnowflakeGetExistingTables:
         mock_cursor.execute.assert_called_once_with("SHOW TABLES")
 
     @patch("benchbox.platforms.snowflake.snowflake")
-    def test_returns_empty_list_on_failure(self, mock_snowflake):
+    def test_a_failed_listing_is_not_an_empty_schema(self, mock_snowflake):
         adapter = SnowflakeAdapter(account="a", username="u", password="p", compute_resource="WH", database="DB")
 
         mock_connection = Mock()
-        mock_connection.cursor.side_effect = Exception("Permission denied")
+        mock_connection.cursor.side_effect = PermissionError("Permission denied")
 
-        result = adapter._get_existing_tables(mock_connection)
-
-        assert result == []
+        with pytest.raises(PermissionError, match="Permission denied"):
+            adapter._get_existing_tables(mock_connection)
 
 
 class TestSnowflakeValidateDataIntegrity:

@@ -847,18 +847,6 @@ class TestGetExistingTables:
 
         assert result == ["lineitem", "orders", "customer"]
 
-    def test_returns_empty_on_error(self):
-        adapter = _make_core_adapter()
-
-        mock_conn = Mock()
-        mock_cursor = Mock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.execute.side_effect = Exception("SHOW TABLES failed")
-
-        result = adapter._get_existing_tables(mock_conn)
-
-        assert result == []
-
 
 class TestAnalyzeTable:
     def test_analyze_is_noop(self):

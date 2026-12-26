@@ -1533,15 +1533,6 @@ class TestGetExistingTables:
         assert "lineitem" in tables
         assert "orders" in tables
 
-    def test_exception_returns_empty_list(self):
-        adapter = _make_adapter(dataset_id="bench_ds", project_id="test-proj")
-
-        mock_conn = Mock()
-        mock_conn.dataset.side_effect = RuntimeError("connection error")
-
-        tables = adapter._get_existing_tables(mock_conn)
-        assert tables == []
-
 
 class TestValidateDataIntegrity:
     def test_all_tables_accessible_returns_passed(self):

@@ -561,9 +561,8 @@ class TestPgMooncakeValidationCatalog:
         cursor.execute.side_effect = RuntimeError("catalog failed")
         conn.cursor.return_value = cursor
 
-        tables = adapter._get_existing_tables(conn)
-
-        assert tables == []
+        with pytest.raises(RuntimeError, match="catalog failed"):
+            adapter._get_existing_tables(conn)
         conn.rollback.assert_called_once()
         conn.commit.assert_not_called()
         cursor.close.assert_called_once()
