@@ -52452,10 +52452,15 @@
       "title": "Prove the listed Parquet, Delta and Iceberg loaders against real engines"
     },
     "parquet-capability-missing-platforms-20261225": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T19:33:29Z",
+        "generation": "eac890eaf62f428eac2f42826632d9bb",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c"
+      },
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Accept --table-format parquet on platforms whose loaders already read Parquet, and check before generating"
     },
     "parquet-columns-checked-before-register-20261226": {
