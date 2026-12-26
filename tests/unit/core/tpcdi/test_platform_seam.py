@@ -412,6 +412,58 @@ def test_a_failed_shadow_swap_drops_its_clones_and_publishes_nothing(monkeypatch
     assert hooks.events[1][1] == "DimAccount__shadow"
 
 
+def test_a_clone_that_fails_part_way_is_dropped_with_the_earlier_ones(monkeypatch):
+    class FailingHooks(Recorder):
+        def clone_table(self, connection, table, clone):
+            super().clone_table(connection, table, clone)
+            if table == "DimCustomer":
+                raise RuntimeError("clone failed")
+
+    hooks = FailingHooks()
+    runtime = TPCDIRuntime(foreign_profile(apply="shadow_swap"), hooks, visibility_active=True)
+    monkeypatch.setattr(apply, "render_sql", lambda sql, profile, *, before=(), after=(): ["SELECT 1"])
+    sql = "INSERT INTO DImessages SELECT 1; INSERT INTO DimCustomer SELECT 1; INSERT INTO DimAccount SELECT 1"
+
+    with pytest.raises(RuntimeError, match="clone failed"):
+        apply.run(Counting(), sql, ["unused"], runtime, {})
+
+    assert [event[2] for event in hooks.events if event[0] == "clone"] == [
+        "DImessages__shadow",
+        "DimCustomer__shadow",
+    ]
+    assert [event[1] for event in hooks.events if event[0] == "drop"] == [
+        "DImessages__shadow",
+        "DimCustomer__shadow",
+    ]
+
+
+def test_failing_drops_do_not_stop_cleanup_or_replace_the_first_error(monkeypatch):
+    class FailingHooks(Recorder):
+        def publish(self, connection, swaps):
+            raise RuntimeError("publication failed")
+
+        def drop_table(self, connection, table):
+            super().drop_table(connection, table)
+            raise OSError(f"{table} is busy")
+
+    hooks = FailingHooks()
+    runtime = TPCDIRuntime(foreign_profile(apply="shadow_swap"), hooks, visibility_active=True)
+    monkeypatch.setattr(apply, "render_sql", lambda sql, profile, *, before=(), after=(): ["SELECT 1"])
+    sql = "INSERT INTO DImessages SELECT 1; INSERT INTO DimCustomer SELECT 1"
+
+    with pytest.raises(RuntimeError, match="publication failed") as raised:
+        apply.run(Counting(), sql, ["unused"], runtime, {})
+
+    assert [event[1] for event in hooks.events if event[0] == "drop"] == [
+        "DImessages__shadow",
+        "DimCustomer__shadow",
+    ]
+    assert raised.value.__notes__ == [
+        "could not drop DImessages__shadow: DImessages__shadow is busy",
+        "could not drop DimCustomer__shadow: DimCustomer__shadow is busy",
+    ]
+
+
 def test_without_a_visibility_session_a_shadow_swap_platform_writes_directly():
     runtime, hooks = shadow_runtime(active=False)
 

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A failed TPC-DI incremental step no longer leaves a partly built shadow table behind, and reports the original error when a cleanup also fails."
+    }
+  ]
+}

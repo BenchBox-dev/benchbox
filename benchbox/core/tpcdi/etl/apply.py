@@ -64,13 +64,16 @@ def shadow_swap(connection: Any, sql: str, runtime: TPCDIRuntime, parameters: Ma
     clones: dict[str, str] = {}
     try:
         for table, clone in targets.items():
-            hooks.clone_table(connection, table, clone)
             clones[table] = clone
+            hooks.clone_table(connection, table, clone)
         execute_statements(connection, statements, runtime, parameters)
         hooks.publish(connection, clones)
-    except BaseException:
+    except BaseException as error:
         for clone in clones.values():
-            hooks.drop_table(connection, clone)
+            try:
+                hooks.drop_table(connection, clone)
+            except Exception as cleanup_error:
+                error.add_note(f"could not drop {clone}: {cleanup_error}")
         raise
 
 
