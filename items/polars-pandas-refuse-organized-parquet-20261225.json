@@ -20,6 +20,15 @@
       "session": "fde84fab0b2f40749fa575198c281dfc",
       "source": "Owner choice dialog, 2026-12-25 (native data follow-ups, seven questions)",
       "text": "Refuse sorted or organized Parquet on Polars and pandas until the decimal work lands."
+    },
+    {
+      "actor": "native-table-registration",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T14:00:47Z",
+      "session": "39c7d45ebf684cada6c4813f016cbaec",
+      "source": "Owner reply in session, 2026-12-26",
+      "text": "Do not extend the refusal to cudf-df, lakesail-df and databricks-df. Find the root cause of the wrong PySpark value with the 5 whys method instead."
     }
   ],
   "description": "Problem: with --presort parquet-sorted, polars-df finishes TPC-H with wrong money totals and no error. Polars keeps decimal(15,2) at scale 2 when it multiplies two decimals. pandas-df fails or gives wrong values on the same data. Outcome: every request that would load organized (sorted, clustered or Hive) native Parquet on polars-df or pandas-df is refused before data is generated, with a message that names the reason and a working alternative.\nDecision gates: remove the refusal only when dataframe-loads-native-parquet-decimal-20261212 passes its value checks. If another DataFrame platform fails the same value check, add it to the refusal; do not widen it without that evidence. Use one shared check before generation in core/runner/runner.py, together with the other items filed on 2026-12-25 that refuse a request before generating.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
@@ -86,6 +95,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "553345b37b7343d7a8c12c6189f19f87",
+      "session_id": "39c7d45ebf684cada6c4813f016cbaec"
+    },
+    {
+      "actor": "native-table-registration",
+      "at": "2026-12-26T14:00:47Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "78eea55c519b4290901e522be0fe57df",
       "session_id": "39c7d45ebf684cada6c4813f016cbaec"
     }
   ]
