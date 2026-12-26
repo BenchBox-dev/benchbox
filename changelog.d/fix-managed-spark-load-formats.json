@@ -15,6 +15,21 @@
         "fabric-spark",
         "quanton"
       ]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Managed Spark platforms now stop before uploading when the data files are not in the format the tables would be created in. The error names the table, the format found, the format requested and the options to run again with. Default runs on Fabric Spark and Quanton, which generate delimited files, now stop this way instead of uploading data that the tables could not read; on Quanton those tables were empty. Use `--table-format delta` or `--table-format parquet` on Fabric Spark, `--table-format delta --platform-option table_format=delta` on Quanton, and `--table-format parquet` on the others. Not yet verified on the live services.",
+      "platforms": [
+        "athena-spark",
+        "emr-serverless",
+        "glue",
+        "dataproc",
+        "dataproc-serverless",
+        "synapse-spark",
+        "fabric-spark",
+        "quanton"
+      ]
     }
   ]
 }
