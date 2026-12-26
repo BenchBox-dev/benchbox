@@ -64165,6 +64165,13 @@
       "status": "open",
       "title": "Tighten SQLGlot delivery retries and cover push events in the queue test"
     },
+    "sqlglot-delivery-queue-full-20261223-deferral-2": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Cut the time SQLGlot delivery spends rereading producer history"
+    },
     "sqlglot-delivery-readiness-windows-flake-20261120": {
       "claim": null,
       "needs": [],

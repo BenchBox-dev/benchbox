@@ -42,7 +42,9 @@
       "from_item": "sqlglot-delivery-queue-full-20261223",
       "id": 2,
       "reason": "Found by an independent review on 2026-12-26. Real, but not worth its own pull request now.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-26T17:59:11Z",
+      "resolved_item": "sqlglot-delivery-queue-full-20261223-deferral-2",
       "summary": "collect_receipts() rereads all producer history, about 180 s a run. Speed it up only with a design that still finds out-of-order versions, hash collisions and recovery runs."
     }
   ],
@@ -182,6 +184,14 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "886b40eb2b2745f7969961e7abfc8274",
+      "session_id": "c1c6bb171e914df2bf34c38c877ec3bd"
+    },
+    {
+      "actor": "write-guard-20261226",
+      "at": "2026-12-26T17:59:12Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "e056d54ae967454d9d49f7a0e462e42a",
       "session_id": "c1c6bb171e914df2bf34c38c877ec3bd"
     }
   ]
