@@ -55,7 +55,7 @@ class FakeGh:
             return 1, "gh: HTTP 502"
         if "/actions/workflows/ci.yml/runs" in last:
             return 0, "" if self.since is None else f"91\tcompleted\tsuccess\t{self.since}\n"
-        if "/issues/7/events" in last:
+        if "/issues/7/events" in last or "/actions/runs/91/jobs?" in last:
             return 0, ""
         if "/commits?sha=develop" in last:
             assert f"since={self.since}" in last
@@ -169,6 +169,7 @@ class Run:
     conclusion: str = ""
     core: str = ""
     listed: bool = True
+    jobs: str = "in_progress\t\tUAT slice (advisory)"
 
     def finish(self, conclusion: str) -> None:
         self.conclusion = self.core = conclusion
@@ -249,22 +250,25 @@ class LiveGh:
             if run.core
         )
 
+    def pull_request(self, action: str) -> tuple[int, str]:
+        if action == "view":
+            view = {"number": 7, "state": "OPEN", "isDraft": False, "labels": [], "reviewDecision": ""}
+            view |= {"headRefOid": HEAD, "baseRefName": "develop", "mergeable": "MERGEABLE"}
+            return 0, json.dumps(view | {"mergeStateStatus": "CLEAN"})
+        if action == "reopen":
+            self.reopen()
+        elif action == "merge":
+            self.merged.append(self.now)
+        else:
+            assert action == "close"
+        return 0, ""
+
     def __call__(self, cmd: list[str]) -> tuple[int, str]:
         last = cmd[-1]
         if cmd == ["git", "rev-parse", "HEAD"]:
             return 0, HEAD
-        if cmd[:3] == ["gh", "pr", "view"]:
-            view = {"number": 7, "state": "OPEN", "isDraft": False, "labels": [], "reviewDecision": ""}
-            view |= {"headRefOid": HEAD, "baseRefName": "develop", "mergeable": "MERGEABLE"}
-            return 0, json.dumps(view | {"mergeStateStatus": "CLEAN"})
-        if cmd[:3] == ["gh", "pr", "close"]:
-            return 0, ""
-        if cmd[:3] == ["gh", "pr", "reopen"]:
-            self.reopen()
-            return 0, ""
-        if cmd[:3] == ["gh", "pr", "merge"]:
-            self.merged.append(self.now)
-            return 0, ""
+        if cmd[:2] == ["gh", "pr"]:
+            return self.pull_request(cmd[2])
         if cmd[:3] == ["gh", "run", "download"]:
             Path(cmd[cmd.index("-D") + 1], "fast-duration-verdict.json").write_text(
                 '{"verdict": "pass"}', encoding="utf-8"
@@ -280,7 +284,9 @@ class LiveGh:
             passed = [run for run in self.runs if run.core == "success"]
             return 0, f"{passed[-1].run_id} {HEAD}" if passed else ""
         if "/actions/runs/" in last:
-            run = next(run for run in self.runs if run.run_id == int(last.rsplit("/", 1)[1]))
+            run = next(run for run in self.runs if run.run_id == int(last.split("/actions/runs/")[1].split("/")[0]))
+            if "/jobs?" in last:
+                return 0, run.jobs + (f"\ncompleted\t{run.core}\tcore" if run.core else "")
             return 0, "completed" if run.conclusion else "in_progress"
         if "/actions/workflows/ci.yml/runs" in last:
             if ".workflow_runs[].status" in cmd:
@@ -334,8 +340,8 @@ def test_develop_moving_twice_runs_one_refresh_at_a_time(live: LiveGh, second: s
     live.newest_finishes(61, "success")
     assert _pr_arm(90) == 0
     assert live.reopened == [6 * MINUTE, 33 * MINUTE][:refreshes]
-    assert [run.conclusion for run in live.runs[:2]] == ["cancelled", "success"]
-    assert live.merged[0] > live.runs[-1].created
+    assert [run.conclusion for run in live.runs] == ["cancelled", "success", "success"][: refreshes + 1]
+    assert live.merged == [[33 * MINUTE], [63 * MINUTE]][refreshes - 1]
 
 
 def test_a_second_shared_change_never_cancels_the_refresh_that_is_running(live: LiveGh) -> None:
@@ -344,10 +350,11 @@ def test_a_second_shared_change_never_cancels_the_refresh_that_is_running(live: 
     live.now = 2 * MINUTE
     live.develop_changes(3, SHARED)
     live.newest_finishes(31, "success")
-    assert _pr_arm(60) == 0
+    live.newest_finishes(61, "success")
+    assert _pr_arm(90) == 0
     assert live.reopened == [2 * MINUTE, 32 * MINUTE]
-    assert [run.conclusion for run in live.runs[:2]] == ["success", "success"]
-    assert live.merged[0] > live.runs[-1].created
+    assert [run.conclusion for run in live.runs] == ["success", "success", "success"]
+    assert live.merged == [62 * MINUTE]
 
 
 def test_checks_cancelled_by_a_replacement_run_are_waited_for(live: LiveGh, capsys: pytest.CaptureFixture[str]) -> None:
@@ -392,6 +399,84 @@ def test_a_failing_combined_tree_blocks_arming_after_the_first_run_passed(
     assert live.merged == []
     assert len(live.reopened) == 1
     assert "completed with conclusion 'failure'" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("listed", [True, False])
+def test_older_successes_never_arm_while_the_refresh_run_is_pending(
+    live: LiveGh, listed: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    live.runs[0].finish("success")
+    live.reopened = [MINUTE]
+    if listed:
+        live.runs.append(Run(92, MINUTE + 2))
+    live.now = 2 * MINUTE
+    assert _pr_arm() == 2
+    assert live.merged == []
+    assert live.reopened == [MINUTE]
+    out = capsys.readouterr().out
+    assert "outcome: waiting:" in out
+    assert "waiting for full CI run " + ("92 to complete" if listed else "to appear") in out
+
+
+@pytest.mark.parametrize(("conclusion", "code", "merged"), [("success", 0, [20 * MINUTE]), ("failure", 2, [])])
+def test_the_refresh_run_alone_decides_after_a_fully_green_first_run(
+    live: LiveGh, conclusion: str, code: int, merged: list[float]
+) -> None:
+    live.runs[0].finish("success")
+    live.develop = [(MINUTE, SHARED)]
+    live.now = 2 * MINUTE
+    live.newest_finishes(19, conclusion)
+    assert _pr_arm(60) == code
+    assert live.reopened == [2 * MINUTE]
+    assert live.merged == merged
+
+
+def test_a_newest_run_that_ended_without_a_required_check_refuses(
+    live: LiveGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    live.runs = [Run(91, 0, "success", "success"), Run(92, MINUTE, "failure")]
+    assert _pr_arm() == 2
+    assert live.merged == []
+    assert "passed only in the older CI run 91" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("earlier_reopen", [[], [-5 * MINUTE]])
+def test_an_ordinary_first_run_arms_while_other_checks_are_pending(live: LiveGh, earlier_reopen: list[float]) -> None:
+    live.runs[0].core = "success"
+    live.reopened = earlier_reopen
+    assert _pr_arm() == 0
+    assert live.merged == [0]
+
+
+@pytest.mark.parametrize("name", ["code-test (shard 1)", "UAT slice (advisory)"])
+def test_no_refresh_starts_once_any_job_of_the_current_run_has_failed(
+    live: LiveGh, name: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    live.runs[0].jobs = f"completed\tsuccess\tlint\ncompleted\tfailure\t{name}\nin_progress\t\tdocs"
+    live.develop = [(MINUTE, SHARED)]
+    live.now = 2 * MINUTE
+    assert _pr_arm() == 2
+    out = capsys.readouterr().out
+    assert "outcome: waiting:" in out
+    assert name in out
+    live.newest_finishes(20, "success")
+    assert _pr_arm(30) == 2
+    assert live.reopened == live.merged == []
+    out = capsys.readouterr().out
+    assert "outcome: refused:" in out
+    assert "make pr-refresh" in out
+
+
+@pytest.mark.parametrize("jobs", ["completed\t\tlint", "\t\tlint", "in_progress"])
+def test_an_incomplete_job_record_refuses_without_refreshing(
+    live: LiveGh, jobs: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    live.runs[0].jobs = jobs
+    live.develop = [(MINUTE, SHARED)]
+    live.now = 2 * MINUTE
+    assert _pr_arm() == 1
+    assert live.reopened == live.merged == []
+    assert "incomplete job" in capsys.readouterr().out
 
 
 def test_an_unrelated_develop_change_starts_nothing(live: LiveGh) -> None:

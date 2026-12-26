@@ -73,7 +73,6 @@ WRITE_FLAGS = frozenset({"-X", "--method", "-f", "-F", "--field", "--raw-field",
 PINNED_RE = re.compile(r"[?&]ref=[0-9a-f]{40}(?:&|$)|/commits/[0-9a-f]{40}$")
 NAMED_RUN_RE = re.compile(r"waiting for full CI run (\d+)")
 CORE_PENDING = f"the {PRODUCER_CHECK} job that records it has not finished for "
-ALREADY_FAILED = "check already failed inside it"
 OPEN_RUN_STATUSES = frozenset({"queued", "in_progress", "waiting", "pending", "requested"})
 
 
@@ -132,7 +131,7 @@ def with_rerun_step(reasons: Sequence[str], number: int) -> list[str]:
 
 def _waiting_reason(name: str, run_id: int) -> str:
     return (
-        f"waiting for full CI run {run_id} to complete: the required {name!r} {ALREADY_FAILED}, "
+        f"waiting for full CI run {run_id} to complete: the required {name!r} check already failed inside it, "
         f"and GitHub re-runs failed jobs only after the whole run completes; once it completes, run make pr-rerun "
         f"if the check is still failed, then arm again"
     )
@@ -178,6 +177,23 @@ def _in_flight_waits(run: Runner, repo: str, branch: str, head: str) -> tuple[di
     return evaluations, waits_by_name
 
 
+def _missing_from_newest_run(run: Runner, repo: str, head: str, evaluations: dict) -> list[str]:
+    runs = pr_stale_base.ci_runs(run, repo, head)
+    if len(runs) < 2 or not runs[-1].finished:
+        return []
+    newest = runs[-1].run_id
+    older = {item.run_id for item in runs[:-1]}
+    reasons = []
+    for name, item in evaluations.items():
+        reported = [suite.actions_run_id for suite in item.suites]
+        if newest not in reported and item.suites and item.suites[0].passes(item.passing) and reported[0] in older:
+            reasons.append(
+                f"required check {name!r} passed only in the older CI run {reported[0]}; "
+                f"the newest run {newest} ended without it"
+            )
+    return reasons
+
+
 def suite_refusals(run: Runner, repo: str, branch: str, head: str) -> list[str]:
     evaluations, waits_by_name = _in_flight_waits(run, repo, branch, head)
     waiting: list[str] = []
@@ -189,7 +205,7 @@ def suite_refusals(run: Runner, repo: str, branch: str, head: str) -> list[str]:
             name, tuple(suite for suite in item.suites if suite not in waits), item.passing
         )
     hidden = pr_landing.check_suites.hidden_failure_reasons(remaining, remedy="")
-    return [*waiting, *map(RerunClearable, hidden)]
+    return [*waiting, *_missing_from_newest_run(run, repo, head, evaluations), *map(RerunClearable, hidden)]
 
 
 def visible_refusals(run: Runner, repo: str, branch: str, head: str) -> list[str]:
@@ -426,10 +442,6 @@ def _is_waiting(reason: str, head: str, wait_on_pending_review: bool) -> bool:
     return wait_on_pending_review and _review_verdict_pending(reason, head)
 
 
-def _refreshable(reasons: Sequence[str], head: str, wait_on_pending_review: bool) -> bool:
-    return all(_is_waiting(reason, head, wait_on_pending_review) and ALREADY_FAILED not in reason for reason in reasons)
-
-
 def arm(
     pr: str | None,
     head: str | None,
@@ -498,7 +510,7 @@ def arm(
                 ),
             ],
         )
-        if not _refreshable(reasons, local_head, wait_on_pending_review):
+        if not all(_is_waiting(reason, local_head, wait_on_pending_review) for reason in reasons):
             return _blocked(view["number"], reasons, local_head, wait_on_pending_review, "was not armed")
         stale = (stale_base or pr_stale_base.stale_base_refusals)(
             run, repo, int(view["number"]), local_head, base, checks_running=bool(reasons)
@@ -719,7 +731,7 @@ def still_blocked(run: Runner, repo: str) -> bool:
 
 
 def refresh_due(run: Runner, repo: str, base: str) -> bool:
-    if not _last_number or any(ALREADY_FAILED in reason for reason in _last_reasons):
+    if not _last_number:
         return False
     try:
         return pr_stale_base.refresh_due(run, repo, int(_last_number), _last_head, base)

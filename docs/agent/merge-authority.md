@@ -292,8 +292,14 @@ reopen fails, the refusal says so and names `gh pr reopen`.
   when that run ends. A lock under `~/.benchbox/pr-arm/` covers two calls on one
   machine, not calls on two machines. If no run ever appears after a reopen,
   close and reopen the PR by hand.
-- No refresh starts once a required check has failed in a run still in progress;
-  that failure refuses when the run ends.
+- No refresh starts once any job of the current run has failed, advisory jobs
+  included. While that run is going the outcome is `waiting`. After it ends the
+  outcome is `refused`; run `make pr-refresh`, or push a fix.
+- With an older run on the same head, `make pr-arm` never arms while the newest
+  run is unfinished, or when the newest run ended without a required check that
+  only the older run passed. GitHub counts only the newest run of a workflow,
+  but until that run exists the older successes satisfy it. The first run on a
+  head has no older successes, so it arms while other required checks are pending.
 - A cancelled required check is `waiting` only when its own `CI` run ended
   `cancelled` and a newer `CI` run on the same head is unfinished. Any other
   check that failed or was cancelled in a run that has ended refuses, as does a
