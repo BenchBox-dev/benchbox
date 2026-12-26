@@ -4,7 +4,7 @@
     "An older saved run without the field starts and prints one note (test).",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
-  "context": "Read, not run. Code: benchbox/cli/commands/run.py:474-475, :818, :947-950. run.py is at its size limit: put new code in a helper module.",
+  "context": "Read, not run. Code: benchbox/cli/commands/run.py:474-475, :818, :947-950. run.py is at its size limit: put new code in a helper module.\n\n2026-12-26: Consolidated into native-no-digest-reuse-and-single-evaluator-20261226 (single ResolvedRunOptions pass). Close together when that PR merges.",
   "description": "Problem: a tuned run made with --compression gzip or snappy is repeated with Zstandard, with no note. Outcome: the repeated run uses the saved codec, or says that it is not replayed.\nDecision gates: restore it if the saved run holds it; otherwise add it to the list of options that are not replayed.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
     {
@@ -14,6 +14,14 @@
       "op": "create",
       "op_id": "03b978c5430341abbdf958f0e27989ad",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
+      "at": "2026-12-26T16:07:43Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "20261226000000000000000000000010",
+      "session_id": "abac2d77962c40b58a282a12769926a1"
     }
   ]
 }
