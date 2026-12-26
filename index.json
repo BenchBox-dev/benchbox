@@ -71636,6 +71636,16 @@
       "status": "done",
       "title": "Trunk UAT dask-df h2odb SF1 cell stopped at its run limit (exit 124) on 2026-11-23"
     },
+    "trunk-uat-delete-scheduled-skip-20261226": {
+      "claim": null,
+      "needs": [
+        "release-qualification-first-observation-20261221",
+        "trunk-uat-pinned-dispatch-must-run-20261226"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Delete the rule that skips scheduled trunk UAT when nothing changed"
+    },
     "trunk-uat-doris-joinorder-17d-mem-limit-20261123": {
       "claim": null,
       "needs": [],
