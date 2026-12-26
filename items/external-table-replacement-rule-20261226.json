@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "One shared decision is used by every adapter that replaces external tables.",
+    "Identical tables are left alone.",
+    "A table whose folder has no matching manifest is refused by name."
+  ],
+  "description": "## Problem\nSeveral adapters treat a table as BenchBox's if its location looks like an upload folder. Redshift accepts such a location even when the folder has no manifest. A user's own table over that folder would be replaced, losing its definition. About eight adapters each make this decision separately.\n\n## Change\nShare one keep, replace or refuse decision in benchbox/platforms/base/external_objects.py. Keep a table that already matches. Replace one only if its folder holds a readable BenchBox manifest for the same benchmark. Refuse everything else and name it. Each adapter keeps its own catalog lookup.\n\n## Decision gates\n- Decided by the owner: this rule, and sharing the decision (limit 5).\n- Changing scale factor in one schema must still work where it works today.\n- If an adapter cannot read the manifest, refuse; do not guess.\n- Do not build a common catalog layer.\n\n## Verification rubric\nPass: for each adapter with a guard, tests cover missing, identical, matching-manifest, no-manifest and foreign-location tables; an identical rerun issues no drop.\nFail: a table without a matching manifest is replaced, or a supported scale change stops working.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
+  "sessions": [
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:17:04Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d81f7523c18c477f8209f7eb19c0554e",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    }
+  ]
+}

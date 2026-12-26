@@ -43287,6 +43287,15 @@
       "status": "done",
       "title": "Document external table mode, Redshift attach and create, and the upload cleanup command"
     },
+    "external-table-replacement-rule-20261226": {
+      "claim": null,
+      "needs": [
+        "upload-preflight-identity-cleanup-20261226"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Replace an external table only when its folder holds a matching BenchBox manifest"
+    },
     "external-tables-combined-delivery": {
       "claim": null,
       "needs": [
