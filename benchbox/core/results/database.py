@@ -247,6 +247,32 @@ def _stored_variant(platform: str, metadata: Mapping[str, Any]) -> ExecutionVari
     return read_execution_variant({**bundle, "config": {"table_mode": table_mode}})
 
 
+def _ranking_lanes(
+    outcome: corpus_rule.Outcome, metric: str, workload_tag: str | None, table_mode: str
+) -> tuple[str, ...]:
+    lanes = outcome.lanes or ("timings_only",)
+    if metric == "power_at_size" and corpus_rule.LANE_POWER_ONLY in lanes:
+        lanes = (corpus_rule.LANE_POWER_ONLY,)
+    elif metric == "throughput_at_size" and corpus_rule.LANE_THROUGHPUT in lanes:
+        lanes = (corpus_rule.LANE_THROUGHPUT,)
+    if workload_tag:
+        lanes = tuple(f"{lane}/{workload_tag}" for lane in lanes)
+    if table_mode != NATIVE_TABLE_MODE:
+        lanes = tuple(f"{lane}/{table_mode}" for lane in lanes)
+    return lanes
+
+
+def _ranking_variant_label(variant_id: str) -> str:
+    _, deployment, engine, gateway, execution_class, table_tag = json.loads(variant_id)
+    return ", ".join(
+        [str(engine)]
+        + ([f"deployment={deployment}"] if deployment else [])
+        + ([f"gateway={gateway}"] if gateway != "native" else [])
+        + ([f"class={execution_class}"] if execution_class != "native" else [])
+        + ([f"tables={table_mode_label(table_tag)}"] if table_tag else [])
+    )
+
+
 @dataclass
 class RankingConfig:
     metric: str = "geometric_mean"
@@ -784,16 +810,8 @@ class ResultDatabase:
                 variant = _stored_variant(row["platform"], metadata)
                 variant_id = json.dumps([row["platform"], *variant.comparison_key()])
                 version = metadata.get("comparison_version", row["platform_version"])
-                lanes = outcome.lanes or ("timings_only",)
-                if config.metric == "power_at_size" and corpus_rule.LANE_POWER_ONLY in lanes:
-                    lanes = (corpus_rule.LANE_POWER_ONLY,)
-                elif config.metric == "throughput_at_size" and corpus_rule.LANE_THROUGHPUT in lanes:
-                    lanes = (corpus_rule.LANE_THROUGHPUT,)
                 workload_tag = stored_query_workload_tag(benchmark, metadata)
-                if workload_tag:
-                    lanes = tuple(f"{lane}/{workload_tag}" for lane in lanes)
-                if variant.table_mode != NATIVE_TABLE_MODE:
-                    lanes = tuple(f"{lane}/{variant.table_mode}" for lane in lanes)
+                lanes = _ranking_lanes(outcome, config.metric, workload_tag, variant.table_mode)
                 groups.extend((row["id"], lane, variant_id, version) for lane in lanes)
             conn.executemany("INSERT INTO ranking_groups VALUES (?, ?, ?, ?)", groups)
             admitted = [group[0] for group in groups]
@@ -909,14 +927,6 @@ class ResultDatabase:
                 platform = row["platform"]
                 current_score = row["avg_score"]
                 prev_score = previous_scores.get((row["lane"], row["variant"], row["version"]))
-                _, deployment, engine, gateway, execution_class, table_tag = json.loads(row["variant"])
-                variant_label = ", ".join(
-                    [str(engine)]
-                    + ([f"deployment={deployment}"] if deployment else [])
-                    + ([f"gateway={gateway}"] if gateway != "native" else [])
-                    + ([f"class={execution_class}"] if execution_class != "native" else [])
-                    + ([f"tables={table_mode_label(table_tag)}"] if table_tag else [])
-                )
                 trend, trend_change = self._calculate_ranking_trend(current_score, prev_score, config.metric)
 
                 rankings.append(
@@ -932,7 +942,7 @@ class ResultDatabase:
                         trend=trend,
                         trend_change=trend_change,
                         lane=row["lane"],
-                        variant=variant_label,
+                        variant=_ranking_variant_label(row["variant"]),
                     )
                 )
 
