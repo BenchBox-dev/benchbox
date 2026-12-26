@@ -64162,7 +64162,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Tighten SQLGlot delivery retries and cover push events in the queue test"
     },
     "sqlglot-delivery-queue-full-20261223-deferral-2": {

@@ -1,5 +1,13 @@
 {
-  "description": "Promoted from deferral 1 on sqlglot-delivery-queue-full-20261223: Found by an independent review on 2026-12-26. Real, but not worth its own pull request now.",
+  "acceptance": [
+    "Decision gate: start only alongside another needed SQLGlot delivery change, or when a wrongly retried 4xx is seen in a real run.",
+    "Verify: a test sends an HTTP 422 whose text says Service Unavailable and sees exactly one request; it fails before the fix.",
+    "Verify: push cases for review-gate and review-verdict are in the event tests, and removing the Trunk name condition makes them fail.",
+    "Verify: a 502 followed by valid JSON still succeeds, and POST, PATCH and GraphQL mutations are still sent once.",
+    "Guardrail: no new retry framework, and the general command classifier does not guess stdin contents."
+  ],
+  "blocked_reason": "Waits for the next change to SQLGlot delivery code that is needed for another reason. Not worth its own pull request.",
+  "description": "Three small defects in SQLGlot delivery, found by an independent review on 2026-12-26. (1) gh_transient.classify() labels 'gh: Service Unavailable (HTTP 422)' a server error, so a client error can be retried up to four times. (2) GhApi.request() in scripts/sqlglot_delivery.py keeps a captured list although the runner already returns the output on success. (3) No queue test isolates the workflow name: review-gate and review-verdict can both complete with event=push on develop, so removing the Trunk condition would not fail a test.",
   "sessions": [
     {
       "actor": "write-guard-20261226",
@@ -7,6 +15,14 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "886b40eb2b2745f7969961e7abfc8274",
+      "session_id": "c1c6bb171e914df2bf34c38c877ec3bd"
+    },
+    {
+      "actor": "write-guard-20261226",
+      "at": "2026-12-26T17:59:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d69ed3e74a9648eba97f263a5fd33811",
       "session_id": "c1c6bb171e914df2bf34c38c877ec3bd"
     }
   ]
