@@ -406,6 +406,9 @@
       "hardcharger:sql": [
         []
       ],
+      "lakesail:dataframe": [
+        []
+      ],
       "pandas:dataframe": [
         []
       ],
@@ -495,6 +498,7 @@
       "ducklake:sql": [],
       "gizmosql:sql": [],
       "hardcharger:sql": [],
+      "lakesail:dataframe": [],
       "pandas:dataframe": [],
       "polars:dataframe": [],
       "postgresql:sql": [
@@ -561,6 +565,9 @@
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ],
       "hardcharger:sql": [
+        "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
+      ],
+      "lakesail:dataframe": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ],
       "pandas:dataframe": [
@@ -1219,7 +1226,8 @@
         "1311b59c5317a44c57113c8f291ec57107abf7f38e29da9db5f19597c5a766e3",
         "20df43c5e1802d1775dcfbc8d7e9f696e7279703ec922b90207bd6adb054ec5f",
         "28454eb7849fa234ade0f105912cf2525996397bbe37d404a6a98641a848fe29",
-        "6e9751ff97a6d37d41c74a4102f876708d47b4e4cb525bf9103cf838992e4ad3"
+        "6e9751ff97a6d37d41c74a4102f876708d47b4e4cb525bf9103cf838992e4ad3",
+        "4c4f553cd28b2693cb654e64f38756c88ed89c90962f5d0a4f08417caec68e7b"
       ],
       "datafusion:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
@@ -1240,6 +1248,9 @@
       "hardcharger:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
+      "lakesail:dataframe": [
+        "5c1fde9c05c8fa50190f67a89b6c37aec83986d4beaac7d4a4e273888f43b727"
+      ],
       "pandas:dataframe": [
         "d455d4df220b4e119b2dd93d42ab93a85c712b4e69148e9945f71f24cc478f5f",
         "a79ff587a37fe292cdad0f38dce2e2c9247db806135bf6951cf10a5147753860",
@@ -1255,7 +1266,8 @@
         "cdeea515e07bac71ecdec92bb0fc73ae5e2c33755831036c58dfa4db271b8d6d",
         "131c1be602f6104d5a014efe0742916df452f62f97f391c308e6a84357c20e53",
         "dfdcc06fd91e63870a091ef8e96306c7be0c541349e42fef1c677b0fd42788ba",
-        "55b97073cc890bdf64846a812708a6a28bb08b38bf733b531cd3f67f9e985944"
+        "55b97073cc890bdf64846a812708a6a28bb08b38bf733b531cd3f67f9e985944",
+        "b33fcdcd2ff31b256ca2b6c65171b107d37904d98ab8161bd2510db1ff732216"
       ],
       "postgresql:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
@@ -1263,7 +1275,8 @@
       "pyspark:dataframe": [
         "9c2036333d20833fb6af8f14d140fc13d80e5ff7906c55dcc7c4d1e7ed1471d2",
         "f29482c54492c8af1ef6d7c1baf0ca6e811a0259bd23be19ce23935671d875bc",
-        "f0aecff00e47eb0c0b21e20ce3fc9b274738f0394a173c833b35642f37a9ceda"
+        "f0aecff00e47eb0c0b21e20ce3fc9b274738f0394a173c833b35642f37a9ceda",
+        "acd71ddefde89328eee7c3de25b90f0fd88e9cb343c1514568674650bbab93a7"
       ],
       "pyspark:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
@@ -1381,6 +1394,14 @@
           "apply": "update_insert_transaction",
           "boolean": "schema_emit",
           "ingest": "read_csv",
+          "xml": "client_python"
+        }
+      ],
+      "lakesail:dataframe": [
+        {
+          "apply": "delta_commit",
+          "boolean": "boolean",
+          "ingest": "arrow_csv",
           "xml": "client_python"
         }
       ],

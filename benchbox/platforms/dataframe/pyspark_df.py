@@ -170,10 +170,16 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
     def spark(self) -> SparkSession:
         return self._get_or_create_session()
 
-    def close(self) -> None:
+    def _discard_staged(self) -> None:
         if self._staged is not None:
             self._staged.cleanup()
             self._staged = None
+
+    def _staging_root(self) -> Path | None:
+        return None
+
+    def close(self) -> None:
+        self._discard_staged()
         if self._session_claimed:
             SparkSessionManager.release()
             self._session_claimed = False
@@ -497,7 +503,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         import pyarrow.parquet as pq
 
         if self._staged is None:
-            self._staged = tempfile.TemporaryDirectory(prefix="benchbox-pyspark-")
+            self._staged = tempfile.TemporaryDirectory(prefix="benchbox-arrow-", dir=self._staging_root())
         path = Path(self._staged.name) / f"{uuid4().hex}.parquet"
         pq.write_table(table, path)
         return self.spark.read.schema(schema).parquet(str(path))

@@ -49,6 +49,10 @@ runs:
       run: |
         set -euo pipefail
         if [ "$ENGINE" = databend ]; then echo "BENCHBOX_ACKNOWLEDGE_BILLABLE_PLATFORM=1" >> "$GITHUB_ENV"; fi
+        if [ "$ENGINE" = lakesail-df ]; then
+          sail="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --sail-version)"
+          uv pip install "pysail==$sail"
+        fi
         uv run --no-sync python scripts/tpcdi/local_server.py "$ENGINE"
         cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
         while read -r platform compose _; do

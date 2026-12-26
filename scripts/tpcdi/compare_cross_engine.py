@@ -106,6 +106,9 @@ def main(argv: list[str]) -> int:
     if argv == ["--requirements"]:
         print("\n".join(qualified_requirements()))
         return 0
+    if argv == ["--sail-version"]:
+        print(tpcdi_profiles()["lakesail", "dataframe"].qualified_version)
+        return 0
     if argv[:1] == ["--cells"] and len(argv) <= 2:
         print("\n".join(cell_lines(*argv[1:])))
         return 0

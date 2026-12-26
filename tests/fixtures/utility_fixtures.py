@@ -37,7 +37,13 @@ def pyspark_test_environment() -> Generator[None, None, None]:
                 os.environ[key] = value
 
 
-SPARK_RUNTIME_ENV_KEYS = ("JAVA_HOME", "PYSPARK_PYTHON", "SPARK_AUTH_SOCKET_TIMEOUT", "SPARK_BUFFER_SIZE")
+SPARK_RUNTIME_ENV_KEYS = (
+    "JAVA_HOME",
+    "PYSPARK_PYTHON",
+    "SPARK_AUTH_SOCKET_TIMEOUT",
+    "SPARK_BUFFER_SIZE",
+    "SPARK_CONNECT_MODE_ENABLED",
+)
 
 
 @pytest.fixture

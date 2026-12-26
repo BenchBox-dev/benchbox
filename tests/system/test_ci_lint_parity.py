@@ -216,6 +216,11 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         'make heavy-run CMD=\'uv run -- python -m pytest -m "" -n 0 '
         "tests/integration/platforms/test_tpcdi_stream_load_values_live.py -k <engine>'."
     ),
+    ("ci.yml", "tpcdi-engine", "Run the TPC-DI DataFrame family on LakeSail with every SQL entry point refused"): (
+        "Needs a Sail server on localhost:50051. With it running, run locally with make heavy-run "
+        "CMD='uv run -- python -m pytest -m resource_heavy -n 0 "
+        "tests/integration/core/test_tpcdi_dataframe_family_scale.py -k lakesail'."
+    ),
     ("ci.yml", "tpcdi-engine", "Check that a Stream Load with a lost answer loads its rows exactly once"): (
         "Needs the engine's server from docker/<engine>/docker-compose.yml. With it running, run locally with "
         'make heavy-run CMD=\'uv run -- python -m pytest -m "" -n 0 '

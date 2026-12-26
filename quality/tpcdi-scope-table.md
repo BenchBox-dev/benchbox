@@ -44,7 +44,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `glue` | SQL | SQL, DataFrame | blocked | cloud spend |
 | `hardcharger` | SQL | SQL | supported | admitted profile, SQL mode, server 2.15.1 |
 | `influxdb` | SQL | SQL | family | reuses the datafusion profile; tpcdi-local-family-coverage-20261220 |
-| `lakesail` | DataFrame | SQL, DataFrame | planned | tpcdi-dataframe-lakesail-20261220 |
+| `lakesail` | DataFrame | SQL, DataFrame | supported | admitted profile, DataFrame mode, server 0.8.0 |
 | `lakesail` | SQL | SQL, DataFrame | planned | tpcdi-27-platform-lakesail-20261120 |
 | `motherduck` | SQL | SQL | blocked | cloud spend |
 | `pandas` | DataFrame | DataFrame | supported | admitted profile, DataFrame mode, pandas 3.0.5 |

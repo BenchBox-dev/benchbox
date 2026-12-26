@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION, deployment_class, select_adapter_deployment
@@ -28,6 +29,9 @@ else:
     LakeSailDF = Any
     LakeSailLazyDF = Any
     LakeSailExpr = Any
+
+
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
 class LakeSailDataFrameAdapter(PySparkDataFrameAdapter):
@@ -72,6 +76,7 @@ class LakeSailDataFrameAdapter(PySparkDataFrameAdapter):
         self.deployment_selected_class = deployment_class("lakesail", self.deployment_selected)
         self._spark_config = spark_config
         self._spark: SparkSession | None = None
+        self._staged = None
         self._validate_and_apply_tuning()
 
     def _apply_tuning(self) -> None:
@@ -98,15 +103,29 @@ class LakeSailDataFrameAdapter(PySparkDataFrameAdapter):
                 builder = builder.config(aqe_key, aqe_value)
             for key, value in self._spark_config.items():
                 builder = builder.config(key, str(value))
-            self._spark = builder.getOrCreate()
+            self._spark = builder.create()
             if self.verbose and self._spark is not None:
                 self._log_verbose(f"LakeSail Spark Connect session acquired: endpoint={self._endpoint}")
         return self._spark
 
+    def server_version(self) -> str:
+        return str(self.spark.range(1).select(F.version()).first()[0])
+
+    def tpcdi_hooks(self) -> Any:
+        if type(self) is not LakeSailDataFrameAdapter:
+            return None
+        from benchbox.platforms.dataframe.lakesail_df_tpcdi import LakeSailDataFrameTPCDIHooks
+
+        return LakeSailDataFrameTPCDIHooks()
+
     def _runs_in_local_mode(self) -> bool:
-        return False
+        return urlsplit(self._endpoint).hostname in LOOPBACK_HOSTS
+
+    def _staging_root(self) -> Path | None:
+        return self.working_dir
 
     def close(self) -> None:
+        self._discard_staged()
         if self._spark is not None:
             try:
                 self._spark.stop()

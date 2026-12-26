@@ -25,6 +25,7 @@ from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.schema import TABLES
 from benchbox.utils.clock import mono_time
+from tests.utilities.lakesail_server import require_lakesail_server
 from tests.utilities.optional_engines import require_pyspark
 
 pytestmark = [
@@ -34,7 +35,7 @@ pytestmark = [
     pytest.mark.tpcdi,
 ]
 
-DATAFRAME_ENGINES = ["polars", "datafusion", "pandas", "dask", "pyspark"]
+DATAFRAME_ENGINES = ["polars", "datafusion", "pandas", "dask", "pyspark", "lakesail"]
 
 SCALE = 0.01
 BATCH = 2
@@ -647,6 +648,11 @@ def test_server_reader_inside_each_transaction_follows_the_specification(platfor
 
 
 def dataframe_context(engine: str) -> Any:
+    if engine == "lakesail":
+        require_lakesail_server()
+        from benchbox.platforms.dataframe.lakesail_df import LakeSailDataFrameAdapter
+
+        return LakeSailDataFrameAdapter().create_context()
     pytest.importorskip(engine)
     if engine == "polars":
         from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter

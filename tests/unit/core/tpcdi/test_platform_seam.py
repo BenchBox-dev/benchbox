@@ -476,6 +476,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "clickhouse-server": "26.11",
         "dask": locked["dask"],
         "databend": "1.2.925-patch-16",
+        "lakesail": "0.8.0",
         "datafusion": "55.0.0",
         "doris": "4.0.3",
         "duckdb": locked["duckdb"],
