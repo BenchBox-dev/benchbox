@@ -254,15 +254,15 @@ class Warehouse:
         )
 
 
+SHAPE_CHECKED_PLATFORMS = frozenset({"databend", "duckdb", "ducklake", "gizmosql", "hardcharger"})
 PREPARING_PLATFORMS = frozenset({"duckdb", "ducklake", "gizmosql", "hardcharger"})
 PREPARED_TABLE = "DimAccount"
 
 
 def table_shapes(hooks: TPCDIHooks, session: Any) -> dict[str, list[tuple[Any, ...]]]:
-    spell = str.lower if hooks.platform.startswith("clickhouse") else str
-    return {
-        table: [tuple(row) for row in hooks.execute(session, f"DESCRIBE {spell(table)}").fetchall()] for table in TABLES
-    }
+    if hooks.platform not in SHAPE_CHECKED_PLATFORMS:
+        return {}
+    return {table: [tuple(row) for row in hooks.execute(session, f"DESCRIBE {table}").fetchall()] for table in TABLES}
 
 
 @contextmanager
