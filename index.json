@@ -28354,15 +28354,10 @@
       "title": "Athena Configuration Validation"
     },
     "athena-load-record-from-ctas-manifest-20261226": {
-      "claim": {
-        "expires_at": "2026-12-27T18:22:27Z",
-        "generation": "6daeba22d192416f9a5c870779475255",
-        "renewals": 0,
-        "worker": "external-tables-athena"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Record only the files Athena wrote, so a later load cannot delete another writer's file"
     },
     "athena-native-stale-staging-files-20261225": {
