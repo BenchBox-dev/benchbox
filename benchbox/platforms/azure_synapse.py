@@ -34,6 +34,10 @@ from .presto_trino_utils import normalize_existing_files
 
 SYNAPSE_DIALECT = "tsql"
 
+_UNSIZED_TEXT_TYPES = frozenset({"", "VARCHAR", "CHAR", "CHARACTER", "CHARACTER VARYING"})
+_BENCHBOX_SOURCE_NAME = re.compile(r"BENCHBOX_EXTERNAL_SOURCE_[0-9A-F]{8}")
+_BENCHBOX_CREDENTIAL_NAME = re.compile(r"BENCHBOX_EXTERNAL_(?:SAS|KEY)_CRED_[0-9A-F]{8}")
+
 try:
     import pyodbc
 except ImportError:
@@ -652,7 +656,7 @@ class AzureSynapseAdapter(PlatformAdapter):
     @staticmethod
     def _map_external_column_type(column_type: str) -> str:
         normalized = str(column_type).strip().upper()
-        if not normalized:
+        if normalized in _UNSIZED_TEXT_TYPES:
             return "VARCHAR(8000)"
         if normalized.startswith(("DECIMAL", "NUMERIC", "VARCHAR", "CHAR")):
             return normalized
@@ -771,21 +775,86 @@ class AzureSynapseAdapter(PlatformAdapter):
     def _external_source_location(self) -> str:
         return f"abfss://{self.container}@{self.storage_account}.dfs.core.windows.net"
 
-    def _refuse_foreign_external_sources(self, cursor: Any, names: set[str]) -> None:
+    def _refuse_foreign_external_sources(self, cursor: Any, names: set[str]) -> set[str]:
         escaped_schema = self.schema.replace("'", "''")
         cursor.execute(
             "SELECT t.name, s.location, t.location FROM sys.external_tables t "
             "JOIN sys.external_data_sources s ON s.data_source_id = t.data_source_id "
             f"WHERE t.schema_id = SCHEMA_ID('{escaped_schema}')"
         )
+        locations = [
+            (name, f"{source.rstrip('/')}/{path.lstrip('/')}")
+            for name, source, path in cursor.fetchall()
+            if name.lower() in names
+        ]
         self.refuse_foreign_external_tables(
-            [
-                (name, f"{source.rstrip('/')}/{path.lstrip('/')}")
-                for name, source, path in cursor.fetchall()
-                if name.lower() in names
-            ],
+            locations,
             posixpath.join(self._external_source_location(), self.storage_path.strip("/"), "datasets"),
         )
+        return {name.lower() for name, _ in locations}
+
+    def _remove_unused_external_objects(self, cursor: Any, current_source: str) -> None:
+        try:
+            cursor.execute(
+                "SELECT permission_name FROM sys.fn_my_permissions(NULL, 'DATABASE') WHERE permission_name = 'CONTROL'"
+            )
+            sees_all_metadata = cursor.fetchone() is not None
+            cursor.execute(
+                "SELECT s.name, s.credential_id, COUNT(t.object_id) FROM sys.external_data_sources s "
+                "LEFT JOIN sys.external_tables t ON t.data_source_id = s.data_source_id "
+                "GROUP BY s.name, s.credential_id"
+            )
+            sources = [tuple(row) for row in cursor.fetchall()]
+            cursor.execute("SELECT name, credential_id FROM sys.database_scoped_credentials")
+            credentials = [tuple(row) for row in cursor.fetchall()]
+            if current_source not in {name for name, _, _ in sources}:
+                raise LookupError(f"the catalog does not list the current data source {current_source}")
+        except Exception as e:
+            self.logger.warning(
+                f"Kept old BenchBox external data sources and credentials because the catalog check failed: {e}. "
+                "To remove one that nothing uses, run DROP EXTERNAL DATA SOURCE [BENCHBOX_EXTERNAL_SOURCE_<id>] "
+                "and then DROP DATABASE SCOPED CREDENTIAL [BENCHBOX_EXTERNAL_<SAS|KEY>_CRED_<id>]."
+            )
+            return
+
+        stale_sources = {
+            name: credential_id
+            for name, credential_id, table_count in sources
+            if name != current_source and not table_count and _BENCHBOX_SOURCE_NAME.fullmatch(name)
+        }
+        used_credential_ids = {credential_id for name, credential_id, _ in sources if name not in stale_sources}
+        source_drops = {name: f"DROP EXTERNAL DATA SOURCE [{name}]" for name in stale_sources}
+
+        def credential_drops() -> list[str]:
+            return [
+                f"DROP DATABASE SCOPED CREDENTIAL [{name}]"
+                for name, credential_id in credentials
+                if credential_id not in used_credential_ids and _BENCHBOX_CREDENTIAL_NAME.fullmatch(name)
+            ]
+
+        if not sees_all_metadata:
+            commands = [*source_drops.values(), *credential_drops()]
+            if commands:
+                self.logger.warning(
+                    "Kept BenchBox external objects that look unused: without CONTROL on the database their use "
+                    f"cannot be checked. After checking, remove them with: {'; '.join(commands)}"
+                )
+            return
+
+        def drop(command: str) -> bool:
+            try:
+                cursor.execute(command)
+            except Exception as e:
+                self.logger.warning(f"Could not remove an unused BenchBox object: {e}. To remove it, run: {command}")
+                return False
+            self.log_verbose(f"Removed unused BenchBox object: {command}")
+            return True
+
+        for name, command in source_drops.items():
+            if not drop(command):
+                used_credential_ids.add(stale_sources[name])
+        for command in credential_drops():
+            drop(command)
 
     def _setup_external_table_primitives(self, cursor: Any) -> tuple[str, str]:
         self._setup_external_data_source(cursor)
@@ -833,7 +902,9 @@ class AzureSynapseAdapter(PlatformAdapter):
         try:
             data_source = self._resolve_data_files(benchmark, data_dir)
             self.refuse_to_replace_real_tables(connection, data_source.tables)
-            self._refuse_foreign_external_sources(cursor, {name.lower() for name in data_source.tables})
+            existing_tables = self._refuse_foreign_external_sources(
+                cursor, {name.lower() for name in data_source.tables}
+            )
             data_source_name, file_format_name = self._setup_external_table_primitives(cursor)
             files: dict[str, list[tuple[Path, str]]] = {}
             for table_name, file_paths in data_source.tables.items():
@@ -854,7 +925,8 @@ class AzureSynapseAdapter(PlatformAdapter):
                 columns = self._build_external_column_definitions(benchmark, table_name_lower)
                 qualified_table = f"[{self.schema}].[{table_name_lower}]"
 
-                cursor.execute(f"DROP EXTERNAL TABLE IF EXISTS {qualified_table}")
+                if table_name_lower in existing_tables:
+                    cursor.execute(f"DROP EXTERNAL TABLE {qualified_table}")
                 cursor.execute(
                     f"""
                     CREATE EXTERNAL TABLE {qualified_table}
@@ -870,10 +942,12 @@ class AzureSynapseAdapter(PlatformAdapter):
                 result = cursor.fetchone()
                 table_stats[table_name_lower] = int(result[0]) if result else 0
 
+            total_time = elapsed_seconds(start_time)
+            self._remove_unused_external_objects(cursor, data_source_name)
+
         finally:
             cursor.close()
 
-        total_time = elapsed_seconds(start_time)
         return table_stats, total_time, None
 
     def _setup_external_data_source(self, cursor: Any) -> None:
