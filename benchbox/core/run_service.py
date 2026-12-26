@@ -61,10 +61,14 @@ _INEXACT_DECIMAL_DATAFRAMES = {"polars": "Polars", "pandas": "Pandas", "pyspark"
 
 
 def refuse_organized_parquet(platform: object, mode: object, benchmark: Any, data_paths: Iterable[object] = ()) -> None:
+    from benchbox.core.benchmark_registry import get_benchmark_id_for_class_name
+
     name = str(platform or "").lower()
     key = name.removesuffix("-df")
     label = _INEXACT_DECIMAL_DATAFRAMES.get(key)
     if label is None or (key == "pyspark" and name == key and str(mode or "").lower() != "dataframe"):
+        return
+    if get_benchmark_id_for_class_name(type(benchmark).__name__.removesuffix("Benchmark")) == "tpcdi":
         return
     organized = _organization_requested(benchmark)
     plain_parquet = str(getattr(getattr(benchmark, "_impl", benchmark), "output_format", "")).lower() == "parquet"

@@ -16,6 +16,7 @@ from benchbox.core.schemas import DatabaseConfig
 from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+from benchbox.tpcdi import TPCDI
 from benchbox.tpch import TPCH
 from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 
@@ -185,3 +186,11 @@ def test_pyspark_refusal_applies_to_the_dataframe_mode_only() -> None:
         with pytest.raises(RunRefusedError, match=REFUSAL):
             refuse_organized_parquet(platform, mode, benchmark)
     refuse_organized_parquet("pyspark", "sql", benchmark)
+
+
+def test_tpcdi_source_file_requests_are_left_to_tpcdi(monkeypatch: pytest.MonkeyPatch) -> None:
+    benchmark = TPCDI(scale_factor=3)
+    monkeypatch.setenv(DATA_ORGANIZATION_ENV, '{"parts": 2, "output_format": "text"}')
+
+    refuse_organized_parquet("polars-df", None, benchmark)
+    refuse_organized_parquet("polars-df", None, benchmark._impl)
