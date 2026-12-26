@@ -54803,6 +54803,13 @@
       "status": "done",
       "title": "Fast-forward the primary clone so the merged guard fix takes effect"
     },
+    "primary-clone-update-write-guard-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Update the primary clone to load the faster write guard"
+    },
     "primary-scripts-venv-not-exact-to-lock-20261112": {
       "claim": null,
       "needs": [],
