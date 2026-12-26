@@ -372,7 +372,7 @@ def test_a_published_table_keeps_the_definition_of_the_table_it_replaces(warehou
 
     assert connection.execute("DESCRIBE statustype").fetchall() == declared
     assert connection.execute("SELECT st_id, st_name FROM statustype").fetchall() == [("A", "new")]
-    assert connection.execute("SHOW TABLES LIKE '%statustype\\\\_\\\\_%'").fetchall() == []
+    assert connection.execute("SHOW TABLES ILIKE '%statustype\\\\_\\\\_%'").fetchall() == []
 
 
 @pytest.mark.parametrize("setting", ["insert_null_as_default", "cast_keep_nullable"])
