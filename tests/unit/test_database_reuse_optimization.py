@@ -101,6 +101,19 @@ class TestPrimitivesDatabaseReuse:
             ("INSERT INTO nation VALUES (?, ?, ?, ?)", ["0", "ALGERIA", "0", "third"]),
         ]
 
+    def test_load_data_refuses_a_table_with_a_missing_part(self, primitives_benchmark, mock_connection, tmp_path):
+        present = tmp_path / "region.tbl.1"
+        present.write_text("0|AFRICA|first|\n", encoding="utf-8")
+        primitives_benchmark.tables = {"region": [present, tmp_path / "region.tbl.2"]}
+
+        with (
+            patch.object(primitives_benchmark, "_check_compatible_tpch_database", return_value=False),
+            pytest.raises(FileNotFoundError, match=r"Table 'region' is missing data file .*region\.tbl\.2"),
+        ):
+            primitives_benchmark._load_data(mock_connection)
+
+        mock_connection.execute.assert_not_called()
+
     def test_validate_database_configuration_compatibility(self, primitives_benchmark):
         tpch_config = {"benchmark_type": "tpch", "scale_factor": 0.01}
 

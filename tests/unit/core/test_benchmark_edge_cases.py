@@ -208,7 +208,7 @@ def test_amplab_load_data_private_path(tmp_path):
     documents = tmp_path / "documents.csv"
     uservisits = tmp_path / "uservisits.csv"
 
-    rankings.write_text("1|u|10|10\n", encoding="utf-8")
+    rankings.write_text("u|10|10\n", encoding="utf-8")
     documents.write_text("u|hello world\n", encoding="utf-8")
     uservisits.write_text("1.1.1.1|u|2000-01-01|1.2|ua|US|en|q|10\n", encoding="utf-8")
 
@@ -226,6 +226,11 @@ def test_amplab_load_data_private_path(tmp_path):
 
     bench._load_data(conn)
     assert any("CREATE TABLE" in sql.upper() for sql in executed)
+    assert sorted(sql.split()[2] for sql in executed if sql.startswith("INSERT INTO")) == [
+        "documents",
+        "rankings",
+        "uservisits",
+    ]
 
 
 def test_transaction_primitives_auxiliary_and_metadata_paths(monkeypatch, tmp_path):

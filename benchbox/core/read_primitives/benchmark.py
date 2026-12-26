@@ -14,6 +14,7 @@ from benchbox.core.benchmark_mixins import (
     open_delimited,
     require_rows_loaded,
     require_table_format,
+    table_data_files,
 )
 from benchbox.core.query_catalog_base import QuerySkippedError, TranslatableQueryMixin
 from benchbox.utils.native_datagen import bind_default_datagen_backend
@@ -389,14 +390,13 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
                 continue
 
             source = self.tables[table_name]
-            data_files = [Path(path) for path in (source if isinstance(source, list) else [source])]
-            absent = [path for path in data_files if not path.exists()]
-            if absent:
+            data_files = table_data_files(table_name, source)
+            if not data_files:
                 tbl_file = Path(self.output_dir) / f"{table_name}.tbl"
                 if tbl_file.exists():
                     data_files = [tbl_file]
                 else:
-                    logger.warning(f"Skipping {table_name} - data file does not exist: {absent[0]}")
+                    logger.warning(f"Skipping {table_name} - data file does not exist: {source}")
                     continue
 
             require_table_format(table_name, data_files, {"delimited", "parquet", "delta", "iceberg"})
