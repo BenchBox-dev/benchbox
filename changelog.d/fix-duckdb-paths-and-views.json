@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DuckDB, MotherDuck and Hardcharger now read the file you name when a folder or file name contains [, ], * or ?. Before, a neighbouring folder such as run1 could be loaded in place of run[1] and the run still reported success. Compressed CSV files under a name containing ? now load. Not verified against a live MotherDuck or Hardcharger service."
+    }
+  ]
+}

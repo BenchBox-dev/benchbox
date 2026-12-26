@@ -14,6 +14,7 @@ from benchbox.platforms.base.data_loading import (
     normalize_table_paths,
     resolve_csv_dialect,
 )
+from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_list, duckdb_path_literal
 from benchbox.utils.hive_paths import hive_parquet_select, hive_partition_keys
 from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
 
@@ -83,11 +84,8 @@ def parquet_scan_expression(source_paths: list[Path]) -> str | None:
     if not parquet_paths:
         return None
 
-    escaped = [escape_sql_string_literal(str(p)) for p in parquet_paths]
-    if len(escaped) == 1:
-        return f"read_parquet('{escaped[0]}', hive_partitioning=false)"
-    path_array = "[" + ", ".join(f"'{p}'" for p in escaped) + "]"
-    return f"read_parquet({path_array}, hive_partitioning=false)"
+    source = duckdb_path_literal(parquet_paths[0]) if len(parquet_paths) == 1 else duckdb_path_list(parquet_paths)
+    return f"read_parquet({source}, hive_partitioning=false)"
 
 
 def text_scan(
@@ -197,11 +195,11 @@ def build_csv_scan_expression(
         benchmark if benchmark is not None else NO_BENCHMARK,
     )
     delimiter = dialect.delimiter
-    escaped_paths = [escape_sql_string_literal(str(p)) for p in text_paths]
-    if len(escaped_paths) == 1:
-        path_expr = f"'{escaped_paths[0]}'"
-    else:
-        path_expr = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
+    path_expr = duckdb_csv_source(text_paths)
+    path_expr = duckdb_csv_source(text_paths)
+    path_expr = duckdb_csv_source(text_paths)
+    path_expr = duckdb_csv_source(text_paths)
+    path_expr = duckdb_csv_source(text_paths)
 
     csv_params = [
         f"delim='{escape_sql_string_literal(delimiter)}'",

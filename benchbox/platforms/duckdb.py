@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from benchbox.platforms.base.external_objects import duckdb_relation_kinds
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_literal
 from benchbox.utils.runtime_env import DriverResolution, DriverRuntimeStrategy, load_driver_module
 
 duckdb: Any = None
@@ -238,8 +239,6 @@ def _try_vortex_scan(
     source_paths: list[Path],
     ext_loaded: bool,
 ) -> tuple[str, bool] | None:
-    from benchbox.platforms.base.data_loading import escape_sql_string_literal
-
     vortex_paths: list[Path] = []
     for path in source_paths:
         if path.is_dir():
@@ -260,11 +259,11 @@ def _try_vortex_scan(
                 "or use --table-mode native."
             ) from e
 
-    escaped_paths = [escape_sql_string_literal(str(p)) for p in vortex_paths]
-    if len(escaped_paths) == 1:
-        scan_expr = f"read_vortex('{escaped_paths[0]}')"
+    literals = [duckdb_path_literal(p) for p in vortex_paths]
+    if len(literals) == 1:
+        scan_expr = f"read_vortex({literals[0]})"
     else:
-        union_terms = [f"SELECT * FROM read_vortex('{p}')" for p in escaped_paths]
+        union_terms = [f"SELECT * FROM read_vortex({p})" for p in literals]
         scan_expr = "(" + " UNION ALL ".join(union_terms) + ")"
 
     try:
@@ -1153,10 +1152,9 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
         if has_trailing_delimiter:
             typed_columns.append("'_trailing_delimiter': 'VARCHAR'")
         column_names = ", ".join(name for name, _ in columns)
-        literal_path = str(path).replace("'", "''")
         literal_null = (null_marker if null_marker is not None else "__BENCHBOX_NO_NULL__").replace("'", "''")
         statement = (
-            f"INSERT INTO {table_name} ({column_names}) SELECT {column_names} FROM read_csv('{literal_path}', "
+            f"INSERT INTO {table_name} ({column_names}) SELECT {column_names} FROM read_csv({duckdb_csv_source([path])}, "
             f"delim='|', header=false, quote='\"', escape='\"', nullstr='{literal_null}', "
             f"auto_detect=false, hive_partitioning=false, columns={{{', '.join(typed_columns)}}})"
         )

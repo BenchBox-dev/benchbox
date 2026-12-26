@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Any, Optional, Union
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.duckdb_paths import duckdb_csv_source
 
 _NO_NULL_SENTINEL = "<<benchbox-no-null>>"
 
@@ -34,10 +35,10 @@ def duckdb_insert_from_csv(
     read_columns = num_columns + 1 if trailing_delimiter else num_columns
     columns = ", ".join(f"'c{i}': 'VARCHAR'" for i in range(read_columns))
     select = ", ".join(f"NULLIF(c{i}, '')" if flags[i] else f"c{i}" for i in range(num_columns))
-    path = str(file_path).replace("'", "''")
+    source = duckdb_csv_source([file_path])
     delim = delimiter.replace("'", "''")
     sql = (
-        f"INSERT INTO {table_name} SELECT {select} FROM read_csv('{path}', delim='{delim}', "
+        f"INSERT INTO {table_name} SELECT {select} FROM read_csv({source}, delim='{delim}', "
         f"header={str(skip_header).lower()}, columns={{{columns}}}, auto_detect=false, "
         f"nullstr='{_NO_NULL_SENTINEL}', quote='\"', escape='\"', hive_partitioning=false, "
         f"null_padding={str(trailing_delimiter).lower()}, ignore_errors={str(skip_malformed).lower()})"

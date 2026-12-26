@@ -1584,8 +1584,8 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
         import duckdb
 
-        from benchbox.platforms.base.data_loading import escape_sql_string_literal
         from benchbox.utils.datagen_manifest import read_table_source_arrow
+        from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_list
 
         cache_dir.mkdir(parents=True, exist_ok=True)
         target_file = cache_dir / "data.parquet"
@@ -1595,18 +1595,14 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             if fmt == "tbl":
                 column_specs = self._tbl_column_specs(source_table)
                 column_list = ", ".join(f"'{name}': '{type_}'" for name, type_ in column_specs)
-                escaped_paths = [escape_sql_string_literal(str(path)) for path in source_paths]
-                path_list = "[" + ", ".join(f"'{path}'" for path in escaped_paths) + "]"
                 conn.execute(
-                    f"COPY (SELECT * FROM read_csv({path_list}, delim='|', "
+                    f"COPY (SELECT * FROM read_csv({duckdb_csv_source(source_paths)}, delim='|', "
                     f"columns={{{column_list}}}, header=false, hive_partitioning=false)) "
                     f"TO '{tmp_file}' (FORMAT PARQUET, COMPRESSION ZSTD)"
                 )
             elif fmt == "parquet":
-                escaped_paths = [escape_sql_string_literal(str(path)) for path in source_paths]
-                path_list = "[" + ", ".join(f"'{path}'" for path in escaped_paths) + "]"
                 conn.execute(
-                    f"COPY (SELECT * FROM read_parquet({path_list}, hive_partitioning=false)) "
+                    f"COPY (SELECT * FROM read_parquet({duckdb_path_list(source_paths)}, hive_partitioning=false)) "
                     f"TO '{tmp_file}' (FORMAT PARQUET, COMPRESSION ZSTD)"
                 )
             else:
