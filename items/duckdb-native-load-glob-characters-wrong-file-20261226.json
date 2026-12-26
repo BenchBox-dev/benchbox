@@ -4,7 +4,7 @@
     "Tests show Parquet and CSV native loads read only the named file when a similarly named file sits beside it.",
     "Native and external DuckDB loads use one shared escaping helper."
   ],
-  "context": "Found while reviewing abandoned multipart reader worktrees.",
+  "context": "Found while reviewing abandoned multipart reader worktrees.\n\n2026-12-26 trace on develop 0fdb0f5cdc, DuckDB 2.0.1. Reachable in a normal run through the user's folder names: with --output run[1] beside run1 (same benchmark, scale and file names), native TSBS CSV and Parquet and external tpch_skew loaded run1 and reported success. Correction: external mode has the same fault; external_scan.py has no glob escaping. Affected: data_loading.py CSV and Parquet handlers (DuckLake inherits them), motherduck.py, utils/hive_paths.py, external_scan.py (DuckDB, MotherDuck, Hardcharger), core/benchmark_mixins.py, duckdb.py refresh files, semi-structured readers and three staging readers. Wrapping *, ? and [ in brackets, as glob.escape does, read only the named file for Parquet, CSV, .gz, .zst and Hive lists. One unexplained case: a name with ? failed for .gz and .zst whether escaped or not. Do not escape delta_scan. Plan: one shared helper in benchbox/utils, used at each site, in its own PR. Not run: MotherDuck, DuckLake, Hardcharger.",
   "description": "## Problem\nDuckDB native loads pass file names to DuckDB unescaped, so `[`, `]`, `*` and `?` can act as patterns. Reproduced on develop on 2026-12-26 for Parquet and CSV: asked for `part[1]x`, with `part1x` in the same folder, `load_data` loaded `part1x` and reported no error. External mode read the right file. A folder named `run[1]` with no similarly named folder beside it loaded correctly.\nNot known: whether BenchBox ever generates such names; a user's own data folder could contain them.\n\n## Change\nEscape file names for native loads the way external mode already does. Share one helper instead of adding a second.\n\n## Decision gates\n1. List every native DuckDB load path that passes a file name to DuckDB (Parquet, CSV, compressed), and confirm which are affected.\n2. If a name cannot be escaped in the installed DuckDB version, refuse it by name.\n\n## Verification rubric\nPass: tests with `part[1]x` beside `part1x`, as Parquet and CSV, load only the named file in native mode, and external mode still passes.\nFail: the other file is read, or ordinary names stop loading.\n\n## Guardrails\n- Keep intended patterns working if any caller passes one on purpose; find those callers first.\n- DataFusion has its own item, datafusion-paths-with-glob-characters-20261225. Do not widen this one to cover it.\n- PR 5044 has a helper and tests for this, but was closed after its final review rejection. Use it as a reference only.\n- PR 5396 also changes loading. Check its state before editing the same code.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5044",
@@ -18,6 +18,14 @@
       "op": "create",
       "op_id": "a35cf44c9c5d47a491128f2534b5a67d",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T17:37:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "08313efccc2f4e77981531b50808d4e1",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]
 }
