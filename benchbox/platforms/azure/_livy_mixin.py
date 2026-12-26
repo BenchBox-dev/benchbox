@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+import logging
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 
@@ -9,11 +10,14 @@ from benchbox.core.results.timer_scope import REQUEST_KIND_QUERY, RequestLedger,
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
+logger = logging.getLogger(__name__)
+
 FAILED_SESSION_STATES = frozenset({"error", "dead", "killed"})
 
 LIVY_SQL_ROW_LIMIT_KEY = "livy.rsc.sql.num-rows"
 LIVY_DEFAULT_SQL_ROW_LIMIT = 1_000
 LIVY_REQUESTED_SQL_ROW_LIMIT = 1_000_000
+ROW_LIMIT_PROBE_ROWS = LIVY_DEFAULT_SQL_ROW_LIMIT + 1
 
 
 class LivyStatementMixin:
@@ -26,6 +30,9 @@ class LivyStatementMixin:
     _session_id: int | None
     _session_created_by_us: bool
     _sql_row_limit: int = LIVY_REQUESTED_SQL_ROW_LIMIT
+    _probed_session_id: int | None = None
+    _suspect_row_count: int | None = LIVY_DEFAULT_SQL_ROW_LIMIT
+    _suspect_reason: str = "this session's row limit has not been checked"
 
     def _get_headers(self) -> dict[str, str]:
         raise NotImplementedError
@@ -90,12 +97,43 @@ class LivyStatementMixin:
         for statement_id in submitted:
             self._started_work.discard(statement_id)
 
-    def _execute_statement(self, code: str, kind: str = "sql") -> dict[str, Any]:
+    def _reset_row_limit(self, session_conf: Mapping[str, str]) -> None:
+        self._sql_row_limit = int(session_conf[LIVY_SQL_ROW_LIMIT_KEY])
+        self._probed_session_id = None
+
+    def _ready_session(self) -> int:
+        session_id = self._ensure_session()
+        if session_id != self._probed_session_id:
+            with outside_query_timer():
+                self._probe_row_limit(session_id)
+            self._probed_session_id = session_id
+        return session_id
+
+    def _probe_row_limit(self, session_id: int) -> None:
+        self._suspect_row_count = LIVY_DEFAULT_SQL_ROW_LIMIT
+        try:
+            output, _ = self._run_livy_statement(session_id, f"SELECT id FROM range({ROW_LIMIT_PROBE_ROWS})", "sql")
+            _, rows, truncated = self._livy_rows(output, "row limit check")
+        except Exception as error:
+            logger.warning("Could not check the row limit of Livy session %s: %s", session_id, error)
+            self._suspect_reason = f"Livy's default row limit, and the check for that limit failed: {error}"
+            return
+        if len(rows) == ROW_LIMIT_PROBE_ROWS and not truncated:
+            self._suspect_row_count = None
+            return
+        if 0 < len(rows) < ROW_LIMIT_PROBE_ROWS:
+            self._suspect_row_count = len(rows)
+        self._suspect_reason = (
+            f"a row limit in this session: a check that asked for {ROW_LIMIT_PROBE_ROWS:,} rows got {len(rows):,}"
+        )
+
+    def _run_livy_statement(
+        self, session_id: int, code: str, kind: str, ledger: RequestLedger | None = None
+    ) -> tuple[dict[str, Any], float]:
         from benchbox.platforms.azure.spark_execution_utils import execute_livy_statement
 
-        session_id = self._ensure_session()
-        with self._tracked_statement(session_id) as on_submit:
-            result, execution_time = execute_livy_statement(
+        with self._tracked_statement(session_id, ledger) as on_submit:
+            return execute_livy_statement(
                 livy_endpoint=self.livy_endpoint,
                 session_id=session_id,
                 code=code,
@@ -104,6 +142,9 @@ class LivyStatementMixin:
                 timeout_minutes=self.timeout_minutes,
                 on_submit=on_submit,
             )
+
+    def _execute_statement(self, code: str, kind: str = "sql") -> dict[str, Any]:
+        result, execution_time = self._run_livy_statement(self._ready_session(), code, kind)
         self._total_statement_time_seconds += execution_time
         self._query_count += 1
         return result
@@ -111,20 +152,9 @@ class LivyStatementMixin:
     def _execute_statement_measured(
         self, code: str, ledger: RequestLedger, kind: str = "sql"
     ) -> tuple[dict[str, Any], float]:
-        from benchbox.platforms.azure.spark_execution_utils import execute_livy_statement
-
         with outside_query_timer():
-            session_id = self._ensure_session()
-        with self._tracked_statement(session_id, ledger) as on_submit:
-            result, execution_time = execute_livy_statement(
-                livy_endpoint=self.livy_endpoint,
-                session_id=session_id,
-                code=code,
-                kind=kind,
-                get_headers=self._get_headers,
-                timeout_minutes=self.timeout_minutes,
-                on_submit=on_submit,
-            )
+            session_id = self._ready_session()
+        result, execution_time = self._run_livy_statement(session_id, code, kind, ledger)
         with outside_query_timer():
             self._total_statement_time_seconds += execution_time
             self._query_count += 1
@@ -152,6 +182,19 @@ class LivyStatementMixin:
         return self._livy_sql_result(output, f"row count of table '{table_name}'")[1]
 
     def _livy_sql_result(self, output: dict[str, Any], subject: str) -> tuple[list[str], list[Any]]:
+        columns, rows, truncated = self._livy_rows(output, subject)
+        if truncated:
+            reason = "marked them as truncated"
+        elif len(rows) == self._sql_row_limit:
+            reason = f"that is the limit set with {LIVY_SQL_ROW_LIMIT_KEY}"
+        elif len(rows) == self._suspect_row_count:
+            reason = f"that is {self._suspect_reason}"
+        else:
+            return columns, rows
+        raise RuntimeError(f"The {subject} may be cut off: Livy returned {len(rows):,} rows and {reason}.")
+
+    @staticmethod
+    def _livy_rows(output: dict[str, Any], subject: str) -> tuple[list[str], list[Any], bool]:
         data = output.get("data")
         result = data.get("application/json") if isinstance(data, dict) else None
         rows = result.get("data") if isinstance(result, dict) else None
@@ -160,13 +203,8 @@ class LivyStatementMixin:
                 f"Could not read the {subject}: the Livy statement output has no application/json rows "
                 f"(output: {str(output)[:500]})."
             )
-        if result.get("truncated") or len(rows) in (LIVY_DEFAULT_SQL_ROW_LIMIT, self._sql_row_limit):
-            raise RuntimeError(
-                f"The {subject} may be cut off: Livy returned {len(rows):,} rows, which is its row limit or was marked "
-                f"as truncated. BenchBox asked for up to {self._sql_row_limit:,} rows with {LIVY_SQL_ROW_LIMIT_KEY}."
-            )
         fields = (result.get("schema") or {}).get("fields") or []
-        return [field.get("name") for field in fields], rows
+        return [field.get("name") for field in fields], rows, bool(result.get("truncated"))
 
     def _run_spark_ddl(self, statement: str) -> None:
         self._execute_statement(statement, kind="sql")

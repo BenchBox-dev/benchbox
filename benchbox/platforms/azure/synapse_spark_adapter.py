@@ -207,7 +207,7 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegist
             session_config["conf"].update(self._spark_config)
 
         session_config["conf"].update(self.user_spark_config)
-        self._sql_row_limit = int(session_config["conf"][LIVY_SQL_ROW_LIMIT_KEY])
+        self._reset_row_limit(session_config["conf"])
 
         logger.info(f"Creating Livy session in Synapse workspace {self.workspace_name}")
 

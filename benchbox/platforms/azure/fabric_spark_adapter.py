@@ -206,7 +206,7 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegistr
             session_config["conf"].update(self._spark_config)
 
         session_config["conf"].update(self.user_spark_config)
-        self._sql_row_limit = int(session_config["conf"][LIVY_SQL_ROW_LIMIT_KEY])
+        self._reset_row_limit(session_config["conf"])
 
         if self.spark_pool_name:
             session_config["name"] = f"benchbox-{self.spark_pool_name}"

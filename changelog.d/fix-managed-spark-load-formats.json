@@ -42,7 +42,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Fabric Spark and Synapse Spark queries now report the rows they returned. Before, every query was recorded as returning 0 rows. BenchBox now asks the service for up to 1,000,000 rows per query (`livy.rsc.sql.num-rows`) instead of its default 1,000. A query fails with an error when its rows cannot be read, or when the result may have been cut off, which includes any result of exactly 1,000 rows. Not yet verified on the live services.",
+      "text": "Fabric Spark and Synapse Spark queries now report the rows they returned. Before, every query was recorded as returning 0 rows. BenchBox now asks the service for up to 1,000,000 rows per query (`livy.rsc.sql.num-rows`) instead of its default 1,000. Once per session, outside the query timing, it checks that more than 1,000 rows arrive. A query fails with an error when its rows cannot be read or when the result may have been cut off; a result of exactly 1,000 rows fails only if that check did not pass. Not yet verified on the live services.",
       "platforms": [
         "fabric-spark",
         "synapse-spark"
