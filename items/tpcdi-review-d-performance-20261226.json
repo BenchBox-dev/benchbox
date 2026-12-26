@@ -1,6 +1,10 @@
 {
   "acceptance": [
-    "The owner has chosen the work from measured timings."
+    "Market history on PostgreSQL, Dask, StarRocks and Doris is faster in an alternating before and after test on one runner, or the item records why no form helped.",
+    "The audit on PostgreSQL and Databend is faster by the same test with the audit results unchanged and a new 28-case proof for any changed audit SQL, or the item records why not.",
+    "Databend dim_trade is faster by the same test, or the item records why not.",
+    "Every changed engine passes SF3 with 258 of 258 and all 20 tables equal to DuckDB, and its published result is replaced.",
+    "No engine setting only for TPC-DI is added without the owner approving it."
   ],
   "decisions": [
     {
@@ -13,7 +17,7 @@
       "text": "Do all three: market history (PostgreSQL, then Dask, then StarRocks and Doris), the audit on Databend and PostgreSQL, and the Databend trades table. Results must be identical; stop on an engine without a clear gain. Merge after groups A to C. It counts as part of the closeout."
     }
   ],
-  "description": "Fix group D of the outside review. Not approved yet: bring the owner the group B timings first.",
+  "description": "Fix group D of the outside review, approved by the owner on 2026-12-26. SF3 baseline in seconds (run 52008554403, one sample): market history PostgreSQL 489, Dask 226, Databend 114, Doris 62, StarRocks 55; audit Databend 2963, PostgreSQL 1714; Databend dim_trade 144. PostgreSQL SF5 per-check audit times (run 51574481167) show no single slow check: the key checks between fact and dimension tables take about 1230 of 1466 s.",
   "sessions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -29,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "e56badb7bd555c41bfe7ff08cf7ef94c",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T23:19:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0fad64b1b0ea51b4753e6c343f77a4d0",
       "session_id": "6d1604c3732f4728acecf0307647b785"
     }
   ]
