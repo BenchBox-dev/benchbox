@@ -71022,6 +71022,13 @@
       "status": "done",
       "title": "Stop sending Trino 484 the removed optimizer_hash_generation_enabled session property"
     },
+    "trino-cli-run-loses-schema-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Let benchbox run connect to Trino and Presto without a schema set elsewhere"
+    },
     "trino-compose-hostname-mocker-20261205": {
       "claim": null,
       "needs": [],

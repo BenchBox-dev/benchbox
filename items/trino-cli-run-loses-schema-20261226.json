@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "A live Trino run from the command line with only port, catalog and source_catalog options loads TPC-H SF 0.01 into the generated schema; the run URL is recorded here.",
+    "A test drives the runner's platform_config path with schema=None for Trino and Presto and asserts the generated schema is used; it fails on the code before the fix.",
+    "An explicit schema from the Python API or stored credentials is still honoured, with a test.",
+    "Snowflake and Databricks, which use the same get(key, default) form, are checked for the same fault and the result is recorded here.",
+    "Pull request merged with required CI, hosted review and a changelog fragment."
+  ],
+  "context": "Guardrails: add no new public option without asking the owner. Change no published Trino result. Use local or hosted containers only; no live cloud spend. Decision gate: if Snowflake or Databricks show the same fault, fix it in the same pull request only when it is the same one-line change; otherwise file it separately.",
+  "description": "`benchbox run --platform trino --platform-option catalog=iceberg` fails with MISSING_SCHEMA_NAME. The adapter generates the right schema (tpch_sf001_notuning_noconstraints), but the runner passes platform_config with schema=None to create_connection, and connection_config.get('schema', self.schema) returns the explicit None. The connection then targets iceberg.None. `--platform-option schema=` is refused as unknown, so that option is no workaround.\n\nVerified 2026-12-26: v0.6.0 and develop c9c843cd32 pass schema=None in the same way (stubbed connection), and hosted run 51986581653 failed with this error on a real Trino server.\n\nSmallest fix: use `connection_config.get('schema') or self.schema` in benchbox/platforms/trino.py, presto.py and presto_trino_adapter_base.py (one place each).",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/51986581653"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T18:20:15Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "335aa24442034132aec3167a05bed740",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
