@@ -101,8 +101,9 @@ class ClickHouseAdapter(
             self._setup_local_mode(config)
             self.database_marker_write_sql = f"CREATE VIEW IF NOT EXISTS {DATABASE_MARKER} AS SELECT 1"
             self.database_marker_replaceable_sql = (
-                f"SELECT countIf(name = '{DATABASE_MARKER}') > 0 OR count() = 0 "
-                "FROM system.tables WHERE database = currentDatabase()"
+                f"SELECT countIf(name = '{DATABASE_MARKER}') > 0 "
+                "OR (count() = 0 AND (SELECT count() FROM system.functions WHERE origin = 'SQLUserDefined') = 0) "
+                "FROM system.tables WHERE database NOT IN ('system', 'information_schema', 'INFORMATION_SCHEMA')"
             )
         elif self.deployment_mode == "cloud":
             import importlib.util

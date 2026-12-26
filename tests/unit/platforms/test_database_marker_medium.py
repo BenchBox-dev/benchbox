@@ -125,6 +125,24 @@ def test_duckdb_file_without_tables_but_with_user_objects_is_kept(tmp_path: Path
     assert _adapter("duckdb", path)._may_delete_database(database_path=str(path)) is False
 
 
+@pytest.mark.parametrize(
+    "statements",
+    [
+        ("CREATE DATABASE mine", "CREATE TABLE mine.notes (id Int32) ENGINE = MergeTree ORDER BY id"),
+        ("CREATE FUNCTION mine AS (x) -> x + 1",),
+    ],
+    ids=["other-database", "function"],
+)
+def test_chdb_folder_with_user_objects_outside_the_current_database_is_kept(
+    tmp_path: Path, statements: tuple[str, ...]
+) -> None:
+    pytest.importorskip("chdb")
+    path = _database_path("chdb", tmp_path)
+    _sql("chdb", path, *statements)
+
+    assert _adapter("chdb", path)._may_delete_database(database_path=str(path)) is False
+
+
 def test_sqlite_marker_adds_nothing_to_the_catalog(tmp_path: Path) -> None:
     path = tmp_path / "run.sqlite"
     with closing(sqlite3.connect(path)) as connection:
