@@ -835,7 +835,7 @@ class TestAthenaAdapter:
         with (
             patch.object(adapter, "_get_s3_client", return_value=mock_s3),
             patch.object(adapter, "_resolve_data_files", return_value={"lineitem": [MagicMock()]}),
-            patch.object(adapter, "_upload_files_to_s3", return_value=(100, 1)),
+            patch.object(adapter, "_upload_files_to_s3", return_value=(100, ["key"])),
             patch.object(
                 adapter, "_convert_staging_to_parquet", return_value={"lineitem": 100}
             ) as mock_ctas_conversion,
@@ -911,7 +911,7 @@ class TestAthenaAdapter:
         file_one.write_text("1|a|\n\n2|b|\n")
         file_two.write_text("3|c|\n")
 
-        uploaded_rows, file_count = adapter._upload_files_to_s3(
+        uploaded_rows, uploaded_keys = adapter._upload_files_to_s3(
             mock_s3,
             "lineitem",
             "lineitem",
@@ -920,7 +920,7 @@ class TestAthenaAdapter:
         )
 
         assert uploaded_rows == 3
-        assert file_count == 2
+        assert len(uploaded_keys) == 2
         upload_calls = [call.args for call in mock_s3.upload_file.call_args_list]
         assert (str(file_one), "test-bucket", "benchbox-data/tpch_staging/lineitem/lineitem.tbl") in upload_calls
         assert (str(file_two), "test-bucket", "benchbox-data/tpch_staging/lineitem/lineitem.tbl.1") in upload_calls
@@ -958,7 +958,7 @@ class TestAthenaAdapter:
         mock_s3 = MagicMock()
 
         with patch.object(adapter, "_cleanup_staging") as mock_cleanup:
-            stats = adapter._convert_staging_to_parquet(mock_cursor, [("lineitem", 9)], mock_s3)
+            stats = adapter._convert_staging_to_parquet(mock_cursor, [("lineitem", 9, ["staged"])], mock_s3)
 
         assert stats == {"lineitem": 9}
         execute_sql = [str(call.args[0]) for call in mock_cursor.execute.call_args_list]
@@ -967,7 +967,7 @@ class TestAthenaAdapter:
         assert any("external_location = 's3://test-bucket/benchbox-data/tpch/lineitem/'" in sql for sql in execute_sql)
         assert any("parquet_compression = 'GZIP'" in sql for sql in execute_sql)
         assert execute_sql[-1] == "SELECT COUNT(*) FROM lineitem"
-        mock_cleanup.assert_called_once_with(mock_cursor, mock_s3, "lineitem", "lineitem_staging")
+        mock_cleanup.assert_called_once_with(mock_cursor, mock_s3, "lineitem", "lineitem_staging", ["staged"])
 
     def test_cleanup_staging_deletes_in_batches(self, mock_boto3, mock_pyathena, mock_aws_credentials):
         from benchbox.platforms.athena import AthenaAdapter
@@ -975,13 +975,9 @@ class TestAthenaAdapter:
         adapter = AthenaAdapter(s3_bucket="test-bucket", s3_prefix="benchbox-data", database="tpch")
         mock_cursor = MagicMock()
         mock_s3 = MagicMock()
-        mock_paginator = MagicMock()
-        first_batch = [{"Key": f"benchbox-data/tpch_staging/lineitem/part-{i}.parquet"} for i in range(1000)]
-        second_batch = [{"Key": "benchbox-data/tpch_staging/lineitem/part-1000.parquet"}]
-        mock_paginator.paginate.return_value = [{"Contents": first_batch + second_batch}]
-        mock_s3.get_paginator.return_value = mock_paginator
+        staged_keys = [f"benchbox-data/tpch_staging/lineitem/part-{i}.parquet" for i in range(1001)]
 
-        adapter._cleanup_staging(mock_cursor, mock_s3, "lineitem", "lineitem_staging")
+        adapter._cleanup_staging(mock_cursor, mock_s3, "lineitem", "lineitem_staging", staged_keys)
 
         mock_cursor.execute.assert_called_once_with("DROP TABLE IF EXISTS lineitem_staging")
         delete_calls = mock_s3.delete_objects.call_args_list
