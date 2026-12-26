@@ -49555,9 +49555,9 @@
     },
     "native-direct-parquet-converters-and-derived": {
       "claim": {
-        "expires_at": "2026-12-27T08:24:31Z",
-        "generation": "45267a23801b4506902a6fe0ca278d19",
-        "renewals": 0,
+        "expires_at": "2026-12-27T08:25:02Z",
+        "generation": "751d5dd8df8e426d8e1fac0fcf4315b9",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
       },
       "needs": [
