@@ -6,6 +6,13 @@
     "OBT rows and values are unchanged at SF 0.01.",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
+  "acceptance_met": [
+    "The codec read from the file is Zstandard by default and matches snappy, gzip and none when requested (tests; Snappy on develop).",
+    "Changing the codec regenerates; the same codec reuses (test).",
+    "The manifest entry and the result record the codec that was written (test).",
+    "OBT rows and values are unchanged at SF 0.01.",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
   "context": "Probed 2026-12-25 at SF 0.01: exit 0, file codec SNAPPY. Code: benchbox/utils/native_datagen.py:372-391 write_native_obt passes no compression; core/tpcds_obt/benchmark.py:197. The library's OBT options already accept compression. zstd-default-output-compression is closed, so this is a new item.\n\n2026-12-26: the owner authorised this fix for 0.6.1 (choice dialog). In progress by the native data session (branch fix/release-blockers, or chore/datagen-evidence-0-4-11 for the evidence item). Do not start it elsewhere.",
   "description": "Problem: --benchmark tpcds_obt --table-format parquet:zstd writes Snappy with no warning. This contradicts the owner's Zstandard default and the changelog of #5352. Outcome: OBT uses the resolved codec, records it, and regenerates old data once when the codec differs.\nDecision gates: if this does not ship with the next release, correct the changelog entry feat-zstd-default-compression.json to name the exception.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
@@ -23,6 +30,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d86200756f63410d9be2eafc8f3cfaab",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T05:22:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "db5c2dca372c416ba4b5334fa554f548",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
