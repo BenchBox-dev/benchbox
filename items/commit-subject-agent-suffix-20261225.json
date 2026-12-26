@@ -6,7 +6,7 @@
     "Verify: make comment-policy-check and the tests for this script pass.",
     "Verify after merge: git log over the next 14 days on develop shows no new subject ending in an agent name; record the command and result."
   ],
-  "context": "The last criterion needs 14 days of merges. After the pull request merges, record the merge time and the exact git log command, mark the other criteria met, set not_before to the end of the window and release the claim. Finish only after that check passes.\n\nFiled 2026-12-25. The DeliveryQueue agent was told about the suffix on 2026-12-24, before #5320 merged with it, so a reminder alone did not work.",
+  "context": "The last criterion needs 14 days of merges. After the pull request merges, record the merge time and the exact git log command, mark the other criteria met, set not_before to the end of the window and release the claim. Finish only after that check passes.\n\nFiled 2026-12-25. The DeliveryQueue agent was told about the suffix on 2026-12-24, before #5320 merged with it, so a reminder alone did not work.\n\n2026-12-26: PR #5391 (a23d7fa6ce). 22 hook tests pass; the old script accepts the suffixes the new one refuses. Over the last 3000 develop subjects the new check refuses exactly the nine known ones. A real commit was refused, and the override passed the hook. Note for retests: pre-commit sets unstaged changes aside, so stage the script before trying a commit.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -58,6 +58,14 @@
       "op": "decide",
       "op_id": "63894d0d4052454a82073ceff09440aa",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "commit-suffix-20261226",
+      "at": "2026-12-26T14:51:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "58b88429f8e346059563e58449ec024e",
+      "session_id": "d253962a7e7942f1bcdc34095767091c"
     }
   ]
 }
