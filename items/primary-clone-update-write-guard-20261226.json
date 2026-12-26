@@ -7,6 +7,17 @@
     "Verify without writing: fed synthetic edits, the updated guard refuses a primary-clone target (exit 2) and allows a linked-worktree target (exit 0).",
     "Guardrail: fast-forward only. No reset, stash, checkout of paths, forced update or worktree pruning, and no saved omp setting changes."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T23:24:47Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2026-12-26, BenchBox agent session",
+      "text": "Update the primary clone now. This approval covers this one update only."
+    }
+  ],
   "description": "Problem: the primary clone is clean but behind origin/develop by 21 commits (measured 2026-12-26 23:15 UTC), so sessions started there run the write guard from before PR #5401, which lists worktrees once per edited file. Outcome: the clone is level with develop, its tracker environment matches the lock file, and the updated guard still refuses writes to the primary clone and allows writes to linked worktrees. Procedure: docs/agent/primary-clone-update.md.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5401"
@@ -18,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "b72d0e2f27a8495eac62cf0e6d73e7aa",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T23:24:47Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "c65d809183cc4051afc13d1655d097f4",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
