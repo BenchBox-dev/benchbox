@@ -17,6 +17,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
+  "closing_note": "StarRocks 4.1.8 is supported in SQL mode (#5311); #5367 publishes with INSERT OVERWRITE so readers never miss a table. SF3 result published in #5381 (f258bdac6b) and ranked. Largest scale passed: 5 (runs 51958388681 and 51968556246, recorded in #5390, c9c843cd32). Malformed input values are tracked in tpcdi-stream-load-malformed-values-20261224.",
   "context": "State 2026-12-25: #5311 merged as 96d1594a51. StarRocks 4.1.8 is admitted with tested limit SF3. Final head 1b6a4c6bd9: SF3 258/258, 20 tables identical to a same-run DuckDB (run 51703556289), 5 of 5 reader tests on the SF0.01 cell (run 51703556461). Steps publish by shadow table and SWAP WITH, whole per table. A malformed source value fails the load and names the column and file (checked on a real server, runs 51639579023 and 51648396241); the header expression costs load time (SF3 load 130 s against 89 s before, one run each on shared hosts).\n\nEarlier evidence: broken-warehouse matrix and SF0.01 run 51506939943, SF3 run 51518658366 with a draft SQLGlot wheel; round 1 history is in #5287 and the pull request body.\n\nOpen before finish: the published SF3 result (shared publishing run after session 18680`s DuckDB reader fix); SF5, or the reason it does not pass, in the README.\n\n2026-12-25: defect found after support: see tpcdi-starrocks-swap-hides-table-20261225. Do not close before it is fixed.",
   "decisions": [
     {
@@ -355,6 +356,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e91c73931a6c989815ab99202c88ca32",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T17:44:37Z",
+      "client": "omp-coding-agent",
+      "generation": "a58aea269a304a9c8d1111c1760b9ffd",
+      "op": "finish",
+      "op_id": "ec80e9be81f855d02d8c9488bd3a0c4e",
       "session_id": "6d1604c3732f4728acecf0307647b785"
     }
   ]
