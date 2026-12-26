@@ -10,6 +10,7 @@ import yaml
 from path_filter_decision import git_changed_paths
 
 from scripts.publication import check_tpcdi_digest_acceptance as acceptance
+from tests.utilities.posix_shell import run_posix_shell, skip_without_posix_shell
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -55,11 +56,13 @@ def merged_pull_request(repo: Path, change: tuple[str, str]) -> tuple[str, str, 
 
 
 def resolve_base(checkout: Path, head: str, tmp_path: Path) -> tuple[int, str]:
+    skip_without_posix_shell()
     (step,) = yaml.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"]
     output = tmp_path / "output"
     output.write_text("", encoding="utf-8")
-    result = subprocess.run(
-        ["bash", "-c", step["run"]],
+    result = run_posix_shell(
+        step["run"],
+        check=False,
         cwd=checkout,
         env={**os.environ, "HEAD_SHA": head, "GITHUB_OUTPUT": str(output)},
         capture_output=True,
