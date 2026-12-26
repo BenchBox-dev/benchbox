@@ -26,6 +26,16 @@
       "text": "Accept that the pending count passed 5. Close the item after the 48-hour check if no run was rejected for a full queue. Do not collapse waiting Trunk runs."
     }
   ],
+  "deferrals": [
+    {
+      "created_at": "2026-12-26T17:54:37Z",
+      "from_item": "sqlglot-delivery-queue-full-20261223",
+      "id": 1,
+      "reason": "Found by an independent review on 2026-12-26. Real, but not worth its own pull request now.",
+      "resolution": "open",
+      "summary": "At the next SQLGlot delivery change: stop retrying an HTTP 4xx whose text says Service Unavailable, parse JSON output directly, and add push test cases for review-gate and review-verdict."
+    }
+  ],
   "description": "## Problem\n.github/workflows/sqlglot-delivery.yml puts every run in one workflow-level concurrency group (sqlglot-delivery, cancel-in-progress false, queue max). It is triggered by each completed CI, review-verdict, review-gate and Trunk run on develop and chore/sqlglot-**. Runs arrive faster than they finish.\n\nObserved 2026-12-23 13:47 UTC: 1 run active, 84 pending. The active run (51287705431) was created 08:33 and was still waiting for a runner for its publish job. A rejected run fails within 2 seconds with no jobs, and its page says \"Queue is full for concurrency group 'sqlglot-delivery'\". Of 78 failed runs between 04:12 and 11:08 UTC, 76 had no jobs; 8 of those were opened and all showed that message. The same commits also have successful runs, so the workflow file is valid even though gh suggests \"a workflow file issue\".\n\nThe other 2 failures (51264092515, 51252690311) were real: one GitHub API read returned HTTP 502 and the script did not retry, which wasted the whole run.\n\nEffect: the App opened no adoption PR for 30.41.0.4 or 30.41.0.5; both were adopted by hand (#5236, #5262). Scheduled and manual runs can be rejected too.\n\n## Expected outcome\nA delivered wheel gets an adoption proposal without waiting behind redundant runs, and a manual dispatch is never rejected because of backlog.\n\n## Change\n1. Classify the pending runs by trigger and by which jobs they would run. Record how many could change nothing.\n2. Pick the smallest fix. Candidates: narrow the workflow_run triggers; collapse pending runs so only the newest waits; move the concurrency group from the workflow to the jobs that write.\n3. Retry read-only GitHub requests a few times on HTTP 5xx, reusing the existing retry helper from #4311 if it fits.\n4. Clear or let drain the existing backlog, and record which.\n\n## Decision gates\n- Any design that lets two writing jobs overlap is rejected. Publication and arming stay serialized.\n- Dropping a trigger needs evidence that another trigger still arms adoption PRs after CI and review complete (see #4075, #4233, #4756).\n- Never retry a write or a 4xx answer.\n- Cancelling runs other than superseded sqlglot-delivery runs needs owner approval.\n\n## Guardrails\n- Follow BenchBox AGENTS.md: work in a linked worktree (make worktree-create). Commit as Joe Harris <joeharris76@gmail.com>, stage paths explicitly, never git add -A.\n- Publish through make pr-preflight or make cloud-handoff, then make pr-arm on green required CI and a passing review-gate. No bypasses. Never post Stand-in review, Review adjudication or Review backoff reset; settings and rulesets are owner-only.\n- A failed gate is reported to the owner, never re-scoped. Report only observed results and name anything not run.\n- Keep the read-only verification, provenance and wheel-hash checks from #5070 unchanged.",
   "links": [
     ".github/workflows/sqlglot-delivery.yml",
@@ -138,6 +148,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b3b340a840a74a8ba3264c3e2df7de2e",
+      "session_id": "c1c6bb171e914df2bf34c38c877ec3bd"
+    },
+    {
+      "actor": "write-guard-20261226",
+      "at": "2026-12-26T17:54:37Z",
+      "client": "omp-coding-agent",
+      "op": "defer",
+      "op_id": "a9f2aed37ded47118849f8610c0cf4a7",
       "session_id": "c1c6bb171e914df2bf34c38c877ec3bd"
     }
   ]
