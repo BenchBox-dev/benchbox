@@ -16,6 +16,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Owner choice dialog, 2026-12-26, BenchBox 0.6.1 release session",
       "text": "Asked whether 0.6.1 should wait for this, the owner answered: \"hand this back to the session that identified it to be investigated and addressed\"."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T17:09:52Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2026-12-26, BenchBox 0.6.1 release session",
+      "text": "If the fault is real, BenchBox refuses to drop a server database without a BenchBox marker. Needing --force datagen once after an interrupted load, or for a database made by an earlier version, is acceptable."
     }
   ],
   "description": "Problem: by code reading, a server database that holds only a user's own tables with benchmark names (for example orders and customer) counts as an incomplete BenchBox database, and the run drops the whole database without --force. The local-file case was fixed for 0.6.1; servers still use the old rule. Outcome: BenchBox drops a server database by itself only if it can show that it made it.\nDecision gates: reproduce first on PostgreSQL in a container; if it does not happen, record why and close. The owner's rule for local files (2026-12-25: delete only databases that carry a BenchBox marker) is the model. Before changing normal behaviour on servers, ask the owner whether an incomplete database without a marker should be refused there too, because reruns after an interrupted load would then need --force datagen once.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
@@ -34,6 +43,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "e649a071fed042298d1fa2ac9409e514",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T17:09:52Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "99611a927c894e438899dd9a27e53141",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
