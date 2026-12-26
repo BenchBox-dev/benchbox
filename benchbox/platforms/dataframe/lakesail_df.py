@@ -108,6 +108,9 @@ class LakeSailDataFrameAdapter(PySparkDataFrameAdapter):
                 self._log_verbose(f"LakeSail Spark Connect session acquired: endpoint={self._endpoint}")
         return self._spark
 
+    def server_version(self) -> str:
+        return str(self.spark.range(1).select(F.version()).first()[0])
+
     def tpcdi_hooks(self) -> Any:
         if type(self) is not LakeSailDataFrameAdapter:
             return None

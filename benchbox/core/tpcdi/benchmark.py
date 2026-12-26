@@ -112,6 +112,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             tuple[PhaseRecord, tuple[PhaseRecord, PhaseRecord, PhaseRecord], VisibilityRunner] | None
         ) = None
         self._power_evidence: tuple[dict[str, Any], dict[str, float | int] | None, str] | None = None
+        self._server_version: str | None = None
         self._profile: TPCDIPlatformProfile | None = None
         if get_default_datagen_backend("tpcdi", scale_factor=self.scale_factor) == "native":
             self.datagen_binding = BoundDatagenBackend("native", resolve_installed_package_version(NATIVE_BACKEND_NAME))
@@ -334,6 +335,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         from benchbox.core.tpcdi.dataframe.power import execute_dataframe_power_test
 
         _ = (benchmark_config, query_filter, monitor, run_options)
+        server_version = getattr(adapter, "server_version", None)
+        self._server_version = server_version() if server_version else None
         create_etl_context = getattr(adapter, "create_etl_context", None)
         return execute_dataframe_power_test(self, adapter, create_etl_context() if create_etl_context else ctx)
 
@@ -358,6 +361,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         configuration = dict(platform_info.get("configuration") or {})
         packages = sorted({self._profile.engine_package, *self._profile.companion_packages})
         configuration["tpcdi_engine_versions"] = {package: metadata.version(package) for package in packages}
+        if self._server_version:
+            platform_info["platform_version"] = self._server_version
         result.platform_info = {**platform_info, "configuration": configuration}
 
     def begin_dataframe_run(self, profile: TPCDIPlatformProfile) -> dict[str, Any]:

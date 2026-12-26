@@ -1249,7 +1249,8 @@
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
       "lakesail:dataframe": [
-        "5152e395dbdb57a66657e36d48e749bff21af59472c6ab62c58320b689f2b3a5"
+        "5152e395dbdb57a66657e36d48e749bff21af59472c6ab62c58320b689f2b3a5",
+        "5c1fde9c05c8fa50190f67a89b6c37aec83986d4beaac7d4a4e273888f43b727"
       ],
       "pandas:dataframe": [
         "d455d4df220b4e119b2dd93d42ab93a85c712b4e69148e9945f71f24cc478f5f",

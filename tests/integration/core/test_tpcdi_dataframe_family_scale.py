@@ -122,7 +122,7 @@ def datafusion_sql_calls(monkeypatch) -> list[str]:
 
 @pytest.fixture
 def spark_sql_calls(monkeypatch) -> list[str]:
-    require_pyspark()
+    pytest.importorskip("pyspark")
     from pyspark.sql import SparkSession, functions
     from pyspark.sql.classic.dataframe import DataFrame
     from pyspark.sql.connect.dataframe import DataFrame as ConnectDataFrame
@@ -275,6 +275,7 @@ def test_the_pandas_dataframe_benchmark_passes_without_sql_or_another_engine(tmp
 def test_the_pyspark_dataframe_benchmark_passes_without_any_sql(
     tmp_path, monkeypatch, spark_sql_calls, this_tree_accepted
 ):
+    require_pyspark()
     from pyspark.sql import functions
 
     with pytest.raises(AssertionError, match="ran SQL"):
