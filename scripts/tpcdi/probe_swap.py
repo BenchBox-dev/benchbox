@@ -44,11 +44,11 @@ def main(name: str, report: str) -> int:
     writer = hooks.writer_session(connection)
     create = f"CREATE TABLE {TABLE} AS SELECT * FROM range({ROWS})"
     if name == "clickhouse-server":
-        create = f"CREATE TABLE {TABLE} ENGINE = MergeTree ORDER BY tuple() AS SELECT number AS x FROM numbers({ROWS})"
+        create = f"CREATE TABLE {TABLE} ORDER BY tuple() AS SELECT number AS x FROM numbers({ROWS})"
     if name == "databend":
         create = f"CREATE TABLE {TABLE} AS SELECT number AS x FROM numbers({ROWS})"
     hooks.execute(writer, f"DROP TABLE IF EXISTS {TABLE}")
-    hooks.execute(connection if name == "clickhouse-server" else writer, create)
+    hooks.execute(writer, create)
     queries = [reader_query(name, hooks, connection) for _ in range(READERS)]
     stop = threading.Event()
     outcomes: list[Counter[str]] = [Counter() for _ in queries]
