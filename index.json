@@ -71305,6 +71305,13 @@
       "status": "done",
       "title": "has_trailing_delimiter turns any read error into a confident 'no trailing delimiter'"
     },
+    "transaction-primitives-public-class-rejects-run-args-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Let the public TransactionPrimitives class run through a platform adapter"
+    },
     "transactional-staging-reuse-ignores-provenance": {
       "claim": null,
       "needs": [],

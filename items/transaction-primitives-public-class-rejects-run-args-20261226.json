@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The public class forwards the arguments to the core class, as WritePrimitives does.",
+    "A test runs one operation through a DuckDB adapter with the public class and fails on the old code.",
+    "Other public benchmark classes that wrap execute_operation are checked for the same gap."
+  ],
+  "context": "Guardrails: a small change in benchbox/transaction_primitives.py; no change to the core class or to command-line behaviour. Verification: the new test plus the existing Transaction Primitives tests.",
+  "description": "benchbox.TransactionPrimitives.execute_operation(operation_id, connection) takes no extra arguments, but the adapter always passes platform_key and others. Python code that gives this class to an adapter stops with: TypeError: TransactionPrimitives.execute_operation() got an unexpected keyword argument 'platform_key'. Reproduced offline on 2026-12-26 by calling DuckDBAdapter._execute_operation_query with the public class. Command-line runs are not affected, because they load the core class. The WritePrimitives public class already forwards extra arguments.",
+  "sessions": [
+    {
+      "actor": "external-tables-native",
+      "at": "2026-12-26T23:20:58Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "22bfa6c673d563281b5c98c165a1375c",
+      "session_id": "b9b7663ea4a1471fba36357ca4c3b704"
+    }
+  ]
+}
