@@ -68462,10 +68462,15 @@
       "title": "Re-qualify ClickHouse Local TPC-DI at SF3 on the SQLGlot fork build develop pins"
     },
     "tpcdi-clickhouse-year-window-rule-20261224": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T17:13:20Z",
+        "generation": "0140c36417f443819ca9034d03cc6a41",
+        "renewals": 0,
+        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI on ClickHouse: use the numeric one-year window"
     },
     "tpcdi-comment-policy-route-for-tpc-files-20261121": {
