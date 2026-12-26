@@ -31775,6 +31775,19 @@
       "removal": "Remove when the test no longer executes the workflow step or the executable-payload adapter can read workflow run blocks."
     },
     {
+      "path": "tests/unit/scripts/test_tested_merge_base.py",
+      "symbol": "resolve_base",
+      "text": "unresolved executable source: step['run']",
+      "payload": "sha256:d8b3cbd8f4c08e4fdc24ca4b8dcd3f4721a669d80e4a9e4be53caf18b4ff709e",
+      "finding_kind": "payload-error",
+      "kind": "fixture",
+      "consumer": "tests/unit/scripts/test_tested_merge_base.py",
+      "necessity": "In `resolve_base` the test runs the tested-base composite action's own run block, read from .github/actions/tested-base/action.yml at runtime, against temporary repositories, so the checker cannot read the script statically. Executing the real block is what proves a non-merge or shallow checkout fails.",
+      "alternative": "Put the logic in a repository script; guard jobs must not run repository code before their checks, so the action holds the shell itself.",
+      "owner": "BenchBox maintainers",
+      "removal": "Remove when the test no longer executes the action block or the executable-payload adapter can read action run blocks."
+    },
+    {
       "path": "tests/utilities/posix_shell.py",
       "symbol": "_works",
       "text": "unresolved executable source: _PROBE_SCRIPT",
