@@ -193,6 +193,40 @@ class TestLakeSailGetSparkConf:
         assert "spark.sql.warehouse.dir" not in LakeSailAdapter()._get_spark_conf()
 
 
+class TestLakeSailTableFormatOption:
+    def test_table_format_delta_is_an_accepted_platform_option(self):
+        from benchbox.cli.platform_hooks import PlatformHookRegistry
+
+        parsed = PlatformHookRegistry.parse_options("lakesail", [("table_format", "delta")])
+
+        assert parsed["table_format"] == "delta"
+
+
+class TestLakeSailSessionOwnership:
+    def test_a_nested_connection_closed_during_reuse_leaves_the_session_in_place(self, mock_pyspark):
+        from benchbox.platforms.lakesail import LakeSailAdapter
+
+        adapter = LakeSailAdapter()
+        outer, nested = MagicMock(), MagicMock()
+
+        def validate_and_close(**_):
+            adapter._spark_session = nested
+            adapter.close_connection(nested)
+
+        with (
+            patch.object(adapter, "_ensure_server_ready"),
+            patch.object(adapter, "_create_spark_session", return_value=outer),
+            patch.object(adapter, "capture_effective_session_config"),
+            patch.object(adapter, "check_server_database_exists", return_value=True),
+            patch.object(adapter, "handle_existing_database", side_effect=validate_and_close),
+        ):
+            assert adapter.create_connection() is outer
+
+        assert adapter._spark_session is outer
+        nested.stop.assert_called_once()
+        outer.stop.assert_not_called()
+
+
 class TestLakeSailCreateSparkSession:
     def test_create_spark_session_calls_remote(self, mock_pyspark):
         import benchbox.platforms.lakesail as mod
