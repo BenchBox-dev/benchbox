@@ -6,10 +6,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
-from scripts.publication.check_tpcdi_digest_acceptance import CHECKOUT_ROOT, DATA_PATH, current_digests
+from scripts.publication.check_tpcdi_digest_acceptance import (
+    CHECKOUT_ROOT,
+    DATA_PATH,
+    current_digests,
+    main as acceptance_gate,
+)
 from scripts.tpcdi.compare_cross_engine import compared_engines
-from scripts.tpcdi.select_evidence_engines import evidence_engines
+from scripts.tpcdi.select_evidence_engines import evidence_engines, main
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
@@ -41,7 +47,7 @@ def with_digests(*keys: str) -> dict[str, Any]:
     return data
 
 
-def selection(tmp_path: Path, head: dict[str, Any] | str, *other_files: str) -> list[str]:
+def pull_request(tmp_path: Path, head: dict[str, Any] | str, *other_files: str) -> str:
     target = tmp_path / DATA_PATH
     target.parent.mkdir(parents=True)
     target.write_text(json.dumps(base_data()), encoding="utf-8")
@@ -56,7 +62,17 @@ def selection(tmp_path: Path, head: dict[str, Any] | str, *other_files: str) -> 
         path.write_text("changed\n", encoding="utf-8")
     git(tmp_path, "add", "-A")
     git(tmp_path, "commit", "-qm", "change")
-    return evidence_engines(tmp_path, base)
+    return base
+
+
+def selection(tmp_path: Path, head: dict[str, Any] | str, *other_files: str) -> list[str]:
+    return evidence_engines(tmp_path, pull_request(tmp_path, head, *other_files))
+
+
+def entry_point(tmp_path: Path, base: str, capsys: pytest.CaptureFixture[str], *options: str) -> tuple[int, Any]:
+    code = main(["--root", str(tmp_path), "--base", base, *options])
+    printed = capsys.readouterr().out.strip()
+    return code, json.loads(printed) if printed else None
 
 
 def test_dataframe_digests_run_only_their_engines(tmp_path: Path) -> None:
@@ -118,6 +134,89 @@ def other_engines_digest() -> dict[str, Any]:
 )
 def test_any_other_data_change_runs_every_engine(tmp_path: Path, head: Any) -> None:
     assert selection(tmp_path, head()) == compared_engines()
+
+
+def current_digest_twice() -> dict[str, Any]:
+    data = with_digests("polars:dataframe")
+    data["tpcdi_etl"]["accepted_sql_sha256"]["polars:dataframe"].append(current_digests()["polars:dataframe"])
+    return data
+
+
+@pytest.mark.parametrize(
+    "head",
+    [current_digest_twice, lambda: with_digests("polars:dataframe", "polars:dataframe")],
+    ids=["twice", "same-key-twice"],
+)
+def test_a_repeated_digest_runs_every_engine(tmp_path: Path, head: Any) -> None:
+    assert selection(tmp_path, head()) == compared_engines()
+
+
+def test_a_digest_already_in_the_history_runs_every_engine(tmp_path: Path) -> None:
+    target = tmp_path / DATA_PATH
+    target.parent.mkdir(parents=True)
+    accepted = with_digests("polars:dataframe")
+    target.write_text(json.dumps(accepted), encoding="utf-8")
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-qm", "base")
+    base = git(tmp_path, "rev-parse", "HEAD")
+    accepted["tpcdi_etl"]["accepted_sql_sha256"]["polars:dataframe"].append(current_digests()["polars:dataframe"])
+    target.write_text(json.dumps(accepted), encoding="utf-8")
+    git(tmp_path, "commit", "-qam", "repeat")
+
+    assert evidence_engines(tmp_path, base) == compared_engines()
+
+
+def test_a_wrong_digest_fails_the_acceptance_gate(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    base = pull_request(tmp_path, other_engines_digest())
+
+    assert acceptance_gate(["--root", str(tmp_path), "--review", base]) == 1
+    assert "pandas:dataframe: added digest" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("other_files", [(), (ADAPTER,)], ids=["digest-only", "digest-and-evidence-path"])
+def test_a_new_digest_is_left_to_the_required_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], other_files: tuple[str, ...]
+) -> None:
+    base = pull_request(tmp_path, with_digests("polars:dataframe"), *other_files)
+    required = ["polars-df"] if not other_files else compared_engines()
+
+    assert entry_point(tmp_path, base, capsys, "--advisory") == (0, [])
+    assert entry_point(tmp_path, base, capsys) == (0, required)
+
+
+def test_an_evidence_path_without_a_digest_runs_the_advisory_matrix(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = pull_request(tmp_path, base_data(), ADAPTER)
+
+    assert entry_point(tmp_path, base, capsys, "--advisory") == (0, compared_engines())
+
+
+def test_a_manual_run_has_no_base_and_runs_every_engine(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert entry_point(tmp_path, "", capsys) == (0, compared_engines())
+
+
+@pytest.mark.parametrize(
+    "head", ["{not json", json.dumps(other_engines_digest())], ids=["invalid-json", "wrong-digest"]
+)
+def test_a_failing_digest_check_fails_the_advisory_run_instead_of_skipping_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], head: str
+) -> None:
+    base = pull_request(tmp_path, head)
+
+    assert entry_point(tmp_path, base, capsys, "--advisory") == (1, None)
+
+
+def test_only_the_run_its_own_paths_started_is_advisory() -> None:
+    text = (CHECKOUT_ROOT / ".github/workflows/tpcdi-sf3-evidence.yml").read_text(encoding="utf-8")
+    workflow = yaml.safe_load(text)
+    (step,) = [step for step in workflow["jobs"]["engines"]["steps"] if step.get("id") == "list"]
+
+    assert workflow[True]["workflow_call"]["inputs"]["called"]["default"] is True
+    assert "called" not in workflow[True]["workflow_dispatch"]["inputs"]
+    assert step["env"]["ADVISORY"] == "${{ github.event_name == 'pull_request' && inputs.called != true }}"
+    assert workflow["jobs"]["sf3-evidence"]["if"] == "needs.engines.outputs.engines != '[]'"
 
 
 @pytest.mark.parametrize("extra", [ADAPTER, "benchbox/platforms/newengine.py"])

@@ -3,6 +3,10 @@ name: TPC-DI SF3 evidence
 on:
   workflow_call:
     inputs:
+      called:
+        description: Set for every caller, so the run its own pull request paths started can be told apart
+        default: true
+        type: boolean
       scale:
         description: Scale factor
         default: '3'
@@ -86,15 +90,19 @@ jobs:
         id: list
         env:
           BASE_SHA: ${{ steps.merge-base.outputs.sha }}
+          ADVISORY: ${{ github.event_name == 'pull_request' && inputs.called != true }}
         run: |
           set -euo pipefail
           uv sync
-          engines="$(uv run --no-sync python -m scripts.tpcdi.select_evidence_engines --base "$BASE_SHA")"
+          options=(--base "$BASE_SHA")
+          if [ "$ADVISORY" = true ]; then options+=(--advisory); fi
+          engines="$(uv run --no-sync python -m scripts.tpcdi.select_evidence_engines "${options[@]}")"
           echo "engines=$engines" >> "$GITHUB_OUTPUT"
 
   sf3-evidence:
     name: ${{ matrix.engine }} at scale ${{ inputs.scale || '3' }} against DuckDB
     needs: engines
+    if: needs.engines.outputs.engines != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 330
     permissions:

@@ -10,7 +10,16 @@ from pathlib import Path
 from benchbox.core.results.corpus_rule import tpcdi_evidence_key
 from benchbox.core.tpcdi.ci_cells import admitted_ci_cells
 from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME
-from scripts.publication.check_tpcdi_digest_acceptance import CHECKOUT_ROOT, DATA_PATH, current_digests
+from scripts.publication.check_tpcdi_digest_acceptance import (
+    CHECKOUT_ROOT,
+    DATA_PATH,
+    added_digests,
+    base_accepted,
+    current_digests,
+    head_accepted,
+    published_digests,
+    review_problems,
+)
 from scripts.tpcdi.compare_cross_engine import compared_engines
 
 
@@ -46,8 +55,8 @@ def digest_only_engines(before_text: str, after_text: str) -> list[str] | None:
         if (
             accepted is None
             or engines[key][1] != EXECUTION_DATAFRAME
-            or after[key][: len(accepted)] != accepted
-            or set(after[key][len(accepted) :]) != {current[key]}
+            or current[key] in accepted
+            or after[key] != [*accepted, current[key]]
         ):
             return None
     selected = [engines[key][0] for key in changed]
@@ -56,9 +65,22 @@ def digest_only_engines(before_text: str, after_text: str) -> list[str] | None:
     return selected
 
 
-def evidence_engines(root: Path, base: str | None) -> list[str]:
+def required_ci_runs_it(root: Path, base: str) -> bool:
+    before, after = base_accepted(root, base), head_accepted(root)
+    if not added_digests(before, after):
+        return False
+    problems = review_problems(before, after, current_digests(), published_digests(root))
+    if problems:
+        raise ValueError("; ".join(problems))
+    return True
+
+
+def evidence_engines(root: Path, base: str | None, advisory: bool = False) -> list[str]:
     if not base:
         return compared_engines()
+    if advisory and required_ci_runs_it(root, base):
+        print("This pull request adds a digest, so required CI runs its evidence.", file=sys.stderr)
+        return []
     changed = _git(root, "diff", "--no-renames", "--name-only", "-z", base, "HEAD").split("\0")
     changed = [path for path in changed if path]
     if DATA_PATH not in changed:
@@ -72,11 +94,13 @@ def evidence_engines(root: Path, base: str | None) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="List the engines that TPC-DI evidence runs against DuckDB.")
     parser.add_argument("--base", help="Commit the pull request was merged onto; without it every engine runs.")
+    parser.add_argument(
+        "--advisory", action="store_true", help="Select nothing when required CI runs this pull request's evidence."
+    )
+    parser.add_argument("--root", type=Path, default=CHECKOUT_ROOT, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
-        selected = evidence_engines(CHECKOUT_ROOT, args.base)
-        if not selected:
-            raise ValueError("no engine is selected")
+        selected = evidence_engines(args.root, args.base, args.advisory)
     except ValueError as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
