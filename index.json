@@ -45027,7 +45027,7 @@
     "gateway-grants-after-shared-model-change-20261224": {
       "claim": null,
       "needs": [
-        "adopt-theseus-0-3-14-20261224"
+        "gateway-refresh-waits-for-grants-20261226"
       ],
       "priority": "medium-high",
       "status": "open",
