@@ -68245,13 +68245,18 @@
       "title": "TPC-DI: support Doris in SQL mode"
     },
     "tpcdi-23-platform-starrocks-20261120": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T17:44:29Z",
+        "generation": "a58aea269a304a9c8d1111c1760b9ffd",
+        "renewals": 0,
+        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
+      },
       "needs": [
         "tpcdi-sql-candidate-profiles-20261220",
         "sqlglot-fork-tpcdi-starrocks-doris-20261223"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI: support StarRocks in SQL mode"
     },
     "tpcdi-24-platform-cedardb-20261120": {
