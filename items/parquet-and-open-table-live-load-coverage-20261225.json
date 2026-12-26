@@ -2,13 +2,13 @@
   "acceptance": [
     "Each engine with an existing live job loads TPC-H SF 0.01 Parquet with the same row counts and money totals as delimited data; run URLs are recorded here.",
     "CedarDB is listed or refused on the evidence of a live_cedardb run.",
-    "DuckDB, HardCharger and Spark each load one directly written Delta and one Iceberg table in a CI job named here.",
-    "tests/integration/test_parquet_source_conversion.py runs in a job that runs at least weekly.",
+    "Directly written Delta and Iceberg tables are covered elsewhere: DuckDB and HardCharger by #5363, Spark by spark-load-converted-iceberg-and-organized-delta-20261225, Trino and Presto by trino-presto-load-delta-iceberg-20261225. This item only records the final table.",
+    "A daily release canary run that includes tests/integration/test_parquet_source_conversion.py after #5339 passed; URL recorded.",
     "A table here names every platform with run, mocked or untested.",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
   "context": "Mocked tests: tests/unit/platforms/test_parquet_registration_loaders.py. A DuckDB and HardCharger test for directly written tables is committed on chore/organized-datagen-evidence (b9d7671bf6), not merged. Managed Spark platforms list Delta and Iceberg and were never run with direct tables: see managed-spark-table-format-over-parquet.",
-  "description": "Problem: Parquet support for Doris, StarRocks, SingleStore, QuestDB, GizmoSQL, MotherDuck, TimescaleDB, ParadeDB and Citus is proven only with mocked connections. CedarDB and cuDF are left out until someone runs them. No CI job loads directly written Delta or Iceberg tables on Spark. Outcome: each claim has a real load, or is recorded as untested.\nDecision gates: use the existing live container jobs; add no new service. MotherDuck and any cloud engine need owner approval for a live run; without it, record 'not run live'. cuDF needs a GPU: record it as untested unless one is available. A platform that fails is removed from the list in the same pull request.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "description": "Problem: Parquet support for Doris, StarRocks, SingleStore, QuestDB, GizmoSQL, MotherDuck, TimescaleDB, ParadeDB and Citus is proven only with mocked connections. CedarDB and cuDF are left out until someone runs them. No CI job loads directly written Delta or Iceberg tables on Spark. Outcome: each claim has a real load, or is recorded as untested.\nDecision gates: use the existing live container jobs; add no new required check. An engine without a live job (Doris, StarRocks, QuestDB, TimescaleDB, ParadeDB, Citus) gets one recorded local container run at SF 0.01, under the lock. MotherDuck and any cloud engine need owner approval for a live run; without it, record 'not run live'. cuDF needs a GPU: record it as untested unless one is available. A platform that fails is removed from the list in the same pull request.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -16,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "80b4b381e39146949ee6fe5e9ebc840c",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T01:16:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5da88513d9b0461a9a4b2197407d5916",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
