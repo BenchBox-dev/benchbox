@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-import contextlib
 from functools import cache
 
 from benchbox.core.tpchavoc.cloud_compat import rewrite_cloud_variant
-from benchbox.utils.dialect_utils import UnknownSqlDialectError, resolve_sql_dialect, translate_sql_query
+from benchbox.utils.dialect_utils import translate_sql_query
 
 POSTGRES_ALIAS_VARIANT_IDS = frozenset({"3_v7", "4_v7", "5_v7", "7_v7", "9_v7", "10_v7", "11_v7"})
 POSTGRES_QUALIFIED_COLUMNS: dict[str, dict[str, str]] = {
@@ -40,11 +39,6 @@ SINGLESTORE_EXISTS_JOIN_VARIANT_IDS = frozenset({"10_v8"})
 DATAFUSION_EMPTY_GROUP_VARIANT_IDS = frozenset({"6_v2", "14_v2"})
 PRESTO_ALIAS_VARIANT_IDS = POSTGRES_ALIAS_VARIANT_IDS
 PRESTO_WINDOW_FILTER_VARIANT_IDS = frozenset({"2_v7"})
-LIST_AGGREGATE_VARIANT_IDS = frozenset({"1_v7"})
-LIST_AGGREGATE_DIALECTS = frozenset(
-    {"presto", "trino", "athena", "bigquery", "spark", "databricks", "snowflake", "sqlite", "postgres", "datafusion"}
-)
-LIST_AGGREGATE_ORDER = ("l_orderkey", "l_linenumber")
 SCALAR_GROUP_BY_VARIANT_IDS = frozenset({"1_v1", "3_v1", "7_v1", "8_v1", "9_v1", "10_v1", "12_v1", "16_v1"})
 GROUP_BY_EMPTY_VARIANT_IDS = frozenset({"6_v2", "14_v2"})
 DUAL_VARIANT_IDS = frozenset({"17_v4"})
@@ -205,29 +199,6 @@ def rewrite_dialect_variant(query_id: str, query: str, target_dialect: str) -> s
     return query
 
 
-def list_aggregate_variant_rewrites(target_dialect: str) -> list[Rewrite]:
-    resolved = resolve_sql_dialect(target_dialect)
-    return [
-        ("order_list_aggregates", {"order_by": list(LIST_AGGREGATE_ORDER), "dialect": resolved}),
-        ("reduce_list_aggregates", {"dialect": resolved}),
-    ]
-
-
-def translate_list_aggregate_variant(query_id: str, duckdb_query: str, target_dialect: str) -> str | None:
-    target = target_dialect.lower()
-    with contextlib.suppress(UnknownSqlDialectError):
-        target = resolve_sql_dialect(target)
-    if query_id not in LIST_AGGREGATE_VARIANT_IDS or target not in LIST_AGGREGATE_DIALECTS:
-        return None
-    return translate_sql_query(
-        duckdb_query,
-        target,
-        source_dialect="duckdb",
-        identify=False,
-        rewrites=list_aggregate_variant_rewrites(target),
-    )
-
-
 __all__ = [
     "CLICKHOUSE_COALESCED_COUNT_SUBQUERY_VARIANT_IDS",
     "CLICKHOUSE_FILTER_VARIANT_IDS",
@@ -238,9 +209,6 @@ __all__ = [
     "DORIS_ORDER_BY_PROJECTION_VARIANT_IDS",
     "DUAL_VARIANT_IDS",
     "GROUP_BY_EMPTY_VARIANT_IDS",
-    "LIST_AGGREGATE_DIALECTS",
-    "LIST_AGGREGATE_ORDER",
-    "LIST_AGGREGATE_VARIANT_IDS",
     "POSTGRES_ALIAS_VARIANT_IDS",
     "POSTGRES_DECORRELATED_VARIANT_IDS",
     "POSTGRES_DUAL_VARIANT_IDS",
@@ -263,9 +231,7 @@ __all__ = [
     "STARROCKS_SOURCELESS_EXISTS_VARIANT_IDS",
     "SPARK_VARIANT_IDS",
     "SPARK_WINDOW_FILTER_VARIANT_IDS",
-    "list_aggregate_variant_rewrites",
     "normalize_variant_id",
     "rewrite_dialect_variant",
     "rewrite_spark_variant",
-    "translate_list_aggregate_variant",
 ]
