@@ -13,7 +13,7 @@ from benchbox.core.tpcdi.etl.render import render_sql
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, IngestStep, prepare_step
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.phases import COMPLETION_RECORD_SQL, LATEST_BATCH_SQL
-from benchbox.core.tpcdi.platform_profile import profile_for
+from benchbox.core.tpcdi.platform_profile import SHADOW_APPLY_STRATEGIES, profile_for
 from benchbox.utils.dialect_utils import split_sql_statements
 
 STEPS = (
@@ -42,7 +42,7 @@ def render_etl_step(step: IngestStep | TransformStep, platform: str) -> Callable
         assert profile is not None
         runtime = TPCDIRuntime(profile, TPCDIHooks(), visibility_active=True)
         sql = step.path.read_text(encoding="utf-8")
-        if isinstance(step, TransformStep) and step.atomic and profile.shadow_swap:
+        if isinstance(step, TransformStep) and step.atomic and profile.strategies["apply"] in SHADOW_APPLY_STRATEGIES:
             _, statements = shadow_statements(sql, runtime)
         else:
             parameters = {step.parameter: step.source} if isinstance(step, IngestStep) else {}

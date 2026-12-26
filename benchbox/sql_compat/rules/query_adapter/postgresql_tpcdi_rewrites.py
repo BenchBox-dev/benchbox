@@ -3,6 +3,14 @@ from __future__ import annotations
 from benchbox.core.tpcdi.platform_profile import APPLY_TRANSACTION, XML_CLIENT, TPCDIPlatformProfile
 from benchbox.core.tpcdi.profile_columns import staged_columns
 
+COMPANION_PACKAGES = {"psycopg": "3.3.3", "psycopg-binary": "3.3.3"}
+STRATEGIES = {
+    "ingest": "copy_from_stdin",
+    "xml": XML_CLIENT,
+    "apply": APPLY_TRANSACTION,
+    "boolean": "boolean",
+}
+
 TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="postgresql",
     dialect="postgres",
@@ -11,13 +19,8 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     engine_package="psycopg",
     qualified_version="18.6",
     server_engine=True,
-    companion_packages={"psycopg": "3.3.3", "psycopg-binary": "3.3.3"},
-    strategies={
-        "ingest": "copy_from_stdin",
-        "xml": XML_CLIENT,
-        "apply": APPLY_TRANSACTION,
-        "boolean": "boolean",
-    },
+    companion_packages=COMPANION_PACKAGES,
+    strategies=STRATEGIES,
     etl_rewrites=(
         ("range_windows_to_self_join", {"partition_null_safe": False}),
         ("arg_extremes_to_array_agg", {}),

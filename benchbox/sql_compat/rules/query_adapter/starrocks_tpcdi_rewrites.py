@@ -7,6 +7,21 @@ from benchbox.core.tpcdi.platform_profile import (
 )
 from benchbox.core.tpcdi.profile_columns import staged_columns, table_column_types
 
+COMPANION_PACKAGES = {"pymysql": "1.1.2"}
+STRATEGIES = {
+    "ingest": "stream_load",
+    "xml": XML_CLIENT,
+    "apply": APPLY_INSERT_OVERWRITE,
+    "boolean": "boolean",
+}
+VALIDATION_REWRITES = (("alias_derived_tables", {}),)
+APPENDIX_MODIFICATIONS = (
+    "flag_comparisons_to_boolean",
+    "aggregate_correlated_scalar_subqueries",
+    "decorrelate_aggregate_scalar_subqueries",
+)
+TYPE_MAP = {"TIME": "VARCHAR(16)"}
+
 TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="starrocks",
     dialect="starrocks",
@@ -15,13 +30,8 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     engine_package="pymysql",
     qualified_version="4.1.8",
     server_engine=True,
-    companion_packages={"pymysql": "1.1.2"},
-    strategies={
-        "ingest": "stream_load",
-        "xml": XML_CLIENT,
-        "apply": APPLY_INSERT_OVERWRITE,
-        "boolean": "boolean",
-    },
+    companion_packages=COMPANION_PACKAGES,
+    strategies=STRATEGIES,
     etl_rewrites=(
         ("alias_derived_tables", {}),
         ("range_windows_to_self_join", {}),
@@ -34,11 +44,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("update_to_rebuild", {"columns": table_column_types()}),
         ("create_or_replace_table_to_drop_create", {"dialect": "starrocks"}),
     ),
-    validation_rewrites=(("alias_derived_tables", {}),),
-    appendix_modifications=(
-        "flag_comparisons_to_boolean",
-        "aggregate_correlated_scalar_subqueries",
-        "decorrelate_aggregate_scalar_subqueries",
-    ),
-    type_map={"TIME": "VARCHAR(16)"},
+    validation_rewrites=VALIDATION_REWRITES,
+    appendix_modifications=APPENDIX_MODIFICATIONS,
+    type_map=TYPE_MAP,
 )
