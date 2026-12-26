@@ -19,6 +19,16 @@
       "recorded_at": "2026-12-25T18:42:29Z",
       "session": "fde84fab0b2f40749fa575198c281dfc",
       "text": "May mocker (and Apple container, if needed) be upgraded on this Mac from 0.7.2 / 1.1.0 to the current releases? Recommended: yes, at a time when no session is using containers and after backing up mcp-local-state-96d1."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T17:03:23Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2026-12-26, BenchBox session \"DRY: Update TODOs with decisions\" (01a276db-8743-7674-b7fd-06447e9168c3)",
+      "text": "Yes. Upgrade mocker, and Apple container if needed, as soon as no session is using containers. It does not have to wait for 0.6.1."
     }
   ],
   "description": "Problem: this Mac runs mocker 0.7.2 with Apple container 1.1.0. Upstream (github.com/us/mocker) is at 0.9.10. BenchBox carries workarounds for two defects that upstream reports as fixed:\n- `compose down --volumes` leaves named volumes: us/mocker#72, fixed in 0.8.0. BenchBox sweeps both volume stores instead (PR #5312).\n- compose ignores a service's `platform:`: us/mocker#106, shipped in 0.9.8. BenchBox routes Velox through its own launch path instead (PR #5333).\nTwo more faults were seen with 0.7.2 and have no upstream report that I found: `invalid tar header` when building from a full worktree (3 of 9 builds), and an empty build context under /tmp and /var/folders. BenchBox builds from a staged copy under ~/.benchbox/build-contexts because of them.\n\nOutcome: a recorded result for each fault on the new version, and removal of each workaround that is no longer needed; or a recorded reason to stay on 0.7.2.",
@@ -54,6 +64,14 @@
       "op": "update",
       "op_id": "b7891bf86549ae13ec5e4d9584bd41da",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T17:03:24Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "0fdbed871fe54198a06e05e1b0491f50",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
