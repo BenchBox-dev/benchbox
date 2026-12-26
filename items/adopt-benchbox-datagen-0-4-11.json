@@ -5,7 +5,7 @@
     "Delta, Iceberg and plain Parquet row counts and values are unchanged against 0.4.10 for all eleven benchmarks at SF 0.01.",
     "Pull request merged with required CI and hosted review."
   ],
-  "context": "2026-12-25: release-0-4-11 is done in the library tracker and 0.4.11 is on PyPI, so the old blocked reason no longer applies. Scale evidence for 0.4.11 is recorded first by datagen-evidence-0-4-11-and-release-step-20261225; without it, criterion 1 is false at the larger scales.\nAlso in this change: regenerate the TPC-DS OBT SF 0.1 reference (its stamp names 0.4.10); update _project/sql-translation-ml/uv.lock; add the 768 MiB plain limit to docs/internal/adr/adr-benchbox-datagen.md; state in the guide that its measured ratios are for 0.4.10. Plain output is faster in 0.4.11 (h2odb SF 10 65.3 to 27.2 s, clickbench 64.7 to 20.0 s on hosted Linux), so plain-to-organized ratios change. tsbs_devops SF 10 is 4% slower, accepted on the library item one-parallel-parquet-writer.\nThe certification runs from its own frozen branch, so this can start before the 44 cells finish, but never while a Mac cell is being measured.\n\n2026-12-26: scale evidence for 0.4.11 is on develop (#5375). Add to this pull request: one paragraph in docs/internal/adr/adr-benchbox-datagen.md saying that ssb, h2odb, clickbench, coffeeshop, amplab, tpch_skew and joinorder_synthetic are covered only at SF 0.01 and 0.1 and tsbs_devops at 0.01 and 0.2, so larger cached data regenerates on each library release by design.\n\n2026-12-26: Owner Decision A4 keeps clickbench SF 1 Parquet at 512 MiB (peaked at 334 MiB on hosted Linux 0.4.11 run 51922894131; 0.4.10 run 51928193480). vector_search peaked at 555 MiB (limit 768 MiB temporarily until 0.4.12 caps max_closed); vector_search SF 10 text was 96.8s/98.8s (run 51935827166). Owned by agent://18680.",
+  "context": "2026-12-25: release-0-4-11 is done in the library tracker and 0.4.11 is on PyPI, so the old blocked reason no longer applies. Scale evidence for 0.4.11 is recorded first by datagen-evidence-0-4-11-and-release-step-20261225; without it, criterion 1 is false at the larger scales.\nAlso in this change: regenerate the TPC-DS OBT SF 0.1 reference (its stamp names 0.4.10); update _project/sql-translation-ml/uv.lock; add the 768 MiB plain limit to docs/internal/adr/adr-benchbox-datagen.md; state in the guide that its measured ratios are for 0.4.10. Plain output is faster in 0.4.11 (h2odb SF 10 65.3 to 27.2 s, clickbench 64.7 to 20.0 s on hosted Linux), so plain-to-organized ratios change. tsbs_devops SF 10 is 4% slower, accepted on the library item one-parallel-parquet-writer.\nThe certification runs from its own frozen branch, so this can start before the 44 cells finish, but never while a Mac cell is being measured.\n\n2026-12-26: scale evidence for 0.4.11 is on develop (#5375). Add to this pull request: one paragraph in docs/internal/adr/adr-benchbox-datagen.md saying that ssb, h2odb, clickbench, coffeeshop, amplab, tpch_skew and joinorder_synthetic are covered only at SF 0.01 and 0.1 and tsbs_devops at 0.01 and 0.2, so larger cached data regenerates on each library release by design.\n\n2026-12-26: Owner Decision A4 keeps clickbench SF 1 Parquet at 512 MiB (peaked at 334 MiB on hosted Linux 0.4.11 run 51922894131; 0.4.10 run 51928193480). vector_search peaked at 555 MiB (limit 768 MiB temporarily until 0.4.12 caps max_closed); vector_search SF 10 text was 96.8s/98.8s (run 51935827166). Owned by agent://18680.\n\nEvidence 2026-12-26 on the adoption branch: 0.4.10 and 0.4.11 write the same data at SF 0.01. All 243 tables of the eleven benchmarks in plain Parquet, Delta and Iceberg have equal rows, values and column types. Datasets made by 0.4.10 (TPC-H Parquet, SSB Delta, Vector Search Iceberg) are reused by 0.4.11 with no file changed. The pull request goes to preflight now; it is armed only after the Mac limits run finishes.",
   "decisions": [
     {
       "actor": "native-table-registration",
@@ -107,6 +107,14 @@
       "op": "update",
       "op_id": "20261226000000000000000000000021",
       "session_id": "abac2d77962c40b58a282a12769926a1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T19:49:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0fe219bc5c274e4ba4cc7f3cc72aa62f",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
