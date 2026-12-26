@@ -1038,18 +1038,13 @@ class DataFrameDataLoader:
         return files
 
     def _detect_source_format(self, source_files: dict[str, Path | list[Path]]) -> DataFormat:
-        for path in source_files.values():
-            paths = path if isinstance(path, list) else [path]
-            for entry in paths:
-                format_type = detect_data_format(entry)
-                if format_type == "parquet":
-                    return DataFormat.PARQUET
-                if format_type == "tbl":
-                    return DataFormat.CSV
-                stripped_suffix = strip_compression_suffix(entry).suffix.lower()
-                if stripped_suffix == ".arrow":
-                    return DataFormat.ARROW
-
+        entries = [
+            entry for paths in source_files.values() for entry in (paths if isinstance(paths, list) else [paths])
+        ]
+        if entries and all(detect_data_format(entry) == "parquet" for entry in entries):
+            return DataFormat.PARQUET
+        if entries and all(strip_compression_suffix(entry).suffix.lower() == ".arrow" for entry in entries):
+            return DataFormat.ARROW
         return DataFormat.CSV
 
     def _convert_data(
