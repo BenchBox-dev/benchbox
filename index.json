@@ -68285,7 +68285,7 @@
         "tpcdi-reference-warehouses-datagen-045-check-20261219"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "TPC-DI step 40: Presto: ETL, visibility and full audit"
     },
     "tpcdi-27-platform-lakesail-20261120": {
