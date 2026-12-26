@@ -56608,6 +56608,13 @@
       "status": "done",
       "title": "Query Plan Documentation & Testing"
     },
+    "query-plan-guide-regression-example-cannot-fail-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Query plan guide: regression example can never fail"
+    },
     "query-plan-live-semantic-validation": {
       "claim": null,
       "needs": [],
