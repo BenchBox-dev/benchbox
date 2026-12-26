@@ -18,7 +18,11 @@ def server(version: str) -> tuple[DatabendTPCDIHooks, MagicMock]:
 
 @pytest.mark.parametrize(
     "version",
-    ["Databend Query v1.2.881-ca29960f5c(rust-1.94.0)", "Databend Query v1.2.925-patch-15-aaaa(rust-1.94.0)"],
+    [
+        "Databend Query v1.2.881-ca29960f5c(rust-1.94.0)",
+        "Databend Query v1.2.925-patch-15-aaaa(rust-1.94.0)",
+        "Databend Query v1.2.925-aaaa(rust-1.94.0)",
+    ],
 )
 def test_a_server_older_than_the_tested_one_is_refused(version):
     hooks, connection = server(version)
@@ -28,7 +32,11 @@ def test_a_server_older_than_the_tested_one_is_refused(version):
 
 @pytest.mark.parametrize(
     "version",
-    ["Databend Query v1.2.925-patch-16-dbecd51bc5(rust-1.94.0)", "Databend Query v1.2.978-patch-1-3bca(rust-1.101.0)"],
+    [
+        "Databend Query v1.2.925-patch-16-dbecd51bc5(rust-1.94.0)",
+        "Databend Query v1.2.978-patch-1-3bca(rust-1.101.0)",
+        "Databend Query v1.2.926-3bca(rust-1.101.0)",
+    ],
 )
 def test_the_tested_server_and_newer_are_accepted(version):
     hooks, connection = server(version)
