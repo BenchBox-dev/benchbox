@@ -1015,7 +1015,9 @@ def test_databend_compose_pins_the_image_to_a_digest():
     import re
 
     compose = (Path(__file__).resolve().parents[3] / "docker/databend/docker-compose.yml").read_text(encoding="utf-8")
-    assert re.search(r"image: \$\{DATABEND_IMAGE:-datafuselabs/databend:v[\d.]+@sha256:[0-9a-f]{64}\}", compose)
+    assert re.search(
+        r"image: \$\{DATABEND_IMAGE:-datafuselabs/databend:v[\d.]+(?:-patch-\d+)?@sha256:[0-9a-f]{64}\}", compose
+    )
     assert ":latest" not in compose
 
 
