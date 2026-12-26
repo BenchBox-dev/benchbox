@@ -7,7 +7,6 @@
     "README support line and changelog fragment updated; merged PR on develop with required CI and hosted review SHIP.",
     "Platform results published through the normal path and its seed cells re-enabled."
   ],
-  "blocked_reason": "Deferred by owner 2026-12-17: no probed Presto connector gives row updates plus an atomic publish. Reopen when a connector or engine release provides both.",
   "context": "History: tpcdi-correction-plan-20261120 and earlier revisions of this item. Superseded text is not binding; the description, the plan item tpcdi-qualification-plan-20261216 and its recorded owner decisions govern. Reference warehouses: tpcdi-q-reference-warehouses-20261216 and docs/internal/tpcdi-platform-qualification.md (Reference warehouses).\n\n2026-12-16 engine survey: no probed Presto connector offers both row updates and an atomic publish, so no write strategy is chosen and Presto stays unadmitted; the SF0.01 pipeline run is partial. Choosing a connector and strategy is the first step of this delivery.\n\n2026-12-20: Presto gets an unadmitted profile and a cell in tpcdi-sql-discovery-run-20261220 (memory connector, shadow swap, rebuild). The owner deferral stands until that result is recorded here.\n\n2026-12-20: the discovery result (memory connector rebuild, publish and rollback) is recorded here; the owner deferral stands until an explicit owner resolution.\n\n2026-12-23: the profile and hooks are no longer in #5192. They are kept on local branch feat/tpcdi-remaining-sql-profiles and belong to this item. Discovery results and first remaining gap: https://github.com/BenchBox-dev/benchbox/pull/5250#issuecomment-7986693710 . Start after SQLGlot 30.41.0.5 is adopted.\n\n2026-12-25: the deferral reason is weaker than recorded. The replacement probe (run 51351512008) never included Presto; docs/internal/tpcdi-engine-survey.md records MERGE working on Presto 0.297 Iceberg; and the reader rule now needs each table change to appear whole, not each batch. Untested: MERGE under a concurrent reader and whether it covers all updates. Owner asked to lift the deferral for one reader test.",
   "decisions": [
     {
@@ -224,6 +223,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "a349fed9a5149146d27a61b20845e8bb",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T14:03:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4d848ad4bc08ccc18bfe50ad5f244d33",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
