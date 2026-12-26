@@ -6,7 +6,13 @@
     "Verify: make comment-policy-check and the tests for this script pass.",
     "Verify after merge: git log over the next 14 days on develop shows no new subject ending in an agent name; record the command and result."
   ],
-  "context": "The last criterion needs 14 days of merges. After the pull request merges, record the merge time and the exact git log command, mark the other criteria met, set not_before to the end of the window and release the claim. Finish only after that check passes.\n\nFiled 2026-12-25. The DeliveryQueue agent was told about the suffix on 2026-12-24, before #5320 merged with it, so a reminder alone did not work.\n\n2026-12-26: PR #5391 (a23d7fa6ce). 22 hook tests pass; the old script accepts the suffixes the new one refuses. Over the last 3000 develop subjects the new check refuses exactly the nine known ones. A real commit was refused, and the override passed the hook. Note for retests: pre-commit sets unstaged changes aside, so stage the script before trying a commit.",
+  "acceptance_met": [
+    "Tests fail on the old script and pass on the new one for subjects ending in CLAUDE, [CLAUDE] and CLAUDE (#123), and for one other agent name.",
+    "Negative check: tests show that a subject naming a product normally (for example 'docs: explain Claude Code setup') and an agent name in the body are still accepted.",
+    "Verify: a real commit attempt in a linked worktree with such a subject is refused, and the override variable still works.",
+    "Verify: make comment-policy-check and the tests for this script pass."
+  ],
+  "context": "The last criterion needs 14 days of merges. After the pull request merges, record the merge time and the exact git log command, mark the other criteria met, set not_before to the end of the window and release the claim. Finish only after that check passes.\n\nFiled 2026-12-25. The DeliveryQueue agent was told about the suffix on 2026-12-24, before #5320 merged with it, so a reminder alone did not work.\n\n2026-12-26: PR #5391 (a23d7fa6ce). 22 hook tests pass; the old script accepts the suffixes the new one refuses. Over the last 3000 develop subjects the new check refuses exactly the nine known ones. A real commit was refused, and the override passed the hook. Note for retests: pre-commit sets unstaged changes aside, so stage the script before trying a commit.\n\nPR #5391 merged 2026-12-26T15:13:45Z as 17765588d7. Only the 14-day check is left, due after 2027-01-09T15:14Z. Run: git fetch origin develop, then git log --format=\"%h %cI %s\" 17765588d7..origin/develop | grep -E \"(^|[[:space:]])\\\\[?(CLAUDE|CODEX|GEMINI|CHATGPT)\\\\]?([[:space:]]+\\\\(#[0-9]+\\\\))?$\". No output means it passes; record that and finish the item. A match from a worktree created before the merge is expected to be possible, because the hook runs the script in that worktree: check the branch base before treating it as a defect.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -25,6 +31,7 @@
     ".pre-commit-config.yaml",
     "https://github.com/BenchBox-dev/benchbox/pull/5320"
   ],
+  "not_before": "2027-01-09T15:14:00Z",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -66,6 +73,14 @@
       "op": "update",
       "op_id": "58b88429f8e346059563e58449ec024e",
       "session_id": "d253962a7e7942f1bcdc34095767091c"
+    },
+    {
+      "actor": "commit-suffix-20261226",
+      "at": "2026-12-26T15:14:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "48b1a137303647ecac786714ee2ec5b4",
+      "session_id": "0a1bad41d7ca4efaadbda0cfb1961bcc"
     }
   ]
 }
