@@ -64169,7 +64169,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Cut the time SQLGlot delivery spends rereading producer history"
     },
     "sqlglot-delivery-readiness-windows-flake-20261120": {

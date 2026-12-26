@@ -1,5 +1,12 @@
 {
-  "description": "Promoted from deferral 2 on sqlglot-delivery-queue-full-20261223: Found by an independent review on 2026-12-26. Real, but not worth its own pull request now.",
+  "acceptance": [
+    "Decision gate: the owner approves a design before any code. Stopping at the first older version, or reading only the newest runs, is already rejected because it can hide a delivery.",
+    "Verify: tests show the design still finds out-of-order versions, two hashes for the pinned version, older recovery attempts, suppressed versions, expired artifacts and incomplete pagination.",
+    "Verify: the median of the step named Verify the producer deliveries against the pin is recorded before and after; the target is under 30 seconds.",
+    "Guardrail: a slow, complete check is kept in preference to a fast, incomplete one; provenance checks are not weakened."
+  ],
+  "blocked_reason": "Waits for a design that is as complete as the full scan, or for the scan time to cause a real delay.",
+  "description": "collect_receipts() in scripts/sqlglot_delivery.py pages through every producer run and requests the jobs of every trusted attempt. The verification step took a median of about 180 seconds over 14 recent runs on 2026-12-26, and it grows with history.",
   "sessions": [
     {
       "actor": "write-guard-20261226",
@@ -7,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "e056d54ae967454d9d49f7a0e462e42a",
+      "session_id": "c1c6bb171e914df2bf34c38c877ec3bd"
+    },
+    {
+      "actor": "write-guard-20261226",
+      "at": "2026-12-26T17:59:44Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3e0fe010b38b4f80aa871901b3614e7d",
       "session_id": "c1c6bb171e914df2bf34c38c877ec3bd"
     }
   ]
