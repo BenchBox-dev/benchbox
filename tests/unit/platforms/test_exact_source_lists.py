@@ -13,8 +13,15 @@ import pyarrow.parquet as pq
 import pytest
 
 from benchbox.core.exceptions import ConfigurationError
+from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 from benchbox.platforms import athena, azure_synapse, bigquery, clickhouse_cloud, redshift
 from benchbox.platforms.base.data_loading import DataSourceResolver, parquet_loader_files
+from benchbox.platforms.dataframe.benchmark_mixin import DataFrameRunOptions, DataLoadingError
+from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
+from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
 from benchbox.platforms.datafusion import DataFusionAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.hardcharger import HardchargerAdapter
@@ -257,6 +264,161 @@ def test_every_local_adapter_refuses_an_inexact_list_before_using_its_connection
         adapter.create_external_tables(_Benchmark(paths), connection, tmp_path)
 
     assert not connection.mock_calls
+
+
+@pytest.mark.parametrize("data_format", ["csv", "parquet"])
+@pytest.mark.parametrize("table_mode", ["native", "external"])
+def test_datafusion_reads_exactly_the_listed_files(tmp_path: Path, data_format: str, table_mode: str) -> None:
+    shards = [_csv(tmp_path / "a" / "orders_1.csv", 1), _csv(tmp_path / "a" / "orders_2.csv", 2)]
+    _csv(tmp_path / "a" / "orders_3.csv", 30)
+    paths = [*shards, _csv(tmp_path / "b" / "orders_1.csv", 4, 5)]
+    benchmark = _Benchmark(paths)
+    adapter, connection = _open_locally(f"datafusion-{data_format}", table_mode, benchmark, tmp_path)
+
+    load = adapter.load_data if table_mode == "native" else adapter.create_external_tables
+    assert load(benchmark, connection, tmp_path)[0] == {"orders": 4}
+    assert connection.sql("SELECT id FROM orders ORDER BY id").to_pydict() == {"id": [1, 2, 4, 5]}
+
+
+@pytest.mark.parametrize("data_format", ["csv", "parquet"])
+@pytest.mark.parametrize("table_mode", ["native", "external"])
+@pytest.mark.parametrize("name", ["orders*", "orders[1]", "orders?"])
+@pytest.mark.parametrize("write", [_csv, None], ids=["csv", "parquet"])
+def test_datafusion_does_not_read_a_file_name_as_a_pattern(
+    tmp_path: Path, data_format: str, table_mode: str, name: str, write: Any
+) -> None:
+    if write is None:
+        _parquet(tmp_path / "orders1.parquet", 5)
+        source = _parquet(tmp_path / f"{name}.parquet", 3)
+    else:
+        _csv(tmp_path / "orders1.csv", 7, 8)
+        source = _csv(tmp_path / f"{name}.csv", 0, 1, 2)
+    benchmark = _Benchmark([source])
+    adapter, connection = _open_locally(f"datafusion-{data_format}", table_mode, benchmark, tmp_path)
+
+    (adapter.load_data if table_mode == "native" else adapter.create_external_tables)(benchmark, connection, tmp_path)
+
+    assert connection.sql("SELECT id FROM orders ORDER BY id").to_pydict() == {"id": [0, 1, 2]}
+
+
+def test_datafusion_reads_its_converted_file_from_a_folder_named_like_a_pattern(tmp_path: Path) -> None:
+    benchmark = _Benchmark([_csv(tmp_path / "orders.csv", 1, 2)])
+    adapter, connection = _open_locally("datafusion-parquet", "native", benchmark, tmp_path / "run[1]")
+    adapter.working_dir.mkdir(parents=True, exist_ok=True)
+
+    adapter.load_data(benchmark, connection, tmp_path)
+
+    assert connection.sql("SELECT id FROM orders ORDER BY id").to_pydict() == {"id": [1, 2]}
+
+
+def test_duckdb_external_view_reads_numbered_vortex_shards(tmp_path: Path) -> None:
+    shards = [_text(tmp_path / name) for name in ("orders.vortex", "orders.vortex.1")]
+    connection = MagicMock()
+    connection.execute.return_value.fetchone.return_value = (2,)
+
+    DuckDBAdapter(database_path=":memory:").create_external_tables(_Benchmark(shards), connection, tmp_path)
+
+    (view,) = [call.args[0] for call in connection.execute.call_args_list if "CREATE OR REPLACE VIEW" in call.args[0]]
+    assert all(f"read_vortex('{shard}')" in view for shard in shards)
+
+
+def test_duckdb_external_view_keeps_the_partition_column_of_numbered_shards(tmp_path: Path) -> None:
+    shards = [_parquet(tmp_path / "orders" / f"year={year}" / "part.parquet.1", 2) for year in (2024, 2025)]
+    benchmark = _Benchmark(shards)
+    columns = [{"name": "id", "type": "INTEGER"}, {"name": "year", "type": "INTEGER"}]
+    benchmark.get_schema = lambda: {"orders": {"columns": columns}}
+    connection = duckdb.connect()
+
+    DuckDBAdapter(database_path=":memory:").create_external_tables(benchmark, connection, tmp_path)
+
+    assert connection.execute("SELECT year, count(*) FROM orders GROUP BY year ORDER BY year").fetchall() == [
+        (2024, 2),
+        (2025, 2),
+    ]
+
+
+def test_polars_external_mode_reads_parquet_named_with_an_inner_number(tmp_path: Path) -> None:
+    paths = [_parquet(tmp_path / f"part.{index}.parquet", 2) for index in range(2)]
+
+    assert _load_locally("polars", "external", paths, tmp_path) == {"orders": 4}
+
+
+DATAFRAME_ADAPTERS = {
+    "polars": lambda directory: PolarsDataFrameAdapter(working_dir=str(directory)),
+    "pandas": lambda directory: PandasDataFrameAdapter(working_dir=str(directory)),
+    "datafusion": lambda directory: DataFusionDataFrameAdapter(working_dir=str(directory)),
+    "dask": lambda directory: DaskDataFrameAdapter(working_dir=str(directory), execution_engine="threaded"),
+}
+DATAFRAMES = pytest.mark.parametrize("platform", list(DATAFRAME_ADAPTERS))
+
+
+@DATAFRAMES
+@pytest.mark.parametrize("prefer_parquet", [True, False])
+@pytest.mark.parametrize("extension", ["csv", "parquet"])
+def test_dataframe_runs_refuse_a_repeated_path(
+    tmp_path: Path, platform: str, prefer_parquet: bool, extension: str
+) -> None:
+    good = _parquet(tmp_path / "customer.parquet")
+    source = _csv(tmp_path / "orders.csv", 1, 2) if extension == "csv" else _parquet(tmp_path / "orders.parquet")
+    benchmark = _Benchmark([source, source])
+    benchmark.tables = {"customer": [good], **benchmark.tables}
+    adapter = DATAFRAME_ADAPTERS[platform](tmp_path / "work")
+    options = DataFrameRunOptions(prefer_parquet=prefer_parquet, cache_dir=tmp_path / "cache")
+
+    with pytest.raises((ValueError, DataLoadingError), match=rf"'orders'.*orders\.{extension} more than once"):
+        adapter.load_benchmark_into_context(benchmark, tmp_path, scale_factor=1, options=options)
+
+    assert not adapter.get_context().list_tables()
+
+
+@DATAFRAMES
+def test_dataframe_table_loads_refuse_a_repeated_path(tmp_path: Path, platform: str) -> None:
+    source = _parquet(tmp_path / "orders.parquet")
+    adapter = DATAFRAME_ADAPTERS[platform](tmp_path / "work")
+    _write_manifest(tmp_path, ["orders.parquet", "orders.parquet"])
+
+    with pytest.raises(ValueError, match=REPEATED):
+        adapter.load_table(adapter.create_context(), "orders", [source, source])
+    with pytest.raises(ValueError, match=REPEATED):
+        adapter.load_tables_from_data_source(adapter.create_context(), tmp_path)
+
+
+@DATAFRAMES
+@pytest.mark.parametrize("name", ["orders*", "orders[1]", "orders?"])
+@pytest.mark.parametrize("extension", ["csv", "parquet"])
+def test_dataframe_runs_do_not_read_a_file_name_as_a_pattern(
+    tmp_path: Path, platform: str, name: str, extension: str
+) -> None:
+    if extension == "csv":
+        _csv(tmp_path / "orders1.csv", 7, 8)
+        source = _csv(tmp_path / f"{name}.csv", 0, 1, 2)
+    else:
+        _parquet(tmp_path / "orders1.parquet", 5)
+        source = _parquet(tmp_path / f"{name}.parquet", 3)
+    adapter = DATAFRAME_ADAPTERS[platform](tmp_path / "work")
+    options = DataFrameRunOptions(prefer_parquet=False)
+
+    context = adapter.load_benchmark_into_context(_Benchmark([source]), tmp_path, scale_factor=1, options=options)
+
+    assert adapter.get_row_count(context.get_table("orders").native) == 3
+
+
+def test_spark_dataframe_reads_escape_pattern_characters(tmp_path: Path) -> None:
+    adapter = object.__new__(PySparkDataFrameAdapter)
+    adapter._spark = MagicMock()
+
+    adapter.read_parquet(tmp_path / "orders[1]*.parquet")
+
+    adapter._spark.read.parquet.assert_called_once_with(f"{tmp_path}/orders\\[1\\]\\*.parquet")
+
+
+def test_a_manifest_source_list_with_a_repeated_path_is_refused(tmp_path: Path) -> None:
+    _parquet(tmp_path / "orders.parquet")
+    _write_manifest(tmp_path, ["orders.parquet", "orders.parquet"])
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+
+    with pytest.raises(ValueError, match=REPEATED):
+        benchmark._resolve_aggregate_source_path("orders", MagicMock(platform_name="pandas"), tmp_path, None)
 
 
 def test_native_mode_reads_an_empty_text_shard(tmp_path: Path) -> None:

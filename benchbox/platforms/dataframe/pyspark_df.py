@@ -8,6 +8,7 @@ import contextlib
 import io
 import logging
 import os
+import re
 import sys
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
@@ -73,6 +74,10 @@ def _with_aligned_decimals(table: Any) -> Any:
         if any(buffer is not None and buffer.address % field.type.byte_width for buffer in buffers):
             table = table.set_column(index, field, column.take(pa.array(range(len(column)), pa.int64())))
     return table
+
+
+def _spark_path(path: Path) -> str:
+    return re.sub(r"([*?\[\]{}])", r"\\\1", str(path))
 
 
 class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, PySparkExpr]):
@@ -259,7 +264,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
     ) -> PySparkLazyDF:
-        path_str = str(path)
+        path_str = _spark_path(path)
 
         reader = self.spark.read.option("delimiter", delimiter).option("header", str(has_header).lower())
 
@@ -284,7 +289,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         return StructType([StructField(name, StringType(), nullable=True) for name in column_names])
 
     def read_parquet(self, path: Path) -> PySparkLazyDF:
-        return self.spark.read.parquet(str(path))
+        return self.spark.read.parquet(_spark_path(path))
 
     def collect(self, df: PySparkLazyDF) -> PySparkDF:
         _ = df.count()

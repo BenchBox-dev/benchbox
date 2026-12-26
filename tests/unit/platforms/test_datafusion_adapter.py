@@ -448,7 +448,7 @@ class TestDataFusionAdapter:
             row_count = adapter._load_table_parquet(mock_conn, "test_table", [parquet_file], Path(tmpdir))
 
             assert row_count == 3
-            mock_conn.register_parquet.assert_called_once_with("test_table", str(parquet_file))
+            mock_conn.register_parquet.assert_called_once_with("test_table", parquet_file.absolute().as_uri())
 
     @patch("benchbox.platforms.datafusion.SessionContext")
     def test_load_table_parquet_with_multiple_parquet_files(self, mock_session_context):

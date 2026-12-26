@@ -323,7 +323,7 @@ class TestMultiFileCsvEmptyPrefixGuard:
             [shard_a, shard_b, shard_c],
             schema_clause="(col1 INT, col2 INT)",
             delimiter=",",
-            has_header=True,
+            header_flags=[True, True, True],
         )
 
         joined = "\n".join(conn.statements)
@@ -374,7 +374,7 @@ class TestMultiFileCsvEmptyPrefixGuard:
         for shard in shards:
             assert str(shard) in joined
 
-    def test_load_table_csv_keeps_glob_when_common_prefix_exists(self, adapter, tmp_path):
+    def test_load_table_csv_registers_each_shard_when_names_share_a_prefix(self, adapter, tmp_path):
         shard_dir = tmp_path / "csvshards_prefix"
         shard_dir.mkdir()
         shards = [
@@ -401,6 +401,7 @@ class TestMultiFileCsvEmptyPrefixGuard:
         )
 
         joined = "\n".join(conn.statements)
-        assert "lineitem.csv." in joined and "*" in joined
-        assert "UNION ALL" not in joined
-        assert "CREATE OR REPLACE VIEW lineitem AS" not in joined
+        assert "*'" not in joined
+        assert "CREATE OR REPLACE VIEW lineitem AS" in joined
+        for shard in shards:
+            assert str(shard) in joined

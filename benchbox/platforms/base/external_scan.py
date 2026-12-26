@@ -101,7 +101,9 @@ def text_scan(
 
 
 def _hive_scan_expression(source_paths: list[Path], table_name: str | None, benchmark: Any | None) -> str | None:
-    if not all(path.suffix == ".parquet" for path in source_paths) or not hive_partition_keys(source_paths[0]):
+    from benchbox.utils.file_format import detect_data_format
+
+    if detect_data_format(source_paths[0]) != "parquet" or not hive_partition_keys(source_paths[0]):
         return None
     schemas = {name.casefold(): columns for name, columns in get_benchmark_schema_columns(benchmark).items()}
     columns = {column["name"]: column["type"] for column in schemas.get((table_name or "").casefold(), [])}

@@ -333,7 +333,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         temporal_columns: dict[str, str] | None = None,
     ) -> DataFusionLazyDF:
         path = Path(path)
-        path_str = str(path)
+        path_str = path.absolute().as_uri()
         format_type = detect_data_format(path)
 
         if format_type == "tbl":
@@ -380,7 +380,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         has_header: bool,
         column_names: list[str] | None,
     ) -> DataFusionLazyDF | None:
-        path_str = str(path)
+        path_str = path.absolute().as_uri()
         extension = strip_compression_suffix(path).suffix
 
         try:
@@ -469,7 +469,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         return df
 
     def read_parquet(self, path: Path) -> DataFusionLazyDF:
-        return self.session_ctx.read_parquet(str(path))
+        return self.session_ctx.read_parquet(path.absolute().as_uri())
 
     def collect(self, df: DataFusionLazyDF) -> DataFusionDF:
         batches = df.collect()

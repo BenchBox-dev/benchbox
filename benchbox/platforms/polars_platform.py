@@ -349,11 +349,12 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         return self.load_data(benchmark, connection, data_dir)
 
     def _detect_file_format(self, file_paths: list[Path]) -> tuple[str, str]:
-        from benchbox.platforms.base.utils import detect_file_format
+        from benchbox.utils.file_format import detect_data_format
 
-        format_info = detect_file_format(file_paths)
-        format_type = "parquet" if format_info.format_type == "parquet" else "csv"
-        return format_type, format_info.delimiter
+        file_format = detect_data_format(file_paths[0])
+        if file_format == "parquet":
+            return "parquet", ""
+        return "csv", "|" if file_format == "tbl" else ","
 
     def _load_table(
         self,

@@ -785,9 +785,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 row_count = self._load_table_delta(connection, table_name_lower, file_paths[0])
             elif dir_format == "iceberg":
                 row_count = self._load_table_iceberg(connection, table_name_lower, file_paths[0])
-            elif self.data_format == "parquet" or (
-                self.table_mode == "external" and self._is_parquet_file(file_paths[0])
-            ):
+            elif self.data_format == "parquet" or self._is_parquet_file(file_paths[0]):
                 row_count = self._load_table_parquet(
                     connection,
                     table_name_lower,
@@ -907,39 +905,17 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             file_paths,
             benchmark if benchmark is not None else NO_BENCHMARK,
         )
-        if len(set(header_flags)) > 1 or (self.table_mode == "external" and len(file_paths) > 1):
+        if len(file_paths) > 1:
             return self._create_external_table_union(
                 connection,
                 table_name,
                 file_paths,
                 schema_clause=schema_clause,
                 delimiter=delimiter,
-                has_header=header_flags,
+                header_flags=header_flags,
             )
 
-        if len(file_paths) > 1:
-            parent_dir = file_paths[0].parent
-            if all(f.parent == parent_dir for f in file_paths):
-                common_prefix = os.path.commonprefix([f.name for f in file_paths])
-                if common_prefix:
-                    location = str(parent_dir / f"{common_prefix}*")
-                    self.log_very_verbose(f"Using glob pattern for {table_name}: {location}")
-                else:
-                    return self._create_external_table_union(
-                        connection,
-                        table_name,
-                        file_paths,
-                        schema_clause=schema_clause,
-                        delimiter=delimiter,
-                        has_header=dialect.has_header,
-                    )
-            else:
-                location = str(file_paths[0])
-                self.log_verbose(
-                    f"Warning: Multiple files in different directories for {table_name}, using first file only"
-                )
-        else:
-            location = self._file_location(file_paths[0])
+        location = self._file_location(file_paths[0])
 
         options = [
             f"'has_header' '{str(dialect.has_header).lower()}'",
@@ -970,8 +946,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             self.log_verbose(f"Error counting rows in {table_name}: {e}")
             raise RuntimeError(f"Failed to count rows in {table_name}: {e}") from e
 
-    def _file_location(self, path: Path) -> str:
-        return path.absolute().as_uri() if self.table_mode == "external" else str(path)
+    @staticmethod
+    def _file_location(path: Path) -> str:
+        return path.absolute().as_uri()
 
     def _create_external_table_union(
         self,
@@ -981,9 +958,8 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         *,
         schema_clause: str,
         delimiter: str,
-        has_header: bool | Sequence[bool],
+        header_flags: Sequence[bool],
     ) -> int:
-        header_flags = [has_header] * len(file_paths) if isinstance(has_header, bool) else list(has_header)
         shard_table_names: list[str] = []
         for index, shard_path in enumerate(file_paths):
             shard_options_clause = ", ".join(
@@ -1011,8 +987,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         try:
             connection.sql(view_sql)
             self.log_very_verbose(
-                f"Created external table view {table_name} unioning {len(shard_table_names)} shard(s) "
-                "(no shared filename prefix; avoiding parent-glob to keep row counts correct)"
+                f"Created external table view {table_name} unioning {len(shard_table_names)} shard(s)"
             )
         except Exception as e:
             self.log_verbose(f"Error creating union view {table_name}: {e}")
@@ -1108,7 +1083,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                         renamed = batch.rename_columns([c.lower() for c in batch.schema.names])
                         writer.write_batch(renamed)
                         row_count += renamed.num_rows
-                connection.register_parquet(table_name, str(norm_path))
+                connection.register_parquet(table_name, self._file_location(norm_path))
                 return row_count
             row_count = pq.read_metadata(file_paths[0]).num_rows
             connection.register_parquet(table_name, parquet_path)
@@ -1127,7 +1102,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         parquet_file = self.working_dir / f"{table_name}.parquet"
         self.working_dir.mkdir(exist_ok=True)
         pq.write_table(combined, parquet_file, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE)
-        connection.register_parquet(table_name, str(parquet_file))
+        connection.register_parquet(table_name, self._file_location(parquet_file))
         return combined.num_rows
 
     @staticmethod
@@ -1270,7 +1245,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
 
     def _register_parquet_or_cleanup(self, connection: Any, table_name: str, parquet_file: Path) -> None:
         try:
-            connection.register_parquet(table_name, str(parquet_file))
+            connection.register_parquet(table_name, self._file_location(parquet_file))
         except Exception as e:
             try:
                 if parquet_file.exists():

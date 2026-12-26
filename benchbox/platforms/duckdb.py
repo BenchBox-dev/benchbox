@@ -25,6 +25,7 @@ from benchbox.utils.duckdb_extensions import (
     finish_unfinished_result,
 )
 from benchbox.utils.duckdb_lambda import duckdb_query_text
+from benchbox.utils.file_format import detect_data_format
 from benchbox.utils.printing import diagnostic, emit
 
 from .base import DriverIsolationCapability, PlatformAdapter
@@ -243,7 +244,7 @@ def _try_vortex_scan(
     for path in source_paths:
         if path.is_dir():
             vortex_paths.extend(sorted(path.glob("*.vortex")))
-        elif path.suffix.lower() == ".vortex":
+        elif detect_data_format(path) == "vortex":
             vortex_paths.append(path)
     if not vortex_paths:
         return None
