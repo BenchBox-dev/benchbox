@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The cause is stated with evidence: which cached data was dropped, by what, and whether a separate Spark application can hit it.",
+    "It is shown whether a reader can only get an error or could get wrong rows.",
+    "The fix is merged, or an engine fault is recorded with the owner decision and the upstream issue.",
+    "The reader test passes without a retry, a tolerance or a setting used only for TPC-DI."
+  ],
+  "description": "In CI job 160690641757 (PR #5390, whose changes cannot cause it), test_pyspark_sql_reader_sees_each_step_only_before_or_after_a_replacement failed with SparkException: Block rdd_2619_18 does not exist, raised under Delta Snapshot.filesForScan while another thread published with INSERT OVERWRITE. An earlier probe on the same publication code saw 0 failures in 6,766 overlapping reads (run 51957750215).",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T16:31:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "016e2f1135c652663f216f7eaa3c59b7",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    }
+  ]
+}
