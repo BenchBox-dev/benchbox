@@ -9,6 +9,17 @@
     "Guardrails: every supported edit format, the override variables and fail-open behaviour stay as they are; no cache outlives one guard process; no gate is bypassed and no stand-in review is posted by an agent."
   ],
   "context": "Agreed with an independent reviewer on 2026-12-26. Residual worktree gap 2 (release-line refspec) is separate work on worktree-and-primary-clone-guard-residual-gaps-20261118.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T17:27:51Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2026-12-26, BenchBox agent session",
+      "text": "Make the write-guard pull request (two caches, one regression test, documentation corrections) and merge it when the checks pass."
+    }
+  ],
   "description": "scripts/primary_clone_write_guard.py ran git rev-parse and git worktree list again for every file in an edit. With about 200 registered worktrees, a ten-file edit took a median of 617 to 866 ms. Cache the common directory per folder and the worktree list per repository for the life of one guard process. Also correct docs/agent/primary-clone-guard.md where it claims more coverage than the guard has: conflict:// targets, omp not showing the failed-open message, silent Git failures, and omp sessions started in a subfolder.",
   "sessions": [
     {
@@ -17,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "930b2720ed7646009ece33bef512e515",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T17:27:52Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "0316b6c8ac0e40fe9b982571decf5d83",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
