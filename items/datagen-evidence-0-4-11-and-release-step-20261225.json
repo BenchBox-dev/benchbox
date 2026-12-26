@@ -6,7 +6,12 @@
     "SSB SF 1 and H2ODB SF 1, which have no rows for 0.4.9 to 0.4.11, either get evidence or are listed as deliberately uncovered.",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
-  "context": "Confirmed 2026-12-25: benchbox/utils/datagen_scale_evidence.py on develop lists 0.4.5, 0.4.6, 0.4.7, 0.4.9, 0.4.10; v0.6.0 lists only 0.4.5 and allows >=0.4.5,<0.5, so 0.6.0 users have the gap today and only an upgrade fixes it. Also benchbox/utils/datagen_contract.py evidence_class_for, core/expected_results/row_count_references.py, core/results/integrity_validator.py. Tools: datagen-contract.yml with release=0.4.11, record_datagen_scale_evidence.py --release 0.4.11 --apply. The script writes TPC-H and TPC-DS rows only; add OBT and Vector Search by hand in UNCHANGED_SOURCE_EVIDENCE. Row-generating code is unchanged from 0.4.10 to 0.4.11 (vector_search.rs has no diff, synthetic/mod.rs changes tests only, tpcds_obt/mod.rs changes encoder set-up only), but the shared writer changed, so each row must also cite the publish guard and the 2,930 equal released digests. Related: datagen-contract-newest-issue-filing-20261219, datagen-contract-required-check-decision-20261219. Input to release-v0-6-1-decision-20261220.\n\n2026-12-26: the owner authorised this fix for 0.6.1 (choice dialog). In progress by the native data session (branch fix/release-blockers, or chore/datagen-evidence-0-4-11 for the evidence item). Do not start it elsewhere.",
+  "acceptance_met": [
+    "With 0.4.11 installed from PyPI, the TPC-H SF 1 and 10, TPC-DS SF 10, OBT SF 1 and 10, and Vector Search references at every scale apply, and data stamped by 0.4.10 is reused where the contracts are equal (tests).",
+    "The datagen-contract run URL and the source of every new row are recorded here.",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "Confirmed 2026-12-25: benchbox/utils/datagen_scale_evidence.py on develop lists 0.4.5, 0.4.6, 0.4.7, 0.4.9, 0.4.10; v0.6.0 lists only 0.4.5 and allows >=0.4.5,<0.5, so 0.6.0 users have the gap today and only an upgrade fixes it. Also benchbox/utils/datagen_contract.py evidence_class_for, core/expected_results/row_count_references.py, core/results/integrity_validator.py. Tools: datagen-contract.yml with release=0.4.11, record_datagen_scale_evidence.py --release 0.4.11 --apply. The script writes TPC-H and TPC-DS rows only; add OBT and Vector Search by hand in UNCHANGED_SOURCE_EVIDENCE. Row-generating code is unchanged from 0.4.10 to 0.4.11 (vector_search.rs has no diff, synthetic/mod.rs changes tests only, tpcds_obt/mod.rs changes encoder set-up only), but the shared writer changed, so each row must also cite the publish guard and the 2,930 equal released digests. Related: datagen-contract-newest-issue-filing-20261219, datagen-contract-required-check-decision-20261219. Input to release-v0-6-1-decision-20261220.\n\n2026-12-26: the owner authorised this fix for 0.6.1 (choice dialog). In progress by the native data session (branch fix/release-blockers, or chore/datagen-evidence-0-4-11 for the evidence item). Do not start it elsewhere.\n\n2026-12-26: #5375 merged as d849f9880b. TPC-H and TPC-DS rows come from https://github.com/BenchBox-dev/BenchBox/actions/runs/51883683044 (0.4.11 from PyPI, 239 parity tests passed, up to SF 10); OBT and Vector Search rows cite the unchanged generator source. On merged develop evidence_class_for is verified for 0.4.11 in all five cases that failed. Left: criterion 2, the library's docs/releasing.md must name the step; criterion 3, SSB, H2ODB and six other synthetic generators have no evidence above SF 0.2 for any release, which adopt-benchbox-datagen-0-4-11 documents as deliberate.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -50,6 +55,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a1016cd4093f4fc3b1953a1d89865cb1",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T04:32:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e88258b31ed1481bb9bb8a44c28b6224",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
