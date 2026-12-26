@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import logging
 import types
+from collections.abc import Iterable
 from typing import Any
 
 import click
@@ -24,6 +25,7 @@ from benchbox.core.benchmark_registry import (
 )
 from benchbox.core.data_organization.config import parse_file_layout
 from benchbox.core.execution_engine import UnsupportedExecutionEngineError, resolve_requested
+from benchbox.core.platform_config import adapter_capability
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.platforms import is_dataframe_platform, list_available_dataframe_platforms
@@ -61,6 +63,19 @@ def _reject_external_tuned(console: Any, logger: logging.Logger | None, ctx: cli
     if logger:
         logger.error("Invalid flag combination: --table-mode external with tuning enabled")
     ctx.exit(1)
+
+
+def _reject_external_options_in_native_mode(s: types.SimpleNamespace, platform: str, supplied: Iterable[str]) -> None:
+    if s.table_mode == "external":
+        return
+    names = ", ".join(sorted(adapter_capability(platform, "external_only_options").intersection(supplied)))
+    if not names:
+        return
+    console.print(f"[red]❌ Error: {names} can only be used with --table-mode external[/red]")
+    console.print("[yellow]Add --table-mode external, or remove the option to run on native tables[/yellow]")
+    if s.logger:
+        s.logger.error(f"External-only platform options in native mode: {names}")
+    s.ctx.exit(1)
 
 
 def _tuning_arg_is_tuning_bearing(tuning_arg: str | None) -> bool:
@@ -193,6 +208,8 @@ def _parse_plat_bench_options(s: types.SimpleNamespace) -> None:
 
     if s.table_mode == "external" and _tuning_arg_is_tuning_bearing(s.tuning):
         _reject_external_tuned(console, s.logger, s.ctx)
+    if s.explicit_platform_option_keys and (s.benchmark or s.table_mode_cli_supplied):
+        _reject_external_options_in_native_mode(s, s.platform_key, s.explicit_platform_option_keys)
 
 
 def _apply_benchmark_default_scale(s: types.SimpleNamespace) -> None:

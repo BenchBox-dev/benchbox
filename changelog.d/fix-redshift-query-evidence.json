@@ -24,6 +24,15 @@
       "platforms": [
         "redshift"
       ]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "lead": "Redshift external-table options now behave as asked in guided and native runs.",
+      "text": "A guided run that only reads external tables that already exist no longer asks for a cloud storage location; a run that creates them still does. `external_schema` and `external_table_action` given without `--table-mode external` now stop the run with an error that names the option, where they used to be ignored. The same settings in a saved credentials file do not stop a native run. Tested offline only, not on a live Redshift warehouse.",
+      "platforms": [
+        "redshift"
+      ]
     }
   ]
 }

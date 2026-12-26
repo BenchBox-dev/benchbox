@@ -34,9 +34,11 @@ from benchbox.cli.platform import (
     normalize_platform_name,
 )
 from benchbox.cli.platform_checks import check_and_setup_platform_credentials
+from benchbox.cli.platform_hooks import PlatformHookRegistry
 from benchbox.cli.presentation.system import display_system_recommendations
 from benchbox.cli.run_platform_resolution import (
     _interactive_resolve_mode_for_selected_platform,
+    _reject_external_options_in_native_mode,
     _reject_external_tuned,
     _tuning_arg_is_tuning_bearing,
 )
@@ -58,6 +60,7 @@ from benchbox.cli.tuning_runtime import (
     infer_runtime_tuning_mode,
 )
 from benchbox.cli.vendor_provenance_options import vendor_provenance_kwargs
+from benchbox.core.platform_config import config_attaches_external_tables
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL
 from benchbox.core.tpcdi.run_gate import scale_limit_warning
@@ -233,6 +236,9 @@ def _interactive_normal_flow(s: types.SimpleNamespace, system_profile: Any) -> N
     if sys.stdin.isatty() and sys.stdout.isatty():
         _interactive_prompt_platform_options(s)
     _interactive_cloud_setup_if_needed(s)
+    if sys.stdin.isatty() and sys.stdout.isatty():
+        _interactive_resolve_table_mode(s)
+    _interactive_prompt_cloud_location_if_needed(s)
 
     console.print("\n[bold]Step 4 of 6:[/bold] [cyan]Benchmark Configuration[/cyan]")
     console.print("Configuring benchmark parameters optimized for your system...")
@@ -271,7 +277,28 @@ def _interactive_resolve_data_organization(s: types.SimpleNamespace) -> None:
 
 def _run_stages_through_cloud_storage(s: types.SimpleNamespace) -> bool:
     mode = resolved_deployment_mode(s.database_config)
-    return PlatformRegistry.requires_cloud_storage_for_deployment(s.database_config.type, mode)
+    if not PlatformRegistry.requires_cloud_storage_for_deployment(s.database_config.type, mode):
+        return False
+    supplied = {k: v for k, v in s.parsed_platform_options.items() if k in s.explicit_platform_option_keys}
+    options = {**(s.database_config.options or {}), **supplied, "table_mode": s.table_mode}
+    return not config_attaches_external_tables(s.database_config.type, options)
+
+
+def _interactive_resolve_table_mode(s: types.SimpleNamespace) -> None:
+    from benchbox.cli.benchmarks import prompt_table_mode
+
+    if not s.table_mode_cli_supplied:
+        s.table_mode = prompt_table_mode(default_mode=s.table_mode)
+        if s.table_mode == "external" and _tuning_arg_is_tuning_bearing(s.tuning):
+            _reject_external_tuned(console, s.logger, s.ctx)
+    else:
+        console.print(f"[dim]Using table mode from CLI: {s.table_mode}[/dim]")
+
+    platform = s.database_config.type
+    specs = PlatformHookRegistry.list_option_specs(platform)
+    answers = getattr(s, "_interactive_platform_options", None) or {}
+    changed = {name for name, value in answers.items() if name in specs and value != specs[name].default}
+    _reject_external_options_in_native_mode(s, platform, changed | s.explicit_platform_option_keys)
 
 
 def _run_requires_platform_credentials(s: types.SimpleNamespace) -> bool:
@@ -299,10 +326,10 @@ def _interactive_cloud_setup_if_needed(s: types.SimpleNamespace) -> None:
             console.print(f"\n[red]❌ Cannot proceed without {s.database_config.type.upper()} credentials[/red]")
             console.print(f"\n[dim]To configure later: benchbox setup --platform {s.database_config.type}[/dim]")
             ctx.exit(1)
-    elif not stages_remotely:
-        return
 
-    if not stages_remotely or s.output:
+
+def _interactive_prompt_cloud_location_if_needed(s: types.SimpleNamespace) -> None:
+    if s.output or not _run_stages_through_cloud_storage(s):
         return
     default_output = None
     from benchbox.security.credentials import CredentialManager
@@ -392,17 +419,9 @@ def _interactive_collect_flags(
         prompt_query_subset,
         prompt_seed,
         prompt_table_format,
-        prompt_table_mode,
         prompt_validation_mode,
         prompt_verbose_output,
     )
-
-    if not s.table_mode_cli_supplied:
-        s.table_mode = prompt_table_mode(default_mode=s.table_mode)
-        if s.table_mode == "external" and _tuning_arg_is_tuning_bearing(s.tuning):
-            _reject_external_tuned(console, s.logger, s.ctx)
-    else:
-        console.print(f"[dim]Using table mode from CLI: {s.table_mode}[/dim]")
 
     _interactive_prompt_phases_queries(s, bench_manager, prompt_phases, prompt_query_subset)
 

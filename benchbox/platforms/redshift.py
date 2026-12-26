@@ -140,6 +140,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
     platform_timing_source = "redshift.sys_query_history"
     platform_timing_definition = "includes_fetch"
+    external_only_options = frozenset({"external_schema", "external_table_action"})
 
     def __init__(self, **config):
         super().__init__(**config)
@@ -175,7 +176,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         self.schema = config.get("schema") or "public"
         self.table_mode = config.get("table_mode") or self.table_mode
         self.external_schema = config.get("external_schema") or f"{self.schema}_external"
-        self.external_table_action = str(config.get("external_table_action") or "attach").strip().lower()
+        self.external_table_action = self._external_table_action(config)
         self._external_metadata_locations: dict[str, str] = {}
 
         self.connect_timeout = config.get("connect_timeout") if config.get("connect_timeout") is not None else 10
@@ -1484,7 +1485,15 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
     @property
     def attaches_external_tables(self) -> bool:
-        return self.table_mode == "external" and self.external_table_action == "attach"
+        return self.config_attaches_external_tables(vars(self))
+
+    @staticmethod
+    def _external_table_action(config: Mapping[str, Any]) -> str:
+        return str(config.get("external_table_action") or "attach").strip().lower()
+
+    @classmethod
+    def config_attaches_external_tables(cls, config: Mapping[str, Any]) -> bool:
+        return config.get("table_mode") == "external" and cls._external_table_action(config) == "attach"
 
     def validate_external_table_requirements(self) -> None:
         if self.external_table_action not in {"attach", "create"}:
