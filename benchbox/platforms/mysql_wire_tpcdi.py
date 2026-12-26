@@ -11,6 +11,7 @@ from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
 if TYPE_CHECKING:
     from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
 
+PREVIOUS_SUFFIX = "__previous"
 SOURCE_COLUMN_PREFIX = "src_"
 _SCHEMA_DDL = re.compile(r"^\s*CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\b", re.IGNORECASE)
 _NAMED_PARAMETER = re.compile(r"(?<![:\w]):([A-Za-z_]\w*)")
@@ -40,6 +41,7 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
     backslash_escapes = True
     text_type = "VARCHAR(65533)"
     skip_header_header = "skip_lines"
+    overwrite_clause = "INSERT OVERWRITE"
     replication_num = 1
     column_types: Mapping[str, str] = {"VARCHAR": "VARCHAR(65533)", "TIME": "VARCHAR(16)", "TIMESTAMP": "DATETIME(6)"}
 
@@ -123,23 +125,31 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
         self.execute(connection, f"DROP TABLE IF EXISTS {clone}")
         self.execute(connection, f"CREATE TABLE {clone} AS SELECT * FROM {table}{empty}")
 
-    def swap_statement(self, table: str, clone: str) -> str:
-        raise NotImplementedError(f"{self.platform} has no atomic table replacement")
+    def overwrite_statement(self, connection: Any, table: str, source: str) -> str:
+        rows = self.execute(connection, f"SHOW COLUMNS FROM {table}").fetchall()
+        columns = ", ".join(self.quoted(row[0]) for row in rows)
+        return f"{self.overwrite_clause} {table} ({columns}) SELECT {columns} FROM {source}"
 
     def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
+        targets = {table: clone for table, clone in swaps.items() if table.lower() != SHARED_APPEND_TABLE}
+        previous = {table: f"{table}{PREVIOUS_SUFFIX}" for table in targets}
+        for table, saved in previous.items():
+            self.clone_table(connection, table, saved)
         with self._visibility_lock:
-            swapped: list[tuple[str, str]] = []
+            written: list[str] = []
             try:
-                for table, clone in swaps.items():
-                    if table.lower() != SHARED_APPEND_TABLE:
-                        self.execute(connection, self.swap_statement(table, clone))
-                        swapped.append((table, clone))
+                for table, clone in targets.items():
+                    statement = self.overwrite_statement(connection, table, clone)
+                    written.append(table)
+                    self.execute(connection, statement)
                 for table, clone in swaps.items():
                     if table.lower() == SHARED_APPEND_TABLE:
                         self.execute(connection, f"INSERT INTO {table} SELECT * FROM {clone}")
             except BaseException:
-                for table, clone in reversed(swapped):
-                    self.execute(connection, self.swap_statement(table, clone))
+                for table in written:
+                    self.execute(connection, self.overwrite_statement(connection, table, previous[table]))
+                for saved in previous.values():
+                    self.drop_table(connection, saved)
                 raise
-            for clone in swaps.values():
-                self.drop_table(connection, clone)
+            for relation in (*swaps.values(), *previous.values()):
+                self.drop_table(connection, relation)

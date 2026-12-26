@@ -273,10 +273,10 @@ Every TPC-DI result carries this label: "Derived from TPC-DI. Not an audited TPC
 result; not comparable to TPC Benchmark Results."
 
 - **Platform and status.** TPC-DI is in beta. It runs in SQL mode on DuckDB,
-  DataFusion, ClickHouse Local (chDB), ClickHouse server, PostgreSQL, CedarDB, StarRocks, Doris, DuckLake, Trino and PySpark, and in DataFrame mode on Polars
+  DataFusion, ClickHouse Local (chDB), ClickHouse server, PostgreSQL, CedarDB, StarRocks, Doris, DuckLake, Hardcharger, GizmoSQL, Trino and PySpark, and in DataFrame mode on Polars
   (`--platform polars-df`), DataFusion 55.0.0 (`--platform datafusion-df`),
-  pandas 3.0.5 (`--platform pandas-df`) and PySpark 4.2.0
-  (`--platform pyspark-df`, which needs Java 17 or 21). A
+  pandas 3.0.5 (`--platform pandas-df`), Dask 2026.8.0 (`--platform dask-df`)
+  and PySpark 4.2.0 (`--platform pyspark-df`, which needs Java 17 or 21). A
   DataFrame run implements the ETL in the engine's DataFrame API, writes the
   warehouse to Delta Lake at each commit point inside the timed phases, and runs
   the unmodified audit in DuckDB over the Delta tables (audit engine
@@ -296,23 +296,31 @@ result; not comparable to TPC Benchmark Results."
   | ClickHouse Local, SQL | `clickhouse-local` | 4.5.0 | 10 |
   | ClickHouse server, SQL | `clickhouse-server` | 26.11 | 5 |
   | DuckLake, SQL (DuckDB runs the SQL) | `ducklake` | 2.0.1 | 5 |
+  | Hardcharger, SQL (DuckDB runs the SQL) | `hardcharger` | 2.15.1 | 5 |
+  | GizmoSQL, SQL (DuckDB runs the SQL) | `gizmosql` | 1.42.5 | 5 |
   | Polars, DataFrame | `polars-df` | 2.1.0 | 10 |
   | DataFusion, DataFrame | `datafusion-df` | 55.0.0 | 5 |
+  | pandas, DataFrame | `pandas-df` | 3.0.5 | 5 |
+  | Dask, DataFrame | `dask-df` | 2026.8.0 | 5 |
   | PostgreSQL, SQL | `postgresql` | 18.6 | 3 |
   | CedarDB, SQL | `cedardb` | v2026-12-02 | 3 |
   | StarRocks, SQL | `starrocks` | 4.1.8 | 3 |
-  | Doris, SQL | `doris` | 4.0.3 | 3 |
-  | pandas, DataFrame | `pandas-df` | 3.0.5 | 3 |
+  | Doris, SQL | `doris` | 4.0.3 | 5 |
   | Trino, SQL | `trino` | 484 | 3 |
   | PySpark, SQL | `pyspark --mode sql` | 4.2.0 | 3 |
   | PySpark, DataFrame | `pyspark-df` | 4.2.0 | 3 |
+
+  On Dask each step's output is collected into one frame for the Delta commit,
+  so the largest table must fit in memory on the client. Dask's incremental
+  updates are far slower than DuckDB's: about 136 s each at scale factor 3,
+  against about 1 s.
 
   At scale factor 5 the historical load runs out of CedarDB's working memory in the
   8 GiB container, and BenchBox's memory check refuses PySpark, which it
   estimates to need 18 GB.
   The ClickHouse Local version is the chDB package version. DataFusion,
-  Polars, pandas and PySpark DataFrame mode keep the warehouse in memory, so durability (clause 3.4.6)
-  is not claimed for them.
+  Polars, pandas, Dask and PySpark DataFrame mode keep the warehouse in memory,
+  so durability (clause 3.4.6) is not claimed for them.
 - **Trino settings.** Trino needs three things: an Iceberg catalog for the
   warehouse (`--platform-option catalog=iceberg`), a Hive catalog through which
   the staging files are read (`--platform-option source_catalog=hive`), and the
@@ -391,6 +399,13 @@ result; not comparable to TPC Benchmark Results."
   DuckLake is a table format on DuckDB: with `--platform ducklake`, DuckDB runs
   every TPC-DI statement and DuckLake stores and commits the tables. Do not read
   a DuckLake result as a second SQL engine.
+  Hardcharger is a DuckDB server: with `--platform hardcharger`, its DuckDB
+  engine runs every TPC-DI statement on the server, so do not read the result as
+  a second SQL engine. The server reads the generated source files by path, so it
+  must see the benchmark's data directory.
+  GizmoSQL (`--platform gizmosql`) is DuckDB served over Arrow Flight SQL, with
+  the same requirement: DuckDB runs the SQL, and the server must see the data
+  directory.
 
   TPC-DI runs once per invocation. `--iterations` above 1, warm-up runs, other
   phases and `--official` are refused.

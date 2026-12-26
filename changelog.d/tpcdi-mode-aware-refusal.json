@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Running TPC-DI on a platform in an execution mode it is not supported in (for example datafusion-df) now says which mode is supported instead of the general unavailable message."
+      "text": "Running TPC-DI on a platform in an execution mode it is not supported in (for example DuckDB in DataFrame mode) now says which mode is supported instead of the general unavailable message."
     }
   ]
 }

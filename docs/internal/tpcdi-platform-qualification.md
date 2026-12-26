@@ -99,6 +99,17 @@ statements (`split_audit_union_branches`). The 52-week market history window
 takes a per-row day offset, because Trino rejects an interval that mixes months
 and days. The largest scale factor tested is 3.
 
+### Dask (DataFrame mode)
+
+Dask runs the pandas transforms on four partitions on the default distributed
+engine, and collects each step's output into one pandas frame for the Delta
+commit. The adapter restores declared column types after shuffle, merge and
+`drop_duplicates`, which return decimals and strings as objects on that engine.
+The profile is `dask_df_tpcdi_rewrites.py`. On a 16 GB Linux host the
+incremental updates took about 136 s and 139 s at scale factor 3, and 154 s and
+155 s at scale factor 5, against about 1 to 2 s on DuckDB. The process tree
+peaked at 5.5 GB at scale factor 3 and 8.1 GB at scale factor 5.
+
 ## Data visibility
 
 While an incremental update runs, a reader can see part of a batch: some steps

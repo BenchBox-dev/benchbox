@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "TPC-DI on CedarDB computes the 52-week market history with a window over a numeric date key instead of a self-join. At scale factor 3 the run time on a hosted runner fell from 375 s to 67 s. No CedarDB TPC-DI results have been published yet, so nothing becomes incomparable."
+      "text": "TPC-DI on CedarDB computes the 52-week market history with a window over a numeric date key instead of a self-join. At scale factor 3 the run time on a hosted runner fell from 375 s to 67 s."
     }
   ]
 }

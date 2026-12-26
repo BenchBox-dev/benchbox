@@ -17,7 +17,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `clickhouse-local` | SQL | SQL | supported | admitted profile, SQL mode, chdb 4.5.0 |
 | `clickhouse-server` | SQL | SQL | supported | admitted profile, SQL mode, server 26.11 |
 | `cudf` | DataFrame | DataFrame | blocked | hardware |
-| `dask` | DataFrame | DataFrame | planned | tpcdi-dataframe-dask-20261220 |
+| `dask` | DataFrame | DataFrame | supported | admitted profile, DataFrame mode, dask 2026.8.0 |
 | `databend` | SQL | SQL | planned | tpcdi-local-family-coverage-20261220 |
 | `databricks` | DataFrame | SQL, DataFrame | blocked | cloud spend; tpcdi-30-platform-databricks-20261120 |
 | `databricks` | SQL | SQL, DataFrame | blocked | cloud spend; tpcdi-30-platform-databricks-20261120 |
@@ -39,10 +39,10 @@ A platform with no recorded disposition is `not evaluated`.
 | `fabric-spark` | SQL | SQL, DataFrame | blocked | cloud spend |
 | `fabric_dw` | SQL | SQL | blocked | cloud spend |
 | `firebolt` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
-| `gizmosql` | SQL | SQL | family | reuses the duckdb profile; tpcdi-local-family-coverage-20261220 |
+| `gizmosql` | SQL | SQL | supported | admitted profile, SQL mode, server 1.42.5 |
 | `glue` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `glue` | SQL | SQL, DataFrame | blocked | cloud spend |
-| `hardcharger` | SQL | SQL | family | reuses the duckdb profile; tpcdi-local-family-coverage-20261220 |
+| `hardcharger` | SQL | SQL | supported | admitted profile, SQL mode, server 2.15.1 |
 | `influxdb` | SQL | SQL | family | reuses the datafusion profile; tpcdi-local-family-coverage-20261220 |
 | `lakesail` | DataFrame | SQL, DataFrame | planned | tpcdi-dataframe-lakesail-20261220 |
 | `lakesail` | SQL | SQL, DataFrame | planned | tpcdi-27-platform-lakesail-20261120 |
