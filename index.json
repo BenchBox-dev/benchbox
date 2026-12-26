@@ -69691,7 +69691,8 @@
         "tpcdi-release-canary-release-gate-20261216",
         "tpcdi-review-a-ci-cost-20261226",
         "tpcdi-review-b-evidence-20261226",
-        "tpcdi-review-c-simplify-20261226"
+        "tpcdi-review-c-simplify-20261226",
+        "tpcdi-review-d-performance-20261226"
       ],
       "priority": "high",
       "status": "open",
