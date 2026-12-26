@@ -66070,10 +66070,15 @@
       "title": "Switch TPC-DS Base Dialect from ANSI to Netezza ✅"
     },
     "synapse-external-ddl-and-credentials-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T18:24:42Z",
+        "generation": "3de62e2ac828458380274ec48cbd7217",
+        "renewals": 0,
+        "worker": "external-tables-synapse"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Give Synapse text columns a length, avoid unsupported DROP syntax, and clean up old credentials"
     },
     "synapse-spark-apply-unified-tuning-signature-20261004": {
