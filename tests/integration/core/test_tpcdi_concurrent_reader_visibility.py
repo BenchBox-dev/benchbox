@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import functools
 import os
 import re
 import threading
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -31,6 +33,8 @@ DATAFRAME_ENGINES = ["polars", "datafusion", "pandas", "pyspark"]
 SCALE = 0.01
 BATCH = 2
 MINIMUM_OVERLAPPING_READS = 20
+EXCHANGE_READS = 8_000
+EXCHANGE_READERS = 4
 PARK_TIMEOUT_SECONDS = 120
 
 CURRENT_ROWS = "sum(CASE WHEN iscurrent THEN 1 ELSE 0 END)"
@@ -802,6 +806,7 @@ class MySqlWireEngine:
     hooks: TPCDIHooks
     connection: Any
     reader: Any
+    open_reader: Callable[[], Any]
 
     def spell(self, sql: str) -> str:
         with self.reader.cursor() as cursor:
@@ -860,43 +865,102 @@ def mysql_wire(request) -> Iterator[MySqlWireEngine]:
             database=database,
         )
     connection = adapter.create_connection()
-    reader = pymysql.connect(
-        host="localhost", port=port, user="root", password="", database=adapter.database, autocommit=True
+    open_reader = functools.partial(
+        pymysql.connect,
+        host="localhost",
+        port=port,
+        user="root",
+        password="",
+        database=adapter.database,
+        autocommit=True,
     )
+    reader = open_reader()
     try:
-        yield MySqlWireEngine(adapter.tpcdi_hooks(), connection, reader)
+        yield MySqlWireEngine(adapter.tpcdi_hooks(), connection, reader, open_reader)
     finally:
         reader.close()
         connection.close()
         adapter.drop_database()
 
 
-def test_mysql_wire_table_exchange_never_hides_the_table_from_another_connection(mysql_wire):
+def create_version(mysql_wire: MySqlWireEngine, table: str, version: int) -> None:
+    values = " UNION ALL ".join(f"SELECT {version} AS x" for _ in range(version))
+    mysql_wire.hooks.execute(
+        mysql_wire.connection, f"CREATE TABLE {table} PROPERTIES('replication_num' = '1') AS {values}"
+    )
+
+
+def test_mysql_wire_table_overwrite_never_hides_or_mixes_the_table_for_other_connections(mysql_wire):
     hooks, connection = mysql_wire.hooks, mysql_wire.connection
-    hooks.execute(connection, "CREATE TABLE exchanged PROPERTIES('replication_num' = '1') AS SELECT 1 AS x")
-    reads: list[Any] = []
+    for table, version in (("exchanged", 1), ("exchanged_one", 1), ("exchanged_two", 2)):
+        create_version(mysql_wire, table, version)
+    statements = [
+        hooks.overwrite_statement(connection, "exchanged", source) for source in ("exchanged_two", "exchanged_one")
+    ]
+    reads: list[list[Any]] = [[] for _ in range(EXCHANGE_READERS)]
     stop = threading.Event()
 
-    def read() -> None:
-        while not stop.is_set():
-            try:
-                reads.append(mysql_wire.query("SELECT count(*) FROM exchanged"))
-            except Exception as error:
-                reads.append(error)
+    def read(results: list[Any]) -> None:
+        reader = mysql_wire.open_reader()
+        try:
+            while not stop.is_set():
+                try:
+                    with reader.cursor() as cursor:
+                        cursor.execute("SELECT count(*), min(x), max(x) FROM exchanged")
+                        results.append(cursor.fetchone())
+                except Exception as error:
+                    results.append(("error", time.strftime("%H:%M:%S UTC", time.gmtime()), *error.args))
+        finally:
+            reader.close()
 
-    reader = threading.Thread(target=read)
-    reader.start()
+    readers = [threading.Thread(target=read, args=(results,)) for results in reads]
+    for reader in readers:
+        reader.start()
     try:
-        for _ in range(50):
-            hooks.clone_table(connection, "exchanged", "exchanged__shadow")
-            hooks.publish(connection, {"exchanged": "exchanged__shadow"})
+        published = 0
+        while sum(map(len, reads)) < EXCHANGE_READS and all(reader.is_alive() for reader in readers):
+            hooks.execute(connection, statements[published % 2])
+            published += 1
     finally:
         stop.set()
-        reader.join()
+        for reader in readers:
+            reader.join()
 
-    assert len(reads) >= MINIMUM_OVERLAPPING_READS
-    failures = [read for read in reads if read != (1,)]
-    assert not failures, f"{len(failures)} of {len(reads)} reads failed, first: {failures[0]!r}"
+    total = sum(map(len, reads))
+    failures = [read for results in reads for read in results if read not in ((1, 1, 1), (2, 2, 2))]
+    assert total >= EXCHANGE_READS
+    assert not failures, f"{len(failures)} of {total} reads failed, first five: {failures[:5]!r}"
+
+
+@pytest.mark.parametrize("failing_write", range(4), ids=["first", "second", "third", "message_append"])
+def test_mysql_wire_publication_that_fails_at_any_write_restores_every_table(mysql_wire, monkeypatch, failing_write):
+    hooks, connection = mysql_wire.hooks, mysql_wire.connection
+    tables = ("first_target", "second_target", "third_target", "dimessages")
+    for table in tables:
+        create_version(mysql_wire, table, 1)
+        create_version(mysql_wire, f"{table}__shadow", 2)
+    execute = hooks.execute
+    writes: list[str] = []
+
+    def failing_execute(connection: Any, sql: str, parameters: Any = None) -> Any:
+        if not sql.startswith("INSERT"):
+            return execute(connection, sql, parameters)
+        writes.append(sql)
+        if len(writes) != failing_write + 1:
+            return execute(connection, sql, parameters)
+        if "__shadow" in sql and sql.startswith("INSERT OVERWRITE"):
+            execute(connection, sql, parameters)
+        raise RuntimeError("injected publication failure")
+
+    monkeypatch.setattr(hooks, "execute", failing_execute)
+    with pytest.raises(RuntimeError, match="injected"):
+        hooks.publish(connection, {table: f"{table}__shadow" for table in tables})
+
+    for table in tables:
+        assert mysql_wire.query(f"SELECT count(*), min(x), max(x) FROM {table}") == (1, 1, 1), table
+    with mysql_wire.reader.cursor() as cursor:
+        cursor.execute("SHOW TABLES")
+        assert not [name for (name,) in cursor.fetchall() if name.endswith("__previous")]
 
 
 def test_mysql_wire_reader_on_a_separate_connection_follows_the_specification(mysql_wire, staging, monkeypatch):

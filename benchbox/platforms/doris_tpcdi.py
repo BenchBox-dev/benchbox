@@ -18,6 +18,7 @@ _CREATE_AS = re.compile(r"\A(\s*CREATE (?:TEMPORARY )?TABLE [\w`.]+) AS\s", re.I
 class DorisTPCDIHooks(MySqlWireTPCDIHooks):
     platform = "doris"
     skip_header_header = "skip_lines"
+    overwrite_clause = "INSERT OVERWRITE TABLE"
 
     def open_visibility_connection(self, connection: Any) -> Any:
         adapter: Any = self._adapter
@@ -26,9 +27,6 @@ class DorisTPCDIHooks(MySqlWireTPCDIHooks):
     def _run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None) -> Any:
         sql = _CREATE_AS.sub(rf'\1 PROPERTIES ("replication_num" = "{self.replication_num}") AS ', sql, count=1)
         return super()._run(raw, sql, parameters)
-
-    def swap_statement(self, table: str, clone: str) -> str:
-        return f"ALTER TABLE {table} REPLACE WITH TABLE {clone}"
 
     def stream_load(self, relation: str, headers: Mapping[str, str], path: str) -> None:
         adapter: Any = self._adapter

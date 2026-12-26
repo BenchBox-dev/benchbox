@@ -25,6 +25,9 @@ class Connection:
     def cursor(self) -> Connection:
         return self
 
+    def fetchall(self) -> list[tuple[str]]:
+        return [("Id",), ("Name",)]
+
     def execute(self, sql: str) -> Connection:
         if sql.startswith("CREATE TABLE IF NOT EXISTS"):
             self.wrapped.append(sql)
@@ -49,27 +52,52 @@ class Adapter:
 SWAPS = {"DImessages": "DImessages__shadow", "DimCustomer": "DimCustomer__shadow"}
 
 
-def test_publish_exchanges_each_table_then_appends_the_messages():
+def overwrite(source: str) -> str:
+    return f"INSERT OVERWRITE DimCustomer (`Id`, `Name`) SELECT `Id`, `Name` FROM {source}"
+
+
+def writes(connection: Connection) -> list[str]:
+    return [sql for sql in connection.statements if sql.startswith("INSERT")]
+
+
+def test_publish_overwrites_each_table_then_appends_the_messages():
     connection = Connection()
 
     StarRocksTPCDIHooks(Adapter()).publish(connection, SWAPS)
 
-    assert connection.statements == [
-        "ALTER TABLE DimCustomer SWAP WITH DimCustomer__shadow",
+    assert writes(connection) == [
+        overwrite("DimCustomer__shadow"),
         "INSERT INTO DImessages SELECT * FROM DImessages__shadow",
+    ]
+    assert connection.statements[-3:] == [
         "DROP TABLE IF EXISTS DImessages__shadow",
         "DROP TABLE IF EXISTS DimCustomer__shadow",
+        "DROP TABLE IF EXISTS DimCustomer__previous",
     ]
 
 
-def test_publish_exchanges_tables_back_when_the_message_append_fails():
+def test_publish_restores_the_saved_tables_when_the_message_append_fails():
     connection = Connection(fail_on="INSERT INTO DImessages ")
 
     with pytest.raises(RuntimeError, match="injected"):
         StarRocksTPCDIHooks(Adapter()).publish(connection, SWAPS)
 
-    swap = "ALTER TABLE DimCustomer SWAP WITH DimCustomer__shadow"
-    assert connection.statements == [swap, "INSERT INTO DImessages SELECT * FROM DImessages__shadow", swap]
+    assert writes(connection) == [
+        overwrite("DimCustomer__shadow"),
+        "INSERT INTO DImessages SELECT * FROM DImessages__shadow",
+        overwrite("DimCustomer__previous"),
+    ]
+    assert connection.statements[-1] == "DROP TABLE IF EXISTS DimCustomer__previous"
+
+
+def test_publish_keeps_the_saved_table_when_restoring_it_fails():
+    connection = Connection(fail_on="INSERT OVERWRITE DimCustomer ")
+
+    with pytest.raises(RuntimeError, match="injected"):
+        StarRocksTPCDIHooks(Adapter()).publish(connection, SWAPS)
+
+    assert "DROP TABLE IF EXISTS DimCustomer__previous" not in connection.statements[-2:]
+    assert connection.statements[-1] == overwrite("DimCustomer__previous")
 
 
 def test_only_the_appended_table_is_cloned_empty():
