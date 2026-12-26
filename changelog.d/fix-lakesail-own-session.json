@@ -10,6 +10,11 @@
       "category": "fixed",
       "breaking": false,
       "text": "LakeSail accepts --platform-option table_format=delta and creates Delta tables, using an absolute spark-warehouse directory unless spark.sql.warehouse.dir is set."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "LakeSail and PySpark DataFrame mode refuse --platform-option table_format instead of ignoring it."
     }
   ]
 }

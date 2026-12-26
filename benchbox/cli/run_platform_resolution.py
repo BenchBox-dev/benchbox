@@ -69,6 +69,9 @@ def _tuning_arg_is_tuning_bearing(tuning_arg: str | None) -> bool:
     return tuning_arg.strip().lower() != "notuning"
 
 
+SQL_ONLY_PLATFORM_OPTIONS = {"lakesail": frozenset({"table_format"}), "pyspark": frozenset({"table_format"})}
+
+
 def _apply_dataframe_suffix_mode(s: types.SimpleNamespace) -> None:
     if s.mode is None and s.platform:
         s.mode = get_platform_alias_mode(s.platform.partition(":")[0])
@@ -126,6 +129,20 @@ def _apply_gateway_option(s: types.SimpleNamespace) -> None:
         s.ctx.exit(1)
 
 
+def _refuse_sql_only_options_in_dataframe_mode(s: types.SimpleNamespace) -> None:
+    unused = SQL_ONLY_PLATFORM_OPTIONS.get(s.platform_key or "", frozenset()) & s.explicit_platform_option_keys
+    if s.mode != "dataframe" or not unused:
+        return
+    message = (
+        f"--platform-option {', '.join(sorted(unused))} applies to SQL mode only; "
+        f"{s.platform_key} DataFrame mode does not use it. Remove it, or run with --mode sql."
+    )
+    console.print(f"[red]❌ {message}[/red]")
+    if s.logger:
+        s.logger.error(message)
+    s.ctx.exit(1)
+
+
 def _parse_plat_bench_options(s: types.SimpleNamespace) -> None:
     s.logger, s.verbosity_settings = setup_verbose_logging(s.verbose, quiet=bool(s.quiet))
     set_quiet_output(s.verbosity_settings.quiet)
@@ -162,6 +179,7 @@ def _parse_plat_bench_options(s: types.SimpleNamespace) -> None:
             if s.logger:
                 s.logger.error(f"Platform option error: {exc}")
             s.ctx.exit(1)
+    _refuse_sql_only_options_in_dataframe_mode(s)
     _apply_deployment_selector_option(s)
     _apply_gateway_option(s)
 
