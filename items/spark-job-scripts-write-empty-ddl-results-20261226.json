@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The behaviour is recorded from a real local Spark run with versions.",
+    "DDL and queries both succeed through each script, or the item records why no change was needed.",
+    "External-mode CSV either loads the right columns or is refused before upload."
+  ],
+  "description": "## Problem\nThe EMR Serverless and Dataproc job scripts write every statement's result as JSON. DDL returns no columns, and Spark may refuse to write that, so table creation would fail as a job. Not run; a local attempt was refused for low memory.\n\n## Change\nRun the exact scripts on local Spark first. If they fail, run DDL without writing a result, and share the repeated script text.\n\n## Decision gates\n- If the scripts work on the Spark versions these services offer, record that and close without a change.\n- Check external-mode CSV in the same run: refuse it before upload if the statement has no delimiter, header or columns.\n- Start after the managed Spark branch merges.\n\n## Verification rubric\nPass: a real local Spark run of each script succeeds for CREATE, DROP and SELECT, and the SELECT result is unchanged.\nFail: a query failure is hidden, or the evidence comes only from a stub.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
+  "sessions": [
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:17:29Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d2a07c9f4c9a4f50a40e9a5de6746d16",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    }
+  ]
+}
