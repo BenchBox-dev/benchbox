@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import subprocess
+from pathlib import Path
 from typing import Any
 
 from benchbox.core.deployment import deployment_class, select_adapter_deployment
@@ -242,6 +243,9 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
 
         if self.disable_cache:
             conf["spark.sql.inMemoryColumnarStorage.enabled"] = "false"
+
+        if self.table_format == "delta":
+            conf["spark.sql.warehouse.dir"] = str(Path("spark-warehouse").resolve())
 
         conf.update(self.spark_config)
 

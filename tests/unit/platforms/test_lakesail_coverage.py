@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -178,6 +179,18 @@ class TestLakeSailGetSparkConf:
         adapter = LakeSailAdapter(spark_config={"custom.key": "custom_val"})
         conf = adapter._get_spark_conf()
         assert conf["custom.key"] == "custom_val"
+
+    def test_delta_tables_get_an_absolute_warehouse_directory(self, mock_pyspark):
+        from benchbox.platforms.lakesail import LakeSailAdapter
+
+        delta = LakeSailAdapter(table_format="delta")._get_spark_conf()
+        chosen = LakeSailAdapter(
+            table_format="delta", spark_config={"spark.sql.warehouse.dir": "/srv/wh"}
+        )._get_spark_conf()
+
+        assert Path(delta["spark.sql.warehouse.dir"]).is_absolute()
+        assert chosen["spark.sql.warehouse.dir"] == "/srv/wh"
+        assert "spark.sql.warehouse.dir" not in LakeSailAdapter()._get_spark_conf()
 
 
 class TestLakeSailCreateSparkSession:
