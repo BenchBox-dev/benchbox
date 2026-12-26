@@ -7,6 +7,17 @@
   ],
   "blocked_reason": "Needs the owner to name or approve an endpoint and a small Iceberg table, and to approve the time and spending limits.",
   "context": "Where it stands: the check is written, tested offline and on develop. It has never run live. A setup plan is proposed below; the owner has not approved it or any spending.\n\nProposed plan (prices are AWS public on-demand list prices for us-east-2, read 2026-12-26, before tax):\n- Endpoint: temporary single-node rg.large on the current track, $0.3801 an hour; about $1.20 for 3 hours including S3 and a public address. RG because the original report was about provisioned and RG, and a flat price bounds the cost by lifetime. Alternatives: ra3.large $0.543 an hour plus $5 per TB scanned; Serverless 8 RPU $2.88 per active hour with a 12 RPU-hour usage limit.\n- Limits: 3 hours lifetime, US$5 in total, one run, 10 minutes for the check.\n- Create, all tagged benchbox-live-check: cluster, security group open only to the test machine, private bucket, Glue database, IAM role limited to those two, and one Iceberg table of about 10 million generated rows written by Redshift (CREATE TABLE ... USING ICEBERG through an external schema, into an empty S3 prefix).\n- Order: read-only look at identity, permissions, network and quota; create the cluster; SELECT version() must be 1.0.613398 or later (patch 208, released 2026-12-14; it may not be in every region yet), otherwise delete and stop; create the table; back up and switch the saved login; run once; delete everything whether it passes or fails; confirm it is gone; restore the login; record verdict and cost.\n\nOpen owner decision: which endpoint type will run SF1000 (RG, RA3 or Serverless)? The plan assumes RG. A pass on a small cluster does not certify a larger one; repeat the check there first.\nNot known: whether the saved AWS key still works or may create these resources; whether the region has RG quota.\n\nLimits of a pass: one endpoint, one table, one query shape. BenchBox reads planning time from the same Redshift view as the check, so a match proves the figure reaches the result, not that Redshift measured it correctly.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T14:22:08Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner chat message, 2026-12-26, BenchBox agent session",
+      "text": "Redshift live testing is deferred for now; the other external-table efforts are completed first. No endpoint type, setup plan or spending is approved. Owner: \"Defer the Redshift live testing for now. Focus on completing the other efforts first.\""
+    }
+  ],
   "description": "## Problem\nBenchBox's Redshift measurement fixes (PRs 5214, 5245, 5280, 5304) have only been tested offline. Nothing shows that cache hits, query IDs, scanned bytes and planning time are right on a real endpoint, so no retest figure can be trusted yet.\n\n## Change\nRun the existing opt-in check once on the endpoint that will run SF1000. It sends the same SUM(column) six times with the result cache off, off, on, on, on, off, and compares each result with SYS_QUERY_HISTORY and SYS_EXTERNAL_QUERY_DETAIL. It creates, changes and deletes nothing.\nCommand: `BENCHBOX_REDSHIFT_CACHE_PROBE=external_schema.table.numeric_column uv run --extra redshift -- pytest tests/integration/platforms/test_redshift_external_live.py -m live_integration -n 0 -s`. The last two options matter: by default the printed evidence is lost when the test passes. Check the build with SELECT version() first; the test does not.\n\n## Decision gates (owner)\n1. Endpoint. The saved login does not lead to a usable one: approx-survey-remaining-legs records a connection timeout, and read-primitives-topn-live-cloud-check records that the endpoint no longer exists. The owner names an existing endpoint, or separately approves creating one with a spending limit and deletion steps.\n2. Table. A small existing Iceberg table, a few GB at most, that nothing writes to during the run. Creating one needs separate approval.\n3. Spend. Proposed: 10 minutes and US$5 in total. Not approved.\n4. If the check fails, the owner decides whether to fix and rerun. A rerun needs new approval.\n\n## Verification rubric\nPass: all six steps succeed; at least one query with the cache on is a cache hit; every uncached step reports scanned bytes; at least one uncached step reports planning time; hits, IDs, bytes and planning time all match the Redshift history for the same query ID.\nFail: any mismatch, missing or ambiguous history, or an unexpected cache hit.\nNot run: driver, login, patch level or table missing. Record this as not run, never as a pass.\n\n## Guardrails\n- Approval is for one named run. Never infer it from another item, an earlier approval or \"proceed\".\n- Never print or record credentials, account names or endpoint addresses. This tracker is public.\n- Keep raw output in a private log; record only the verdict, build, node type or RPU, and cost here.\n- Do not edit product code during the run. A mismatch becomes its own item, and the run stops.\n- Do not publish any figure from this item.\n- Stop at the first mismatch, at 10 minutes, or if the build is below patch 208. The script limits each statement to 60 seconds; nothing enforces the dollar limit, so estimate the cost before starting.",
   "links": [
     "tests/integration/platforms/test_redshift_external_live.py",
@@ -48,6 +59,14 @@
       "op": "update",
       "op_id": "8d7a0c3f1e154f389c3adeffeab689e1",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T14:22:08Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "93304f6fbf2847d88a25efc70be1f739",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
 }
