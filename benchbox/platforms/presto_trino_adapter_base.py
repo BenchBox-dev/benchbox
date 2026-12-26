@@ -19,6 +19,7 @@ from benchbox.platforms.presto_trino_bulk import BulkLoadSettings, bulk_load_tab
 from benchbox.platforms.presto_trino_utils import (
     fetch_columns,
     load_file_batches,
+    load_table_folder,
     normalize_existing_files,
     show_tables_lower,
     validate_catalog_exists,
@@ -533,6 +534,11 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
     ) -> tuple[int, int] | None:
         from benchbox.platforms.base.data_loading import resolve_csv_dialect
 
+        if self.requested_table_format in ("delta", "iceberg"):
+            paths = file_paths if isinstance(file_paths, list) else [file_paths]
+            missing = next((path for path in paths if not Path(path).exists()), None)
+            if missing is not None:
+                raise FileNotFoundError(f"table folder {missing} does not exist")
         valid_files = normalize_existing_files(file_paths)
         table_name_lower = table_name.lower()
 
@@ -555,6 +561,12 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
         qualified_table = f"{target_catalog}.{target_schema}.{table_name_lower}"
         columns = fetch_columns(cursor, qualified_table)
         column_types = [type_name for _, type_name in columns]
+
+        if any(path.is_dir() for path in valid_files):
+            if self.source_catalog:
+                self.logger.warning(f"External-table bulk load skipped for {qualified_table}: it is a table folder")
+            rows_loaded = sum(load_table_folder(cursor, path, qualified_table, columns=columns) for path in valid_files)
+            return rows_loaded, len(valid_files)
 
         if self.source_catalog:
             bulk_rows = bulk_load_table(
@@ -635,8 +647,12 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
 
                 except Exception as e:
                     error_str = str(e)
-                    self.logger.error(f"Failed to load {table_name}: {error_str[:100]}...")
                     self._log_memory_limit_guidance(error_str)
+                    if self.requested_table_format in ("delta", "iceberg") or any(
+                        path.is_dir() for path in normalize_existing_files(file_paths)
+                    ):
+                        raise RuntimeError(f"Failed to load {table_name} from its table folder: {e}") from e
+                    self.logger.error(f"Failed to load {table_name}: {error_str[:100]}...")
                     table_stats[table_name.lower()] = 0
 
             total_time = elapsed_seconds(start_time)

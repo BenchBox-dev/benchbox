@@ -86,6 +86,7 @@ tests/unit/platforms/test_clickhouse_user_settings.py
 tests/unit/platforms/test_gizmosql_lazy_import.py
 tests/unit/platforms/test_lakesail_adapter.py
 tests/unit/platforms/test_offline_adapter_missing_sdks.py
+tests/unit/platforms/test_presto_trino_open_tables.py
 tests/unit/platforms/test_questdb_subquery_rewrites_medium.py
 tests/unit/platforms/test_throughput_session_capability_sweep.py
 tests/unit/query_plans/test_captured_plan_content.py
