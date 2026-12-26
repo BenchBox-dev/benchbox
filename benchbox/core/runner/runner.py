@@ -35,7 +35,7 @@ from benchbox.core.contracts import (
     as_statistics_phase_runner,
 )
 from benchbox.core.generation_estimate import DATA_GENERATION, QUERY_GENERATION, announce_generation_estimate
-from benchbox.core.library_synthetic import settle_source_binding
+from benchbox.core.library_synthetic import holds_synthetic_fallback, settle_source_binding
 from benchbox.core.loaded_tables import require_loaded_tables
 from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.corpus_rule import row_count_reference_exists
@@ -2879,11 +2879,7 @@ def _validate_manifest_if_present(
 
         config_options = getattr(config, "options", None) or {}
         bound_backend = resolve_bound_backend(benchmark, config_options)
-        cached_fallback = (
-            manifest_benchmark == "nyctaxi"
-            and not config_options.get("datagen_backend_explicit")
-            and {entry.get("source") for entry in (manifest.get("source_provenance") or {}).values()} == {"synthetic"}
-        )
+        cached_fallback = not config_options.get("datagen_backend_explicit") and holds_synthetic_fallback(manifest)
         probe = SimpleNamespace(output_dir=output_dir, tables=None)
         requested_format = str(config_options.get("table_format") or "").lower() or None
         _populate_tables_from_manifest(probe, manifest, table_format=requested_format)

@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "NYC Taxi synthetic fallback data now loads with --datagen-backend native instead of failing with a missing or stale manifest, and later runs reuse it without retrying the TLC download."
+      "text": "NYC Taxi and FlightData runs that fall back to synthetic data (allow_synthetic_fallback=true) now reuse that data on later runs instead of retrying the download and generating it again."
     }
   ]
 }
