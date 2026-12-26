@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "The item records which load paths read by position and whether a real run can reach them.",
+    "Tests show no swapped values for reordered parts in Polars, pandas and DuckDB native loads.",
+    "Tests show parts with matching headers, and parts without headers, load as before."
+  ],
+  "context": "Found while reviewing abandoned multipart reader worktrees.",
+  "description": "## Problem\nIf one table's CSV files list their columns in different orders, values are loaded into the wrong columns with no error. Reproduced on develop on 2026-12-26 with hand-made files: `id,amount / 1,100` and `amount,id / 200,2` gave the row id=200, amount=2 in:\n- Polars and pandas DataFrame `load_table` when column names are supplied\n- DuckDB native `load_data`\nWithout supplied names, Polars raised an error and pandas aligned the columns correctly.\nNot known: whether a generator, converter or user dataset can produce such files in a real run, and whether other adapters behave the same.\n\n## Change\nCompare the header of each part before a positional read. Either refuse a different order, naming the table and file, or align by name. Prefer one shared check over one per adapter.\n\n## Decision gates\n1. Record which load paths read by position and whether a real run can reach them.\n2. Choose refuse or align, and record why. Default: refuse, because it is the smaller change.\n3. If no real run can reach it, ask the owner whether to fix or drop this item.\n\n## Verification rubric\nPass: tests with the two files above show no swapped values in Polars, pandas and DuckDB native loads, and parts with matching headers, or with none, load as before.\nFail: any path still returns id=200, amount=2, or valid data is refused.\n\n## Guardrails\n- Read only the header line of each part, not the whole file, and do it outside measured load time where the existing code allows.\n- Files without headers cannot be checked; say so instead of guessing.\n- PR 5044 was closed after its final review rejection. Use its header check and tests as a reference only; do not revive the PR.\n- PR 5396 also changes loading. Check its state before editing the same code.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5044",
+    "duckdb-duplicate-source-file-loaded-twice-20261226"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T17:01:16Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "767035b2a6774cf5909133b5bcfc6d4c",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

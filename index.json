@@ -36531,6 +36531,13 @@
       "status": "done",
       "title": "CSV/HTML exports and the .tuning.json companion bypass anonymization entirely"
     },
+    "csv-parts-reordered-headers-swap-columns-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Refuse or align CSV parts whose headers list columns in a different order"
+    },
     "ctas-sort-cloud-platforms": {
       "claim": null,
       "needs": [
