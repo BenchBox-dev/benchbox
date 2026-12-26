@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from csv import reader
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 from benchbox.core.dataframe.compat import _to_list
@@ -450,7 +451,7 @@ def q8_expression_impl(ctx: DataFrameContext) -> Any:
         )
         .group_by("o_year")
         .agg(
-            col("volume").filter(col("nation") == lit(target_nation)).sum().alias("nation_volume"),
+            col("volume").filter(col("nation") == lit(target_nation)).sum().fill_null(0).alias("nation_volume"),
             col("volume").sum().alias("total_volume"),
         )
         .with_columns((col("nation_volume") / col("total_volume")).alias("mkt_share"))
@@ -672,7 +673,7 @@ def q11_expression_impl(ctx: DataFrameContext) -> Any:
     )
 
     total_value = ctx.scalar(nation_stock.select(col("value").sum().alias("total")))
-    threshold = total_value * fraction
+    threshold = float(total_value) * fraction
 
     return (
         nation_stock.group_by("ps_partkey")
@@ -700,7 +701,10 @@ def q15_expression_impl(ctx: DataFrameContext) -> Any:
 
     max_revenue = ctx.scalar(revenue.select(col("total_revenue").max().alias("max_rev")))
 
-    tolerance = abs(max_revenue) * 1e-9 if max_revenue else 1e-9
+    if isinstance(max_revenue, Decimal):
+        tolerance = 0
+    else:
+        tolerance = abs(max_revenue) * 1e-9 if max_revenue else 1e-9
     return (
         supplier.join(revenue, left_on="s_suppkey", right_on="supplier_no")
         .filter((col("total_revenue") - lit(max_revenue)).abs() <= lit(tolerance))
