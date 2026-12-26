@@ -302,7 +302,7 @@ def normalize_existing_files(file_paths: Any) -> list[Path]:
     valid_files: list[Path] = []
     for file_path in normalized_paths:
         path = Path(file_path)
-        if path.exists() and path.stat().st_size > 0:
+        if path.is_dir() or (path.exists() and path.stat().st_size > 0):
             valid_files.append(path)
     return valid_files
 

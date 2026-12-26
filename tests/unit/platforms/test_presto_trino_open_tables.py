@@ -14,6 +14,7 @@ import pytest
 from deltalake import write_deltalake
 from pyiceberg.catalog.sql import SqlCatalog
 
+from benchbox.platforms import presto_trino_utils
 from benchbox.platforms.presto import PrestoAdapter
 from benchbox.platforms.trino import TrinoAdapter
 
@@ -177,3 +178,16 @@ def test_failed_table_folder_load_reports_the_memory_limit(tmp_path, caplog):
 
 if __name__ == "__main__":
     _load(TrinoAdapter, Path(sys.argv[1]), FailingCursor(json.loads(sys.argv[2])))
+
+
+def test_folder_that_reports_no_size_is_kept(tmp_path, monkeypatch):
+    class SizelessPath(type(tmp_path)):
+        def stat(self, **kwargs: Any) -> os.stat_result:
+            return os.stat_result((*super().stat(**kwargs)[:6], 0, 0, 0, 0))
+
+    monkeypatch.setattr(presto_trino_utils, "Path", SizelessPath)
+    folder, empty = tmp_path / "orders", tmp_path / "orders.tbl"
+    folder.mkdir()
+    empty.touch()
+
+    assert presto_trino_utils.normalize_existing_files([folder, empty]) == [folder]
