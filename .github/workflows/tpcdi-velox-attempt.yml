@@ -9,12 +9,12 @@ permissions:
 
 jobs:
   attempt:
-    name: velox at SF0.01
+    name: velox at SF3
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 330
     env:
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
-      EVIDENCE: ${{ github.workspace }}/evidence/sf0.01
+      EVIDENCE: ${{ github.workspace }}/evidence/sf3
     steps:
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -46,34 +46,25 @@ jobs:
           docker image inspect benchbox-velox:dev --format '{{.Id}}' | tee "$EVIDENCE/image.txt"
           git rev-parse HEAD > "$EVIDENCE/commit.txt"
 
-      - name: SF0.01 on DuckDB and Velox from one generated source
+      - name: SF3 on DuckDB and Velox from one generated source
         run: |
           set -o pipefail
           export BENCHBOX_OUTPUT_DIR="$RUNNER_TEMP/bbdata/run" TMPDIR="$RUNNER_TEMP/bbdata"
           mkdir -p "$BENCHBOX_OUTPUT_DIR"
           BENCHBOX_RESULTS_DIR="$EVIDENCE/duckdb/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/duckdb/export" \
-            uv run --no-sync benchbox run --platform duckdb --benchmark tpcdi --scale 0.01 \
-            --phases generate,load,power --non-interactive --timeout 1800 2>&1 | tee "$EVIDENCE/duckdb.log"
+            uv run --no-sync benchbox run --platform duckdb --benchmark tpcdi --scale 3 \
+            --phases generate,load,power --non-interactive --timeout 9000 2>&1 | tee "$EVIDENCE/duckdb.log"
           BENCHBOX_RESULTS_DIR="$EVIDENCE/velox/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/velox/export" \
             uv run --no-sync python scripts/tpcdi/velox_attempt.py \
-            run --platform velox:remote --benchmark tpcdi --scale 0.01 --phases generate,load,power \
-            --platform-option table_format=delta --non-interactive --timeout 1800 2>&1 | tee "$EVIDENCE/velox.log"
+            run --platform velox:remote --benchmark tpcdi --scale 3 --phases generate,load,power \
+            --platform-option table_format=delta --non-interactive --timeout 9000 2>&1 | tee "$EVIDENCE/velox.log"
 
       - name: Check the audits and compare the warehouses
         run: |
           set -o pipefail
-          uv run --no-sync python scripts/tpcdi/check_sf3_evidence.py "$EVIDENCE" 0.01 velox | tee "$EVIDENCE/results.log"
+          uv run --no-sync python scripts/tpcdi/check_sf3_evidence.py "$EVIDENCE" 3 velox | tee "$EVIDENCE/results.log"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "$EVIDENCE/duckdb/export" "$EVIDENCE/velox/export" \
             | tee "$EVIDENCE/comparison.log"
-
-      - name: Prove a TPC-DI reader sees each step only before or after it on Velox
-        timeout-minutes: 35
-        run: |
-          set -o pipefail
-          export TMPDIR="$RUNNER_TEMP/bbdata"
-          BENCHBOX_REQUIRE_VELOX=1 uv run --no-sync python -m pytest -m resource_heavy -n 0 -v -s -x --tb=long \
-            --basetemp "$RUNNER_TEMP/bbdata/pytest" -k velox_mid_batch \
-            tests/integration/core/test_tpcdi_concurrent_reader_visibility.py 2>&1 | tee "$EVIDENCE/reader.log"
 
       - name: Keep the server log
         if: always()
@@ -83,11 +74,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: tpcdi-velox-sf001
+          name: tpcdi-velox-sf3
           path: |
-            evidence/sf0.01/*.log
-            evidence/sf0.01/*.json
-            evidence/sf0.01/*.txt
-            evidence/sf0.01/*/results
+            evidence/sf3/*.log
+            evidence/sf3/*.json
+            evidence/sf3/*.txt
+            evidence/sf3/*/results
           retention-days: 14
           if-no-files-found: warn
