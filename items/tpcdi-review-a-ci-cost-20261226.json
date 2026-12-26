@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "CI decisions that compare a pull request with its base use the tested merge parent; a replay of #5393 selects no digest evidence.",
+    "A pull request that only adds DataFrame digests to corpus_rule_data.json runs those engines against DuckDB; anything else keeps the full matrix, and an unclear or empty selection fails.",
+    "The SF3 selection covers the behavior-bearing files the review listed, including compare_warehouses.py, from one tested selector; unknown dependencies widen it.",
+    "The Delta Lake jar is cached for the PySpark reader jobs."
+  ],
+  "description": "An outside review at e7ca1d287d measured it: #5393, an Athena change, ran 18 SF3 jobs (173 minutes) because CI compared the event base instead of the tested merge parent. #5385 ran 194 minutes of SF3 for three digests that need 10.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T20:07:01Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1997e5162d395bb448ca4347f235f3b4",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    }
+  ]
+}
