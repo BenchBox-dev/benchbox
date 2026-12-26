@@ -70803,10 +70803,15 @@
       "title": "Trino Platform Adapter"
     },
     "trino-presto-load-delta-iceberg-20261225": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T08:24:23Z",
+        "generation": "e1ee5358f99a41cbb058fd8eb0e6f5d8",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Load generated Delta and Iceberg tables on Trino and Presto"
     },
     "trino-presto-platform-timing-in-power-tests-20261111": {
