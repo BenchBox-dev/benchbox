@@ -10,13 +10,15 @@ case "$level" in
     ;;
 esac
 
+logger=$(cd "$(dirname "$0")" && pwd)/cloud_verify_log.py
+umask 077
 top=$(git rev-parse --show-toplevel)
 cd "$top"
 log_dir=${CLOUD_VERIFY_LOG_DIR:-/tmp/benchbox-cloud-verify}
 summary="$log_dir/summary.tsv"
-mkdir -p "$log_dir"
+mkdir -p "$log_dir" || exit 1
 
-git fetch origin develop --quiet || {
+git fetch origin develop --quiet 2>/dev/null || {
   printf 'cloud-verify: cannot fetch origin develop\n' >&2
   exit 1
 }
@@ -32,7 +34,7 @@ BENCHBOX_MEDIUM_CHANGED_PATHS_JSON=$(git diff --name-only "$base_ref...HEAD" |
   uv run -- python -c 'import json, sys; print(json.dumps(sys.stdin.read().split()))')
 export BENCHBOX_MEDIUM_CHANGED_PATHS_JSON
 
-printf 'step\tstatus\tseconds\tlog\n' >"$summary"
+printf 'step\tstatus\tseconds\tlog\n' >"$summary" || exit 1
 failed=0
 
 run_step() {
@@ -41,10 +43,10 @@ run_step() {
   log="$log_dir/$step.log"
   printf '==> %s: %s\n' "$step" "$*"
   started=$(date +%s)
-  "$@" >"$log" 2>&1
+  python3 "$logger" "$log" "$@" 2>/dev/null
   status=$?
   seconds=$(($(date +%s) - started))
-  printf '%s\t%s\t%s\t%s\n' "$step" "$status" "$seconds" "$log" >>"$summary"
+  printf '%s\t%s\t%s\t%s\n' "$step" "$status" "$seconds" "$log" >>"$summary" || exit 1
   printf '    exit %s after %ss (%s)\n' "$status" "$seconds" "$log"
   [ "$status" -eq 0 ] || failed=1
 }

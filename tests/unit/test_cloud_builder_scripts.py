@@ -3,6 +3,7 @@ from __future__ import annotations
 import http.server
 import os
 import shlex
+import socket
 import subprocess
 import sys
 import threading
@@ -265,6 +266,54 @@ def test_verify_passes_the_merge_base_as_a_full_commit_sha(tmp_path: Path) -> No
     calls = make_log.read_text(encoding="utf-8").splitlines()
     assert f"comment-policy-check BASE_REF={base}" in calls
     assert f"duplicate-check-delta BASE_REF={base}" in calls
+
+
+@pytest.mark.parametrize("status", [0, 17])
+def test_verify_filters_both_streams_without_losing_step_results(tmp_path: Path, status: int) -> None:
+    repo = _clone_with_origin(tmp_path)
+    bin_dir, _ = _stub_tools(tmp_path)
+    log_dir = tmp_path / "logs"
+    (bin_dir / "make").write_text(
+        '#!/bin/sh\nprintf "%s\\n" "$TS_AUTHKEY" "$REVIEW_CLOUD_GATEWAY_TOKEN" "$TYPESAFE_API_KEY"\n'
+        'echo "Authorization: Bearer fake-bearer-value" >&2\n'
+        'echo "[$SHORT_SECRET] token=$SHORT_SECRET" >&2\n'
+        'echo "FAILED tests/test_demo.py::test_failure1[false-1]" >&2\n'
+        'echo "parallelism=false retries=1" >&2\n'
+        f"exit {status}\n",
+        encoding="utf-8",
+    )
+    env = _env(
+        PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        CLOUD_VERIFY_LOG_DIR=str(log_dir),
+        BASE_REF=None,
+        TS_AUTHKEY="z!",
+        SHORT_SECRET="fail",
+        TOKENIZERS_PARALLELISM="false",
+        AUTH_RETRIES="1",
+        REVIEW_CLOUD_GATEWAY_TOKEN="first-part\nsecond-part",
+        TYPESAFE_API_KEY="fake.api+key",
+    )
+    result = _run(VERIFY, "static", cwd=repo, env=env)
+    assert result.returncode == int(status != 0)
+    assert f"typecheck\t{status}\t" in result.stdout
+    filtered = (log_dir / "typecheck.log").read_text(encoding="utf-8")
+    assert "FAILED tests/test_demo.py::test_failure1[false-1]" in filtered
+    assert "parallelism=false retries=1" in filtered
+    assert "[<redacted>] <redacted>" in filtered
+    output = result.stdout + result.stderr + "".join(p.read_text(encoding="utf-8") for p in log_dir.iterdir())
+    for value in ("z!", "first-part", "second-part", "fake.api+key", "fake-bearer-value"):
+        assert value not in output
+
+
+def test_verify_does_not_run_an_unlogged_step(tmp_path: Path) -> None:
+    repo = _clone_with_origin(tmp_path)
+    bin_dir, make_log = _stub_tools(tmp_path)
+    log_dir = tmp_path / "logs"
+    (log_dir / "typecheck.log").mkdir(parents=True)
+    env = _env(PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", CLOUD_VERIFY_LOG_DIR=str(log_dir), BASE_REF=None)
+    result = _run(VERIFY, "static", cwd=repo, env=env)
+    assert result.returncode == 1
+    assert "typecheck" not in make_log.read_text(encoding="utf-8")
 
 
 def test_verify_refuses_a_base_ref_that_is_not_a_commit(tmp_path: Path) -> None:
@@ -564,6 +613,49 @@ def _installed_omp(tmp_path: Path) -> Path:
 
 def _status(repo: Path) -> str:
     return (repo / ".git" / "theseus-cloud-gateway.status").read_text(encoding="utf-8")
+
+
+def test_gateway_status_without_a_marker(tmp_path: Path) -> None:
+    repo = _clone(tmp_path)
+    result = _run(GATEWAY, "status", cwd=repo, env=_env())
+    assert result.returncode == 0
+    assert "no status recorded" in result.stdout
+
+
+@pytest.mark.parametrize("failure", ["daemon", "proxy"])
+def test_gateway_status_rechecks_the_recorded_listener(tmp_path: Path, failure: str) -> None:
+    repo = _gateway_clone(tmp_path)
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = str(listener.getsockname()[1])
+        env = _gateway_env(tmp_path, BENCHBOX_GATEWAY_PROXY_PORT=port)
+        try:
+            assert _run(GATEWAY, "up", cwd=repo, env=env).returncode == 0
+            env.pop("BENCHBOX_GATEWAY_PROXY_PORT")
+            live = _run(GATEWAY, "status", cwd=repo, env=env)
+            assert "gateway=reachable" in live.stdout
+            listener.settimeout(2)
+            listener.accept()[0].close()
+            pid_file = repo / ".git" / "benchbox-cloud-gateway" / "tailscaled.pid"
+            pid = pid_file.read_bytes()
+            if failure == "proxy":
+                listener.close()
+            else:
+                pid_file.write_bytes(b"99999999")
+            try:
+                stale = _run(GATEWAY, "status", cwd=repo, env=env)
+                assert stale.returncode == 0
+                assert stale.stdout == _status(repo)
+                assert "gateway=unreachable" in stale.stdout
+                assert "gateway_proxy=" not in stale.stdout
+                assert "omp=installed" in stale.stdout
+                _assert_no_secrets(stale.stdout, stale.stderr)
+            finally:
+                if failure == "daemon":
+                    pid_file.write_bytes(pid)
+        finally:
+            _stop(repo, env)
 
 
 def test_gateway_without_credentials_reports_unavailable_and_succeeds(tmp_path: Path) -> None:
