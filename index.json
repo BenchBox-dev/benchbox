@@ -68504,13 +68504,18 @@
       "title": "TPC-DI: measure pandas SF3 working set and Delta read feasibility"
     },
     "tpcdi-dataframe-pandas-family-20261220": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T14:10:07Z",
+        "generation": "d952d32dc8174bb4a1e03e75d4d174e6",
+        "renewals": 0,
+        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
+      },
       "needs": [
         "tpcdi-pandas-adapter-review-20261223",
         "tpcdi-digest-acceptance-20261223"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI: support pandas in DataFrame mode"
     },
     "tpcdi-dataframe-pyspark-20261220": {
