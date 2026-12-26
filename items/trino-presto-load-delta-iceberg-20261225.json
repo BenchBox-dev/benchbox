@@ -13,6 +13,7 @@
     "First pull request: a Delta or Iceberg request on Trino or Presto fails before any file is written (test). The loader pull request removes that refusal.",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
+  "closing_note": "https://github.com/BenchBox-dev/BenchBox/pull/5380 (merged 2026-12-26 as ac23fddc77; CI green, hosted review with no open findings). docker-integration run 51910806180: trino and presto jobs passed the Delta and Iceberg parity test for TPC-H SF 0.01. Read through BenchBox's own readers; the containers have no Delta or Iceberg catalog. A missing or unreadable folder fails the load. The separate refusal (criterion 3) was not needed: the loader arrived first. Text minimum and maximum are compared after rtrim until delimited-row-loads-trim-values-20261226 is fixed.",
   "context": "Reproduced 2026-12-25 at function level: load_file_batches on a Delta folder raises IsADirectoryError. No server was run. Code: format_capabilities.py trino and presto entries; benchbox/platforms/presto_trino_adapter_base.py:591; presto_trino_utils.py. Listed the same way in v0.6.0. Related: perf-trino-presto-hive-target-sf1-20261110, baseline-presto-evidence-20261212.",
   "decisions": [
     {
@@ -66,6 +67,15 @@
       "generation": "e1ee5358f99a41cbb058fd8eb0e6f5d8",
       "op": "take",
       "op_id": "10b0d9a262f548a383cca59ce0331a0c",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T08:24:27Z",
+      "client": "omp-coding-agent",
+      "generation": "e1ee5358f99a41cbb058fd8eb0e6f5d8",
+      "op": "finish",
+      "op_id": "012bd101f1c8431cb4a46e8af3dfd460",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
