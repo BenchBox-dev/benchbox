@@ -69621,6 +69621,15 @@
       "status": "open",
       "title": "TPC-DI: one DataFrame hook class, no dead profile fields, and two small defect fixes"
     },
+    "tpcdi-review-d-performance-20261226": {
+      "claim": null,
+      "needs": [
+        "tpcdi-review-b-evidence-20261226"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "TPC-DI performance: PostgreSQL, Databend, Dask and audit time, ordered by measured timings"
+    },
     "tpcdi-scale-evidence-and-limits-20261223": {
       "claim": null,
       "needs": [],

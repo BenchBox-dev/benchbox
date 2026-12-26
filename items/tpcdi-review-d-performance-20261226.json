@@ -1,0 +1,16 @@
+{
+  "acceptance": [
+    "The owner has chosen the work from measured timings."
+  ],
+  "description": "Fix group D of the outside review. Not approved yet: bring the owner the group B timings first.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T20:07:15Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0b2ed846a3b89a1b554c07a53174e6ff",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    }
+  ]
+}
