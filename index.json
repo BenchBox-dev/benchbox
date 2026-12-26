@@ -54419,15 +54419,10 @@
       "title": "Refresh the primary clone's stale .agents/skills copy (owner action)"
     },
     "primary-clone-agent-skills-stale-20261208": {
-      "claim": {
-        "expires_at": "2026-12-27T14:24:24Z",
-        "generation": "ec3a360edda94aca9564369a46c2d6ec",
-        "renewals": 0,
-        "worker": "omp-config-closeout-20261226"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Primary clone .agents/skills is again behind the skill-sync.conf pins (third recurrence)"
     },
     "primary-clone-agents-skills-materialization-stale-20261115": {

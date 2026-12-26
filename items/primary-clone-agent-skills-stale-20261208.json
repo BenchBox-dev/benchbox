@@ -8,6 +8,7 @@
     "The stale-skills warning no longer appears in make agent-write-preflight.",
     "No owner file in the primary clone is changed or removed by the refresh."
   ],
+  "closing_note": "Closed 2026-12-26. The owner chose to keep the refresh manual. The skill-sync receipt in the primary clone lists the same catalog revisions as skill-sync.conf on origin/develop, which is the comparison behind the preflight warning. The preflight itself was not rerun. No refresh was needed, so no file there was changed.",
   "context": "Blocked on owner action: agents may not write to the primary clone.\n\n2026-12-08 observation: the untracked lefthook.yml seen in the primary clone earlier in the session is no longer present (not removed by this session); primary clone HEAD 7395c2dc76, porcelain clean.\n\n2026-12-11: the owner ran plain `make skill-sync` in the primary clone as the warning instructs; agent-write-preflight refused it. Tracked as primary-clone-skill-sync-warning-guard-mismatch-20261215. Until that lands, the working command is `BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1 make skill-sync`.\n\n2026-12-25: resolved for now. The revisions in the primary clone's .agents/skills/skill-sync.receipt equal the pins in skill-sync.conf on origin/develop, which is the condition the warning tests, and the clone is clean. The warning/guard mismatch item is done. Only the owner's decision on recurrence is left.",
   "decisions": [
     {
@@ -132,6 +133,15 @@
       "generation": "ec3a360edda94aca9564369a46c2d6ec",
       "op": "take",
       "op_id": "609890c9defc400f814a8ff62040d493",
+      "session_id": "573b8cb40738414788e657f3612f623a"
+    },
+    {
+      "actor": "omp-config-closeout-20261226",
+      "at": "2026-12-26T14:24:28Z",
+      "client": "omp-coding-agent",
+      "generation": "ec3a360edda94aca9564369a46c2d6ec",
+      "op": "finish",
+      "op_id": "bc3de6f6058c4fee8f1cb444f63a5818",
       "session_id": "573b8cb40738414788e657f3612f623a"
     }
   ]
