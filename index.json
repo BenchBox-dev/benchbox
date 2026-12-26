@@ -38793,6 +38793,15 @@
       "status": "open",
       "title": "Delete query plan code that nothing uses"
     },
+    "delimited-first-line-and-char-values-20261226": {
+      "claim": null,
+      "needs": [
+        "delimited-row-loads-trim-values-20261226"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Count delimited columns and load CHAR values without trimming"
+    },
     "delimited-row-loads-trim-values-20261226": {
       "claim": null,
       "needs": [
