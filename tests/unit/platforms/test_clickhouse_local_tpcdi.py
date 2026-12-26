@@ -370,3 +370,19 @@ def test_a_published_table_keeps_the_definition_of_the_table_it_replaces(warehou
     assert connection.execute("DESCRIBE statustype").fetchall() == declared
     assert connection.execute("SELECT st_id, st_name FROM statustype").fetchall() == [("A", "new")]
     assert connection.execute("SHOW TABLES LIKE 'statustype\\\\_\\\\_%'").fetchall() == []
+
+
+def test_publication_refuses_a_null_in_a_column_declared_not_null(warehouse):
+    _, connection, runtime = warehouse
+    run_initialization(connection, runtime=runtime)
+    hooks = runtime.hooks
+    execute_sql(connection, "INSERT INTO StatusType VALUES ('A', 'old')", runtime)
+    hooks.execute(
+        connection,
+        "CREATE TABLE StatusType__shadow AS SELECT toNullable('A') AS st_id, CAST(NULL AS Nullable(String)) AS st_name",
+    )
+
+    with pytest.raises(Exception, match="NULL"):
+        hooks.publish(connection, {"StatusType": "statustype__shadow"})
+
+    assert connection.execute("SELECT st_name FROM statustype").fetchall() == [("old",)]

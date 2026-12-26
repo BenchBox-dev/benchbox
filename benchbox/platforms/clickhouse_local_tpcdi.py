@@ -70,12 +70,14 @@ class _VisibilitySession:
 
 
 def _as_declared(client: Any, table: str, clone: str) -> str:
-    if client.execute(f"DESCRIBE {clone}") == client.execute(f"DESCRIBE {table}"):
+    declared = client.execute(f"DESCRIBE {table}")
+    if client.execute(f"DESCRIBE {clone}") == declared:
         return clone
+    columns = ", ".join(f"CAST(`{name}` AS {column_type})" for name, column_type, *_ in declared)
     relation = f"{clone}__declared"
     client.execute(f"DROP TABLE IF EXISTS {relation}")
     client.execute(f"CREATE TABLE {relation} AS {table}")
-    client.execute(f"INSERT INTO {relation} SELECT * FROM {clone}")
+    client.execute(f"INSERT INTO {relation} SELECT {columns} FROM {clone}")
     return relation
 
 
