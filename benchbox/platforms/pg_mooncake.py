@@ -436,7 +436,7 @@ class PgMooncakeAdapter(PostgreSQLAdapter):
                 SELECT c.relname
                 FROM pg_catalog.pg_class c
                 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-                WHERE c.relkind = 'r'
+                WHERE c.relkind IN ('r', 'p')
                   AND n.nspname = %s
                 ORDER BY c.relname
                 """,
