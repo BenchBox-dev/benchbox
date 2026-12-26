@@ -61411,6 +61411,13 @@
       "status": "done",
       "title": "Opt a real server adapter into per-stream INDEPENDENT_CONNECTION so the throughput session seam is used in production"
     },
+    "server-database-drop-needs-marker-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Do not drop a server database that BenchBox did not make"
+    },
     "session-cwd-worktree-binding-investigation-20261219": {
       "claim": null,
       "needs": [],
