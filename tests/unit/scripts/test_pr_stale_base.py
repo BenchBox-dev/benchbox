@@ -161,7 +161,7 @@ jobs:
     needs: paths
   core:
     needs: [code-test]
-  docs:
+  tooling:
     needs: paths
   uat:
     name: UAT slice (advisory)
@@ -184,10 +184,10 @@ class Run:
     core: str = ""
     listed: bool = True
     jobs: str = "in_progress\t\tUAT slice (advisory)"
-    docs: str | None = None
+    tooling: str | None = None
 
     def required(self) -> list[tuple[str, str, str]]:
-        states = {"core": self.core, "docs": self.core if self.docs is None else self.docs}
+        states = {"core": self.core, "tooling": self.core if self.tooling is None else self.tooling}
         return [
             (name, state, "") if state in ("queued", "in_progress") else (name, "completed", state)
             for name, state in states.items()
@@ -304,7 +304,7 @@ class LiveGh:
             )
             return 0, ""
         if "/rules/branches/" in last:
-            return 0, "core\ndocs\nhold\nverify\nreview-gate"
+            return 0, "core\ntooling\nhold\nverify\nreview-gate"
         if "/check-runs?" in last:
             return 0, self.checks()
         if "/statuses?" in last:
@@ -394,11 +394,11 @@ STATES = ["", "queued", "in_progress", "success", "failure", "cancelled", "skipp
 @pytest.mark.parametrize("older", ["success", "failure", "cancelled"])
 @pytest.mark.parametrize("ended", [False, True], ids=["unfinished", "ended"])
 @pytest.mark.parametrize("state", STATES, ids=[state or "absent" for state in STATES])
-@pytest.mark.parametrize("context", ["core", "docs"])
+@pytest.mark.parametrize("context", ["core", "tooling"])
 def test_only_success_of_every_required_check_in_the_newest_run_arms(
     live: LiveGh, context: str, state: str, ended: bool, older: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    newest = Run(92, MINUTE, "failure" if ended else "", "success", docs="success")
+    newest = Run(92, MINUTE, "failure" if ended else "", "success", tooling="success")
     setattr(newest, context, state)
     live.runs = [Run(91, 0, older, older), newest]
     live.now = 2 * MINUTE
@@ -485,7 +485,7 @@ def test_a_running_advisory_job_does_not_hold_the_arm_once_required_checks_pass(
 
 @pytest.mark.parametrize("state", ["success", ""])
 def test_the_ci_definition_never_decides_arming(live: LiveGh, state: str) -> None:
-    live.runs = [Run(91, 0, "success", "success"), Run(92, MINUTE, "", "success", docs=state)]
+    live.runs = [Run(91, 0, "success", "success"), Run(92, MINUTE, "", "success", tooling=state)]
     live.workflow = None
     assert _pr_arm() == (0 if state else 2)
     assert live.merged == ([0] if state else [])
@@ -542,7 +542,7 @@ def test_a_failed_advisory_job_does_not_stop_the_refresh(live: LiveGh, finished:
         ("code-test (shard 1)", WORKFLOW),
         ("paths", WORKFLOW),
         ("a job the definition does not name", WORKFLOW),
-        ("UAT slice (advisory)", WORKFLOW.replace("  docs:\n", "  documents:\n")),
+        ("UAT slice (advisory)", WORKFLOW.replace("  tooling:\n", "  tools:\n")),
         ("UAT slice (advisory)", None),
         ("UAT slice (advisory)", "jobs: ["),
     ],
@@ -551,7 +551,7 @@ def test_no_refresh_starts_once_a_job_that_core_may_need_has_failed(
     live: LiveGh, name: str, workflow: str | None, capsys: pytest.CaptureFixture[str]
 ) -> None:
     live.workflow = workflow
-    live.runs[0].jobs = f"completed\tsuccess\tlint\ncompleted\tfailure\t{name}\nin_progress\t\tdocs"
+    live.runs[0].jobs = f"completed\tsuccess\tlint\ncompleted\tfailure\t{name}\nin_progress\t\ttooling"
     live.develop = [(MINUTE, SHARED)]
     live.now = 2 * MINUTE
     assert _pr_arm() == 2
