@@ -14,6 +14,16 @@
       "recorded_at": "2026-12-26T14:35:56Z",
       "session": "909a044c33c44a468fd783ec1b2c604a",
       "text": "Should external-table results be ranked in Explorer beside native ones? Options: label only; label and leave them out of the ranking (recommended); a separate external ranking."
+    },
+    {
+      "actor": "external-tables-completion",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T18:18:42Z",
+      "session": "ae13e34a5a264bbf8c8ec93f83ac06ef",
+      "source": "Owner choice dialog, 2026-12-26, external-table session",
+      "text": "External results get their own ranking in Explorer, separate from native results."
     }
   ],
   "description": "## Problem\nResults now record table_mode and external_format, and comparing native with external runs needs an explicit flag. Explorer lives in BenchBox-dev/benchbox-site and has never been checked with an external result. It could rank an external run beside native ones without saying so.\n\n## Change\nLoad one generated, clearly synthetic external bundle into a local Explorer build. If it loads and is labelled or kept apart, record that and close. Otherwise file the smallest fix in the site repository.\n\n## Decision gates\n- How external results should appear (label, filter or separate ranking) is the owner's choice. Show the current behavior before asking.\n- Publishing any external result is out of scope.\n\n## Verification rubric\nPass: a screenshot and the loaded data show table mode, and the external result is not ranked against native results without a label.\nFail: the bundle is rejected, the mode is missing, or it is mixed in silently.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.\n- Never add the synthetic bundle to the published results.\n- In benchbox-site, follow its own AGENTS.md and required checks; the BenchBox make targets do not exist there.",
@@ -61,6 +71,14 @@
       "op": "update",
       "op_id": "38e1ad32255845019a29cc4b4412091e",
       "session_id": "909a044c33c44a468fd783ec1b2c604a"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:18:42Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4667a0d56f6641e78194a83aab8a823b",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]
 }
