@@ -41380,10 +41380,15 @@
       "title": "`--platform-option driver_version=X` cannot switch DuckDB versions once the venv's DuckDB is imported"
     },
     "duckdb-duplicate-source-file-loaded-twice-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T21:57:55Z",
+        "generation": "a1d5c02755224fbeb48efdb0f9df4ae2",
+        "renewals": 0,
+        "worker": "external-tables-athena"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Load exactly the listed source files: refuse duplicates, missing files and mixes that would be dropped"
     },
     "duckdb-example-modernization-completed": {
