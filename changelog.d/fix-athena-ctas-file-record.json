@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A repeated Athena Parquet load now deletes only files that Athena itself listed as written by the previous load, so a file another program added to the table folder is kept and named in an error. A failed S3 delete or an unreadable row count now stops the load. Not yet verified on live Athena."
+    }
+  ]
+}
