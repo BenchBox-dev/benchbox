@@ -339,8 +339,46 @@ result; not comparable to TPC Benchmark Results."
   refused for TPC-DI. Stored
   results that name the `digen` provider keep their provider, tools hash and
   report evidence.
-- **Data organization.** TPC-DI data cannot be sorted, partitioned or clustered;
-  remove the organization options to generate plain TPC-DI data.
+- **No table tuning.** TPC-DI warehouse tables cannot be sorted, partitioned
+  or clustered.
+- **Input layouts.** `--file-layout` can sort, Z-order cluster or split the TPC-DI
+  source files: `sort=TABLE.COLUMN`, `cluster=TABLE.COLUMN` (two or more
+  columns) and `parts=N`, for `Trade`, `TradeHistory`, `CashTransaction`,
+  `HoldingHistory`, `WatchHistory` and `DailyMarket`. `parts=N` also splits
+  `CustomerMgmt.xml` and the FINWIRE records. Sorting and clustering apply to
+  all three batches; splitting applies to the historical batch. Layouts, and the
+  input formats below, are offered on DuckDB, DataFusion, ClickHouse Local,
+  Polars and pandas. Other engines, PostgreSQL, CedarDB and StarRocks included,
+  refuse them.
+
+  ```bash
+  benchbox run --platform datafusion --benchmark tpcdi --scale 3 --phases generate,load,power --file-layout cluster=WatchHistory.w_c_id,cluster=WatchHistory.w_s_symb,parts=4
+  ```
+
+  From Python, pass the same settings as `data_organization=`, for example
+  `{"table_configs": {"Trade": [{"name": "t_dts"}]}, "parts": 4}`. The load phase writes a
+  copy in a `source/layout-*` directory of its own before the timed load and
+  removes it when the run ends; the generated files stay unchanged and still
+  supply row counts, the audit and the answer key. Give the layout to the command
+  that runs the load or power phase. A killed run can leave its `source/layout-*`
+  directory behind; delete it when no run is active. A layout makes the run
+  non-standard: the result records it, has no `tpc_di_rps`, reports
+  `not_validated`, and is never published or ranked. It usually changes load
+  time little. Partitioning, Hilbert clustering, warehouse tables such as
+  `DimTrade`, and sorting XML, FINWIRE, CSV or reference files are refused, as
+  are `--presort`, gzip, a compression level and a `--table-format` of `vortex`,
+  `delta` or `iceberg`.
+- **Input formats.** `--table-format parquet` loads the six large pipe files as
+  Parquet (`parquet:zstd`, `parquet:snappy` or `parquet:none` picks the codec), and
+  `--compression zstd` loads them as Zstandard text. Both work with
+  `--file-layout`, and both make the run non-standard.
+  From Python, pass `data_organization={"output_format": "parquet"}` (`zstd` unless
+  `compression` says otherwise) or `{"compression": "zstd"}`. A
+  `DataOrganizationConfig` object must name its `output_format`. The load phase converts the files, so `benchbox
+  datagen` refuses both options for TPC-DI. Expect little change: at scale 0.1 the historical
+  load took 1.17 s from text, 1.13 s from Parquet and 1.18 s from Zstandard on
+  DuckDB, and 2.05, 1.97 and 2.03 s on ClickHouse Local (medians of three
+  interleaved runs on one Mac).
 - **Scale factors.** 3, 5, 10 and 100 are the standard scale factors; 5 is the
   default. 0.01, 0.1 and 1 are test scales: BenchBox derives them from the
   native scale factor 3 output by a seeded, deterministic downsample. For each

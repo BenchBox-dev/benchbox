@@ -1265,6 +1265,8 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
     problems.extend(_tpcdi_visibility_schedule_problems(visibility, _mapping(block.get("timing"))))
     problems.extend(_tpcdi_timing_problems(data, block))
     problems.extend(_tpcdi_source_problems(data, block, _mapping(rule.get("tpcdi_source"))))
+    if _mapping(block.get("source")).get("input_layout") is not None:
+        problems.append("The ETL read a tuned copy of the source files; the run is not a standard TPC-DI result.")
     if _mapping(block.get("source")).get("staging_unchanged") is not True:
         problems.append("The DIGen staging files were not shown unchanged after loading.")
     generation_hash = benchmark.get("data_generation_hash")

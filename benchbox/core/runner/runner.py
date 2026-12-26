@@ -1977,6 +1977,10 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
     refuse_unsupported_run(
         benchmark_config.name, platform=platform, mode=getattr(database_config, "execution_mode", None)
     )
+    if benchmark_config.name == "tpcdi":
+        from benchbox.core.tpcdi.sources.input_layout import refuse_unused_settings
+
+        refuse_unused_settings(compression=False, table_format=(benchmark_config.options or {}).get("table_format"))
     if benchmark_config.name != "semi_structured" or benchmark_config.test_execution_type == "data_only":
         return
     from benchbox.core.semi_structured.run_gate import semi_structured_refusal

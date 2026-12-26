@@ -146,10 +146,12 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
         names = ", ".join(name for name, _ in columns)
         for path in paths:
             tagged = f", {_literal(path)} AS filename" if spec.filename else ""
-            client.execute(
-                f"INSERT INTO {relation} SELECT {names}{tagged} FROM file({_literal(path)}, 'CSV', {structure}) "
-                f"SETTINGS {', '.join(settings)}"
+            source = (
+                f"file({_literal(path)}, 'Parquet')"
+                if path.endswith(".parquet")
+                else f"file({_literal(path)}, 'CSV', {structure}) SETTINGS {', '.join(settings)}"
             )
+            client.execute(f"INSERT INTO {relation} SELECT {names}{tagged} FROM {source}")
 
     def load_arrow(self, connection: Any, relation: str, table: pa.Table) -> None:
         client = _client(connection)

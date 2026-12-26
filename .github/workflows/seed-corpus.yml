@@ -365,8 +365,7 @@ jobs:
             --platform "${{ matrix.platform }}" \
             --benchmark "${{ matrix.benchmark }}" \
             --scale "${{ matrix.scale_factor }}" \
-            --phases generate,load,power \
-            --compression zstd:9)
+            --phases generate,load,power)
           seed_options="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --seed-options "${{ matrix.platform }}")"
           read -r -a options <<< "$seed_options"
           for option in "${options[@]}"; do command+=(--platform-option "$option"); done

@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from benchbox.core.tuning.interface import UnifiedTuningConfiguration
 
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
+from benchbox.core.native_organization import pop_data_organization_config
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.status import (
     CLI_FAILURE_VALIDATION_STATUSES,
@@ -36,7 +37,7 @@ from benchbox.core.tpcdi.schema import (
     TABLES,
     get_all_create_table_sql,
 )
-from benchbox.core.tpcdi.sources import downsample
+from benchbox.core.tpcdi.sources import downsample, input_layout
 from benchbox.core.tpcdi.sources.staging import StagingResult, generate as generate_staging, source_generator
 from benchbox.core.tpcdi.validity import Validity, combined_status, evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityRunner
@@ -69,6 +70,15 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         **kwargs: Any,
     ):
         kwargs = dict(kwargs)
+        organization = pop_data_organization_config(kwargs, __name__, output_format="text")
+        self._layout_request = None if organization is None else input_layout.request_from(organization)
+        self._input_layout: Optional[input_layout.InputLayout] = None
+        codec, level = kwargs.get("compression_type"), kwargs.get("compression_level")
+        requested = self._layout_request is not None and codec == self._layout_request.codec and level is None
+        input_layout.refuse_unused_settings(
+            compression=bool(kwargs.get("compress_data")) and codec != "none" and not requested,
+            table_format=kwargs.get("table_format"),
+        )
         quiet = kwargs.pop("quiet", False)
 
         super().__init__(scale_factor, quiet=quiet, **kwargs)
@@ -124,6 +134,22 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     def source_staging_dir(self, value: Union[str, Path]) -> None:
         self._source_staging_dir = Path(value)
 
+    @property
+    def etl_source_dir(self) -> Path:
+        return self._input_layout.directory if self._input_layout else self.source_staging_dir
+
+    def _prepare_input_layout(self) -> None:
+        if self._layout_request is not None:
+            assert self._profile is not None
+            input_layout.refuse_untested_platform(self._profile.platform)
+            self._input_layout = input_layout.prepare(
+                self.source_staging_dir, self.config.source_dir, self._layout_request
+            )
+
+    def release_input_layout(self) -> None:
+        if self._input_layout:
+            self._input_layout.remove()
+
     def run_skipped_data_load(self, adapter: Any, connection: Any) -> dict[str, int]:
         runtime = tpcdi_runtime(adapter)
         self._profile = runtime.profile
@@ -131,6 +157,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self._power_evidence = None
         self._table_statistics = {}
         self._staging_manifest = check_staging(self.source_staging_dir, scale_factor=self.scale_factor)
+        self._prepare_input_layout()
         self._initialization = run_initialization(connection, runtime=runtime)
         return {}
 
@@ -224,6 +251,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             self._profile,
             staging_unchanged=staging_unchanged,
             audit_engine=audit_engine,
+            input_layout=self._input_layout.as_dict() if self._input_layout else None,
         )
         self._power_evidence = (evidence, metrics, combined_status(outcome, validity))
 
@@ -338,6 +366,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self._power_evidence = None
         self._table_statistics = {}
         self._staging_manifest = check_staging(self.source_staging_dir, scale_factor=self.scale_factor)
+        self._prepare_input_layout()
         return self._staging_manifest
 
     def generate_data(

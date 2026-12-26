@@ -53,6 +53,10 @@ class TPCDIHooks:
 
 
 class DuckDBSessionHooks(TPCDIHooks):
+    def load_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:
+        finish_unfinished_result(connection)
+        connection.register(relation, connection.read_parquet(list(paths), filename=True))
+
     def load_arrow(self, connection: Any, relation: str, table: Any) -> None:
         finish_unfinished_result(connection)
         connection.register(relation, table)

@@ -111,6 +111,7 @@ def build_tpcdi_evidence(
     *,
     staging_unchanged: bool,
     audit_engine: str = TPCDI_AUDIT_ROLE_SUT,
+    input_layout: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, float | int] | None]:
     counts = manifest["source"]["row_counts"]
     rows = (counts["historical"], counts["incremental_1"], counts["incremental_2"])
@@ -153,6 +154,9 @@ def build_tpcdi_evidence(
         "visibility": visibility,
         "validity": validity_block,
     }
+    if input_layout is not None:
+        block["source"]["input_layout"] = input_layout
+        return block, None
     if block["audit"]["status"] != OK_RESULT or not validity.valid:
         return block, None
     return block, {"th": metric.th, "ti1": metric.ti1, "ti2": metric.ti2, "tpc_di_rps": metric.tpc_di_rps}

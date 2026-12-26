@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Added TPC-DI input layouts: `--file-layout sort=TABLE.COLUMN`, `cluster=TABLE.COLUMN` and `parts=N` (or `data_organization=` in Python) load a sorted, Z-order clustered or split copy of the source files on DuckDB, DataFusion, ClickHouse Local, Polars and pandas; other engines refuse them. Such a run is not a standard TPC-DI result: it has no TPC_DI_RPS and cannot be published or ranked. Layouts usually change load time little."
+    },
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "text": "TPC-DI used to accept and ignore compression and table formats. Now `--table-format parquet` and `--compression zstd` change the input files, so the run is not a standard result. Other codecs, a compression level and `--table-format` `vortex`, `delta` or `iceberg` are refused. Remove these options from TPC-DI commands to keep a standard run; `--compression none` still works.",
+      "lead": "TPC-DI no longer ignores compression and table formats"
+    }
+  ]
+}

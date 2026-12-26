@@ -142,20 +142,6 @@ DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
     }
 )
 
-_NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS = frozenset({"tpcdi"})
-
-
-def _organization_error(benchmark: str) -> DatagenBackendError:
-    return DatagenBackendError(
-        f"benchbox-datagen does not support data organization for {benchmark} (sorting, partitioning, "
-        f"clustering); remove the organization options to generate plain {benchmark} data."
-    )
-
-
-def require_native_organization_support(benchmark: str) -> None:
-    if benchmark in _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS:
-        raise _organization_error(benchmark)
-
 
 def require_native_benchmark_options(benchmark: str, options: Mapping[str, Any] | None) -> None:
     if benchmark != "vector_search" or not options or "dimensions" not in options:
@@ -297,8 +283,6 @@ def require_native_only_backend(
     key = str(benchmark).strip().lower()
     spec = NATIVE_BACKEND_SPECS[key]
     reject_legacy_backend_request(key, requested)
-    if data_organization:
-        require_native_organization_support(key)
     if data_organization and key in _GENERATION_ORDER_ONLY_BENCHMARKS:
         raise DatagenBackendError(
             f"Benchmark '{key}' does not support data organization (sorting, partitioning, clustering): "
