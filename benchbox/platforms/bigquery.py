@@ -1456,7 +1456,9 @@ class BigQueryAdapter(PlatformAdapter):
         if source_format == "PARQUET":
             ignored = [uri for uri in cloud if uri not in uris] + ([] if files else local)
         else:
-            root = f"{uris[0].rsplit('/metadata/', 1)[0].rstrip('/')}/" if uris else None
+            root = next(iter(uris), None)
+            if root and source_format == "ICEBERG":
+                root = f"{root.rsplit('/metadata/', 1)[0]}/"
             ignored = [uri for uri in cloud if root is None or not f"{uri.rstrip('/')}/".startswith(root)]
             ignored += local if root else []
         refuse_ignored_sources(table_name.lower(), source_format, ignored)

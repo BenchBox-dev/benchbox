@@ -1599,6 +1599,7 @@ class TestBigQuerySqlGenerationHelpers:
             (["gs://b/orders/_delta_log/0.json", "gs://b/more/x.parquet"], None, "gs://b/more/x.parquet"),
             (["gs://b/orders/metadata/v1.metadata.json", "gs://b/more/x.parquet"], None, "gs://b/more/x.parquet"),
             (["gs://b/a/_delta_log/0.json", "gs://b/b/_delta_log/0.json"], None, "gs://b/b/_delta_log/0.json"),
+            (["gs://b/metadata/orders/_delta_log/0.json", "gs://b/more/x.parquet"], None, "gs://b/more/x.parquet"),
             (["gs://b/orders.parquet", "gs://b/orders.tbl"], None, "gs://b/orders.tbl"),
         ],
     )
