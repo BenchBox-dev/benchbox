@@ -616,7 +616,7 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
             "5_v4",
         ]
     ),
-    "postgres": frozenset(
+    "postgres-extensions": frozenset(
         [
             "10_v9",
             "11_v9",
@@ -638,7 +638,7 @@ def _tpchavoc_documented_skips(platform_name: Any) -> frozenset[str]:
     if platform in {"clickhouse-local", "clickhouse-server", "clickhouse-cloud"}:
         return TPCHAVOC_DOCUMENTED_SKIPS["clickhouse"]
     if platform in {"pg-duckdb", "pg-mooncake", "timescaledb"}:
-        return TPCHAVOC_DOCUMENTED_SKIPS["postgres"]
+        return TPCHAVOC_DOCUMENTED_SKIPS["postgres-extensions"]
     return TPCHAVOC_DOCUMENTED_SKIPS.get(platform, frozenset())
 
 

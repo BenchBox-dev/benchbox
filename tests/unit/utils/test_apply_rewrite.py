@@ -1,6 +1,13 @@
+import ast
+import re
+from pathlib import Path
+
 import pytest
 
+import benchbox
 from benchbox._vendor import sqlglot
+from benchbox.core.tpcds_obt.benchmark import _CLICKHOUSE_OBT_REWRITES
+from benchbox.platforms.datafusion_tpch_rewrites import DATAFUSION_TPCH_REWRITE_NAMES
 from benchbox.utils.dialect_utils import FORK_REWRITE_MODULES, _fork_rewrite, apply_rewrite
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -51,6 +58,8 @@ def test_only_public_expression_rewrites_resolve(name: str):
     with pytest.raises(ValueError, match="Unknown fork rewrite"):
         apply_rewrite(name, "SELECT 1", "duckdb")
 
+
+_REWRITE_CONSUMER = re.compile(r"apply_rewrites?\b|etl_rewrites|validation_rewrites|rewrites(=|\.append|: list|\()")
 
 HAVOC_REWRITES = (
     "inline_select_aliases",
@@ -172,6 +181,54 @@ TPCDI_REWRITES = (
 )
 def test_named_registry_resolves_every_moved_rewrite(name: str):
     assert callable(_fork_rewrite(name))
+
+
+def _configured_rewrite_names() -> set[str]:
+    package = Path(benchbox.__file__).parent
+    trees = {
+        path: ast.parse(path.read_text(encoding="utf-8"))
+        for path in package.rglob("*.py")
+        if "_vendor" not in path.relative_to(package).parts
+    }
+    constants = {
+        target.id: node.value.value
+        for tree in trees.values()
+        for node in tree.body
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+
+    def _name(node: ast.expr) -> str | None:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        return constants.get(node.id) if isinstance(node, ast.Name) else None
+
+    names = {name for group in _CLICKHOUSE_OBT_REWRITES.values() for name in group}
+    names.update(DATAFUSION_TPCH_REWRITE_NAMES.values())
+    for path, tree in trees.items():
+        if not _REWRITE_CONSUMER.search(path.read_text(encoding="utf-8")):
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Tuple) and len(node.elts) == 2 and isinstance(node.elts[1], ast.Dict):
+                names.add(_name(node.elts[0]))
+            elif isinstance(node, ast.Call) and node.args and getattr(node.func, "id", None) == "apply_rewrite":
+                names.add(_name(node.args[0]))
+    return names - {None}
+
+
+def test_every_rewrite_configured_in_production_resolves():
+    names = _configured_rewrite_names()
+
+    assert {
+        "strptime_to_ntz_parse",
+        "lowercase_identifiers",
+        "retarget_tables",
+        "positive_count_subquery_to_exists",
+        "not_in_subquery_to_not_exists",
+    } <= names
+    for name in sorted(names):
+        assert callable(_fork_rewrite(name))
 
 
 def test_mark_date_columns_resolves_from_the_registry():
