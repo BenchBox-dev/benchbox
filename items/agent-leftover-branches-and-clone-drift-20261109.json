@@ -6,7 +6,13 @@
     "Negative check: the saved patches are reviewed for unlanded work before any is removed; one that carries unlanded work is kept or moved into a worktree.",
     "Guardrail: no reset, force delete or prune without the owner's approval in the current task; the primary clone stays read-only for agents."
   ],
-  "context": "Housekeeping only.\n\nTheseus-side branches split out 2026-12-05 to the Theseus tracker (same id, agent-leftover-branches-and-clone-drift-20261109).\n\n2026-12-25: rechecked. The branch exists locally only, and one saved patch remains. The primary clone was fast-forwarded on 2026-12-19 and 2026-12-24 with owner approval; it is clean and 37 commits behind.",
+  "acceptance_met": [
+    "Decision gate: the owner states whether chore/smoke-seeded-credential is merged-equivalent or abandoned before it is deleted.",
+    "Verify: after approval the branch is gone locally and on the remote.",
+    "Negative check: the saved patches are reviewed for unlanded work before any is removed; one that carries unlanded work is kept or moved into a worktree.",
+    "Guardrail: no reset, force delete or prune without the owner's approval in the current task; the primary clone stays read-only for agents."
+  ],
+  "context": "Housekeeping only.\n\nTheseus-side branches split out 2026-12-05 to the Theseus tracker (same id, agent-leftover-branches-and-clone-drift-20261109).\n\n2026-12-25: rechecked. The branch exists locally only, and one saved patch remains. The primary clone was fast-forwarded on 2026-12-19 and 2026-12-24 with owner approval; it is clean and 37 commits behind.\n\n2026-12-26: with the owner's approval, deleted the local branch chore/smoke-seeded-credential (was 47234156cf; one six-line file with invented credentials, never pushed) and the patch benchbox-main-clone-20261031T124529Z.patch (all five added lines are in develop, one in a rewritten form). Only the clone update is left: the primary clone is clean but 66 commits behind, and each update needs the owner's approval. Two older patches in ~/Developer were not part of that approval and were left alone: BenchBox.findings-p0-uncommitted-20260725.patch and BenchBox.pool-07-uncommitted-20260707.patch. Most of their added lines are not in develop; whether that work is still wanted was not reviewed.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -84,6 +90,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "90a706834c9a4d219fe8030239305b3c",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T14:23:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fbc4e7fd000a4e89b78f26efb71fcc61",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
