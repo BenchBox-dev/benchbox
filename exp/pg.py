@@ -45,7 +45,32 @@ DB = next(
     ).strip()
     == "t"
 )
-q = lambda s: psql(s, DB)
+
+
+def q(s):
+    return psql(s, DB)
+
+
+def load(batch):
+    files = [str(f) for f in Path("evidence").rglob("DailyMarket*") if f"Batch{batch}" in f.parts]
+    print("files", batch, files)
+    columns = "dm_date text, dm_s_symb text, dm_close text, dm_high text, dm_low text, dm_vol text"
+    if batch > 1:
+        columns = "cdc_flag text, cdc_dsn text, " + columns
+    q(f"drop table if exists raw; create table raw({columns})")
+    for f in files:
+        data = subprocess.run(["zstd", "-dcf", f], capture_output=True, text=True, check=True).stdout
+        q("copy raw from stdin with (format csv, delimiter '|', quote E'\\b');\n" + data + "\\.\n")
+    q(
+        "insert into dailymarketraw(dm_date,dm_s_symb,dm_close,dm_high,dm_low,dm_vol,batchid) "
+        f"select dm_date::date,dm_s_symb,dm_close::numeric,dm_high::numeric,dm_low::numeric,dm_vol::bigint,{batch} from raw"
+    )
+
+
+q("delete from dailymarketraw")
+load(1)
+load(2)
+q("analyze dailymarketraw")
 print("database", DB)
 print(q("select batchid,count(*),count(distinct dm_s_symb),min(dm_date),max(dm_date) from dailymarketraw group by 1"))
 print(q("select count(*) from factmarkethistory"))
@@ -112,18 +137,6 @@ def ab(kind, runs):
 
 ab("historical", 3)
 
-files = [str(f) for f in Path("evidence").rglob("DailyMarket*") if "Batch2" in f.parts]
-print("batch2 files", files)
-q(
-    "create table if not exists dm2(cdc_flag text, cdc_dsn bigint, dm_date date, dm_s_symb text, dm_close numeric(8,2), dm_high numeric(8,2), dm_low numeric(8,2), dm_vol bigint)"
-)
-for f in files:
-    data = subprocess.run(["zstd", "-dcf", f], capture_output=True, text=True, check=True).stdout
-    q("copy dm2 from stdin with (format csv, delimiter '|', quote E'\\b');\n" + data + "\\.\n")
-q(
-    "insert into dailymarketraw(cdc_flag,cdc_dsn,dm_date,dm_s_symb,dm_close,dm_high,dm_low,dm_vol,batchid) select *,2 from dm2"
-)
-q("analyze dailymarketraw")
 ab("incremental", 3)
 
 q("""
