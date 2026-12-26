@@ -6,6 +6,8 @@ import pytest
 
 import benchbox
 from benchbox._vendor import sqlglot
+from benchbox.core.tpcdi.audit_modifications import AUDIT_MODIFICATIONS
+from benchbox.core.tpcdi.platform_profile import tpcdi_profiles
 from benchbox.core.tpcds_obt.benchmark import _CLICKHOUSE_OBT_REWRITES
 from benchbox.platforms.datafusion_tpch_rewrites import DATAFUSION_TPCH_REWRITE_NAMES
 from benchbox.utils.dialect_utils import FORK_REWRITE_MODULES, _fork_rewrite, apply_rewrite
@@ -206,15 +208,27 @@ def _configured_rewrite_names() -> set[str]:
 
     names = {name for group in _CLICKHOUSE_OBT_REWRITES.values() for name in group}
     names.update(DATAFUSION_TPCH_REWRITE_NAMES.values())
-    for path, tree in trees.items():
-        if not _REWRITE_CONSUMER.search(path.read_text(encoding="utf-8")):
-            continue
+    names.update(modification.rewrite for modification in AUDIT_MODIFICATIONS.values())
+    names.update(
+        name
+        for profile in tpcdi_profiles().values()
+        for name, _ in (*profile.etl_rewrites, *profile.validation_rewrites)
+    )
+    consumers = [tree for path, tree in trees.items() if _REWRITE_CONSUMER.search(path.read_text(encoding="utf-8"))]
+    for tree in consumers:
         for node in ast.walk(tree):
             if isinstance(node, ast.Tuple) and len(node.elts) == 2 and isinstance(node.elts[1], ast.Dict):
                 names.add(_name(node.elts[0]))
             elif isinstance(node, ast.Call) and node.args and getattr(node.func, "id", None) == "apply_rewrite":
                 names.add(_name(node.args[0]))
-    return names - {None}
+    names.discard(None)
+    for tree in consumers:
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Tuple | ast.List):
+                group = {_name(element) for element in node.elts}
+                if None not in group and group & names:
+                    names.update(group - AUDIT_MODIFICATIONS.keys())
+    return names
 
 
 def test_every_rewrite_configured_in_production_resolves():
@@ -222,6 +236,8 @@ def test_every_rewrite_configured_in_production_resolves():
 
     assert {
         "strptime_to_ntz_parse",
+        "insert_select_cast_to_target",
+        "insert_cte_inside_query",
         "lowercase_identifiers",
         "retarget_tables",
         "positive_count_subquery_to_exists",
