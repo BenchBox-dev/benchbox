@@ -236,6 +236,76 @@ def test_first_upload_without_a_remote_manifest_succeeds(adapter, volume, tmp_pa
     assert volume.uploads[-1] == f"{ROOT}/{MANIFEST_FILENAME}"
 
 
+def test_manifest_lists_only_uploaded_files_so_another_format_is_not_trusted(adapter, volume, tmp_path):
+    write_dataset(tmp_path, {"orders": {"parquet": {"orders.parquet": b"1" * 8}}})
+    load(adapter, tmp_path)
+    write_dataset(tmp_path, {"orders": {"tbl": {"orders.tbl": b"t" * 10}, "parquet": {"orders.parquet": b"2" * 8}}})
+    adapter._upload_to_uc_volume({"orders": tmp_path / "orders.tbl"}, VOLUME, tmp_path)
+
+    uploaded = json.loads(volume.store[f"{ROOT}/{MANIFEST_FILENAME}"])
+    assert uploaded["version"] == 2
+    assert list(uploaded["tables"]["orders"]["formats"]) == ["tbl"]
+
+    adapter._upload_to_uc_volume({"orders": tmp_path / "orders.parquet"}, VOLUME, tmp_path)
+
+    assert volume.store[f"{ROOT}/orders.parquet"] == b"2" * 8
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_entries_without_a_digest_are_compared_by_file_content(adapter, volume, tmp_path, version):
+    def write(content: bytes) -> None:
+        (tmp_path / "orders.tbl").write_bytes(content)
+        entries = [{"path": "orders.tbl", "size_bytes": len(content), "checksum": "not-a-digest"}]
+        tables = {"orders": entries if version == 1 else {"formats": {"tbl": entries}}}
+        manifest = {"version": version, "benchmark": "tpch", "scale_factor": 0.01, "tables": tables}
+        (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+
+    def upload() -> None:
+        adapter._upload_to_uc_volume({"orders": tmp_path / "orders.tbl"}, VOLUME, tmp_path)
+
+    write(b"o" * 10)
+    upload()
+    volume.uploads.clear()
+    upload()
+    assert volume.uploads == []
+
+    write(b"x" * 10)
+    upload()
+    assert volume.store[f"{ROOT}/orders.tbl"] == b"x" * 10
+
+
+def test_remote_manifest_without_digests_is_not_reused(adapter, volume, tmp_path):
+    write_dataset(tmp_path, dataset())
+    load(adapter, tmp_path)
+    remote = json.loads(volume.store[f"{ROOT}/{MANIFEST_FILENAME}"])
+    for table in remote["tables"].values():
+        for entries in table["formats"].values():
+            for entry in entries:
+                del entry["sha256"]
+    volume.store[f"{ROOT}/{MANIFEST_FILENAME}"] = json.dumps(remote).encode()
+    volume.uploads.clear()
+
+    load(adapter, tmp_path)
+
+    assert f"{ROOT}/orders.tbl" in volume.uploads
+
+
+def test_chunk_that_vanishes_mid_upload_stops_the_load(adapter, volume, tmp_path):
+    write_dataset(tmp_path, dataset())
+
+    def remove_next_chunk(file_path, contents, *, overwrite=None):
+        volume._upload(file_path, contents, overwrite=overwrite)
+        if file_path.endswith("lineitem.tbl.1"):
+            (tmp_path / "lineitem.tbl.2").unlink()
+
+    volume.files.upload.side_effect = remove_next_chunk
+
+    with pytest.raises(RuntimeError, match="lineitem.tbl.2"):
+        adapter._upload_to_uc_volume({"lineitem": tmp_path / "lineitem.tbl.1"}, VOLUME, tmp_path)
+
+    assert f"{ROOT}/{MANIFEST_FILENAME}" not in volume.store
+
+
 def test_reuse_uses_the_adapter_credentials(adapter, tmp_path):
     write_dataset(tmp_path, dataset())
     fake = Volume()

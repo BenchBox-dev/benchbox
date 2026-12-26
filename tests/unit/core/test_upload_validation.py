@@ -17,6 +17,9 @@ pytestmark = [
 ]
 
 
+DIGEST = "0" * 64
+
+
 def make_manifest(
     *,
     benchmark: str = "tpch",
@@ -30,7 +33,7 @@ def make_manifest(
         "benchmark": benchmark,
         "scale_factor": scale_factor,
         "compression": compression or {"enabled": False, "type": None, "level": None},
-        "tables": tables or {"a": {"formats": {"tbl": [{}]}}},
+        "tables": tables or {"a": {"formats": {"tbl": [{"sha256": DIGEST}]}}},
         "formats": ["tbl"],
     }
     manifest.update(extras)
@@ -66,15 +69,15 @@ def local_manifest(tmp_path: Path) -> Path:
             "customer": {
                 "formats": {
                     "tbl": [
-                        {"path": "customer.tbl", "size_bytes": 10, "row_count": 150000},
+                        {"path": "customer.tbl", "sha256": DIGEST, "size_bytes": 10, "row_count": 150000},
                     ]
                 }
             },
             "orders": {
                 "formats": {
                     "tbl": [
-                        {"path": "orders.tbl.1.zst", "size_bytes": 5, "row_count": 100},
-                        {"path": "orders.tbl.2.zst", "size_bytes": 5, "row_count": 100},
+                        {"path": "orders.tbl.1.zst", "sha256": DIGEST, "size_bytes": 5, "row_count": 100},
+                        {"path": "orders.tbl.2.zst", "sha256": DIGEST, "size_bytes": 5, "row_count": 100},
                     ]
                 }
             },
@@ -90,7 +93,7 @@ def local_manifest(tmp_path: Path) -> Path:
 
 
 def test_manifest_comparison_matches():
-    local = make_manifest(tables={"a": [{}], "b": [{}]}, formats=[])
+    local = make_manifest(tables={"a": [{"sha256": DIGEST}], "b": [{"sha256": DIGEST}]}, formats=[])
     remote = json.loads(json.dumps(local))
     comp = RemoteManifestValidator().compare_manifests(local, remote)
     assert isinstance(comp, ManifestComparisonResult)
@@ -125,7 +128,7 @@ def test_should_upload_true_when_remote_missing_manifest(local_manifest: Path):
 def test_validate_remote_files_exist_reports_missing(monkeypatch):
     fs = FakeRemoteFS()
     v = RemoteManifestValidator(fs)
-    m = {"version": 2, "tables": {"x": {"formats": {"tbl": [{"path": "x.tbl", "size_bytes": 10}]}}}}
+    m = {"version": 2, "tables": {"x": {"formats": {"tbl": [{"path": "x.tbl", "sha256": DIGEST, "size_bytes": 10}]}}}}
     res = v.validate_remote_files_exist("dbfs:/Volumes/workspace/x", m)
     assert not res.is_valid
     assert any("missing" in e for e in res.errors)
@@ -171,12 +174,12 @@ def test_manifest_comparison_table_count_mismatch():
 
     local = make_manifest(
         tables={
-            "a": {"formats": {"tbl": [{}]}},
-            "b": {"formats": {"tbl": [{}]}},
+            "a": {"formats": {"tbl": [{"sha256": DIGEST}]}},
+            "b": {"formats": {"tbl": [{"sha256": DIGEST}]}},
         }
     )
     remote = json.loads(json.dumps(local))
-    remote["tables"] = {"a": {"formats": {"tbl": [{}]}}}
+    remote["tables"] = {"a": {"formats": {"tbl": [{"sha256": DIGEST}]}}}
 
     comp = RemoteManifestValidator().compare_manifests(local, remote)
     assert comp.manifests_match is False
@@ -187,7 +190,7 @@ def test_manifest_comparison_table_count_mismatch():
 def test_manifest_comparison_file_count_mismatch():
     local = make_manifest(tables={"a": {"formats": {"tbl": [{}, {}]}}})
     remote = json.loads(json.dumps(local))
-    remote["tables"] = {"a": {"formats": {"tbl": [{}]}}}
+    remote["tables"] = {"a": {"formats": {"tbl": [{"sha256": DIGEST}]}}}
 
     comp = RemoteManifestValidator().compare_manifests(local, remote)
     assert comp.manifests_match is False
@@ -210,7 +213,8 @@ def test_manifest_comparison_int_float_tolerance():
 def test_data_of_another_size_is_uploaded_again(tmp_path, stored, reused):
     fs = FakeRemoteFS()
     manifest = make_manifest(
-        scale_factor=10, tables={"orders": {"formats": {"tbl": [{"path": "orders.tbl", "size_bytes": 9}]}}}
+        scale_factor=10,
+        tables={"orders": {"formats": {"tbl": [{"path": "orders.tbl", "sha256": DIGEST, "size_bytes": 9}]}}},
     )
     local = tmp_path / "manifest.json"
     local.write_text(json.dumps(manifest), encoding="utf-8")
@@ -228,7 +232,9 @@ def test_force_upload_always_uploads():
     remote_root = "dbfs:/Volumes/workspace/schema/vol"
     fs = FakeRemoteFS()
 
-    manifest = make_manifest(tables={"a": {"formats": {"tbl": [{"path": "a.tbl", "size_bytes": 10}]}}})
+    manifest = make_manifest(
+        tables={"a": {"formats": {"tbl": [{"path": "a.tbl", "sha256": DIGEST, "size_bytes": 10}]}}}
+    )
     fs.write_file(f"{remote_root}/_datagen_manifest.json", json.dumps(manifest).encode("utf-8"))
     fs.write_file(f"{remote_root}/a.tbl", b"x" * 10)
 
@@ -259,7 +265,9 @@ def test_should_upload_when_manifest_corrupted():
 
     fs.write_file(f"{remote_root}/_datagen_manifest.json", b"corrupted json {{{")
 
-    manifest = make_manifest(tables={"a": {"formats": {"tbl": [{"path": "a.tbl", "size_bytes": 10}]}}})
+    manifest = make_manifest(
+        tables={"a": {"formats": {"tbl": [{"path": "a.tbl", "sha256": DIGEST, "size_bytes": 10}]}}}
+    )
     tmp = Path(__file__).parent.parent.parent / "_project"
     tmp.mkdir(exist_ok=True)
     local_manifest_path = tmp / "test_manifest_corrupted.json"
@@ -281,7 +289,9 @@ def test_remote_manifest_attached_to_validation_result():
     remote_root = "dbfs:/Volumes/workspace/schema/vol"
     fs = FakeRemoteFS()
 
-    manifest = make_manifest(tables={"a": {"formats": {"tbl": [{"path": "a.tbl", "size_bytes": 10}]}}})
+    manifest = make_manifest(
+        tables={"a": {"formats": {"tbl": [{"path": "a.tbl", "sha256": DIGEST, "size_bytes": 10}]}}}
+    )
     fs.write_file(f"{remote_root}/_datagen_manifest.json", json.dumps(manifest).encode("utf-8"))
     fs.write_file(f"{remote_root}/a.tbl", b"x" * 10)
 
@@ -319,8 +329,8 @@ def test_print_validation_report_with_valid_manifest(caplog):
         warnings=[],
         remote_manifest=make_manifest(
             tables={
-                "customer": {"formats": {"tbl": [{}]}},
-                "orders": {"formats": {"tbl": [{}]}},
+                "customer": {"formats": {"tbl": [{"sha256": DIGEST}]}},
+                "orders": {"formats": {"tbl": [{"sha256": DIGEST}]}},
             }
         ),
     )
@@ -350,9 +360,14 @@ def test_print_validation_report_verbose_mode(caplog):
             scale_factor=10.0,
             tables={
                 "catalog_sales": {
-                    "formats": {"zst": [{"path": "catalog_sales.dat.1.zst"}, {"path": "catalog_sales.dat.2.zst"}]}
+                    "formats": {
+                        "zst": [
+                            {"path": "catalog_sales.dat.1.zst", "sha256": DIGEST},
+                            {"path": "catalog_sales.dat.2.zst", "sha256": DIGEST},
+                        ]
+                    }
                 },
-                "store_sales": {"formats": {"zst": [{"path": "store_sales.dat.1.zst"}]}},
+                "store_sales": {"formats": {"zst": [{"path": "store_sales.dat.1.zst", "sha256": DIGEST}]}},
             },
             compression={"enabled": True, "type": "zstd", "level": 3},
         ),
@@ -415,7 +430,7 @@ def test_should_upload_data_logs_validation_messages(caplog):
     fs = FakeRemoteFS()
 
     manifest = make_manifest(
-        tables={"customer": [{"path": "customer.tbl", "size_bytes": 10}]},
+        tables={"customer": [{"path": "customer.tbl", "sha256": DIGEST, "size_bytes": 10}]},
         formats=[],
     )
     fs.write_file(f"{remote_root}/_datagen_manifest.json", json.dumps(manifest).encode("utf-8"))
@@ -476,7 +491,7 @@ def test_print_validation_report_missing_scale_factor(caplog):
 
     caplog.set_level(logging.INFO, logger="benchbox.core.upload_validation")
 
-    manifest = make_manifest(tables={"customer": [{}]}, formats=[])
+    manifest = make_manifest(tables={"customer": [{"sha256": DIGEST}]}, formats=[])
     manifest.pop("scale_factor")
 
     validation_result = ValidationResult(
@@ -500,7 +515,7 @@ def test_print_validation_report_malformed_compression(caplog):
 
     caplog.set_level(logging.INFO, logger="benchbox.core.upload_validation")
 
-    manifest = make_manifest(tables={"customer": [{}]}, formats=[])
+    manifest = make_manifest(tables={"customer": [{"sha256": DIGEST}]}, formats=[])
     manifest["compression"] = None
 
     validation_result = ValidationResult(
@@ -522,7 +537,7 @@ def test_databricks_adapter_passes_verbose_flag():
     fs = FakeRemoteFS()
 
     manifest = make_manifest(
-        tables={"customer": [{"path": "customer.tbl", "size_bytes": 10}]},
+        tables={"customer": [{"path": "customer.tbl", "sha256": DIGEST, "size_bytes": 10}]},
         formats=[],
     )
     fs.write_file(f"{remote_root}/_datagen_manifest.json", json.dumps(manifest).encode("utf-8"))

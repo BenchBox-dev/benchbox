@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -25,9 +24,12 @@ logger = logging.getLogger(__name__)
 
 def _file_listing(manifest: dict) -> dict[str, list[tuple[str, str, str]]] | None:
     try:
+        entries = list(file_entries(manifest, None))
+        if any(recorded_sha256(entry) is None for entry in entries):
+            return None
         return {
             table: sorted(
-                (str(entry.get("path")), str(entry.get("size_bytes")), recorded_sha256(entry) or "")
+                (str(entry.get("path")), str(entry.get("size_bytes")), str(entry["sha256"]))
                 for entry in file_entries(manifest, [table])
             )
             for table in manifest.get("tables") or {}
@@ -116,7 +118,7 @@ class RemoteManifestValidator:
         local_listing = _file_listing(local_manifest)
         file_listing_match = local_listing is not None and local_listing == _file_listing(remote_manifest)
         if not file_listing_match:
-            diffs.append("File listing mismatch: file names, sizes or digests differ")
+            diffs.append("File listing mismatch: file names, sizes or SHA-256 digests differ or are missing")
 
         manifests_match = (
             benchmark_match
@@ -138,37 +140,30 @@ class RemoteManifestValidator:
             differences=diffs,
         )
 
-    def validate_remote_files_exist(
-        self, remote_path: str, manifest: dict, files: Mapping[str, int] | None = None
-    ) -> ValidationResult:
+    def validate_remote_files_exist(self, remote_path: str, manifest: dict) -> ValidationResult:
         fs = self._ensure_fs(remote_path)
         errors: list[str] = []
         warnings: list[str] = []
 
-        if files is None:
-            expected: dict[str, int] = {}
-            for table_name in manifest.get("tables") or {}:
-                entries = get_table_files(manifest, table_name)
-                if not entries:
-                    warnings.append(f"No files listed for table {table_name}")
-                for entry in entries:
-                    if rel := entry.get("path"):
-                        expected[str(rel)] = int(entry.get("size_bytes", 0))
-                    else:
-                        errors.append(f"Invalid manifest entry for {table_name}: missing path")
-        else:
-            expected = dict(files)
-
-        for rel, size in expected.items():
-            try:
-                actual_size = fs.get_file_size(remote_path.rstrip("/") + "/" + rel)
-            except Exception as e:
-                errors.append(f"Remote file missing or unreadable: {rel} ({e})")
-                continue
-            if size and actual_size != size:
-                errors.append(f"Size mismatch for {rel}: expected={size} bytes, remote={actual_size} bytes")
-            if actual_size == 0:
-                warnings.append(f"Remote file is empty: {rel}")
+        for table_name in manifest.get("tables") or {}:
+            entries = get_table_files(manifest, table_name)
+            if not entries:
+                warnings.append(f"No files listed for table {table_name}")
+            for entry in entries:
+                rel = entry.get("path")
+                size = int(entry.get("size_bytes", 0))
+                if not rel:
+                    errors.append(f"Invalid manifest entry for {table_name}: missing path")
+                    continue
+                try:
+                    actual_size = fs.get_file_size(remote_path.rstrip("/") + "/" + str(rel))
+                except Exception as e:
+                    errors.append(f"Remote file missing or unreadable: {rel} ({e})")
+                    continue
+                if size and actual_size != size:
+                    errors.append(f"Size mismatch for {rel}: manifest={size} bytes, remote={actual_size} bytes")
+                if actual_size == 0:
+                    warnings.append(f"Remote file is empty: {rel}")
 
         return ValidationResult(is_valid=len(errors) == 0, errors=errors, warnings=warnings)
 
@@ -191,20 +186,19 @@ class UploadValidationEngine:
             logger.debug(f"check_remote_data_exists failed for {target}: {e}")
             return False
 
-    def validate_remote_data(
-        self, remote_path: str, local_manifest_path: Path, files: Mapping[str, int] | None = None
-    ) -> ValidationResult:
-        if not Path(local_manifest_path).exists():
-            return ValidationResult(
-                is_valid=False,
-                errors=[f"Local manifest not found: {local_manifest_path}"],
-                warnings=[],
-            )
+    def validate_remote_data(self, remote_path: str, local_manifest: Path | dict) -> ValidationResult:
+        if not isinstance(local_manifest, dict):
+            if not Path(local_manifest).exists():
+                return ValidationResult(
+                    is_valid=False,
+                    errors=[f"Local manifest not found: {local_manifest}"],
+                    warnings=[],
+                )
 
-        try:
-            local_manifest = json.loads(Path(local_manifest_path).read_text(encoding="utf-8"))
-        except Exception as e:
-            return ValidationResult(is_valid=False, errors=[f"Failed to parse local manifest: {e}"], warnings=[])
+            try:
+                local_manifest = json.loads(Path(local_manifest).read_text(encoding="utf-8"))
+            except Exception as e:
+                return ValidationResult(is_valid=False, errors=[f"Failed to parse local manifest: {e}"], warnings=[])
 
         fs = self._ensure_fs(remote_path)
         manifest_validator = RemoteManifestValidator(fs)
@@ -230,7 +224,7 @@ class UploadValidationEngine:
                 },
             )
 
-        files_validation = manifest_validator.validate_remote_files_exist(remote_path, remote_manifest, files)
+        files_validation = manifest_validator.validate_remote_files_exist(remote_path, remote_manifest)
         is_valid = files_validation.is_valid
         res = ValidationResult(
             is_valid=is_valid,
@@ -284,10 +278,9 @@ class UploadValidationEngine:
     def should_upload_data(
         self,
         remote_path: str,
-        local_manifest_path: Path,
+        local_manifest: Path | dict,
         force_upload: bool = False,
         verbose: bool = False,
-        files: Mapping[str, int] | None = None,
     ) -> tuple[bool, ValidationResult]:
         if force_upload:
             return True, ValidationResult(is_valid=False, warnings=["Force upload requested"], errors=[])
@@ -296,7 +289,7 @@ class UploadValidationEngine:
         if not exists:
             return True, ValidationResult(is_valid=False, warnings=["No remote manifest found"], errors=[])
 
-        validation = self.validate_remote_data(remote_path, local_manifest_path, files)
+        validation = self.validate_remote_data(remote_path, local_manifest)
         if validation.is_valid:
             self.print_validation_report(validation, verbose=verbose)
             return False, validation

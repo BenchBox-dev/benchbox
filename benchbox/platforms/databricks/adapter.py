@@ -40,14 +40,20 @@ from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.remote_work import StartedRemoteWork, cancel_cursor_query
 from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata, with_canonical_compute
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_available_formats, get_table_files
+from benchbox.utils.datagen_manifest import (
+    MANIFEST_FILENAME,
+    file_sha256,
+    get_available_formats,
+    get_table_files,
+    recorded_sha256,
+)
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
     get_package_install_message,
 )
 from benchbox.utils.dialect_utils import ddl_column_names, schema_ddl_read_dialect, translate_ddl
-from benchbox.utils.file_format import COMPRESSION_EXTENSIONS
+from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, is_csv_format, is_parquet_format
 from benchbox.utils.tls import ca_bundle_path
 
 try:
@@ -1390,9 +1396,8 @@ class DatabricksAdapter(PlatformAdapter):
         manifest_path = self._resolve_uc_manifest_path(data_dir)
 
         upload_root = self._resolve_local_upload_root(data_dir)
-        reuse_result = self._try_reuse_uc_volume_data(
-            uc_volume_path, manifest_path, force_upload, data_files, upload_root, workspace
-        )
+        uc_manifest = self._build_uc_manifest(manifest_path, data_files, upload_root)
+        reuse_result = self._try_reuse_uc_volume_data(uc_volume_path, uc_manifest, force_upload, workspace)
         if reuse_result is not None:
             return reuse_result
 
@@ -1409,9 +1414,9 @@ class DatabricksAdapter(PlatformAdapter):
             if result is not None:
                 uploaded_files[table_name] = result
 
-        if manifest_path.exists():
+        if uc_manifest is not None:
             try:
-                self._upload_manifest_to_uc_volume(manifest_path, uc_volume_path, workspace)
+                self._upload_manifest_to_uc_volume(uc_manifest, uc_volume_path, workspace)
             except Exception as e:
                 self.logger.warning(f"Failed to upload manifest to UC Volume: {e}")
 
@@ -1582,41 +1587,64 @@ class DatabricksAdapter(PlatformAdapter):
         return f"{anchor}/{common_path}" if common_path else anchor
 
     def _try_reuse_uc_volume_data(
-        self,
-        uc_volume_path: str,
-        manifest_path: Path,
-        force_upload: bool,
-        data_files: dict[str, Any],
-        upload_root: Path,
-        workspace: Any,
+        self, uc_volume_path: str, uc_manifest: dict[str, Any] | None, force_upload: bool, workspace: Any
     ) -> dict[str, Any] | None:
-        if force_upload or not manifest_path.exists():
-            return None
-
-        try:
-            local_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
-
-        planned = self._plan_uc_uploads(data_files, upload_root)
-        if not planned:
-            return None
-        uris = self._get_remote_file_uris_from_manifest(uc_volume_path, local_manifest, planned)
-        if uris is None:
+        if force_upload or uc_manifest is None:
             return None
 
         validation_engine = UploadValidationEngine(DatabricksVolumeAdapter(workspace))
         should_upload, _validation = validation_engine.should_upload_data(
             remote_path=uc_volume_path,
-            local_manifest_path=manifest_path,
+            local_manifest=uc_manifest,
             verbose=getattr(self, "very_verbose", False),
-            files={rel: path.stat().st_size for entries in planned.values() for path, rel in entries},
         )
         if should_upload:
             return None
 
         self.log_verbose("Reusing existing data from UC Volume (validation passed)")
-        return uris
+        return self._get_remote_file_uris_from_manifest(uc_volume_path, uc_manifest)
+
+    def _build_uc_manifest(
+        self, manifest_path: Path, data_files: dict[str, Any], upload_root: Path
+    ) -> dict[str, Any] | None:
+        if not manifest_path.exists():
+            return None
+        planned = self._plan_uc_uploads(data_files, upload_root)
+        if not planned:
+            return None
+        try:
+            local_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            tables = {
+                table: {"formats": self._uc_table_formats(local_manifest, table, entries)}
+                for table, entries in planned.items()
+            }
+        except (OSError, ValueError) as e:
+            self.log_verbose(f"Not recording an upload manifest, so this data cannot be reused: {e}")
+            return None
+        formats = sorted({name for table in tables.values() for name in table["formats"]})
+        return {**local_manifest, "version": 2, "tables": tables, "formats": formats, "format_preference": formats}
+
+    @staticmethod
+    def _uc_table_formats(
+        local_manifest: dict[str, Any], table: str, entries: list[tuple[Path, str]]
+    ) -> dict[str, list[dict[str, Any]]]:
+        for file_format in get_available_formats(local_manifest, table) or [None]:
+            listed = {str(e.get("path")): e for e in get_table_files(local_manifest, table, file_format)}
+            if not all(name in listed for _path, name in entries):
+                continue
+            first = entries[0][1]
+            label = file_format or ("parquet" if is_parquet_format(first) else "csv" if is_csv_format(first) else "tbl")
+            return {
+                label: [
+                    {
+                        **listed[name],
+                        "size_bytes": path.stat().st_size,
+                        "sha256": recorded_sha256(listed[name]) or file_sha256(path),
+                    }
+                    for path, name in entries
+                ]
+            }
+        raise ValueError(f"Manifest does not list the files of table {table}")
 
     def _plan_uc_uploads(
         self, data_files: dict[str, Any], upload_root: Path
@@ -1700,8 +1728,7 @@ class DatabricksAdapter(PlatformAdapter):
 
         for index, chunk_file in enumerate(chunk_files):
             if not chunk_file.exists():
-                self.logger.error(f"Chunk file disappeared: {chunk_file}")
-                continue
+                raise RuntimeError(f"Chunk file disappeared before upload: {chunk_file}")
 
             chunk_size = chunk_file.stat().st_size
             if chunk_size == 0:
@@ -1759,37 +1786,27 @@ class DatabricksAdapter(PlatformAdapter):
         except Exception as e:
             raise RuntimeError(f"Failed to delete the old manifest in {uc_volume_path}: {e}") from e
 
-    def _upload_manifest_to_uc_volume(self, manifest_path: Path, uc_volume_path: str, workspace: Any) -> None:
+    def _upload_manifest_to_uc_volume(self, manifest: dict[str, Any], uc_volume_path: str, workspace: Any) -> None:
         try:
-            target_path = self._uc_manifest_target(uc_volume_path)
-
-            with open(manifest_path, "rb") as fh:
-                content = fh.read()
             from io import BytesIO
 
-            workspace.files.upload(target_path, BytesIO(content), overwrite=True)
-            try:
-                manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
-                tables = manifest.get("tables") or {}
-                self.logger.info(f"Uploaded manifest to {uc_volume_path} ({len(content)} bytes, {len(tables)} tables)")
-            except Exception:
-                self.logger.info(f"Uploaded manifest to {uc_volume_path}")
+            content = json.dumps(manifest, indent=2).encode("utf-8")
+            workspace.files.upload(self._uc_manifest_target(uc_volume_path), BytesIO(content), overwrite=True)
+            tables = manifest.get("tables") or {}
+            self.logger.info(f"Uploaded manifest to {uc_volume_path} ({len(content)} bytes, {len(tables)} tables)")
         except Exception as e:
             raise RuntimeError(f"Manifest upload failed: {e}") from e
 
-    def _get_remote_file_uris_from_manifest(
-        self, uc_volume_path: str, manifest: dict, planned: dict[str, list[tuple[Path, str]]]
-    ) -> dict[str, Any] | None:
+    def _get_remote_file_uris_from_manifest(self, uc_volume_path: str, remote_manifest: dict) -> dict[str, Any]:
         mapping: dict[str, Any] = {}
-        for table, entries in planned.items():
-            names = [remote for _path, remote in entries]
-            if not any(
-                set(names) <= {str(entry.get("path")) for entry in get_table_files(manifest, table, file_format)}
-                for file_format in get_available_formats(manifest, table) or [None]
-            ):
-                return None
-            uris = [self._join_uri_path(uc_volume_path, name) for name in names]
-            mapping[table] = uris[0] if len(uris) == 1 else uris
+        for table in remote_manifest.get("tables") or {}:
+            uris = [
+                self._join_uri_path(uc_volume_path, str(entry["path"]))
+                for entry in get_table_files(remote_manifest, table)
+                if entry.get("path")
+            ]
+            if uris:
+                mapping[table] = uris[0] if len(uris) == 1 else uris
         return mapping
 
     @staticmethod
