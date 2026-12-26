@@ -69013,12 +69013,17 @@
       "title": "Repair TPC-DI qualification evidence and requalify both SQL adapters before merging #5032"
     },
     "tpcdi-platform-clickhouse-server-20261223": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T17:26:53Z",
+        "generation": "4ce66631e1d144d0b55265817e50bccd",
+        "renewals": 0,
+        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
+      },
       "needs": [
         "tpcdi-sql-candidate-profiles-20261220"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI: support ClickHouse Server in SQL mode"
     },
     "tpcdi-platform-config-overrides-20261211": {
