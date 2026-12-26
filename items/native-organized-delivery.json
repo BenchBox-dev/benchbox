@@ -59,6 +59,15 @@
       "session": "4b35640ebe3b4e25947b9c6de56bfa89",
       "source": "Owner choice dialog, 2026-12-24 (performance plan, eight questions)",
       "text": "'Add the refusal, but keep a separate item open for a later port. It would no longer hold up the guide or closing #5037.'"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 7,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T01:16:45Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialog, 2026-12-25 (tracker review, two questions)",
+      "text": "Wait for #5357, so the guide covers TPC-DI from the start. This replaces decision 6 of 2026-12-24 for the guide and for closing #5037."
     }
   ],
   "description": "Problem: PR #5037 (refused, superseded) is still open and its issues are not mapped to what replaced them; the evidence and user guide for native organization are not published. Outcome: every applicable #5037 issue is traced to a merged successor and its proof, #5037 is closed unmerged with links, and the documentation is live on the site's next branch.\nDecision gate: any #5037 issue with no successor goes to the owner; do not close the PR until each is proven, superseded or excluded with a reason.\nGuardrails: do not revive or merge the #5037 branch; keep the branch; no unrelated tracker closures; no BenchBox release.",
@@ -165,6 +174,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "daa0e285f7614bd8b82e0854b5be4334",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T01:16:45Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "3ac6a5667152420998eb187dee793560",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
