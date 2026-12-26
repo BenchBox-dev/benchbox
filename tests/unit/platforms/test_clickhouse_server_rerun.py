@@ -55,9 +55,9 @@ class _FakeServer:
         if lowered.startswith("drop database"):
             self.databases.pop(text.split()[-1], None)
             return []
-        match = re.match(r"select count\(\) from system\.tables where database = '(\w+)'", text, re.IGNORECASE)
+        match = re.match(r"select name from system\.tables where database = '(\w+)'", text, re.IGNORECASE)
         if match:
-            return [(len(self.databases.get(match.group(1), {})),)]
+            return [(name,) for name in self.databases.get(match.group(1), {})]
         if "from system.tables" in lowered:
             return [(name,) for name in self.databases.get(database, {})]
         if "benchbox_tuning_metadata" in lowered:
@@ -160,6 +160,16 @@ def test_notuning_rerun_refuses_an_unusable_database_without_force(server, tpch)
     assert server.statements_matching(r"drop database") == []
     assert _create_statements(server) == []
     assert server.databases[DATABASE]["lineitem"] == 7
+
+
+def test_a_load_that_stopped_before_its_first_table_is_rebuilt_without_force(server, tpch):
+    server.seed(rows={"benchbox_tuning_metadata": 0})
+    adapter = _adapter(tpch)
+
+    adapter.create_schema(tpch, adapter.create_connection())
+
+    assert len(server.statements_matching(r"drop database")) == 1
+    assert set(server.databases[DATABASE]) == set(TPCH_ROWS)
 
 
 def test_create_schema_refuses_before_any_create_when_tables_already_exist(server, tpch):
