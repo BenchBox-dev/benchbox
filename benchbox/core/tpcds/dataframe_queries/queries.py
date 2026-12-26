@@ -48,6 +48,10 @@ def _tables(ctx: DataFrameContext, *names: str) -> tuple[Any, ...]:
     return tuple(ctx.get_table(name) for name in names)
 
 
+def _double_from_decimal(value: Any) -> Any:
+    return float(value) if isinstance(value, Decimal) else value
+
+
 def _none_for_null(frame: Any, columns: list[str]) -> Any:
     if hasattr(frame, "npartitions"):
         return frame.assign(
@@ -6092,7 +6096,7 @@ def _channel_year_total_expression(ctx: DataFrameContext, channel: str, formula:
         .join(ctx.get_table("customer"), left_on=customer_key, right_on="c_customer_sk")
         .join(ctx.get_table("date_dim"), left_on=date_key, right_on="d_date_sk")
         .group_by(_CUSTOMER_YEAR_COLS + ["d_year"])
-        .agg(value.sum().cast_float64().alias("year_total"))
+        .agg(value.sum().alias("year_total"))
         .with_columns(lit(channel).alias("sale_type"))
     )
 
@@ -9485,8 +9489,7 @@ def _q23_frequent_items_and_best_customers_expression(
     else:
         max_sales_val = max_store_sales.to_numpy()[0, 0]
 
-    if isinstance(max_sales_val, Decimal):
-        max_sales_val = float(max_sales_val)
+    max_sales_val = _double_from_decimal(max_sales_val)
     threshold = (top_percent / 100.0) * max_sales_val if max_sales_val is not None else None
 
     best_customers = (
@@ -9772,7 +9775,7 @@ def _q24_expression(ctx: DataFrameContext, color: str) -> Any:
     ).agg(ctx.when(col(amount).count() > lit(0)).then(col(amount).sum()).otherwise(lit(None)).alias("netpaid"))
 
     avg_netpaid = ssales_agg.select(ctx.mean("netpaid").alias("avg_netpaid"))
-    avg_val = avg_netpaid.scalar(0, 0)
+    avg_val = _double_from_decimal(avg_netpaid.scalar(0, 0))
 
     threshold = 0.05 * avg_val if avg_val is not None else None
 

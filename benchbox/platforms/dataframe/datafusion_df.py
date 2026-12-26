@@ -47,6 +47,7 @@ from benchbox.platforms.dataframe.shared_loading import (
     dialect_preserves_empty_strings,
     resolve_empty_string_restore_columns,
 )
+from benchbox.platforms.dataframe.unified_frame import datafusion_average
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
     detect_data_format,
@@ -307,7 +308,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         return f.sum(col(column))
 
     def mean(self, column: str) -> DataFusionExpr:
-        return f.avg(col(column))
+        return datafusion_average(col(column))
 
     def count(self, column: str | None = None) -> DataFusionExpr:
         if column:
@@ -579,7 +580,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
             partition_by=partition_exprs if partition_exprs else None,
             order_by=order_exprs,
         )
-        return f.avg(col(column)).over(window)
+        return datafusion_average(col(column)).over(window)
 
     def window_count(
         self,

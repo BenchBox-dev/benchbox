@@ -3,6 +3,7 @@ from __future__ import annotations
 from decimal import Decimal
 from pathlib import Path
 
+import pyarrow as pa
 import pytest
 
 pytest.importorskip("datafusion")
@@ -249,3 +250,159 @@ def test_tpcds_q11_compares_decimal_growth_ratios_like_duckdb(tmp_path: Path) ->
     }
     _write_tables(tmp_path, tables, "all_decimal")
     _assert_matches_duckdb(tmp_path, tables, *TPCDS_CASES["Q11"])
+
+
+def _quarters(prefix: str, address: str, base: str) -> str:
+    return (
+        f"SELECT i::BIGINT AS {prefix}_sold_date_sk, 1::BIGINT AS {address}, "
+        f"{{money:{base} + (i - 1) / 100.0}} AS {prefix}_ext_sales_price FROM range(1, 4) t(i)"
+    )
+
+
+def _years(prefix: str, customer: str, base: str) -> str:
+    return (
+        f"SELECT 1::BIGINT AS {customer}, i::BIGINT AS {prefix}_sold_date_sk, "
+        f"{{money:{base} + (i - 2) / 100.0}} AS {prefix}_net_paid FROM range(2, 4) t(i)"
+    )
+
+
+Q31_TABLES = {
+    "customer_address": "SELECT 1::BIGINT AS ca_address_sk, 'County' AS ca_county",
+    "date_dim": "SELECT i::BIGINT AS d_date_sk, i::BIGINT AS d_qoy, 2000::BIGINT AS d_year FROM range(1, 4) t(i)",
+    "store_sales": _quarters("ss", "ss_addr_sk", "30000.00"),
+    "web_sales": _quarters("ws", "ws_bill_addr_sk", "20000.00"),
+}
+
+Q31_SQL = """
+WITH ss AS (
+    SELECT ca_county, d_qoy, d_year, sum(ss_ext_sales_price) AS total FROM store_sales, date_dim, customer_address
+    WHERE ss_sold_date_sk = d_date_sk AND ss_addr_sk = ca_address_sk GROUP BY ALL
+), ws AS (
+    SELECT ca_county, d_qoy, d_year, sum(ws_ext_sales_price) AS total FROM web_sales, date_dim, customer_address
+    WHERE ws_sold_date_sk = d_date_sk AND ws_bill_addr_sk = ca_address_sk GROUP BY ALL
+)
+SELECT ss1.ca_county, ss1.d_year, ws2.total / ws1.total, ss2.total / ss1.total,
+    ws3.total / ws2.total, ss3.total / ss2.total
+FROM ss ss1, ss ss2, ss ss3, ws ws1, ws ws2, ws ws3
+WHERE ss1.d_qoy = 1 AND ss2.d_qoy = 2 AND ss3.d_qoy = 3 AND ws1.d_qoy = 1 AND ws2.d_qoy = 2 AND ws3.d_qoy = 3
+    AND ss1.ca_county = ss2.ca_county AND ss2.ca_county = ss3.ca_county AND ss1.ca_county = ws1.ca_county
+    AND ws1.ca_county = ws2.ca_county AND ws1.ca_county = ws3.ca_county
+    AND ws2.total / ws1.total > ss2.total / ss1.total AND ws3.total / ws2.total > ss3.total / ss2.total
+"""
+
+Q74_TABLES = {
+    "customer": "SELECT 1::BIGINT AS c_customer_sk, 'C001' AS c_customer_id, 'F' AS c_first_name, 'L' AS c_last_name",
+    "date_dim": "SELECT i::BIGINT AS d_date_sk, (1999 + i)::BIGINT AS d_year FROM range(2, 4) t(i)",
+    "store_sales": _years("ss", "ss_customer_sk", "30000.00"),
+    "web_sales": _years("ws", "ws_bill_customer_sk", "20000.00"),
+}
+
+Q74_SQL = """
+WITH totals AS (
+    SELECT 's' AS channel, c_customer_id, c_first_name, c_last_name, d_year, max(ss_net_paid) AS total
+    FROM customer, store_sales, date_dim WHERE c_customer_sk = ss_customer_sk AND ss_sold_date_sk = d_date_sk
+    GROUP BY ALL
+    UNION ALL
+    SELECT 'w', c_customer_id, c_first_name, c_last_name, d_year, max(ws_net_paid)
+    FROM customer, web_sales, date_dim WHERE c_customer_sk = ws_bill_customer_sk AND ws_sold_date_sk = d_date_sk
+    GROUP BY ALL
+)
+SELECT s2.c_customer_id, s2.c_first_name, s2.c_last_name
+FROM totals s1, totals s2, totals w1, totals w2
+WHERE s1.channel = 's' AND s2.channel = 's' AND w1.channel = 'w' AND w2.channel = 'w'
+    AND s1.d_year = 2001 AND s2.d_year = 2002 AND w1.d_year = 2001 AND w2.d_year = 2002
+    AND s1.c_customer_id = s2.c_customer_id AND s1.c_customer_id = w1.c_customer_id
+    AND s1.c_customer_id = w2.c_customer_id AND w2.total / w1.total > s2.total / s1.total
+"""
+
+Q24_TABLES = {
+    "store": "SELECT 1::BIGINT AS s_store_sk, 'S' AS s_store_name, 'TN' AS s_state, 'z' AS s_zip, "
+    "7::BIGINT AS s_market_id",
+    "customer": "SELECT i::BIGINT AS c_customer_sk, 'F' || i AS c_first_name, 'L' || i AS c_last_name, "
+    "1::BIGINT AS c_current_addr_sk, 'FRANCE' AS c_birth_country FROM range(1, 5) t(i)",
+    "customer_address": "SELECT 1::BIGINT AS ca_address_sk, 'TN' AS ca_state, 'Peru' AS ca_country, 'z' AS ca_zip",
+    "item": "SELECT i::BIGINT AS i_item_sk, ['orchid', 'chiffon'][(i % 2) + 1] AS i_color, "
+    "{money:1.00} AS i_current_price, 1::BIGINT AS i_manager_id, 'u' AS i_units, 's' AS i_size "
+    "FROM range(1, 9) t(i)",
+    "store_sales": "SELECT i::BIGINT AS ss_ticket_number, i::BIGINT AS ss_item_sk, "
+    "((i - 1) // 2 + 1)::BIGINT AS ss_customer_sk, 1::BIGINT AS ss_store_sk, "
+    "{money:[1.00, 1.00, 500.00, 500.00, 900.00, 2.00, 3.00, 700.00][i]} AS ss_sales_price FROM range(1, 9) t(i)",
+    "store_returns": "SELECT i::BIGINT AS sr_ticket_number, i::BIGINT AS sr_item_sk FROM range(1, 9) t(i)",
+}
+
+
+def _q24_sql(color: str) -> str:
+    return f"""
+    WITH ssales AS (
+        SELECT c_last_name, c_first_name, s_store_name, ca_state, s_state, i_color, i_current_price, i_manager_id,
+            i_units, i_size, sum(ss_sales_price) AS netpaid
+        FROM store_sales, store_returns, store, item, customer, customer_address
+        WHERE ss_ticket_number = sr_ticket_number AND ss_item_sk = sr_item_sk AND ss_customer_sk = c_customer_sk
+            AND ss_item_sk = i_item_sk AND ss_store_sk = s_store_sk AND c_current_addr_sk = ca_address_sk
+            AND c_birth_country <> upper(ca_country) AND s_zip = ca_zip AND s_market_id = 7
+        GROUP BY ALL
+    )
+    SELECT c_last_name, c_first_name, s_store_name, sum(netpaid) AS paid FROM ssales WHERE i_color = '{color}'
+    GROUP BY ALL HAVING sum(netpaid) > (SELECT 0.05 * avg(netpaid) FROM ssales)
+    ORDER BY c_last_name, c_first_name, s_store_name
+    """
+
+
+@pytest.mark.parametrize(
+    ("tables", "implementation", "reference_sql"),
+    [
+        pytest.param(Q24_TABLES, tpcds_queries.q24_expression_impl, _q24_sql("orchid"), id="Q24a"),
+        pytest.param(Q24_TABLES, tpcds_queries.q24b_expression_impl, _q24_sql("chiffon"), id="Q24b"),
+        pytest.param(Q31_TABLES, tpcds_queries.q31_expression_impl, Q31_SQL, id="Q31"),
+        pytest.param(Q74_TABLES, tpcds_queries.q74_expression_impl, Q74_SQL, id="Q74"),
+    ],
+)
+def test_tpcds_scalar_and_ratio_queries_match_duckdb(
+    tmp_path: Path, tables: dict[str, str], implementation, reference_sql: str
+) -> None:
+    _write_tables(tmp_path, tables, "all_decimal")
+    _assert_matches_duckdb(tmp_path, tables, implementation, reference_sql)
+
+
+def test_decimal_averages_are_double_like_duckdb() -> None:
+    adapter = DataFusionDataFrameAdapter()
+    context = adapter.create_context()
+    values = pa.array([Decimal("1.00"), Decimal("1.00"), Decimal("2.00")], type=pa.decimal128(7, 2))
+    context.register_table("t", adapter.session_ctx.from_arrow(pa.table({"k": [1, 1, 1], "v": values})))
+    table = context.get_table("t")
+
+    grouped = table.group_by("k").agg(
+        context.col("v").mean().alias("method"),
+        context.mean("v").alias("context"),
+        context.col("v").filter(context.col("v") > context.lit(0)).mean().alias("filtered"),
+    )
+    windowed = table.with_columns(context.window_avg("v", partition_by=["k"]).alias("window"))
+    frame = table.select("v").mean()
+
+    expected = duckdb.sql("SELECT avg(v) FROM (VALUES (1.00), (1.00), (2.00)) t(v)").fetchall()[0][0]
+    assert grouped.collect().to_pylist() == [{"k": 1, "method": expected, "context": expected, "filtered": expected}]
+    assert windowed.collect().column("window").to_pylist() == [expected] * 3
+    assert frame.collect().column("v").to_pylist() == [expected]
+
+    empty = table.filter(context.col("v") > context.lit(9))
+    assert empty.select(context.mean("v").alias("m")).scalar(0, 0) is None
+
+
+def _channel_years(prefix: str, customer: str, base: str) -> str:
+    return (
+        f"SELECT 1::BIGINT AS {customer}, i::BIGINT AS {prefix}_sold_date_sk, "
+        f"{{money:{base} + (i - 2) / 100.0}} AS {prefix}_ext_list_price, {{money:0}} AS {prefix}_ext_discount_amt, "
+        f"{{money:0}} AS {prefix}_ext_wholesale_cost, {{money:0}} AS {prefix}_ext_sales_price FROM range(2, 4) t(i)"
+    )
+
+
+def test_tpcds_q4_compares_decimal_growth_ratios_like_duckdb(tmp_path: Path) -> None:
+    tables = {
+        "customer": TPCDS_TABLES["customer"],
+        "date_dim": TPCDS_TABLES["date_dim"],
+        "store_sales": _channel_years("ss", "ss_customer_sk", "30000.00"),
+        "catalog_sales": _channel_years("cs", "cs_bill_customer_sk", "20000.00"),
+        "web_sales": _channel_years("ws", "ws_bill_customer_sk", "30000.00"),
+    }
+    _write_tables(tmp_path, tables, "all_decimal")
+    _assert_matches_duckdb(tmp_path, tables, *TPCDS_CASES["Q4"])
