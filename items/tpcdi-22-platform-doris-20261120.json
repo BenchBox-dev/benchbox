@@ -8,6 +8,15 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
+  "acceptance_met": [
+    "The SQL ran on a real server before the PR opened. The merged PR admits only this engine: profile, hooks and tests, with a completed hosted review and required CI.",
+    "Hosted SF0.01 cell on the merged head: the engine's own audit is 258 of 258 and the 20-table comparison with DuckDB exits 0 with 0 unaccepted differences.",
+    "Reader tests for this engine's publish method pass with at least 20 overlapping reads: each step is seen whole, no table is ever missing, no orphan rows, and prior data is intact after a mid-batch failure (clauses 4.3.5.2, 4.3.5.8).",
+    "Hosted SF3 evidence on the merged head: own audit 258 of 258 within 2 hours and all 20 tables equal to the DuckDB run from the same data.",
+    "If the audit SQL is changed: the 28-case broken-warehouse matrix has 0 disagreements, the original and changed audit agree on DuckDB at SF3 and SF5, and the published result lists each change. If it is not changed, the PR says so.",
+    "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
+    "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
+  ],
   "context": "2026-12-25 summary (older notes are in the tracker history). SUPPORTED: #5340 merged as bd4e9c6fb8, review SHIP on e1b246e682. Engine 4.0.3, no engine setting only for TPC-DI. SF3 run 51844501140: 258/258, identical to DuckDB, server peak 4.95 of 6 GiB. SF5 run 51851526469: 258/258, identical, peak 5.55 of 6 GiB, little headroom. SF0.01, reader, failed-publication and exactly-once tests: CI run 51844501464. Loader faults fixed for every benchmark by #5347. Left: the published SF3 result from the next seed run; README limit 3 to 5, batched into the Dask admission PR.\n\n2026-12-25: affected by tpcdi-starrocks-swap-hides-table-20261225; do not close before it is fixed.",
   "decisions": [
     {
@@ -354,6 +363,14 @@
       "generation": "eda32be142584274baff1de4a65e0c47",
       "op": "take",
       "op_id": "a50dce667996d47e37fcc9535d1f1526",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T14:10:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "dfa6134f5efc01193d46784fd42c6994",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
