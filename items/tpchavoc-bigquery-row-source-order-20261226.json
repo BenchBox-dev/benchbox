@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "All four variants contain UNNEST([1]) through both entrypoints, and a select with an explicit source is unchanged.",
+    "Only those four BigQuery corpus entries change.",
+    "BigQuery accepts all four (dry run) and their rows match DuckDB at SF 0.1."
+  ],
+  "description": "SQLGlot 30.38 adds FROM (SELECT 1) to a filtered select without a source. BenchBox applies add_row_source_to_fromless_selects after generation, so it no longer matches and 7_v8, 12_v8, 13_v8 and 18_v4 fail on BigQuery. Outcome: apply it before generation through one path for get_query and get_queries. Supersedes fork PR 291. Gate: any other changed recorded SQL stops the change. Guardrails: no skipped tests, loosened limits or bypassed checks; no live drops outside BenchBox-owned test databases.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T20:23:17Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c6ce28c5e78b4e82a977e36aa0a4b8c5",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

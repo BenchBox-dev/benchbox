@@ -70781,6 +70781,13 @@
       "status": "dropped",
       "title": "Decide whether to rerun the three published BigQuery TPC-Havoc results that lack query 1_v7"
     },
+    "tpchavoc-bigquery-row-source-order-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Give BigQuery its one-row source before translation, not after"
+    },
     "tpchavoc-ch-filter-rewrite": {
       "claim": null,
       "needs": [],
