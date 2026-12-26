@@ -386,7 +386,7 @@ class TestTpcdiEstimate:
         assert not any("streaming" in suggestion for suggestion in refused.suggestions)
         assert not any("Dask" in suggestion for suggestion in refused.suggestions)
 
-    @pytest.mark.parametrize(("name", "platform"), [("tpch", "polars"), ("tpcds", "polars"), ("tpcdi", "pyspark")])
+    @pytest.mark.parametrize(("name", "platform"), [("tpch", "polars"), ("tpcds", "polars"), ("tpcdi", "datafusion")])
     def test_other_estimates_keep_the_overhead_factor_model(self, name, platform):
         estimate = estimate_memory_required(name, 10.0, platform)
 
