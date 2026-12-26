@@ -53038,6 +53038,13 @@
       "status": "done",
       "title": "scope:power still captures plans for throughput streams in official runs"
     },
+    "plan-compare-and-load-wrong-timings-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Plan comparison and loading report wrong timings and lose errors"
+    },
     "plan-config-query-scope-ignored-sql-run-20261220": {
       "claim": null,
       "needs": [],
