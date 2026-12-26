@@ -25,6 +25,7 @@ class _TrackingAdapter(PlatformAdapter):
         self._database_path = config.get("database_path")
         self.server_exists = config.get("server_exists", False)
         self.drop_calls: list[dict[str, Any]] = []
+        self.benchmark = SimpleNamespace()
 
     @staticmethod
     def add_cli_arguments(parser) -> None:

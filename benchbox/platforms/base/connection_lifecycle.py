@@ -168,8 +168,9 @@ class ConnectionLifecycleMixin:
             self.database_was_reused = True
             return
 
-        if getattr(self, "_validating_database", False):
-            self.log_very_verbose("Inside validation context - skipping reuse/recreate logic.")
+        loads_nothing = not self.force_recreate and self._current_benchmark() is None
+        if loads_nothing or getattr(self, "_validating_database", False):
+            self.log_very_verbose("No benchmark is being loaded here - skipping reuse/recreate logic.")
             return
 
         if getattr(self, "_existing_db_decided", False):

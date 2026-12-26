@@ -228,7 +228,7 @@ def test_a_python_run_keeps_a_users_table_in_a_marked_database(
     benchmark = _interrupted_load(storage, monkeypatch).benchmark_instance
     _sql(storage, "CREATE TABLE mine (id INTEGER)", "INSERT INTO mine VALUES (7)")
     adapter = _ServerAdapter(storage)
-    adapter.benchmark_instance = None
+    adapter.benchmark = adapter.benchmark_instance = None
     monkeypatch.setattr(adapter, "_create_enhanced_data_generation_phase", lambda benchmark: None)
 
     with pytest.raises(RuntimeError, match="mine"):
@@ -236,6 +236,24 @@ def test_a_python_run_keeps_a_users_table_in_a_marked_database(
 
     assert adapter.drop_calls == []
     assert _sql(storage, "SELECT id FROM mine") == [(7,)]
+
+
+@pytest.mark.parametrize("open_database", ["create_connection", "test_connection"])
+def test_opening_a_database_without_a_benchmark_never_replaces_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, open_database: str
+) -> None:
+    storage = tmp_path / "server"
+    benchmark = _interrupted_load(storage, monkeypatch).benchmark_instance
+    _sql(storage, "CREATE TABLE benchbox_tuning_metadata (id INTEGER)")
+    adapter = _ServerAdapter(storage)
+    adapter.benchmark = adapter.benchmark_instance = None
+
+    assert getattr(adapter, open_database)()
+    assert adapter.drop_calls == []
+
+    adapter.benchmark_instance = benchmark
+    adapter.create_connection().close()
+    assert len(adapter.drop_calls) == 1
 
 
 class _SharedSchemaAdapter(_ServerAdapter):

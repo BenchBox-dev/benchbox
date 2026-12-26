@@ -278,6 +278,7 @@ def validation_outcome(issues: list[str], *, database_empty: bool):
 
 def handle_existing(tmp_path, outcome, caplog):
     adapter = _LifecycleAdapter()
+    adapter.benchmark = SimpleNamespace()
     adapter.logger = logging.getLogger("tests.tuning_console_claims")
     db_file = tmp_path / "existing.db"
     db_file.write_text("db")
