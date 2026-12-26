@@ -7,6 +7,7 @@
     "Each of the eight limits has an owner decision with its source.",
     "Each limit to be fixed has its own item with a test that would have caught it."
   ],
+  "closing_note": "The owner answered all eight limits in the choice dialog on 2026-12-26; each limit to fix has its own item, listed in the context.",
   "context": "The DuckDB view limit has its own item because it conflicts with an owner rule: duckdb-external-user-view-replacement-20261225.\n\n2026-12-26: work for each limit to fix. 1 and 8: upload-preflight-identity-cleanup-20261226. 2 and 6: parquet-columns-checked-before-register-20261226. 3: synapse-external-ddl-and-credentials-20261226. 5: external-table-replacement-rule-20261226. 7: databricks-upload-reuse-sdk-20261226.\n\nReviewed and left without an item, because nothing shows a need yet: parallel uploads, reuse of child file hashes, and batching of Athena, BigQuery and Glue catalog lookups. Also not planned: a shared Redshift and Snowflake history collector, and splitting redshift.py.",
   "decisions": [
     {
@@ -92,6 +93,15 @@
       "generation": "ded859f92b6d4247b45bab7647d0fd42",
       "op": "take",
       "op_id": "920ac906185e4109ad8fb35ccd9d44ec",
+      "session_id": "da57c0042a324eeba33d9799d4e65aa6"
+    },
+    {
+      "actor": "external-tables-athena",
+      "at": "2026-12-26T18:22:23Z",
+      "client": "omp-coding-agent",
+      "generation": "ded859f92b6d4247b45bab7647d0fd42",
+      "op": "finish",
+      "op_id": "1340425301a94cdaac52d678680121bf",
       "session_id": "da57c0042a324eeba33d9799d4e65aa6"
     }
   ]
