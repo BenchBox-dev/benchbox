@@ -3,6 +3,7 @@
     "In the live_trino CI job, TPC-H SF 0.01 as Delta and as Iceberg gives the same row counts and column totals as delimited data.",
     "The same for Presto in a local or CI container.",
     "A table folder that cannot be read fails the load; it never counts 0 rows (test).",
+    "First pull request: a Delta or Iceberg request on Trino or Presto fails before any file is written (test). The loader pull request removes that refusal.",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
   "context": "Reproduced 2026-12-25 at function level: load_file_batches on a Delta folder raises IsADirectoryError. No server was run. Code: format_capabilities.py trino and presto entries; benchbox/platforms/presto_trino_adapter_base.py:591; presto_trino_utils.py. Listed the same way in v0.6.0. Related: perf-trino-presto-hive-target-sf1-20261110, baseline-presto-evidence-20261212.",
@@ -17,7 +18,7 @@
       "text": "Build and test a loader for Delta and Iceberg on Trino and Presto, instead of removing the claim."
     }
   ],
-  "description": "Problem: both platforms list Delta and Iceberg as native formats, but the loader cannot read a table folder: every table logs an error and counts 0 rows. Outcome: a generated Delta or Iceberg table loads on Trino and Presto with the same rows as delimited data.\nDecision gates: first decide between registering the table folder with a Delta or Iceberg catalog and reading it through BenchBox's own readers; choose the first only if the local test container supports it. Record the measured reason. If neither works for Presto, ask the owner whether to drop its claim. Until merged, such a request must fail before generation, not load 0 rows.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "description": "Problem: both platforms list Delta and Iceberg as native formats, but the loader cannot read a table folder: every table logs an error and counts 0 rows. Outcome: a generated Delta or Iceberg table loads on Trino and Presto with the same rows as delimited data.\nDecision gates: first decide between registering the table folder with a Delta or Iceberg catalog and reading it through BenchBox's own readers; choose the first only if the local test container supports it. Record the measured reason. If neither works for Presto, ask the owner whether to drop its claim. Until merged, such a request must fail before generation, not load 0 rows. Starburst uses the same loader: list it only with its own test. Use one shared check before generation in core/runner/runner.py, together with the other items filed on 2026-12-25 that refuse a request before generating.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -33,6 +34,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "e3cefbc313a84401967d760396d35469",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T01:16:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e721dd4be7664bb884ca7d345f1e182e",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
