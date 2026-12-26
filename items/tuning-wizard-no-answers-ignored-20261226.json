@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "For each constraint question, yes and no give a configuration that matches the answer, on DuckDB and PostgreSQL (tests; the no cases fail on develop).",
+    "The simple wizard's three objectives are unchanged.",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
+  "context": "Found 2026-12-26 while fixing interactive-run-unknown-console-export-20261225; read in code, not run. Code: benchbox/cli/tuning.py, benchbox/core/tuning/interface.py.",
+  "description": "Problem: in the advanced wizard, answering no to primary keys, foreign keys or unique constraints does not turn them off, because every constraint starts enabled. The run then applies constraints the user declined. Outcome: the answer decides.\nDecision gates: change the wizard only; the defaults of UnifiedTuningConfiguration stay as they are unless another caller is shown to be wrong.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T02:38:03Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "66991709df7b4abab161a0e71d19f6ce",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    }
+  ]
+}

@@ -72040,6 +72040,13 @@
       "status": "done",
       "title": "Tuning wizard discards clustering and distribution choices while printing that they are enabled"
     },
+    "tuning-wizard-no-answers-ignored-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Turn constraints off when the user answers no in the advanced tuning wizard"
+    },
     "tuning-yaml-unknown-keys-ignored-20261013": {
       "claim": null,
       "needs": [],
