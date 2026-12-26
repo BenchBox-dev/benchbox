@@ -9,6 +9,7 @@
   ],
   "acceptance_met": [
     "One Parquet reader in the shared converter base serves Delta, Iceberg, Vortex and DuckLake: rows, values and schema casts equal the delimited source, and benchbox convert works from a Parquet-only dataset. No per-converter copy.",
+    "Native Delta and Iceberg requests without a layout are written directly by the library: no delimited or intermediate Parquet file appears, rows and values equal the previous route, a second run reuses the data, cached data from the old route regenerates once, and peak RSS is lower than the old route at SF 1. Each platform that lists Delta or Iceberg and can run locally or in CI loads a directly written table with equal rows (tests). The others are named as untested.",
     "format_capabilities.py lists Parquet for Dask and for each of doris, starrocks, singlestore, questdb (not ILP), gizmosql, motherduck, timescaledb, paradedb and citus whose loader is proven to read Parquet by a test of that loader; Polars, pandas and PySpark only if query results pass the value checks on decimal Parquet. CedarDB only after a local server run; cuDF stays out. Every platform left out is named with its reason.",
     "The source resolver and DataFrame loader use the requested Parquet over stale table paths when benchmark.tables is set (tests).",
     "Under --table-format parquet, write_primitives and transaction_primitives write their staging tables, and datavault its 21 tables, as Parquet with no delimited file on disk; Data Vault hash parity holds.",
@@ -441,6 +442,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fe8c29ff76fd492eaad63c8ae7b420f1",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T08:24:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "58fc3e6f77604b8bab48ca75b3a86d30",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
