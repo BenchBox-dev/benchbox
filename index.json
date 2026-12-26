@@ -70856,15 +70856,10 @@
       "title": "Rerun and republish BigQuery TPC-Havoc at SF 0.1, 1 and 10"
     },
     "tpchavoc-bigquery-row-source-order-20261226": {
-      "claim": {
-        "expires_at": "2026-12-27T21:48:38Z",
-        "generation": "0e187a94f6a949949ef2af793645f856",
-        "renewals": 0,
-        "worker": "sqlglot-fork-session"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Give BigQuery its one-row source before translation, not after"
     },
     "tpchavoc-ch-filter-rewrite": {
