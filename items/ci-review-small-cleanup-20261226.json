@@ -15,7 +15,7 @@
       "text": "Changes to the UAT scripts and the Dask code wait until 0.6.1 is out."
     }
   ],
-  "description": "One small PR after 0.6.1 is published. Check each claim against current develop first and drop any that no longer holds.\n\n1. results-data/SEED_CORPUS_SPEC.md says every non-official seed captures plans; the TPC-DI path does not.\n2. docs/internal/release-artifacts.md lists fewer guarded inputs than scripts/release_reuse_uat_evidence.py. Point to the code instead of copying the list.\n3. docs/internal/release-guide.md gives a fixed duration for the preparation PR. Replace it with the measured 0.6.1 value or remove it.\n4. skip_path_changes in scripts/trunk_uat.py returns paths that prevent a skip. Rename it, or drop this if the scheduled-skip deletion removes it.\n5. The 90-day pricing limit is written in both scripts/release_flow.py and benchbox/core/cost/calculator.py. Keep one.\n6. The Dask stop diagnostic reads cached worker memory. Read live values within the existing time limit.\n\nGuardrails: no new helper modules, no behavior change except item 6, no Dask tuning, timeout or memory change. Drop item 6 if it needs more than a few lines.",
+  "description": "One small PR after 0.6.1 is published. Check each claim against current develop first and drop any that no longer holds.\n\n1. results-data/SEED_CORPUS_SPEC.md says every non-official seed captures plans; the TPC-DI path does not.\n2. docs/internal/release-artifacts.md lists fewer guarded inputs than scripts/release_reuse_uat_evidence.py. Point to the code instead of copying the list.\n3. docs/internal/release-guide.md gives a fixed duration for the preparation PR. Replace it with the measured 0.6.1 value or remove it.\n4. skip_path_changes in scripts/trunk_uat.py returns paths that prevent a skip. Rename it, or drop this if the scheduled-skip deletion removes it.\n5. The 90-day pricing limit is written in four places: PRICING_STALE_AFTER_DAYS in scripts/release_flow.py, and benchbox/core/cost/calculator.py, integration.py and the default of is_pricing_stale in pricing.py. Keep one definition.\n6. The Dask stop diagnostic reads cached worker memory. Read live values within the existing time limit.\n\nGuardrails: no new helper modules, no behavior change except item 6, no Dask tuning, timeout or memory change. Drop item 6 if it needs more than a few lines.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -32,6 +32,14 @@
       "op": "decide",
       "op_id": "aac94ff46ce73cf1d25ff1230fec9b62",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-26T22:57:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1d0bc3dda41972f6adb265ba8b82f4f3",
+      "session_id": "35cad6c7f9aa48e69020adec9440915a"
     }
   ]
 }
