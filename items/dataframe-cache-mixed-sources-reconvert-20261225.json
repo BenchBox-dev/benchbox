@@ -9,6 +9,7 @@
     "Changing the Parquet source or the text source still reconverts (tests).",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
+  "closing_note": "Merged in #5396 (8348c99bdf). test_data_loader.py: mixed text and Parquet sources reuse the cache, a changed source of either kind reconverts, and Parquet is not served from another folder.",
   "context": "Probed 2026-12-25: both runs logged 'Converting 2 tables'. Code: benchbox/core/dataframe/data_loader.py:759-763, :1160-1163, :616-620.",
   "description": "Problem: with partitioned or partly sorted data, every DataFrame run converts the remaining text tables again. Answers are correct; time is wasted. Outcome: the second run converts nothing.\nDecision gates: a changed source must still invalidate the cache; if that cannot be kept without hashing files, stop and report.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
@@ -43,6 +44,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "055c68e697a74f56a701f5235fd33b03",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T19:34:12Z",
+      "client": "omp-coding-agent",
+      "generation": "13f3971ee18c4a1c86c2fc54ca105534",
+      "op": "finish",
+      "op_id": "801bca836bb24274a1809b6295676324",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
