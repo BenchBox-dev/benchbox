@@ -1256,6 +1256,12 @@
           "boolean": "boolean",
           "ingest": "stream_load",
           "xml": "client_python"
+        },
+        {
+          "apply": "insert_overwrite",
+          "boolean": "boolean",
+          "ingest": "stream_load",
+          "xml": "client_python"
         }
       ],
       "duckdb:sql": [
@@ -1337,6 +1343,12 @@
       "starrocks:sql": [
         {
           "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "stream_load",
+          "xml": "client_python"
+        },
+        {
+          "apply": "insert_overwrite",
           "boolean": "boolean",
           "ingest": "stream_load",
           "xml": "client_python"
