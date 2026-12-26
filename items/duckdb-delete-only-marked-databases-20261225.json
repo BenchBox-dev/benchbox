@@ -6,7 +6,7 @@
     "The same rule holds for every adapter that deletes a file-based database; the adapters are listed here with their tests.",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
-  "context": "Reproduced 2026-12-25 on develop with DuckDBAdapter.handle_existing_database: tables orders and customer, output 'Missing tables: lineitem, nation, ...', then the file was gone. Code: benchbox/platforms/base/validation.py _without_benchbox_owned; benchbox/platforms/base/connection_lifecycle.py. Any table with another name in the file prevents the deletion. v0.6.0 has the same kind of rule; not run there. Related, not the same: tuning-notuning-reuse-refusal-false-negatives-20261013.\nUse --force datagen in messages, because bare --force also uploads again. ducklake.py:474 and velox.py:409 override the shared method.",
+  "context": "Reproduced 2026-12-25 on develop with DuckDBAdapter.handle_existing_database: tables orders and customer, output 'Missing tables: lineitem, nation, ...', then the file was gone. Code: benchbox/platforms/base/validation.py _without_benchbox_owned; benchbox/platforms/base/connection_lifecycle.py. Any table with another name in the file prevents the deletion. v0.6.0 has the same kind of rule; not run there. Related, not the same: tuning-notuning-reuse-refusal-false-negatives-20261013.\nUse --force datagen in messages, because bare --force also uploads again. ducklake.py:474 and velox.py:409 override the shared method.\n\n2026-12-26: the owner authorised this fix for 0.6.1 (choice dialog). In progress by the native data session (branch fix/release-blockers, or chore/datagen-evidence-0-4-11 for the evidence item). Do not start it elsewhere.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -42,6 +42,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0bf81cdbec1443489c5d42dcb42cc219",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T02:25:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "14ef5bf1baa64bd89ce6c9ba24436388",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
