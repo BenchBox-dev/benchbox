@@ -71432,6 +71432,13 @@
       "status": "done",
       "title": "Trunk UAT timeseries (3 of 6 runs) and query-engines shards fail execute with no failing cell named in the job log"
     },
+    "tsbs-csv-header-loaded-as-data-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Do not load the TSBS CSV header as a data row when there is no manifest"
+    },
     "tsbs-devops-dataframe-sql-id-mapping": {
       "claim": null,
       "needs": [],

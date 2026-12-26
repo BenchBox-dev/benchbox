@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "TSBS row counts match with and without a manifest.",
+    "Every benchmark wrapper that has header files passes the setting on."
+  ],
+  "description": "## Problem\nThe TSBS wrapper does not pass on csv_has_header. Without a generation manifest, the header row is treated as data. Runs with a manifest are correct. Found by reading and a test on 2026-12-26.\n\n## Change\nExpose csv_has_header on the wrapper like the other benchmarks do.\n\n## Decision gates\n- Check the other wrappers for the same omission and fix them in the same change.\n\n## Verification rubric\nPass: a TSBS folder without a manifest loads the same row counts as with one, in native and external mode.\nFail: a file without a header loses its first row.\n\n## Guardrails\nLinked worktree; named paths; pinned human identity; no agent attribution; no live runs; never loosen a check; arm only after CI and hosted review pass and the 0.6.1 merge pause has ended.",
+  "sessions": [
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T19:25:36Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4ed436a2ace74758a1d2ff14aaf89ee6",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    }
+  ]
+}
