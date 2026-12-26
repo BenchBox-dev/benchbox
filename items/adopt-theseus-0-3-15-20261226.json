@@ -8,6 +8,7 @@
     "Rollback: revert the lock pull request, which restores 0.3.14.",
     "Guardrail: merging changes the review policy, so tell the other active sessions first; queued reviews may be held once."
   ],
+  "blocked_reason": "Waiting for release-0-3-15-20261226 in the Theseus tracker.",
   "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks. Theseus gate, policy, selection, workflow, release and lock changes also need an independent review of the final head recorded on the pull request BEFORE merge; any later commit needs it again. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset, weaken a check, or post an owner ruling. Commit as Joe Harris with no agent trailers. No credentials, raw logs or host configuration in the tracker or pull requests. Contest a review finding once with evidence; if it is maintained and there is no small real fix, ask the owner.",
   "description": "BenchBox adopts 0.3.15 before the other three repositories. The 0.3.14 round accepted ordinary pull request runs as sweeps, because the script checked the run and not the sweep job.",
   "sessions": [
@@ -17,6 +18,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "7f1f15ccd5c64537b0600feaff72eab5",
+      "session_id": "57636531cdeb4e5c9c9b222246c21cda"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5",
+      "at": "2026-12-26T23:33:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d7a17017bc674f03ac905a52378fdba2",
       "session_id": "57636531cdeb4e5c9c9b222246c21cda"
     }
   ]
