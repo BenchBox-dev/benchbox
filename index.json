@@ -57009,6 +57009,13 @@
       "status": "open",
       "title": "Never delete tables BenchBox does not own unless explicitly told to"
     },
+    "recreate-succeeds-or-stops-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Forced recreation must rebuild the intended database or stop"
+    },
     "red-develop-draft-has-no-documented-ready-path-20261205": {
       "claim": null,
       "needs": [],
