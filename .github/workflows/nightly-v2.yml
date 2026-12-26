@@ -43,6 +43,7 @@ on:
           - integration
           - parity
           - sqlglot-generator
+          - oldest-table-readers
           - mirror-questdb
           - mirror-postgres17
           - mirror-tpcdi
@@ -1121,6 +1122,67 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  oldest-table-readers:
+    name: "t3:oldest-table-readers | lowest deltalake and pyiceberg"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'oldest-table-readers' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Install the lowest deltalake and pyiceberg that pyproject.toml allows
+        run: |
+          set -euo pipefail
+          uv pip compile pyproject.toml --extra table-formats --resolution lowest-direct --no-deps --no-header --no-annotate \
+            | grep -E '^(deltalake|pyiceberg)==' > "$RUNNER_TEMP/oldest-table-readers.txt"
+          test "$(wc -l < "$RUNNER_TEMP/oldest-table-readers.txt")" -eq 2
+          cat "$RUNNER_TEMP/oldest-table-readers.txt"
+          uv pip install --python .venv/bin/python -r "$RUNNER_TEMP/oldest-table-readers.txt"
+
+      - name: Run the table-parts, repair, conversion and codec tests
+        run: >
+          uv run --no-sync -- python -m pytest
+          -m "not stress and not live_integration and not resource_heavy"
+          tests/unit/core/test_native_table_parts.py
+          tests/unit/cli/test_datagen_parts.py
+          tests/unit/cli/test_native_file_layouts.py
+          tests/unit/utils/test_native_direct_open_tables.py
+          tests/unit/utils/test_native_tpc_organization.py
+          tests/unit/platforms/test_datafusion_open_tables_medium.py
+          tests/unit/utils/test_organized_table_repair.py
+          tests/unit/core/runner/test_conversion.py
+          tests/unit/core/runner/test_interrupted_conversion.py
+          tests/unit/core/runner/test_legacy_replacement.py
+          tests/unit/core/runner/test_default_codec.py
+          tests/unit/utils/format_converters/test_format_converters_base.py
+          tests/unit/utils/format_converters/test_delta_converter.py
+          tests/unit/utils/format_converters/test_iceberg_converter.py
+          tests/unit/utils/test_delta_export.py
+          tests/unit/utils/test_iceberg_layout.py
+          tests/integration/test_open_table_formats.py
+          --junitxml=oldest-table-readers.xml
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t3-oldest-table-readers
+          path: oldest-table-readers.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
   sqlglot-generator:
     name: "t3:sqlglot-generator | generated translation pilot"
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'sqlglot-generator' }}
@@ -1216,6 +1278,7 @@ jobs:
       - integration
       - parity
       - sqlglot-generator
+      - oldest-table-readers
       - mirror-questdb
       - mirror-postgres17
       - mirror-tpcdi

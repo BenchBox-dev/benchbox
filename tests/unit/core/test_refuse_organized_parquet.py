@@ -16,6 +16,7 @@ from benchbox.core.schemas import DatabaseConfig
 from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.tpcdi import TPCDI
 from benchbox.tpch import TPCH
 from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
@@ -78,6 +79,16 @@ def test_organized_request_is_refused_before_any_file_is_written(
 
     with pytest.raises(RunRefusedError, match=REFUSAL):
         _run(platform, benchmark)
+
+    assert _files(data) == []
+
+
+def test_unsupported_table_format_is_refused_before_any_file_is_written(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    benchmark = TPCH(scale_factor=0.01, output_dir=data)
+
+    with pytest.raises(RuntimeError, match="does not support table format 'hudi'"):
+        _run("duckdb", benchmark, adapter=DuckDBAdapter(), table_format="hudi")
 
     assert _files(data) == []
 
@@ -163,12 +174,12 @@ def test_layout_request_without_declared_decimals_is_decided_by_the_files(tmp_pa
     file = tmp_path / "hits.parquet"
     duckdb.sql(f"SELECT 1::{column_type} AS amount").write_parquet(str(file))
 
-    refuse_organized_parquet("polars-df", None, benchmark)
+    refuse_organized_parquet("polars-df", benchmark)
     if column_type == "DOUBLE":
-        refuse_organized_parquet("polars-df", None, benchmark, [file])
+        refuse_organized_parquet("polars-df", benchmark, [file])
     else:
         with pytest.raises(RunRefusedError, match=REFUSAL):
-            refuse_organized_parquet("polars-df", None, benchmark, [file])
+            refuse_organized_parquet("polars-df", benchmark, [file])
 
 
 def test_datafusion_dataframe_accepts_a_sorted_request(tmp_path: Path) -> None:
@@ -179,18 +190,21 @@ def test_datafusion_dataframe_accepts_a_sorted_request(tmp_path: Path) -> None:
     assert {query["status"] for query in result.query_results} == {"SUCCESS"}
 
 
-def test_pyspark_refusal_applies_to_the_dataframe_mode_only() -> None:
+def test_only_platforms_without_exact_decimals_are_refused() -> None:
     benchmark = TPCH(scale_factor=0.01, data_organization=_organization())
+    refused = set()
+    for platform in ("polars-df", "pandas-df", "pyspark-df", "pyspark", "datafusion-df", "dask-df"):
+        try:
+            refuse_organized_parquet(platform, benchmark)
+        except RunRefusedError:
+            refused.add(platform)
 
-    for platform, mode in (("pyspark-df", None), ("pyspark", "dataframe")):
-        with pytest.raises(RunRefusedError, match=REFUSAL):
-            refuse_organized_parquet(platform, mode, benchmark)
-    refuse_organized_parquet("pyspark", "sql", benchmark)
+    assert refused == {"polars-df", "pandas-df"}
 
 
 def test_tpcdi_source_file_requests_are_left_to_tpcdi(monkeypatch: pytest.MonkeyPatch) -> None:
     benchmark = TPCDI(scale_factor=3)
     monkeypatch.setenv(DATA_ORGANIZATION_ENV, '{"parts": 2, "output_format": "text"}')
 
-    assert refuse_organized_parquet("polars-df", None, benchmark) is None
-    assert refuse_organized_parquet("polars-df", None, benchmark._impl) is None
+    assert refuse_organized_parquet("polars-df", benchmark) is None
+    assert refuse_organized_parquet("polars-df", benchmark._impl) is None
