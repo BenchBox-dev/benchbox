@@ -8,7 +8,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
-  "context": "State 2026-12-23: no verdict. The adapter looks for the Gluten jar on the host, but it is inside the container. Fix the path, then run on the PySpark profile. Discovery rounds: 51350685321 and https://github.com/BenchBox-dev/benchbox/actions/runs/51368928051 . Discovery code: branch chore/tpcdi-remaining-engines and the discovery branches named in the tracker history.\n\n2026-12-24, run 51663958438: all 198 statement units pass with the PySpark SQL profile through deployment=remote, but Velox executed none of them; Spark did. Waits for velox-gluten-ansi-mode-fallback-20261023. Then repeat the sweep and report the share of native operators before any SF0.01 attempt.",
+  "context": "State 2026-12-23: no verdict. The adapter looks for the Gluten jar on the host, but it is inside the container. Fix the path, then run on the PySpark profile. Discovery rounds: 51350685321 and https://github.com/BenchBox-dev/benchbox/actions/runs/51368928051 . Discovery code: branch chore/tpcdi-remaining-engines and the discovery branches named in the tracker history.\n\n2026-12-24, run 51663958438: all 198 statement units pass with the PySpark SQL profile through deployment=remote, but Velox executed none of them; Spark did. Waits for velox-gluten-ansi-mode-fallback-20261023. Then repeat the sweep and report the share of native operators before any SF0.01 attempt.\n\n2026-12-26: SF3 attempt 1 passed (run 51977813071, d7b267df0a, never-merge branch chore/tpcdi-velox-attempt): 258 of 258, export identical to DuckDB. Load and updates 267, 119 and 117 s. Native operator share 77% in the ETL and 88% in the audit; most Spark fallbacks are Parquet table scans, cause being checked. Reader and failure tests passed at SF0.01. Next: explain the scan fallbacks, then the support PR.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -44,6 +44,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "6c469964fc4ac51583739bc3717300ab",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T17:07:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0bedf90531d7f81fc6bf0c82170659cb",
       "session_id": "6d1604c3732f4728acecf0307647b785"
     }
   ]
