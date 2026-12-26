@@ -17,6 +17,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
+  "closing_note": "Every acceptance criterion met; evidence is in the context.",
   "context": "Supported in #5362 (d6531c41ec); #5394 (1cf8ec03b4) keeps column definitions through publication. SF3 and SF5 passed 258 of 258, equal to DuckDB, on 26.11.29.11 (run 51611162372). Exchange probe: 80,065 reads, 0 failed (run 51870702380). SF3 result published in #5381 (f258bdac6b). Audit changes are the same set as for ClickHouse Local. Older notes are in the tracker history.",
   "decisions": [
     {
@@ -143,6 +144,15 @@
       "generation": "5c49b80eeb7d470b88e130062c3b96eb",
       "op": "take",
       "op_id": "2a320fd657730c9d9eedd2d62b0b9b80",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T17:27:33Z",
+      "client": "omp-coding-agent",
+      "generation": "5c49b80eeb7d470b88e130062c3b96eb",
+      "op": "finish",
+      "op_id": "cc5f2104bb536304f8275ce733b6c183",
       "session_id": "6d1604c3732f4728acecf0307647b785"
     }
   ]
