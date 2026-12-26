@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "BenchBox now installs benchbox-datagen 0.4.11, which writes plain Parquet for wide tables, Delta Lake and Iceberg on several cores. Generation of these outputs is much faster; plain ClickBench and Vector Search Parquet can use more memory."
+    }
+  ]
+}

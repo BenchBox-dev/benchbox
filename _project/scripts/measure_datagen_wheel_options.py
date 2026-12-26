@@ -67,13 +67,14 @@ FLIGHTDATA_BUDGETS = {
     (10.0, "tbl"): (450.0, 1024),
     (10.0, "parquet"): (600.0, 1024),
 }
+VECTOR_SEARCH_BUDGETS = {**SYNTHETIC_BUDGETS, (1.0, "parquet"): (6.0, 768)}
 VECTOR_SEARCH_LINUX_BUDGETS = {
     (1.0, "tbl"): (10.0, 512),
-    (1.0, "parquet"): (8.0, 512),
+    (1.0, "parquet"): (8.0, 768),
     (10.0, "tbl"): (95.0, 1024),
     (10.0, "parquet"): (80.0, 1024),
 }
-TABLE_BY_GROUP = {"tpch_skew": SKEW_BUDGETS, "flightdata": FLIGHTDATA_BUDGETS}
+TABLE_BY_GROUP = {"tpch_skew": SKEW_BUDGETS, "flightdata": FLIGHTDATA_BUDGETS, "vector_search": VECTOR_SEARCH_BUDGETS}
 
 
 def budget_table(benchmark: str, system: str = sys.platform) -> dict[tuple[float, str], tuple[float, int]]:
