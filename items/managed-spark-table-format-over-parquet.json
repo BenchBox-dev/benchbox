@@ -4,7 +4,6 @@
     "Either write the requested table format from the uploaded Parquet, or register the format that was uploaded and report it. Never report Delta or Iceberg for Parquet data.",
     "A real local Spark test counts rows for each supported format."
   ],
-  "blocked_reason": "Likely duplicate. The owner needs to confirm dropping this in favour of spark-default-format-registration-mismatch, which now holds its local Spark test.",
   "context": "Found while implementing external-upload-manifest, 2026-12-22. No live cloud runs.\n\n2026-12-25: the prerequisite external-upload-manifest is done, so this is ready to start. Still not reproduced.\nDecision gates: reproduce on local Spark first; if Spark accepts the statement and the rows are right, close with that evidence. Choosing between writing the requested format and registering Parquet as Parquet changes what a run measures, so it needs the owner.\nVerification rubric: pass when a real local Spark test reads the right row count for each supported format and the recorded format matches the files. Fail if a result says Delta or Iceberg for plain Parquet, or an error is downgraded to a warning.\nGuardrails: linked worktree; no live cloud run without approval in the current task; no skipped or loosened checks. Coordinate with spark-default-format-registration-mismatch, which covers the same platforms.\n\n2026-12-25: likely duplicate of spark-default-format-registration-mismatch. See the recommendation there before starting.",
   "decisions": [
     {
@@ -17,6 +16,7 @@
     }
   ],
   "description": "Fabric Spark defaults to Delta and Quanton to Iceberg, but BenchBox uploads Parquet files and then runs CREATE TABLE ... USING DELTA or ICEBERG over that folder. Spark is expected to reject this because the folder is not a Delta or Iceberg table (inferred, not run). Older defect: these tables pointed at empty folders before, and Quanton only logged a warning. The run now fails with an error.",
+  "drop_reason": "Owner choice dialog, 2026-12-26: drop as a duplicate of spark-default-format-registration-mismatch. Writing real Delta or Iceberg tables from Parquet would be a new feature.",
   "sessions": [
     {
       "actor": "redshift-remediation",
@@ -57,6 +57,14 @@
       "op": "decide",
       "op_id": "4873073bf7954875bd07436561cf5ce8",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:19:18Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "55d951832d964f769919057832badc0f",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]
 }
