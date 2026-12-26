@@ -68544,15 +68544,10 @@
       "title": "TPC-DI on Doris: about 1 read in a million fails with an empty errCode 2 during INSERT OVERWRITE"
     },
     "tpcdi-duckdb-republish-after-reader-change-20261225": {
-      "claim": {
-        "expires_at": "2026-12-27T03:16:02Z",
-        "generation": "6269b11585c147049b7063001731812c",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Republish the DuckDB TPC-DI results measured with the new XML reader"
     },
     "tpcdi-enhanced-parallel-support-decision": {
