@@ -15,6 +15,7 @@
     "Under --table-format parquet, write_primitives and transaction_primitives write their staging tables, and datavault its 21 tables, as Parquet with no delimited file on disk; Data Vault hash parity holds.",
     "Pull requests merged with required CI and hosted review. The launch blog sentence about keeping delimited source files is removed on benchbox-site main by a merged pull request."
   ],
+  "closing_note": "All criteria met; see context for pull requests and tests. Directly written Delta and Iceberg load on DuckDB, Hardcharger, DataFusion, Spark, Trino and Presto with the rows of delimited data.",
   "context": "2026-12-26: complete. Pull requests #5339, #5350, #5353, #5354, #5363, #5380; benchbox-site #494. Proof: test_native_direct_open_tables.py, test_parquet_source_conversion.py, test_datafusion_open_tables_medium.py, test_parquet_registration_loaders.py, test_runner_requested_parquet_paths.py, test_native_direct_parquet.py; live Trino, Presto and Spark jobs in #5380.",
   "decisions": [
     {
@@ -459,6 +460,15 @@
       "generation": "751d5dd8df8e426d8e1fac0fcf4315b9",
       "op": "take",
       "op_id": "613bbb6b7bae42d8a391984f06fd514f",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T08:25:05Z",
+      "client": "omp-coding-agent",
+      "generation": "751d5dd8df8e426d8e1fac0fcf4315b9",
+      "op": "finish",
+      "op_id": "07bfde64bef54016a6d8b01cec520d03",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]

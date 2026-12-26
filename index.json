@@ -49554,12 +49554,7 @@
       "title": "Remove the worktrees and branches left by the native data work"
     },
     "native-direct-parquet-converters-and-derived": {
-      "claim": {
-        "expires_at": "2026-12-27T08:25:02Z",
-        "generation": "751d5dd8df8e426d8e1fac0fcf4315b9",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
-      },
+      "claim": null,
       "needs": [
         "native-direct-parquet-single-pass",
         "native-result-fault-fixes",
@@ -49567,7 +49562,7 @@
         "spark-load-converted-iceberg-and-organized-delta-20261225"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Support Parquet-only sources in format converters, platform capabilities, and derived benchmarks"
     },
     "native-direct-parquet-converters-and-derived-deferral-1": {
