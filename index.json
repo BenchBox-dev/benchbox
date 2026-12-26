@@ -31680,6 +31680,16 @@
       "status": "done",
       "title": "Rerun evidence artifacts collide by name and the canary core aggregator reads stale failure"
     },
+    "ci-review-small-cleanup-20261226": {
+      "claim": null,
+      "needs": [
+        "release-qualification-first-observation-20261221",
+        "trunk-uat-delete-scheduled-skip-20261226"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Small fixes from the release and CI review: docs, one name, one constant, Dask snapshot"
+    },
     "ci-setup-uv-cache-volume-20261117": {
       "claim": null,
       "needs": [],
