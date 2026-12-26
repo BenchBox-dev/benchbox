@@ -23,6 +23,15 @@
       "op": "take",
       "op_id": "705a6e3ed9c74a17a3ff6ea1479ed1a2",
       "session_id": "da57c0042a324eeba33d9799d4e65aa6"
+    },
+    {
+      "actor": "external-tables-athena",
+      "at": "2026-12-26T21:57:38Z",
+      "client": "omp-coding-agent",
+      "generation": "090c5ba6abc54cad9ee43e993e3a8be3",
+      "op": "take",
+      "op_id": "96e7de151c1211f4024b5ae11d8d966e",
+      "session_id": "da57c0042a324eeba33d9799d4e65aa6"
     }
   ]
 }

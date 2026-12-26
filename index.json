@@ -73613,9 +73613,9 @@
     },
     "upload-preflight-identity-cleanup-20261226": {
       "claim": {
-        "expires_at": "2026-12-27T19:15:14Z",
-        "generation": "490451c933304daaa0d3eeed08a5cff6",
-        "renewals": 0,
+        "expires_at": "2026-12-27T21:57:38Z",
+        "generation": "090c5ba6abc54cad9ee43e993e3a8be3",
+        "renewals": 1,
         "worker": "external-tables-athena"
       },
       "needs": [
