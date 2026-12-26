@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "A test for each path shows that a missing overlapping change stops auto-merge and names the commit.",
+    "A test for each path shows that a current pull request still arms, and that an unreadable tested merge refuses.",
+    "Search shows no other command that turns on auto-merge without the check, or lists it here with the reason."
+  ],
+  "description": "After #5419, make pr-arm refuses a pull request whose CI missed an overlapping develop change. Two other paths turn on auto-merge without that check: the enqueue step in scripts/pr_landing.py and the arming step in scripts/remote_closeout.py. Both already call pr_combined_tree.combined_tree_refusals just before they arm.\n\nOutcome: both also call pr_stale_base.stale_base_refusals at that point.\n\nBefore editing: confirm that each path is still used. If one is not, propose removing it instead.\n\nTiming: may land until the 0.6.1 merge pause; otherwise after 0.6.1 is published.\n\nGuardrails: one shared check, no copy. No change to holds, reviews or required checks. Remote close-out must still run without the project environment.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5419"
+  ],
+  "sessions": [
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-26T23:50:15Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9db939fed2566676aab2f000a07eaa97",
+      "session_id": "35cad6c7f9aa48e69020adec9440915a"
+    }
+  ]
+}

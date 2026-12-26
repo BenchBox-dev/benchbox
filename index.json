@@ -47253,6 +47253,15 @@
       "status": "done",
       "title": "Review and land seed corpus PR #4702, then re-cut the ledger seed"
     },
+    "landing-overlap-check-all-arming-paths-20261226": {
+      "claim": null,
+      "needs": [
+        "pr-arm-reopen-repeats-full-ci-20261225"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Run the overlap check on every command that turns on auto-merge"
+    },
     "landing-prompts-all-supported-platforms": {
       "claim": null,
       "needs": [
