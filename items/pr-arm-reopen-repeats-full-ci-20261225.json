@@ -5,6 +5,16 @@
     "If changed, a failing combined tree is shown to still block the merge."
   ],
   "context": "Filed separately because the CI queue item is at its size limit.\n\n2026-12-26 measurement: of the last 50 PRs merged to develop (5316 to 5383, merged 25 Dec 04:50Z to 26 Dec 10:35Z), the arming tool closed and reopened 9 (18%), 13 times in all. PRs: 5317 5323 5326 5333 5337 5342 5357 5359 5380. Added wait to the end of required checks: 996 minutes in total, median 53 per reopen. Rule: close and reopen within 5 seconds with a new CI run on the same head, a make pr-arm run active on that branch, and a file shared with a later develop commit. PR 5280 matches the first two; it ran under the wider trigger that PR 5264 narrowed on 23 Dec. In 10 of 13 cases the shared file landed while the first run was still going. Options: (1) run the stale-base check while checks are still running, in scripts/pr_arm.py; same combined-tree check, started earlier, saves up to about 560 of the 996 minutes; (2) the same from a workflow on each develop push, which needs an App token; (3) skip unchanged jobs in ci.yml, which risks weakening the check and overlaps ci-queue-throughput-delays-arming-20261101. Option 1 conflicts with pr-arm-cancels-its-own-ci-refresh-20261223, which proposes waiting; settle both together.",
+  "decisions": [
+    {
+      "actor": "external-tables-completion",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2026-12-26T14:36:12Z",
+      "session": "909a044c33c44a468fd783ec1b2c604a",
+      "text": "Reopens affect 18% of PRs, above the 5% limit. Approve starting the combined-tree run as soon as develop changes a shared file (recommended), without changing what it covers, and settle pr-arm-cancels-its-own-ci-refresh-20261223 in the same change?"
+    }
+  ],
   "description": "## Problem\nWhen develop changes a test file related to a waiting PR, the arming tool closes and reopens the PR so CI tests the combined tree. That starts a full second CI run. PR 5280 opened at 17:36Z on 23 Dec 2026 and merged at 00:17Z, 6 h 41 min later, with no failed job and no code change. Its first run (51396255617) took 17:36Z to 20:43Z. The reopen at 20:48Z started run 51434808231, which ended at 00:17Z. About half the wait was the second run, in a queue already over 100 runs.\n\n## Change\nMeasure how often this happens, then test the combined tree without repeating jobs whose inputs did not change, or run the check early enough that only one full run is needed.\n\n## Decision gates\n- Measure first: over the last 50 merged PRs, count reopens by the tool and the added wait. If it is under 5% of PRs, record that and close.\n- The combined-tree check is a safety control. Any change to what it covers, or when, needs the owner's approval.\n- Settle scope with ci-queue-throughput-delays-arming-20261101 so the two do not change the same workflow.\n\n## Verification rubric\nPass: a test PR with a related change on develop is still blocked when the combined tree fails, and a passing one merges without repeating unaffected jobs.\nFail: a combined-tree failure could merge, or a required check is missing on a head that should have it.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.\n- CI and review workflows are soundness paths: full review, no waived gate.",
   "links": [
     "ci-queue-throughput-delays-arming-20261101",
@@ -34,6 +44,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9644d7a2f73a462391cdc7d4c03fec1b",
+      "session_id": "909a044c33c44a468fd783ec1b2c604a"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T14:36:12Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a66ea0f9ef2a4ea991385eca30b6b61e",
       "session_id": "909a044c33c44a468fd783ec1b2c604a"
     }
   ]
