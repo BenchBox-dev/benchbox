@@ -51,7 +51,6 @@ class ExecutionEngineReceipt:
     observed: str = NOT_CAPTURED
     observed_source: ObservedSource = "none"
     observed_reason: str | None = None
-    observed_native_share: Mapping[str, float] | None = None
 
     def __post_init__(self) -> None:
         if self.observed == NOT_CAPTURED:
