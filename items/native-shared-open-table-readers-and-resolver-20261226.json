@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "One shared open_table_layout helper provides directory detection, StaticTable Iceberg opening (zero temp SQLite SqlCatalog creation), live-file discovery, Delta/Iceberg row counts, and batch iteration; DataFusion Iceberg load raises DataLoadingError on missing metadata and organized_publication recognizes Delta checkpoints (tests).",
+    "Delta and Iceberg cloud/external uploads in dataset_upload.py and relocate_iceberg_table upload only live snapshot data files and metadata, excluding orphaned Parquet files and .benchbox-* markers (tests).",
+    "DataSourceResolver is the single file/format resolver across SQL adapters, DataFrame loading, and derived benchmarks (retiring duplicate _discover_files, resolve_table_source, and manual adapter DataSourceResolver constructions) with no regression in compressed/sharded/Hive resolution (tests).",
+    "Ordinary native generation and part-set verification share one manifest builder with byte-identical ordinary TPC-H and TPC-DS SF 0.01 manifests before and after (tests).",
+    "SF 1 peak memory before/after for streaming Delta/Iceberg batches in Data Vault, Write Primitives, and Read Primitives is recorded; switched to iter_table_source_batches if saving >= 20% with equal rows and hashes, or closed under the 20% gate with numbers recorded.",
+    "Pull request merged with required CI and hosted review, with changelog fragments for any user-visible changes."
+  ],
+  "context": "Origin: 2026-12-26 native datagen adversarial review (D9, S3) split from publication/cleanup per agent://18680 review. Consolidates native-manifest-builder-single-path-20261221 and open-table-sources-read-in-batches-20261225.",
+  "description": "Problem: Delta and Iceberg detection, metadata reading, and live-file discovery are duplicated across six+ call sites with concrete bugs (dataset_upload uploads orphan files and .benchbox-* markers via rglob('*'), relocate_iceberg_table uses rglob('*.parquet'), data_loading and presto_trino_utils still create temp SQLite SqlCatalogs instead of StaticTable, Delta _source_row_count returns None, DataFusion omits None check, Delta checkpoints are unrecognized). File/format resolution is split across five resolvers, and native_parts.py duplicates manifest assembly from native_datagen.py.\nOutcome: one shared open_table_layout helper owns open-table detection, StaticTable opening, live-file listing, and streaming batches; DataSourceResolver is the single file/format resolver; one manifest builder serves ordinary and part-set manifests; Data Vault and Primitives stream open-table batches if SF 1 measurement meets the 20% memory gate.\nDecision gates: (1) If unifying the manifest builder would alter any existing ordinary manifest byte, stop and report the field before proceeding. (2) For open-table-sources-read-in-batches-20261225, measure SF 1 peak memory before/after; switch only if saving >= 20%, otherwise record numbers and leave unchanged. (3) Keep import layering clean (lift shared resolver to benchbox/core if needed rather than adding .importlinter exemptions).\nGuardrails: preflighted worktree under ~/Developer/worktrees/ from current develop; human commit identity; failing test first; make comment-policy-check and make pr-preflight green; heavy work only under make heavy-run; no digest checks on reuse; no changes to #5384 evidence, published results, budgets, or tolerances; no live cloud spend; required CI and hosted review before merge.",
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
+      "at": "2026-12-26T16:06:31Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "20261226000000000000000000000005",
+      "session_id": "abac2d77962c40b58a282a12769926a1"
+    }
+  ]
+}

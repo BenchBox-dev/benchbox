@@ -49820,6 +49820,15 @@
       "status": "done",
       "title": "Fix the native data faults that can give a wrong result, and stop repair and hashing waste"
     },
+    "native-shared-open-table-readers-and-resolver-20261226": {
+      "claim": null,
+      "needs": [
+        "native-open-table-atomic-publication-20261226"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Consolidate open-table readers, DataSourceResolver, streaming batches, and single native manifest builder"
+    },
     "native-task-model-tier-selection-20261011": {
       "claim": null,
       "needs": [],
