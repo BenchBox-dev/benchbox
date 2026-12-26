@@ -9,66 +9,70 @@ permissions:
 
 jobs:
   tpch-delta:
-    name: TPC-H SF1 on Delta, ${{ matrix.side }}
+    name: TPC-H SF1 on Delta, before and after on one runner
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - side: before
-            ref: 9b7c489385f780b14a7aa1b187d98d070d07679a
-          - side: after
-            ref: feat/velox-gluten-1-8
     env:
       EVIDENCE: ${{ github.workspace }}/evidence
     steps:
-      - name: Checkout the tree under test
+      - name: Checkout after
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ matrix.ref }}
-          fetch-depth: 0
+          ref: feat/velox-gluten-1-8
+          path: after
+      - name: Checkout before
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 9b7c489385f780b14a7aa1b187d98d070d07679a
+          path: before
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-      - name: Install the client
-        run: |
-          set -euo pipefail
-          uv sync --group dev --extra duckdb --extra velox
-          uv pip install "pyspark[connect]==4.0.2"
-      - name: Build and start the Velox server
+      - name: Install the clients and build both images
         run: |
           set -euo pipefail
           export BENCHBOX_DATA_DIR="$RUNNER_TEMP/bbdata"
           mkdir -p "$EVIDENCE" "$BENCHBOX_DATA_DIR"
-          override="$RUNNER_TEMP/override.yml"
-          {
-            printf '%s\n' 'services:' '  velox-connect:' '    user: root' '    configs:' '      - source: spark_defaults' '        target: /opt/spark/conf/spark-defaults.conf'
-            printf '%s\n' 'configs:' '  spark_defaults:' '    content: |'
-            if [ '${{ matrix.side }}' = before ]; then printf '%s\n' '      spark.jars.packages io.delta:delta-spark_2.13:4.0.1' '      spark.jars.ivy /tmp/ivy'; fi
-            printf '%s\n' '      spark.sql.extensions io.delta.sql.DeltaSparkSessionExtension' '      spark.sql.catalog.spark_catalog org.apache.spark.sql.delta.catalog.DeltaCatalog'
-          } > "$override"
-          echo "COMPOSE_FILE=docker/velox/docker-compose.yml:$override" >> "$GITHUB_ENV"
-          echo "BENCHBOX_DATA_DIR=$BENCHBOX_DATA_DIR" >> "$GITHUB_ENV"
-          export COMPOSE_FILE="docker/velox/docker-compose.yml:$override"
-          docker compose build velox-connect
-          docker compose up -d --wait --wait-timeout 600 velox-connect
-      - name: TPC-H SF1 on Delta
+          lscpu | grep -E 'Model name|^CPU\(s\)' | tee "$EVIDENCE/cpu.txt"
+          for side in before after; do
+            (
+              cd "$side"
+              uv sync --group dev --extra duckdb --extra velox
+              uv pip install "pyspark[connect]==4.0.2"
+              {
+                printf '%s\n' 'services:' '  velox-connect:' '    user: root' '    configs:' '      - source: spark_defaults' '        target: /opt/spark/conf/spark-defaults.conf'
+                printf '%s\n' 'configs:' '  spark_defaults:' '    content: |'
+                if [ "$side" = before ]; then printf '%s\n' '      spark.jars.packages io.delta:delta-spark_2.13:4.0.1' '      spark.jars.ivy /tmp/ivy'; fi
+                printf '%s\n' '      spark.sql.extensions io.delta.sql.DeltaSparkSessionExtension' '      spark.sql.catalog.spark_catalog org.apache.spark.sql.delta.catalog.DeltaCatalog'
+              } > "$RUNNER_TEMP/$side.yml"
+              VELOX_IMAGE_TAG="$side" COMPOSE_FILE="docker/velox/docker-compose.yml:$RUNNER_TEMP/$side.yml" docker compose build velox-connect
+            )
+          done
+      - name: Alternate TPC-H SF1 on Delta
         run: |
-          set -o pipefail
-          export BENCHBOX_OUTPUT_DIR="$BENCHBOX_DATA_DIR/run" TMPDIR="$BENCHBOX_DATA_DIR"
+          set -euo pipefail
+          export BENCHBOX_DATA_DIR="$RUNNER_TEMP/bbdata" TMPDIR="$RUNNER_TEMP/bbdata"
+          export BENCHBOX_OUTPUT_DIR="$BENCHBOX_DATA_DIR/run"
           mkdir -p "$BENCHBOX_OUTPUT_DIR"
-          BENCHBOX_RESULTS_DIR="$EVIDENCE/results" uv run --no-sync benchbox run --platform velox:remote --benchmark tpch --scale 1 \
-            --platform-option table_format=delta --phases generate,load,power --non-interactive --timeout 3000 2>&1 | tee "$EVIDENCE/tpch.log"
-      - name: Keep the server log
-        if: always()
-        run: docker logs "$(docker ps -aqf name=velox-connect)" 2>&1 | grep -aE 'Components registered|Validation failed for plan|due to:|^ - ' | sort | uniq -c > "$EVIDENCE/fallbacks.txt" || true
+          for round in 1 2; do
+            for side in before after; do
+              (
+                cd "$side"
+                export VELOX_IMAGE_TAG="$side" COMPOSE_FILE="docker/velox/docker-compose.yml:$RUNNER_TEMP/$side.yml"
+                docker compose up -d --wait --wait-timeout 600 velox-connect
+                BENCHBOX_RESULTS_DIR="$EVIDENCE/$side-$round/results" uv run --no-sync benchbox run --platform velox:remote --benchmark tpch --scale 1 \
+                  --platform-option table_format=delta --phases generate,load,power --non-interactive --timeout 1500 > "$EVIDENCE/$side-$round.log" 2>&1
+                docker logs "$(docker ps -aqf name=velox-connect)" 2>&1 | { grep -acE 'Unsupported file format UnknownFormat' || true; } > "$EVIDENCE/$side-$round.unknownformat.txt"
+                docker compose down -v
+              )
+            done
+          done
       - name: Upload
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: velox-tpch-${{ matrix.side }}
+          name: velox-tpch-alternating
           path: evidence
           retention-days: 14
           if-no-files-found: warn
