@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "A native load through the shared loader returns the counted rows of each table, and an empty table still fails the load check.",
+    "Fabric Spark reports counted rows too, or stops with an error that says the count could not be read.",
+    "A real local Spark test covers the count."
+  ],
+  "description": "## Problem\nThe shared managed Spark loader (_load_staged_tables in benchbox/platforms/base/cloud_spark/external_tables.py) returns 0 rows for every table, and Fabric Spark returns no table counts at all. The load check (require_loaded_tables in benchbox/core/loaded_tables.py, called from benchbox/platforms/base/adapter.py) needs at least one table with rows, so the run stops with \"no rows were loaded for any table\" even when every row is there.\nReproduced on 2026-12-26 on develop 59b017a6d9 with local Spark 3.5.5 in place of the Livy and Onehouse services, TPC-H SF0.01: Fabric Parquet, Fabric Delta and Quanton Delta each held 60,175 lineitem rows and the run still failed. Athena Spark, EMR Serverless, Glue, Dataproc, Dataproc Serverless and Synapse use the same loader; expected to fail the same way, not run.\n\n## Change\nCount each registered table and return the real counts. Do not weaken the load check.\n\n## Guardrails\nLinked worktree; no live cloud run; never return an assumed or generated row count as a measured one.",
+  "sessions": [
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T15:36:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "cd50713dcd404406bf59e60368418770",
+      "session_id": "734e5e4aa38644b5af957f096b0c6e83"
+    }
+  ]
+}
