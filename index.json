@@ -73725,6 +73725,13 @@
       "status": "done",
       "title": "Diagnose the observed pgvector connection loss during the larger index build"
     },
+    "vector-search-pgvector-ef-search-floor-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Refuse a PostgreSQL ef_search below 10 before a Vector Search run loads data"
+    },
     "vector-search-pgvector-index-proof": {
       "claim": null,
       "needs": [
