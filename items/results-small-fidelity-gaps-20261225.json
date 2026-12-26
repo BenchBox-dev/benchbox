@@ -11,6 +11,7 @@
     "A negative figure is reported as a problem, and null and zero are still accepted.",
     "Existing published results still pass validation, with the command recorded."
   ],
+  "closing_note": "Merged as PR 5392 (63059cca22). config.seed survives load and save, including 0. The detailed CSV has run_type as its last column in the local and cloud writers; no published consumer reads the CSV by position. A negative per-request figure is a named problem; null and zero are accepted. uv run -- python results-data/validate_corpus.py exits 0, and output for all 684 bundles was the same before and after. Seen, not changed: re-saving still drops execution.seed and execution.seed_source, and the cloud CSV writer fills error_message from a different field than the local one.",
   "context": "Gaps 2 and 3 were recorded as accepted limits when redshift-trust-results closed. Gap 1 was found by the tests written for that work.",
   "description": "## Problem\nThree small gaps in benchbox/core/results on develop d15d6bb7e3:\n1. Loading a result and saving it again loses `config.seed` for every benchmark except tpcds_obt (`_execution_receipt` in loader.py).\n2. The detailed CSV export has no run_type column, so warmup rows look like measured rows (`_export_csv_detailed` in exporter.py).\n3. Negative values in `platform_timing.requests[].fields`, such as external_scan_bytes or planning_time, pass validation (`_request_problems` in timing_fields.py). Reproduced on 2026-12-25. It takes a malformed file to matter.\n\n## Change\nRestore the seed like the other run settings, add a run_type column at the end of the CSV, and reject negative figures. One PR.\n\n## Decision gates\n- Check who reads the CSV by column position first. If a published consumer does, ask the owner before adding the column.\n- Check that no platform legitimately reports a negative field. If one does, limit the rule to named byte, row and duration fields.\n- No new result schema version. If a fix seems to need one, stop and ask.\n\n## Verification rubric\nPass: seed survives load, save, load; a warmup row and a measured row differ in the CSV, for local and cloud output; negative figures give a named problem; all published result files still validate.\nFail: any existing valid result is rejected or its recorded values change.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.",
   "links": [
@@ -43,6 +44,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6a1e67380c9e45cfba13368c14167546",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T16:21:55Z",
+      "client": "omp-coding-agent",
+      "generation": "51b632e81794464c8c2e8f3f61284a48",
+      "op": "finish",
+      "op_id": "2462511ffe894810961dd49c954e5ee8",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]

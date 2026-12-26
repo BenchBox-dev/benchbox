@@ -59592,15 +59592,10 @@
       "title": "Results-publishing coverage work"
     },
     "results-small-fidelity-gaps-20261225": {
-      "claim": {
-        "expires_at": "2026-12-27T16:21:47Z",
-        "generation": "51b632e81794464c8c2e8f3f61284a48",
-        "renewals": 0,
-        "worker": "external-tables-completion"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Keep the seed on reload, label warmup rows in CSV, and reject negative platform figures"
     },
     "results-validate-skips-non-bundle-json-20261114": {
