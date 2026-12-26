@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "LakeSail SQL mode no longer fails with NO_ACTIVE_SESSION when the database already exists, and results record the Sail server's version instead of the Spark version it reports."
+    }
+  ]
+}

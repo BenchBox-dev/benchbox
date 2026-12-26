@@ -20,7 +20,7 @@ def mock_pyspark():
     mock_builder = MagicMock()
     mock_builder.remote.return_value = mock_builder
     mock_builder.config.return_value = mock_builder
-    mock_builder.getOrCreate.return_value = mock_spark_session
+    mock_builder.create.return_value = mock_spark_session
 
     mock_spark_session.version = "3.5.0"
     mock_spark_session.catalog.listDatabases.return_value = []
@@ -131,22 +131,23 @@ class TestLakeSailFromConfig:
 
 
 class TestLakeSailGetPlatformInfo:
-    def test_platform_info_with_connection_version(self, mock_pyspark):
+    def test_platform_info_records_the_sail_servers_version(self, mock_pyspark):
         from benchbox.platforms.lakesail import LakeSailAdapter
 
         mock_conn = MagicMock()
-        mock_conn.version = "3.5.1"
+        mock_conn.version = "4.2.0"
+        mock_conn.range.return_value.select.return_value.first.return_value = ["0.8.0"]
 
         adapter = LakeSailAdapter()
         info = adapter.get_platform_info(connection=mock_conn)
 
-        assert info["platform_version"] == "3.5.1"
+        assert info["platform_version"] == "0.8.0"
 
     def test_platform_info_connection_version_error(self, mock_pyspark):
         from benchbox.platforms.lakesail import LakeSailAdapter
 
         mock_conn = MagicMock()
-        type(mock_conn).version = property(lambda self: (_ for _ in ()).throw(RuntimeError("no version")))
+        mock_conn.range.side_effect = RuntimeError("no version")
 
         adapter = LakeSailAdapter()
         info = adapter.get_platform_info(connection=mock_conn)

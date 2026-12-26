@@ -251,7 +251,7 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
         builder = SparkSession.builder.remote(self.endpoint)
         for key, value in self._get_spark_conf().items():
             builder = builder.config(key, value)
-        return builder.getOrCreate()
+        return builder.create()
 
     def check_server_database_exists(self, **connection_config) -> bool:
         owns_session = False
@@ -387,6 +387,7 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
             self.capture_effective_session_config(spark, "session_created")
 
             self.handle_existing_database(**connection_config)
+            self._spark_session = spark
 
             target_database = connection_config.get("database", self.database)
             if not validate_spark_identifier(target_database):
