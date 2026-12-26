@@ -74459,6 +74459,15 @@
       "status": "done",
       "title": "Visualization hardening: centralize chart suggestions and render orchestration across CLI and MCP"
     },
+    "visualize-labels-external-results-20261226": {
+      "claim": null,
+      "needs": [
+        "result-identity-includes-table-mode-20261226"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Label external results in benchbox visualize and do not rank them with native ones"
+    },
     "w4-docker-postgres-throughput-uat-cell-see-work-w4-notes": {
       "claim": null,
       "needs": [],

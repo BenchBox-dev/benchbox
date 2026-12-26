@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Mixed selections label every external result.",
+    "No rank table mixes native and external results.",
+    "Native-only output is unchanged."
+  ],
+  "description": "## Problem\nbenchbox visualize, including its per-query rank table, can show native and external result files together without saying which is which. Comparisons, local rankings, trends and Explorer IDs are being separated by result-identity-includes-table-mode-20261226; charts are not.\n\n## Change\nShow the variant label (for example DuckDB (external Parquet)) wherever a chart names a platform, and leave a mixed native and external selection out of the rank table, with a note.\n\n## Decision gates\n- The owner decided that external results are ranked separately. A chart that only plots values side by side may keep both if both are labelled.\n- Reuse the label from the result identity; do not build a second one.\n\n## Verification rubric\nPass: tests with one native and one external result show both labels, and no rank table mixes them; native-only charts are unchanged.\nFail: a mode is unlabelled, or existing chart output changes for native results.\n\n## Guardrails\nLinked worktree; named paths; pinned human identity; no agent attribution; no live runs; never loosen a check; arm only after CI and hosted review pass and the 0.6.1 merge pause has ended.",
+  "sessions": [
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:40:26Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a4e8a640a5d646e98d21aaf0560db129",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    }
+  ]
+}
