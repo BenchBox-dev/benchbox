@@ -17,6 +17,8 @@ from benchbox.platforms import athena, azure_synapse, bigquery, clickhouse_cloud
 from benchbox.platforms.base.data_loading import DataSourceResolver, parquet_loader_files
 from benchbox.platforms.datafusion import DataFusionAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
+from benchbox.platforms.hardcharger import HardchargerAdapter
+from benchbox.platforms.motherduck import MotherDuckAdapter
 from benchbox.platforms.polars_platform import PolarsAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -49,25 +51,35 @@ def _text(path: Path, text: str = "7\n") -> Path:
     return path
 
 
-def _load_locally(engine: str, table_mode: str, paths: list[Path], directory: Path) -> dict[str, int]:
-    benchmark = _Benchmark(paths)
+def _open_locally(engine: str, table_mode: str, benchmark: _Benchmark, directory: Path) -> tuple[Any, Any]:
     if engine == "duckdb":
         adapter = DuckDBAdapter(database_path=":memory:")
         connection = duckdb.connect()
+        if table_mode == "native":
+            connection.execute(benchmark.get_create_tables_sql())
     else:
-        adapter_class = PolarsAdapter if engine == "polars" else DataFusionAdapter
-        adapter = adapter_class(working_dir=str(directory / "work"))
+        work = str(directory / "work")
+        name, _, data_format = engine.partition("-")
+        adapter = (
+            PolarsAdapter(working_dir=work)
+            if name == "polars"
+            else DataFusionAdapter(working_dir=work, data_format=data_format or "parquet")
+        )
         connection = adapter.create_connection()
-    adapter.table_mode = table_mode
-    if engine != "duckdb":
         adapter.create_schema(benchmark, connection)
-    elif table_mode == "native":
-        connection.execute(benchmark.get_create_tables_sql())
+    adapter.table_mode = table_mode
+    return adapter, connection
+
+
+def _load_locally(engine: str, table_mode: str, paths: list[Path], directory: Path) -> dict[str, int]:
+    benchmark = _Benchmark(paths)
+    adapter, connection = _open_locally(engine, table_mode, benchmark, directory)
     load = adapter.load_data if table_mode == "native" else adapter.create_external_tables
     return load(benchmark, connection, directory)[0]
 
 
 ENGINES = pytest.mark.parametrize("engine", ["duckdb", "polars", "datafusion"])
+LOCAL_READERS = pytest.mark.parametrize("engine", ["duckdb", "polars", "datafusion", "datafusion-csv"])
 MODES = pytest.mark.parametrize("table_mode", ["native", "external"])
 
 
@@ -95,30 +107,156 @@ def test_shards_and_equal_names_in_different_folders_load(tmp_path: Path, engine
     assert _load_locally(engine, table_mode, paths, tmp_path) == {"orders": 7}
 
 
-@ENGINES
-@pytest.mark.parametrize("extra", ["missing.parquet", "empty.parquet", "orders.csv"])
-def test_local_external_mode_never_leaves_out_a_listed_file(tmp_path: Path, engine: str, extra: str) -> None:
+def _csv(path: Path, *rows: int) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return _text(path, "".join(f"{row}\n" for row in rows))
+
+
+@LOCAL_READERS
+@pytest.mark.parametrize("extra", ["missing.parquet", "empty.parquet", "orders.csv", "orders.vortex"])
+@pytest.mark.parametrize("parquet_first", [True, False])
+def test_local_external_mode_refuses_a_file_it_would_leave_out(
+    tmp_path: Path, engine: str, extra: str, parquet_first: bool
+) -> None:
     source = _parquet(tmp_path / "orders.parquet")
     (tmp_path / "empty.parquet").touch()
-    _text(tmp_path / "orders.csv")
+    _csv(tmp_path / "orders.csv", 7)
+    _text(tmp_path / "orders.vortex")
+    paths = [source, tmp_path / extra]
+    left_out = extra if parquet_first or extra in ("missing.parquet", "empty.parquet") else source.name
 
-    with pytest.raises(Exception, match=extra if extra != "orders.csv" else None):
-        _load_locally(engine, "external", [source, tmp_path / extra], tmp_path)
-
-
-def test_duckdb_external_mode_names_the_file_it_would_leave_out(tmp_path: Path) -> None:
-    source = _parquet(tmp_path / "orders.parquet")
-    for name in ("orders.csv", "orders.vortex", "orders.parquet.1"):
-        extra = _text(tmp_path / name)
-        for paths in ([source, extra], [extra, source]):
-            with pytest.raises(ConfigurationError, match=r"'orders' mixes data sources"):
-                _load_locally("duckdb", "external", paths, tmp_path)
+    with pytest.raises(ConfigurationError, match=rf"'orders'.*{left_out}"):
+        _load_locally(engine, "external", paths if parquet_first else paths[::-1], tmp_path)
 
 
-def test_duckdb_external_mode_reads_text_shards_with_an_empty_one(tmp_path: Path) -> None:
-    paths = [_text(tmp_path / "orders.tbl.1", "1\n2\n"), _text(tmp_path / "orders.tbl.2", "")]
+@LOCAL_READERS
+def test_local_external_mode_refuses_delimited_files_with_different_delimiters(tmp_path: Path, engine: str) -> None:
+    paths = [_csv(tmp_path / "orders.csv", 1), _csv(tmp_path / "orders.tbl", 2)]
 
-    assert _load_locally("duckdb", "external", paths, tmp_path) == {"orders": 2}
+    with pytest.raises(ConfigurationError, match=r"'orders'.*orders\.tbl"):
+        _load_locally(engine, "external", paths, tmp_path)
+
+
+@LOCAL_READERS
+@pytest.mark.parametrize("name", ["part-1.csv", "part-1.vortex", "notes.txt", "year=2024/part-1.parquet"])
+def test_local_external_mode_refuses_a_folder_holding_a_file_it_would_leave_out(
+    tmp_path: Path, engine: str, name: str
+) -> None:
+    folder = tmp_path / "orders"
+    _parquet(folder / "part-0.parquet")
+    _csv(folder / name, 7)
+
+    with pytest.raises(ConfigurationError, match=rf"'orders'.*{name.partition('/')[0]}"):
+        _load_locally(engine, "external", [folder], tmp_path)
+
+
+@LOCAL_READERS
+def test_local_external_mode_refuses_a_folder_listed_with_its_own_file(tmp_path: Path, engine: str) -> None:
+    folder = tmp_path / "orders"
+    shard = _parquet(folder / "orders.parquet")
+
+    for paths in ([folder, shard], [shard, folder]):
+        with pytest.raises(ValueError, match=REPEATED):
+            _load_locally(engine, "external", paths, tmp_path)
+
+
+@LOCAL_READERS
+def test_local_external_mode_reads_every_file_of_a_plain_folder(tmp_path: Path, engine: str) -> None:
+    _parquet(tmp_path / "a" / "part-0.parquet", 2)
+    _parquet(tmp_path / "a" / "part-1.parquet", 0)
+    _csv(tmp_path / "b" / "part-0.csv", 1, 2, 3)
+    for sidecar in ("_SUCCESS", ".part-0.parquet.crc"):
+        _text(tmp_path / "a" / sidecar)
+    extra = _parquet(tmp_path / "c" / "part-0.parquet", 4)
+
+    assert _load_locally(engine, "external", [tmp_path / "a", extra], tmp_path) == {"orders": 6}
+    assert _load_locally(engine, "external", [tmp_path / "b"], tmp_path) == {"orders": 3}
+
+
+@LOCAL_READERS
+def test_local_external_mode_refuses_an_empty_folder(tmp_path: Path, engine: str) -> None:
+    folder = tmp_path / "orders"
+    folder.mkdir()
+
+    with pytest.raises(ConfigurationError, match="'orders'.*holds no data files"):
+        _load_locally(engine, "external", [folder], tmp_path)
+
+
+@LOCAL_READERS
+def test_local_external_mode_reads_only_the_listed_delimited_files(tmp_path: Path, engine: str) -> None:
+    shards = [_csv(tmp_path / "a" / "orders_1.csv", 1), _csv(tmp_path / "a" / "orders_2.csv", 2)]
+    _csv(tmp_path / "a" / "orders_3.csv", 3)
+    elsewhere = _csv(tmp_path / "b" / "orders_1.csv", 4, 5)
+    bracketed = _csv(tmp_path / "b" / "orders[1].csv", 6)
+
+    assert _load_locally(engine, "external", shards, tmp_path) == {"orders": 2}
+    assert _load_locally(engine, "external", [*shards, elsewhere], tmp_path) == {"orders": 4}
+    assert _load_locally(engine, "external", [bracketed], tmp_path) == {"orders": 1}
+
+
+@LOCAL_READERS
+def test_local_external_mode_reads_parquet_with_brackets_in_its_name(tmp_path: Path, engine: str) -> None:
+    source = _parquet(tmp_path / "orders[1].parquet", 3)
+
+    assert _load_locally(engine, "external", [source], tmp_path) == {"orders": 3}
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_external_parquet_shards_with_a_number_after_the_extension_load(tmp_path: Path, engine: str) -> None:
+    shards = [_parquet(tmp_path / f"orders.parquet.{index}", index) for index in (1, 2)]
+
+    assert _load_locally(engine, "external", shards, tmp_path) == {"orders": 3}
+
+
+@LOCAL_READERS
+def test_a_refused_table_stops_the_run_before_any_table_exists(tmp_path: Path, engine: str) -> None:
+    good, bad = _parquet(tmp_path / "customer.parquet"), _parquet(tmp_path / "orders.parquet")
+    benchmark = _Benchmark([bad, tmp_path / "missing.parquet"])
+    benchmark.tables = {"customer": [good], **benchmark.tables}
+    adapter, connection = _open_locally(engine, "external", benchmark, tmp_path)
+
+    with pytest.raises(ConfigurationError, match=r"'orders'.*missing\.parquet"):
+        adapter.create_external_tables(benchmark, connection, tmp_path)
+
+    if engine == "polars":
+        assert connection.get_table("customer") is None
+        return
+    query = connection.execute if engine == "duckdb" else connection.sql
+    with pytest.raises(Exception, match="customer"):
+        query("SELECT * FROM customer")
+
+
+LOCAL_ADAPTERS = {
+    "duckdb": lambda _: DuckDBAdapter(database_path=":memory:"),
+    "motherduck": lambda _: MotherDuckAdapter(token="token", database="db"),
+    "hardcharger": lambda _: HardchargerAdapter(dry_run=True, schema="bench"),
+    "polars": lambda directory: PolarsAdapter(working_dir=str(directory)),
+    "datafusion": lambda directory: DataFusionAdapter(working_dir=str(directory)),
+}
+
+
+@pytest.mark.parametrize("platform", list(LOCAL_ADAPTERS))
+@pytest.mark.parametrize("source", ["mixed folder", "folder and its file", "mixed files", "missing file"])
+def test_every_local_adapter_refuses_an_inexact_list_before_using_its_connection(
+    tmp_path: Path, platform: str, source: str
+) -> None:
+    parquet = _parquet(tmp_path / "clean" / "orders.parquet")
+    text = _csv(tmp_path / "mixed" / "orders.csv", 1)
+    _parquet(text.with_name("orders.parquet"))
+    paths = {
+        "mixed folder": [text.parent],
+        "folder and its file": [parquet.parent, parquet],
+        "mixed files": [parquet, text],
+        "missing file": [parquet, tmp_path / "missing.parquet"],
+    }[source]
+    adapter = LOCAL_ADAPTERS[platform](tmp_path / "work")
+    adapter.table_mode = "external"
+    connection = MagicMock()
+
+    with pytest.raises((ConfigurationError, ValueError), match="'orders'"):
+        adapter.create_external_tables(_Benchmark(paths), connection, tmp_path)
+
+    assert not connection.mock_calls
 
 
 def test_native_mode_reads_an_empty_text_shard(tmp_path: Path) -> None:

@@ -42,6 +42,7 @@ from benchbox.platforms.base.data_loading import (
     prepare_local_load_file,
     resolve_csv_dialect,
 )
+from benchbox.platforms.base.local_sources import FILE_FORMATS, TABLE_FOLDER_FORMATS, exact_local_sources
 from benchbox.platforms.base.no_constraint_mixin import NoConstraintEnforcementMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
@@ -748,6 +749,11 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             table_stats = self._create_empty_schema_tables(connection)
             return table_stats, 0.0, None
 
+        if self.table_mode == "external":
+            data_source.tables = exact_local_sources(
+                data_source.tables, platform="datafusion", formats=FILE_FORMATS | TABLE_FOLDER_FORMATS
+            )
+
         table_stats = {}
         per_table_timings = {}
         effective_tuning = self.unified_tuning_configuration if self.tuning_enabled else None
@@ -779,7 +785,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 row_count = self._load_table_delta(connection, table_name_lower, file_paths[0])
             elif dir_format == "iceberg":
                 row_count = self._load_table_iceberg(connection, table_name_lower, file_paths[0])
-            elif self.data_format == "parquet":
+            elif self.data_format == "parquet" or (
+                self.table_mode == "external" and self._is_parquet_file(file_paths[0])
+            ):
                 row_count = self._load_table_parquet(
                     connection,
                     table_name_lower,
@@ -899,7 +907,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             file_paths,
             benchmark if benchmark is not None else NO_BENCHMARK,
         )
-        if len(set(header_flags)) > 1:
+        if len(set(header_flags)) > 1 or (self.table_mode == "external" and len(file_paths) > 1):
             return self._create_external_table_union(
                 connection,
                 table_name,
@@ -931,7 +939,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                     f"Warning: Multiple files in different directories for {table_name}, using first file only"
                 )
         else:
-            location = str(file_paths[0])
+            location = self._file_location(file_paths[0])
 
         options = [
             f"'has_header' '{str(dialect.has_header).lower()}'",
@@ -962,6 +970,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             self.log_verbose(f"Error counting rows in {table_name}: {e}")
             raise RuntimeError(f"Failed to count rows in {table_name}: {e}") from e
 
+    def _file_location(self, path: Path) -> str:
+        return path.absolute().as_uri() if self.table_mode == "external" else str(path)
+
     def _create_external_table_union(
         self,
         connection: Any,
@@ -985,7 +996,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             shard_sql = f"""
                 CREATE EXTERNAL TABLE {shard_table} {schema_clause}
                 STORED AS CSV
-                LOCATION '{shard_path}'
+                LOCATION '{self._file_location(shard_path)}'
                 OPTIONS ({shard_options_clause})
             """
             try:
@@ -1081,7 +1092,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         import pyarrow.parquet as pq
 
         if len(file_paths) == 1:
-            parquet_path = str(file_paths[0])
+            parquet_path = self._file_location(file_paths[0])
             self.log_very_verbose(f"Registering existing Parquet file for {table_name}: {parquet_path}")
             schema = pq.read_schema(file_paths[0])
             if any(name != name.lower() for name in schema.names):

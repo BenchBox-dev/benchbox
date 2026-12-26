@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "BenchBox now loads exactly the source files listed for a table. A path listed twice is refused in native, external and DataFrame loading and in format conversion, instead of loading its rows twice. External tables on Athena, BigQuery, ClickHouse Cloud, DuckDB, MotherDuck, Hardcharger, Polars, Redshift and Azure Synapse stop when a listed file is missing or would be left out, before any upload or table. Managed Spark uploads without a generation manifest stop when shard names are mixed, such as `part.tbl` beside `part.tbl.1`. Links are not followed, so two links to one file are not detected."
+      "text": "BenchBox now loads exactly the source files listed for a table. A path listed twice is refused in native, external and DataFrame loading and in format conversion, instead of loading its rows twice. External tables on Athena, BigQuery, ClickHouse Cloud, DataFusion, DuckDB, MotherDuck, Hardcharger, Polars, Redshift and Azure Synapse stop when a listed file is missing, empty or would be left out, before any upload or table. The local ones read every file of a listed folder and refuse a folder that mixes file types. DataFusion external tables no longer read only the first of several CSV files in different folders, or unlisted files with a similar name. Managed Spark uploads without a generation manifest stop when shard names are mixed, such as `part.tbl` beside `part.tbl.1`. Links are not followed, so two links to one file are not detected."
     }
   ]
 }
