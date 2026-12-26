@@ -5,6 +5,7 @@
     "A withdrawn bundle still fails closed when re-added, and a digest mismatch fails results-data",
     "Data PRs no longer need a ledger re-cut step; SEED_CORPUS_SPEC and contributor docs are updated"
   ],
+  "context": "2026-12-26 review: this item survives and absorbs retire-publication-ledger-seed-20261223. Carry over its gates: list every reader including benchbox-site, keep withdrawal and digest refusal, stop if a result must be left out on purpose. Measured: 684 entries, 18 legacy overlay. scripts/site_inputs.py requires the file. Start after the release fixes.",
   "description": "publication/ledger-seed.json is a checked-in list of accepted and withdrawn corpus paths with digests. Every data PR must re-cut it (make ledger-seed-recut), and it goes stale between merges (it still listed the pre-move flat TPC-DI path after #4947). Replace it with a ledger derived at check time from results-data/corpus-inventory.json digests plus a small checked-in withdrawal list, and point the corpus_bijection attestation, verify_seed_intake.py and the ledger gates at the derived form. Owner decision 2026-12-11: keep the seed file for now; this item tracks removing it later.",
   "links": [
     "publication/ledger-seed.json",
@@ -20,6 +21,14 @@
       "op": "create",
       "op_id": "c28060dae77a4f17aa49d0e7e808edee",
       "session_id": "b7f0932edcb7431086ebfd8d1cdf7ade"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T22:40:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8e84b12fbf92478ca2ecdc95a25f10df",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
