@@ -5,6 +5,7 @@
     "The ADR, release guide and property ledger no longer describe the skip, and the ADR records the owner decision of 2026-12-26 and its reason.",
     "The PR removes more lines than it adds. The first scheduled run after merge executes shards or defers for a real release; its run ID is recorded here."
   ],
+  "context": "Map at c89706ffbe (static check, repeat before editing). About 251 of 1,087 lines in scripts/trunk_uat.py serve only the skip: baseline_problem, find_baseline, _planned_shards, _successful_attempt, _attempt_artifact, _archive, _verify_admitted_distribution, _verify_validator_rollup, _verify_shard, verify_baseline_evidence, and the constants only they use. Outside that file only tests/unit/scripts/test_trunk_uat.py uses them. ROOT is also imported by name elsewhere; check before removing. Keep skip_path_changes: ci.yml uses it to choose the advisory UAT slice. Release evidence reuse has its own checks and imports none of these.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -37,6 +38,14 @@
       "op": "decide",
       "op_id": "5c1d789a415d4f721bba5419959cc1bf",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "release-simplification-20261222",
+      "at": "2026-12-26T23:13:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a61a0bd34de468dbad702a911e229453",
+      "session_id": "35cad6c7f9aa48e69020adec9440915a"
     }
   ]
 }
