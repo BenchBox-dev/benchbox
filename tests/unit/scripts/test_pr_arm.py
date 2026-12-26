@@ -103,7 +103,7 @@ class FakeGh:
     def _workflow_runs(self, cmd: list[str]) -> tuple[int, str]:
         assert f"head_sha={self.local_head}" in cmd[-1]
         return 0, "\n".join(
-            f"{run_id}\t{status}\t{'failure' if status == 'completed' else ''}\t2026-11-11T10:{minute:02}:00Z"
+            f"{run_id}\t{status}\t{'failure' if status == 'completed' else ''}\t2026-11-11T10:{minute:02}:00Z\t"
             for minute, (run_id, status) in enumerate(self.ci_runs)
         )
 
@@ -424,11 +424,9 @@ def test_a_shared_develop_change_after_the_tested_base_refuses_and_is_never_arme
     gh = FakeGh()
     seen: list[tuple] = []
 
-    def stale(run, repo, number, head, base, *, checks_running):
-        seen.append((number, head, base, checks_running))
-        return [
-            "develop changed files this PR also changes; started CI on a fresh merge ref, waiting for full CI run on it"
-        ]
+    def stale(run, repo, number, head, base):
+        seen.append((number, head, base))
+        return ["waiting for full CI run 91 to complete: it lacks develop commits that change files this PR changes"]
 
     code = pr_arm.arm(
         "7",
@@ -442,7 +440,7 @@ def test_a_shared_develop_change_after_the_tested_base_refuses_and_is_never_arme
     )
     assert code == 2
     assert gh.merged() == []
-    assert seen == [(7, HEAD, "develop", False)]
+    assert seen == [(7, HEAD, "develop")]
     assert "outcome: waiting: PR #7 is not armed yet:" in capsys.readouterr().out
 
 
@@ -1706,7 +1704,7 @@ def test_every_live_check_is_made_against_the_named_base() -> None:
 
         return check
 
-    def stale(_run, _repo, _number, _head, base: str, **_kwargs) -> list[str]:
+    def stale(_run, _repo, _number, _head, base: str) -> list[str]:
         seen["stale"] = base
         return []
 

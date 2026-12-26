@@ -16,7 +16,6 @@ WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import ci_unit_result
-import pr_stale_base
 
 AGGREGATE_WORKFLOWS = {
     "core": "ci.yml",
@@ -135,17 +134,6 @@ def test_every_needed_job_with_a_different_display_name_has_a_job_name_alias(nam
     for need in _job(name)["needs"]:
         display = str(jobs[need].get("name", need)).split(" (")[0]
         assert aliases.get(need, need) == display, f"{name}: need {need!r} displays as {display!r}"
-
-
-def test_pr_arm_tells_advisory_jobs_from_what_the_aggregates_need() -> None:
-    def run(cmd: list[str]) -> tuple[int, str]:
-        if cmd[0] == "git":
-            return 0, (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
-        return 0, "\n".join(AGGREGATE_JOBS) if "/rules/branches/" in cmd[-1] else ""
-
-    advisory = pr_stale_base._advisory_jobs(run, "o/r", "a" * 40, "develop")
-    assert "UAT slice (advisory)" in advisory
-    assert not advisory & {*AGGREGATE_JOBS, "ci-paths", "lint", "short-checks", "datagen-combined-tree"}
 
 
 @pytest.mark.parametrize("name", AGGREGATE_JOBS)

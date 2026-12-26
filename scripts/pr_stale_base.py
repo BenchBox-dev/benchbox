@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import re
 import sys
-from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -13,24 +12,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pr_combined_tree
 import pr_landing
 
-try:
-    import fcntl
-except ImportError:
-    fcntl = None
-
 Runner = Callable[[list[str]], tuple[int, str]]
 
-DEVELOP_COMMIT_LIMIT = 100
-FILE_NAMES_JQ = ".filename, (.previous_filename // empty)"
 CI_RUNS_JQ = (
     r'.workflow_runs[] | select(.display_title != "CI (text edit)") '
-    r"| [.id, .status, .conclusion, .created_at] | @tsv"
+    r"| [.id, .status, .conclusion, .created_at, "
+    r'([.referenced_workflows[]? | "\(.ref)=\(.sha)"] | unique | join(" "))] | @tsv'
 )
-CI_RUN_RE = re.compile(r"([0-9]+)\t([a-z_]+)\t([a-z_]*)\t([0-9]{4}(?:-[0-9]{2}){2}T[0-9]{2}(?::[0-9]{2}){2}Z)")
+CI_RUN_RE = re.compile(
+    r"([0-9]+)\t([a-z_]+)\t([a-z_]*)\t([0-9]{4}(?:-[0-9]{2}){2}T[0-9]{2}(?::[0-9]{2}){2}Z)\t([^\t]*)"
+)
+SHA_RE = re.compile(r"[0-9a-f]{40}")
 REOPENED_JQ = '.[] | select(.event == "reopened") | .created_at'
-JOBS_JQ = r".jobs[] | [.status, .conclusion, .name] | @tsv"
 OTHER_RUNS_JQ = '.workflow_runs[] | select(.path | startswith(".github/workflows/ci.yml") | not) | .id'
-CI_WORKFLOW = ".github/workflows/ci.yml"
+NAMED_LIMIT = 8
 
 
 class CiRun(NamedTuple):
@@ -38,22 +33,17 @@ class CiRun(NamedTuple):
     run_id: int
     status: str
     conclusion: str
+    workflows: tuple[str, ...]
 
     @property
     def finished(self) -> bool:
         return self.status == "completed"
 
 
-class CiJob(NamedTuple):
-    status: str
-    conclusion: str
-    name: str
-
-
 def _lines(run: Runner, command: list[str], what: str) -> list[str]:
     code, out = run(command)
     if code != 0:
-        raise pr_landing.LandingError(f"cannot {what}: {out.strip()[:200]}")
+        raise pr_landing.LandingError(f"cannot {what}: {' '.join(out.split())[:200]}")
     return [line for line in out.splitlines() if line.strip()]
 
 
@@ -74,7 +64,7 @@ def ci_runs(run: Runner, repo: str, head: str) -> list[CiRun]:
         fields = CI_RUN_RE.fullmatch(line)
         if fields is None or (fields[2] == "completed") != bool(fields[3]):
             raise pr_landing.LandingError(f"GitHub returned an incomplete CI run for {head[:9]}: {line[:200]!r}")
-        runs.append(CiRun(fields[4], int(fields[1]), fields[2], fields[3]))
+        runs.append(CiRun(fields[4], int(fields[1]), fields[2], fields[3], tuple(fields[5].split())))
     return sorted(runs)
 
 
@@ -94,62 +84,6 @@ def current_checks(run: Runner, repo: str, head: str) -> tuple[list[dict], int |
     return records, runs[-1].run_id if runs and not runs[-1].finished else None
 
 
-def _shared_change(run: Runner, repo: str, number: int, base: str, since: str) -> str | None:
-    commits = _lines(
-        run,
-        [
-            "gh",
-            "api",
-            "--jq",
-            ".[].sha",
-            f"repos/{repo}/commits?sha={base}&since={since}&per_page={DEVELOP_COMMIT_LIMIT}",
-        ],
-        f"list the {base} commits after {since}",
-    )
-    if not commits:
-        return None
-    if len(commits) >= DEVELOP_COMMIT_LIMIT:
-        return (
-            f"{base} gained at least {DEVELOP_COMMIT_LIMIT} commits after this PR's CI run began at {since}, "
-            f"too many to compare"
-        )
-    pr_files = set(
-        _lines(
-            run,
-            ["gh", "api", "--paginate", "--jq", f".[] | {FILE_NAMES_JQ}", f"repos/{repo}/pulls/{number}/files"],
-            f"list the files changed by PR #{number}",
-        )
-    )
-    develop_files: set[str] = set()
-    for sha in commits:
-        develop_files.update(
-            _lines(
-                run,
-                ["gh", "api", "--paginate", "--jq", f".files[] | {FILE_NAMES_JQ}", f"repos/{repo}/commits/{sha}"],
-                f"list the files of {base} commit {sha[:9]}",
-            )
-        )
-    files = sorted(develop_files & pr_files)
-    if not files:
-        return None
-    named = ", ".join(files[:8]) + (f" and {len(files) - 8} more" if len(files) > 8 else "")
-    return f"{base} changed files this PR also changes after its CI run began at {since}: {named}"
-
-
-def ci_jobs(run: Runner, repo: str, run_id: int) -> list[CiJob]:
-    jobs = []
-    for line in _lines(
-        run,
-        ["gh", "api", "--paginate", "--jq", JOBS_JQ, f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100"],
-        f"read the jobs of CI run {run_id}",
-    ):
-        job = CiJob(*(line.split("\t", 2) + ["", ""])[:3])
-        if not job.status or not job.name or (job.status == "completed") != bool(job.conclusion):
-            raise pr_landing.LandingError(f"GitHub returned an incomplete job for CI run {run_id}: {line[:200]!r}")
-        jobs.append(job)
-    return jobs
-
-
 def _ci_contexts(run: Runner, repo: str, head: str, base: str) -> set[str]:
     others = _lines(
         run,
@@ -162,60 +96,19 @@ def _ci_contexts(run: Runner, repo: str, head: str, base: str) -> set[str]:
     return set(pr_landing.ruleset_required_contexts(run, repo, base)) - elsewhere
 
 
-def _advisory_jobs(run: Runner, repo: str, head: str, base: str) -> set[str]:
-    try:
-        import release_probe_graph
-        import yaml
-    except ImportError:
-        return set()
-    code, out = run(["git", "show", f"{head}:{CI_WORKFLOW}"])
-    try:
-        jobs = yaml.safe_load(out)["jobs"] if code == 0 else {}
-        names = {key: str(job.get("name", key)) for key, job in jobs.items()}
-        ancestors = release_probe_graph.ancestors(jobs)
-    except (yaml.YAMLError, KeyError, TypeError, AttributeError):
-        return set()
-    contexts = _ci_contexts(run, repo, head, base)
-    if not contexts or not contexts <= set(names.values()):
-        return set()
-    required = {key for key, name in names.items() if name in contexts}
-    return set(names.values()) - {names[key] for key in required.union(*(ancestors[key] for key in required))}
-
-
-def _last_reopen(run: Runner, repo: str, number: int) -> str:
-    return max(
-        _lines(
-            run,
-            ["gh", "api", "--paginate", "--jq", REOPENED_JQ, f"repos/{repo}/issues/{number}/events?per_page=100"],
-            f"list when PR #{number} was reopened",
-        ),
-        default="",
-    )
-
-
-def _unlisted_refresh(runs: Sequence[CiRun], reopened: str) -> str | None:
-    if runs[-1].created_at < reopened:
-        return f"waiting for full CI run to appear after the reopen at {reopened}"
-    return None
-
-
-def _unfinished_refresh(run: Runner, repo: str, number: int, runs: Sequence[CiRun]) -> str | None:
-    reopened = _last_reopen(run, repo, number)
-    newest = runs[-1]
-    if newest.finished or reopened <= runs[0].created_at:
-        return _unlisted_refresh(runs, reopened)
-    return _unlisted_refresh(runs, reopened) or (
-        f"waiting for full CI run {newest.run_id} to complete: a refresh started it, and only one runs at a time"
-    )
-
-
 def _unproven_newest_run(
     run: Runner, repo: str, number: int, head: str, base: str, runs: Sequence[CiRun]
 ) -> str | None:
-    unlisted = _unlisted_refresh(runs, _last_reopen(run, repo, number))
-    if unlisted or len(runs) < 2:
-        return unlisted
     newest = runs[-1]
+    reopened = _lines(
+        run,
+        ["gh", "api", "--paginate", "--jq", REOPENED_JQ, f"repos/{repo}/issues/{number}/events?per_page=100"],
+        f"list when PR #{number} was reopened",
+    )
+    if reopened and newest.created_at < max(reopened):
+        return f"waiting for full CI run to appear after the PR was reopened at {max(reopened)}"
+    if len(runs) < 2:
+        return None
     records, _ = current_checks(run, repo, head)
     passed = {
         name
@@ -230,76 +123,100 @@ def _unproven_newest_run(
     return f"waiting for required checks of CI run {newest.run_id}: {lacking}"
 
 
-def _failed_job(run: Runner, repo: str, head: str, base: str, runs: Sequence[CiRun]) -> str | None:
-    newest = runs[-1]
-    failed = {
-        job.name
-        for job in ci_jobs(run, repo, newest.run_id)
-        if job.conclusion and job.conclusion not in pr_landing.check_suites.NON_BLOCKING
-    }
-    named = ", ".join(sorted(failed - _advisory_jobs(run, repo, head, base))) if failed else ""
-    if not named:
-        return None
-    if newest.finished:
-        return f"CI run {newest.run_id} ended with failed jobs: {named}; {pr_combined_tree.refresh_step(base)}"
-    return f"waiting for full CI run {newest.run_id} to complete: no fresh CI starts after a failed job: {named}"
+def _tested_merge(newest: CiRun, number: int) -> str:
+    prefix = f"refs/pull/{number}/merge="
+    merges = [item.removeprefix(prefix) for item in newest.workflows if item.startswith(prefix)]
+    if len(merges) != 1 or not SHA_RE.fullmatch(merges[0]):
+        raise pr_landing.LandingError(
+            f"CI run {newest.run_id} names {len(merges)} usable merge commits of PR #{number} instead of one "
+            f"({', '.join(merges) or 'none'}), so the commit it tested cannot be established"
+        )
+    return merges[0]
 
 
-def _refresh_blocker(run: Runner, repo: str, number: int, head: str, base: str, runs: Sequence[CiRun]) -> str | None:
-    return _unfinished_refresh(run, repo, number, runs) or _failed_job(run, repo, head, base, runs)
-
-
-@contextmanager
-def _refresh_lock(repo: str, number: int) -> Iterator[None]:
-    if fcntl is None:
-        yield
-        return
-    name = pr_landing.normalize_github_repository(repo).replace("/", "-")
-    path = Path.home() / ".benchbox" / "pr-arm" / f"{name}-{number}.lock"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        yield
-
-
-def refresh_due(run: Runner, repo: str, number: int, head: str, base: str) -> bool:
-    runs = ci_runs(run, repo, head)
-    return (
-        bool(runs)
-        and _shared_change(run, repo, number, base, runs[-1].created_at) is not None
-        and _refresh_blocker(run, repo, number, head, base, runs) is None
+def _base_tip(run: Runner, repo: str, base: str) -> str:
+    tip = _lines(
+        run,
+        ["gh", "api", "--jq", ".object.sha", f"repos/{repo}/git/ref/heads/{base}"],
+        f"read the current {base} commit",
     )
+    if len(tip) != 1 or not SHA_RE.fullmatch(tip[0]):
+        raise pr_landing.LandingError(f"GitHub returned no single commit for {base}: {' '.join(tip)[:200]!r}")
+    return tip[0]
 
 
-def stale_base_refusals(
-    run: Runner, repo: str, number: int, head: str, base: str, *, checks_running: bool = False
-) -> list[str]:
+def _fetch_missing(run: Runner, commits: Sequence[str]) -> None:
+    def missing() -> list[str]:
+        return [sha for sha in commits if run(["git", "cat-file", "-e", f"{sha}^{{commit}}"])[0] != 0]
+
+    absent = missing()
+    if absent:
+        _lines(run, ["git", "fetch", "--no-tags", "--quiet", "origin", *absent], f"fetch {', '.join(absent)}")
+        absent = missing()
+    if absent:
+        raise pr_landing.LandingError(f"local Git lacks {', '.join(absent)} after a fetch from origin")
+
+
+def _untested_commits(run: Runner, merge: str, head: str, base: str, tip: str) -> dict[str, list[str]]:
+    _fetch_missing(run, [merge, tip])
+    parents = " ".join(
+        _lines(run, ["git", "rev-list", "--parents", "--max-count=1", merge], f"read the parents of {merge}")
+    ).split()[1:]
+    if len(parents) != 2 or parents[1] != head:
+        raise pr_landing.LandingError(
+            f"the tested commit {merge} is not a merge of {base} with {head}: its parents are "
+            f"{' '.join(parents) or 'missing'}"
+        )
+    if run(["git", "merge-base", "--is-ancestor", parents[0], tip])[0] != 0:
+        raise pr_landing.LandingError(
+            f"local Git cannot trace {base} from {tip} back to the tested base {parents[0]}; "
+            f"in a shallow clone run git fetch --unshallow origin"
+        )
+    forks = _lines(run, ["git", "merge-base", "--all", tip, head], f"find where the PR left {base}")
+    if len(forks) != 1:
+        raise pr_landing.LandingError(f"the PR has {len(forks)} merge bases with {base}, so its files are ambiguous")
+    pr_files = set(
+        _lines(
+            run,
+            ["git", "diff-tree", "-r", "--no-renames", "--name-only", forks[0], head],
+            "list the files changed by the PR",
+        )
+    )
+    log = ["git", "log", "--no-show-signature", "--no-renames", "--name-only", "--diff-merges=first-parent"]
+    shared: dict[str, list[str]] = {}
+    sha = ""
+    for line in _lines(run, [*log, "--format=%x00%H %P", f"{merge}..{tip}"], f"list the untested {base} commits"):
+        if line.startswith("\0"):
+            sha, *own_parents = line[1:].split()
+            if not own_parents:
+                raise pr_landing.LandingError(
+                    f"local Git has no history before {base} commit {sha}; run git fetch --unshallow origin"
+                )
+        elif line in pr_files:
+            shared.setdefault(sha, []).append(line)
+    return shared
+
+
+def _named(items: Sequence[str], separator: str = ", ") -> str:
+    more = len(items) - NAMED_LIMIT
+    return separator.join(items[:NAMED_LIMIT]) + (f" and {more} more" if more > 0 else "")
+
+
+def stale_base_refusals(run: Runner, repo: str, number: int, head: str, base: str) -> list[str]:
     runs = ci_runs(run, repo, head)
     if not runs:
-        if checks_running:
-            return []
         return [f"no CI run is recorded for {head[:9]}, so the base it was tested on cannot be established"]
-    reason = _shared_change(run, repo, number, base, runs[-1].created_at)
-    if reason is None:
-        unproven = _unproven_newest_run(run, repo, number, head, base, runs)
-        return [unproven] if unproven else []
-    with _refresh_lock(repo, number):
-        blocker = _refresh_blocker(run, repo, number, head, base, runs)
-        return [f"{reason}; {blocker or _start_refresh(run, repo, number)}"]
-
-
-def _start_refresh(run: Runner, repo: str, number: int) -> str:
-    close = ["gh", "pr", "close", str(number), "--repo", repo]
-    reopen = ["gh", "pr", "reopen", str(number), "--repo", repo]
-    code, out = run(close)
-    if code != 0:
-        return f"starting CI on a fresh merge ref failed at `gh pr close`: {out.strip()[:200]}"
-    code, out = run(reopen)
-    if code != 0:
-        code, out = run(reopen)
-    if code != 0:
-        return (
-            f"the PR was closed to start CI on a fresh merge ref and could not be reopened, "
-            f"run gh pr reopen {number}: {out.strip()[:200]}"
-        )
-    return "started CI on a fresh merge ref, waiting for full CI run on it before arming"
+    unproven = _unproven_newest_run(run, repo, number, head, base, runs)
+    if unproven:
+        return [unproven]
+    newest = runs[-1]
+    merge = _tested_merge(newest, number)
+    shared = _untested_commits(run, merge, head, base, _base_tip(run, repo, base))
+    if not shared:
+        return []
+    commits = _named([f"{sha[:10]} ({_named(files)})" for sha, files in shared.items()], "; ")
+    reason = (
+        f"CI run {newest.run_id} tested merge {merge[:10]}, which lacks {base} commits that change files this PR "
+        f"also changes: {commits}; {pr_combined_tree.refresh_step(base)}"
+    )
+    return [reason if newest.finished else f"waiting for full CI run {newest.run_id} to complete: {reason}"]

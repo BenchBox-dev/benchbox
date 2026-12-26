@@ -71,9 +71,8 @@ _last_transient_kind = ""
 Runner = Callable[[list[str]], tuple[int, str]]
 
 WRITE_FLAGS = frozenset({"-X", "--method", "-f", "-F", "--field", "--raw-field", "--input"})
-PINNED_RE = re.compile(r"[?&]ref=[0-9a-f]{40}(?:&|$)|/commits/[0-9a-f]{40}$")
+PINNED_REF_RE = re.compile(r"[?&]ref=[0-9a-f]{40}(?:&|$)")
 NAMED_RUN_RE = re.compile(r"waiting for full CI run (\d+)")
-REQUIRED_CHECKS_RE = re.compile(r"waiting for required checks of CI run (\d+): (.+)$")
 CORE_PENDING = f"the {PRODUCER_CHECK} job that records it has not finished for "
 OPEN_RUN_STATUSES = frozenset({"queued", "in_progress", "waiting", "pending", "requested"})
 
@@ -95,7 +94,7 @@ class AttemptReads:
     def __call__(self, cmd: list[str]) -> tuple[int, str]:
         if cmd[:2] != ["gh", "api"] or "graphql" in cmd or WRITE_FLAGS.intersection(cmd):
             return self._run(cmd)
-        store = self._pinned if any(PINNED_RE.search(part) for part in cmd) else self._attempt
+        store = self._pinned if any(PINNED_REF_RE.search(part) for part in cmd) else self._attempt
         key = tuple(cmd)
         if key not in store:
             result = self._run(cmd)
@@ -128,6 +127,12 @@ def _core_state(run: Runner, repo: str, number: int, head: str) -> str:
     records, running = pr_stale_base.current_checks(run, repo, head)
     core = pr_landing.check_suites.verdicts(records).get(PRODUCER_CHECK)
     if core is None or core.get("status") != "completed":
+        runs = pr_stale_base.ci_runs(run, repo, head)
+        if len(runs) > 1 and runs[-1].finished:
+            return (
+                f"the newest CI run {runs[-1].run_id} ended without a completed {PRODUCER_CHECK} job, and older runs "
+                f"do not count; rerun it with make pr-rerun PR={number}, then arm again"
+            )
         return (
             f"the {PRODUCER_CHECK} job that records it has not finished for {head[:9]}; "
             f"arm again once {PRODUCER_CHECK} completes"
@@ -468,13 +473,11 @@ def arm(
                 ),
             ],
         )
-        if not all(_is_waiting(reason, local_head, wait_on_pending_review) for reason in reasons):
+        if reasons:
             return _blocked(view["number"], reasons, local_head, wait_on_pending_review, "was not armed")
-        stale = (stale_base or pr_stale_base.stale_base_refusals)(
-            run, repo, int(view["number"]), local_head, base, checks_running=bool(reasons)
-        )
-        if reasons or stale:
-            return _blocked(view["number"], [*reasons, *stale], local_head, wait_on_pending_review, "is not armed yet")
+        stale = (stale_base or pr_stale_base.stale_base_refusals)(run, repo, int(view["number"]), local_head, base)
+        if stale:
+            return _blocked(view["number"], stale, local_head, wait_on_pending_review, "is not armed yet")
         combined = pr_combined_tree.combined_tree_refusals(run, repo, int(view["number"]), local_head, base)
         if combined:
             return _blocked(view["number"], combined, local_head, wait_on_pending_review, "was not armed")
@@ -667,14 +670,6 @@ def _unchanged(run: Runner, repo: str) -> bool:
     return True
 
 
-def _checks_completed(run: Runner, repo: str, run_id: int, names: set[str]) -> bool:
-    try:
-        jobs = pr_stale_base.ci_jobs(run, repo, run_id)
-    except pr_landing.LandingError:
-        return True
-    return names <= {job.name for job in jobs if job.status == "completed"}
-
-
 def still_blocked(run: Runner, repo: str) -> bool:
     if not _last_reasons or not _last_head:
         return False
@@ -682,33 +677,18 @@ def still_blocked(run: Runner, repo: str) -> bool:
     if code != 0 or out.strip() != _last_head:
         return False
     run_ids: set[int] = set()
-    required: dict[int, set[str]] = {}
     core_pending = False
     for reason in _last_reasons:
         named = NAMED_RUN_RE.search(reason)
-        checks = REQUIRED_CHECKS_RE.search(reason)
         if named is not None:
             run_ids.add(int(named.group(1)))
-        elif checks is not None:
-            required.setdefault(int(checks.group(1)), set()).update(checks.group(2).split(", "))
         elif CORE_PENDING in reason:
             core_pending = True
         else:
             return _unchanged(run, repo)
-    if any(_run_status(run, repo, run_id) not in OPEN_RUN_STATUSES for run_id in sorted(run_ids | required.keys())):
-        return False
-    if any(_checks_completed(run, repo, run_id, names) for run_id, names in required.items()):
+    if any(_run_status(run, repo, run_id) not in OPEN_RUN_STATUSES for run_id in sorted(run_ids)):
         return False
     return not core_pending or _ci_run_open(run, repo, _last_head)
-
-
-def refresh_due(run: Runner, repo: str, base: str) -> bool:
-    if not _last_number:
-        return False
-    try:
-        return pr_stale_base.refresh_due(run, repo, int(_last_number), _last_head, base)
-    except pr_landing.LandingError:
-        return True
 
 
 def rate_limit_reset_seconds(run: Runner = pr_landing.live_run, now: Callable[[], float] = time.time) -> float | None:
@@ -862,7 +842,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
         attempt,
         lambda: trunk_gate_refusal(args.pr, args.repo, trunk_run=trunk_run),
         minutes,
-        blocked=lambda: still_blocked(watching, args.repo) and not refresh_due(reads.start_attempt(), args.repo, base),
+        blocked=lambda: still_blocked(watching, args.repo),
         reset_in=rate_limit_reset_seconds,
         waiting_gate=lambda: trunk_gate_refusal(args.pr, args.repo, trunk_run=watching_trunk),
     )

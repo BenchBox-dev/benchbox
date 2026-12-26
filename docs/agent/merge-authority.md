@@ -204,7 +204,7 @@ authorization lands, then arm with `make pr-arm`.
 |---|---|---|
 | `armed` | Auto-merge is enabled for the exact head | 0 |
 | `merged` | The PR was already mergeable, so GitHub refused auto-merge; every gate had passed and `make pr-arm` merged the exact head directly | 0 |
-| `waiting` | Every reason is a check that has not finished: the full CI run or the `core` job that records the fast-duration verdict. A CI run started by the stale-base guard (below), or any other newer CI run on the same head, is also `waiting`. With `WAIT`, a review verdict that is still pending for this head also counts | 2 |
+| `waiting` | Every reason is a check that has not finished: the full CI run or the `core` job that records the fast-duration verdict. A newer CI run on the same head is also `waiting`. With `WAIT`, a review verdict that is still pending for this head also counts | 2 |
 | `refused` | Anything else: a hold, an unresolved review thread (outdated ones count, and each is named, because the ruleset requires every conversation to be resolved), a failed required check, a failing review verdict or one that waits for the owner, a red trunk, a head mismatch. Without `WAIT`, a pending review verdict is also `refused` | 2; 1 when live state could not be read; the `gh` exit code when the merge command itself fails |
 | `conflict` | The PR conflicts with its base (`mergeable` is `CONFLICTING` or `mergeStateStatus` is `DIRTY`). GitHub does not start the `pull_request` CI run for a conflicting PR, so nothing would ever finish; the outcome names the recovery: merge or rebase `origin/<base>` into the branch, push, run `make pr-arm` again | 3 |
 | `transient` | A read failed in a way that is expected to pass: a GitHub rate limit (403 or 429 with rate-limit text or `Retry-After`), an HTTP 5xx, a network timeout such as `TLS handshake timeout`, or a tracker read with `unparseable output`. The outcome names the cause; for a rate limit, with `WAIT`, it also names the reset time | 4 |
@@ -269,8 +269,7 @@ The GitHub reads in the wait modes, in the trunk checks and in the cycles of
 `make pr-arm WAIT=` that only keep waiting send the ETag back as
 `If-None-Match` (`scripts/gh_conditional.py`); an answer of 304 Not Modified
 reuses the body read earlier in the same process and does not count against the
-rate limit. The stale-base comparison in those cycles is read fresh. A cached
-read only ever keeps a wait going: the read that decides
+rate limit. A cached read only ever keeps a wait going: the read that decides
 whether to arm, and the trunk check before it, are always fresh.
 
 ## Stale base guard
@@ -278,46 +277,41 @@ whether to arm, and the trunk check before it, are always fresh.
 The `develop` ruleset does not require branches to be up to date, so a PR can
 be green on a base that no longer matches `develop`. Two PRs that each pass
 on their own base can then break `develop` together when they merge minutes
-apart. When nothing but unfinished checks is left, `make pr-arm` compares the
-start time of the newest `CI` run for the head with the `develop` commits made
-since. With `WAIT` it repeats this every cycle, so it does not wait for the
-first run to end. It never arms when any of those commits changed (or renamed)
-a file the PR also changes (or renames). It
-then closes and reopens the PR so CI runs again on a fresh merge ref, and
-reports `waiting`; arm again (or use `WAIT`) once the new run passes. If the
-reopen fails, the refusal says so and names `gh pr reopen`.
+apart. After every other gate passes, `make pr-arm` reads the commit the newest
+`CI` run for the head really tested, and refuses when it lacks a `develop`
+commit that changed a file the PR also changes. The refusal names each missing
+commit and its files. Merge `develop` into the branch and push (`make pr-refresh`
+does both), then arm the new head. While that `CI` run is unfinished the outcome
+is `waiting` instead.
 
-- One refresh at a time: while the run after the PR's last reopen is unfinished,
-  or not listed yet, the outcome is `waiting`, and the comparison is made again
-  when that run ends. A lock under `~/.benchbox/pr-arm/` covers two calls on one
-  machine, not calls on two machines. If no run ever appears after a reopen,
-  close and reopen the PR by hand.
-- No refresh starts once a required check of the current run, or a job it needs,
-  has failed. While that run is going the outcome is `waiting`. After it ends the
-  outcome is `refused`; run `make pr-refresh`, or push a fix. The `needs` entries
-  of `ci.yml` on the PR head decide, followed all the way through. A failed
-  advisory job does not stop a refresh. A job or required check that `ci.yml`
-  does not name exactly, or an unreadable `ci.yml`, makes any failure stop it.
+- The tested commit is the one the run lists in `referenced_workflows` for
+  `refs/pull/<n>/merge`. The start time of a run proves nothing: GitHub can build
+  a new run, also after a close and reopen, on an older `develop`.
+- Local Git compares that merge with the current `develop`, commit by commit, so
+  a change that a later commit reverts still counts, and a renamed file counts
+  under both names. Missing commits are fetched from `origin`.
+- It refuses when the run names no single tested commit, when that commit is not
+  a merge of `develop` with the PR head, or when local Git cannot get a commit or
+  trace the history between them. In a shallow clone, run
+  `git fetch --unshallow origin`.
 - When a head has more than one `CI` run, `make pr-arm` arms only when every
   required check has the conclusion `success` in the newest one. Anything else
   there, `skipped` and `neutral` included, is `waiting` while that run is
   unfinished and `refused` once it has ended. Results of older `CI` runs are
-  never read. Advisory jobs may still be running.
+  never read. Advisory jobs may still be running. After a reopen, it waits until
+  the new run is listed.
 - The required checks come from the branch ruleset. One that only another
   workflow or a commit status reports on this head (`hold`, `review-gate`,
   `verify`, `release-v2 probe`) is judged as before; `verify` is normally
   `skipped`, because it runs only for seed corpus branches.
-- GitHub counts only the newest run of a workflow, but until that run exists the
-  older successes satisfy it. The first run on a head has no older successes, so
-  it arms while other required checks are pending.
-- A run or job record that GitHub returns incomplete refuses.
+- The first `CI` run on a head has no older successes that GitHub could count, so
+  the PR arms while other required checks are pending.
 
-More than 100 `develop` commits since the run are too many to compare and also
-trigger the refresh. A head with no recorded `CI` run is refused, because its tested base
-cannot be established. The guard compares file names only. It does not see two
-PRs that clash through an import or a merge that lands after arming. Trunk
-tests catch those after the merge, and `make trunk-revert` reverts them; the
-revert is not automatic.
+A head with no recorded `CI` run is refused, because its tested base cannot be
+established. The guard compares file names only. It does not see two PRs that
+clash through an import or a merge that lands after arming. Trunk tests catch
+those after the merge, and `make trunk-revert` reverts them; the revert is not
+automatic.
 
 ## Stale failed check suites
 
