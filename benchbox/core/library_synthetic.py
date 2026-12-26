@@ -46,6 +46,14 @@ def file_names(directory: Path) -> frozenset[str]:
     return frozenset(path.name for path in directory.iterdir()) if directory.is_dir() else frozenset()
 
 
+def holds_synthetic_fallback(manifest: Mapping[str, Any]) -> bool:
+    provenance = manifest.get("source_provenance") or {}
+    records = [provenance] if "source" in provenance else list(provenance.values())
+    return bool(records) and all(
+        isinstance(record, Mapping) and record.get("source") == "synthetic" for record in records
+    )
+
+
 def synthetic_binding(benchmark: Any) -> BoundDatagenBackend:
     return replace(
         resolve_bound_backend(benchmark),

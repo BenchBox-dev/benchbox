@@ -70,6 +70,12 @@ PARQUET_CAPABILITY = FormatCapability(
         "timescaledb": SupportLevel.EXTENSION,
         "paradedb": SupportLevel.EXTENSION,
         "citus": SupportLevel.EXTENSION,
+        "ducklake": SupportLevel.NATIVE,
+        "starburst": SupportLevel.NATIVE,
+        "velox": SupportLevel.NATIVE,
+        "pg-mooncake": SupportLevel.EXTENSION,
+        "snowpark-connect": SupportLevel.NATIVE,
+        "pyspark": SupportLevel.NATIVE,
     },
 )
 
@@ -237,6 +243,19 @@ PLATFORM_FORMAT_PREFERENCES: dict[str, list[str]] = {
     "timescaledb": ["tbl", "parquet", "csv"],
     "paradedb": ["tbl", "parquet", "csv"],
     "citus": ["tbl", "parquet", "csv"],
+    "ducklake": ["tbl", "parquet", "csv"],
+    "starburst": ["tbl", "parquet", "csv"],
+    "velox": ["tbl", "parquet", "csv"],
+    "pg-mooncake": ["tbl", "parquet", "csv"],
+    "snowpark-connect": ["tbl", "parquet", "csv"],
+    "pyspark": ["tbl", "parquet", "csv"],
+}
+
+UNVERIFIED_SUPPORT_NOTES: dict[tuple[str, str], str] = {
+    ("snowpark-connect", "parquet"): (
+        "Parquet loading on Snowpark Connect is covered by offline loader tests only "
+        "and has not been run against a live account."
+    ),
 }
 
 PREFER_PLATFORM_FORMAT_ORDER: set[str] = {
@@ -265,6 +284,11 @@ def normalize_platform_key(platform_name: str) -> str:
         "clickhouse cloud": "clickhouse-cloud",
         "clickhouse (cloud)": "clickhouse-cloud",
         "clickhouse (local)": "clickhouse",
+        "clickhouse (server)": "clickhouse",
+        "clickhouse local": "clickhouse",
+        "clickhouse server": "clickhouse",
+        "clickhouse-local": "clickhouse",
+        "clickhouse-server": "clickhouse",
         "fabric lakehouse": "fabric-lakehouse",
         "fabric warehouse": "fabric_dw",
         "azure synapse": "synapse",
@@ -299,7 +323,7 @@ def normalize_platform_key(platform_name: str) -> str:
     if key in _CLASS_NAME_MAP:
         return _CLASS_NAME_MAP[key]
 
-    hyphenated = key.replace(" ", "-")
+    hyphenated = re.sub(r"[ _]", "-", key)
     if hyphenated in PLATFORM_FORMAT_PREFERENCES:
         return hyphenated
 
@@ -457,6 +481,10 @@ def is_format_supported(
     key = normalize_platform_key(platform_name)
     support_level = _get_support_level(key, format_name, table_mode, platform_config=platform_config)
     return support_level is not None and support_level != SupportLevel.NOT_SUPPORTED
+
+
+def unverified_support_note(platform_name: str, format_name: str) -> str | None:
+    return UNVERIFIED_SUPPORT_NOTES.get((normalize_platform_key(platform_name), format_name))
 
 
 def get_format_capability(format_name: str) -> FormatCapability | None:
