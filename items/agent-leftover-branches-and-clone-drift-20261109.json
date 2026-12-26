@@ -24,6 +24,16 @@
       "session": "fde84fab0b2f40749fa575198c281dfc",
       "source": "Owner choice dialog, 2026-12-26, BenchBox agent session",
       "text": "Delete the local branch chore/smoke-seeded-credential (47234156cf) and the saved patch benchbox-main-clone-20261031T124529Z.patch."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "answers": 1,
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T14:22:59Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialog, 2026-12-26, BenchBox agent session",
+      "text": "Question 1 is answered by decision 2."
     }
   ],
   "description": "Housekeeping in the BenchBox clones. Local branch chore/smoke-seeded-credential (47234156cf) is not merged into origin/develop and has no pull request. The saved patch ~/Developer/benchbox-main-clone-20261031T124529Z.patch still exists and has not been reviewed for unlanded work. The primary clone's develop falls behind origin/develop between updates; docs/agent/primary-clone-update.md has the procedure, which needs the owner's approval each time. Deleting a branch or resetting the clone needs owner approval. The two leftover Theseus branches are tracked in the Theseus tracker under the same id.",
@@ -66,6 +76,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "dcf9ce9145dd4386a66e60b107e1e9ef",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T14:23:00Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "90a706834c9a4d219fe8030239305b3c",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
