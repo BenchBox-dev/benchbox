@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import gzip
+from contextlib import closing
 from pathlib import Path
-from types import SimpleNamespace
 
+import adbc_driver_duckdb.dbapi
 import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -19,12 +20,10 @@ from benchbox.core.semi_structured.layouts import inspect_file
 from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN
 from benchbox.core.tpcdi.etl.staging import execute_with_files
 from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
-from benchbox.platforms.base.connection_wrappers import PlatformAdapterConnection
 from benchbox.platforms.base.data_loading import DuckDBNativeHandler, DuckDBParquetHandler
 from benchbox.platforms.base.external_scan import detect_external_scan
-from benchbox.platforms.base.sql_execution import FETCH_MODE_ROWS
 from benchbox.platforms.duckdb import DuckDBAdapter
-from benchbox.platforms.ducklake import DuckLakeAdapter
+from benchbox.platforms.ducklake import DuckLakeAdapter, _DuckLakeCursorConnection
 from benchbox.platforms.hardcharger import HardchargerAdapter
 from benchbox.platforms.motherduck import MotherDuckAdapter
 from benchbox.utils.hive_paths import hive_parquet_select
@@ -200,17 +199,26 @@ def test_sql_versus_dataframe_suite_reads_only_the_named_file(named):
         connection.close()
 
 
-def test_write_primitives_bulk_files_keep_their_own_pattern(named):
+def test_write_primitives_bulk_files_keep_their_own_pattern(named, monkeypatch):
     auxiliary = named / "write_primitives_auxiliary"
     auxiliary.mkdir()
-    for part in (1, 2):
-        (auxiliary / f"csv_parallel_part{part}.csv").write_text(f"{part}\n", encoding="utf-8")
+    header = (
+        "o_orderkey,o_custkey,o_orderstatus,o_totalprice,o_orderdate,o_orderpriority,o_clerk,o_shippriority,o_comment"
+    )
+    for part in (1, 2, 3, 4):
+        row = f"{part},1,O,1.50,2024-01-01,LOW,clerk,0,note"
+        (auxiliary / f"csv_parallel_part{part}.csv").write_text(f"{header}\n{row}\n", encoding="utf-8")
     benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=named)
+    monkeypatch.setattr(benchmark, "is_setup", lambda connection: True)
+    monkeypatch.setattr(benchmark, "_run_operation_cleanup", lambda *args, **kwargs: (True, None, 0.0))
     with duckdb.connect() as connection:
-        sql = benchmark._replace_placeholders(
-            "SELECT * FROM read_csv('{file_path}/csv_parallel_part*.csv', header=false) ORDER BY ALL", connection
-        )
-        assert connection.execute(sql).fetchall() == [(1,), (2,)]
+        connection.execute(benchmark.get_create_tables_sql(dialect="duckdb"))
+
+        result = benchmark.execute_operation("bulk_load_parallel_multi_file", connection, platform_key="duckdb")
+
+        assert result.success, result.error
+        query = "SELECT o_orderkey FROM bulk_load_ops_target ORDER BY ALL"
+        assert connection.execute(query).fetchall() == [(1,), (2,), (3,), (4,)]
 
 
 TPCDI_SQL = "SELECT v FROM read_csv($date_path, delim = '|', header = false, columns = {'v': 'INTEGER'}) ORDER BY v"
@@ -249,6 +257,13 @@ def write_bulk_file(root: Path, rows: int) -> None:
     (auxiliary / "csv_small_1k.csv").write_text(f"{header}\n{body}", encoding="utf-8")
 
 
+def run_connection(engine: str, database: Path):
+    if engine == "hardcharger":
+        return adbc_driver_duckdb.dbapi.connect(str(database), autocommit=True)
+    connection = duckdb.connect(str(database))
+    return _DuckLakeCursorConnection(connection, catalog="run") if engine == "ducklake" else connection
+
+
 @pytest.mark.parametrize("engine", ["duckdb", "ducklake", "motherduck", "hardcharger"])
 def test_bulk_load_in_a_run_reads_only_the_named_file(named, engine, tmp_path, monkeypatch):
     write_bulk_file(named, 1)
@@ -262,17 +277,14 @@ def test_bulk_load_in_a_run_reads_only_the_named_file(named, engine, tmp_path, m
     benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=named)
     monkeypatch.setattr(benchmark, "is_setup", lambda connection: True)
     monkeypatch.setattr(benchmark, "_run_operation_cleanup", lambda *args, **kwargs: (True, None, 0.0))
-    with duckdb.connect() as connection:
-        connection.execute(benchmark.get_create_tables_sql(dialect="duckdb"))
+    database = tmp_path / "run.duckdb"
+    with duckdb.connect(str(database)) as setup:
+        setup.execute(benchmark.get_create_tables_sql(dialect="duckdb"))
 
-        session = connection
-        if engine == "hardcharger":
-            adapter.fetch_mode = FETCH_MODE_ROWS
-            options = SimpleNamespace(set_options=lambda **values: None)
-            session = SimpleNamespace(cursor=connection.cursor, adbc_connection=options)
-        result = adapter._execute_operation_query(
-            benchmark, PlatformAdapterConnection(session, adapter), BULK_OPERATION
-        )
+    with closing(run_connection(engine, database)) as connection:
+        result = adapter._execute_operation_query(benchmark, connection, BULK_OPERATION)
+        cursor = connection.cursor()
+        cursor.execute("SELECT o_orderkey FROM bulk_load_ops_target")
 
         assert result["status"] == "SUCCESS", result
-        assert connection.execute("SELECT o_orderkey FROM bulk_load_ops_target").fetchall() == [(0,)]
+        assert cursor.fetchall() == [(0,)]

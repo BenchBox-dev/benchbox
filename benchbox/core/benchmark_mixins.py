@@ -89,25 +89,18 @@ def _native_connection(connection: Any) -> Any:
     return connection.connection if isinstance(connection, DatabaseConnection) else connection
 
 
-def _is_duckdb(connection: Any) -> bool:
+def is_duckdb_connection(connection: Any) -> bool:
     try:
         import duckdb
     except ImportError:
         return False
-    return isinstance(connection, duckdb.DuckDBPyConnection)
-
-
-def reads_duckdb_path_patterns(connection: Any) -> bool:
-    adapter = getattr(connection, "platform_adapter", None)
-    if adapter is not None:
-        return adapter.reads_duckdb_path_patterns
-    return _is_duckdb(_native_connection(connection))
+    return isinstance(_native_connection(connection), duckdb.DuckDBPyConnection)
 
 
 def plan_table_loads(
     connection: Any, sources: Mapping[str, Any], table_names: Iterable[str]
 ) -> dict[str, tuple[str, list[Path]]]:
-    accepted = {"delimited", "parquet"} if _is_duckdb(_native_connection(connection)) else {"delimited"}
+    accepted = {"delimited", "parquet"} if is_duckdb_connection(connection) else {"delimited"}
 
     plan: dict[str, tuple[str, list[Path]]] = {}
     for table_name in table_names:

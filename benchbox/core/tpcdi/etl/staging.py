@@ -8,10 +8,11 @@ from typing import TYPE_CHECKING, Any, Protocol
 from benchbox.core.tpcdi import xml_client
 from benchbox.core.tpcdi.etl import apply
 from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, parse_ingest_spec, prepared_paths, resolve_paths
-from benchbox.core.tpcdi.etl.render import execute_statements, render_sql, statement_parameters
+from benchbox.core.tpcdi.etl.render import SOURCE_DIALECT, execute_statements, render_sql, statement_parameters
 from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
 from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.dialect_utils import parse_sql_statements, sql_expressions
 from benchbox.utils.duckdb_paths import duckdb_hidden_compression, duckdb_path
 
 if TYPE_CHECKING:
@@ -138,6 +139,15 @@ def _duckdb_file_pattern(value: str) -> str:
     return duckdb_path(value)
 
 
+def _read_csv_with_compression(sql: str, codec: str) -> str:
+    exp = sql_expressions()
+    statements = parse_sql_statements(sql, SOURCE_DIALECT)
+    for call in [call for statement in statements for call in statement.find_all(exp.ReadCSV)]:
+        option = exp.EQ(this=exp.column("compression"), expression=exp.Literal.string(codec))
+        call.append("expressions", option)
+    return ";\n".join(statement.sql(dialect=SOURCE_DIALECT) for statement in statements)
+
+
 def _prepare_native(profile: TPCDIPlatformProfile, sql: str, parameters: Mapping[str, Any]) -> PreparedSql:
     spec = parse_ingest_spec(sql)
     if spec is None:
@@ -145,7 +155,7 @@ def _prepare_native(profile: TPCDIPlatformProfile, sql: str, parameters: Mapping
     value = parameters[spec.parameter]
     codec = duckdb_hidden_compression(value if isinstance(value, list) else [value])
     if codec:
-        sql = sql.replace(f"${spec.parameter},", f"${spec.parameter}, compression = '{codec}',")
+        sql = _read_csv_with_compression(sql, codec)
     pattern = [duckdb_path(path) for path in value] if isinstance(value, list) else _duckdb_file_pattern(value)
     return PreparedSql(render_sql(sql, profile), bound={spec.parameter: pattern})
 

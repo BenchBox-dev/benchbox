@@ -18,7 +18,7 @@ if TYPE_CHECKING:
         DataFrameWriteOperationsManager,
     )
 
-from benchbox.core.benchmark_mixins import reads_duckdb_path_patterns
+from benchbox.core.benchmark_mixins import is_duckdb_connection
 from benchbox.core.connection import DatabaseConnection
 from benchbox.core.primitives_benchmark_utils import (
     build_tpch_staging_tables_sql,
@@ -245,6 +245,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         self.tables: dict[str, Path] = {}
 
         self._setup_dialect: str = "standard"
+        self._escape_file_paths = False
         self._manifest_verified_connection: Any = None
         self._dataframe_loaded_table_counts: dict[str, int] | None = None
 
@@ -782,11 +783,17 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         except Exception:
             return False
 
-    def _replace_placeholders(self, sql: str, connection: Any = None) -> str:
+    def _prepare_operation(
+        self, operation_id: str, connection: DatabaseConnection, **kwargs: Any
+    ) -> tuple[Any, Optional[str], Optional[str]]:
+        self._escape_file_paths = kwargs.get("escape_duckdb_paths", is_duckdb_connection(connection))
+        return super()._prepare_operation(operation_id, connection, **kwargs)
+
+    def _replace_placeholders(self, sql: str) -> str:
         if "{file_path}" in sql:
             if self.output_dir:
                 file_path = str(self.output_dir / "write_primitives_auxiliary")
-                if reads_duckdb_path_patterns(connection):
+                if self._escape_file_paths:
                     file_path = duckdb_path(file_path)
             else:
                 file_path = ""
@@ -966,7 +973,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             effective_sql = self._rewrite_transactional_sql_for_platform(effective_sql, platform_key)
             if (platform_key or "").lower() in {"duckdb", "ducklake"}:
                 effective_sql = rewrite_datasketches_install_sql(effective_sql)
-            write_sql = self._replace_placeholders(effective_sql, connection)
+            write_sql = self._replace_placeholders(effective_sql)
             summed_statements = (
                 split_sql_statements(write_sql, "sqlite")
                 if operation.category == "merge" and (platform_key or "").lower() in _SUMMED_ROWCOUNT_DIALECTS
@@ -1083,7 +1090,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 )
                 continue
 
-            val_sql = self._replace_placeholders(effective_sql, connection)
+            val_sql = self._replace_placeholders(effective_sql)
             val_cursor = connection.execute(val_sql)
             if (val_error := failed_platform_error(val_cursor)) is not None:
                 validation_passed = False

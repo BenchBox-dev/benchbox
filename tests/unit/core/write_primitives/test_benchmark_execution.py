@@ -1534,7 +1534,7 @@ def test_execute_operation_success_path(fast_bench, fast_conn):
     with (
         patch.object(fast_bench, "is_setup", return_value=True),
         patch.object(fast_bench, "_get_effective_write_sql", return_value=("SELECT 1", None)),
-        patch.object(fast_bench, "_replace_placeholders", side_effect=lambda sql, connection: sql),
+        patch.object(fast_bench, "_replace_placeholders", side_effect=lambda s: s),
         patch.object(fast_bench, "_extract_rows_affected", return_value=3),
         patch.object(fast_bench, "_run_operation_validation", return_value=(True, [], 0.0)),
         patch.object(fast_bench, "_run_operation_cleanup", return_value=(True, None, 0.0)),
@@ -1584,7 +1584,7 @@ def test_execute_operation_auto_setup_when_not_initialized(fast_bench, fast_conn
         patch.object(fast_bench, "is_setup", return_value=False),
         patch.object(fast_bench, "setup") as mock_setup,
         patch.object(fast_bench, "_get_effective_write_sql", return_value=("SELECT 1", None)),
-        patch.object(fast_bench, "_replace_placeholders", side_effect=lambda sql, connection: sql),
+        patch.object(fast_bench, "_replace_placeholders", side_effect=lambda s: s),
         patch.object(fast_bench, "_extract_rows_affected", return_value=0),
         patch.object(fast_bench, "_run_operation_validation", return_value=(True, [], 0.0)),
         patch.object(fast_bench, "_run_operation_cleanup", return_value=(True, None, 0.0)),
