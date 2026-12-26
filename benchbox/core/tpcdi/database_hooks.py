@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, time
 from decimal import Decimal
 from itertools import islice
@@ -85,6 +85,10 @@ def arrow_value(value: Any, sql_type: str) -> Any:
 INSERT_BATCH_ROWS = 500
 
 
+_TOKEN = re.compile(r"'(?:[^']|'')*'|(?<![:\w]):([A-Za-z_]\w*)")
+_BACKSLASH_TOKEN = re.compile(r"'(?:[^'\\]|''|\\.)*'|(?<![:\w]):([A-Za-z_]\w*)")
+
+
 def sql_literal(value: Any) -> str:
     if value is None:
         return "NULL"
@@ -93,6 +97,17 @@ def sql_literal(value: Any) -> str:
     if isinstance(value, (int, Decimal)):
         return str(value)
     return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def bind_named_parameters(
+    sql: str,
+    parameters: Mapping[str, Any],
+    literal: Callable[[Any], str] = sql_literal,
+    *,
+    backslash_escapes: bool = False,
+) -> str:
+    token = _BACKSLASH_TOKEN if backslash_escapes else _TOKEN
+    return token.sub(lambda match: literal(parameters[match[1]]) if match[1] else match[0], sql)
 
 
 class DatabaseAPIHooks(TPCDIHooks):

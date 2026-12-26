@@ -10,10 +10,10 @@ from itertools import islice
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.tpcdi.database_hooks import unwrap
+from benchbox.core.tpcdi.database_hooks import bind_named_parameters, unwrap
 from benchbox.core.tpcdi.xml_client import SOURCE_PATH_METADATA
 from benchbox.platforms.presto_trino_bulk import STAGE_DIR_NAME, STAGE_SCHEMA, remove_stage_root
-from benchbox.platforms.shadow_publication_tpcdi import Rows, ShadowPublicationHooks, bind_named_parameters
+from benchbox.platforms.shadow_publication_tpcdi import Rows, ShadowPublicationHooks
 
 if TYPE_CHECKING:
     import pyarrow as pa
