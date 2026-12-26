@@ -6,7 +6,7 @@
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
   "context": "2026-12-25: the TPC-DI session owns the dispatch. Run 51843057220 on f001a363e4 published nothing, because GitHub dropped an engine list that contained test container passwords; the fix is on fix/tpcdi-seed-matrix-output. This item waits for the rerun after that fix, not for 51843057220. Code: benchbox/core/results/corpus_rule.py:149, :1765. Separate: tpcdi-ranking-host-mix-20261223 (one Apple M4 result). Decision 2 on tpcdi-organized-output-port.",
-  "description": "Problem: all 8 published DuckDB TPC-DI bundles used the retired XML extension, so none is ranked and SF 5 has no ranking at all. The owner decided on 2026-12-24 to replace the reader (done, #5342), rerun, and withdraw the old results from the rankings. Outcome: ranked DuckDB results at SF 3 and SF 5 with the new reader.\nDecision gates: publish only results from merged develop that pass the audit. Do not compare old and new timings. Old bundles stay in history; do not delete them.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "description": "Problem: all 8 published DuckDB TPC-DI bundles used the retired XML extension, so none is ranked and SF 5 has no ranking at all. The owner decided on 2026-12-24 to replace the reader (done, #5342), rerun, and withdraw the old results from the rankings. Outcome: ranked DuckDB results at SF 3 and SF 5 with the new reader.\nDecision gates: publish only results from merged develop that pass the audit. Do not compare old and new timings. Old bundles stay in history; do not delete them.\nGuardrails: preflighted worktree from current develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). Add new bundles only; do not edit or delete a published bundle. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -14,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "2021d49d442745d7a605cd85d5314465",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T01:15:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ed5670caae514bc3b369a08e88b5d745",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
