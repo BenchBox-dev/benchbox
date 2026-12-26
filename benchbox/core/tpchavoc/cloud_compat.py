@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from benchbox.utils.dialect_utils import translate_sql_query
 
-_BIGQUERY_FROMLESS_IDS = frozenset({"7_v8", "12_v8", "13_v8", "18_v4"})
 _BIGQUERY_HAVING_COLUMNS = {"5_v4": "revenue", "11_v4": "value"}
 _SNOWFLAKE_EMPTY_GROUP_IDS = frozenset({"6_v2", "14_v2"})
 BIGQUERY_FILTER_IDS = frozenset(
@@ -41,8 +40,6 @@ def rewrite_cloud_variant(query_id: str, query: str, target_dialect: str) -> str
     if target_dialect != "bigquery":
         return query
     rewrites = []
-    if query_id in _BIGQUERY_FROMLESS_IDS:
-        rewrites.append(("add_row_source_to_fromless_selects", {"source": "UNNEST([1])"}))
     if column_name := _BIGQUERY_HAVING_COLUMNS.get(query_id):
         rewrites.append(
             ("qualify_columns_by_name", {"tables": {column_name: "combined"}, "clauses": ["having"], "quoted": True})
