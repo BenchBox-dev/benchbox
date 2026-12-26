@@ -44707,10 +44707,15 @@
       "title": "`--force datagen` does not regenerate TPC-H data"
     },
     "force-recreate-ignored-by-server-adapters-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T13:28:52Z",
+        "generation": "3aa6d9fa41474a019a47e7ff54334cdc",
+        "renewals": 0,
+        "worker": "sqlglot-delivery-queue"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "force_recreate is silently ignored on BigQuery, Trino, Presto, StarRocks and Firebolt"
     },
     "foreign-table-guard-blocks-shared-database-20261030": {
