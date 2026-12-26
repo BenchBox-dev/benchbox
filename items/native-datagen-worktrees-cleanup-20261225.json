@@ -5,7 +5,7 @@
     "The certification branch, the evidence worktree, the #5037 branch and feat-dataframe-native-parquet-decimal are kept.",
     "git worktree list and git branch --list, before and after, are recorded here; no pull request is needed."
   ],
-  "context": "Candidates. Worktrees: fix-tpcdi-refuse-organized-output, feat-native-direct-parquet, feat-native-hive-partitioning, feat-native-organized-library-integration, feat-native-tpc-compression, fix-native-parts-result-identity, fix-native-datagen-multipart-output, chore-benchbox-datagen-0-4-9; benchbox-site.wt-native-organized-generation-guide. Branches: feat/native-table-parts, feat/native-parquet-platforms, feat/tpcdi-input-layouts, feat/native-organization-all-benchmarks, ci/organized-vs-legacy, backup/tpcdi-formats, backup/native-table-parts-1223, -evidence, -pre5231, -prerebase, -pretrial, backup/native-parquet-converters-pre-restack, backup/native-parquet-platforms-pre-restack, backup/zstd-default-compression-pre-restack. No other backup/* branch belongs to this work. bb_native reads its configuration from BenchBox.wt-chore-benchbox-datagen-0-4-9; datagen_tasks from benchbox-datagen.wt-native-publication. Library worktrees belong to datagen-workspace-cleanup.\nRun folders: about 34 benchmark_runs/organized-* and native-* folders from 12 to 20 Dec; delete only those that no open item names.",
+  "context": "Candidates. Worktrees: fix-tpcdi-refuse-organized-output, feat-native-direct-parquet, feat-native-hive-partitioning, feat-native-organized-library-integration, feat-native-tpc-compression, fix-native-parts-result-identity, fix-native-datagen-multipart-output, chore-benchbox-datagen-0-4-9; benchbox-site.wt-native-organized-generation-guide. Branches: feat/native-table-parts, feat/native-parquet-platforms, feat/tpcdi-input-layouts, feat/native-organization-all-benchmarks, ci/organized-vs-legacy, backup/tpcdi-formats, backup/native-table-parts-1223, -evidence, -pre5231, -prerebase, -pretrial, backup/native-parquet-converters-pre-restack, backup/native-parquet-platforms-pre-restack, backup/zstd-default-compression-pre-restack. No other backup/* branch belongs to this work. bb_native reads its configuration from BenchBox.wt-chore-benchbox-datagen-0-4-9; datagen_tasks from benchbox-datagen.wt-native-publication. Library worktrees belong to datagen-workspace-cleanup.\nRun folders: about 34 benchmark_runs/organized-* and native-* folders from 12 to 20 Dec; delete only those that no open item names.\nLibrary facts for datagen-workspace-cleanup, which has no room for them: the four wt-layout-* worktrees and wt-native-receipts are not ancestors of main, so compare their content first; 66 library worktrees and 99 remote branches on 25 Dec, 89 of them from merged pull requests.",
   "description": "Problem: about eight BenchBox worktrees, a dozen branches and one site worktree from merged or replaced work remain. Outcome: they are gone, and nothing that is still needed was removed.\nDecision gates: start only after native-organized-delivery is done. Compare each branch with its merged pull request first; a branch with commits that are not merged is reported to the owner, not deleted. /tmp/tr is shared with other work: ask the owner.\nGuardrails: preflighted worktree from current develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review. Use make worktree targets; never git worktree prune inside a container mount.",
   "sessions": [
     {
@@ -22,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c68ac4eed21f4782808ce6307c5e02d4",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T02:25:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "704e68465d1243f985280f0c5874990f",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
