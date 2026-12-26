@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "A forced upload into a folder with an unexpected file writes nothing.",
+    "A same-size changed file is detected on reuse where the store returns an identity.",
+    "Cleanup refuses changed files and is linear in the number of files.",
+    "S3, Google Cloud, Azure and DBFS each have an offline test using the real client's method names."
+  ],
+  "description": "## Problem\nIn benchbox/platforms/base/dataset_upload.py a forced upload rewrites files before it finds an unexpected one (reproduced). A remote file changed to the same size is reused (reproduced). `benchbox uploads --delete` removes a listed file even if its size has changed, and rebuilds its key set for every file, which is quadratic.\n\n## Change\nList the folder before the first write, forced or not, and refuse unexpected files. After an upload, store the identity the listing returns for each file (ETag, generation or equivalent) in the manifest and compare it on reuse. Cleanup refuses files whose size or identity differs, and builds its key set once. Add offline tests shaped like the real Google Cloud, Azure and DBFS clients.\n\n## Decision gates\n- Decided by the owner: fix same-size reuse (limit 1) and add offline provider tests without live runs (limit 8).\n- Keep recovery of an interrupted upload: expected names in a folder without a manifest may be rewritten.\n- Older manifests have no identity: use size as now. If a store offers no identity, use size and say so.\n\n## Verification rubric\nPass: tests show no write before a refusal, a same-size change is uploaded again, a changed file survives cleanup, an interrupted upload still completes, and cleanup looks at each key a constant number of times.\nFail: an older upload becomes unusable, or any unlisted or changed file is deleted.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
+  "sessions": [
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:16:58Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3fdbcb2aa3084327b382690cf3e5b4d2",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    }
+  ]
+}
