@@ -33,6 +33,14 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Owner chat reply on 2026-12-26 in the Redshift review session, answering whether the six old worktrees with uncommitted edits may be removed",
       "text": "Discard the uncommitted edits and remove six worktrees with --force, and delete their local branches: fix/redshift-attach-config, -attach-evidence, -attach-guard, -attach-profiles, fix/redshift-lifecycle-catalog and -lifecycle-runner. Owner's word: \"yes\". This does not cover feat/redshift-external-lifecycle."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 4,
+      "kind": "question",
+      "recorded_at": "2026-12-26T16:50:41Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "text": "May feat/redshift-external-lifecycle be removed? It is clean, but four of its commits exist only on this Mac. fix/verified-external-readers also remains: it has uncommitted edits, predates this work and has no known owner."
     }
   ],
   "description": "## Problem\nThe merged work left 19 local worktrees whose branches never had their own pull request or were squash-merged. Six hold uncommitted changes from abandoned first attempts. They use disk space and look like live work.\n\nClean, and contained in merged PR 5245: feat/external-dataset-identity, feat/external-upload-cleanup, feat/external-upload-manifest, feat/external-upload-rollout, feat/redshift-external-tables, feat/redshift-scan-metrics, fix/external-review-glue, fix/external-review-modes, fix/external-review-platforms, fix/snowflake-external-columns, test/external-table-regressions.\nClean, not contained in PR 5245: feat/redshift-external-lifecycle.\nWith uncommitted changes: fix/redshift-attach-config, fix/redshift-attach-evidence, fix/redshift-attach-guard, fix/redshift-attach-profiles, fix/redshift-lifecycle-catalog, fix/redshift-lifecycle-runner.\nOwner not established, uncommitted changes, older than this work: fix/verified-external-readers.\n\n## Change\nRead feat/redshift-external-lifecycle and the six abandoned attempts with uncommitted changes for anything worth keeping, show the owner a short list, then remove what they approve with `make worktree-finish`.\n\n## Decision gates\n- The owner approves the exact list before anything is deleted.\n- fix/verified-external-readers stays until its owning session or the owner says otherwise.\n- If the tool refuses a squash-merged branch, stop and report. That gap is aborted-batch-worktrees-have-no-cleanup-path-20261107.\n\n## Verification rubric\nPass: approved worktrees and local branches are gone, everything else is untouched, and each uncommitted change was either judged superseded with a reason or kept.\nFail: anything outside the approved list changes, or a change is lost without having been read.\n\n## Guardrails\n- No force delete, reset, prune or manual removal without approval in the current task.\n- Leave the main worktree list of other sessions alone. Do not touch remote branches.",
@@ -127,6 +135,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "65cd9fa22e064ce7856e08444f6fab14",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T16:50:41Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "7bd8836b1ff047deb61db551d7cf8cb6",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
