@@ -6,12 +6,14 @@ import pkgutil
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 import benchbox.platforms
 from benchbox import TPCH
+from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.base import PlatformAdapter
 from benchbox.platforms.base.connection_lifecycle import ConnectionLifecycleMixin
 from tests.unit.platforms.test_base_adapter_database_management import _TrackingAdapter
@@ -137,6 +139,14 @@ def test_a_platform_that_cannot_store_the_marker_warns_and_then_refuses(
         adapter.create_connection()
 
     assert adapter.drop_calls == []
+
+
+def test_doris_gets_a_table_definition_it_accepts() -> None:
+    statement = TuningMetadataManager(SimpleNamespace(platform_name="Apache Doris"))._get_create_table_sql()
+
+    assert "created_at DATETIME NOT NULL" in statement
+    assert "DISTRIBUTED BY HASH (table_name)" in statement
+    assert "'replication_num'='1'" in statement
 
 
 def test_every_platform_that_drops_a_server_database_marks_the_ones_it_makes() -> None:

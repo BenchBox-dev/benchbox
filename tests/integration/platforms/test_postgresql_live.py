@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 import psycopg
@@ -224,9 +225,6 @@ class TestLivePostgreSQLTPCHRefreshIngest:
         assert refresh_connection.execute("SELECT 1").fetchone()[0] == 1
 
 
-USER_DATABASE = "benchbox_user_data"
-
-
 def _connect(database: str):
     return psycopg.connect(
         host="localhost", port=5432, user="benchbox", password="benchbox", dbname=database, autocommit=True
@@ -242,12 +240,12 @@ def _row_counts(database: str) -> dict[str, int]:
 @pytest.fixture
 def user_database():
     skip_unless_docker_service("localhost", 5432, platform="PostgreSQL")
+    name = f"benchbox_user_{uuid.uuid4().hex[:8]}"
     with _connect("postgres") as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{USER_DATABASE}" WITH (FORCE)')
-        admin.execute(f'CREATE DATABASE "{USER_DATABASE}"')
-    yield USER_DATABASE
+        admin.execute(f'CREATE DATABASE "{name}"')
+    yield name
     with _connect("postgres") as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{USER_DATABASE}" WITH (FORCE)')
+        admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 
 def _run_tpch(database: str, output: Path, *extra: str) -> subprocess.CompletedProcess[str]:

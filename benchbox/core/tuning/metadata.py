@@ -31,6 +31,7 @@ _COLUMN_TUNING_TYPE_VALUES = frozenset(
 
 
 _PLATFORM_KEY_ALIASES = {
+    "apache_doris": "doris",
     "azure_synapse": "synapse",
     "fabric_warehouse": "fabric_dw",
 }
@@ -52,6 +53,19 @@ _METADATA_DDL_TARGETS: dict[str, tuple[str, dict[str, Any]]] = {
     "synapse": ("tsql", {}),
     "fabric_dw": ("tsql", {}),
     "snowflake": ("snowflake", {"type_map": {"INT": "INTEGER", "TIMESTAMP": "TIMESTAMP_NTZ"}}),
+    "doris": (
+        "doris",
+        {
+            "default_layout": {
+                "key_model": "duplicate",
+                "key_columns": ["table_name", "tuning_type"],
+                "distribution": "hash",
+                "distribute_by": ["table_name"],
+                "buckets": 1,
+                "properties": {"replication_num": "1"},
+            }
+        },
+    ),
     "clickhouse": ("clickhouse", _CLICKHOUSE_METADATA_OPTIONS),
     "clickhouse_local": ("clickhouse", _CLICKHOUSE_METADATA_OPTIONS),
     "clickhouse_server": ("clickhouse", _CLICKHOUSE_METADATA_OPTIONS),
