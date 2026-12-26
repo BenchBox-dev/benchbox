@@ -43424,6 +43424,15 @@
       "status": "done",
       "title": "Architecture hardening: define fail-open vs fail-closed policy for translation and validation"
     },
+    "failed-inspection-is-not-reuse-20261226": {
+      "claim": null,
+      "needs": [
+        "server-database-drop-needs-marker-20261226"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Stop when an existing database cannot be inspected, and never report a failed row count as zero"
+    },
     "failed-official-runs-save-no-qualification-receipt-20261209": {
       "claim": null,
       "needs": [],

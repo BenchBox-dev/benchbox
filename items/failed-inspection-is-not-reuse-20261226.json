@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "A denied table listing stops the run and names the cause.",
+    "A failed count is never saved as 0 rows.",
+    "Normal reuse on file and server databases still works."
+  ],
+  "description": "## Problem\nWhen the table listing is denied, the Redshift lifecycle reuses the database as if it were valid (reproduced on develop 0fdb0f5cdc with the test server in test_no_implicit_database_drop.py: reused, no error). Separately, the reused-database path in benchbox/platforms/base/result_capture.py sets a table's row count to 0 when its count query fails.\n\n## Change\nTreat a failed or skipped inspection as unknown: stop with the reason instead of reusing. Keep a failed row count as unknown in the result, not 0.\n\n## Decision gates\n- Start after server-database-drop-needs-marker-20261226 merges; it changes the same lifecycle code.\n- If a benchmark without a schema makes inspection impossible in normal use, keep reuse there and record why.\n- If an unknown count needs a new result schema version, stop and ask.\n\n## Verification rubric\nPass: a denied listing stops on Redshift, PostgreSQL and Synapse without a drop; a valid database is still reused; a failed count is shown as unknown in the saved result.\nFail: any inspection error ends in reuse or a drop, or a normal reuse run starts failing.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
+  "sessions": [
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:16:53Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0924b6f74ecb4c73ad866b94ec6a1280",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    }
+  ]
+}
