@@ -1225,26 +1225,47 @@ def test_databend_reader_without_the_harness_lock_sees_parents_before_their_chil
 
 
 @pytest.mark.parametrize(
-    ("rows", "statements", "expected"),
+    ("rows", "changes", "expected"),
     [
-        (2, ("UPDATE {t} SET v = 1 WHERE k = 1", "UPDATE {t} SET v = 2 WHERE k = 2"), (2, 2, 3)),
-        (2, ("DELETE FROM {t} WHERE k = 1", "UPDATE {t} SET v = 2 WHERE k = 2"), (1, 1, 2)),
-        (2000, ("UPDATE {t} SET v = 1 WHERE k <= 2", "UPDATE {t} SET v = 2 WHERE k > 2"), (2000, 2000, 3998)),
+        (
+            2,
+            (
+                "UPDATE Industry SET IN_SC_ID = '1' WHERE IN_ID = '1'",
+                "UPDATE Industry SET IN_SC_ID = '2' WHERE IN_ID = '2'",
+            ),
+            (2, 2, 3),
+        ),
+        (
+            2,
+            ("DELETE FROM Industry WHERE IN_ID = '1'", "UPDATE Industry SET IN_SC_ID = '2' WHERE IN_ID = '2'"),
+            (1, 1, 2),
+        ),
+        (
+            2000,
+            (
+                "UPDATE Industry SET IN_SC_ID = '1' WHERE CAST(IN_ID AS INT) <= 2",
+                "UPDATE Industry SET IN_SC_ID = '2' WHERE CAST(IN_ID AS INT) > 2",
+            ),
+            (2000, 2000, 3998),
+        ),
     ],
     ids=["two-updates", "delete-then-update", "two-thousand-rows"],
 )
-def test_databend_two_changes_to_one_table_in_one_step(rows, statements, expected):
+def test_databend_two_changes_to_one_table_in_one_step(rows, changes, expected):
     hooks, connection = databend_engine()
-    runtime = TPCDIRuntime(profile_for(hooks.platform), hooks)
-    table = "tpcdi_two_changes"
+    runtime = TPCDIRuntime(profile_for(hooks.platform), hooks, visibility_active=True)
     hooks.prepare_session(connection)
-    hooks.execute(connection, f"DROP TABLE IF EXISTS {table}")
-    hooks.execute(connection, f"CREATE TABLE {table} (k INT, v INT)")
-    values = ", ".join(f"({key}, 0)" for key in range(1, rows + 1))
-    hooks.execute(connection, f"INSERT INTO {table} VALUES {values}")
-    apply.transaction(connection, [statement.format(t=table) for statement in statements], runtime, {})
-    (found,) = hooks.execute(connection, f"SELECT count(*), count(DISTINCT k), sum(v) FROM {table}").fetchall()
-    hooks.execute(connection, f"DROP TABLE {table}")
+    hooks.execute(connection, "DROP TABLE IF EXISTS Industry")
+    hooks.execute(connection, "CREATE TABLE Industry (IN_ID VARCHAR, IN_NAME VARCHAR, IN_SC_ID VARCHAR)")
+    values = ", ".join(f"('{key}', 'name', '0')" for key in range(1, rows + 1))
+    hooks.execute(connection, f"INSERT INTO Industry VALUES {values}")
+
+    apply.run(connection, "; ".join(changes), [], runtime, {})
+
+    (found,) = hooks.execute(
+        connection, "SELECT count(*), count(DISTINCT IN_ID), sum(CAST(IN_SC_ID AS INT)) FROM Industry"
+    ).fetchall()
+    hooks.execute(connection, "DROP TABLE Industry")
     connection.close()
     assert tuple(int(value) for value in found) == expected
 
