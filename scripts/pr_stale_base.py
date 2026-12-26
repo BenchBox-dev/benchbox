@@ -9,9 +9,12 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pr_combined_tree
 import pr_landing
+import release_probe_graph
 
 try:
     import fcntl
@@ -29,6 +32,7 @@ CI_RUNS_JQ = (
 CI_RUN_RE = re.compile(r"([0-9]+)\t([a-z_]+)\t([a-z_]*)\t([0-9]{4}(?:-[0-9]{2}){2}T[0-9]{2}(?::[0-9]{2}){2}Z)")
 REOPENED_JQ = '.[] | select(.event == "reopened") | .created_at'
 JOBS_JQ = r".jobs[] | [.status, .conclusion, .name] | @tsv"
+CI_WORKFLOW = ".github/workflows/ci.yml"
 
 
 class CiRun(NamedTuple):
@@ -40,6 +44,20 @@ class CiRun(NamedTuple):
     @property
     def finished(self) -> bool:
         return self.status == "completed"
+
+
+class CiJob(NamedTuple):
+    status: str
+    conclusion: str
+    name: str
+
+    @property
+    def passed(self) -> bool:
+        return self.status == "completed" and self.conclusion in pr_landing.check_suites.NON_BLOCKING
+
+    @property
+    def failed(self) -> bool:
+        return self.status == "completed" and not self.passed
 
 
 def _lines(run: Runner, command: list[str], what: str) -> list[str]:
@@ -112,62 +130,113 @@ def _shared_change(run: Runner, repo: str, number: int, base: str, since: str) -
     return f"{base} changed files this PR also changes after its CI run began at {since}: {named}"
 
 
-def _unfinished_refresh(run: Runner, repo: str, number: int, runs: Sequence[CiRun]) -> str | None:
-    reopened = _lines(
+def ci_jobs(run: Runner, repo: str, run_id: int) -> list[CiJob]:
+    jobs = []
+    for line in _lines(
         run,
-        ["gh", "api", "--paginate", "--jq", REOPENED_JQ, f"repos/{repo}/issues/{number}/events?per_page=100"],
-        f"list when PR #{number} was reopened",
-    )
-    if not reopened or max(reopened) <= runs[0].created_at:
-        return None
-    newest = runs[-1]
-    if newest.created_at < max(reopened):
-        return f"waiting for full CI run to appear after the reopen at {max(reopened)}"
-    if newest.finished:
-        return None
-    return f"waiting for full CI run {newest.run_id} to complete: a refresh started it, and only one runs at a time"
+        ["gh", "api", "--paginate", "--jq", JOBS_JQ, f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100"],
+        f"read the jobs of CI run {run_id}",
+    ):
+        job = CiJob(*(line.split("\t", 2) + ["", ""])[:3])
+        if not job.status or not job.name or (job.status == "completed") != bool(job.conclusion):
+            raise pr_landing.LandingError(f"GitHub returned an incomplete job for CI run {run_id}: {line[:200]!r}")
+        jobs.append(job)
+    return jobs
 
 
-def _unfinished_replacement(run: Runner, repo: str, number: int, runs: Sequence[CiRun]) -> str | None:
-    if len(runs) > 1 and not runs[-1].finished:
-        return (
-            f"waiting for full CI run {runs[-1].run_id} to complete: an older run on this head has results, "
-            f"and only the newest run may decide the merge"
-        )
-    return _unfinished_refresh(run, repo, number, runs)
+def _required_and_advisory_jobs(run: Runner, repo: str, head: str, base: str) -> tuple[frozenset[str], frozenset[str]]:
+    contexts = pr_landing.ruleset_required_contexts(run, repo, base)
+    code, out = run(["git", "show", f"{head}:{CI_WORKFLOW}"])
+    if code != 0:
+        return frozenset(), frozenset()
+    try:
+        jobs = yaml.safe_load(out)["jobs"]
+        names = {key: str(job.get("name", key)) for key, job in jobs.items()}
+        ancestors = release_probe_graph.ancestors(jobs)
+    except (yaml.YAMLError, KeyError, TypeError, AttributeError):
+        return frozenset(), frozenset()
+    required = [key for key, name in names.items() if name in contexts]
+    if not required:
+        return frozenset(), frozenset()
+    needed = {names[key] for key in {*required}.union(*(ancestors[key] for key in required))}
+    return frozenset(names[key] for key in required), frozenset(names.values()) - needed
 
 
-def _failed_job(run: Runner, repo: str, runs: Sequence[CiRun], base: str) -> str | None:
-    for current in runs:
-        if current.finished and current is not runs[-1]:
-            continue
-        for line in _lines(
+def _last_reopen(run: Runner, repo: str, number: int) -> str:
+    return max(
+        _lines(
             run,
-            [
-                "gh",
-                "api",
-                "--paginate",
-                "--jq",
-                JOBS_JQ,
-                f"repos/{repo}/actions/runs/{current.run_id}/jobs?per_page=100",
-            ],
-            f"read the jobs of CI run {current.run_id}",
-        ):
-            status, conclusion, name = (line.split("\t", 2) + ["", ""])[:3]
-            if not status or not name or (status == "completed") != bool(conclusion):
-                raise pr_landing.LandingError(
-                    f"GitHub returned an incomplete job for CI run {current.run_id}: {line[:200]!r}"
-                )
-            if status == "completed" and conclusion not in pr_landing.check_suites.NON_BLOCKING:
-                failed = f"its job {name!r} ended {conclusion}, so CI is not started again"
-                if not current.finished:
-                    return f"waiting for full CI run {current.run_id} to complete: {failed}"
-                return f"CI run {current.run_id} has ended and {failed}; {pr_combined_tree.refresh_step(base)}"
+            ["gh", "api", "--paginate", "--jq", REOPENED_JQ, f"repos/{repo}/issues/{number}/events?per_page=100"],
+            f"list when PR #{number} was reopened",
+        ),
+        default="",
+    )
+
+
+def _unlisted_refresh(runs: Sequence[CiRun], reopened: str) -> str | None:
+    if runs[-1].created_at < reopened:
+        return f"waiting for full CI run to appear after the reopen at {reopened}"
     return None
 
 
-def _refresh_blocker(run: Runner, repo: str, number: int, runs: Sequence[CiRun], base: str) -> str | None:
-    return _unfinished_refresh(run, repo, number, runs) or _failed_job(run, repo, runs, base)
+def _unfinished_refresh(run: Runner, repo: str, number: int, runs: Sequence[CiRun]) -> str | None:
+    reopened = _last_reopen(run, repo, number)
+    newest = runs[-1]
+    if newest.finished or reopened <= runs[0].created_at:
+        return _unlisted_refresh(runs, reopened)
+    return _unlisted_refresh(runs, reopened) or (
+        f"waiting for full CI run {newest.run_id} to complete: a refresh started it, and only one runs at a time"
+    )
+
+
+def _unproven_newest_run(
+    run: Runner, repo: str, number: int, head: str, base: str, runs: Sequence[CiRun]
+) -> str | None:
+    unlisted = _unlisted_refresh(runs, _last_reopen(run, repo, number))
+    if unlisted or len(runs) < 2:
+        return unlisted
+    newest = runs[-1]
+    required, _ = _required_and_advisory_jobs(run, repo, head, base)
+    if not required and not newest.finished:
+        return f"waiting for full CI run {newest.run_id} to complete: {CI_WORKFLOW} does not name its required checks"
+    if not required:
+        listed = {job.name for item in runs for job in ci_jobs(run, repo, item.run_id)}
+        required = listed.intersection(pr_landing.ruleset_required_contexts(run, repo, base))
+    if not required:
+        return f"cannot tell which required checks CI run {newest.run_id} must pass"
+    jobs = ci_jobs(run, repo, newest.run_id)
+    passed = {job.name for job in jobs if job.passed} - {job.name for job in jobs if not job.passed}
+    lacking = ", ".join(sorted(required - passed))
+    if not lacking:
+        return None
+    if newest.finished:
+        return f"the newest CI run {newest.run_id} ended without passing {lacking}; results of older runs do not count"
+    return f"waiting for required checks of CI run {newest.run_id}: {lacking}"
+
+
+def _failed_job(run: Runner, repo: str, head: str, base: str, runs: Sequence[CiRun]) -> str | None:
+    for current in runs:
+        if current.finished and current is not runs[-1]:
+            continue
+        failures = [job for job in ci_jobs(run, repo, current.run_id) if job.failed]
+        if not failures:
+            continue
+        _, advisory = _required_and_advisory_jobs(run, repo, head, base)
+        for job in failures:
+            if job.name in advisory:
+                continue
+            failed = (
+                f"its job {job.name!r} ended {job.conclusion} and is not known to be advisory, "
+                f"so CI is not started again"
+            )
+            if not current.finished:
+                return f"waiting for full CI run {current.run_id} to complete: {failed}"
+            return f"CI run {current.run_id} has ended and {failed}; {pr_combined_tree.refresh_step(base)}"
+    return None
+
+
+def _refresh_blocker(run: Runner, repo: str, number: int, head: str, base: str, runs: Sequence[CiRun]) -> str | None:
+    return _unfinished_refresh(run, repo, number, runs) or _failed_job(run, repo, head, base, runs)
 
 
 @contextmanager
@@ -188,7 +257,7 @@ def refresh_due(run: Runner, repo: str, number: int, head: str, base: str) -> bo
     return (
         bool(runs)
         and _shared_change(run, repo, number, base, runs[-1].created_at) is not None
-        and _refresh_blocker(run, repo, number, runs, base) is None
+        and _refresh_blocker(run, repo, number, head, base, runs) is None
     )
 
 
@@ -202,10 +271,10 @@ def stale_base_refusals(
         return [f"no CI run is recorded for {head[:9]}, so the base it was tested on cannot be established"]
     reason = _shared_change(run, repo, number, base, runs[-1].created_at)
     if reason is None:
-        unfinished = _unfinished_replacement(run, repo, number, runs)
-        return [unfinished] if unfinished else []
+        unproven = _unproven_newest_run(run, repo, number, head, base, runs)
+        return [unproven] if unproven else []
     with _refresh_lock(repo, number):
-        blocker = _refresh_blocker(run, repo, number, runs, base)
+        blocker = _refresh_blocker(run, repo, number, head, base, runs)
         return [f"{reason}; {blocker or _start_refresh(run, repo, number)}"]
 
 

@@ -153,6 +153,18 @@ def test_an_unreadable_listing_fails_closed(fail: str) -> None:
     assert gh.refreshed() == []
 
 
+WORKFLOW = """
+jobs:
+  paths: {}
+  code-test:
+    name: code-test (shard ${{ matrix.shard }})
+    needs: paths
+  core:
+    needs: [code-test]
+  uat:
+    name: UAT slice (advisory)
+    needs: paths
+"""
 SHARED = "benchbox/core.py"
 UNRELATED = "examples/x.md"
 MINUTE = 60
@@ -189,6 +201,9 @@ class LiveGh:
         self.plan: list[tuple[float, object]] = []
         self.starts_runs = True
         self.rows: list[str] | None = None
+        self.workflow: str | None = WORKFLOW
+        self.views = 0
+        self.reported_verdict = ""
         monkeypatch.setattr(pr_arm.pr_landing, "live_run", self)
         monkeypatch.setattr(pr_arm, "trunk_gate_refusal", lambda *_a, **_k: None)
         monkeypatch.setattr(
@@ -252,6 +267,7 @@ class LiveGh:
 
     def pull_request(self, action: str) -> tuple[int, str]:
         if action == "view":
+            self.views += 1
             view = {"number": 7, "state": "OPEN", "isDraft": False, "labels": [], "reviewDecision": ""}
             view |= {"headRefOid": HEAD, "baseRefName": "develop", "mergeable": "MERGEABLE"}
             return 0, json.dumps(view | {"mergeStateStatus": "CLEAN"})
@@ -267,6 +283,8 @@ class LiveGh:
         last = cmd[-1]
         if cmd == ["git", "rev-parse", "HEAD"]:
             return 0, HEAD
+        if cmd == ["git", "show", f"{HEAD}:.github/workflows/ci.yml"]:
+            return (128, "fatal: bad revision") if self.workflow is None else (0, self.workflow)
         if cmd[:2] == ["gh", "pr"]:
             return self.pull_request(cmd[2])
         if cmd[:3] == ["gh", "run", "download"]:
@@ -275,14 +293,15 @@ class LiveGh:
             )
             return 0, ""
         if "/rules/branches/" in last:
-            return 0, "core"
+            return 0, "core\nhold"
         if "/check-runs?" in last:
             return 0, self.checks()
         if "/statuses?" in last:
             return 0, ""
         if "/actions/artifacts?" in last:
             passed = [run for run in self.runs if run.core == "success"]
-            return 0, f"{passed[-1].run_id} {HEAD}" if passed else ""
+            run_id = str(passed[-1].run_id) if passed else self.reported_verdict
+            return 0, f"{run_id} {HEAD}" if run_id else ""
         if "/actions/runs/" in last:
             run = next(run for run in self.runs if run.run_id == int(last.split("/actions/runs/")[1].split("/")[0]))
             if "/jobs?" in last:
@@ -362,7 +381,7 @@ def test_checks_cancelled_by_a_replacement_run_are_waited_for(live: LiveGh, caps
     assert _pr_arm() == 2
     out = capsys.readouterr().out
     assert "outcome: waiting:" in out
-    assert "waiting for full CI run 92 to complete" in out
+    assert "waiting for required checks of CI run 92" in out
 
 
 @pytest.mark.parametrize(
@@ -415,7 +434,45 @@ def test_older_successes_never_arm_while_the_refresh_run_is_pending(
     assert live.reopened == [MINUTE]
     out = capsys.readouterr().out
     assert "outcome: waiting:" in out
-    assert "waiting for full CI run " + ("92 to complete" if listed else "to appear") in out
+    assert ("waiting for required checks of CI run 92: core" if listed else "waiting for full CI run to appear") in out
+
+
+@pytest.mark.parametrize("first_run", ["success", ""])
+def test_a_running_advisory_job_does_not_hold_the_arm_once_required_checks_pass(live: LiveGh, first_run: str) -> None:
+    if first_run:
+        live.runs[0].finish(first_run)
+    live.develop = [(MINUTE, SHARED)]
+    live.now = 2 * MINUTE
+    live.at(19, lambda: setattr(live.runs[-1], "core", "success"))
+    assert _pr_arm(60) == 0
+    assert live.reopened == [2 * MINUTE]
+    assert live.merged == [20 * MINUTE]
+    assert live.runs[-1].conclusion == ""
+    assert live.views == 3
+
+
+@pytest.mark.parametrize("workflow", [None, "jobs: [", "jobs: {paths: {}}", "jobs: {core: {needs: gone}}"])
+def test_an_unreadable_ci_definition_waits_for_the_whole_newest_run(live: LiveGh, workflow: str | None) -> None:
+    live.runs = [Run(91, 0, "success", "success"), Run(92, MINUTE, "", "success")]
+    live.workflow = workflow
+    live.newest_finishes(19, "success")
+    assert _pr_arm(30) == 0
+    assert live.merged == [21 * MINUTE]
+
+
+@pytest.mark.parametrize("older_core", ["success", ""])
+def test_an_unreadable_ci_definition_refuses_when_the_newest_run_lacks_a_required_check(
+    live: LiveGh, older_core: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    live.runs = [Run(91, 0, "success", older_core), Run(92, MINUTE, "success")]
+    live.workflow = None
+    if not older_core:
+        live.reported_verdict = "91"
+    assert _pr_arm() == 2
+    assert live.merged == []
+    out = capsys.readouterr().out
+    assert "outcome: refused:" in out
+    assert ("ended without passing core" if older_core else "cannot tell which required checks") in out
 
 
 @pytest.mark.parametrize(("conclusion", "code", "merged"), [("success", 0, [20 * MINUTE]), ("failure", 2, [])])
@@ -437,7 +494,7 @@ def test_a_newest_run_that_ended_without_a_required_check_refuses(
     live.runs = [Run(91, 0, "success", "success"), Run(92, MINUTE, "failure")]
     assert _pr_arm() == 2
     assert live.merged == []
-    assert "passed only in the older CI run 91" in capsys.readouterr().out
+    assert "the newest CI run 92 ended without passing core" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("earlier_reopen", [[], [-5 * MINUTE]])
@@ -448,10 +505,33 @@ def test_an_ordinary_first_run_arms_while_other_checks_are_pending(live: LiveGh,
     assert live.merged == [0]
 
 
-@pytest.mark.parametrize("name", ["code-test (shard 1)", "UAT slice (advisory)"])
-def test_no_refresh_starts_once_any_job_of_the_current_run_has_failed(
-    live: LiveGh, name: str, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("finished", [True, False])
+def test_a_failed_advisory_job_does_not_stop_the_refresh(live: LiveGh, finished: bool) -> None:
+    live.runs[0].jobs = "completed\tfailure\tUAT slice (advisory)"
+    if finished:
+        live.runs[0].core = "success"
+        live.runs[0].conclusion = "failure"
+    live.develop = [(MINUTE, SHARED)]
+    live.now = 2 * MINUTE
+    assert _pr_arm() == 2
+    assert live.reopened == [2 * MINUTE]
+    assert live.merged == []
+
+
+@pytest.mark.parametrize(
+    ("name", "workflow"),
+    [
+        ("code-test (shard 1)", WORKFLOW),
+        ("paths", WORKFLOW),
+        ("a job the definition does not name", WORKFLOW),
+        ("UAT slice (advisory)", None),
+        ("UAT slice (advisory)", "jobs: ["),
+    ],
+)
+def test_no_refresh_starts_once_a_job_that_core_may_need_has_failed(
+    live: LiveGh, name: str, workflow: str | None, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    live.workflow = workflow
     live.runs[0].jobs = f"completed\tsuccess\tlint\ncompleted\tfailure\t{name}\nin_progress\t\tdocs"
     live.develop = [(MINUTE, SHARED)]
     live.now = 2 * MINUTE

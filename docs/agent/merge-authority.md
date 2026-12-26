@@ -292,14 +292,20 @@ reopen fails, the refusal says so and names `gh pr reopen`.
   when that run ends. A lock under `~/.benchbox/pr-arm/` covers two calls on one
   machine, not calls on two machines. If no run ever appears after a reopen,
   close and reopen the PR by hand.
-- No refresh starts once any job of the current run has failed, advisory jobs
-  included. While that run is going the outcome is `waiting`. After it ends the
-  outcome is `refused`; run `make pr-refresh`, or push a fix.
-- With an older run on the same head, `make pr-arm` never arms while the newest
-  run is unfinished, or when the newest run ended without a required check that
-  only the older run passed. GitHub counts only the newest run of a workflow,
-  but until that run exists the older successes satisfy it. The first run on a
-  head has no older successes, so it arms while other required checks are pending.
+- No refresh starts once a required check of the current run, or a job it needs,
+  has failed. While that run is going the outcome is `waiting`. After it ends the
+  outcome is `refused`; run `make pr-refresh`, or push a fix. The `needs` entries
+  of `ci.yml` on the PR head decide, followed all the way through. A failed
+  advisory job does not stop a refresh; a job `ci.yml` does not name exactly, or
+  an unreadable `ci.yml`, does.
+- With an older run on the same head, `make pr-arm` arms only when every required
+  check that `ci.yml` defines has passed in the newest run. Advisory jobs may
+  still be running. A required check that is pending or missing there is
+  `waiting` until the run ends, then `refused`. If `ci.yml` does not name the
+  required checks, arming waits for that whole run. GitHub counts only the
+  newest run of a workflow, but until that run exists the older successes satisfy
+  it. The first run on a head has no older successes, so it arms while other
+  required checks are pending.
 - A cancelled required check is `waiting` only when its own `CI` run ended
   `cancelled` and a newer `CI` run on the same head is unfinished. Any other
   check that failed or was cancelled in a run that has ended refuses, as does a

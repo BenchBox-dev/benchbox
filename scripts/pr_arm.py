@@ -43,6 +43,7 @@ PROCEEDING_VERDICTS = frozenset({"pass", "neutral", "not-applicable"})
 PRODUCER_CHECK = "core"
 WAITING_MARKERS = (
     "waiting for full CI run",
+    "waiting for required checks of CI run",
     "has not finished for",
     "has not computed whether",
 )
@@ -72,6 +73,7 @@ Runner = Callable[[list[str]], tuple[int, str]]
 WRITE_FLAGS = frozenset({"-X", "--method", "-f", "-F", "--field", "--raw-field", "--input"})
 PINNED_RE = re.compile(r"[?&]ref=[0-9a-f]{40}(?:&|$)|/commits/[0-9a-f]{40}$")
 NAMED_RUN_RE = re.compile(r"waiting for full CI run (\d+)")
+REQUIRED_CHECKS_RE = re.compile(r"waiting for required checks of CI run (\d+)[^:]*: (.+)$")
 CORE_PENDING = f"the {PRODUCER_CHECK} job that records it has not finished for "
 OPEN_RUN_STATUSES = frozenset({"queued", "in_progress", "waiting", "pending", "requested"})
 
@@ -112,8 +114,8 @@ def _awaited_run(runs: Sequence[pr_stale_base.CiRun], name: str, url: str, concl
         return _waiting_reason(name, own.run_id)
     if conclusion == own.conclusion == "cancelled" and not runs[-1].finished:
         return (
-            f"waiting for full CI run {runs[-1].run_id} to complete: it replaced run {own.run_id}, "
-            f"which was cancelled with the required {name!r} check"
+            f"waiting for required checks of CI run {runs[-1].run_id}, "
+            f"which replaced the cancelled run {own.run_id}: {name}"
         )
     return None
 
@@ -177,23 +179,6 @@ def _in_flight_waits(run: Runner, repo: str, branch: str, head: str) -> tuple[di
     return evaluations, waits_by_name
 
 
-def _missing_from_newest_run(run: Runner, repo: str, head: str, evaluations: dict) -> list[str]:
-    runs = pr_stale_base.ci_runs(run, repo, head)
-    if len(runs) < 2 or not runs[-1].finished:
-        return []
-    newest = runs[-1].run_id
-    older = {item.run_id for item in runs[:-1]}
-    reasons = []
-    for name, item in evaluations.items():
-        reported = [suite.actions_run_id for suite in item.suites]
-        if newest not in reported and item.suites and item.suites[0].passes(item.passing) and reported[0] in older:
-            reasons.append(
-                f"required check {name!r} passed only in the older CI run {reported[0]}; "
-                f"the newest run {newest} ended without it"
-            )
-    return reasons
-
-
 def suite_refusals(run: Runner, repo: str, branch: str, head: str) -> list[str]:
     evaluations, waits_by_name = _in_flight_waits(run, repo, branch, head)
     waiting: list[str] = []
@@ -205,7 +190,7 @@ def suite_refusals(run: Runner, repo: str, branch: str, head: str) -> list[str]:
             name, tuple(suite for suite in item.suites if suite not in waits), item.passing
         )
     hidden = pr_landing.check_suites.hidden_failure_reasons(remaining, remedy="")
-    return [*waiting, *_missing_from_newest_run(run, repo, head, evaluations), *map(RerunClearable, hidden)]
+    return [*waiting, *map(RerunClearable, hidden)]
 
 
 def visible_refusals(run: Runner, repo: str, branch: str, head: str) -> list[str]:
@@ -709,6 +694,14 @@ def _unchanged(run: Runner, repo: str) -> bool:
     return True
 
 
+def _checks_completed(run: Runner, repo: str, run_id: int, names: set[str]) -> bool:
+    try:
+        jobs = pr_stale_base.ci_jobs(run, repo, run_id)
+    except pr_landing.LandingError:
+        return True
+    return names <= {job.name for job in jobs if job.status == "completed"}
+
+
 def still_blocked(run: Runner, repo: str) -> bool:
     if not _last_reasons or not _last_head:
         return False
@@ -716,16 +709,22 @@ def still_blocked(run: Runner, repo: str) -> bool:
     if code != 0 or out.strip() != _last_head:
         return False
     run_ids: set[int] = set()
+    required: dict[int, set[str]] = {}
     core_pending = False
     for reason in _last_reasons:
         named = NAMED_RUN_RE.search(reason)
+        checks = REQUIRED_CHECKS_RE.search(reason)
         if named is not None:
             run_ids.add(int(named.group(1)))
+        elif checks is not None:
+            required.setdefault(int(checks.group(1)), set()).update(checks.group(2).split(", "))
         elif CORE_PENDING in reason:
             core_pending = True
         else:
             return _unchanged(run, repo)
-    if any(_run_status(run, repo, run_id) not in OPEN_RUN_STATUSES for run_id in sorted(run_ids)):
+    if any(_run_status(run, repo, run_id) not in OPEN_RUN_STATUSES for run_id in sorted(run_ids | required.keys())):
+        return False
+    if any(_checks_completed(run, repo, run_id, names) for run_id, names in required.items()):
         return False
     return not core_pending or _ci_run_open(run, repo, _last_head)
 
