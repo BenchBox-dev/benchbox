@@ -211,3 +211,22 @@ class TestHeaderRow:
 
         assert loaded == 2
         assert connection.execute("SELECT COUNT(*), MIN(zone_id) FROM zones").fetchone() == (2, 1)
+
+
+class TestRowValuesAreKeptVerbatim:
+    @pytest.mark.parametrize(
+        ("delimiter", "text", "expected"),
+        [
+            ("|", " a|b \n", [(" a", "b ")]),
+            ("|", "a|b \r\n\r\n c|d\r\n", [("a", "b "), (" c", "d")]),
+            ("\t", "\tx\ty\n", [("", "x", "y")]),
+            ("\t", "x\ty\t\r\n", [("x", "y", "")]),
+            ("|", "a|b |\n", [("a", "b ")]),
+        ],
+    )
+    def test_only_the_line_ending_is_removed(self, delimiter: str, text: str, expected: list[tuple[str, ...]]) -> None:
+        handle = io.StringIO(text, newline="")
+
+        batches = RowBatchProcessor().process_file(handle, delimiter, len(expected[0]))
+
+        assert [row for batch, _ in batches for row in batch] == expected

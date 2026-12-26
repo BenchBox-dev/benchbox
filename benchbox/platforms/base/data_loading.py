@@ -872,7 +872,7 @@ class RowBatchProcessor:
                     yield record
             return
         for line in file_handle:
-            line = line.strip()
+            line = line.rstrip("\r\n")
             if line:
                 yield line.split(delimiter)
 
