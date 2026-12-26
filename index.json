@@ -33317,7 +33317,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Prove the primary-clone guard in Codex once apply_patch calls PreToolUse hooks"
     },
     "codex-cloud-builder-push-access-20261208": {
