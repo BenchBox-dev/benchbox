@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import contextlib
 import json
-import types
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
@@ -27,12 +26,10 @@ def _mock_databricks_deps():
         yield
 
 
-def _stub_sdk(workspace):
-    errors = types.ModuleType("databricks.sdk.errors")
-    errors.NotFound = type("NotFound", (Exception,), {})
-    sdk = types.ModuleType("databricks.sdk")
-    sdk.WorkspaceClient = MagicMock(return_value=workspace)
-    return patch.dict("sys.modules", {"databricks.sdk": sdk, "databricks.sdk.errors": errors})
+def _inject_workspace(adapter, workspace):
+    errors = pytest.importorskip("databricks.sdk.errors")
+    workspace.files.delete.side_effect = errors.NotFound("no manifest yet")
+    return patch.object(adapter, "_get_workspace_client", return_value=workspace)
 
 
 def _make_adapter(**kwargs):
@@ -2391,7 +2388,7 @@ class TestUploadToUcVolumeMainBody:
 
         mock_workspace = MagicMock()
 
-        with _stub_sdk(mock_workspace):
+        with _inject_workspace(adapter, mock_workspace):
             with patch.object(adapter, "_try_reuse_uc_volume_data", return_value=None):
                 with patch.object(adapter, "_resolve_uc_manifest_path", return_value=tmp_path / "no_manifest.json"):
                     with patch.object(
@@ -2428,7 +2425,7 @@ class TestUploadToUcVolumeMainBody:
             return f"dbfs:/Volumes/cat/sch/vol/{table_name}.parquet"
 
         with (
-            _stub_sdk(MagicMock()),
+            _inject_workspace(adapter, MagicMock()),
             patch.object(adapter, "_try_reuse_uc_volume_data", return_value=None),
             patch.object(adapter, "_resolve_uc_manifest_path", return_value=manifest),
             patch.object(adapter, "_upload_table_to_uc", side_effect=upload),
@@ -2446,7 +2443,7 @@ class TestUploadToUcVolumeMainBody:
 
         mock_workspace = MagicMock()
 
-        with _stub_sdk(mock_workspace):
+        with _inject_workspace(adapter, mock_workspace):
             with patch.object(adapter, "_try_reuse_uc_volume_data", return_value=None):
                 with patch.object(adapter, "_resolve_uc_manifest_path", return_value=tmp_path / "no_manifest.json"):
                     result = adapter._upload_to_uc_volume(
@@ -2465,7 +2462,7 @@ class TestUploadToUcVolumeMainBody:
 
         mock_workspace = MagicMock()
 
-        with _stub_sdk(mock_workspace):
+        with _inject_workspace(adapter, mock_workspace):
             with patch.object(adapter, "_try_reuse_uc_volume_data", return_value=reuse_map):
                 with patch.object(adapter, "_resolve_uc_manifest_path", return_value=tmp_path / "no_manifest.json"):
                     result = adapter._upload_to_uc_volume(
@@ -2497,7 +2494,7 @@ class TestUploadToUcVolumeMainBody:
             uploaded_targets.append(remote_path)
             return f"dbfs:{volume_path}/{remote_path}"
 
-        with _stub_sdk(mock_workspace):
+        with _inject_workspace(adapter, mock_workspace):
             with patch.object(adapter, "_try_reuse_uc_volume_data", return_value=None):
                 with patch.object(adapter, "_resolve_uc_manifest_path", return_value=tmp_path / "no_manifest.json"):
                     with patch.object(adapter, "_upload_single_file", side_effect=_upload_single_file):

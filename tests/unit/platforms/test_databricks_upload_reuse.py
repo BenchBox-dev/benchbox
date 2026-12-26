@@ -389,7 +389,7 @@ def test_file_changed_after_its_digest_was_taken_leaves_no_manifest(adapter, vol
     assert f"{ROOT}/{MANIFEST_FILENAME}" not in volume.store
 
 
-def test_workspace_client_uses_the_adapter_credentials(monkeypatch, expect_network_block):
+def test_workspace_connection_uses_the_adapter_credentials(monkeypatch):
     monkeypatch.setenv("DATABRICKS_HOST", "https://other.cloud.databricks.com")
     monkeypatch.setenv("DATABRICKS_TOKEN", "other-token")
     with patch("benchbox.platforms.databricks.adapter.databricks_sql"):
@@ -401,8 +401,4 @@ def test_workspace_client_uses_the_adapter_credentials(monkeypatch, expect_netwo
             access_token="token",
         )
 
-    with expect_network_block("test.cloud.databricks.com"):
-        client = built._get_workspace_client()
-
-    assert client.config.host == "https://test.cloud.databricks.com"
-    assert client.config.token == "token"
+    assert built._workspace_connection() == {"host": "https://test.cloud.databricks.com", "token": "token"}

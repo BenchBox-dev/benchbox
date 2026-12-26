@@ -2726,6 +2726,9 @@ class DatabricksAdapter(PlatformAdapter):
         statement_id = getattr(cursor, "query_id", None)
         return statement_id if isinstance(statement_id, str) and statement_id else None
 
+    def _workspace_connection(self) -> dict[str, str]:
+        return {"host": f"https://{self.server_hostname}", "token": self.access_token}
+
     def _get_workspace_client(self) -> Any:
         try:
             from databricks.sdk import WorkspaceClient
@@ -2734,7 +2737,7 @@ class DatabricksAdapter(PlatformAdapter):
                 get_package_install_message("databricks-sdk", "databricks-sdk required for Databricks API access.")
             ) from None
 
-        return WorkspaceClient(host=f"https://{self.server_hostname}", token=self.access_token)
+        return WorkspaceClient(**self._workspace_connection())
 
     def _query_infos(self, statement_ids: Sequence[str], ready: Callable[[Any], bool]) -> dict[str, Any]:
         from databricks.sdk.service.sql import QueryFilter
