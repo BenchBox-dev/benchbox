@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -137,6 +138,7 @@ def _nearest_existing(path: Path) -> Path:
     return path.anchor and Path(path.anchor) or Path("/")
 
 
+@functools.cache
 def _common_dir(cwd: Path) -> Path | None:
     common = _git(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd)
     return Path(common.strip()).resolve() if common and common.strip() else None
@@ -144,8 +146,13 @@ def _common_dir(cwd: Path) -> Path | None:
 
 def repository_layout(cwd: Path) -> tuple[Path, Path, list[Path]] | None:
     common_dir = _common_dir(cwd)
-    listing = _git(["worktree", "list", "--porcelain"], cwd)
-    if common_dir is None or listing is None:
+    return None if common_dir is None else _layout_of(common_dir)
+
+
+@functools.cache
+def _layout_of(common_dir: Path) -> tuple[Path, Path, list[Path]] | None:
+    listing = _git(["worktree", "list", "--porcelain"], common_dir)
+    if listing is None:
         return None
     worktrees = [
         Path(line[len("worktree ") :]).resolve() for line in listing.splitlines() if line.startswith("worktree ")
