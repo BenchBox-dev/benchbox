@@ -460,6 +460,20 @@ def test_an_unreadable_ci_definition_waits_for_the_whole_newest_run(live: LiveGh
     assert live.merged == [21 * MINUTE]
 
 
+def test_a_missing_yaml_package_is_treated_like_an_unreadable_ci_definition(
+    live: LiveGh, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setitem(sys.modules, "yaml", None)
+    live.runs = [Run(91, 0, "success", "success"), Run(92, MINUTE, "", "success")]
+    live.runs[1].jobs = "completed\tfailure\tUAT slice (advisory)"
+    assert _pr_arm() == 2
+    assert "waiting for full CI run 92 to complete" in capsys.readouterr().out
+    live.develop = [(2 * MINUTE, SHARED)]
+    live.now = 3 * MINUTE
+    assert _pr_arm() == 2
+    assert live.reopened == live.merged == []
+
+
 @pytest.mark.parametrize("older_core", ["success", ""])
 def test_an_unreadable_ci_definition_refuses_when_the_newest_run_lacks_a_required_check(
     live: LiveGh, older_core: str, capsys: pytest.CaptureFixture[str]

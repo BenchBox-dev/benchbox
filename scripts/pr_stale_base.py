@@ -9,12 +9,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
-import yaml
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pr_combined_tree
 import pr_landing
-import release_probe_graph
 
 try:
     import fcntl
@@ -145,6 +142,11 @@ def ci_jobs(run: Runner, repo: str, run_id: int) -> list[CiJob]:
 
 
 def _required_and_advisory_jobs(run: Runner, repo: str, head: str, base: str) -> tuple[frozenset[str], frozenset[str]]:
+    try:
+        import release_probe_graph
+        import yaml
+    except ImportError:
+        return frozenset(), frozenset()
     contexts = pr_landing.ruleset_required_contexts(run, repo, base)
     code, out = run(["git", "show", f"{head}:{CI_WORKFLOW}"])
     if code != 0:
