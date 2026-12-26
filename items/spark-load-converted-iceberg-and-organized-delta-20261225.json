@@ -5,6 +5,12 @@
     "The same converted table still loads on DuckDB, DataFusion and through pyiceberg.",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
+  "acceptance_met": [
+    "On Spark 4.1, one converted, one sorted and one directly written table, for Iceberg and for Delta, each load with the same rows as delimited data (test, run in a CI job named here).",
+    "--presort delta-sorted alone configures Delta and loads (test).",
+    "The same converted table still loads on DuckDB, DataFusion and through pyiceberg.",
+    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+  ],
   "context": "Both failures were seen by a subagent on Spark 4.1 (error text in its transcript); the code was read on 2026-12-25. Code: benchbox/utils/format_converters/iceberg_converter.py:137; platforms/base/spark_execution_mixin.py; platforms/spark.py:430. Managed Spark is separate: managed-spark-table-format-over-parquet. Spark 4.2 has no Iceberg runtime yet.\nAlso affected, by reading: CoffeeShop order_lines, partition-column requests and the derived benchmarks.",
   "description": "Problem: (1) Iceberg tables made by the Python converter fail on Spark with TABLE_OR_VIEW_NOT_FOUND, which affects --presort iceberg-sorted and benchbox convert --format iceberg. (2) --presort delta-sorted works only if --table-format delta is given too. Outcome: both load without extra options.\nDecision gates: confirm the cause of (1) before changing files: converted tables have 00000-<uuid>.metadata.json and no version-hint.text, which is a likely cause, not a proven one. Do not change files that pyiceberg, DuckDB or DataFusion read today without rerunning their tests.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
@@ -22,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1b9c29bdb0e24d5bba2ea05834a5d9ae",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T08:24:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "166eff7792d44033ab475410669b8af5",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
