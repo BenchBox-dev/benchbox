@@ -72,7 +72,7 @@ def shadow_swap(connection: Any, sql: str, runtime: TPCDIRuntime, parameters: Ma
         for clone in clones.values():
             try:
                 hooks.drop_table(connection, clone)
-            except Exception as cleanup_error:
+            except BaseException as cleanup_error:
                 error.add_note(f"could not drop {clone}: {cleanup_error}")
         raise
 

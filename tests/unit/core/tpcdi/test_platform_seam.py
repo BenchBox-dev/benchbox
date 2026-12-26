@@ -437,14 +437,15 @@ def test_a_clone_that_fails_part_way_is_dropped_with_the_earlier_ones(monkeypatc
     ]
 
 
-def test_failing_drops_do_not_stop_cleanup_or_replace_the_first_error(monkeypatch):
+@pytest.mark.parametrize("drop_error", [OSError, KeyboardInterrupt])
+def test_failing_drops_do_not_stop_cleanup_or_replace_the_first_error(monkeypatch, drop_error):
     class FailingHooks(Recorder):
         def publish(self, connection, swaps):
             raise RuntimeError("publication failed")
 
         def drop_table(self, connection, table):
             super().drop_table(connection, table)
-            raise OSError(f"{table} is busy")
+            raise drop_error(f"{table} is busy")
 
     hooks = FailingHooks()
     runtime = TPCDIRuntime(foreign_profile(apply="shadow_swap"), hooks, visibility_active=True)
