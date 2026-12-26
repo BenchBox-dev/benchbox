@@ -16,6 +16,7 @@ from benchbox.core.dataframe.capabilities import (
     TPCDI_POWER,
     DataFormat,
     ExecutionModel,
+    MeasuredPeak,
     MemoryCheckResult,
     check_sufficient_memory,
     estimate_memory_required,
@@ -327,7 +328,16 @@ def _guarded_subset(benchmark, scale_factor, platform, queries, available):
 class TestTpcdiEstimate:
     @pytest.mark.parametrize(
         ("platform", "scale_factor"),
-        [("polars", 3.0), ("polars", 5.0), ("pandas", 3.0), ("pandas", 5.0), ("dask", 3.0), ("dask", 5.0)],
+        [
+            ("polars", 3.0),
+            ("polars", 5.0),
+            ("pandas", 3.0),
+            ("pandas", 5.0),
+            ("dask", 3.0),
+            ("dask", 5.0),
+            ("lakesail", 1.0),
+            ("lakesail", 3.0),
+        ],
     )
     def test_estimate_stays_above_each_measured_peak_by_the_margin(self, platform, scale_factor):
         measured = MEASURED_PEAKS[(TPCDI_POWER, "tpcdi", platform, scale_factor)]
@@ -335,6 +345,33 @@ class TestTpcdiEstimate:
         estimate = estimate_memory_required("tpcdi", scale_factor, platform)
 
         assert estimate.estimated_memory_gb >= measured.peak_gb * TPCDI_PEAK_MARGIN * 0.9999
+
+    @pytest.mark.parametrize(
+        ("scale_factor", "from_measured_sf"),
+        [(0.5, 1.0), (1.0, 1.0), (2.0, 3.0), (3.0, 3.0), (5.0, 3.0)],
+    )
+    def test_scales_from_the_smallest_measurement_at_or_above_the_request(self, scale_factor, from_measured_sf):
+        peaks = {
+            (TPCDI_POWER, "tpcdi", "polars", 1.0): MeasuredPeak(peak_bytes=4 * 1024**3, run_id="1", date="d"),
+            (TPCDI_POWER, "tpcdi", "polars", 3.0): MeasuredPeak(peak_bytes=6 * 1024**3, run_id="3", date="d"),
+        }
+
+        with patch.dict(MEASURED_PEAKS, peaks, clear=True):
+            estimate = estimate_memory_required("tpcdi", scale_factor, "polars")
+
+        expected = {0.5: 2.0, 1.0: 4.0, 2.0: 4.0, 3.0: 6.0, 5.0: 10.0}[scale_factor]
+        assert estimate.estimated_memory_gb == pytest.approx(expected * TPCDI_PEAK_MARGIN)
+        assert estimate.measured == peaks[(TPCDI_POWER, "tpcdi", "polars", from_measured_sf)]
+
+    def test_a_single_measurement_scales_in_both_directions(self):
+        peaks = {(TPCDI_POWER, "tpcdi", "polars", 3.0): MeasuredPeak(peak_bytes=6 * 1024**3, run_id="3", date="d")}
+
+        with patch.dict(MEASURED_PEAKS, peaks, clear=True):
+            below = estimate_memory_required("tpcdi", 1.0, "polars")
+            above = estimate_memory_required("tpcdi", 6.0, "polars")
+
+        assert below.estimated_memory_gb == pytest.approx(2.0 * TPCDI_PEAK_MARGIN)
+        assert above.estimated_memory_gb == pytest.approx(12.0 * TPCDI_PEAK_MARGIN)
 
     def test_scale_10_fits_a_16_gib_host_and_scale_100_does_not(self):
         assert _guarded_subset("tpcdi", 10.0, "polars", None, 13.6).is_safe is True

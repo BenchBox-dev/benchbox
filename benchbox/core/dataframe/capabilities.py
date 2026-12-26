@@ -225,6 +225,12 @@ MEASURED_PEAKS: dict[tuple[str, str, str, float], MeasuredPeak] = {
     (TPCDI_POWER, "tpcdi", "pandas", 5.0): MeasuredPeak(
         peak_bytes=3_303_202_816, run_id="51701319308", date="2026-12-24"
     ),
+    (TPCDI_POWER, "tpcdi", "lakesail", 1.0): MeasuredPeak(
+        peak_bytes=2_407_358_464, run_id="51996148260", date="2026-12-26"
+    ),
+    (TPCDI_POWER, "tpcdi", "lakesail", 3.0): MeasuredPeak(
+        peak_bytes=3_316_408_320, run_id="51996148260", date="2026-12-26"
+    ),
     (TPCDI_POWER, "tpcdi", "polars", 3.0): MeasuredPeak(
         peak_bytes=2_360_418_304, run_id="51370262518", date="2026-12-23"
     ),
@@ -306,17 +312,19 @@ def estimate_memory_required(
 
 
 def _estimate_from_tpcdi_peaks(scale_factor: float, platform_key: str, platform_name: str) -> MemoryEstimate | None:
-    peaks = [
-        (peak.peak_gb / measured_sf, peak)
+    peaks = sorted(
+        (measured_sf, peak)
         for (workload, _, platform, measured_sf), peak in MEASURED_PEAKS.items()
         if workload == TPCDI_POWER and platform == platform_key
-    ]
+    )
     if not peaks:
         return None
-    gb_per_sf, peak = max(peaks, key=lambda item: item[0])
+    measured_sf, peak = next((entry for entry in peaks if entry[0] >= scale_factor), peaks[-1])
+    scaled_gb = scale_factor * peak.peak_gb / measured_sf
+    passed_gb = max((entry.peak_gb for passed_sf, entry in peaks if passed_sf <= scale_factor), default=0.0)
     return MemoryEstimate(
         raw_data_gb=scale_factor,
-        estimated_memory_gb=max(scale_factor * gb_per_sf * TPCDI_PEAK_MARGIN, TPCDI_FLOOR_GB),
+        estimated_memory_gb=max(max(scaled_gb, passed_gb) * TPCDI_PEAK_MARGIN, TPCDI_FLOOR_GB),
         platform=platform_name,
         scale_factor=scale_factor,
         benchmark="tpcdi",
