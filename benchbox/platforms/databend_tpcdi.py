@@ -54,22 +54,33 @@ class DatabendTPCDIHooks(DatabaseAPIHooks):
             )
 
     def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
+        typed = {table: f"{clone}__typed" for table, clone in swaps.items() if table.lower() != SHARED_APPEND_TABLE}
+        try:
+            for table, relation in typed.items():
+                self.drop_table(connection, relation)
+                self.execute(connection, f"CREATE TABLE {relation} LIKE {table}")
+                self.execute(connection, f"INSERT INTO {relation} SELECT * FROM {swaps[table]}")
+            self._swap(connection, typed, swaps)
+        finally:
+            for relation in typed.values():
+                self.drop_table(connection, relation)
+        for clone in swaps.values():
+            self.drop_table(connection, clone)
+
+    def _swap(self, connection: Any, typed: Mapping[str, str], swaps: Mapping[str, str]) -> None:
         with self._visibility_lock:
-            swapped: list[tuple[str, str]] = []
+            swapped: list[str] = []
             try:
-                for table, clone in swaps.items():
-                    if table.lower() != SHARED_APPEND_TABLE:
-                        self.execute(connection, f"ALTER TABLE {table} SWAP WITH {clone}")
-                        swapped.append((table, clone))
+                for table, relation in typed.items():
+                    self.execute(connection, f"ALTER TABLE {table} SWAP WITH {relation}")
+                    swapped.append(table)
                 for table, clone in swaps.items():
                     if table.lower() == SHARED_APPEND_TABLE:
                         self.execute(connection, f"INSERT INTO {table} SELECT * FROM {clone}")
             except BaseException:
-                for table, clone in reversed(swapped):
-                    self.execute(connection, f"ALTER TABLE {table} SWAP WITH {clone}")
+                for table in reversed(swapped):
+                    self.execute(connection, f"ALTER TABLE {table} SWAP WITH {typed[table]}")
                 raise
-            for clone in swaps.values():
-                self.drop_table(connection, clone)
 
     def open_visibility_connection(self, connection: Any) -> Any:
         adapter: Any = self._adapter

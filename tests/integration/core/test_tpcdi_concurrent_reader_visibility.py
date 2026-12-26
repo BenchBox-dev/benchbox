@@ -19,6 +19,7 @@ from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.etl import apply, staging as staging_module
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import profile_for
+from benchbox.core.tpcdi.schema import TABLES
 from benchbox.utils.clock import mono_time
 
 pytestmark = [
@@ -253,6 +254,17 @@ class Warehouse:
         )
 
 
+PREPARING_PLATFORMS = frozenset({"duckdb", "ducklake", "gizmosql", "hardcharger"})
+PREPARED_TABLE = "DimAccount"
+
+
+def table_shapes(hooks: TPCDIHooks, session: Any) -> dict[str, list[tuple[Any, ...]]]:
+    spell = str.lower if hooks.platform.startswith("clickhouse") else str
+    return {
+        table: [tuple(row) for row in hooks.execute(session, f"DESCRIBE {spell(table)}").fetchall()] for table in TABLES
+    }
+
+
 @contextmanager
 def loaded_warehouse(
     hooks: TPCDIHooks, connection: Any, staging: Path, *, spell: Callable[[str], str] = str
@@ -264,7 +276,21 @@ def loaded_warehouse(
     phases.run_historical_load(hooks.writer_session(connection), staging, runtime=runtime)
     session = hooks.visibility_session(connection)
     try:
+        before = table_shapes(hooks, session)
+        prepare = hooks.platform in PREPARING_PLATFORMS
+        if prepare:
+            hooks.execute(session, f"PREPARE shape_probe AS SELECT * FROM {PREPARED_TABLE}")
         yield Warehouse(hooks, connection, runtime, session, spell)
+        after = table_shapes(hooks, session)
+        changed = [
+            (table, old[:3], new[:3])
+            for table in before
+            for old, new in zip(before[table], after[table], strict=True)
+            if old != new
+        ]
+        assert not changed, f"{len(changed)} columns changed: {changed[:12]}"
+        if prepare:
+            assert hooks.execute(session, "EXECUTE shape_probe").fetchall()
     finally:
         if hasattr(session, "close"):
             session.close()
