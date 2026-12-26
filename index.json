@@ -41442,9 +41442,9 @@
     "duckdb-native-load-glob-characters-wrong-file-20261226": {
       "claim": null,
       "needs": [],
-      "priority": "low",
+      "priority": "medium",
       "status": "open",
-      "title": "Make DuckDB native loads read the named file when its name contains glob characters"
+      "title": "Make DuckDB read the named file when its path contains glob characters"
     },
     "duckdb-parallel-csv-scan-internal-error-20261225": {
       "claim": null,
