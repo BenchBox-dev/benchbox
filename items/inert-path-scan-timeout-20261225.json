@@ -5,6 +5,12 @@
     "The test_inert_paths tests pass unchanged and the timeout is unchanged.",
     "The PR is merged with required CI green and hosted review SHIP, and its shard 0 setup time is recorded."
   ],
+  "acceptance_met": [
+    "The scan output is identical to the baseline on the same commit; the comparison is recorded.",
+    "Median of 3 runs on one machine is at least 2x faster; both numbers are recorded.",
+    "The test_inert_paths tests pass unchanged and the timeout is unchanged.",
+    "The PR is merged with required CI green and hosted review SHIP, and its shard 0 setup time is recorded."
+  ],
   "context": "Approved: owner chose 'file it and fix it now, without raising the limit', choice dialog, 2026-12-25.",
   "description": "## Problem\nThe inert_scan_reads fixture (tests/unit/scripts/conftest.py) calls scan_tree_reads in _project/scripts/inert_paths.py, which parses every Python file it scans. On passing runs the setup took 26 to 46 s (#5339, #5345, #5347, #5348) against a 60 s limit. On #5346 a slow runner passed the limit: 5 tests errored in medium-test (shard 0) while 6,792 passed, and core failed with it. Any PR can hit this.\n\n## Outcome\nThe scan does the same work with the same result in well under half the time, so a slow runner no longer fails it.\n\n## Steps\n1. Save the scan's full output (refs, reads, modules) on develop as the baseline, and profile it.\n2. Remove repeated work: walk each syntax tree once and avoid recomputing per file.\n3. Compare the output with the baseline and measure on the same machine.\n\n## Decision gates\n- The output differs in any entry: stop and fix it; never accept a changed index.\n- Less than 2x faster on the same machine: stop and report the profile to the owner before trying anything larger, such as caching between runs.\n\n## Guardrails\n- Do not raise the 60 s limit, skip or deselect the tests, or narrow the directories scanned.\n- No new dependency.\n- Follow BenchBox AGENTS.md: linked worktree from make worktree-create, commit as Joe Harris <joeharris76@gmail.com>, stage named paths only. Publish through make pr-preflight or make cloud-handoff, then make pr-arm on green required CI and hosted SHIP at the exact head. Never bypass a check, skip a test or post a stand-in review. Report only observed results and name anything not run.",
   "sessions": [
@@ -23,6 +29,14 @@
       "generation": "5ae140c9fa6849b880dba2c2e0e9edd6",
       "op": "take",
       "op_id": "8573d6ea8c9741029ac92c3fd6817d0b",
+      "session_id": "2514d23b03904730aff9362a5ab4f80e"
+    },
+    {
+      "actor": "sqlglot-delivery-queue",
+      "at": "2026-12-26T02:38:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7659a7c5f78f4905aee8d2aa872c483b",
       "session_id": "2514d23b03904730aff9362a5ab4f80e"
     }
   ]
