@@ -41400,6 +41400,15 @@
       "status": "done",
       "title": "DuckDB from_config drops max_temp_directory_size and progress_bar"
     },
+    "duckdb-glob-characters-remaining-reads-20261226": {
+      "claim": null,
+      "needs": [
+        "duckdb-native-load-glob-characters-wrong-file-20261226"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Check the remaining DuckDB reads for glob characters in paths"
+    },
     "duckdb-h2o-template-targets-missing-tables-20261013": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Every listed read is recorded as fixed or safe, with evidence.",
+    "Fixed reads have a test with a neighbouring folder."
+  ],
+  "description": "## Problem\nThe main DuckDB loaders are being fixed to read a path literally when it contains [, ], * or ?. These reads were seen but not checked: TPC-DI (hooks.py and the ETL SQL), data_fetch/logical_hash.py, core/dataframe/benchmark_suite.py and pg_mooncake.py.\n\n## Change\nUse benchbox/utils/duckdb_paths.py where a read takes a file path.\n\n## Decision gates\n- For each read, first show that it can get a user-chosen path. If not, record that and leave it.\n- Keep reads that pass a pattern on purpose.\n\n## Verification rubric\nPass: each read is listed as fixed or safe, and a run[1] folder beside run1 is read correctly where fixed.\nFail: a deliberate pattern stops working, or TPC-DI digests change.\n\n## Guardrails\nLinked worktree; named paths; pinned human identity; no agent attribution; no live runs; never loosen a check; arm only after CI and hosted review pass and the 0.6.1 merge pause has ended.",
+  "sessions": [
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T19:25:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "792b82d51e3c406da6c87bba5ad425b2",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    }
+  ]
+}
