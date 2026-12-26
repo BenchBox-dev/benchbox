@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed DataFrame runs reconverting text tables to Parquet on every run when the same dataset also had Parquet tables."
+    }
+  ]
+}

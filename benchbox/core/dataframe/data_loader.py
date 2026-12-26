@@ -760,7 +760,7 @@ def _parquet_source_entry(source: Path) -> dict[str, Any]:
     import pyarrow.dataset as ds
 
     rows = ds.dataset(source, format="parquet").count_rows()
-    return {"file": source.name, "row_count": rows, "source": source.name}
+    return {"file": str(source.absolute()), "row_count": rows, "source": source.name}
 
 
 def _supported_write_layout(write_config: DataFrameWriteConfiguration | None) -> DataFrameWriteConfiguration | None:
@@ -884,6 +884,14 @@ class DataFrameDataLoader:
             for table in sorted(dialects)
         )
         source_hash = hashlib.md5(f"{source_hash}:{dialect_key}".encode()).hexdigest()[:12]
+        parquet_sources = sorted(
+            str(path.absolute())
+            for paths in source_files.values()
+            for path in paths
+            if detect_data_format(path) == "parquet"
+        )
+        if parquet_sources:
+            source_hash = hashlib.md5(f"{source_hash}:{'|'.join(parquet_sources)}".encode()).hexdigest()[:12]
 
         if layout_requested:
             import json

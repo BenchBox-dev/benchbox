@@ -1161,6 +1161,57 @@ class TestPreparedCacheSourceDigests:
         convert.assert_not_called()
         assert second == first
 
+    @staticmethod
+    def _mixed_sources(root, region="AFRICA", nation="ALGERIA"):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        root.mkdir(exist_ok=True)
+        text = root / "region.tbl"
+        text.write_text(f"1|{region}|c|\n", encoding="utf-8")
+        columnar = root / "nation.parquet"
+        pq.write_table(pa.table({"n_name": [nation]}), columnar)
+        tables = {"region": [text], "nation": [columnar]}
+        _write_source_manifest(root, tables)
+        return tables
+
+    def test_mixed_text_and_parquet_sources_reuse_cache(self, tmp_path):
+        tables = self._mixed_sources(tmp_path)
+        loader = DataFrameDataLoader(platform="datafusion-df", cache_dir=tmp_path / "cache")
+        first = loader.prepare_benchmark_data(self._benchmark(tables), 0.01, data_dir=tmp_path)
+        with patch.object(loader, "_convert_data") as convert:
+            second = loader.prepare_benchmark_data(self._benchmark(tables), 0.01, data_dir=tmp_path)
+        convert.assert_not_called()
+        assert second == first
+        assert second["nation"] == tables["nation"][0]
+
+    @pytest.mark.parametrize("changed", [{"region": "ASIA"}, {"nation": "BRAZIL"}])
+    def test_mixed_sources_reconvert_when_a_source_changes(self, tmp_path, changed):
+        import pyarrow.parquet as pq
+
+        tables = self._mixed_sources(tmp_path)
+        loader = DataFrameDataLoader(platform="datafusion-df", cache_dir=tmp_path / "cache")
+        loader.prepare_benchmark_data(self._benchmark(tables), 0.01, data_dir=tmp_path)
+
+        tables = self._mixed_sources(tmp_path, **changed)
+        with patch.object(loader, "_convert_data", wraps=loader._convert_data) as convert:
+            second = loader.prepare_benchmark_data(self._benchmark(tables), 0.01, data_dir=tmp_path)
+        convert.assert_called_once()
+        expected = {"region": "AFRICA", "nation": "ALGERIA", **changed}
+        assert pq.read_table(second["region"])["r_name"].to_pylist() == [expected["region"]]
+        assert pq.read_table(second["nation"])["n_name"].to_pylist() == [expected["nation"]]
+
+    def test_mixed_sources_cache_does_not_serve_parquet_from_another_directory(self, tmp_path):
+        cache_dir = tmp_path / "cache"
+        loader = DataFrameDataLoader(platform="datafusion-df", cache_dir=cache_dir)
+        original = self._mixed_sources(tmp_path / "original")
+        loader.prepare_benchmark_data(self._benchmark(original), 0.01, data_dir=tmp_path / "original")
+
+        copy = self._mixed_sources(tmp_path / "copy")
+        prepared = loader.prepare_benchmark_data(self._benchmark(copy), 0.01, data_dir=tmp_path / "copy")
+
+        assert prepared["nation"] == copy["nation"][0]
+
     def test_manifest_without_digests_never_reuses_cache(self, tmp_path):
         source = tmp_path / "region.tbl"
         source.write_text("1|AFRICA|c|\n", encoding="utf-8")
