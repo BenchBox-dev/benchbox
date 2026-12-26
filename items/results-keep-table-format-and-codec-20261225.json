@@ -1,6 +1,6 @@
 {
   "acceptance": [
-    "A polars-df and a datafusion-df run on Snappy Parquet record parquet and snappy (tests).",
+    "A datafusion-df run on Snappy Parquet records parquet and snappy. A polars-df run on delimited data records the format and codec of the cache it read (tests).",
     "Loading and exporting a result keeps table_format, table_format_compression and table_format_partition_cols (test; dropped on develop).",
     "compare warns once when the two results used different codecs (test).",
     "Published bundles still validate unchanged.",
@@ -15,6 +15,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "d33b3ed648c24af2a3135d5db1e2ee87",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T01:15:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2a6cda3a23c541d590f9123cca5d1376",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
