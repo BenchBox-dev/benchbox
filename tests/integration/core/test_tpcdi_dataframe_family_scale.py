@@ -22,6 +22,7 @@ from benchbox.core.tpcdi.dataframe.family.runner import FamilyRun
 from benchbox.core.tpcdi.phases import run_historical_load, run_incremental_update, run_initialization
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.result_block import _etl_evidence
+from tests.utilities.optional_engines import require_pyspark
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.resource_heavy, pytest.mark.tpcdi]
 
@@ -70,7 +71,7 @@ def canonical(staging_dir) -> tuple[dict[int, dict[str, pa.Table]], list[tuple]]
 
 def adapter_context(engine: str):
     if engine == "pyspark":
-        pytest.importorskip("pyspark")
+        require_pyspark()
         from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
 
         return PySparkDataFrameAdapter().create_context()
@@ -115,7 +116,7 @@ def datafusion_sql_calls(monkeypatch) -> list[str]:
 
 @pytest.fixture
 def spark_sql_calls(monkeypatch) -> list[str]:
-    pytest.importorskip("pyspark")
+    require_pyspark()
     from pyspark.sql import SparkSession, functions
     from pyspark.sql.classic.dataframe import DataFrame
 

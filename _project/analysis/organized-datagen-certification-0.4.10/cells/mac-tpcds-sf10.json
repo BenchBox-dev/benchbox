@@ -1,0 +1,729 @@
+{
+  "command": [
+    "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+    "-m",
+    "_project.scripts.measure_datagen_organized",
+    "--released-wheel",
+    "~/.cache/ntp/cert/benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+    "--workdir",
+    "~/Developer/benchmark_runs/cert-tpcds-10",
+    "--case",
+    "tpcds",
+    "--scales",
+    "10",
+    "--runs",
+    "3",
+    "--timeout",
+    "900",
+    "--validation-timeout",
+    "3600",
+    "--report",
+    "~/.cache/ntp/cert/mac/tpcds-10.json"
+  ],
+  "started_at": "2026-12-26T10:00:51.465594+00:00",
+  "host": {
+    "key": "macos-arm64",
+    "hostname": "redacted",
+    "platform": "macOS-27.0.1-arm64-arm-64bit",
+    "cpu_model": "Apple M4",
+    "cpus": 10,
+    "loadavg_start": [
+      2.05615234375,
+      2.58837890625,
+      2.70849609375
+    ],
+    "free_disk_bytes": 167354896384,
+    "storage": {
+      "workdir": "~/Developer/benchmark_runs/cert-tpcds-10",
+      "target": "/System/Volumes/Data",
+      "source": "/dev/disk3s5",
+      "fstype": "apfs",
+      "system_data_volume": true
+    },
+    "python": "3.12.15",
+    "github": {
+      "GITHUB_RUN_ID": null,
+      "GITHUB_RUN_ATTEMPT": null,
+      "GITHUB_JOB": null,
+      "RUNNER_NAME": null,
+      "ImageVersion": null
+    }
+  },
+  "evidence": {
+    "wheel": {
+      "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+      "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+      "version": "0.4.10"
+    },
+    "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+    "source_dirty": false,
+    "hostname": "redacted",
+    "cpu_model": "Apple M4"
+  },
+  "limitations": [
+    "Both arms write Zstandard. The plain Parquet budgets were measured with Snappy and are unchanged.",
+    "One Python bytecode cache serves every worker of the run and both arms of each case are run once, untimed, at SF 0.01 before its first timed sample, so the timed window excludes compiling Python source."
+  ],
+  "settings": {
+    "codec": "zstd",
+    "row_group_rows": 122880,
+    "runs": 3,
+    "worker_timeout_s": 900.0,
+    "validation_timeout_s": 3600.0,
+    "validation_memory_limit_mib": 3072,
+    "cleared_thread_env": [
+      "RAYON_NUM_THREADS",
+      "RAYON_RS_NUM_CPUS",
+      "OMP_NUM_THREADS",
+      "OMP_THREAD_LIMIT",
+      "ARROW_IO_THREADS"
+    ],
+    "budget_basis": "2x the plain Parquet budgets of docs/internal/adr/adr-benchbox-datagen.md: median wall time and every sample's peak RSS.",
+    "rss_accounting": "The larger of the worker OS high-water mark at work completion and the process-tree peak sampled every 20 ms during the work window.",
+    "diagnostic_reason": null
+  },
+  "complete": true,
+  "ok": true,
+  "run_failures": [],
+  "warmup_failures": [],
+  "results": [
+    {
+      "case": "tpcds",
+      "scale": 10.0,
+      "table": "store_sales",
+      "layout": {
+        "mode": "z_order",
+        "spec": {
+          "version": 1,
+          "parquet": {
+            "row_group_rows": 122880
+          },
+          "clustering": {
+            "method": "zorder",
+            "columns": [
+              "ss_sold_date_sk",
+              "ss_item_sk"
+            ],
+            "bits_per_column": 64
+          }
+        }
+      },
+      "plain_budget": [
+        40.0,
+        2048
+      ],
+      "organized_budget": [
+        80.0,
+        4096
+      ],
+      "verdict": "pass",
+      "detail": "median wall 15.94 s and peak RSS 1218 MiB are within budget",
+      "samples": [
+        {
+          "arm": "plain",
+          "repetition": 0,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "tpcds",
+            "10.0",
+            "~/Developer/benchmark_runs/cert-tpcds-10/tpcds-tn1xfno7/plain",
+            "plain"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            2.29150390625,
+            2.6279296875,
+            2.7216796875
+          ],
+          "free_disk_before_bytes": 167296159744,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 12.290008916985244,
+          "sampled_tree_peak_rss_mib": 1036.984375,
+          "peak_scratch_bytes": 3798437200,
+          "free_disk_after_bytes": 163470249984,
+          "loadavg_end": [
+            2.85498046875,
+            2.73828125,
+            2.759765625
+          ],
+          "data": "data",
+          "wall_s": 11.559025999857113,
+          "worker_setup_peak_rss_mib": 144.609375,
+          "worker_peak_rss_mib": 1041.421875,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-go44xvfw/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 1041.421875,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "2c085bc711770c3eeb725ef19617a0b636f072a44cd84dc772892ebf71cd232f",
+            "call_center.parquet": "532ff65db186917b88aae50c4b26b878bd4551e99c6cb021413b1ffd4c2356f4",
+            "catalog_page.parquet": "018decc626b5f0b2fa4c0d88fa090faaacbadbde2703a79c2b56aa256fc32a04",
+            "catalog_returns.parquet": "ffce77da3d50331988c2081d53ee9d40054965ec52f0e89034e7fa8b66d1a967",
+            "catalog_sales.parquet": "9059689742676fa3af14ab1073f038743ea58efd27d7f6d87c8411b120739764",
+            "customer.parquet": "b8c43e67649f4eb03a3d8e3282915eb74cfcdca40fee6e76afd382b5af3ab44a",
+            "customer_address.parquet": "0dedb016272dac498b935fbc48139b81920cc3e8201206730ed4581a915a872b",
+            "customer_demographics.parquet": "ab434013f139b612d442e5c274eaadca2aa06f9757f98beb6d5d06cb828b8bf0",
+            "date_dim.parquet": "2b05f47a6f4971ec739f048d5e763401229e7e8edc4c961cc8e946b7a61f5023",
+            "household_demographics.parquet": "a84fec6cb95141aea9c35356b95059a3f5ac0a37178c072b23d8f3b80fb8a16c",
+            "income_band.parquet": "85a75bbc879721e9562f169d0fad021895371a16ab920cd4ad88c56ca6a3e798",
+            "inventory.parquet": "b4ac34333ea18516177ed734d7486def360e665e2d1409adbd9a4b7919c61d82",
+            "item.parquet": "e43dc894508a3b5125a58479fe81c0c420a3c0565d66cb8c10ff730a1f581efe",
+            "promotion.parquet": "aae142f665490b7d3b9e6ffccc1e1dce5b087bd9c604ada6cdf390207cdb0dd0",
+            "reason.parquet": "68ab83d2c91cf37529d47add0b6ba133785a2f4aaacc962434561de0a00ef907",
+            "ship_mode.parquet": "7c6cc51d8fb3931f3f05eb190d0af9d8119f74c2d73c5db7fc1b431d60497bdb",
+            "store.parquet": "90606095c13119959f686cb15eb2c1340c30d290c22b9c47bfbde7dd6a5677ca",
+            "store_returns.parquet": "bcd89fbe150f49401aaac0f0c91a42a8ca575512015c7c49b47d8609f757805f",
+            "store_sales.parquet": "a451323f854c5616729199af9904fc706194b493ee7c3925d56e57f612478e7c",
+            "time_dim.parquet": "6b52f3b7a6116c283a37eeae544c2fa027616abc67a25d726d85ce81e2d655f2",
+            "warehouse.parquet": "51fedc8c9974a98541ae6fd13900c644f083c6be568b96de8d331286508b7214",
+            "web_page.parquet": "1c73e73800b06b4ce23e76c6c838935aa3cffb3e13f174c8b851042740c66f19",
+            "web_returns.parquet": "a2fc02bd757cfc48b6c21d10eba2c53deee46ea65f020feff4b87394ffb7fe4f",
+            "web_sales.parquet": "cf93a627958bc5261747ad4edbbfba6d3e0bbcbc998d5d3d5baa237c3a8ff1a6",
+            "web_site.parquet": "2700e567383d52a175300ae386babebaf355f65d543c2f894fc36f7d88e8d44a"
+          }
+        },
+        {
+          "arm": "organized",
+          "repetition": 0,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "tpcds",
+            "10.0",
+            "~/Developer/benchmark_runs/cert-tpcds-10/tpcds-tn1xfno7/organized",
+            "organized"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            2.85498046875,
+            2.73828125,
+            2.759765625
+          ],
+          "free_disk_before_bytes": 163468992512,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 16.564903000136837,
+          "sampled_tree_peak_rss_mib": 1152.0625,
+          "peak_scratch_bytes": 4363604995,
+          "free_disk_after_bytes": 159053680640,
+          "loadavg_end": [
+            5.47509765625,
+            3.3125,
+            2.96240234375
+          ],
+          "data": "data",
+          "wall_s": 15.59919249988161,
+          "worker_setup_peak_rss_mib": 144.546875,
+          "worker_peak_rss_mib": 1152.078125,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-go44xvfw/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 1152.078125,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "e448fc18c331eba414e7da1e9cfd09f4f80965be39c3fb0f2bbc56225acb7b7f",
+            "call_center.parquet": "532ff65db186917b88aae50c4b26b878bd4551e99c6cb021413b1ffd4c2356f4",
+            "catalog_page.parquet": "018decc626b5f0b2fa4c0d88fa090faaacbadbde2703a79c2b56aa256fc32a04",
+            "catalog_returns.parquet": "ffce77da3d50331988c2081d53ee9d40054965ec52f0e89034e7fa8b66d1a967",
+            "catalog_sales.parquet": "9059689742676fa3af14ab1073f038743ea58efd27d7f6d87c8411b120739764",
+            "customer.parquet": "b8c43e67649f4eb03a3d8e3282915eb74cfcdca40fee6e76afd382b5af3ab44a",
+            "customer_address.parquet": "0dedb016272dac498b935fbc48139b81920cc3e8201206730ed4581a915a872b",
+            "customer_demographics.parquet": "ab434013f139b612d442e5c274eaadca2aa06f9757f98beb6d5d06cb828b8bf0",
+            "date_dim.parquet": "2b05f47a6f4971ec739f048d5e763401229e7e8edc4c961cc8e946b7a61f5023",
+            "household_demographics.parquet": "a84fec6cb95141aea9c35356b95059a3f5ac0a37178c072b23d8f3b80fb8a16c",
+            "income_band.parquet": "85a75bbc879721e9562f169d0fad021895371a16ab920cd4ad88c56ca6a3e798",
+            "inventory.parquet": "b4ac34333ea18516177ed734d7486def360e665e2d1409adbd9a4b7919c61d82",
+            "item.parquet": "e43dc894508a3b5125a58479fe81c0c420a3c0565d66cb8c10ff730a1f581efe",
+            "promotion.parquet": "aae142f665490b7d3b9e6ffccc1e1dce5b087bd9c604ada6cdf390207cdb0dd0",
+            "reason.parquet": "68ab83d2c91cf37529d47add0b6ba133785a2f4aaacc962434561de0a00ef907",
+            "ship_mode.parquet": "7c6cc51d8fb3931f3f05eb190d0af9d8119f74c2d73c5db7fc1b431d60497bdb",
+            "store.parquet": "90606095c13119959f686cb15eb2c1340c30d290c22b9c47bfbde7dd6a5677ca",
+            "store_returns.parquet": "bcd89fbe150f49401aaac0f0c91a42a8ca575512015c7c49b47d8609f757805f",
+            "store_sales.parquet": "42f709f6e69393d1476771d4b3a1c40da13ccf636e6df8345089e1826126eabb",
+            "time_dim.parquet": "6b52f3b7a6116c283a37eeae544c2fa027616abc67a25d726d85ce81e2d655f2",
+            "warehouse.parquet": "51fedc8c9974a98541ae6fd13900c644f083c6be568b96de8d331286508b7214",
+            "web_page.parquet": "1c73e73800b06b4ce23e76c6c838935aa3cffb3e13f174c8b851042740c66f19",
+            "web_returns.parquet": "a2fc02bd757cfc48b6c21d10eba2c53deee46ea65f020feff4b87394ffb7fe4f",
+            "web_sales.parquet": "cf93a627958bc5261747ad4edbbfba6d3e0bbcbc998d5d3d5baa237c3a8ff1a6",
+            "web_site.parquet": "2700e567383d52a175300ae386babebaf355f65d543c2f894fc36f7d88e8d44a"
+          },
+          "validation": {
+            "table_rows": {
+              "call_center": 24,
+              "catalog_page": 12000,
+              "catalog_returns": 1439749,
+              "catalog_sales": 14401261,
+              "customer": 500000,
+              "customer_address": 250000,
+              "customer_demographics": 1920800,
+              "date_dim": 73049,
+              "household_demographics": 7200,
+              "income_band": 20,
+              "inventory": 133110000,
+              "item": 102000,
+              "promotion": 500,
+              "reason": 75,
+              "ship_mode": 20,
+              "store": 102,
+              "store_returns": 2875432,
+              "store_sales": 28800991,
+              "time_dim": 86400,
+              "warehouse": 10,
+              "web_page": 200,
+              "web_returns": 719217,
+              "web_sales": 7197566,
+              "web_site": 42
+            },
+            "organized_files": 1,
+            "method": "full",
+            "memory_limit_mib": 3072,
+            "spill_directory": "~/Developer/benchmark_runs/cert-tpcds-10/tpcds-tn1xfno7/validation/spill",
+            "seconds": 88.3524655001238
+          },
+          "peak_validation_spill_bytes": 3036020736
+        },
+        {
+          "arm": "organized",
+          "repetition": 1,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "tpcds",
+            "10.0",
+            "~/Developer/benchmark_runs/cert-tpcds-10/tpcds-vkqqf671/organized",
+            "organized"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            14.18701171875,
+            6.49755859375,
+            4.19775390625
+          ],
+          "free_disk_before_bytes": 165616566272,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 17.04260287503712,
+          "sampled_tree_peak_rss_mib": 1201.625,
+          "peak_scratch_bytes": 4363604990,
+          "free_disk_after_bytes": 161190232064,
+          "loadavg_end": [
+            13.24609375,
+            6.68115234375,
+            4.3037109375
+          ],
+          "data": "data",
+          "wall_s": 15.942028249846771,
+          "worker_setup_peak_rss_mib": 144.65625,
+          "worker_peak_rss_mib": 1207.5,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-go44xvfw/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 1207.5,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "e448fc18c331eba414e7da1e9cfd09f4f80965be39c3fb0f2bbc56225acb7b7f",
+            "call_center.parquet": "532ff65db186917b88aae50c4b26b878bd4551e99c6cb021413b1ffd4c2356f4",
+            "catalog_page.parquet": "018decc626b5f0b2fa4c0d88fa090faaacbadbde2703a79c2b56aa256fc32a04",
+            "catalog_returns.parquet": "ffce77da3d50331988c2081d53ee9d40054965ec52f0e89034e7fa8b66d1a967",
+            "catalog_sales.parquet": "9059689742676fa3af14ab1073f038743ea58efd27d7f6d87c8411b120739764",
+            "customer.parquet": "b8c43e67649f4eb03a3d8e3282915eb74cfcdca40fee6e76afd382b5af3ab44a",
+            "customer_address.parquet": "0dedb016272dac498b935fbc48139b81920cc3e8201206730ed4581a915a872b",
+            "customer_demographics.parquet": "ab434013f139b612d442e5c274eaadca2aa06f9757f98beb6d5d06cb828b8bf0",
+            "date_dim.parquet": "2b05f47a6f4971ec739f048d5e763401229e7e8edc4c961cc8e946b7a61f5023",
+            "household_demographics.parquet": "a84fec6cb95141aea9c35356b95059a3f5ac0a37178c072b23d8f3b80fb8a16c",
+            "income_band.parquet": "85a75bbc879721e9562f169d0fad021895371a16ab920cd4ad88c56ca6a3e798",
+            "inventory.parquet": "b4ac34333ea18516177ed734d7486def360e665e2d1409adbd9a4b7919c61d82",
+            "item.parquet": "e43dc894508a3b5125a58479fe81c0c420a3c0565d66cb8c10ff730a1f581efe",
+            "promotion.parquet": "aae142f665490b7d3b9e6ffccc1e1dce5b087bd9c604ada6cdf390207cdb0dd0",
+            "reason.parquet": "68ab83d2c91cf37529d47add0b6ba133785a2f4aaacc962434561de0a00ef907",
+            "ship_mode.parquet": "7c6cc51d8fb3931f3f05eb190d0af9d8119f74c2d73c5db7fc1b431d60497bdb",
+            "store.parquet": "90606095c13119959f686cb15eb2c1340c30d290c22b9c47bfbde7dd6a5677ca",
+            "store_returns.parquet": "bcd89fbe150f49401aaac0f0c91a42a8ca575512015c7c49b47d8609f757805f",
+            "store_sales.parquet": "42f709f6e69393d1476771d4b3a1c40da13ccf636e6df8345089e1826126eabb",
+            "time_dim.parquet": "6b52f3b7a6116c283a37eeae544c2fa027616abc67a25d726d85ce81e2d655f2",
+            "warehouse.parquet": "51fedc8c9974a98541ae6fd13900c644f083c6be568b96de8d331286508b7214",
+            "web_page.parquet": "1c73e73800b06b4ce23e76c6c838935aa3cffb3e13f174c8b851042740c66f19",
+            "web_returns.parquet": "a2fc02bd757cfc48b6c21d10eba2c53deee46ea65f020feff4b87394ffb7fe4f",
+            "web_sales.parquet": "cf93a627958bc5261747ad4edbbfba6d3e0bbcbc998d5d3d5baa237c3a8ff1a6",
+            "web_site.parquet": "2700e567383d52a175300ae386babebaf355f65d543c2f894fc36f7d88e8d44a"
+          },
+          "validation": {
+            "method": "sha256",
+            "validated_repetition": 0
+          }
+        },
+        {
+          "arm": "plain",
+          "repetition": 1,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "tpcds",
+            "10.0",
+            "~/Developer/benchmark_runs/cert-tpcds-10/tpcds-vkqqf671/plain",
+            "plain"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            12.42529296875,
+            6.61962890625,
+            4.2958984375
+          ],
+          "free_disk_before_bytes": 161189502976,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 13.538081916980445,
+          "sampled_tree_peak_rss_mib": 1085.40625,
+          "peak_scratch_bytes": 3798437195,
+          "free_disk_after_bytes": 157019140096,
+          "loadavg_end": [
+            10.9150390625,
+            6.57177734375,
+            4.3193359375
+          ],
+          "data": "data",
+          "wall_s": 12.582578500034288,
+          "worker_setup_peak_rss_mib": 144.53125,
+          "worker_peak_rss_mib": 1085.75,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-go44xvfw/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 1085.75,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "2c085bc711770c3eeb725ef19617a0b636f072a44cd84dc772892ebf71cd232f",
+            "call_center.parquet": "532ff65db186917b88aae50c4b26b878bd4551e99c6cb021413b1ffd4c2356f4",
+            "catalog_page.parquet": "018decc626b5f0b2fa4c0d88fa090faaacbadbde2703a79c2b56aa256fc32a04",
+            "catalog_returns.parquet": "ffce77da3d50331988c2081d53ee9d40054965ec52f0e89034e7fa8b66d1a967",
+            "catalog_sales.parquet": "9059689742676fa3af14ab1073f038743ea58efd27d7f6d87c8411b120739764",
+            "customer.parquet": "b8c43e67649f4eb03a3d8e3282915eb74cfcdca40fee6e76afd382b5af3ab44a",
+            "customer_address.parquet": "0dedb016272dac498b935fbc48139b81920cc3e8201206730ed4581a915a872b",
+            "customer_demographics.parquet": "ab434013f139b612d442e5c274eaadca2aa06f9757f98beb6d5d06cb828b8bf0",
+            "date_dim.parquet": "2b05f47a6f4971ec739f048d5e763401229e7e8edc4c961cc8e946b7a61f5023",
+            "household_demographics.parquet": "a84fec6cb95141aea9c35356b95059a3f5ac0a37178c072b23d8f3b80fb8a16c",
+            "income_band.parquet": "85a75bbc879721e9562f169d0fad021895371a16ab920cd4ad88c56ca6a3e798",
+            "inventory.parquet": "b4ac34333ea18516177ed734d7486def360e665e2d1409adbd9a4b7919c61d82",
+            "item.parquet": "e43dc894508a3b5125a58479fe81c0c420a3c0565d66cb8c10ff730a1f581efe",
+            "promotion.parquet": "aae142f665490b7d3b9e6ffccc1e1dce5b087bd9c604ada6cdf390207cdb0dd0",
+            "reason.parquet": "68ab83d2c91cf37529d47add0b6ba133785a2f4aaacc962434561de0a00ef907",
+            "ship_mode.parquet": "7c6cc51d8fb3931f3f05eb190d0af9d8119f74c2d73c5db7fc1b431d60497bdb",
+            "store.parquet": "90606095c13119959f686cb15eb2c1340c30d290c22b9c47bfbde7dd6a5677ca",
+            "store_returns.parquet": "bcd89fbe150f49401aaac0f0c91a42a8ca575512015c7c49b47d8609f757805f",
+            "store_sales.parquet": "a451323f854c5616729199af9904fc706194b493ee7c3925d56e57f612478e7c",
+            "time_dim.parquet": "6b52f3b7a6116c283a37eeae544c2fa027616abc67a25d726d85ce81e2d655f2",
+            "warehouse.parquet": "51fedc8c9974a98541ae6fd13900c644f083c6be568b96de8d331286508b7214",
+            "web_page.parquet": "1c73e73800b06b4ce23e76c6c838935aa3cffb3e13f174c8b851042740c66f19",
+            "web_returns.parquet": "a2fc02bd757cfc48b6c21d10eba2c53deee46ea65f020feff4b87394ffb7fe4f",
+            "web_sales.parquet": "cf93a627958bc5261747ad4edbbfba6d3e0bbcbc998d5d3d5baa237c3a8ff1a6",
+            "web_site.parquet": "2700e567383d52a175300ae386babebaf355f65d543c2f894fc36f7d88e8d44a"
+          }
+        },
+        {
+          "arm": "plain",
+          "repetition": 2,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "tpcds",
+            "10.0",
+            "~/Developer/benchmark_runs/cert-tpcds-10/tpcds-xi85yptv/plain",
+            "plain"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            10.9150390625,
+            6.57177734375,
+            4.3193359375
+          ],
+          "free_disk_before_bytes": 165237047296,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 14.132441750029102,
+          "sampled_tree_peak_rss_mib": 1099.171875,
+          "peak_scratch_bytes": 3798437199,
+          "free_disk_after_bytes": 160751435776,
+          "loadavg_end": [
+            13.0029296875,
+            7.2578125,
+            4.60400390625
+          ],
+          "data": "data",
+          "wall_s": 12.769344958942384,
+          "worker_setup_peak_rss_mib": 144.640625,
+          "worker_peak_rss_mib": 1103.15625,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-go44xvfw/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 1103.15625,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "2c085bc711770c3eeb725ef19617a0b636f072a44cd84dc772892ebf71cd232f",
+            "call_center.parquet": "532ff65db186917b88aae50c4b26b878bd4551e99c6cb021413b1ffd4c2356f4",
+            "catalog_page.parquet": "018decc626b5f0b2fa4c0d88fa090faaacbadbde2703a79c2b56aa256fc32a04",
+            "catalog_returns.parquet": "ffce77da3d50331988c2081d53ee9d40054965ec52f0e89034e7fa8b66d1a967",
+            "catalog_sales.parquet": "9059689742676fa3af14ab1073f038743ea58efd27d7f6d87c8411b120739764",
+            "customer.parquet": "b8c43e67649f4eb03a3d8e3282915eb74cfcdca40fee6e76afd382b5af3ab44a",
+            "customer_address.parquet": "0dedb016272dac498b935fbc48139b81920cc3e8201206730ed4581a915a872b",
+            "customer_demographics.parquet": "ab434013f139b612d442e5c274eaadca2aa06f9757f98beb6d5d06cb828b8bf0",
+            "date_dim.parquet": "2b05f47a6f4971ec739f048d5e763401229e7e8edc4c961cc8e946b7a61f5023",
+            "household_demographics.parquet": "a84fec6cb95141aea9c35356b95059a3f5ac0a37178c072b23d8f3b80fb8a16c",
+            "income_band.parquet": "85a75bbc879721e9562f169d0fad021895371a16ab920cd4ad88c56ca6a3e798",
+            "inventory.parquet": "b4ac34333ea18516177ed734d7486def360e665e2d1409adbd9a4b7919c61d82",
+            "item.parquet": "e43dc894508a3b5125a58479fe81c0c420a3c0565d66cb8c10ff730a1f581efe",
+            "promotion.parquet": "aae142f665490b7d3b9e6ffccc1e1dce5b087bd9c604ada6cdf390207cdb0dd0",
+            "reason.parquet": "68ab83d2c91cf37529d47add0b6ba133785a2f4aaacc962434561de0a00ef907",
+            "ship_mode.parquet": "7c6cc51d8fb3931f3f05eb190d0af9d8119f74c2d73c5db7fc1b431d60497bdb",
+            "store.parquet": "90606095c13119959f686cb15eb2c1340c30d290c22b9c47bfbde7dd6a5677ca",
+            "store_returns.parquet": "bcd89fbe150f49401aaac0f0c91a42a8ca575512015c7c49b47d8609f757805f",
+            "store_sales.parquet": "a451323f854c5616729199af9904fc706194b493ee7c3925d56e57f612478e7c",
+            "time_dim.parquet": "6b52f3b7a6116c283a37eeae544c2fa027616abc67a25d726d85ce81e2d655f2",
+            "warehouse.parquet": "51fedc8c9974a98541ae6fd13900c644f083c6be568b96de8d331286508b7214",
+            "web_page.parquet": "1c73e73800b06b4ce23e76c6c838935aa3cffb3e13f174c8b851042740c66f19",
+            "web_returns.parquet": "a2fc02bd757cfc48b6c21d10eba2c53deee46ea65f020feff4b87394ffb7fe4f",
+            "web_sales.parquet": "cf93a627958bc5261747ad4edbbfba6d3e0bbcbc998d5d3d5baa237c3a8ff1a6",
+            "web_site.parquet": "2700e567383d52a175300ae386babebaf355f65d543c2f894fc36f7d88e8d44a"
+          }
+        },
+        {
+          "arm": "organized",
+          "repetition": 2,
+          "command": [
+            "~/Developer/worktrees/BenchBox.wt-chore-organized-datagen-cert-0-4-10-b/.venv/bin/python",
+            "-s",
+            "-m",
+            "_project.scripts.measure_datagen_organized",
+            "_worker",
+            "tpcds",
+            "10.0",
+            "~/Developer/benchmark_runs/cert-tpcds-10/tpcds-xi85yptv/organized",
+            "organized"
+          ],
+          "clock": "benchbox.utils.clock.mono_time",
+          "loadavg_start": [
+            13.0029296875,
+            7.2578125,
+            4.60400390625
+          ],
+          "free_disk_before_bytes": 160749125632,
+          "entries_before_run": 0,
+          "worker_returncode": 0,
+          "subprocess_wall_s": 17.220478834118694,
+          "sampled_tree_peak_rss_mib": 1217.734375,
+          "peak_scratch_bytes": 4363604990,
+          "free_disk_after_bytes": 156335828992,
+          "loadavg_end": [
+            17.11669921875,
+            8.43896484375,
+            5.07080078125
+          ],
+          "data": "data",
+          "wall_s": 16.28291541687213,
+          "worker_setup_peak_rss_mib": 144.5625,
+          "worker_peak_rss_mib": 1217.875,
+          "cpu_scope": {
+            "cpu_capacity": null,
+            "available_cpus": 10,
+            "affinity": null,
+            "arrow_cpu_pool": 10,
+            "arrow_io_pool": 8,
+            "arrow_memory_pool": "mimalloc"
+          },
+          "pyarrow": "24.0.0",
+          "backend_version": "0.4.10",
+          "backend_module": "$TMPDIR/organized-wheel-go44xvfw/benchbox_datagen/__init__.py",
+          "reported_parallel": 1,
+          "reported_seed": null,
+          "peak_rss_mib": 1217.875,
+          "evidence": {
+            "wheel": {
+              "archive": "benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl",
+              "sha256": "b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621",
+              "version": "0.4.10"
+            },
+            "source_revision": "d25c285cec96a0d0c2e6a1eca39dadf253f3a4bd",
+            "source_dirty": false,
+            "hostname": "redacted",
+            "cpu_model": "Apple M4",
+            "workers": 10
+          },
+          "sha256": {
+            "_datagen_manifest.json": "e448fc18c331eba414e7da1e9cfd09f4f80965be39c3fb0f2bbc56225acb7b7f",
+            "call_center.parquet": "532ff65db186917b88aae50c4b26b878bd4551e99c6cb021413b1ffd4c2356f4",
+            "catalog_page.parquet": "018decc626b5f0b2fa4c0d88fa090faaacbadbde2703a79c2b56aa256fc32a04",
+            "catalog_returns.parquet": "ffce77da3d50331988c2081d53ee9d40054965ec52f0e89034e7fa8b66d1a967",
+            "catalog_sales.parquet": "9059689742676fa3af14ab1073f038743ea58efd27d7f6d87c8411b120739764",
+            "customer.parquet": "b8c43e67649f4eb03a3d8e3282915eb74cfcdca40fee6e76afd382b5af3ab44a",
+            "customer_address.parquet": "0dedb016272dac498b935fbc48139b81920cc3e8201206730ed4581a915a872b",
+            "customer_demographics.parquet": "ab434013f139b612d442e5c274eaadca2aa06f9757f98beb6d5d06cb828b8bf0",
+            "date_dim.parquet": "2b05f47a6f4971ec739f048d5e763401229e7e8edc4c961cc8e946b7a61f5023",
+            "household_demographics.parquet": "a84fec6cb95141aea9c35356b95059a3f5ac0a37178c072b23d8f3b80fb8a16c",
+            "income_band.parquet": "85a75bbc879721e9562f169d0fad021895371a16ab920cd4ad88c56ca6a3e798",
+            "inventory.parquet": "b4ac34333ea18516177ed734d7486def360e665e2d1409adbd9a4b7919c61d82",
+            "item.parquet": "e43dc894508a3b5125a58479fe81c0c420a3c0565d66cb8c10ff730a1f581efe",
+            "promotion.parquet": "aae142f665490b7d3b9e6ffccc1e1dce5b087bd9c604ada6cdf390207cdb0dd0",
+            "reason.parquet": "68ab83d2c91cf37529d47add0b6ba133785a2f4aaacc962434561de0a00ef907",
+            "ship_mode.parquet": "7c6cc51d8fb3931f3f05eb190d0af9d8119f74c2d73c5db7fc1b431d60497bdb",
+            "store.parquet": "90606095c13119959f686cb15eb2c1340c30d290c22b9c47bfbde7dd6a5677ca",
+            "store_returns.parquet": "bcd89fbe150f49401aaac0f0c91a42a8ca575512015c7c49b47d8609f757805f",
+            "store_sales.parquet": "42f709f6e69393d1476771d4b3a1c40da13ccf636e6df8345089e1826126eabb",
+            "time_dim.parquet": "6b52f3b7a6116c283a37eeae544c2fa027616abc67a25d726d85ce81e2d655f2",
+            "warehouse.parquet": "51fedc8c9974a98541ae6fd13900c644f083c6be568b96de8d331286508b7214",
+            "web_page.parquet": "1c73e73800b06b4ce23e76c6c838935aa3cffb3e13f174c8b851042740c66f19",
+            "web_returns.parquet": "a2fc02bd757cfc48b6c21d10eba2c53deee46ea65f020feff4b87394ffb7fe4f",
+            "web_sales.parquet": "cf93a627958bc5261747ad4edbbfba6d3e0bbcbc998d5d3d5baa237c3a8ff1a6",
+            "web_site.parquet": "2700e567383d52a175300ae386babebaf355f65d543c2f894fc36f7d88e8d44a"
+          },
+          "validation": {
+            "method": "sha256",
+            "validated_repetition": 0
+          }
+        }
+      ],
+      "summaries": {
+        "plain": {
+          "median_wall_s": 12.582578500034288,
+          "max_peak_rss_mib": 1103.15625
+        },
+        "organized": {
+          "median_wall_s": 15.942028249846771,
+          "max_peak_rss_mib": 1217.875
+        }
+      },
+      "organized_to_plain": {
+        "median_wall_s": 1.2669921550502012,
+        "max_peak_rss_mib": 1.1039913883459391
+      },
+      "execution_order": [
+        "plain",
+        "organized",
+        "organized",
+        "plain",
+        "plain",
+        "organized"
+      ]
+    }
+  ]
+}
