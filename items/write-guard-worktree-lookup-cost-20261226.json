@@ -17,6 +17,7 @@
     "Verify: the pull request is merged to develop with the required checks and review green, and the merge commit is recorded here.",
     "Guardrails: every supported edit format, the override variables and fail-open behaviour stay as they are; no cache outlives one guard process; no gate is bypassed and no stand-in review is posted by an agent."
   ],
+  "closing_note": "PR #5401 merged to develop as db3548b290 with CI and the hosted review green. The review found that listing worktrees from inside .git could fail Git's ownership check and silently allow a primary-clone write; commit 59766b27de fixes it with --git-dir and a regression test. 236 focused tests passed on that commit. The timings in the context were measured on 818ec49d2c, before that one-line fix, and were not repeated. One-file edits are not faster.",
   "context": "Agreed with an independent reviewer on 2026-12-26. Residual worktree gap 2 (release-line refspec) is separate work on worktree-and-primary-clone-guard-residual-gaps-20261118.\n\n2026-12-26 evidence, commit 818ec49d2c, PR #5401. 235 tests passed across the two named files; ruff and make comment-policy-check are clean. In a scratch repository, a ten-folder edit made 10 worktree listings and 22 Git calls before, 1 and 13 after; with a primary target added, 11 and 24 before, 1 and 13 after, still refused. Medians of 11 alternating runs on a busy machine with 202 registered worktrees, before and after: one file 281 and 299 ms; ten files in one folder 1371 and 264 ms; ten folders, early worktree 963 and 439 ms; ten folders, late worktree 1096 and 480 ms; nine linked plus one primary 935 and 415 ms. One-file edits are not faster.",
   "decisions": [
     {
@@ -70,6 +71,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2829be0b04e24fc68c63e95166302223",
+      "session_id": "c1c6bb171e914df2bf34c38c877ec3bd"
+    },
+    {
+      "actor": "write-guard-20261226",
+      "at": "2026-12-26T18:30:24Z",
+      "client": "omp-coding-agent",
+      "generation": "7472cb8e5af74c0e95041d536016bb95",
+      "op": "finish",
+      "op_id": "b3fea8c793054b218233ec0ecdffeb3f",
       "session_id": "c1c6bb171e914df2bf34c38c877ec3bd"
     }
   ]

@@ -75207,15 +75207,10 @@
       "title": "Prove the primary-clone write guard blocks writes in Gemini CLI"
     },
     "write-guard-worktree-lookup-cost-20261226": {
-      "claim": {
-        "expires_at": "2026-12-27T17:32:15Z",
-        "generation": "7472cb8e5af74c0e95041d536016bb95",
-        "renewals": 0,
-        "worker": "write-guard-20261226"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Look up Git worktrees once per write-guard call and correct its documented limits"
     },
     "write-primitives-adversarial-code-review-and-hardening": {
