@@ -212,12 +212,14 @@ def test_view_text_that_does_not_parse_is_refused(sql):
         DuckDBAdapter().refuse_unwritten_views([("nation", sql)], ["nation"])
 
 
-@pytest.mark.parametrize(
-    "scan",
-    [
-        "read_parquet('/d/a.parquet', (hive_partitioning = CAST('f' AS BOOLEAN)))",
-        "read_parquet(main.list_value('/d/a.parquet', '/d/b.parquet'), (hive_partitioning = CAST('f' AS BOOLEAN)))",
-    ],
-)
-def test_view_text_printed_by_duckdb_1_5_is_recognised(scan):
-    DuckDBAdapter().refuse_unwritten_views([("nation", f"CREATE VIEW nation AS SELECT * FROM {scan};")], ["nation"])
+def test_only_the_user_view_is_named_among_views_printed_by_duckdb_1_5():
+    scans = {
+        "region": "read_parquet('/d/a.parquet', (hive_partitioning = CAST('f' AS BOOLEAN)))",
+        "supplier": "read_parquet(main.list_value('/d/a.parquet', '/d/b.parquet'), "
+        "(hive_partitioning = CAST('f' AS BOOLEAN)))",
+        "nation": "read_parquet('/d/a.parquet', hive_partitioning := CAST('f' AS BOOLEAN))",
+    }
+    views = [(name, f"CREATE VIEW {name} AS SELECT * FROM {scan};") for name, scan in scans.items()]
+
+    with pytest.raises(RuntimeError, match=r"will not replace the view\(s\) nation:"):
+        DuckDBAdapter().refuse_unwritten_views(views, scans)
