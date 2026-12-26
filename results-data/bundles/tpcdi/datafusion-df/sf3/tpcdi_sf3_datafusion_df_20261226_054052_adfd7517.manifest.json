@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpcdi_sf3_datafusion_df_20261226_054052_adfd7517.json",
+  "bundle_hash": "341f295b4299fe7cd5b0f988421805a0999c002fb37d57810c44d04dc4e81a04",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}
