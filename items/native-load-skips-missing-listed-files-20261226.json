@@ -5,7 +5,7 @@
     "A valid Parquet file with zero rows still loads. The rule for zero-byte text files is stated and tested.",
     "Tests go through each platform's load entry point and fail on the old code."
   ],
-  "context": "Decision gate: stop and ask the owner if a supported generator or manifest is found to list files that are legitimately absent. Guardrails: reuse require_source_files from the external-mode fix instead of adding a second check; do not delete or rewrite user files; do not hash or scan file contents; no live cloud runs. Verification: the focused loader tests for each changed platform, then the normal PR checks.",
+  "context": "Decision gate: stop and ask the owner if a supported generator or manifest is found to list files that are legitimately absent. Guardrails: reuse require_source_files from the external-mode fix instead of adding a second check; do not delete or rewrite user files; do not hash or scan file contents; no live cloud runs. Verification: the focused loader tests for each changed platform, then the normal PR checks.\n\nAlso cover native DataFusion in CSV mode. Reported while fixing external mode: it reads only the first file when the listed files are in several folders, and it matches on a shared name prefix, so it can also read an unlisted file. The external path is fixed by exact_local_sources in benchbox/platforms/base/local_sources.py (fix/exact-source-lists); reuse it.",
   "description": "Native loads on several platforms filter the listed source files before loading and drop any that are missing or empty. The load then continues with fewer rows than the dataset holds and no error at that point. External mode refuses the same input once fix/exact-source-lists merges; native mode does not. Found by reading the code, not by a run: redshift.py _filter_valid_files, snowflake.py _filter_valid_files and dataframe/shared_loading.py (the exists() filter before loading). BigQuery, Athena and Polars were reported to do the same and need checking. Databricks skips empty files with only a warning.",
   "sessions": [
     {
@@ -14,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "a5601f3d340c98feb374d02706e76735",
+      "session_id": "223c1cf0c9c042699e98e232b3076584"
+    },
+    {
+      "actor": "external-tables-ci",
+      "at": "2026-12-26T21:57:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6a4acd9b1ec1d4d1817356782ba2b991",
       "session_id": "223c1cf0c9c042699e98e232b3076584"
     }
   ]
