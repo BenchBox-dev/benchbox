@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed install commands printed by the CLI, such as by `benchbox platforms status` and `benchbox platforms check`, losing the extra in square brackets (`uv add 'benchbox[hardcharger]'` appeared as `uv add 'benchbox'`)."
+    }
+  ]
+}
