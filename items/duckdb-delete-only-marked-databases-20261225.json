@@ -13,6 +13,7 @@
     "The same rule holds for every adapter that deletes a file-based database; the adapters are listed here with their tests.",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
+  "closing_note": "https://github.com/BenchBox-dev/BenchBox/pull/5378 (merged 2026-12-26 as b42ea97d44; CI green, hosted review with no open findings). Marker rule for DuckDB (macro), SQLite (application_id) and local ClickHouse (view), tested in tests/unit/platforms/test_database_marker_medium.py; DuckLake sets no marker and is refused, DataFusion and Polars folders keep a user's files (same file). The marker is written only into an empty database. TPC-DS, Write Primitives and Metadata Primitives databases from 0.6.0 need --force datagen once (changelog and docs/operations/run-safety.md). Server databases: server-database-drop-needs-marker-20261226.",
   "context": "Reproduced 2026-12-25 on develop with DuckDBAdapter.handle_existing_database: tables orders and customer, output 'Missing tables: lineitem, nation, ...', then the file was gone. Code: benchbox/platforms/base/validation.py _without_benchbox_owned; benchbox/platforms/base/connection_lifecycle.py. Any table with another name in the file prevents the deletion. v0.6.0 has the same kind of rule; not run there. Related, not the same: tuning-notuning-reuse-refusal-false-negatives-20261013.\nUse --force datagen in messages, because bare --force also uploads again. ducklake.py:474 and velox.py:409 override the shared method.\n\n2026-12-26: the owner authorised this fix for 0.6.1 (choice dialog). In progress by the native data session (branch fix/release-blockers, or chore/datagen-evidence-0-4-11 for the evidence item). Do not start it elsewhere.\n\nCorrection 2026-12-26: the command line has no option that names an existing DuckDB file. The fault is reached through the Python API (database_path), or when a user's file sits at the path BenchBox computes. Servers are separate: server-database-drop-needs-marker-20261226.",
   "decisions": [
     {
@@ -82,6 +83,15 @@
       "generation": "3bcfac56a30a4f568206af74ae0ace12",
       "op": "take",
       "op_id": "036ca7991c274cca8c0ae126af1e19b7",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T05:22:30Z",
+      "client": "omp-coding-agent",
+      "generation": "3bcfac56a30a4f568206af74ae0ace12",
+      "op": "finish",
+      "op_id": "a72511f1790248e687de844145bd074f",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
