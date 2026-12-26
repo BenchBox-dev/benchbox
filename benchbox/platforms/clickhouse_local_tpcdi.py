@@ -73,12 +73,11 @@ def _as_declared(client: Any, table: str, clone: str) -> str:
     declared = client.execute(f"DESCRIBE {table}")
     if client.execute(f"DESCRIBE {clone}") == declared:
         return clone
-    columns = ", ".join(f"CAST(`{name}` AS {column_type})" for name, column_type, *_ in declared)
     relation = f"{clone}__declared"
     client.execute(f"DROP TABLE IF EXISTS {relation}")
     client.execute(f"CREATE TABLE {relation} AS {table}")
     try:
-        client.execute(f"INSERT INTO {relation} SELECT {columns} FROM {clone} SETTINGS cast_keep_nullable = 0")
+        client.execute(f"INSERT INTO {relation} SELECT * FROM {clone} SETTINGS insert_null_as_default = 0")
     except BaseException:
         client.execute(f"DROP TABLE {relation}")
         raise
