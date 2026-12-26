@@ -1,0 +1,60 @@
+name: TPC-DI LakeSail runs
+
+on:
+  push:
+    branches: [chore/tpcdi-lakesail-runs]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tpcdi-lakesail-runs
+  cancel-in-progress: true
+
+env:
+  BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+  BENCHBOX_REQUIRE_LAKESAIL: '1'
+
+jobs:
+  dataframe:
+    name: DataFrame gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          enable-cache: false
+      - name: Install
+        run: |
+          uv sync --frozen --group dev --extra duckdb --extra lakesail --extra table-formats --extra polars --extra datafusion --extra dask
+          uv pip install pysail==0.8.0
+          echo "BENCHBOX_DATA_DIR=$GITHUB_WORKSPACE/benchmark_runs" >> "$GITHUB_ENV"
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+          uv run --no-sync -- python scripts/generate_corpus_rule_data.py --accept
+      - name: Start the Sail server
+        run: |
+          nohup sail spark server --port 50051 > "$RUNNER_TEMP/sail.log" 2>&1 &
+          sleep 5
+          tail -5 "$RUNNER_TEMP/sail.log"
+      - name: Family comparison, column guard and Spark SQL set to raise
+        if: always()
+        run: >
+          uv run --no-sync -- python -m pytest tests/integration/core/test_tpcdi_dataframe_family_scale.py
+          -k "lakesail or polars" -n 0 -v -o addopts= -p no:cacheprovider --timeout=1800
+      - name: Reader and mid-batch tests
+        if: always()
+        run: >
+          uv run --no-sync -- python -m pytest tests/integration/core/test_tpcdi_concurrent_reader_visibility.py
+          -k lakesail -n 0 -v -s -o addopts= -p no:cacheprovider
+      - name: Gate at scale 0.01
+        if: always()
+        run: uv run --no-sync -- python -u scripts/tpcdi/lakesail_gate.py 0.01
+      - name: Gate at scale 0.1
+        run: uv run --no-sync -- python -u scripts/tpcdi/lakesail_gate.py 0.1
+      - name: Server log
+        if: always()
+        run: tail -50 "$RUNNER_TEMP/sail.log"
