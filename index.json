@@ -69719,15 +69719,10 @@
       "title": "Refresh TPC-DS OBT query evidence for the pinned 0.4.4 generator"
     },
     "tpcds-obt-parquet-codec-20261225": {
-      "claim": {
-        "expires_at": "2026-12-27T05:22:15Z",
-        "generation": "31810d499d1d45e18ee15f78c290fd9f",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "Write TPC-DS OBT Parquet with the requested codec, Zstandard by default"
     },
     "tpcds-obt-published-hash-rebaseline": {
