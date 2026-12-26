@@ -16,6 +16,15 @@
       "op": "create",
       "op_id": "af65db54f9854a579a2447da54b12624",
       "session_id": "0fd698be9d0444f39049a8feae5a8826"
+    },
+    {
+      "actor": "sqlglot-delivery-queue",
+      "at": "2026-12-26T05:13:49Z",
+      "client": "omp-coding-agent",
+      "generation": "66deb82429a44922bcdea3b1c0b03a0b",
+      "op": "take",
+      "op_id": "e291d7128b57458d8fefc22bcbaa527b",
+      "session_id": "2514d23b03904730aff9362a5ab4f80e"
     }
   ]
 }
