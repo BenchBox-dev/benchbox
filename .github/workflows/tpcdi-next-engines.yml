@@ -197,11 +197,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {engine: hardcharger, ref: feat/tpcdi-admit-hardcharger-gizmosql}
-          - {engine: gizmosql, ref: feat/tpcdi-admit-hardcharger-gizmosql}
           - {engine: clickhouse-server, ref: develop}
-          - {engine: ducklake, ref: develop}
-          - {engine: databend, ref: af3308cd03384fc1ecc0be8969a46e05da589c93}
     steps:
       - name: Checkout the engine branch
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
