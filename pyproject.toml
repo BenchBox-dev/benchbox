@@ -366,6 +366,7 @@ dev = [
     "chdb>=4.5.0; sys_platform != 'win32'",
     "clickhouse-driver>=0.2.0",
     "trino>=0.336.0",
+    "redshift-connector>=2.1.0",
     "firebolt-sdk>=1.18.0",
     "influxdb3-python>=0.10.0",
     "databricks-sdk>=0.20.0",

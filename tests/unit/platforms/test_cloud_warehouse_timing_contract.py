@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import functools
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, Mock, patch
 
 import duckdb
@@ -11,6 +11,7 @@ import pytest
 from benchbox.core.results.fetch_mode import ConversionClock
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
 from benchbox.core.results.timing_fields import platform_timing_problems
+from benchbox.platforms.redshift_history import HISTORY_COLUMNS
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -273,17 +274,35 @@ class _RedshiftSession:
         self.deny_detail = False
         self.detail = ("", ())
         self._last = ""
+        self.clock_offset = timedelta()
+        self.history_text = lambda sql: sql.replace("\n", "\\n")[:4000]
 
     def cursor(self):
         return self
 
-    def run_elsewhere(self, sql, *, session_id=None):
+    def run_elsewhere(self, sql, *, session_id=None, ended_ago=None):
         self.next_id += 7
         hit = sql in self.cached
         elapsed = 1000 if hit else 250000
-        measures = (self.next_id, elapsed, 10000, 20000, 5000, 200000, self.lock_wait, 2, 100, hit)
-        text = sql.replace("\n", "\\n")[:4000]
-        self.history.append((session_id or self.session_id, (*measures, self.server_status.ljust(10), text)))
+        started = datetime.now(timezone.utc).replace(tzinfo=None) + self.clock_offset
+        if ended_ago is not None:
+            started -= ended_ago + timedelta(microseconds=elapsed)
+        values = {
+            "query_id": self.next_id,
+            "elapsed_time": elapsed,
+            "queue_time": 10000,
+            "compile_time": 20000,
+            "planning_time": 5000,
+            "execution_time": 200000,
+            "lock_wait_time": self.lock_wait,
+            "returned_rows": 2,
+            "returned_bytes": 100,
+            "result_cache_hit": hit,
+            "status": self.server_status.ljust(10),
+            "query_text": self.history_text(sql),
+            "start_time": started,
+        }
+        self.history.append((session_id or self.session_id, values))
 
     def execute(self, sql, params=None):
         self._last = sql
@@ -327,7 +346,12 @@ class _RedshiftSession:
                 self.fail_fetches -= 1
                 raise ConnectionError("fetch failed")
             return [(1,), (2,)]
-        rows = [row for sid, row in self.history if sid == self.lookups[-1][0]]
+        session_id, since = self.lookups[-1]
+        rows = [
+            tuple(values[column] for column in HISTORY_COLUMNS)
+            for sid, values in self.history
+            if sid == session_id and values["start_time"] >= since
+        ]
         if self.hidden_lookups:
             self.hidden_lookups -= 1
             return rows[:-1]
@@ -448,6 +472,146 @@ class TestRedshiftTimingContract:
         assert f"holds {found} runs of this statement but 1 were submitted" in timing["reason"]
         assert "id" not in timing["requests"][0]
         assert "cache_hit" not in timing
+
+    @pytest.mark.parametrize(
+        ("submitted", "elsewhere"),
+        [
+            pytest.param("SELECT 'a b'", "SELECT 'ab'", id="space"),
+            pytest.param("SELECT 'a  b'", "SELECT 'a b'", id="space-count"),
+            pytest.param("SELECT 'a\nb'", "SELECT 'a b'", id="newline"),
+            pytest.param("SELECT 'it''s x'", "SELECT 'it''sx'", id="doubled-quote"),
+            pytest.param("SELECT 'it\\'s x'", "SELECT 'it\\'sx'", id="escaped-quote"),
+            pytest.param("SELECT 'a' 'b'", "SELECT 'a''b'", id="adjacent-literals"),
+            pytest.param("SELECT '%%x'", "SELECT '%x'", id="percent"),
+            pytest.param('SELECT 1 AS "a b"', 'SELECT 1 AS "ab"', id="quoted-identifier"),
+            pytest.param("SELECT 1 -- it's\n, 'a b'", "SELECT 1 -- it's\n, 'ab'", id="quote-in-line-comment"),
+            pytest.param("SELECT 1 /* it's */, 'a b'", "SELECT 1 /* it's */, 'ab'", id="quote-in-block-comment"),
+        ],
+    )
+    def test_statements_that_differ_inside_quotes_never_match(self, redshift_adapter, submitted, elsewhere):
+        session = _RedshiftSession()
+        session.run_elsewhere(elsewhere)
+        session.hidden_lookups = 99
+
+        timing = redshift_adapter.execute_query(session, submitted, "Q1")["platform_timing"]
+
+        assert timing["status"] == "unavailable"
+        assert "holds 0 runs of this statement but 1 were submitted" in timing["reason"]
+        assert "id" not in timing["requests"][0]
+
+    def test_a_literal_newline_and_its_escaped_form_are_never_told_apart_by_guessing(self, redshift_adapter):
+        session = _RedshiftSession()
+        redshift_adapter.execute_query(session, "SELECT 'a\nb'", "Q1")
+        timing = redshift_adapter.execute_query(session, "SELECT 'a\\nb'", "Q2")["platform_timing"]
+        assert timing["status"] == "unavailable" and "more than one submitted statement" in timing["reason"]
+
+    @pytest.mark.parametrize("submitted", ["SELECT 'a  b', 'c\nd',\n\t\"x  y\" -- it's\nFROM t"])
+    @pytest.mark.parametrize(
+        "recorded",
+        [
+            "SELECT 'a  b', 'c\\nd',\\n\\t\"x  y\" -- it's\\nFROM t;",
+            "SELECT 'a  b','c\\nd', \"x  y\"   --  it's\\n\\n  FROM   t",
+        ],
+    )
+    def test_layout_outside_quotes_may_be_rewritten_by_the_history(self, redshift_adapter, submitted, recorded):
+        session = _RedshiftSession()
+        session.history_text = lambda _: recorded
+        timing = redshift_adapter.execute_query(session, submitted, "Q1")["platform_timing"]
+        assert timing["requests"][0]["id"] == "507"
+
+    @pytest.mark.parametrize("cut", [3950, 3957, 3958, 3959, 3960, 3990])
+    def test_history_cut_short_anywhere_still_matches_its_statement(self, redshift_adapter, cut):
+        session = _RedshiftSession()
+        session.history_text = lambda sql: sql.replace("\n", "\\n")[:cut].rstrip()
+        sql = "SELECT " + "1 + " * 985 + "'it''s \n  a' \n || 'long  literal " + "x " * 200 + "'"
+        assert redshift_adapter.execute_query(session, sql, "Q1")["platform_timing"]["requests"][0]["id"] == "507"
+
+    @pytest.mark.parametrize("ended_ago", [0.5, 5, 300])
+    def test_an_earlier_identical_run_is_never_credited(self, redshift_adapter, ended_ago):
+        session = _RedshiftSession()
+        session.run_elsewhere("SELECT 1", ended_ago=timedelta(seconds=ended_ago))
+        session.hidden_lookups = 99
+        timing = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+
+        assert timing["status"] == "unavailable"
+        assert "id" not in timing["requests"][0]
+        assert "holds 0 runs of this statement but 1 were submitted" in timing["reason"]
+        assert "1 ended before it was submitted" in timing["reason"]
+        assert len(session.lookups) == 3
+
+    @pytest.mark.parametrize("hidden", [0, 1, 2])
+    def test_a_late_row_is_awaited_past_an_earlier_identical_run(self, redshift_adapter, hidden):
+        session = _RedshiftSession()
+        session.run_elsewhere("SELECT 1", ended_ago=timedelta(seconds=5))
+        session.hidden_lookups = hidden
+        timing = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+        assert timing["requests"][0]["id"] == "514"
+
+    def test_a_run_between_two_submissions_is_not_given_to_the_second(self, redshift_adapter):
+        session = _RedshiftSession()
+        minute_ago = datetime.now(timezone.utc) - timedelta(seconds=60)
+        session.clock_offset = timedelta(seconds=-60)
+        with patch("benchbox.platforms.redshift.utc_now", return_value=minute_ago):
+            first = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+        assert first["requests"][0]["id"] == "507"
+        session.clock_offset = timedelta()
+        session.run_elsewhere("SELECT 1", ended_ago=timedelta(seconds=30))
+        session.hidden_lookups = 99
+        timing = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+        assert timing["status"] == "unavailable" and "ended before it was submitted" in timing["reason"]
+
+    @pytest.mark.parametrize(("offset", "matched"), [(-0.4, True), (0.4, True), (-60, False)])
+    def test_clock_differences_are_allowed_up_to_the_recorded_tolerance(self, redshift_adapter, offset, matched):
+        session = _RedshiftSession()
+        session.clock_offset = timedelta(seconds=offset)
+        timing = redshift_adapter.execute_query(session, "SELECT 1", "Q1")["platform_timing"]
+        assert (timing["requests"][0].get("id") == "507") is matched
+        assert matched or "clocks" in timing["reason"]
+
+    def test_a_statement_run_as_child_queries_is_reported_once(self, redshift_adapter):
+        redshift_adapter.table_mode = "external"
+        session = _RedshiftSession()
+        session.scans = {507: [("S3", 4096, 10, 2, 0, 0), ("S3", 1024, 5, 1, 0, 0)]}
+        db = _scan_database()
+        db.execute(
+            "CREATE OR REPLACE TABLE sys_query_detail (query_id BIGINT, child_query_sequence INTEGER, "
+            "metrics_level VARCHAR, step_name VARCHAR, table_id INTEGER, input_rows BIGINT)"
+        )
+        db.executemany(
+            "INSERT INTO sys_query_detail VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                (507, 1, "child query", None, None, 999),
+                (507, 1, "step", "scan   ", 100, 40),
+                (507, 2, "child query", None, None, 999),
+                (507, 2, "step", "scan   ", 100, 2),
+                (507, 2, "step", "scan   ", -1, 40),
+            ],
+        )
+        fetchall = session.fetchall
+
+        def fetch():
+            if "sys_query_detail" in session._last:
+                sql, ids = session.detail
+                return db.execute(sql.replace("%s", "?"), list(ids)).fetchall()
+            return fetchall()
+
+        session.fetchall = fetch
+        execute = session.execute
+
+        def execute_as_children(sql, params=None):
+            execute(sql, params)
+            if sql.startswith("WITH"):
+                session.run_elsewhere("CREATE TEMP TABLE volt_tt_1 AS SELECT 1")
+
+        session.execute = execute_as_children
+        timing = redshift_adapter.execute_query(session, "WITH t AS (SELECT 1) SELECT * FROM t", "Q1")[
+            "platform_timing"
+        ]
+
+        assert [request["id"] for request in timing["requests"]] == ["507"]
+        fields = timing["requests"][0]["fields"]
+        assert (timing["platform_ms"], fields["read_rows"]) == (250.0, 42)
+        assert (fields["external_scan_bytes"], fields["external_scan_rows"]) == (5120, 15)
 
     def test_long_statements_sharing_the_recorded_prefix_are_ambiguous(self, redshift_adapter):
         session = _RedshiftSession()

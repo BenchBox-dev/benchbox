@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "lead": "Redshift query evidence is matched more strictly.",
+      "text": "BenchBox no longer treats two statements as the same when they differ only inside a quoted value, and no longer credits a query with an earlier identical run. It waits for late history rows and allows the client and server clocks to differ by up to 0.25 seconds. When the match is unclear, server timing is reported as unavailable. Tested offline only, not on a live Redshift warehouse.",
+      "platforms": [
+        "redshift"
+      ]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "lead": "The power phase duration of TPC-H and TPC-DS runs no longer includes the time BenchBox spends collecting timing details.",
+      "text": "This applies to platforms where BenchBox looks up server timing after the queries: Redshift, Snowflake, BigQuery, Databricks and Athena. Results from 0.5.1 until now include that time, so their power phase can look longer. Scores and query times are unchanged, and the total run duration still covers everything. The effective hourly cost shown for a new run can be higher, because the same cost is divided by a shorter time. Tested with simulated services only, not on live ones."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "lead": "Strict validation and `benchbox submit` now refuse a Redshift result with an unidentified query.",
+      "text": "A successful measured query must have a trusted query ID from Redshift's history; the error names each query without one. Throughput, refresh, maintenance and write operations are exempt, because BenchBox never looks up their IDs; strict validation adds a warning with their number. Validation with `--allow-partial-validation` is unchanged. Redshift results that recorded no server timing at all must be run again before they can be submitted.",
+      "platforms": [
+        "redshift"
+      ]
+    }
+  ]
+}

@@ -3,11 +3,20 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 import benchbox.validation.bundle as bundle_module
+from benchbox.core.results.platform_timing import (
+    StatementTiming,
+    build_platform_timing,
+    throughput_stream_context,
+    unavailable_platform_timing,
+)
+from benchbox.core.results.timer_scope import RecordedRequest
 from benchbox.core.validation.stream_checks import reference_for, stream_checks_record
+from benchbox.platforms.base.timing_contract import TimingContractMixin
 from benchbox.validation.bundle import (
     KNOWN_DEFECT_IDS,
     KNOWN_DEFECT_REASON_MAX_LEN,
@@ -1983,6 +1992,83 @@ class TestCacheControlGate:
         vr = ValidationResult("test")
         _validate_bundle(data, vr)
         assert any("served from the result cache" in error for error in vr.errors) is refused
+
+    @staticmethod
+    def _redshift_bundle(change=None, **row):
+        receipt = {"validated": True, "cache_disabled": True, "settings": {}, "warnings": [], "errors": []}
+        data = _bundle_with_cache_control(receipt, "Redshift")
+        data["run"]["platform_timing"] = {"source": "redshift.sys_query_history", "definition": "includes_fetch"}
+        for number, query in enumerate(data["queries"]):
+            query["platform_timing"] = build_platform_timing(
+                "redshift.sys_query_history", [StatementTiming(str(500 + number), platform_ms=5.0)], client_ms=100.0
+            )
+        data["queries"][5].update(row)
+        if change:
+            change(data["queries"][5])
+        return data
+
+    @staticmethod
+    def _id_findings(data, **options):
+        vr = ValidationResult("test")
+        _validate_bundle(data, vr, **options)
+        return [e for e in vr.errors if "query ID" in e], [w for w in vr.warnings if "query ID" in w]
+
+    @pytest.mark.parametrize("test_type", ["power", None])
+    @pytest.mark.parametrize(
+        "change",
+        [
+            pytest.param(
+                lambda query: query.update(
+                    platform_timing=unavailable_platform_timing(
+                        "redshift.sys_query_history",
+                        "platform history holds 0 runs of this statement but 1 were submitted",
+                        [StatementTiming(None)],
+                    )
+                ),
+                id="unmatched",
+            ),
+            pytest.param(lambda query: query.pop("platform_timing"), id="no-timing-record"),
+            pytest.param(lambda query: query["platform_timing"].pop("requests"), id="no-requests"),
+        ],
+    )
+    def test_redshift_query_without_a_trusted_id_is_refused_by_name(self, change, test_type):
+        data = self._redshift_bundle(change, **({"test_type": test_type} if test_type else {}))
+        errors, warnings = self._id_findings(data)
+        assert len(errors) == 1 and "1 measured Redshift queries have no trusted query ID (Q6)" in errors[0]
+        assert warnings == []
+        assert self._id_findings(data, allow_partial_validation=True) == ([], [])
+
+    def test_redshift_queries_with_ids_pass_and_other_platforms_need_none(self):
+        assert self._id_findings(self._redshift_bundle()) == ([], [])
+        assert self._id_findings(_bundle_with_cache_control(None, "Snowflake")) == ([], [])
+        unmeasured = self._redshift_bundle(lambda query: query.pop("platform_timing"), run_type="warmup")
+        assert self._id_findings(unmeasured) == ([], [])
+        failed = self._redshift_bundle(lambda query: query.pop("platform_timing"), status="FAILED")
+        assert self._id_findings(failed) == ([], [])
+
+    @pytest.mark.parametrize(
+        "row", [{"test_type": "throughput"}, {"test_type": "maintenance"}, {"recorded_skip": True}, {"writes": True}]
+    )
+    def test_redshift_rows_that_are_never_looked_up_only_warn(self, row):
+        def drop_id(query):
+            query.pop("platform_timing")
+            if query.pop("recorded_skip", False):
+                with throughput_stream_context():
+                    query["platform_timing"] = TimingContractMixin.capture_platform_timing(
+                        SimpleNamespace(platform_timing_source="redshift.sys_query_history"),
+                        None,
+                        [RecordedRequest("query")],
+                        client_ms=1.0,
+                    )
+
+        data = self._redshift_bundle(drop_id, **{key: value for key, value in row.items() if key != "writes"})
+        if "writes" in row:
+            data["benchmark"].update(id="write_primitives", name="Write Primitives")
+        errors, warnings = self._id_findings(data)
+        assert errors == []
+        assert len(warnings) == 1
+        assert "1 measured Redshift queries have no query ID" in warnings[0] and "does not look up" in warnings[0]
+        assert self._id_findings(data, allow_partial_validation=True) == ([], [])
 
     def test_absent_receipt_grandfathered(self):
         vr = ValidationResult("test")

@@ -1,5 +1,7 @@
 import json
 import re
+from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -15,7 +17,7 @@ from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpch.benchmark import TPCHBenchmark
 from benchbox.platforms.redshift import RedshiftAdapter
 from benchbox.platforms.redshift_history import HISTORY_COLUMNS
-from tests.integration.platforms._redshift_cache_probe import CACHE_STEPS, ProbeError, run_cache_probe
+from tests.integration.platforms._redshift_cache_probe import CACHE_STEPS, MissingEvidence, ProbeError, run_cache_probe
 from tests.unit.platforms.test_redshift_external_tables import PARQUET_INPUT, FakeRedshift, make_adapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -44,8 +46,8 @@ class RecordingRedshift(FakeRedshift):
             "returned_rows BIGINT, scanned_files BIGINT, total_partitions INTEGER, qualified_partitions INTEGER)"
         )
         self.db.execute(
-            "CREATE TABLE sys_query_history (query_id BIGINT, result_cache_hit BOOLEAN, status VARCHAR, "
-            "planning_time BIGINT)"
+            "CREATE TABLE sys_query_history (session_id INTEGER, query_id BIGINT, result_cache_hit BOOLEAN, "
+            "status VARCHAR, planning_time BIGINT, query_text VARCHAR, start_time TIMESTAMP)"
         )
         self.history: list[tuple] = []
 
@@ -77,6 +79,7 @@ class RecordingRedshift(FakeRedshift):
     def _record(self, sql):
         query_id = 1000 + len(self.history)
         planning = self._planning_time(query_id)
+        text, started = sql.replace("\n", "\\n")[:4000], datetime.now(timezone.utc).replace(tzinfo=None)
         values = {
             **dict.fromkeys(HISTORY_COLUMNS, 0),
             "query_id": query_id,
@@ -85,12 +88,13 @@ class RecordingRedshift(FakeRedshift):
             "execution_time": 80,
             "result_cache_hit": self.cached,
             "status": "success   ",
-            "query_text": sql.replace("\n", "\\n")[:4000],
+            "query_text": text,
+            "start_time": started,
         }
         self.history.append(tuple(values[column] for column in HISTORY_COLUMNS))
         self.db.execute(
-            "INSERT INTO sys_query_history VALUES (?, ?, 'success   ', ?)",
-            [query_id, self.cached, planning + self.planning_drift],
+            "INSERT INTO sys_query_history VALUES (42, ?, ?, 'success   ', ?, ?, ?)",
+            [query_id, self.cached, planning + self.planning_drift, text, started],
         )
         if "l_discount" in sql.lower():
             self.answers.append((sql, self.rows))
@@ -136,8 +140,10 @@ def _seed_tables(session):
     session.executed.clear()
 
 
-def _run_q6(make_adapter, tmp_path, session, *, table_mode="external"):
+def _run_q6(make_adapter, tmp_path, session, *, table_mode="external", **adapter_attributes):
     adapter = make_adapter(database="warehouse", password=PASSWORD, table_mode=table_mode)
+    for name, value in adapter_attributes.items():
+        setattr(adapter, name, value)
     benchmark = TPCHBenchmark(scale_factor=0.01, output_dir=tmp_path / "absent")
     _seed_tables(session)
 
@@ -226,6 +232,42 @@ def test_external_run_keeps_its_evidence_through_export_and_reload(
         assert (payload["config"]["table_mode"], payload["config"]["external_format"]) == ("external", "parquet")
         assert "total_usd" not in payload.get("cost", {})
         assert any("Redshift Spectrum" in reason for reason in payload["normalized_cost"]["unavailability_reasons"])
+
+
+class ClockedRedshift(RecordingRedshift):
+    seconds = 0.0
+    lookups = 0
+
+    def execute(self, sql, args: tuple = ()):
+        super().execute(sql, args)
+        if "sys_" in sql:
+            self.lookups += 1
+            self.seconds += 100
+        elif "l_discount" in sql.lower():
+            self.seconds += 1
+
+
+@pytest.mark.parametrize(
+    ("adapter_attributes", "collects"),
+    [
+        pytest.param({}, True, id="deferred"),
+        pytest.param({"platform_history_deferrable": False}, False, id="never-deferred"),
+        pytest.param({"platform_timing_source": None}, False, id="no-platform-history"),
+    ],
+)
+def test_power_phase_duration_leaves_out_evidence_collection(
+    make_adapter, tmp_path, monkeypatch, adapter_attributes, collects
+):
+    session = ClockedRedshift()
+    monkeypatch.setattr("benchbox.utils.clock.perf_counter", lambda: session.seconds)
+    result = _run_q6(make_adapter, tmp_path, session, **adapter_attributes)
+
+    payload = build_result_payload(result)
+    assert len(session.q6_ids) == 4
+    assert [query["ms"] for query in payload["queries"]] == [1000.0] * 4
+    assert payload["phases"]["power_test"]["duration_ms"] == 4000
+    assert (session.lookups > 0) is collects
+    assert payload["run"]["total_duration_ms"] == 4000 + 100_000 * session.lookups
 
 
 def _export_reload_export(result, tmp_path):
@@ -379,6 +421,155 @@ def test_cache_probe_stops_on_inconsistent_evidence(make_adapter, fault, message
         setattr(session, name, value)
     with pytest.raises((ProbeError, PermissionError), match=message):
         _probe(make_adapter, session)
+
+
+PROBE_RUNS = "FROM sys_query_history WHERE query_text LIKE '%l_discount%'"
+NTH_RUN = f"query_id = (SELECT query_id {PROBE_RUNS} ORDER BY query_id LIMIT 1 OFFSET {{}})"
+
+
+@pytest.mark.parametrize(
+    ("contradiction", "error", "message"),
+    [
+        pytest.param(f"DELETE {PROBE_RUNS} AND {NTH_RUN.format(1)}", MissingEvidence, "holds 5 of the 6", id="missing"),
+        pytest.param(
+            f"INSERT INTO sys_query_history SELECT session_id, 1, result_cache_hit, status, planning_time, "
+            f"query_text, start_time {PROBE_RUNS} AND {NTH_RUN.format(0)}",
+            ProbeError,
+            "holds 7 of the 6",
+            id="extra",
+        ),
+        pytest.param(
+            f"UPDATE sys_query_history SET session_id = 7 WHERE {NTH_RUN.format(5)}",
+            MissingEvidence,
+            "holds 5 of the 6",
+            id="other-session",
+        ),
+        pytest.param(
+            f"UPDATE sys_query_history SET query_id = 77 WHERE {NTH_RUN.format(2)}",
+            ProbeError,
+            r"step 3: BenchBox reported query \d+ but the session history says 77",
+            id="wrong-id",
+        ),
+        pytest.param(
+            f"UPDATE sys_query_history SET start_time = start_time + INTERVAL 1 DAY WHERE {NTH_RUN.format(0)}",
+            ProbeError,
+            "step 1: BenchBox reported query",
+            id="wrong-order",
+        ),
+        pytest.param(
+            f"UPDATE sys_query_history SET status = 'failed' WHERE {NTH_RUN.format(3)}",
+            ProbeError,
+            "step 4: the session history reports status failed",
+            id="failed",
+        ),
+        pytest.param(
+            f"UPDATE sys_query_history SET result_cache_hit = NULL WHERE {NTH_RUN.format(0)}",
+            MissingEvidence,
+            "step 1: the session history does not say whether the cache was used",
+            id="unknown-cache-state",
+        ),
+        pytest.param(
+            f"UPDATE sys_query_history SET result_cache_hit = NOT result_cache_hit WHERE {NTH_RUN.format(2)}",
+            ProbeError,
+            "step 3: BenchBox reported cache_hit=True but the session history says False",
+            id="wrong-cache-state",
+        ),
+        pytest.param(
+            f"INSERT INTO sys_external_query_detail SELECT query_id, 'S3', 512, 1, 1, 0, 0 {PROBE_RUNS} "
+            f"AND {NTH_RUN.format(2)}",
+            ProbeError,
+            "step 3: a cache hit scanned 512 bytes",
+            id="hit-with-scan",
+        ),
+        pytest.param(
+            f"DELETE FROM sys_external_query_detail WHERE {NTH_RUN.format(1)}",
+            MissingEvidence,
+            "step 2: no scanned bytes were recorded for a cache miss",
+            id="miss-without-scan",
+        ),
+        pytest.param(
+            f"UPDATE sys_external_query_detail SET returned_bytes = returned_bytes + 1 WHERE {NTH_RUN.format(1)}",
+            ProbeError,
+            r"step 2: BenchBox reported \d+ scanned bytes but the scan detail says",
+            id="wrong-scan",
+        ),
+    ],
+)
+def test_cache_probe_reads_the_session_history_itself(make_adapter, monkeypatch, contradiction, error, message):
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    session = CachingRedshift()
+    adapter = make_adapter()
+    session.register("lake", "lineitem", "s3://owner/lineitem", PARQUET_INPUT, {}, "SELECT 17 AS l_discount")
+    execute_query, runs = adapter.execute_query, []
+
+    def contradict_after_the_last_step(connection, query, query_id):
+        result = execute_query(connection, query, query_id)
+        runs.append(result)
+        if len(runs) == len(CACHE_STEPS):
+            session.db.execute(contradiction)
+        return result
+
+    with (
+        patch.object(adapter, "execute_query", side_effect=contradict_after_the_last_step),
+        pytest.raises(ProbeError, match=message) as raised,
+    ):
+        run_cache_probe(adapter, session, "lineitem", "l_discount")
+    assert type(raised.value) is error
+
+
+@pytest.mark.parametrize(
+    ("change", "error", "message"),
+    [
+        (lambda timing: timing["requests"][0]["fields"].update(external_scan_bytes=512), ProbeError, "hit scanned 512"),
+        (lambda timing: timing.pop("cache_hit"), MissingEvidence, "BenchBox does not say whether the cache was used"),
+        (lambda timing: timing["requests"][0].pop("id"), MissingEvidence, "BenchBox matched no query history"),
+    ],
+)
+def test_cache_probe_checks_what_benchbox_reports_for_a_hit(make_adapter, change, error, message):
+    session = CachingRedshift()
+    adapter = make_adapter()
+    session.register("lake", "lineitem", "s3://owner/lineitem", PARQUET_INPUT, {}, "SELECT 17 AS l_discount")
+    execute_query = adapter.execute_query
+
+    def misreport(connection, query, query_id):
+        result = execute_query(connection, query, query_id)
+        if result["platform_timing"].get("cache_hit"):
+            change(result["platform_timing"])
+        return result
+
+    with (
+        patch.object(adapter, "execute_query", side_effect=misreport),
+        pytest.raises(ProbeError, match=message) as raised,
+    ):
+        run_cache_probe(adapter, session, "lineitem", "l_discount")
+    assert type(raised.value) is error
+
+
+def test_cache_probe_waits_for_late_history(make_adapter, monkeypatch):
+    from tests.integration.platforms import _redshift_cache_probe as probe
+
+    session = CachingRedshift()
+    waits = []
+
+    def arrive(seconds):
+        waits.append(seconds)
+        session.db.execute("INSERT INTO sys_query_history SELECT * FROM late")
+
+    monkeypatch.setattr(probe, "time", SimpleNamespace(sleep=arrive))
+    adapter = make_adapter()
+    session.register("lake", "lineitem", "s3://owner/lineitem", PARQUET_INPUT, {}, "SELECT 17 AS l_discount")
+    execute_query, runs = adapter.execute_query, []
+
+    def hide_the_last_step(connection, query, query_id):
+        runs.append(execute_query(connection, query, query_id))
+        if len(runs) == len(CACHE_STEPS):
+            session.db.execute(f"CREATE TABLE late AS SELECT * {PROBE_RUNS} AND {NTH_RUN.format(5)}")
+            session.db.execute(f"DELETE {PROBE_RUNS} AND {NTH_RUN.format(5)}")
+        return runs[-1]
+
+    with patch.object(adapter, "execute_query", side_effect=hide_the_last_step):
+        assert len(run_cache_probe(adapter, session, "lineitem", "l_discount")) == 6
+    assert len(waits) == 1
 
 
 def test_requested_live_probe_fails_without_credentials(monkeypatch):

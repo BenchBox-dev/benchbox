@@ -512,7 +512,7 @@ def install_redshift_stubs(
         import benchbox.platforms.redshift as adapter_module
 
         monkeypatch.setattr(adapter_module, "redshift_connector", redshift_module)
-        monkeypatch.setattr(adapter_module, "psycopg", psycopg_module)
+        monkeypatch.setattr(adapter_module, "psycopg", psycopg_module, raising=False)
         monkeypatch.setattr(adapter_module, "boto3", boto3_module)
     except ImportError:
         pass
