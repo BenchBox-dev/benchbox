@@ -46504,9 +46504,9 @@
     },
     "interactive-run-unknown-console-export-20261225": {
       "claim": {
-        "expires_at": "2026-12-27T05:22:37Z",
-        "generation": "b46bc8e84e344d67accdc7f6deccded3",
-        "renewals": 0,
+        "expires_at": "2026-12-27T05:22:53Z",
+        "generation": "e4548e58cc5848769ef5ed2fa59399ef",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033"
       },
       "needs": [],
