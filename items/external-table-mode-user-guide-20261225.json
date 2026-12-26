@@ -30,6 +30,15 @@
       "op": "update",
       "op_id": "d43abc84fb2b4ed3a0d64e387b661beb",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T16:21:59Z",
+      "client": "omp-coding-agent",
+      "generation": "1ba853d7269548448a33f3d8d803e956",
+      "op": "take",
+      "op_id": "4da2094884dd40dd925f27e577cd00a3",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]
 }
