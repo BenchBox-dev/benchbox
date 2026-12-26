@@ -11,6 +11,17 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off. Close with a merged PR, required CI and hosted review."
   ],
   "context": "Evidence: ~/Developer/benchmark_runs/vector-evidence/54537664f8-hnsw/runs/low-pg and low-duck (develop 54537664f8, 10,000 vectors, 2026-12-25). The setting was added by PR #5317.\nvector-search-adversarial-review-20261226 may propose changes to the same file. Check its result before starting.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T17:03:09Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2026-12-26, BenchBox session \"DRY: Update TODOs with decisions\" (01a276db-8743-7674-b7fd-06447e9168c3)",
+      "text": "This fix is not required for 0.6.1. Include it only if it merges in time; do not hold the release for it."
+    }
+  ],
   "description": "Problem: a tuning file may set ef_search from 1 to 1,000 on PostgreSQL, but Q5 needs ten neighbors and pgvector returned only ef_search rows. With ef_search 5 the run loaded its data, Q5 returned 5 rows, and every Q5 execution failed with \"Q5 requires ten distinct integer IDs and valid cosine similarities\". The message does not name the setting. No wrong result is reported.\n\nCause: the PostgreSQL range in benchbox/core/tuning/hnsw_settings.py starts at 1. That is pgvector's own minimum, not the minimum Q5 can use.\n\nDuckDB is different: with ef_search 5 it returned ten rows, with mean recall@10 of 19.6%, so its range is valid.\n\nOutcome: a PostgreSQL value that cannot produce ten neighbors is refused before data is generated or loaded, with a message that gives the usable range.",
   "links": [
     "benchbox/core/tuning/hnsw_settings.py",
@@ -26,6 +37,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "31ddd89a88b44212a944af21531edfdc",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T17:03:09Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f0d13aabe7ca45ff8e75d962aafa19de",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
