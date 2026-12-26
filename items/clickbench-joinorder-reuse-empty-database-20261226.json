@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "An existing empty database is loaded for ClickBench and Join Order (tests that fail before the fix; one live run on PostgreSQL recorded here).",
+    "A complete database of either benchmark is still reused, and an incomplete one is not (tests).",
+    "Pull request merged with required CI, hosted review and a changelog fragment."
+  ],
+  "context": "Use created_table_names in core/validation/expected_tables.py, which already understands dictionary, list and SQL-text schemas. Guardrail: the rule that an unmarked database is never replaced without --force must still hold.",
+  "description": "When a database already exists but holds no tables, ClickBench and Join Order runs report that they reuse it and load nothing, so every query then fails or returns nothing. Schema validation is skipped when a benchmark's schema is not a dictionary: ClickBench returns a list and Join Order returns SQL text. Reproduced 2026-12-26 with the real adapter code and fake connections on PostgreSQL and Databricks; develop behaves the same. No data is lost.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T22:08:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f4c779f5bb4a40c583f6310e1477187a",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

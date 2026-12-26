@@ -32272,6 +32272,15 @@
       "status": "done",
       "title": "✅ ClickBench Empty String vs NULL Constraint Issue (COMPLETED)"
     },
+    "clickbench-joinorder-reuse-empty-database-20261226": {
+      "claim": null,
+      "needs": [
+        "server-database-drop-needs-marker-20261226"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Load ClickBench and Join Order into an existing empty database instead of reusing it"
+    },
     "clickbench-q4-average-exact-float-compare-20261124": {
       "claim": null,
       "needs": [],
