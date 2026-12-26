@@ -6,7 +6,7 @@
     "The marker does not appear in table counts, results or published data.",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
-  "context": "Found 2026-12-26 while fixing duckdb-delete-only-marked-databases-20261225. Code: benchbox/platforms/base/connection_lifecycle.py _remove_database, last branch (self.drop_database); benchbox/platforms/base/validation.py _without_benchbox_owned. A user reaches it with --platform-option database=<name>. Snowflake and Databricks drop or truncate only the benchmark-named tables. The local fix added a marker (a macro on DuckDB, a view on SQLite and ClickHouse Local); reuse its helper.\n\n2026-12-26: reproduced on live PostgreSQL 18 (hosted run 51980867988, develop e7ca1d287d plus test commit 117333c8e7). A database holding only the user's orders (3 rows) and customer (2 rows) was dropped without --force, reloaded with TPC-H and reported as SUCCESS. The v0.5.0 and v0.6.0 source has the same unguarded drop (read, not run).",
+  "context": "Found 2026-12-26 while fixing duckdb-delete-only-marked-databases-20261225. Code: benchbox/platforms/base/connection_lifecycle.py _remove_database, last branch (self.drop_database); benchbox/platforms/base/validation.py _without_benchbox_owned. A user reaches it with --platform-option database=<name>. Snowflake and Databricks drop or truncate only the benchmark-named tables. The local fix added a marker (a macro on DuckDB, a view on SQLite and ClickHouse Local); reuse its helper.\n\n2026-12-26: reproduced on live PostgreSQL 18 (hosted run 51980867988, develop e7ca1d287d plus test commit 117333c8e7). A database holding only the user's orders (3 rows) and customer (2 rows) was dropped without --force, reloaded with TPC-H and reported as SUCCESS. The v0.5.0 and v0.6.0 source has the same unguarded drop (read, not run).\n\nLive proof 2026-12-26 (TPC-H SF 0.01, real servers). Six steps: load, marker listed, complete database reused, incomplete marked database rebuilt, unmarked incomplete database refused, user's tables kept.\n- All six pass: PostgreSQL, CedarDB, Databend, StarRocks (run 51982357017); Doris (run 51986581653).\n- ClickHouse Server: marker, reuse and kept tables pass. It refuses every replacement without --force by its own rule (in 0.6.0 too).\n- Trino (run 51990320045): marker, refusal and kept tables pass, using a scratch patch for trino-cli-run-loses-schema-20261226. Reuse and rebuild are NOT proven there: the container could not write the staging folder.\n- PostgreSQL 16 and 17, CedarDB, ClickHouse, Trino and Presto container jobs pass on 7da4468e62 (run 51988429368), including the test with a user's own orders and customer.\n- PySpark: the default catalog is in memory, so no database outlives the process.\nNot run on a real service (no cloud spend approved): Redshift, BigQuery, Synapse, Snowflake, Databricks, Firebolt.\nAdapters and what each removes: DROP DATABASE on PostgreSQL family, CedarDB, StarRocks, Doris and MySQL-wire, Databend, ClickHouse, Redshift, Synapse, Firebolt, Spark, LakeSail; dataset on BigQuery; schema on Trino and Presto; Snowflake drops the benchmark's tables; Databricks truncated EVERY table in the schema before any check. All now need the marker or --force. Athena, Fabric Warehouse, Polars and DataFusion never drop.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -68,6 +68,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ff7cc2b087d443818209a713dec6b949",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T18:57:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b513722b31484b4fb6323edfbc25f15a",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
