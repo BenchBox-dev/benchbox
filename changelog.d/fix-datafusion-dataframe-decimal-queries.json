@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed DataFusion DataFrame queries on sorted or organized Parquet with DECIMAL money columns: TPC-H Q11 and Q15 and TPC-DS Q4, Q11, Q23a and Q23b no longer fail, nor do TPC-DS Q24a and Q24b; decimal division and averages now return double precision as DuckDB does, and TPC-H Q8 reports a market share of 0 instead of NULL when the target nation has no sales."
+    }
+  ]
+}
