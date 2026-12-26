@@ -3,7 +3,11 @@
 
 
 import json
+import subprocess
+import sys
+from pathlib import Path
 
+import psycopg
 import pytest
 
 from benchbox.platforms.postgresql import PostgreSQLAdapter
@@ -217,3 +221,54 @@ class TestLivePostgreSQLTPCHRefreshIngest:
         _check_rf1_bad_row_is_atomic(refresh_connection, tmp_path, _load_sf001_base_postgres)
 
         assert refresh_connection.execute("SELECT 1").fetchone()[0] == 1
+
+
+USER_DATABASE = "benchbox_user_data"
+
+
+def _connect(database: str):
+    return psycopg.connect(
+        host="localhost", port=5432, user="benchbox", password="benchbox", dbname=database, autocommit=True
+    )
+
+
+def _row_counts(database: str) -> dict[str, int]:
+    with _connect(database) as connection:
+        names = connection.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").fetchall()
+        return {name: connection.execute(f'SELECT count(*) FROM "{name}"').fetchone()[0] for (name,) in names}
+
+
+@pytest.fixture
+def user_database():
+    skip_unless_docker_service("localhost", 5432, platform="PostgreSQL")
+    with _connect("postgres") as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{USER_DATABASE}" WITH (FORCE)')
+        admin.execute(f'CREATE DATABASE "{USER_DATABASE}"')
+    yield USER_DATABASE
+    with _connect("postgres") as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{USER_DATABASE}" WITH (FORCE)')
+
+
+def _run_tpch(database: str, output: Path, *extra: str) -> subprocess.CompletedProcess[str]:
+    options = {"host": "localhost", "port": 5432, "username": "benchbox", "password": "benchbox", "database": database}
+    command = [sys.executable, "-m", "benchbox.cli.main", "run", "--platform", "postgresql", "--benchmark", "tpch"]
+    command += ["--scale", "0.01", "--phases", "generate,load", "--non-interactive", "--output", str(output), *extra]
+    for name, value in options.items():
+        command += ["--platform-option", f"{name}={value}"]
+    return subprocess.run(command, capture_output=True, text=True, timeout=600)
+
+
+class TestLivePostgreSQLExistingDatabase:
+    def test_users_own_tables_with_benchmark_names_are_not_dropped(self, user_database, tmp_path):
+        with _connect(user_database) as connection:
+            connection.execute("CREATE TABLE orders (id integer, note text)")
+            connection.execute("INSERT INTO orders VALUES (1, 'mine'), (2, 'mine'), (3, 'mine')")
+            connection.execute("CREATE TABLE customer (id integer, name text)")
+            connection.execute("INSERT INTO customer VALUES (1, 'Ada'), (2, 'Grace')")
+
+        run = _run_tpch(user_database, tmp_path)
+
+        output = run.stdout + run.stderr
+        assert _row_counts(user_database) == {"orders": 3, "customer": 2}, output[-6000:]
+        assert run.returncode != 0
+        assert "refusing to drop" in output
