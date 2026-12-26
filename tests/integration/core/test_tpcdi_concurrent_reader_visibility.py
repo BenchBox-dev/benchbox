@@ -552,7 +552,8 @@ def delta_warehouse(engine: str, staging: Path, root: Path) -> Iterator[tuple[An
     pytest.importorskip("duckdb")
     from benchbox.core.tpcdi.dataframe.power import PowerRun
 
-    run = PowerRun(dataframe_context(engine), staging, root)
+    context = dataframe_context(engine)
+    run = PowerRun(context, staging, root)
     session = None
     try:
         run.initialize()
@@ -568,6 +569,8 @@ def delta_warehouse(engine: str, staging: Path, root: Path) -> Iterator[tuple[An
         if session is not None:
             session.close()
         run.close()
+        if engine == "dask":
+            context.adapter.close()
 
 
 @pytest.mark.parametrize("engine", DATAFRAME_ENGINES)

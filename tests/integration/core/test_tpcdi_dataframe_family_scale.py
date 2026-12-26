@@ -199,12 +199,15 @@ def case_only_column_pairs(monkeypatch) -> set[tuple[str, ...]]:
 
 @pytest.mark.parametrize("engine", ["polars", "datafusion", "pandas", "dask", "pyspark"])
 def test_the_expression_family_equals_the_canonical_sql_at_scale_factor_001(
-    engine, staging_dir, canonical, case_only_column_pairs
+    engine, staging_dir, canonical, case_only_column_pairs, request
 ):
     phases, alerts = canonical
     emitted: list[pa.Table] = []
     warehouse = Warehouse(sink=emitted.append, tables={name: empty_table(name) for name in DELTA_TABLES})
-    run = FamilyRun(adapter_context(engine), warehouse, staging_dir, lambda tables, pending: None)
+    context = adapter_context(engine)
+    if engine == "dask":
+        request.addfinalizer(context.adapter.close)
+    run = FamilyRun(context, warehouse, staging_dir, lambda tables, pending: None)
     for batch in BATCHES:
         run.historical() if batch == 1 else run.incremental(batch)
         for name in DELTA_TABLES:
