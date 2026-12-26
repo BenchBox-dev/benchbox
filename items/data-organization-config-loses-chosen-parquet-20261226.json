@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Object to dictionary to object keeps output_format and output_format_chosen for Parquet, text and unset (test on the real class; the Parquet case fails before the fix).",
+    "The dictionary for an unset format is unchanged, so cached datasets that store it are still reused (test).",
+    "Pull request merged with required CI, hosted review and a changelog fragment."
+  ],
+  "context": "Smallest fix: write output_format whenever output_format_chosen is true. Guardrail: check who hashes or stores this dictionary (manifest layout stamps, reuse checks) and do not force a regeneration of existing organized data; if the fix would, record that and ask before merging. Not for 0.6.1.",
+  "description": "DataOrganizationConfig(output_format=\"parquet\").to_dict() leaves output_format out because Parquet is the default. After from_dict(), output_format_chosen is False, so TPC-DI refuses the configuration with \"A TPC-DI DataOrganizationConfig needs output_format=...\" although the user chose Parquet. It fails loudly and no wrong layout is used. Confirmed on develop 2026-12-26. Introduced with TPC-DI input layouts (#5357).",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T20:10:51Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "bd280ae4fea34b03a34dacc3338e9110",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
