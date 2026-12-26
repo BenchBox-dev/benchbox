@@ -40,6 +40,7 @@ DOMAIN_JOBS = {
     "integration": "t3:integration",
     "parity": "t3:parity",
     "sqlglot-generator": "t3:sqlglot-generator",
+    "oldest-table-readers": "t3:oldest-table-readers",
 }
 
 _PINNED_ACTION = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")

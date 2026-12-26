@@ -1,4 +1,5 @@
 import csv
+import json
 
 import benchbox_datagen
 import pandas as pd
@@ -8,8 +9,9 @@ from benchbox.core.benchmark_loader import get_benchmark_instance
 from benchbox.core.nyctaxi.benchmark import NYCTaxiBenchmark
 from benchbox.core.nyctaxi.downloader import TripSourceUnavailable, _TripDataDownloader
 from benchbox.core.nyctaxi.schema import TaxiType
-from benchbox.core.schemas import BenchmarkConfig
-from benchbox.utils.datagen_backend import resolve_bound_backend
+from benchbox.core.runner.runner import LifecyclePhases, _validate_manifest_if_present, run_benchmark_lifecycle
+from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_bound_backend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
 
 pytestmark = [
@@ -181,3 +183,92 @@ def test_a_failed_fallback_leaves_the_binding_unchanged(tmp_path, tlc_unreachabl
         benchmark.generate_data()
 
     assert resolve_bound_backend(benchmark) == before
+
+
+@pytest.fixture
+def tlc_requests(monkeypatch):
+    requests = []
+
+    def _unreachable(self, url):
+        requests.append(url)
+        raise OSError("connection reset")
+
+    monkeypatch.setattr(_TripDataDownloader, "_fetch_month_frame", _unreachable)
+    return requests
+
+
+def _run_fallback(tmp_path, backend: dict, database: str = "run", **benchmark_options):
+    return run_benchmark_lifecycle(
+        benchmark_config=BenchmarkConfig(
+            name="nyctaxi",
+            display_name="NYC Taxi",
+            scale_factor=0.01,
+            options={
+                **backend,
+                "power_iterations": 1,
+                "power_warmup_iterations": 0,
+                "benchmark_options": {"allow_synthetic_fallback": True, **benchmark_options},
+            },
+        ),
+        database_config=DatabaseConfig(type="duckdb", name="duckdb"),
+        system_profile=None,
+        platform_config={"database_path": str(tmp_path / f"{database}.duckdb"), "force_recreate": True},
+        phases=LifecyclePhases(generate=True, load=True, execute=True),
+        output_root=str(tmp_path / "data"),
+        enable_resource_monitoring=False,
+    )
+
+
+def _cached_manifest(tmp_path):
+    (path,) = (tmp_path / "data").rglob(MANIFEST_FILENAME)
+    return path, load_manifest(path)
+
+
+@pytest.mark.parametrize("backend", [{"datagen_backend": "native"}, {}], ids=["native", "unnamed"])
+def test_runner_generates_the_fallback_once_and_reuses_it(tmp_path, tlc_requests, backend):
+    first = _run_fallback(tmp_path, backend)
+
+    assert first.total_queries > 0
+    assert first.successful_queries == first.total_queries
+    path, _ = _cached_manifest(tmp_path)
+    written = path.stat().st_mtime_ns
+    assert tlc_requests
+    tlc_requests.clear()
+
+    second = _run_fallback(tmp_path, backend, database="reuse")
+
+    assert second.successful_queries == second.total_queries == first.total_queries
+    assert not tlc_requests
+    assert path.stat().st_mtime_ns == written
+    assert first.data_generation_hash
+    assert second.data_generation_hash == first.data_generation_hash
+    assert second.data_generator_backend == first.data_generator_backend == NATIVE_BACKEND_NAME
+
+
+def test_runner_regenerates_the_fallback_when_the_taxi_types_change(tmp_path, tlc_requests):
+    backend = {"datagen_backend": "native"}
+    _run_fallback(tmp_path, backend)
+    assert set(_cached_manifest(tmp_path)[1]["tables"]) == {"taxi_zones", "trips"}
+    tlc_requests.clear()
+
+    result = _run_fallback(tmp_path, backend, taxi_types=[TaxiType.YELLOW, TaxiType.FHV])
+
+    assert result.successful_queries == result.total_queries > 0
+    assert tlc_requests
+    assert set(_cached_manifest(tmp_path)[1]["tables"]) == {"taxi_zones", "trips", "fhv_trips"}
+
+
+@pytest.mark.parametrize("selection", [["trips"], ["fhv_trips", "taxi_zones", "trips"], ["green_trips", "trips"]])
+def test_runner_refuses_a_table_selection_other_than_the_configured_one(tmp_path, tlc_unreachable, selection):
+    benchmark = NYCTaxiBenchmark(
+        scale_factor=0.01, output_dir=tmp_path, allow_synthetic_fallback=True, datagen_backend="native"
+    )
+    benchmark.generate_data()
+    config = BenchmarkConfig(name="nyctaxi", display_name="NYC Taxi", scale_factor=0.01)
+    assert _validate_manifest_if_present(benchmark, config, quiet=True)[0]
+
+    path = tmp_path / MANIFEST_FILENAME
+    manifest = load_manifest(path)
+    path.write_text(json.dumps({**manifest, "native_table_selection": selection}), encoding="utf-8")
+
+    assert not _validate_manifest_if_present(benchmark, config, quiet=True)[0]
