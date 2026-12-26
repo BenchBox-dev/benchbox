@@ -6,7 +6,7 @@ from typing import Any
 
 from benchbox.core.tpcdi.etl.render import SOURCE_DIALECT, execute_statements, render_sql
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
-from benchbox.core.tpcdi.platform_profile import APPLY_SHADOW_SWAP, APPLY_TRANSACTION
+from benchbox.core.tpcdi.platform_profile import APPLY_TRANSACTION, SHADOW_APPLY_STRATEGIES
 from benchbox.utils.dialect_utils import parse_sql_statements, sql_expressions
 
 TRANSACTION_BEGIN = "BEGIN TRANSACTION"
@@ -79,9 +79,9 @@ def run(
     strategy = runtime.profile.strategies["apply"]
     if strategy == APPLY_TRANSACTION:
         transaction(connection, statements, runtime, parameters)
-    elif strategy == APPLY_SHADOW_SWAP and runtime.visibility_active:
+    elif strategy in SHADOW_APPLY_STRATEGIES and runtime.visibility_active:
         shadow_swap(connection, sql, runtime, parameters)
-    elif strategy == APPLY_SHADOW_SWAP:
+    elif strategy in SHADOW_APPLY_STRATEGIES:
         execute_statements(connection, statements, runtime, parameters)
     else:
         raise ValueError(f"unknown TPC-DI apply strategy {strategy!r}")
