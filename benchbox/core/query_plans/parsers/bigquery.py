@@ -16,6 +16,18 @@ from benchbox.core.results.query_plan_models import (
 logger = logging.getLogger(__name__)
 
 _STAGE_PREFIX_RE = re.compile(r"^S\d+:\s*", re.IGNORECASE)
+_STAGE_OUTPUT_PREFIX = "__stage"
+_STAGE_OPERATIONS = frozenset(
+    {
+        LogicalOperatorType.JOIN,
+        LogicalOperatorType.AGGREGATE,
+        LogicalOperatorType.SORT,
+        LogicalOperatorType.LIMIT,
+        LogicalOperatorType.FILTER,
+        LogicalOperatorType.UNION,
+        LogicalOperatorType.WINDOW,
+    }
+)
 
 
 class BigQueryQueryPlanParser(QueryPlanParser):
@@ -129,15 +141,19 @@ class BigQueryQueryPlanParser(QueryPlanParser):
 
         name = _STAGE_PREFIX_RE.sub("", str(stage.get("name", ""))).strip()
         substeps = self._collect_substeps(stage)
-        logical_type = self._map_operator_type(name, stage)
-
-        kwargs: dict[str, Any] = {}
-        if logical_type == LogicalOperatorType.SCAN:
-            table = self._extract_table(substeps)
-            if table:
-                kwargs["table_name"] = table
-        elif logical_type == LogicalOperatorType.JOIN:
-            kwargs["join_type"] = self._classify_join_type(name, substeps)
+        operations = self._stage_operations(stage)
+        if len(operations) > 1:
+            for kind, logical_type, fields in operations[:-1]:
+                operator = self._create_logical_operator(
+                    operator_type=logical_type,
+                    children=[] if logical_type == LogicalOperatorType.SCAN else children,
+                    physical_operator=self._create_physical_operator(kind, properties={}, platform_metadata={}),
+                    **fields,
+                )
+                children = [*children, operator] if logical_type == LogicalOperatorType.SCAN else [operator]
+            _, logical_type, kwargs = operations[-1]
+        else:
+            logical_type, kwargs = self._single_operation(name, stage, substeps)
 
         physical_op = self._create_physical_operator(
             name or "Unknown",
@@ -155,6 +171,38 @@ class BigQueryQueryPlanParser(QueryPlanParser):
             physical_operator=physical_op,
             **kwargs,
         )
+
+    def _single_operation(
+        self, name: str, stage: dict[str, Any], substeps: list[str]
+    ) -> tuple[LogicalOperatorType, dict[str, Any]]:
+        logical_type = self._map_operator_type(name, stage)
+        if logical_type == LogicalOperatorType.SCAN:
+            table = self._extract_table(substeps)
+            if table and table.startswith(_STAGE_OUTPUT_PREFIX):
+                return LogicalOperatorType.OTHER, {}
+            return logical_type, {"table_name": table} if table else {}
+        if logical_type == LogicalOperatorType.JOIN:
+            return logical_type, {"join_type": self._classify_join_type(substeps)}
+        return logical_type, {}
+
+    def _stage_operations(self, stage: dict[str, Any]) -> list[tuple[str, LogicalOperatorType, dict[str, Any]]]:
+        operations: list[tuple[str, LogicalOperatorType, dict[str, Any]]] = []
+        steps = stage.get("steps")
+        for step in steps if isinstance(steps, list) else []:
+            if not isinstance(step, dict):
+                continue
+            kind = str(step.get("kind", "")).strip()
+            substeps = self._collect_substeps({"steps": [step]})
+            logical_type = self._keyword_type(kind)
+            if logical_type == LogicalOperatorType.SCAN:
+                table = self._extract_table(substeps)
+                if table and not table.startswith(_STAGE_OUTPUT_PREFIX):
+                    operations.append((kind, logical_type, {"table_name": table}))
+            elif logical_type == LogicalOperatorType.JOIN:
+                operations.append((kind, logical_type, {"join_type": self._classify_join_type(substeps)}))
+            elif logical_type in _STAGE_OPERATIONS:
+                operations.append((kind, logical_type, {}))
+        return operations
 
     @staticmethod
     def _collect_substeps(stage: dict[str, Any]) -> list[str]:
@@ -176,20 +224,20 @@ class BigQueryQueryPlanParser(QueryPlanParser):
         return substeps
 
     @classmethod
-    def _map_operator_type(cls, name: str, stage: dict[str, Any]) -> LogicalOperatorType:
-        normalized = name.lower().replace(" ", "").replace("_", "")
+    def _keyword_type(cls, text: str) -> LogicalOperatorType:
+        normalized = text.lower().replace(" ", "").replace("_", "")
         for keyword, logical_type in cls._OPERATOR_KEYWORDS:
             if keyword in normalized:
                 return logical_type
-        steps = stage.get("steps")
-        if isinstance(steps, list):
-            kinds = (
-                " ".join(str(step.get("kind", "")) for step in steps if isinstance(step, dict)).lower().replace("_", "")
-            )
-            for keyword, logical_type in cls._OPERATOR_KEYWORDS:
-                if keyword in kinds:
-                    return logical_type
         return LogicalOperatorType.OTHER
+
+    @classmethod
+    def _map_operator_type(cls, name: str, stage: dict[str, Any]) -> LogicalOperatorType:
+        named = cls._keyword_type(name)
+        steps = stage.get("steps")
+        if named != LogicalOperatorType.OTHER or not isinstance(steps, list):
+            return named
+        return cls._keyword_type(" ".join(str(step.get("kind", "")) for step in steps if isinstance(step, dict)))
 
     @staticmethod
     def _extract_table(substeps: list[str]) -> str | None:
@@ -200,19 +248,17 @@ class BigQueryQueryPlanParser(QueryPlanParser):
         return None
 
     @staticmethod
-    def _classify_join_type(name: str, substeps: list[str]) -> JoinType:
-        haystack = (name + " " + " ".join(substeps)).lower()
-        if "semi" in haystack:
-            return JoinType.SEMI
-        if "anti" in haystack:
-            return JoinType.ANTI
+    def _classify_join_type(substeps: list[str]) -> JoinType:
+        declared = " ".join(step.lower().partition(" on ")[0] for step in substeps if step.lower().startswith("join:"))
         for keyword, join_type in (
+            ("anti", JoinType.ANTI),
+            ("semi", JoinType.SEMI),
             ("left", JoinType.LEFT),
             ("right", JoinType.RIGHT),
             ("full", JoinType.FULL),
             ("cross", JoinType.CROSS),
         ):
-            if keyword in haystack:
+            if keyword in declared:
                 return join_type
         return JoinType.INNER
 
