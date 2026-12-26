@@ -42701,10 +42701,12 @@
     },
     "explorer-external-result-check-20261225": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "result-identity-includes-table-mode-20261226"
+      ],
       "priority": "medium",
       "status": "open",
-      "title": "Check that Explorer loads an external-table result and labels it as external"
+      "title": "Rank external results separately in Explorer"
     },
     "explorer-facet-model-environment-contract-refactor": {
       "claim": null,

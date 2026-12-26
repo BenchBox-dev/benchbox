@@ -1,8 +1,9 @@
 {
   "acceptance": [
-    "The bundle, the Explorer commit and the observed behavior are recorded.",
-    "Unavailable scan and cost figures are shown as unavailable, not as zero.",
-    "Any fix is linked, or the item records that none was needed."
+    "External runs have their own ranking and medians, and never appear in a native one.",
+    "External runs are labelled on list, compare and detail pages, with screenshots.",
+    "Published native rankings are unchanged.",
+    "Unavailable scan and cost figures are shown as unavailable, not as zero."
   ],
   "context": "Recorded as not proven when redshift-trust-results closed.\n\n2026-12-26 local check. Explorer a5c0b860, core 59b017a6d9, two synthetic DuckDB TPC-H SF0.01 bundles (tbl external and native), local build only. Result: the external run is ranked beside the native one with no label. Both are in cohort tpch-sf0.01-power, both ranking eligible, same variant label DuckDB. Compare shows a Same ranking badge and says native is 33 times better. Medians pool the two. The bundle JSON holds table_mode and external_format; results.duckdb has no column for either. Cost shows as unavailable, not zero; no scan field is shown at all. No published bundle has table_mode, so nothing public is wrong today. Smallest label fix is in core: published_variant_id in benchbox/core/results/execution_variant.py and variant_label in _project/scripts/explorer_pipeline/models.py. Unranking also needs an exclusion in models.py and wording in the site's displayEligibility.ts. Not checked: Parquet external, static result pages, Open local result.",
   "decisions": [
@@ -25,7 +26,7 @@
       "text": "External results get their own ranking in Explorer, separate from native results."
     }
   ],
-  "description": "## Problem\nResults now record table_mode and external_format, and comparing native with external runs needs an explicit flag. Explorer lives in BenchBox-dev/benchbox-site and has never been checked with an external result. It could rank an external run beside native ones without saying so.\n\n## Change\nLoad one generated, clearly synthetic external bundle into a local Explorer build. If it loads and is labelled or kept apart, record that and close. Otherwise file the smallest fix in the site repository.\n\n## Decision gates\n- How external results should appear (label, filter or separate ranking) is the owner's choice. Show the current behavior before asking.\n- Publishing any external result is out of scope.\n\n## Verification rubric\nPass: a screenshot and the loaded data show table mode, and the external result is not ranked against native results without a label.\nFail: the bundle is rejected, the mode is missing, or it is mixed in silently.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.\n- Never add the synthetic bundle to the published results.\n- In benchbox-site, follow its own AGENTS.md and required checks; the BenchBox make targets do not exist there.",
+  "description": "## Problem\nExplorer ranks an external run beside native runs with no label, and pools both in medians. Confirmed on 2026-12-26 with two synthetic DuckDB bundles in a local build. No published result is affected yet.\n\n## Change\nCore: put table mode in the read model, and give external runs their own cohort and medians. Site: show the external ranking and label external runs on list, compare and detail pages. One PR per repository, core first.\n\n## Decision gates\n- Decided by the owner: a separate external ranking.\n- Hide the external ranking while no external result is eligible.\n- Follow the site's rules for a read-model change; if old bundles cannot be read by the new site, stop and ask.\n- Do not publish any external result.\n\n## Verification rubric\nPass: in a local build with native, Parquet external and Iceberg external synthetic bundles, screenshots show separate rankings and labels; existing published rankings and medians are identical before and after.\nFail: a native ranking changes, an external run appears in one, or a missing figure is shown as zero.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "links": [
     "redshift-trust-results",
     "benchbox/core/results/execution_variant.py"
@@ -85,6 +86,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0e00b9eb2ebe449cb20e80cff10dd4f2",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:18:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "df7056001c404510bbcf531525110d1c",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]
