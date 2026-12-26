@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "H6, H7, M8 and M9 cases tested both ways, refusing and accepting.",
+    "M10 checked live on one of the eight results.",
+    "PR merged with hosted review SHIP; merge SHA recorded."
+  ],
+  "context": "Adversarial review of 2026-12-26, each finding reproduced on develop. The owner relayed approval to file and start in the agent session on 2026-12-26. H8 (PySpark SQL identity) is handled by PR #5402, not here.",
+  "description": "## Problem\n- H6: withdrawn DataFusion file 680c7bdb passed intake with 87 scans, none with a table name.\n- H7: editing a published .plans.json without its manifest passes the seed addition guard, path permits, corpus validation and inventory check. scripts/validate_submission.py on the bundle catches it.\n- M8: staged cells are not checked before upload, so bad plans are found only at intake.\n- M9: intake compares the whole seed workflow file, so an unrelated edit refuses a seed.\n- M10: eight published ClickHouse Local results show v[REDACTED].\n\n## Decision gates\n1. The owner decided the CI producer is trusted. Do not add checks that assume a hostile producer.\n2. Stop if a change would accept a different platform or drop a failed cell silently.\n\n## Verification rubric\n- H6: replaying the withdrawn file is refused. The table check covers TPC-H, TPC-DS and SSB only.\n- H7: a companion-only edit fails in results-data; an authorized plan withdrawal still passes.\n- M9: a comment-only workflow edit passes; a changed capture policy is refused.\n- M10: those results show the version as unavailable. No version is invented.\n\n## Guardrails\nReuse the existing bundle validation. No second manifest system and no limit on unnamed scans in general.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T22:40:06Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b3078d2787d64e5db83b429bcc882e7a",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
