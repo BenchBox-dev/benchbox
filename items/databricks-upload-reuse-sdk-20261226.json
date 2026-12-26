@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "An unchanged version 2 dataset is reused without downloading data files.",
+    "Changed, missing or unreadable files cause a new upload.",
+    "Tests use the real SDK method names and response types."
+  ],
+  "description": "## Problem\nWith databricks-sdk 0.139.0 the files client has no `get`, and `download` returns an object without `read`, so reuse never happens. Fixing only that would raise KeyError: 0 in `_get_remote_file_uris_from_manifest`, because every generated manifest is version 2 (confirmed with a generated TPC-H manifest). `compare_manifests` ignores file names, and the size check downloads every file.\n\n## Change\nUse get_metadata(...).content_length for existence and size, read only the manifest through `.contents`, list files with the shared manifest reader, and compare file names. Fix all of it in one PR.\n\n## Decision gates\n- Decided by the owner: fix (limit 7).\n- This is about native uploads only. Do not change or decide the Databricks external-table design.\n- Unreadable metadata means upload again, never reuse.\n\n## Verification rubric\nPass: tests built on the real SDK classes show reuse for an unchanged dataset with no data file downloaded, and a new upload for a changed name, a changed size, a missing file or unreadable metadata; versions 1 and 2 both work.\nFail: a test double offers a method the SDK lacks, or a changed dataset is reused.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
+  "sessions": [
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:17:10Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b3ec60de36804854af9abce39c144a29",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    }
+  ]
+}

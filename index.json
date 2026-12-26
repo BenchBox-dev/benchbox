@@ -36915,6 +36915,13 @@
       "status": "done",
       "title": "Bring the Databricks tuned templates in line with Databricks partitioning and constraint guidance"
     },
+    "databricks-upload-reuse-sdk-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make Databricks upload reuse work with the current SDK and BenchBox's own manifest"
+    },
     "databricks-zorder-applied-to-empty-tables-20261013": {
       "claim": null,
       "needs": [],
