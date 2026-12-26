@@ -69190,10 +69190,15 @@
       "title": "Deliver TPC-DI publication evidence safeguards"
     },
     "tpcdi-publish-second-engine-round-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T17:12:37Z",
+        "generation": "abb33da3dae24709b2b3f7772e420d99",
+        "renewals": 0,
+        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI: publish SF3 results for the newly supported engines and republish StarRocks and Doris"
     },
     "tpcdi-pyspark-reader-lost-cached-block-20261226": {
