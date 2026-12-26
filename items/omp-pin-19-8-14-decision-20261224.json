@@ -6,6 +6,7 @@
     "Verify: the rollback is written down first: revert the pull request in BenchBox and restart the gateway on 19.8.9.",
     "Guardrail: change only the omp section. If any repository's review fails after the merge, stop and ask the owner."
   ],
+  "closing_note": "The owner chose to stay on omp 19.8.9. PR 5300 was closed without merging on 26 December 2026 at 23:28 UTC. BenchBox still pins 19.8.9, and Theseus, benchbox-datagen and benchbox-sqlglot read their pin from BenchBox. The workflow leaves a closed proposal for the same version alone, and will propose the next release.",
   "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.\n\n25 Dec 2026: the prerequisite is met. PR 5300, head 0a983524d3: the hosted review says SHIP; the review gate refuses it because the owner evidence line is missing. That refusal is correct and is not a fault to work around.",
   "decisions": [
     {
@@ -72,6 +73,15 @@
       "generation": "cefecaaa41d547208991c0cc41a4e208",
       "op": "take",
       "op_id": "c5a5883da1a64206935d5539c23cb382",
+      "session_id": "57636531cdeb4e5c9c9b222246c21cda"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5",
+      "at": "2026-12-26T23:34:54Z",
+      "client": "omp-coding-agent",
+      "generation": "cefecaaa41d547208991c0cc41a4e208",
+      "op": "finish",
+      "op_id": "0400c65376494fb093f76e604500011b",
       "session_id": "57636531cdeb4e5c9c9b222246c21cda"
     }
   ]
