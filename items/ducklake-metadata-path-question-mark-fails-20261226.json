@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The failure is reproduced on the pinned DuckDB and DuckLake versions, and the exact statement and error are recorded here.",
+    "If BenchBox builds the path wrongly, it is fixed and a real local DuckLake test covers folders containing ?, [ and *.",
+    "If DuckLake is at fault, BenchBox stops with a clear error that names the folder, and the upstream limit is recorded here."
+  ],
+  "context": "Guardrails: do not move, rename or delete catalog or data files; reuse the existing path helpers. Verification: local DuckLake only, no cloud.",
+  "description": "A real DuckLake connection fails to initialize when its metadata file is inside a folder with ? in the name. Seen once by hand while testing bulk-load path escaping; a folder named run[1] worked. The failure is an error at connection time, not a wrong result. The cause is not known: it may be BenchBox's ATTACH string or DuckLake itself.",
+  "sessions": [
+    {
+      "actor": "external-tables-ci",
+      "at": "2026-12-26T21:53:39Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c95a78f809f571852bea63b275d0a467",
+      "session_id": "223c1cf0c9c042699e98e232b3076584"
+    }
+  ]
+}

@@ -41638,6 +41638,13 @@
       "status": "done",
       "title": "DuckLake deployment_mode is accepted but never applied"
     },
+    "ducklake-metadata-path-question-mark-fails-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Open a DuckLake catalog whose folder name contains a question mark"
+    },
     "ducklake-open-table-format": {
       "claim": null,
       "needs": [],
