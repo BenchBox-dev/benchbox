@@ -7,7 +7,7 @@
     "Gap 7: worktree-finish and worktree-remove refuse when the caller's real working folder is inside the target, and still work from outside it (test both in a scratch repository); or record why the documentation is enough.",
     "Guardrails: never remove a worktree with --force; never unlock a worktree someone else locked; BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1 still bypasses the primary-clone checks; snapshot format stays readable by the current check."
   ],
-  "context": "2026-12-23: when scripts/primary_clone_write_guard.py is next edited for another reason, remove the magic-mode '# PATH' parser and its test fixtures. None of 11,202 sampled omp edit calls used that mode. Not worth its own PR.\n\n2026-12-25: added gap 7. Also seen: the primary clone's reflog has two 'reset: moving to HEAD' entries on 2026-12-20 at 00:43 local time with no matching agent call. HEAD did not move and the clone was clean afterwards. Investigate only if it happens again.",
+  "context": "2026-12-26 dispositions, after an independent review:\nGap 1 keep: confirmed in code; only detached worktrees get the ignored-file check. No known loss. Copying the detached check would also hold worktrees that contain only generated files such as benchbox.egg-info.\nGap 2 keep, low priority: reproduced on Git 2.54.0. After a force-push, git fetch origin rel:refs/remotes/x/rel exits 1 (non-fast-forward) and +rel:... exits 0, although the Git documentation says such updates are accepted. Smallest fix: a + in refresh_target_ref() plus a regression test.\nGap 3 closed: re-validation at apply time already narrows the window; another check cannot remove the race; no loss seen.\nGap 4 closed: no measured build-up of temp files.\nGap 5 closed: transitional; it clears itself on the next session.\nGap 6 keep as a documented exception: existing tests rely on it and no accidental use is known.\nGap 7 keep: docs/agent/merge-authority.md gives the rule. Change the code only after another costly incident or an owner decision.\nThe magic edit format stays in the write guard: omp 19.8.14 still supports it. This replaces the 2026-12-23 note that said to remove it.\nAlso seen: two reset: moving to HEAD reflog entries in the primary clone on 2026-12-20 at 00:43 local time with no matching agent call. Investigate only if it happens again.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -58,6 +58,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "aee76237f0294cefaac84fe8d9dea443",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T17:28:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "11d7973981a14f108fc1e29d5fedbfda",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
