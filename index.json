@@ -56983,7 +56983,10 @@
     },
     "redshift-live-cache-scan-check-20261225": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "redshift-offline-evidence-gaps-20261225",
+        "redshift-external-option-gaps-20261226"
+      ],
       "priority": "high",
       "status": "blocked",
       "title": "Run the six-query live check of Redshift cache, query ID, scan and planning figures"

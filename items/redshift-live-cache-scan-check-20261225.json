@@ -92,6 +92,14 @@
       "op": "decide",
       "op_id": "00d7972c63154c21b94a171b7e809bf6",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:18:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6bb5f242516142ba9bd8de936c88c411",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]
 }
