@@ -83,7 +83,7 @@ def test_velox_runs_on_the_platform_its_compose_file_declares(mocker_cli, monkey
         "-f",
         "docker/velox/Dockerfile",
         "--build-arg",
-        "GLUTEN_VERSION=1.6.0",
+        "GLUTEN_VERSION=1.8.0",
         "-t",
         "benchbox-velox:dev",
         ".",

@@ -59,7 +59,7 @@ class TestVeloxAdapterInit:
         assert adapter.deployment == "local"
         assert adapter.endpoint == "sc://localhost:50051"
         assert adapter.gluten_jar_path == ""
-        assert adapter.gluten_version == "1.6.0"
+        assert adapter.gluten_version == "1.8.0"
         assert adapter.offheap_size == "8g"
         assert adapter.app_name == "BenchBox-Velox"
         assert adapter.database == "default"

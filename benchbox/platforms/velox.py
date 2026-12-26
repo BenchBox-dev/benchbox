@@ -151,7 +151,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
         self.gluten_jar_path = config.get("gluten_jar_path") or ""
 
-        self.gluten_version = config.get("gluten_version") or "1.6.0"
+        self.gluten_version = config.get("gluten_version") or "1.8.0"
 
         self.offheap_size = config.get("offheap_size") or "8g"
 
