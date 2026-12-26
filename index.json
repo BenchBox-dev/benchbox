@@ -50748,7 +50748,9 @@
     },
     "open-table-sources-read-in-batches-20261225": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "native-shared-open-table-readers-and-resolver-20261226"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Read Delta and Iceberg sources in batches in Data Vault, Write Primitives and Read Primitives"
