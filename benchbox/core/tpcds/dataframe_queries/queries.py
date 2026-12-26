@@ -6091,7 +6091,7 @@ def _channel_year_total_expression(ctx: DataFrameContext, channel: str, formula:
         .join(ctx.get_table("customer"), left_on=customer_key, right_on="c_customer_sk")
         .join(ctx.get_table("date_dim"), left_on=date_key, right_on="d_date_sk")
         .group_by(_CUSTOMER_YEAR_COLS + ["d_year"])
-        .agg(value.sum().alias("year_total"))
+        .agg(value.sum().cast_float64().alias("year_total"))
         .with_columns(lit(channel).alias("sale_type"))
     )
 

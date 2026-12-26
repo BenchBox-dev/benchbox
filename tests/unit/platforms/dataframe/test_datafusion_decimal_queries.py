@@ -236,3 +236,16 @@ def test_tpch_decimal_parquet_matches_duckdb(tmp_path: Path, query_id: str, layo
 def test_tpcds_decimal_parquet_matches_duckdb(tmp_path: Path, query_id: str, layout: str) -> None:
     _write_tables(tmp_path, TPCDS_TABLES, layout)
     _assert_matches_duckdb(tmp_path, TPCDS_TABLES, *TPCDS_CASES[query_id])
+
+
+def test_tpcds_q11_compares_decimal_growth_ratios_like_duckdb(tmp_path: Path) -> None:
+    tables = {
+        "customer": TPCDS_TABLES["customer"],
+        "date_dim": TPCDS_TABLES["date_dim"],
+        "store_sales": "SELECT 1::BIGINT AS ss_customer_sk, i::BIGINT AS ss_sold_date_sk, "
+        "{money:30000.00 + (i - 2) / 100.0} AS ss_ext_list_price, {money:0} AS ss_ext_discount_amt FROM range(2, 4) t(i)",
+        "web_sales": "SELECT 1::BIGINT AS ws_bill_customer_sk, i::BIGINT AS ws_sold_date_sk, "
+        "{money:20000.00 + (i - 2) / 100.0} AS ws_ext_list_price, {money:0} AS ws_ext_discount_amt FROM range(2, 4) t(i)",
+    }
+    _write_tables(tmp_path, tables, "all_decimal")
+    _assert_matches_duckdb(tmp_path, tables, *TPCDS_CASES["Q11"])
