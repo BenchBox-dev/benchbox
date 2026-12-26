@@ -38800,7 +38800,7 @@
       ],
       "priority": "low",
       "status": "open",
-      "title": "Count delimited columns and load CHAR values without trimming"
+      "title": "Load CHAR values on Trino and Presto without trimming them"
     },
     "delimited-row-loads-trim-values-20261226": {
       "claim": null,

@@ -1,11 +1,11 @@
 {
   "acceptance": [
-    "Unit tests for a tab-delimited file with an empty first column and with a trailing delimiter, without a schema.",
-    "Unit tests for CHAR values with leading spaces and only spaces on the INSERT path.",
+    "Unit tests for CHAR values with leading spaces and only spaces on the INSERT path of delimited files; they fail on develop.",
+    "The live Trino and Presto parity test still passes.",
     "Pull request merged with required CI and hosted review, with a changelog fragment."
   ],
-  "context": "Found 2026-12-26 while fixing delimited-row-loads-trim-values-20261226. No benchmark is known to hit either case.",
-  "description": "Problem: two smaller places still trim delimited data. (1) SchemaInspector.get_column_count (benchbox/platforms/base/data_loading.py) strips the first line when a table has no schema, so a tab-delimited file with an empty first or last column is counted one column short. (2) json_cell (benchbox/platforms/presto_trino_utils.py) strips CHAR values from delimited files, so leading spaces are lost and an all-space value becomes NULL. Outcome: both keep the file's values.\nDecision gates: for (1), a trailing delimiter must not count as an extra column; if the two cases cannot be told apart, keep today's count and say so in the code's error message. For (2), check that no published Trino or Presto result has a CHAR value that starts with a space.\nGuardrails: preflighted worktree from current develop. Failing test first. No change to quoted files, bulk loads or tolerances. No live cloud run.",
+  "context": "Found 2026-12-26. The column-count half of the original item is fixed in #5382.",
+  "description": "Problem: json_cell (benchbox/platforms/presto_trino_utils.py) strips CHAR values that come from delimited files, so leading spaces are lost and an all-space value becomes NULL. Outcome: the INSERT path keeps the file's values.\nDecision gates: check first that no published Trino or Presto result has a CHAR value that starts with a space; if one does, ask the owner before merging.\nGuardrails: preflighted worktree from current develop. Failing test first. No change to quoted files, bulk loads or tolerances. No live cloud run.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -13,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "af014c9380f44629bdbdde4236ef2524",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T08:59:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7ef732036f9b40eb851b8a4c56b6714b",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
