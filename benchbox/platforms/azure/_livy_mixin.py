@@ -11,6 +11,10 @@ from benchbox.utils.clock import elapsed_seconds, mono_time
 
 FAILED_SESSION_STATES = frozenset({"error", "dead", "killed"})
 
+LIVY_SQL_ROW_LIMIT_KEY = "livy.rsc.sql.num-rows"
+LIVY_DEFAULT_SQL_ROW_LIMIT = 1_000
+LIVY_REQUESTED_SQL_ROW_LIMIT = 1_000_000
+
 
 class LivyStatementMixin:
     livy_endpoint: str
@@ -21,6 +25,7 @@ class LivyStatementMixin:
     _started_work: StartedRemoteWork
     _session_id: int | None
     _session_created_by_us: bool
+    _sql_row_limit: int = LIVY_REQUESTED_SQL_ROW_LIMIT
 
     def _get_headers(self) -> dict[str, str]:
         raise NotImplementedError
@@ -144,15 +149,24 @@ class LivyStatementMixin:
 
     def _external_count_rows(self, connection: Any, table_name: str) -> list[Any]:
         output = self._execute_statement(self._external_count_sql(table_name), kind="sql")
+        return self._livy_sql_result(output, f"row count of table '{table_name}'")[1]
+
+    def _livy_sql_result(self, output: dict[str, Any], subject: str) -> tuple[list[str], list[Any]]:
         data = output.get("data")
         result = data.get("application/json") if isinstance(data, dict) else None
         rows = result.get("data") if isinstance(result, dict) else None
-        if not isinstance(rows, list):
+        if not isinstance(result, dict) or not isinstance(rows, list):
             raise RuntimeError(
-                f"Could not read the row count of table '{table_name}': the Livy statement output has no "
-                f"application/json rows (output: {output!r})."
+                f"Could not read the {subject}: the Livy statement output has no application/json rows "
+                f"(output: {str(output)[:500]})."
             )
-        return rows
+        if result.get("truncated") or len(rows) in (LIVY_DEFAULT_SQL_ROW_LIMIT, self._sql_row_limit):
+            raise RuntimeError(
+                f"The {subject} may be cut off: Livy returned {len(rows):,} rows, which is its row limit or was marked "
+                f"as truncated. BenchBox asked for up to {self._sql_row_limit:,} rows with {LIVY_SQL_ROW_LIMIT_KEY}."
+            )
+        fields = (result.get("schema") or {}).get("fields") or []
+        return [field.get("name") for field in fields], rows
 
     def _run_spark_ddl(self, statement: str) -> None:
         self._execute_statement(statement, kind="sql")

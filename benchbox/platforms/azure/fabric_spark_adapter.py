@@ -23,7 +23,11 @@ from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.removed_options import reject_removed_adapter_keywords
 from benchbox.platforms._spark_helpers import adaptive_enabled_from_config, spark_aqe_conf_entries
 from benchbox.platforms.azure._credentials import AzureTokenProvider
-from benchbox.platforms.azure._livy_mixin import LivyStatementMixin
+from benchbox.platforms.azure._livy_mixin import (
+    LIVY_REQUESTED_SQL_ROW_LIMIT,
+    LIVY_SQL_ROW_LIMIT_KEY,
+    LivyStatementMixin,
+)
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.cloud_spark import (
     CloudSparkStaging,
@@ -185,7 +189,10 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegistr
 
         session_config: dict[str, Any] = {
             "kind": "spark",
-            "conf": spark_aqe_conf_entries(self.adaptive_enabled),
+            "conf": {
+                LIVY_SQL_ROW_LIMIT_KEY: str(LIVY_REQUESTED_SQL_ROW_LIMIT),
+                **spark_aqe_conf_entries(self.adaptive_enabled),
+            },
         }
 
         if self.table_format == "iceberg":
@@ -199,6 +206,7 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegistr
             session_config["conf"].update(self._spark_config)
 
         session_config["conf"].update(self.user_spark_config)
+        self._sql_row_limit = int(session_config["conf"][LIVY_SQL_ROW_LIMIT_KEY])
 
         if self.spark_pool_name:
             session_config["name"] = f"benchbox-{self.spark_pool_name}"
@@ -373,16 +381,18 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegistr
 
         try:
             result, execution_time = self._execute_statement_measured(query, ledger, kind="sql")
-            data = result.get("data", {})
-            values = data.get("values", []) if isinstance(data, dict) else []
             with outside_query_timer():
-                timing_fields = self.timing_fields_for(connection, ledger, rows=values, elapsed_seconds=execution_time)
+                columns, rows = self._livy_sql_result(result, f"result of query {query_id}")
+                timing_fields = self.timing_fields_for(connection, ledger, rows=rows, elapsed_seconds=execution_time)
             return {
                 "query_id": query_id,
                 "stream_id": stream_id,
                 "status": "SUCCESS",
                 "execution_time_seconds": execution_time,
-                "rows_returned": len(values),
+                "rows_returned": len(rows),
+                "columns": columns,
+                "results": rows,
+                "error": None,
                 **timing_fields,
             }
         except Exception as exc:

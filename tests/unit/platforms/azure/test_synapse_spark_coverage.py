@@ -8,7 +8,7 @@ import pytest
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.azure import SynapseSparkAdapter
-from tests.utilities.spark_row_counts import answer_livy_row_counts
+from tests.utilities.spark_row_counts import answer_livy_row_counts, livy_sql_output
 
 pytestmark = [
     pytest.mark.unit,
@@ -123,15 +123,7 @@ def test_unreadable_livy_count_is_an_error(output) -> None:
 def test_execute_query_shapes_result_payload() -> None:
     adapter = _adapter()
     adapter._execute_statement_measured = MagicMock(
-        return_value=(
-            {
-                "data": {
-                    "schema": {"fields": [{"name": "c1"}, {"name": "c2"}]},
-                    "values": [[1, "a"], [2, "b"]],
-                }
-            },
-            0.25,
-        )
+        return_value=(livy_sql_output(["c1", "c2"], [[1, "a"], [2, "b"]]), 0.25)
     )
 
     output = adapter.execute_query(None, "SELECT * FROM t", "q1")
