@@ -36,3 +36,25 @@ jobs:
           set -euo pipefail
           uv run --no-sync benchbox run --platform postgresql --benchmark tpcdi --scale "$SCALE" --phases generate,load --non-interactive --timeout 9000 < /dev/null
           PYTHONUNBUFFERED=1 uv run --no-sync python exp/pg.py
+  dask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+      BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
+      BENCHBOX_DATA_DIR: ${{ github.workspace }}/evidence
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - run: |
+          set -euo pipefail
+          uv sync
+          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras dask-df)"
+          uv sync "${extras[@]}"
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
+          uv pip install -r "$RUNNER_TEMP/di-engines.txt"
+          uv run --no-sync python scripts/generate_corpus_rule_data.py --accept
+          PYTHONUNBUFFERED=1 uv run --no-sync python exp/dask_profile.py run --platform dask-df --benchmark tpcdi --scale 1 --phases generate,load,power --non-interactive --timeout 9000
