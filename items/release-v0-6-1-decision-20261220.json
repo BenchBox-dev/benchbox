@@ -45,6 +45,14 @@
       "recorded_at": "2026-12-23T13:51:07Z",
       "session": "fde84fab0b2f40749fa575198c281dfc",
       "text": "When should work on 0.6.1 from develop start, and must anything else merge first? The owner decides this independently of the sampling post. No agent may prepare, pause merges for, tag or publish the release until this is answered."
+    },
+    {
+      "actor": "redshift-remediation",
+      "id": 5,
+      "kind": "question",
+      "recorded_at": "2026-12-26T14:15:11Z",
+      "session": "f66e68c15eed4cba8824da1c7552ef01",
+      "text": "Are the two breaking external-mode changes (feat-external-dataset-identity, feat-redshift-external-tables) acceptable in patch release 0.6.1? Asked 2026-12-25, not answered."
     }
   ],
   "description": "## Problem\nv0.6.0 (tag at 4d2731c413, on PyPI since 19 Dec 2026) reports a false TPC-DS qualification failure for Q36, Q70 and Q86 on every PostgreSQL-dialect platform. #5138 (8f633e7808) fixes it on develop, and nightly T3 50556472690 confirmed the fix. On 19 Dec the owner chose to publish 0.6.0 and decide on a patch after a few days of 0.6.0 reports. Other candidates are on develop: Hardcharger (#5046, #5159; ship-hardcharger-in-0-6-1-20261218) and the price-table re-verification (#5129).\n\n## Inputs to gather before asking\n- 0.6.0 user reports: GitHub issues and discussions opened since 19 Dec.\n- Changelog fragments merged to develop since 4d2731c413, and any regression they fix.\n- The state of nightly runs and trunk UAT on develop.\n\n## Decision gate (owner, through a choice dialog, recorded with its source)\nChoose one: (a) cut 0.6.1 from develop; (b) an owner-created maintenance line from v0.6.0 with #5138 only; (c) no patch, so the fixes ship in the next minor release. The agent presents the inputs and a recommendation, and never picks.\n\n## Guardrails\n- Never create a tag, release branch or maintenance line, or publish, without the owner's authority in that turn.\n- Follow docs/internal/release-guide.md as written at execution time, including the single qualification rule from release-p1. Evidence must be for the tagged commit.\n- No live cloud spend.\n- Keep the v0.6.0 site pin until a newer release is published.",
@@ -126,6 +134,14 @@
       "op": "update",
       "op_id": "79efcb0184d648f5bd646578d2005f4d",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-26T14:15:11Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a8e3e275bbc44393a46f48a96f2bbbd1",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
 }
