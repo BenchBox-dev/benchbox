@@ -304,10 +304,10 @@ result; not comparable to TPC Benchmark Results."
   | Dask, DataFrame | `dask-df` | 2026.8.0 | 5 |
   | PostgreSQL, SQL | `postgresql` | 18.6 | 3 |
   | CedarDB, SQL | `cedardb` | v2026-12-02 | 3 |
-  | StarRocks, SQL | `starrocks` | 4.1.8 | 3 |
+  | StarRocks, SQL | `starrocks` | 4.1.8 | 5 |
   | Doris, SQL | `doris` | 4.0.3 | 5 |
-  | Trino, SQL | `trino` | 484 | 3 |
-  | PySpark, SQL | `pyspark --mode sql` | 4.2.0 | 3 |
+  | Trino, SQL | `trino` | 484 | 5 |
+  | PySpark, SQL | `pyspark --mode sql` | 4.2.0 | 5 |
   | Databend, SQL | `databend` | 1.2.925-patch-16 | 5 |
   | PySpark, DataFrame | `pyspark-df` | 4.2.0 | 3 |
   | LakeSail, DataFrame | `lakesail-df` | 0.8.0 | 3 |
@@ -318,13 +318,12 @@ result; not comparable to TPC Benchmark Results."
   against about 1 s.
 
   At scale factor 5 the historical load runs out of CedarDB's working memory in the
-  8 GiB container, and BenchBox's memory check refuses PySpark, which it
-  estimates to need 18 GB. It refuses LakeSail DataFrame mode at scale factor 5
-  for the same estimate. LakeSail needs a Sail server that is already running,
-  and its version is the `pysail` package version.
+  8 GiB container, and BenchBox's memory check refuses PySpark and LakeSail in
+  DataFrame mode, which it estimates to need 18 GB. LakeSail needs a Sail server
+  that is already running, and the result records that server's version.
   The ClickHouse Local version is the chDB package version. DataFusion,
-  Polars, pandas, Dask and PySpark DataFrame mode keep the warehouse in memory,
-  so durability (clause 3.4.6) is not claimed for them.
+  Polars, pandas, Dask, PySpark and LakeSail DataFrame mode keep the warehouse
+  in memory, so durability (clause 3.4.6) is not claimed for them.
 - **Trino settings.** Trino needs three things: an Iceberg catalog for the
   warehouse (`--platform-option catalog=iceberg`), a Hive catalog through which
   the staging files are read (`--platform-option source_catalog=hive`), and the
