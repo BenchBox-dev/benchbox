@@ -77,7 +77,11 @@ def _as_declared(client: Any, table: str, clone: str) -> str:
     relation = f"{clone}__declared"
     client.execute(f"DROP TABLE IF EXISTS {relation}")
     client.execute(f"CREATE TABLE {relation} AS {table}")
-    client.execute(f"INSERT INTO {relation} SELECT {columns} FROM {clone}")
+    try:
+        client.execute(f"INSERT INTO {relation} SELECT {columns} FROM {clone}")
+    except BaseException:
+        client.execute(f"DROP TABLE {relation}")
+        raise
     return relation
 
 

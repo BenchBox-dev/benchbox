@@ -386,3 +386,4 @@ def test_publication_refuses_a_null_in_a_column_declared_not_null(warehouse):
         hooks.publish(connection, {"StatusType": "statustype__shadow"})
 
     assert connection.execute("SELECT st_name FROM statustype").fetchall() == [("old",)]
+    assert connection.execute("EXISTS TABLE statustype__shadow__declared").fetchone()[0] == 0
