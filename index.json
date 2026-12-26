@@ -68426,12 +68426,17 @@
       "title": "test_dataframe_family_slice[dask] runs close to its 60 s limit and can fail unrelated PRs"
     },
     "tpcdi-dataframe-dask-20261220": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T14:10:22Z",
+        "generation": "736ef230b03c4d7d82b8be1a656173c3",
+        "renewals": 0,
+        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
+      },
       "needs": [
         "tpcdi-dataframe-pandas-family-20261220"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI: support Dask in DataFrame mode"
     },
     "tpcdi-dataframe-datafusion-20261220": {
