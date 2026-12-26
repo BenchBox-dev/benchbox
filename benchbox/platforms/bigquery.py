@@ -24,6 +24,7 @@ from benchbox.core.results.timer_scope import (
     outside_query_timer,
 )
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
+from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES
 from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.platforms.base.mysql_wire import split_sql_statements
 from benchbox.platforms.base.remote_work import StartedRemoteWork
@@ -739,7 +740,7 @@ class BigQueryAdapter(PlatformAdapter):
             dataset_ref = client.dataset(self.dataset_id, project=self.project_id)
 
             try:
-                tables = list(client.list_tables(dataset_ref))
+                tables = [t for t in client.list_tables(dataset_ref) if t.table_id.lower() not in BOOKKEEPING_TABLES]
             except Exception as e:
                 self.log_very_verbose(f"Could not list tables for empty table check: {e}")
                 return result
@@ -775,62 +776,6 @@ class BigQueryAdapter(PlatformAdapter):
 
         return result
 
-    def _cleanup_empty_tables_if_needed(self, client) -> None:
-        try:
-            self.logger.debug(f"Starting empty table cleanup check for dataset {self.dataset_id}")
-            dataset_ref = client.dataset(self.dataset_id, project=self.project_id)
-            self.logger.debug(f"Listing tables in dataset {self.dataset_id}")
-            tables = list(client.list_tables(dataset_ref))
-            self.logger.debug(f"Found {len(tables)} tables in dataset")
-
-            if not tables:
-                self.logger.debug("No tables found - nothing to clean up")
-                return
-
-            empty_count = 0
-            empty_tables = []
-
-            self.logger.debug(f"Checking {len(tables)} tables for empty rows")
-            for table_info in tables:
-                try:
-                    table = client.get_table(table_info.reference)
-                    if table.num_rows == 0:
-                        empty_count += 1
-                        empty_tables.append(table.table_id)
-                        self.logger.debug(f"Table {table.table_id} is empty (0 rows)")
-                except Exception as e:
-                    self.logger.warning(f"Failed to check table {table_info.table_id}: {e}")
-
-            self.logger.debug(f"Empty table count: {empty_count}/{len(tables)}")
-
-            if empty_count > len(tables) / 2:
-                self.logger.warning(
-                    f"Found {empty_count}/{len(tables)} empty tables - cleaning up failed previous load"
-                )
-
-                for table_id in empty_tables:
-                    try:
-                        table_ref = dataset_ref.table(table_id)
-                        client.delete_table(table_ref, not_found_ok=True)
-                        self.logger.info(f"Dropped empty table: {table_id}")
-                    except Exception as e:
-                        self.logger.warning(f"Failed to drop empty table {table_id}: {e}")
-
-                self.database_was_reused = False
-                self.logger.info(f"Dropped {len(empty_tables)} empty tables - forcing schema and data recreation")
-            elif empty_count > 0:
-                self.logger.info(
-                    f"Found {empty_count} empty tables (out of {len(tables)} total) - not enough to trigger cleanup"
-                )
-            else:
-                self.logger.debug("No empty tables found")
-
-        except Exception as e:
-            import traceback
-
-            self.logger.error(f"Empty table cleanup check failed: {e}")
-            self.logger.error(f"Traceback: {traceback.format_exc()}")
-
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("BigQuery connection")
 
@@ -855,13 +800,6 @@ class BigQueryAdapter(PlatformAdapter):
             list(query_job.result())
 
             self.logger.info(f"Connected to BigQuery project: {params['project_id']}")
-
-            self.logger.debug(
-                f"Checking if cleanup needed: database_was_reused={getattr(self, 'database_was_reused', False)}"
-            )
-            if getattr(self, "database_was_reused", False):
-                self.logger.info("Database was reused - checking for empty tables from failed previous loads")
-                self._cleanup_empty_tables_if_needed(client)
 
             self.log_operation_complete("BigQuery connection", details=f"Connected to project {params['project_id']}")
 
