@@ -58501,6 +58501,13 @@
       "status": "done",
       "title": "Result Export Format Documentation"
     },
+    "result-identity-includes-table-mode-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Give external results their own identity in comparisons, trends and published IDs"
+    },
     "result-ingestion-hardening-followup": {
       "claim": null,
       "needs": [],

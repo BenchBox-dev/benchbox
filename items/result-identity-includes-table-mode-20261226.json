@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "External and native runs never share a ranking, trend or median in core.",
+    "All existing published IDs are unchanged, with the command recorded.",
+    "Labels say external and name the file format."
+  ],
+  "description": "## Problem\n`ExecutionVariant.comparison_key` and `published_variant_id` leave out table mode, so external and native runs share rankings, trends and regression baselines. Only `benchbox compare` tells them apart.\n\n## Change\nAdd table mode to ExecutionVariant and carry it through storage, reports, published IDs and labels. The local rankings and trends then keep external runs separate.\n\n## Decision gates\n- Decided by the owner: external results get their own ranking.\n- Native IDs and existing published results must not change.\n- A result with no recorded table mode counts as native.\n- If a new result schema version seems necessary, stop and ask.\n\n## Verification rubric\nPass: a native and an external run of the same benchmark get different keys, IDs and labels, and separate local rankings, trends and regression baselines; every published bundle keeps its ID, checked before and after.\nFail: any existing published ID changes, or the two modes are pooled anywhere in core.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
+  "sessions": [
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:17:34Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9e1afeca178a4f828737dd749f542a79",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    }
+  ]
+}
