@@ -27495,6 +27495,13 @@
       "status": "done",
       "title": "Move BenchBox to Theseus 0.3.14"
     },
+    "adopt-theseus-0-3-15-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Move BenchBox to Theseus 0.3.15 first and prove it"
+    },
     "adopt-todo-db-standalone-cli-for-amendable-items": {
       "claim": null,
       "needs": [],
