@@ -250,10 +250,12 @@ def test_opening_a_database_without_a_benchmark_never_replaces_it(
 
     assert getattr(adapter, open_database)()
     assert adapter.drop_calls == []
+    assert adapter.database_was_reused is True
 
     adapter.benchmark_instance = benchmark
     adapter.create_connection().close()
     assert len(adapter.drop_calls) == 1
+    assert adapter.database_was_reused is False
 
 
 class _SharedSchemaAdapter(_ServerAdapter):

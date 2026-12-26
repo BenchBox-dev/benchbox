@@ -94,6 +94,7 @@ def test_notuning_handle_existing_database_recreates_marker_db(tmp_path):
     plain.benchmark = _fresh_benchmark(tmp_path)
     plain.handle_existing_database(database_path=db)
     assert plain.database_was_reused is False
+    assert not Path(db).exists()
 
 
 def test_native_fresh_path_writes_marker_before_apply(tmp_path):

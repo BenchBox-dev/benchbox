@@ -168,15 +168,16 @@ class ConnectionLifecycleMixin:
             self.database_was_reused = True
             return
 
-        loads_nothing = not self.force_recreate and self._current_benchmark() is None
-        if loads_nothing or getattr(self, "_validating_database", False):
-            self.log_very_verbose("No benchmark is being loaded here - skipping reuse/recreate logic.")
+        if getattr(self, "_validating_database", False) or getattr(self, "_existing_db_decided", False):
+            self.log_very_verbose("Validating, or already decided for this run - skipping reuse/recreate logic.")
             return
 
-        if getattr(self, "_existing_db_decided", False):
-            self.log_very_verbose("Existing-database decision already made for this run - skipping.")
+        if not self.force_recreate and self._current_benchmark() is None:
+            self.log_very_verbose("No benchmark is being loaded - leaving any existing database as it is.")
+            self.database_was_reused = self.check_database_exists(**connection_config)
             return
         self._existing_db_decided = True
+        self.database_was_reused = False
 
         self.log_very_verbose("Checking if database exists...")
         if not self.check_database_exists(**connection_config):
