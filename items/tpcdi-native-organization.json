@@ -6,7 +6,10 @@
     "Pull request merged with required CI and hosted review."
   ],
   "acceptance_met": [
-    "The inventory of all generated TPC-DI files, with what each file supports and why others are left alone, is recorded here."
+    "The inventory of all generated TPC-DI files, with what each file supports and why others are left alone, is recorded here.",
+    "A layout, format or engine that was not run for real is refused before any file is written, through the command line and the Python API, and the message names what is supported (tests).",
+    "Ordinary TPC-DI output and manifest are byte-identical before and after at SF 3.",
+    "Pull request merged with required CI and hosted review."
   ],
   "context": "State 2026-12-25 21:45 UTC: #5357 open at ee9f050d4d, conflicting. Agreed order with the TPC-DI session: #5348 merges first; then merge develop here.\nTo do on #5357: (1) accept four DataFrame digests (datafusion, pandas, polars, pyspark) after the last merge, with hosted SF 3 evidence for each. (2) The two changelog entries contradict each other on --compression and --table-format parquet; merge them. (3) DataOrganizationConfig(output_format='parquet').to_dict() leaves out the format, and TPC-DI then reads it as Zstandard text; always write output_format, with a test. (4) Review finding: an interactive TPC-DI Parquet run is always refused (benchbox/cli/tpcdi_inputs.py:27). (5) Record the SF 3 before-and-after comparison of ordinary output, which was not found.\nRun for real with the finished code: DuckDB to SF 1; ClickHouse Local to SF 0.1; DataFusion SQL and DataFrame, Polars, pandas at SF 0.01. More engines and scales: tpcdi-input-options-more-engines-and-scales-20261225.\nInventory, SF 3 rows for batch 1/2/3. All are DIGen source files; none is a typed table, and none has a native library layout. Pipe text: Trade 390,978/570/546; TradeHistory 982,180; CashTransaction 361,856/199/188; HoldingHistory 362,342/218/208; WatchHistory 900,042/2,098/2,098; DailyMarket 1,282,768/1,788/1,788. These can be sorted, split or converted. Left as they are: Customer and Account change records (order matters); Prospect.csv 14,982 each (order matters); HR.csv 15,000, Date 25,933, Time 86,400, Industry, StatusType, TaxRate, TradeType (too small); CustomerMgmt.xml and 203 FINWIRE files (native format; XML may be split); BatchDate, audit files and digen_report.txt (control files). 476 files per scale: 237 data, 238 audit, 1 report. The 40 engine tables are built by the timed ETL, so sorting them would be engine tuning.\n\n2026-12-26: ordinary output at SF 3, f258bdac6b against af8cc0d892: 477 files, all 475 data files byte-identical; the manifest differs in created_at only, digen_report.txt in times and speed.",
   "decisions": [
@@ -217,6 +220,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "afae7bdbbdfe4c9bb50288a5c856d4d8",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T08:24:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ce84165f9e5f4032818720beacaf34bd",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
