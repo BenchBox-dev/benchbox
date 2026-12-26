@@ -5,6 +5,17 @@
     "`git worktree list` shows only the approved ones removed."
   ],
   "context": "State read on 2026-12-25; re-read it before acting.\n\nAlso removable: BenchBox.wt-docs-changelog-not-verified-live (docs/changelog-not-verified-live), clean, merged as PR 5370. BenchBox.wt-fix-glue-catalog-columns (fix/glue-catalog-columns) is clean too but missing from the lists above; check its content against PR 5245 first.\n\n2026-12-26: BenchBox.wt-docs-changelog-not-verified-live was removed with its branch by worktree-finish (PR 5370). This replaces the earlier note about it.\nfix/glue-catalog-columns was checked: clean and contained in PR 5245. With the 11 clean branches listed above, that makes 12 removable worktrees, about 4 GB.\nworktree-finish holds all 12 in every mode (PR=5245, KEEP_BRANCH=1, UNPUBLISHED=1): their tips are ancestors of refs/pull/5245/head on GitHub, which the tool does not count as published. Nothing was forced.\nOwner decision needed: allow plain `git worktree remove` (no --force) and local branch deletion for these 12, or first teach the tool to accept a merged PR head as proof. The commits stay recoverable from refs/pull/5245/head.\nStill unread: feat/redshift-external-lifecycle and the six worktrees with uncommitted changes. fix/verified-external-readers still has no established owner.",
+  "decisions": [
+    {
+      "actor": "redshift-remediation",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T14:28:28Z",
+      "session": "f66e68c15eed4cba8824da1c7552ef01",
+      "source": "Owner chat reply on 2026-12-26 in the Redshift review session, answering whether to use plain git worktree remove for those 12",
+      "text": "Remove the 12 clean worktrees contained in PR 5245 and delete their local branches. Owner's words: \"yes, remove those 12 and delete their local branches\"."
+    }
+  ],
   "description": "## Problem\nThe merged work left 19 local worktrees whose branches never had their own pull request or were squash-merged. Six hold uncommitted changes from abandoned first attempts. They use disk space and look like live work.\n\nClean, and contained in merged PR 5245: feat/external-dataset-identity, feat/external-upload-cleanup, feat/external-upload-manifest, feat/external-upload-rollout, feat/redshift-external-tables, feat/redshift-scan-metrics, fix/external-review-glue, fix/external-review-modes, fix/external-review-platforms, fix/snowflake-external-columns, test/external-table-regressions.\nClean, not contained in PR 5245: feat/redshift-external-lifecycle.\nWith uncommitted changes: fix/redshift-attach-config, fix/redshift-attach-evidence, fix/redshift-attach-guard, fix/redshift-attach-profiles, fix/redshift-lifecycle-catalog, fix/redshift-lifecycle-runner.\nOwner not established, uncommitted changes, older than this work: fix/verified-external-readers.\n\n## Change\nRead feat/redshift-external-lifecycle and the six abandoned attempts with uncommitted changes for anything worth keeping, show the owner a short list, then remove what they approve with `make worktree-finish`.\n\n## Decision gates\n- The owner approves the exact list before anything is deleted.\n- fix/verified-external-readers stays until its owning session or the owner says otherwise.\n- If the tool refuses a squash-merged branch, stop and report. That gap is aborted-batch-worktrees-have-no-cleanup-path-20261107.\n\n## Verification rubric\nPass: approved worktrees and local branches are gone, everything else is untouched, and each uncommitted change was either judged superseded with a reason or kept.\nFail: anything outside the approved list changes, or a change is lost without having been read.\n\n## Guardrails\n- No force delete, reset, prune or manual removal without approval in the current task.\n- Leave the main worktree list of other sessions alone. Do not touch remote branches.",
   "links": [
     "aborted-batch-worktrees-have-no-cleanup-path-20261107",
@@ -49,6 +60,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5f69f1a08ce845e7b803c2666ef05005",
+      "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "redshift-remediation",
+      "at": "2026-12-26T14:28:29Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "50782804de19488091fea120316d3a4a",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
     }
   ]
