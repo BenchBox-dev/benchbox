@@ -27,8 +27,7 @@ def _totals(connection: Any, table: str) -> tuple[Any, ...]:
         if kind.startswith(_NUMERIC_TYPES):
             expressions.append(f"sum({name})")
         else:
-            value = f"rtrim({name})" if kind.startswith(("char", "varchar")) else name
-            expressions.extend([f"count({name})", f"min({value})", f"max({value})"])
+            expressions.extend([f"count({name})", f"min({name})", f"max({name})"])
     return tuple(_rows(connection, f"SELECT {', '.join(expressions)} FROM {table}")[0])
 
 
