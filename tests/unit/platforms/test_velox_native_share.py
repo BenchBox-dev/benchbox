@@ -1,0 +1,51 @@
+import pytest
+
+from benchbox.core.results.execution_variant import read_requested_variant
+from benchbox.platforms import velox_native_share as share
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
+
+
+def execution(identifier, *nodes, plan=""):
+    return {"id": identifier, "planDescription": plan, "nodes": [{"nodeName": name} for name in nodes]}
+
+
+def test_the_share_counts_operators_and_leaves_out_wrappers_and_delta_log_reads():
+    executions = [
+        execution(1, "^ ProjectExecTransformer (3)", "InputIteratorTransformer", "WholeStageCodegenTransformer"),
+        execution(2, "Scan csv (1)", "AQEShuffleRead", "Scan parquet db.table"),
+        execution(3, "Filter", plan="Location: /warehouse/t/_delta_log"),
+    ]
+
+    assert share.native_share(executions) == round(1 / 3, 4)
+    assert share.native_share([execution(4, "AQEShuffleRead")]) is None
+
+
+@pytest.mark.parametrize(("oldest", "complete"), [(5, True), (6, True), (7, False)])
+def test_a_run_whose_executions_were_evicted_is_not_measured(oldest, complete):
+    pages = {"": [{"id": "app"}], "0": [execution(number) for number in range(oldest, 10)]}
+
+    def fetch(path):
+        return pages[""] if not path else pages["0"] if path.endswith("offset=0") else []
+
+    if complete:
+        assert [e["id"] for e in share.executions_after(fetch, 5)] == list(range(max(oldest, 6), 10))
+    else:
+        with pytest.raises(ValueError, match="retains"):
+            share.executions_after(fetch, 5)
+
+
+def test_two_results_that_differ_only_in_the_native_share_are_the_same_configuration():
+    def bundle(value):
+        receipt = {
+            "requested": "auto",
+            "applied": None,
+            "applied_class": None,
+            "resolution": "platform_default",
+            "observed": "mixed",
+            "observed_source": "runtime_state",
+            "observed_native_share": {"etl": value, "audit": value},
+        }
+        return {"platform": {"name": "Velox", "execution_engine": receipt}, "config": {"mode": "sql"}}
+
+    assert read_requested_variant(bundle(0.77)) == read_requested_variant(bundle(0.97))

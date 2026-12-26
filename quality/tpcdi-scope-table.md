@@ -73,4 +73,4 @@ A platform with no recorded disposition is `not evaluated`.
 | `synapse-spark` | SQL | SQL, DataFrame | blocked | cloud spend |
 | `timescaledb` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
 | `trino` | SQL | SQL | supported | admitted profile, SQL mode, server 484 |
-| `velox` | SQL | SQL | planned | tpcdi-local-family-coverage-20261220 |
+| `velox` | SQL | SQL | supported | admitted profile, SQL mode, server 1.8.0 |

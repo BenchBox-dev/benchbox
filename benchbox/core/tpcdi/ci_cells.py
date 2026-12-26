@@ -34,6 +34,12 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
     "clickhouse-local": EngineSettings(("clickhouse-local",)),
     "pyspark": EngineSettings(("pyspark", "duckdb"), ("table_format=delta",), jvm=True),
     "ducklake": EngineSettings(("ducklake", "duckdb")),
+    "velox": EngineSettings(
+        ("velox", "duckdb"),
+        ("endpoint=sc://localhost:50051", "table_format=delta"),
+        compose_files=("docker/velox/docker-compose.yml", "docker/velox/docker-compose.tpcdi.yml"),
+        seed_timeout_minutes=120,
+    ),
     "datafusion-df": EngineSettings(("datafusion", "duckdb", "table-formats")),
     "polars-df": EngineSettings(("polars", "duckdb", "table-formats"), seed_ignore_memory_warnings=True),
     "clickhouse-server": replace(
@@ -90,7 +96,9 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
 MIRRORED_IMAGES: Mapping[str, str] = {
     name: settings.mirrored_image for name, settings in ENGINE_SETTINGS.items() if settings.mirrored_image
 }
-CI_COMPOSE_ENGINES: tuple[str, ...] = tuple(MIRRORED_IMAGES)
+CI_COMPOSE_ENGINES: tuple[str, ...] = tuple(
+    name for name, settings in ENGINE_SETTINGS.items() if settings.mirrored_image or settings.compose_files
+)
 CI_PLATFORM_OPTIONS: Mapping[str, tuple[str, ...]] = {
     name: settings.platform_options for name, settings in ENGINE_SETTINGS.items() if settings.platform_options
 }

@@ -273,7 +273,7 @@ Every TPC-DI result carries this label: "Derived from TPC-DI. Not an audited TPC
 result; not comparable to TPC Benchmark Results."
 
 - **Platform and status.** TPC-DI is in beta. It runs in SQL mode on DuckDB,
-  DataFusion, ClickHouse Local (chDB), ClickHouse server, PostgreSQL, CedarDB, StarRocks, Doris, Databend, DuckLake, Hardcharger, GizmoSQL, Trino and PySpark, and in DataFrame mode on Polars
+  DataFusion, ClickHouse Local (chDB), ClickHouse server, PostgreSQL, CedarDB, StarRocks, Doris, Databend, DuckLake, Hardcharger, GizmoSQL, Trino, PySpark and Velox (Gluten on Spark), and in DataFrame mode on Polars
   (`--platform polars-df`), DataFusion 55.0.0 (`--platform datafusion-df`),
   pandas 3.0.5 (`--platform pandas-df`), Dask 2026.8.0 (`--platform dask-df`)
   and PySpark 4.2.0 (`--platform pyspark-df`, which needs Java 17 or 21). A
@@ -309,6 +309,7 @@ result; not comparable to TPC Benchmark Results."
   | Trino, SQL | `trino` | 484 | 5 |
   | PySpark, SQL | `pyspark --mode sql` | 4.2.0 | 5 |
   | Databend, SQL | `databend` | 1.2.925-patch-16 | 5 |
+  | Velox (Gluten on Spark), SQL | `velox:remote` | 1.8.0 | 3 |
   | PySpark, DataFrame | `pyspark-df` | 4.2.0 | 3 |
 
   On Dask each step's output is collected into one frame for the Delta commit,
@@ -327,6 +328,14 @@ result; not comparable to TPC Benchmark Results."
   the staging files are read (`--platform-option source_catalog=hive`), and the
   BenchBox data directory mounted into the server at the same path as on the
   client. It runs the audit's checks as separate statements.
+- **Velox (Gluten on Spark).** The tested version is Gluten's, on Spark 4.0.2 with
+  Delta Lake 4.4.1. Velox runs part of each query and Spark runs the
+  rest. Each result records the share of operators Velox ran, for the ETL and for
+  the audit, in `platform.execution_engine.observed_native_share`. The share is
+  read from the server's Spark UI; when the UI cannot be read the result says so
+  and records no share. Run it against a Spark Connect server, for example the one
+  in `docker/velox/` with `docker-compose.tpcdi.yml` over `docker-compose.yml`,
+  with `--platform velox:remote --platform-option table_format=delta`.
 - **PySpark SQL settings.** Run it with `--platform pyspark --mode sql
   --platform-option table_format=delta` on Java 17 or 21, with the Delta Lake jar on
   Spark's classpath, for example `PYSPARK_SUBMIT_ARGS="--packages

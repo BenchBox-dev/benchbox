@@ -200,6 +200,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         first, last = phases[0], phases[-1]
         try:
             visibility.run_audit_query()
+            audit_runtime.hooks.audit_starting(connection)
             audit_started = mono_time()
             outcome = run_audit(connection, self.source_staging_dir, latest_batch=last.batch_id, runtime=audit_runtime)
             emit(f"TPC-DI automated audit finished in {elapsed_seconds(audit_started):.1f} seconds")

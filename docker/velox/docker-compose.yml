@@ -12,6 +12,7 @@ services:
     command: ["connect"]
     ports:
       - "${SPARK_CONNECT_PORT:-50051}:50051"
+      - "127.0.0.1:${SPARK_UI_PORT:-4040}:4040"
     environment:
       GLUTEN_JAR: /opt/gluten.jar
       SPARK_DRIVER_MEM: ${SPARK_DRIVER_MEM:-4g}

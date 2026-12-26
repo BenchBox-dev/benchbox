@@ -47,6 +47,8 @@ on:
       - 'docker/trino/**'
       - 'docker/databend/**'
       - 'benchbox/platforms/databend/**'
+      - 'docker/velox/**'
+      - 'benchbox/platforms/velox*.py'
       - 'benchbox/_vendor/sqlglot.json'
 
 concurrency:

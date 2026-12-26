@@ -28,6 +28,10 @@ runs:
       if: inputs.engine == 'pyspark'
       shell: bash
       run: echo "PYSPARK_SUBMIT_ARGS=--packages io.delta:delta-spark_4.2_2.13:4.5.0 pyspark-shell" >> "$GITHUB_ENV"
+    - name: Install the Spark Connect client that matches the Velox server
+      if: inputs.engine == 'velox'
+      shell: bash
+      run: uv pip install "pyspark[connect]==4.0.2"
     - name: Authenticate to GHCR and point the compose images at it
       shell: bash
       env:

@@ -139,7 +139,8 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
         self._dialect = "spark"
 
-        self.deployment = self._validate_deployment(select_adapter_deployment("velox", config, "local"))
+        default_deployment = "remote" if config.get("endpoint") else "local"
+        self.deployment = self._validate_deployment(select_adapter_deployment("velox", config, default_deployment))
         self.deployment_selected = self.deployment
         self.deployment_selected_class = deployment_class("velox", self.deployment)
 
@@ -148,6 +149,9 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             self._catalog_clear_cache_supported = True
 
         self.endpoint = config.get("endpoint") or "sc://localhost:50051"
+        host = self.endpoint.removeprefix("sc://").partition("/")[0].rpartition(":")[0] or "localhost"
+        self.spark_ui_url = config.get("spark_ui_url") or f"http://{host}:4040"
+        self._tpcdi_hooks: Any = None
 
         self.gluten_jar_path = config.get("gluten_jar_path") or ""
 
@@ -172,6 +176,15 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         self.disable_cache = config.get("disable_cache") if config.get("disable_cache") is not None else True
 
         self._spark_session = None
+
+    def tpcdi_hooks(self) -> Any:
+        if self.deployment != "remote":
+            return None
+        from benchbox.platforms.velox_tpcdi import VeloxTPCDIHooks
+
+        if self._tpcdi_hooks is None:
+            self._tpcdi_hooks = VeloxTPCDIHooks(self)
+        return self._tpcdi_hooks
 
     @property
     def platform_name(self) -> str:
@@ -226,6 +239,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                 fields=[
                     "_explicit_platform_options",
                     "endpoint",
+                    "spark_ui_url",
                     "gluten_jar_path",
                     "gluten_version",
                     "offheap_size",
@@ -290,7 +304,10 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             applied_class=None,
             resolution="platform_default",
         )
-        platform_info["execution_engine"] = self.finalize_query_engine_observation(asdict(receipt), connection)
+        engine = self.finalize_query_engine_observation(asdict(receipt), connection)
+        if self._tpcdi_hooks is not None:
+            engine = self._tpcdi_hooks.observed_engine(engine)
+        platform_info["execution_engine"] = engine
         return platform_info
 
     def _determine_overall_validation_status(self, validation_phase) -> str:

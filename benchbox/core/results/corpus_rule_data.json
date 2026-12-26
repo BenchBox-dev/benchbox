@@ -449,6 +449,13 @@
           "insert_select_cast_to_target",
           "split_audit_union_branches"
         ]
+      ],
+      "velox:sql": [
+        [
+          "flag_comparisons_to_boolean",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries"
+        ]
       ]
     },
     "approved_modifications": {
@@ -524,6 +531,11 @@
         "decorrelate_aggregate_scalar_subqueries",
         "insert_select_cast_to_target",
         "split_audit_union_branches"
+      ],
+      "velox:sql": [
+        "flag_comparisons_to_boolean",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries"
       ]
     },
     "executed_sql_sha256_by_platform": {
@@ -583,6 +595,9 @@
       ],
       "trino:sql": [
         "ecaebc7d86ff0de890af83d930e739097df4c4a2bfbe88dd8c8a191dc2aa7b2e"
+      ],
+      "velox:sql": [
+        "3813eb6c47e0ce2610bc9274675ef6af302c75420d32ff551eeda779fe3ae89c"
       ]
     },
     "roles_by_mode": {
@@ -1273,6 +1288,9 @@
       ],
       "trino:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
+      "velox:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ]
     },
     "accepted_strategies": {
@@ -1449,6 +1467,14 @@
           "apply": "shadow_swap",
           "boolean": "boolean",
           "ingest": "external_parquet",
+          "xml": "client_python"
+        }
+      ],
+      "velox:sql": [
+        {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "spark_csv_reader",
           "xml": "client_python"
         }
       ]
