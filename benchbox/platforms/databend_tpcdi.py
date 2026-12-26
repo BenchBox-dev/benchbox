@@ -8,6 +8,7 @@ from threading import Lock
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.database_hooks import FILENAME_COLUMN, DatabaseAPIHooks, unwrap
+from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE, profile_for
 from benchbox.platforms.mysql_wire_tpcdi import MySqlWireTPCDIHooks, bind_named_parameters, sql_literal
 
 if TYPE_CHECKING:
@@ -17,7 +18,6 @@ if TYPE_CHECKING:
 
 PLATFORM = "databend"
 _UNUSED_QUOTE = "`"
-_TESTED_VERSION = "1.2.925-patch-16"
 _VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:-patch-(\d+))?")
 
 
@@ -32,7 +32,6 @@ class _Rows(list):
 class DatabendTPCDIHooks(DatabaseAPIHooks):
     platform = PLATFORM
     clone_table = MySqlWireTPCDIHooks.clone_table
-    publish = MySqlWireTPCDIHooks.publish
     visibility_session = MySqlWireTPCDIHooks.visibility_session
     execute = MySqlWireTPCDIHooks.execute
 
@@ -44,15 +43,44 @@ class DatabendTPCDIHooks(DatabaseAPIHooks):
         from benchbox.core.run_service import RunRefusedError
 
         found = str(self.execute(connection, "SELECT version()").fetchone()[0])
-        if _release(found) < _release(_TESTED_VERSION):
+        profile = profile_for(PLATFORM)
+        assert profile is not None
+        tested = profile.qualified_version
+        if _release(found) < _release(tested):
             raise RunRefusedError(
-                f"TPC-DI on Databend needs server version {_TESTED_VERSION} or newer; found {found}. "
+                f"TPC-DI on Databend needs server version {tested} or newer; found {found}. "
                 "Older servers silently drop matching rows from some joins (runtime join filter). "
                 "Start the tested server with docker/databend/docker-compose.yml."
             )
 
-    def swap_statement(self, table: str, clone: str) -> str:
-        return f"ALTER TABLE {table} SWAP WITH {clone}"
+    def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
+        typed = {table: f"{clone}__typed" for table, clone in swaps.items() if table.lower() != SHARED_APPEND_TABLE}
+        try:
+            for table, relation in typed.items():
+                self.drop_table(connection, relation)
+                self.execute(connection, f"CREATE TABLE {relation} LIKE {table}")
+                self.execute(connection, f"INSERT INTO {relation} SELECT * FROM {swaps[table]}")
+            self._swap(connection, typed, swaps)
+        finally:
+            for relation in typed.values():
+                self.drop_table(connection, relation)
+        for clone in swaps.values():
+            self.drop_table(connection, clone)
+
+    def _swap(self, connection: Any, typed: Mapping[str, str], swaps: Mapping[str, str]) -> None:
+        with self._visibility_lock:
+            swapped: list[str] = []
+            try:
+                for table, relation in typed.items():
+                    self.execute(connection, f"ALTER TABLE {table} SWAP WITH {relation}")
+                    swapped.append(table)
+                for table, clone in swaps.items():
+                    if table.lower() == SHARED_APPEND_TABLE:
+                        self.execute(connection, f"INSERT INTO {table} SELECT * FROM {clone}")
+            except BaseException:
+                for table in reversed(swapped):
+                    self.execute(connection, f"ALTER TABLE {table} SWAP WITH {typed[table]}")
+                raise
 
     def open_visibility_connection(self, connection: Any) -> Any:
         adapter: Any = self._adapter
@@ -74,7 +102,6 @@ class DatabendTPCDIHooks(DatabaseAPIHooks):
             "record_delimiter": "\n",
             "skip_header": str(int(spec.header)),
             "empty_field_as": "null",
-            "error_on_column_count_mismatch": "false",
         }
         options["quote"] = spec.quote or _UNUSED_QUOTE
         if spec.null_string is not None:

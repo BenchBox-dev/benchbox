@@ -259,7 +259,10 @@ PREPARED_TABLE = "DimAccount"
 
 
 def table_shapes(hooks: TPCDIHooks, session: Any) -> dict[str, list[tuple[Any, ...]]]:
-    return {table: [tuple(row) for row in hooks.execute(session, f"DESCRIBE {table}").fetchall()] for table in TABLES}
+    spell = str.lower if hooks.platform.startswith("clickhouse") else str
+    return {
+        table: [tuple(row) for row in hooks.execute(session, f"DESCRIBE {spell(table)}").fetchall()] for table in TABLES
+    }
 
 
 @contextmanager

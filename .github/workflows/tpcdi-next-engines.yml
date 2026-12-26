@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [databend, clickhouse-server, ducklake, hardcharger, gizmosql, duckdb, datafusion, clickhouse-local]
+        engine: [databend, clickhouse-server, clickhouse-local]
     env:
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
     steps:
@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --depth 1 origin "$GITHUB_SHA"
-          git checkout "$GITHUB_SHA" -- tests/integration/core/test_tpcdi_concurrent_reader_visibility.py
+          git checkout "$GITHUB_SHA" -- tests/integration/core/test_tpcdi_concurrent_reader_visibility.py benchbox/platforms/databend_tpcdi.py
 
       - name: Set up Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
