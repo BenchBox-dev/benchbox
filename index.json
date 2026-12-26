@@ -49839,6 +49839,17 @@
       "status": "open",
       "title": "Consolidate open-table readers, DataSourceResolver, streaming batches, and single native manifest builder"
     },
+    "native-site-guide-accuracy-20261226": {
+      "claim": null,
+      "needs": [
+        "native-no-digest-reuse-and-single-evaluator-20261226",
+        "native-open-table-atomic-publication-20261226",
+        "dataframe-loads-native-parquet-decimal-20261212"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Fix direct-Parquet benchmark list, reuse-without-digest note, and DataFrame status in benchbox-site guide"
+    },
     "native-task-model-tier-selection-20261011": {
       "claim": null,
       "needs": [],
