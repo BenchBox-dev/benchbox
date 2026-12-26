@@ -4,6 +4,17 @@
     "For gap 3, a test runs a parameterised external query through each real driver's own code, or the owner accepts the gap. The psycopg connection options are already tested."
   ],
   "context": "Collected from the closing notes of redshift-trust-metrics, redshift-trust-lifecycle and redshift-trust-regression.",
+  "decisions": [
+    {
+      "actor": "external-tables-completion",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T18:17:50Z",
+      "session": "ae13e34a5a264bbf8c8ec93f83ac06ef",
+      "source": "Owner choice dialog, 2026-12-26, external-table session",
+      "text": "Strict validation fails when a Redshift query has no trusted query ID. Ordinary runs are unaffected."
+    }
+  ],
   "description": "## Problem\nThese gaps were left when the Redshift work closed. None is known to give a wrong number:\n1. Cache source query and S3 listing units are not captured.\n2. No test covers a statement that Redshift records with child queries.\n3. No offline test runs an external query through redshift_connector or psycopg; tests replace the connection. This is how the psycopg fallback stayed broken unnoticed.\n4. A run with no trusted query ID reports timing as unavailable, but strict validation does not name it.\n\n## Change\nUse the live check's result to decide each gap: fix, or accept with a reason. Prefer one test that exercises both real drivers' connection and parameter handling without a server.\n\n## Decision gates\n- Decide only after the live check. If the live run shows a child-query or ID problem, that becomes its own higher-priority defect.\n- Gap 1 is dropped unless a named report or decision will use the data.\n- Gap 4 changes what counts as valid, so it needs the owner.\n\n## Verification rubric\nPass: each of the four has a recorded outcome; any new test fails when the code it guards is broken on purpose.\nFail: a gap is closed with no reason, or a test only checks that a mock was called.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.",
   "links": [
     "benchbox/platforms/redshift.py",
@@ -27,6 +38,14 @@
       "op": "update",
       "op_id": "0aa7ee3ec25347c09330102e5152ab19",
       "session_id": "f66e68c15eed4cba8824da1c7552ef01"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:17:50Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1e5343b00b814ea1a6a098f730fe459c",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]
 }
