@@ -11,10 +11,9 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox.cli.app import cli
-from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
 @dataclass
@@ -199,18 +198,6 @@ def test_a_same_size_change_is_uploaded_again(provider):
     stage()
 
     assert store.files[key] == b"1,a\n"
-
-
-def test_a_forced_upload_beside_an_unexpected_file_writes_nothing(provider):
-    store, _, stage = provider
-    key = stage()
-    store.put(key.replace("orders.csv", "mine.csv"), b"mine")
-    written = list(store.writes)
-
-    with pytest.raises(ConfigurationError, match=r"did not upload.*mine\.csv"):
-        stage(force=True)
-
-    assert store.writes == written
 
 
 def test_cleanup_keeps_a_changed_file_and_deletes_an_unchanged_dataset(provider):

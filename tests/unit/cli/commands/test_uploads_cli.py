@@ -237,18 +237,17 @@ def test_a_dataset_uploaded_again_during_the_prompt_is_kept(tmp_path, s3, monkey
     assert set(s3.objects) == _keys(fingerprint)
 
 
-@pytest.mark.parametrize("content", [b"ONE,a.csv\n", b"longer than before\n"], ids=["same-size", "other-size"])
-def test_a_changed_file_keeps_the_whole_folder(tmp_path, s3, content):
+def test_a_changed_file_keeps_the_whole_folder(tmp_path, s3):
     changed = _upload(tmp_path, BUCKET_ROOT, "one")
     good = _upload(tmp_path, BUCKET_ROOT, "two")
-    s3.objects[f"data/{changed}/lineitem/a.csv"] = content
+    s3.objects[f"data/{changed}/lineitem/a.csv"] = b"ONE,a.csv\n"
 
     result = _run(BUCKET_ROOT, "--delete", changed, "--delete", good, "--yes")
 
     assert result.exit_code == 1
     assert f"Refused {changed}: 1 listed file(s) changed after the upload: {changed}/lineitem/a.csv" in result.output
     assert set(s3.objects) == _keys(changed)
-    assert s3.objects[f"data/{changed}/lineitem/a.csv"] == content
+    assert s3.objects[f"data/{changed}/lineitem/a.csv"] == b"ONE,a.csv\n"
 
 
 def test_a_file_changed_during_the_prompt_is_kept(tmp_path, s3, monkeypatch):

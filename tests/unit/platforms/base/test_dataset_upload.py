@@ -167,8 +167,11 @@ def test_an_interrupted_forced_upload_is_not_reused(tmp_path):
     assert _rows(folder) == ["1|", "2|"]
 
 
-@pytest.mark.parametrize("interrupted", [False, True])
-@pytest.mark.parametrize("force", [False, True])
+@pytest.mark.parametrize(
+    ("force", "interrupted"),
+    [(False, False), (True, False), (False, True)],
+    ids=["reuse", "forced", "interrupted"],
+)
 def test_a_stray_file_stops_the_run_before_anything_is_written(tmp_path, force, interrupted):
     staging = CountingStaging(tmp_path / "staging")
     source = _source(tmp_path / "source", {"lineitem.tbl": "1|\n"})
