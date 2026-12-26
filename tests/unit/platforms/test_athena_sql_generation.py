@@ -163,7 +163,7 @@ class TestAthenaCtasSqlContent:
 
             s3_mock = MagicMock()
 
-            adapter._convert_staging_to_parquet(mock_cursor, [("lineitem", 100)], s3_mock)
+            adapter._convert_staging_to_parquet(mock_cursor, [("lineitem", 100, [])], s3_mock)
 
             executed_sql = [call.args[0] for call in mock_cursor.execute.call_args_list if call.args]
             ctas_calls = [sql for sql in executed_sql if "CREATE TABLE" in sql]
