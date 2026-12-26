@@ -57,16 +57,14 @@ def refuse_unsupported_run(
         raise RunRefusedError(message)
 
 
-_INEXACT_DECIMAL_DATAFRAMES = {"polars": "Polars", "pandas": "Pandas", "pyspark": "PySpark"}
+_INEXACT_DECIMAL_DATAFRAMES = {"polars": "Polars", "pandas": "Pandas"}
 
 
-def refuse_organized_parquet(platform: object, mode: object, benchmark: Any, data_paths: Iterable[object] = ()) -> None:
+def refuse_organized_parquet(platform: object, benchmark: Any, data_paths: Iterable[object] = ()) -> None:
     from benchbox.core.benchmark_registry import get_benchmark_id_for_class_name
 
-    name = str(platform or "").lower()
-    key = name.removesuffix("-df")
-    label = _INEXACT_DECIMAL_DATAFRAMES.get(key)
-    if label is None or (key == "pyspark" and name == key and str(mode or "").lower() != "dataframe"):
+    label = _INEXACT_DECIMAL_DATAFRAMES.get(str(platform or "").lower().removesuffix("-df"))
+    if label is None:
         return
     if get_benchmark_id_for_class_name(type(benchmark).__name__.removesuffix("Benchmark")) == "tpcdi":
         return

@@ -1086,14 +1086,14 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
         from benchbox.core.run_service import refuse_organized_parquet
 
-        refuse_organized_parquet(platform_name, "dataframe", benchmark_instance)
+        refuse_organized_parquet(platform_name, benchmark_instance)
 
         data_paths = self._resolve_data_paths(benchmark_instance, data_dir, options, loader)
 
         if not data_paths:
             raise ValueError("No data source available. Either provide data_dir or generate data first.")
 
-        refuse_organized_parquet(platform_name, "dataframe", benchmark_instance, data_paths.values())
+        refuse_organized_parquet(platform_name, benchmark_instance, data_paths.values())
 
         if options.prefer_parquet:
             data_paths = _prepare_data_or_raise()

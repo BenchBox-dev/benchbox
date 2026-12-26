@@ -123,6 +123,8 @@ def test_native_staging_owns_source_manifest_at_custom_root(tmp_path, monkeypatc
 
 def test_native_datavault_refreshes_organized_source_without_rewriting_vault(tmp_path):
     from benchbox.core.datavault.benchmark import DataVaultBenchmark
+    from benchbox.core.runner.runner import _validate_manifest_if_present
+    from benchbox.core.schemas import BenchmarkConfig
     from benchbox.utils.datagen_manifest import read_source_manifest
     from benchbox.utils.datagen_version import resolve_manifest_datagen_hash
 
@@ -147,6 +149,8 @@ def test_native_datavault_refreshes_organized_source_without_rewriting_vault(tmp
     assert vault_manifest["source_provenance"]["generator_backend_version"] == wheel.__version__
     assert "data_organization" not in vault_manifest["source_provenance"]
     assert organized.manifest_matches_datagen_identity(vault_manifest)
+    config = BenchmarkConfig(name="datavault", display_name="Data Vault", scale_factor=0.01)
+    assert _validate_manifest_if_present(organized, config)[0]
     old = {key: value for key, value in vault_manifest.items() if key != "source_provenance"}
     assert not organized.manifest_matches_datagen_identity(old)
 

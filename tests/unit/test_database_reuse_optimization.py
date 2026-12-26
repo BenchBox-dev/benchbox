@@ -82,25 +82,37 @@ class TestPrimitivesDatabaseReuse:
 
         assert mock_connection.execute.call_count == 0
 
-    def test_load_data_without_compatible_database(self, primitives_benchmark, mock_connection):
-        primitives_benchmark.tables = {
-            "region": Path("/tmp/region.tbl"),
-            "nation": Path("/tmp/nation.tbl"),
-        }
+    def test_load_data_without_compatible_database(self, primitives_benchmark, mock_connection, tmp_path):
+        region, nation = tmp_path / "region.tbl", tmp_path / "nation.tbl"
+        region.write_text("0|AFRICA|first|\n1|AMERICA|second|\n", encoding="utf-8")
+        nation.write_text("0|ALGERIA|0|third|\n", encoding="utf-8")
+        primitives_benchmark.tables = {"region": region, "nation": nation}
 
-        with patch.object(primitives_benchmark, "_check_compatible_tpch_database", return_value=False):
-            with (
-                patch("pathlib.Path.exists", return_value=True),
-                patch("builtins.open", mock_open_csv_data()),
-                patch.object(
-                    primitives_benchmark,
-                    "get_create_tables_sql",
-                    return_value="CREATE TABLE test (id INT)",
-                ),
-            ):
-                primitives_benchmark._load_data(mock_connection)
+        with (
+            patch.object(primitives_benchmark, "_check_compatible_tpch_database", return_value=False),
+            patch.object(primitives_benchmark, "get_create_tables_sql", return_value="CREATE TABLE test (id INT)"),
+        ):
+            primitives_benchmark._load_data(mock_connection)
 
-        assert mock_connection.execute.call_count > 0
+        inserted = [call.args for call in mock_connection.execute.call_args_list if len(call.args) == 2]
+        assert inserted == [
+            ("INSERT INTO region VALUES (?, ?, ?)", ["0", "AFRICA", "first"]),
+            ("INSERT INTO region VALUES (?, ?, ?)", ["1", "AMERICA", "second"]),
+            ("INSERT INTO nation VALUES (?, ?, ?, ?)", ["0", "ALGERIA", "0", "third"]),
+        ]
+
+    def test_load_data_refuses_a_table_with_a_missing_part(self, primitives_benchmark, mock_connection, tmp_path):
+        present = tmp_path / "region.tbl.1"
+        present.write_text("0|AFRICA|first|\n", encoding="utf-8")
+        primitives_benchmark.tables = {"region": [present, tmp_path / "region.tbl.2"]}
+
+        with (
+            patch.object(primitives_benchmark, "_check_compatible_tpch_database", return_value=False),
+            pytest.raises(FileNotFoundError, match=r"Table 'region' is missing data file .*region\.tbl\.2"),
+        ):
+            primitives_benchmark._load_data(mock_connection)
+
+        mock_connection.execute.assert_not_called()
 
     def test_validate_database_configuration_compatibility(self, primitives_benchmark):
         tpch_config = {"benchmark_type": "tpch", "scale_factor": 0.01}
@@ -232,13 +244,6 @@ class TestDatabaseReuseIntegration:
 
         result = primitives_small._validate_database_configuration_compatibility(large_config)
         assert result is False
-
-
-def mock_open_csv_data():
-    from unittest.mock import mock_open
-
-    csv_content = "1|REGION1|\n2|REGION2|\n"
-    return mock_open(read_data=csv_content)
 
 
 @pytest.mark.integration

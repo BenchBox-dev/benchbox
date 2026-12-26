@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed DataFrame runs reconverting text tables to Parquet on every run when the same dataset also had Parquet tables."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed DataFrame runs on Parquet-preferring platforms leaving text tables unconverted when a Parquet table came first in a mixed dataset, which could fail the load or give the text table different column types."
+    }
+  ]
+}

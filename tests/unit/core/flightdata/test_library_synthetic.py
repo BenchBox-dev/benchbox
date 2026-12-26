@@ -10,6 +10,8 @@ import pytest
 
 from benchbox.core.flightdata.benchmark import FlightDataBenchmark
 from benchbox.core.flightdata.downloader import BtsSourceUnavailable, FlightDataDownloader
+from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
+from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
 
 pytestmark = [
@@ -184,3 +186,41 @@ def test_fallback_data_covers_exactly_the_months_the_queries_filter_on(tmp_path,
     assert dates.min().date().isoformat() >= benchmark._query_start_date
     assert dates.max().date().isoformat() < benchmark._query_end_date
     assert sorted({(d.year, d.month) for d in dates}) == sorted(benchmark.downloader.months)
+
+
+def test_runner_generates_the_fallback_once_and_reuses_it(tmp_path, monkeypatch):
+    requests = []
+
+    def _unreachable(self, url):
+        requests.append(url)
+        raise OSError("connection reset")
+
+    monkeypatch.setattr(FlightDataDownloader, "_fetch_bts_zip", _unreachable)
+
+    def _load(database):
+        return run_benchmark_lifecycle(
+            benchmark_config=BenchmarkConfig(
+                name="flightdata",
+                display_name="Flight Data",
+                scale_factor=0.1,
+                options={"benchmark_options": {"allow_synthetic_fallback": True}},
+            ),
+            database_config=DatabaseConfig(type="duckdb", name="duckdb"),
+            system_profile=None,
+            platform_config={"database_path": str(tmp_path / f"{database}.duckdb"), "force_recreate": True},
+            phases=LifecyclePhases(generate=True, load=True, execute=False),
+            output_root=str(tmp_path / "data"),
+            enable_resource_monitoring=False,
+        )
+
+    first = _load("first")
+    (path,) = (tmp_path / "data").rglob(MANIFEST_FILENAME)
+    written = path.stat().st_mtime_ns
+    assert requests
+    requests.clear()
+
+    second = _load("second")
+
+    assert second.total_rows_loaded == first.total_rows_loaded > 0
+    assert not requests
+    assert path.stat().st_mtime_ns == written

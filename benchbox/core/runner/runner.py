@@ -35,6 +35,7 @@ from benchbox.core.contracts import (
     as_statistics_phase_runner,
 )
 from benchbox.core.generation_estimate import DATA_GENERATION, QUERY_GENERATION, announce_generation_estimate
+from benchbox.core.library_synthetic import holds_synthetic_fallback, settle_source_binding
 from benchbox.core.loaded_tables import require_loaded_tables
 from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.corpus_rule import row_count_reference_exists
@@ -88,7 +89,7 @@ from benchbox.platforms.dataframe.benchmark_mixin import (
     refuse_insufficient_generation_memory,
 )
 from benchbox.utils.cloud_storage import CloudStagingPath, create_path_handler, is_cloud_path
-from benchbox.utils.datagen_backend import NATIVE_SYNTHETIC_BENCHMARKS, resolve_bound_backend
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, NATIVE_SYNTHETIC_BENCHMARKS, resolve_bound_backend
 from benchbox.utils.datagen_contract import bundle_contract_record
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, layout_requested, load_manifest
 from benchbox.utils.dialect_utils import (
@@ -1903,7 +1904,7 @@ def _resolve_lifecycle_table_format(adapter: Any | None, options: dict[str, Any]
         table_format = table_format_raw.strip().lower()
 
     if table_format:
-        from benchbox.platforms.base.format_capabilities import get_supported_formats
+        from benchbox.platforms.base.format_capabilities import get_supported_formats, unverified_support_note
 
         platform_name = getattr(adapter, "platform_name", "unknown")
         supported = get_supported_formats(
@@ -1916,6 +1917,8 @@ def _resolve_lifecycle_table_format(adapter: Any | None, options: dict[str, Any]
                 f"Platform '{platform_name}' does not support table format '{table_format}'. "
                 f"Supported formats: {supported}"
             )
+        if note := unverified_support_note(platform_name, table_format):
+            logger.warning(note)
 
     return table_format
 
@@ -2000,15 +2003,28 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
         raise ValueError("Semi-Structured requires the original Parquet files")
 
 
-def _refuse_unsupported_layout(
-    benchmark: Any, test_type: str, database_config: Any, platform_adapter: Any, platform_name: str | None
-) -> None:
-    if test_type == "data_only":
-        return
+def _refuse_unsupported_request(
+    benchmark: Any,
+    benchmark_config: BenchmarkConfig,
+    platform_adapter: Any,
+    platform_name: str | None,
+    table_mode: str,
+    configure_adapter: Callable[[Any], tuple[Any, bool]],
+) -> tuple[Any, bool, str | None]:
+    if getattr(benchmark_config, "test_execution_type", "standard") == "data_only":
+        return platform_adapter, False, None
     from benchbox.core.run_service import refuse_organized_parquet
 
-    mode = "dataframe" if _is_dataframe_adapter(platform_adapter) else getattr(database_config, "execution_mode", None)
-    refuse_organized_parquet(platform_name, mode, benchmark)
+    refuse_organized_parquet(platform_name, benchmark)
+    options = getattr(benchmark_config, "options", {}) or {}
+    if table_mode != "external" and not options.get("table_format"):
+        return platform_adapter, False, None
+    platform_adapter, _ = configure_adapter(platform_adapter)
+    if platform_adapter is None:
+        return None, False, None
+    table_format = _resolve_lifecycle_table_format(platform_adapter, options, table_mode)
+    attaches_tables = table_mode == "external" and getattr(platform_adapter, "attaches_external_tables", False) is True
+    return platform_adapter, attaches_tables, table_format
 
 
 def run_benchmark_lifecycle(
@@ -2053,7 +2069,6 @@ def run_benchmark_lifecycle(
     needs_data = test_type != "data_only"
     datagen_duration, freshly_generated, manifest_reused = 0.0, False, False
     target_platform_name = _target_platform_name(database_config, platform_adapter, platform_config)
-    _refuse_unsupported_layout(benchmark, test_type, database_config, platform_adapter, target_platform_name)
     table_mode = str(options_map.get("table_mode", "native") or "native").lower()
     configure_adapter = partial(
         _configure_lifecycle_adapter,
@@ -2065,10 +2080,14 @@ def run_benchmark_lifecycle(
         verbosity_settings=verbosity_settings,
         table_mode=table_mode,
     )
-    attaches_tables = False
-    if needs_data and table_mode == "external":
-        platform_adapter, _ = configure_adapter(platform_adapter)
-        attaches_tables = getattr(platform_adapter, "attaches_external_tables", False) is True
+    platform_adapter, attaches_tables, table_format = _refuse_unsupported_request(
+        benchmark,
+        benchmark_config,
+        platform_adapter,
+        target_platform_name,
+        table_mode,
+        configure_adapter,
+    )
     if (needs_data or phases.generate) and not attaches_tables:
         enter_run_phase("generate")
         datagen_duration, freshly_generated, manifest_reused = _run_data_generation_phase(
@@ -2094,8 +2113,6 @@ def run_benchmark_lifecycle(
             validation_records=validation_records,
             execution_context=execution_context,
         )
-
-    options = getattr(benchmark_config, "options", {}) or {}
 
     adapter, is_dataframe_adapter = configure_adapter(platform_adapter)
 
@@ -2134,7 +2151,7 @@ def run_benchmark_lifecycle(
                     platform_config=platform_config,
                     validation_opts=validation_opts,
                     table_mode=table_mode,
-                    options=options,
+                    options=options_map,
                     verbosity_settings=verbosity_settings,
                     monitor=monitor,
                     output_root=output_root,
@@ -2192,11 +2209,9 @@ def run_benchmark_lifecycle(
             load_started_at,
         )
 
-    table_format = _resolve_lifecycle_table_format(adapter, options, table_mode)
-
     run_config = _build_run_config_from_options(
         benchmark_config=benchmark_config,
-        options=options,
+        options=options_map,
         platform_config=platform_config,
         database_config=database_config,
         validation_opts=validation_opts,
@@ -2204,7 +2219,7 @@ def run_benchmark_lifecycle(
         test_type=test_type,
         table_format=table_format,
         table_format_compression=_loaded_table_codec(
-            benchmark, options, getattr(adapter, "platform_name", None), platform_config
+            benchmark, options_map, getattr(adapter, "platform_name", None), platform_config
         ),
         gather_statistics=phases.statistics,
     )
@@ -2238,7 +2253,7 @@ def run_benchmark_lifecycle(
                 benchmark_config=benchmark_config,
                 system_profile=system_profile,
                 run_config=run_config,
-                options=options,
+                options=options_map,
                 phases=phases,
                 verbosity_settings=verbosity_settings,
                 monitor=monitor,
@@ -2813,6 +2828,15 @@ def _manifest_matches_effective_configuration(
     return manifest_matches_compression(manifest, expected_compression)
 
 
+def _recorded_selection_is_configured(benchmark: Any, manifest: Mapping[str, Any]) -> bool:
+    selection = manifest.get("native_table_selection")
+    if not selection:
+        return True
+    implementation = getattr(benchmark, "_impl", benchmark)
+    configured = getattr(implementation, "_get_active_tables", None)
+    return callable(configured) and set(selection) == set(configured())
+
+
 def _validate_manifest_if_present(
     benchmark: Any,
     config: BenchmarkConfig,
@@ -2847,7 +2871,7 @@ def _validate_manifest_if_present(
         if float(manifest.get("scale_factor", -1)) != float(config.scale_factor):
             return False, None, "foreign"
 
-        if manifest.get("native_table_selection"):
+        if not _recorded_selection_is_configured(benchmark, manifest):
             logger.warning("Cached data holds only the tables %s; regenerating", manifest["native_table_selection"])
             return False, None, "present"
 
@@ -2855,6 +2879,7 @@ def _validate_manifest_if_present(
 
         config_options = getattr(config, "options", None) or {}
         bound_backend = resolve_bound_backend(benchmark, config_options)
+        cached_fallback = not config_options.get("datagen_backend_explicit") and holds_synthetic_fallback(manifest)
         probe = SimpleNamespace(output_dir=output_dir, tables=None)
         requested_format = str(config_options.get("table_format") or "").lower() or None
         _populate_tables_from_manifest(probe, manifest, table_format=requested_format)
@@ -2869,7 +2894,7 @@ def _validate_manifest_if_present(
         reason = describe_datagen_staleness(
             manifest,
             benchmark=manifest_benchmark,
-            expected_backend=bound_backend.name,
+            expected_backend=NATIVE_BACKEND_NAME if cached_fallback else bound_backend.name,
             expected_table_format=expected_table_format,
         ) or _cached_format_unusable(
             manifest,
@@ -2899,11 +2924,13 @@ def _validate_manifest_if_present(
                 if not _validate_manifest_entry(entry, output_dir, table_name):
                     return False, None, "present"
 
-        if not _loaded_entries_valid(manifest, output_dir, probe, config_options, platform_name, platform_config):
+        if not _loaded_entries_valid(
+            manifest, output_dir, probe, config_options, platform_name, platform_config
+        ) or _check_table_directory_collisions(output_dir, tables):
             return False, None, "present"
 
-        if _check_table_directory_collisions(output_dir, tables):
-            return False, None, "present"
+        if cached_fallback:
+            settle_source_binding(getattr(benchmark, "_impl", benchmark), synthetic=True)
 
         return True, manifest, "present"
     except Exception:
