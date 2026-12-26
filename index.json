@@ -75055,6 +75055,13 @@
       "status": "blocked",
       "title": "Prove the primary-clone write guard blocks writes in Gemini CLI"
     },
+    "write-guard-worktree-lookup-cost-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Look up Git worktrees once per write-guard call and correct its documented limits"
+    },
     "write-primitives-adversarial-code-review-and-hardening": {
       "claim": null,
       "needs": [],
