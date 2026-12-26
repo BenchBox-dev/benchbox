@@ -91,7 +91,6 @@ class DatabendTPCDIHooks(DatabaseAPIHooks):
             "record_delimiter": "\n",
             "skip_header": str(int(spec.header)),
             "empty_field_as": "null",
-            "error_on_column_count_mismatch": "false",
         }
         options["quote"] = spec.quote or _UNUSED_QUOTE
         if spec.null_string is not None:

@@ -1240,3 +1240,22 @@ def test_databend_two_changes_to_one_table_in_one_step(rows, statements, expecte
     hooks.execute(connection, f"DROP TABLE {table}")
     connection.close()
     assert tuple(int(value) for value in found) == expected
+
+
+def test_databend_failed_publication_leaves_the_state_unchanged(staging, monkeypatch):
+    hooks, connection = databend_engine()
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+            execute = hooks.execute
+            failed: list[str] = []
+
+            def swap_fails_once(session: Any, sql: str, parameters: Any = None) -> Any:
+                if sql.startswith("ALTER TABLE") and not failed:
+                    failed.append(sql)
+                    raise RuntimeError("injected publication failure")
+                return execute(session, sql, parameters)
+
+            monkeypatch.setattr(hooks, "execute", swap_fails_once)
+            assert_a_failed_publication_changes_nothing(warehouse, staging)
+    finally:
+        connection.close()
