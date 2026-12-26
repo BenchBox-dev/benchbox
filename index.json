@@ -68187,7 +68187,7 @@
         "tpcdi-atomic-replacement-probe-20261223"
       ],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "TPC-DI: support LakeSail in SQL mode"
     },
     "tpcdi-28-platform-bigquery-20261120": {
