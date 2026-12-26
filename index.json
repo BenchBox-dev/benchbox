@@ -69500,7 +69500,10 @@
         "tpcdi-qualification-doc-refresh-20261223",
         "tpcdi-ranking-host-mix-20261223",
         "tpcdi-reference-warehouses-datagen-045-check-20261219",
-        "tpcdi-release-canary-release-gate-20261216"
+        "tpcdi-release-canary-release-gate-20261216",
+        "tpcdi-review-a-ci-cost-20261226",
+        "tpcdi-review-b-evidence-20261226",
+        "tpcdi-review-c-simplify-20261226"
       ],
       "priority": "high",
       "status": "open",
