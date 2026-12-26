@@ -1988,6 +1988,17 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
         raise ValueError("Semi-Structured requires the original Parquet files")
 
 
+def _refuse_unsupported_layout(
+    benchmark: Any, test_type: str, database_config: Any, platform_adapter: Any, platform_name: str | None
+) -> None:
+    if test_type == "data_only":
+        return
+    from benchbox.core.run_service import refuse_organized_parquet
+
+    mode = "dataframe" if _is_dataframe_adapter(platform_adapter) else getattr(database_config, "execution_mode", None)
+    refuse_organized_parquet(platform_name, mode, benchmark)
+
+
 def run_benchmark_lifecycle(
     benchmark_config: BenchmarkConfig,
     database_config: DatabaseConfig | None,
@@ -2028,9 +2039,9 @@ def run_benchmark_lifecycle(
 
     test_type = getattr(benchmark_config, "test_execution_type", "standard")
     needs_data = test_type != "data_only"
-
     datagen_duration, freshly_generated, manifest_reused = 0.0, False, False
     target_platform_name = _target_platform_name(database_config, platform_adapter, platform_config)
+    _refuse_unsupported_layout(benchmark, test_type, database_config, platform_adapter, target_platform_name)
     table_mode = str(options_map.get("table_mode", "native") or "native").lower()
     configure_adapter = partial(
         _configure_lifecycle_adapter,

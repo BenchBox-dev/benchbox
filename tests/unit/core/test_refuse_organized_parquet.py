@@ -1,0 +1,170 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner
+
+from benchbox.cli.main import cli
+from benchbox.core.benchmark_registry import get_presort_table_configs
+from benchbox.core.config import BenchmarkConfig
+from benchbox.core.run_service import RunRefusedError, refuse_organized_parquet
+from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
+from benchbox.core.schemas import DatabaseConfig
+from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
+from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+from benchbox.tpch import TPCH
+from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
+
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
+
+ADAPTERS = {"polars-df": PolarsDataFrameAdapter, "pandas-df": PandasDataFrameAdapter}
+REFUSAL = "exact decimal arithmetic is not supported yet"
+
+
+def _organization(output_format: str = "parquet", **extra: object) -> dict[str, object]:
+    return {"table_configs": get_presort_table_configs("tpch"), "output_format": output_format, **extra}
+
+
+REQUESTS = {
+    "parquet-sorted": _organization(),
+    "delta-sorted": _organization("delta"),
+    "iceberg-sorted": _organization("iceberg"),
+    "partitioned": _organization(table_partition_configs={"lineitem": ["l_returnflag"]}),
+    "parts": _organization(parts=2),
+    "clustered": {"table_cluster_configs": {"lineitem": ["l_shipdate"]}, "output_format": "parquet"},
+}
+
+
+@pytest.fixture(autouse=True)
+def _isolate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv(DATA_ORGANIZATION_ENV, raising=False)
+    monkeypatch.setenv("BENCHBOX_RESULTS_DIR", str(tmp_path / "results"))
+
+
+def _run(platform: str, benchmark: TPCH, adapter: object | None = None, **options: object):
+    return run_benchmark_lifecycle(
+        BenchmarkConfig(
+            name="tpch",
+            display_name="TPC-H",
+            scale_factor=0.01,
+            queries=["6"],
+            options={"ignore_memory_warnings": True, **options},
+        ),
+        DatabaseConfig(type=platform, name=platform, execution_mode="dataframe"),
+        None,
+        platform_adapter=adapter or ADAPTERS[platform](),
+        benchmark_instance=benchmark,
+        phases=LifecyclePhases(generate=True, load=True, execute=True),
+        enable_resource_monitoring=False,
+    )
+
+
+def _files(directory: Path) -> list[Path]:
+    return [path for path in directory.rglob("*") if path.is_file()]
+
+
+@pytest.mark.parametrize("platform", ADAPTERS)
+@pytest.mark.parametrize("request_name", REQUESTS)
+def test_organized_request_is_refused_before_any_file_is_written(
+    tmp_path: Path, platform: str, request_name: str
+) -> None:
+    data = tmp_path / "data"
+    benchmark = TPCH(scale_factor=0.01, output_dir=data, data_organization=REQUESTS[request_name])
+
+    with pytest.raises(RunRefusedError, match=REFUSAL):
+        _run(platform, benchmark)
+
+    assert _files(data) == []
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        ["--presort", "parquet-sorted"],
+        ["--presort", "delta-sorted"],
+        ["--presort", "iceberg-sorted"],
+        ["--presort", "parquet-sorted", "--file-layout", "parts=2"],
+        ["--file-layout", "partition=lineitem.l_returnflag"],
+    ],
+    ids=["sorted", "delta", "iceberg", "parts", "partition"],
+)
+@pytest.mark.parametrize("platform", ADAPTERS)
+def test_command_line_layout_request_is_refused(tmp_path: Path, platform: str, layout: list[str]) -> None:
+    output, data = _invoke(tmp_path, platform, layout)
+
+    assert REFUSAL in output
+    assert _files(data) == []
+
+
+@pytest.mark.parametrize("platform", ADAPTERS)
+def test_tuning_file_with_sort_keys_is_refused(tmp_path: Path, platform: str) -> None:
+    tuning = Path(__file__).parents[3] / "examples/tunings/duckdb/tpch_tuned.yaml"
+
+    output, data = _invoke(tmp_path, platform, ["--tuning", str(tuning)])
+
+    assert "Tuning type 'sorting' is not supported" in output
+    assert _files(data) == []
+
+
+def _invoke(tmp_path: Path, platform: str, layout: list[str]) -> tuple[str, Path]:
+    data = tmp_path / "data"
+    arguments = ["run", "--platform", platform, "--benchmark", "tpch", "--scale", "0.01", "--output", str(data)]
+    result = CliRunner().invoke(cli, [*arguments, "--non-interactive", "--ignore-memory-warnings", *layout])
+
+    assert result.exit_code != 0
+    return " ".join(result.output.split()), data
+
+
+@pytest.mark.parametrize("platform", ADAPTERS)
+@pytest.mark.parametrize("prior", [{"data_organization": _organization()}, {}], ids=["sorted", "table-format"])
+def test_cached_parquet_dataset_is_not_loaded(tmp_path: Path, platform: str, prior: dict[str, object]) -> None:
+    data = tmp_path / "data"
+    writer = TPCH(scale_factor=0.01, output_dir=data, **prior)
+    if not prior:
+        from benchbox.utils.native_datagen import bind_native_output
+
+        bind_native_output(writer, "parquet", "zstd")
+    writer.generate_data()
+    before = _files(data)
+
+    with pytest.raises(RunRefusedError, match=REFUSAL):
+        ADAPTERS[platform]().run_benchmark(
+            TPCH(scale_factor=0.01, output_dir=data),
+            benchmark_config=BenchmarkConfig(
+                name="tpch",
+                display_name="TPC-H",
+                scale_factor=0.01,
+                queries=["6"],
+                options={},
+            ),
+            data_dir=data,
+        )
+
+    assert _files(data) == before
+
+
+@pytest.mark.parametrize("platform", ADAPTERS)
+def test_plain_run_still_succeeds(tmp_path: Path, platform: str) -> None:
+    result = _run(platform, TPCH(scale_factor=0.01, output_dir=tmp_path / "data"))
+
+    assert result.validation_status != "FAILED"
+    assert {query["status"] for query in result.query_results} == {"SUCCESS"}
+
+
+def test_datafusion_dataframe_accepts_a_sorted_request(tmp_path: Path) -> None:
+    benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path / "data", data_organization=_organization())
+
+    result = _run("datafusion-df", benchmark, DataFusionDataFrameAdapter())
+
+    assert {query["status"] for query in result.query_results} == {"SUCCESS"}
+
+
+def test_pyspark_refusal_applies_to_the_dataframe_mode_only() -> None:
+    benchmark = TPCH(scale_factor=0.01, data_organization=_organization())
+
+    for platform, mode in (("pyspark-df", None), ("pyspark", "dataframe")):
+        with pytest.raises(RunRefusedError, match=REFUSAL):
+            refuse_organized_parquet(platform, mode, benchmark)
+    refuse_organized_parquet("pyspark", "sql", benchmark)

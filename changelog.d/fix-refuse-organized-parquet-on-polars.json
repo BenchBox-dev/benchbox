@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Polars, pandas and PySpark DataFrame runs now stop with a clear message when asked to use sorted or organized Parquet data, instead of reporting wrong money totals or failing queries. Run without the layout option, or use a SQL platform or datafusion-df."
+    }
+  ]
+}

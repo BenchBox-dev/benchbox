@@ -1575,7 +1575,7 @@ def data_organization_in_effect(benchmark: Any) -> bool:
         _instance_component(benchmark, "_tpch_generator"),
         _instance_component(benchmark, "_data_generator"),
     )
-    if any(getattr(component, "_data_organization_config", None) is not None for component in components):
+    if any(_instance_component(component, "_data_organization_config") is not None for component in components):
         return True
     return _environment_data_organization_in_effect()
 
