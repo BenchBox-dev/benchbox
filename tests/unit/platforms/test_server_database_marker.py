@@ -149,6 +149,14 @@ def test_doris_gets_a_table_definition_it_accepts() -> None:
     assert "'replication_num'='1'" in statement
 
 
+def test_the_refusal_names_the_schema_on_a_platform_without_databases() -> None:
+    adapter = _ServerAdapter(Path("unused"))
+    adapter.database = None
+    adapter.schema = "tpch_sf1"
+
+    assert adapter._server_database_name(schema=None) == "tpch_sf1"
+
+
 def test_every_platform_that_drops_a_server_database_marks_the_ones_it_makes() -> None:
     adapters = set()
     for module in pkgutil.walk_packages(benchbox.platforms.__path__, "benchbox.platforms."):

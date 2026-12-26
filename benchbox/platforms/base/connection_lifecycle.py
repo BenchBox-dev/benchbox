@@ -184,8 +184,7 @@ class ConnectionLifecycleMixin:
             size_mb = file_size / (1024 * 1024)
             db_info = f"{Path(db_path).name} ({size_mb:.1f} MB)"
         else:
-            db_name = connection_config.get("database") or getattr(self, "database", None) or "default"
-            db_info = f"'{db_name}'"
+            db_info = f"'{self._server_database_name(**connection_config)}'"
 
         if self.force_recreate:
             self.log_verbose(f"Force recreate enabled - removing existing database: {db_info}")
@@ -333,7 +332,7 @@ class ConnectionLifecycleMixin:
                     "to drop the whole database."
                 )
             elif not may_remove:
-                name = connection_config.get("database") or getattr(self, "database", None) or "default"
+                name = self._server_database_name(**connection_config)
                 target, alternative = (db_path, "path") if is_file_based else (f"database '{name}'", "name")
                 raise RuntimeError(
                     f"refusing to delete {target}: it has no BenchBox marker, so BenchBox cannot tell that it "
@@ -405,6 +404,12 @@ class ConnectionLifecycleMixin:
             if BOOKKEEPING_TABLES.intersection(name.lower() for name in self._get_existing_tables(connection)):
                 return True
             return self._is_marked_or_empty(connection)
+
+    def _server_database_name(self, **connection_config) -> str:
+        for key in ("database", "schema", "dataset_id"):
+            if name := connection_config.get(key) or getattr(self, key, None):
+                return str(name)
+        return "default"
 
     def reset_database_in_place(self, **connection_config) -> bool:
         return False
