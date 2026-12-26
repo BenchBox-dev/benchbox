@@ -67,6 +67,10 @@ def load_dispositions(path: Path = DISPOSITIONS_PATH) -> list[dict[str, Any]]:
     return entries
 
 
+def repeated_engine(platform: str) -> str | None:
+    return next((entry.get("repeats") for entry in load_dispositions() if entry["platform"] == platform), None)
+
+
 def _detail(entry: Mapping[str, Any]) -> str:
     fields = DETAIL_FIELDS[entry["disposition"]]
     values = [str(entry[field]) for field in fields if entry.get(field)]
