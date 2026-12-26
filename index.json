@@ -63770,6 +63770,13 @@
       "status": "done",
       "title": "Make Spark tuning discoverable in tuning CLI and capability registry"
     },
+    "spark-tuning-metadata-cannot-be-read-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Read tuning metadata on Spark and LakeSail so a rerun can reuse its data"
+    },
     "spellcheck-node-modules-skip-never-landed": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "A test with a SparkSession-like object reads tuning metadata on Spark and LakeSail; it fails on the code before the fix.",
+    "On local PySpark with a persistent catalog, or live LakeSail, a second run of the same benchmark reuses the loaded data; the command and output are recorded here.",
+    "A changed tuning configuration still forces a rebuild.",
+    "Pull request merged with required CI, hosted review and a changelog fragment."
+  ],
+  "context": "Smallest option: a shared fetch_rows for the Spark-like adapters that uses session.sql(...).collect(), as Databend does for its client. Guardrails: change no published result; no live cloud spend; do not weaken the rule that a server database without a BenchBox marker is never dropped. Decision gate: if the default Spark catalog lives only in memory, so that reuse cannot happen there, record that and prove reuse on LakeSail or a persistent catalog instead.",
+  "description": "TuningMetadataManager._fetch_all needs a connection with cursor, execute or query, or an adapter with fetch_rows. SparkAdapter and LakeSailAdapter pass a SparkSession, which has none of them, and only Databend defines fetch_rows. Reading the metadata table therefore fails with \"object has no attribute 'cursor'\", validation reports the database as unusable, and a rerun rebuilds it instead of reusing it. Seen on develop c9c843cd32 with a fake session, and in the LakeSail stub tests. Writing the table works, because that goes through execute_query.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T18:34:41Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "93c785f24da44c3a87e8b9529a2bbff3",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
