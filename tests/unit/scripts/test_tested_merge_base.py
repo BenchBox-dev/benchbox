@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -9,12 +10,12 @@ import yaml
 from path_filter_decision import git_changed_paths
 
 from scripts.publication import check_tpcdi_digest_acceptance as acceptance
-from scripts.tested_merge_base import tested_base as resolve_base
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
+ACTION = REPO_ROOT / ".github" / "actions" / "tested-base" / "action.yml"
 KEY = "duckdb:sql"
 ADAPTER = "benchbox/platforms/athena.py"
 
@@ -53,6 +54,20 @@ def merged_pull_request(repo: Path, change: tuple[str, str]) -> tuple[str, str, 
     return event_base, tested_base, head
 
 
+def resolve_base(checkout: Path, head: str, tmp_path: Path) -> tuple[int, str]:
+    (step,) = yaml.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"]
+    output = tmp_path / "output"
+    output.write_text("", encoding="utf-8")
+    result = subprocess.run(
+        ["bash", "-c", step["run"]],
+        cwd=checkout,
+        env={**os.environ, "HEAD_SHA": head, "GITHUB_OUTPUT": str(output)},
+        capture_output=True,
+        encoding="utf-8",
+    )
+    return result.returncode, output.read_text(encoding="utf-8").strip().removeprefix("sha=")
+
+
 def added(repo: Path, base: str, capsys: pytest.CaptureFixture[str]) -> str:
     assert acceptance.main(["--root", str(repo), "--added", base]) == 0
     return capsys.readouterr().out.strip()
@@ -65,7 +80,7 @@ def test_a_change_behind_the_tested_base_does_not_inherit_its_digests(
     repo.mkdir()
     event_base, tested_base, head = merged_pull_request(repo, (ADAPTER, "athena\n"))
 
-    assert resolve_base(repo, head) == tested_base
+    assert resolve_base(repo, head, tmp_path) == (0, tested_base)
     assert added(repo, event_base, capsys) == "true"
     assert added(repo, tested_base, capsys) == "false"
     monkeypatch.chdir(repo)
@@ -85,9 +100,9 @@ def test_a_digest_the_pull_request_adds_still_selects_evidence(
     git(repo, "checkout", "-qb", "merge")
     git(repo, "merge", "-q", "--no-ff", "-m", "merge", head)
 
-    tested_base = resolve_base(repo, head)
+    code, tested_base = resolve_base(repo, head, tmp_path)
 
-    assert tested_base == base
+    assert (code, tested_base) == (0, base)
     assert added(repo, tested_base, capsys) == "true"
 
 
@@ -96,11 +111,9 @@ def test_a_checkout_that_is_not_the_merge_of_the_pull_request_head_fails(tmp_pat
     repo.mkdir()
     _, tested_base, head = merged_pull_request(repo, (ADAPTER, "athena\n"))
 
-    with pytest.raises(ValueError, match="not the merge"):
-        resolve_base(repo, tested_base)
+    assert resolve_base(repo, tested_base, tmp_path) == (1, "")
     git(repo, "checkout", "-q", "topic")
-    with pytest.raises(ValueError, match="not the merge"):
-        resolve_base(repo, head)
+    assert resolve_base(repo, head, tmp_path) == (1, "")
 
 
 def test_a_checkout_without_the_parent_commits_fails(tmp_path: Path) -> None:
@@ -110,8 +123,7 @@ def test_a_checkout_without_the_parent_commits_fails(tmp_path: Path) -> None:
     shallow = tmp_path / "shallow"
     git(tmp_path, "clone", "-q", "--depth", "1", "--branch", "merge", repo.as_uri(), str(shallow))
 
-    with pytest.raises(ValueError, match="not the merge"):
-        resolve_base(shallow, head)
+    assert resolve_base(shallow, head, tmp_path) == (1, "")
 
 
 @pytest.mark.parametrize("workflow", ["ci.yml", "gitignore-lint.yml", "pr-hold.yml"])
