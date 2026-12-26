@@ -9,6 +9,7 @@
     "Each command shown was run with --help or a dry run, with the version recorded.",
     "Each platform is marked as verified live or not verified live, matching the tracker."
   ],
+  "closing_note": "Merged to next in benchbox-site as PR 504 (3b31f0dd39); it reaches the site with the next release. docs/guides/external-tables.md covers every topic listed, and the Redshift page links to it. Commands were checked on benchbox develop 59b017a6d9 (0.6.0): DuckDB external and native runs at SF 0.01, benchbox compare with and without the override, benchbox uploads on an empty local folder, and offline dry runs of Redshift attach and create. Every cloud platform is marked not verified live; Databricks is marked limited and under review. Update the Redshift wording after the live check, and the DuckDB view note if that limit is fixed.",
   "context": "Does not wait for the live check. Update the Redshift wording when that check is recorded.",
   "description": "## Problem\nREADME.md shows external mode for DuckDB only. The upload cleanup page exists (docs/operations/external-upload-cleanup.md) but is listed in docs/publish-exclusions.txt, so users do not see it. Nothing covers attaching to or creating Redshift external tables, or comparing native with external results. A code search of benchbox-site found no mention of table mode (2026-12-25; the index can lag). A user cannot tell which platforms support it, what BenchBox creates, or what has been verified live.\n\n## Change\nWrite one user page, reusing the existing cleanup page: what external mode measures, supported platforms, the difference between attaching to existing Redshift tables and creating them, where files are uploaded, how to list and delete uploads, how to compare external with native results, and the known limits.\n\n## Decision gates\n- User pages belong in BenchBox-dev/benchbox-site unless the owner says otherwise. Check for an existing platform page to extend before adding one.\n- Wording about live support: say \"not verified live\" for each platform until its item records a live pass.\n- Leave Databricks external mode as \"limited, design under review\" until external-tables-combined-delivery-deferral-1 is settled.\n\n## Verification rubric\nPass: every command and option on the page is checked against the current --help output; a reader can attach to a Redshift external schema and remove an upload using the page alone; the documentation build passes.\nFail: the page claims live verification that no tracker item records, or shows an option that does not exist.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.\n- In benchbox-site, follow its own AGENTS.md and required checks; the BenchBox make targets do not exist there.",
   "links": [
@@ -51,6 +52,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2f78ab789fc24354ad624edea3a771c9",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T16:22:07Z",
+      "client": "omp-coding-agent",
+      "generation": "1ba853d7269548448a33f3d8d803e956",
+      "op": "finish",
+      "op_id": "c8af274a1b3441d880eabb3992caebd8",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]
