@@ -363,29 +363,32 @@ def test_a_published_table_keeps_the_definition_of_the_table_it_replaces(warehou
     run_initialization(connection, runtime=runtime)
     hooks = runtime.hooks
     declared = connection.execute("DESCRIBE statustype").fetchall()
-    hooks.execute(connection, "CREATE TABLE StatusType__shadow AS SELECT toNullable('A') AS st_id, 'new' AS st_name")
+    hooks.clone_table(connection, "StatusType", "StatusType__shadow")
 
-    hooks.publish(connection, {"StatusType": "statustype__shadow"})
+    hooks.execute(
+        connection, "CREATE OR REPLACE TABLE StatusType__shadow AS SELECT toNullable('A') AS st_id, 'new' AS st_name"
+    )
+    hooks.publish(connection, {"StatusType": "StatusType__shadow"})
 
     assert connection.execute("DESCRIBE statustype").fetchall() == declared
     assert connection.execute("SELECT st_id, st_name FROM statustype").fetchall() == [("A", "new")]
-    assert connection.execute("SHOW TABLES LIKE 'statustype\\\\_\\\\_%'").fetchall() == []
+    assert connection.execute("SHOW TABLES LIKE '%statustype\\\\_\\\\_%'").fetchall() == []
 
 
 @pytest.mark.parametrize("setting", ["insert_null_as_default", "cast_keep_nullable"])
-def test_publication_refuses_a_null_in_a_column_declared_not_null(warehouse, setting):
+def test_a_rebuild_refuses_a_null_in_a_column_declared_not_null(warehouse, setting):
     _, connection, runtime = warehouse
     run_initialization(connection, runtime=runtime)
     hooks = runtime.hooks
     execute_sql(connection, "INSERT INTO StatusType VALUES ('A', 'old')", runtime)
-    hooks.execute(
-        connection,
-        "CREATE TABLE StatusType__shadow AS SELECT toNullable('A') AS st_id, CAST(NULL AS Nullable(String)) AS st_name",
-    )
+    hooks.clone_table(connection, "StatusType", "StatusType__shadow")
     connection.execute(f"SET {setting} = 1")
 
     with pytest.raises(Exception, match="NULL"):
-        hooks.publish(connection, {"StatusType": "statustype__shadow"})
+        hooks.execute(
+            connection,
+            "CREATE OR REPLACE TABLE StatusType__shadow AS SELECT 'B' AS st_id, CAST(NULL AS Nullable(String)) AS st_name",
+        )
 
-    assert connection.execute("SELECT st_name FROM statustype").fetchall() == [("old",)]
-    assert connection.execute("EXISTS TABLE statustype__shadow__declared").fetchone()[0] == 0
+    assert connection.execute("SELECT st_name FROM StatusType__shadow").fetchall() == [("old",)]
+    assert connection.execute("EXISTS TABLE StatusType__shadow__declared").fetchone()[0] == 0
