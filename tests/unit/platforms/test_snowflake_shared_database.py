@@ -106,6 +106,7 @@ def test_a_reset_drops_an_external_table_with_the_statement_snowflake_requires(a
 
 
 def test_a_validation_mismatch_never_drops_the_database_other_benchmarks_share(adapter):
+    adapter.create_connection = Mock(return_value=_Connection([(None, "BENCHBOX_TUNING_METADATA")]))
     connection = _Connection()
     with _admin(adapter, connection):
         adapter._remove_database(
@@ -257,3 +258,19 @@ def test_a_validation_error_after_the_table_check_keeps_the_foreign_tables():
     assert not result.can_reuse
     assert any("row count probe failed" in issue for issue in result.issues)
     assert result.foreign_tables == tuple(sorted(STAGING_TABLES))
+
+
+@pytest.mark.parametrize("marked", [False, True])
+def test_a_reset_without_force_needs_the_marker(adapter, marked):
+    names = ["ORDERS", "CUSTOMER", *(["BENCHBOX_TUNING_METADATA"] if marked else [])]
+    adapter.create_connection = Mock(return_value=_Connection([(None, name) for name in names]))
+    connection = _Connection()
+
+    with _admin(adapter, connection):
+        if marked:
+            adapter._remove_database(False, "", database=DATABASE, schema="PUBLIC")
+        else:
+            with pytest.raises(RuntimeError, match="no BenchBox marker"):
+                adapter._remove_database(False, "", database=DATABASE, schema="PUBLIC")
+
+    assert bool(connection.statements) is marked

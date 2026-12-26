@@ -73,6 +73,8 @@ and changes nothing. This matters when the database holds your own tables under 
 `orders`. A complete database without a marker is still reused. If BenchBox cannot write the marker on a platform, it
 warns, and replacing an incomplete database there needs `--force datagen`.
 
+Databricks and Snowflake keep the database or schema and reset only this benchmark's tables in it, under the same rule.
+
 ## Generation time estimate
 
 Before TPC-H or TPC-DS data generation, and before TPC-H or TPC-DS query generation, BenchBox prints a rough estimate

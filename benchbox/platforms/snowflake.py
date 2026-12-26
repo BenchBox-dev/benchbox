@@ -145,6 +145,7 @@ _EXTERNAL_STAGE_PREFIX = "BENCHBOX_EXTERNAL_STAGE_"
 
 
 class SnowflakeAdapter(PlatformAdapter):
+    marks_server_database = True
     gateway_endpoint: GatewayEndpoint | None = None
     plan_capture_phase_eligible = True
     supports_refresh_functions = True
@@ -829,14 +830,7 @@ class SnowflakeAdapter(PlatformAdapter):
         return str(value)
 
     def _tables_owned_by_this_benchmark(self) -> list[str]:
-        benchmark = getattr(self, "benchmark_instance", None)
-        schema = benchmark.get_schema() if benchmark is not None and hasattr(benchmark, "get_schema") else None
-        if not isinstance(schema, dict) or not schema:
-            raise RuntimeError(
-                "cannot tell which tables belong to this benchmark, so none are removed from a database "
-                "that other benchmarks may share"
-            )
-        return sorted({self._database_object_name(str(name), "table").upper() for name in schema})
+        return sorted({self._database_object_name(name, "table").upper() for name in self._benchmark_table_names()})
 
     def _drop_table_of_any_kind(self, cursor: Any, qualified_name: str) -> None:
         try:

@@ -162,7 +162,6 @@ def test_every_platform_that_drops_a_server_database_marks_the_ones_it_makes() -
         adapter
         for adapter in adapters
         if adapter.check_server_database_exists is not base.check_server_database_exists
-        and adapter.reset_database_in_place is base.reset_database_in_place
         and adapter.__name__ not in REFUSES_EVERY_DROP
     }
 

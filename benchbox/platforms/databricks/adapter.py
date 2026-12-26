@@ -36,6 +36,7 @@ from benchbox.core.gateway import UNKNOWN_GATEWAY_ENGINE
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.upload_validation import UploadValidationEngine
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
+from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES
 from benchbox.platforms.base.remote_work import StartedRemoteWork, cancel_cursor_query
 from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata, with_canonical_compute
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
@@ -277,6 +278,7 @@ _QUERY_HISTORY_MAX_DELAY_SECONDS = 4.0
 
 
 class DatabricksAdapter(PlatformAdapter):
+    marks_server_database = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     platform_timing_source = "databricks.query_history_api"
     platform_timing_definition = "server_complete"
@@ -1159,12 +1161,15 @@ class DatabricksAdapter(PlatformAdapter):
     def reset_database_in_place(self, **connection_config) -> bool:
         catalog = connection_config.get("catalog", self.catalog)
         schema = connection_config.get("schema", self.schema)
+        resettable = BOOKKEEPING_TABLES | {name.lower() for name in self._benchmark_table_names()}
         connection = None
         try:
             connection = self._create_admin_connection(**connection_config)
             cursor = connection.cursor()
             cursor.execute(f"SHOW TABLES IN {catalog}.{schema}")
-            tables = [row[1] for row in cursor.fetchall() if not (len(row) > 2 and row[2])]
+            tables = [
+                row[1] for row in cursor.fetchall() if not (len(row) > 2 and row[2]) and row[1].lower() in resettable
+            ]
             for table in tables:
                 cursor.execute(f"TRUNCATE TABLE {catalog}.{schema}.`{table}`")
             self.log_verbose(f"Truncated {len(tables)} tables in {catalog}.{schema} for reload")

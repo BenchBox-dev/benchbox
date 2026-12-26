@@ -320,7 +320,8 @@ class ConnectionLifecycleMixin:
         self, is_file_based: bool, db_path: str, *, foreign_tables: tuple[str, ...] = (), **connection_config
     ) -> None:
         try:
-            if not is_file_based and self.reset_database_in_place(**connection_config):
+            may_remove = self.force_recreate or self._may_delete_database(**connection_config)
+            if may_remove and not is_file_based and self.reset_database_in_place(**connection_config):
                 self.logger.warning("Reset the existing tables in place; the database was kept for reload")
             elif foreign_tables:
                 shown = ", ".join(foreign_tables[:10]) + (
@@ -331,7 +332,7 @@ class ConnectionLifecycleMixin:
                     "and dropping it would delete them. Remove them yourself, or re-run with --force datagen "
                     "to drop the whole database."
                 )
-            elif not self.force_recreate and not self._may_delete_database(**connection_config):
+            elif not may_remove:
                 name = connection_config.get("database") or getattr(self, "database", None) or "default"
                 target, alternative = (db_path, "path") if is_file_based else (f"database '{name}'", "name")
                 raise RuntimeError(
@@ -407,6 +408,16 @@ class ConnectionLifecycleMixin:
 
     def reset_database_in_place(self, **connection_config) -> bool:
         return False
+
+    def _benchmark_table_names(self) -> list[str]:
+        benchmark = getattr(self, "benchmark_instance", None) or getattr(self, "benchmark", None)
+        schema = benchmark.get_schema() if benchmark is not None and hasattr(benchmark, "get_schema") else None
+        if not isinstance(schema, dict) or not schema:
+            raise RuntimeError(
+                "cannot tell which tables belong to this benchmark, so none are removed from a database "
+                "that other benchmarks may share"
+            )
+        return [str(name) for name in schema]
 
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
         return []
