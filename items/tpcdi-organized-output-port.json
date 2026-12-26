@@ -11,6 +11,7 @@
     "The result records the input layout and preparation time, and ranking and publication refuse it as an official result (tests).",
     "Ordinary TPC-DI output, manifest and results are unchanged."
   ],
+  "closing_note": "https://github.com/BenchBox-dev/BenchBox/pull/5357 (merged 2026-12-26 as af8cc0d892; CI green, hosted review with no open findings). Offered: sort, cluster, parts, Parquet and Zstandard text on DuckDB, DataFusion, ClickHouse Local, Polars and pandas. Same warehouse tables and 258 of 258 audit rows; results record the layout, are labelled non-standard and cannot be published or ranked. Ordinary SF 3 output is byte-identical. Measurements are in the context.",
   "context": "State 2026-12-25: delivered by #5357 together with tpcdi-native-organization, which holds the to-do list for that pull request. Reader fix #5342 merged. Hive partitioning, gzip and Hilbert were left out because they showed no effect in the measurements, and are refused by name. Decision 2 (rerun DuckDB results): tpcdi-duckdb-republish-after-reader-change-20261225. Further engines and scales: tpcdi-input-options-more-engines-and-scales-20261225. Close both items when #5357 merges and every criterion is checked against merged code.\n\n2026-12-26, measured on an Apple M-series Mac, SF 3, historical load, median seconds, plain / sorted / split 16 / sorted Parquet (3 runs unless noted): DuckDB 5.14 / 4.88 / 3.00 / 4.52; DataFusion SQL 2.71 / 2.73 / 3.05 / 2.84; ClickHouse Local 20.75 / 12.27 / 20.43 / 13.55; Polars DataFrame 2.87 (2 runs) / not run / 5.05 (1 run) / 2.66 (2 runs). Step times: only the DuckDB XML step (3.18 to 0.82 split) and the ClickHouse market history step (16.7 to 8.3 sorted) changed much. After the XML reader fix and an integer-range window in ClickHouse, plain / sorted / split 16: DuckDB 2.93 / 2.87 / 3.20; ClickHouse 5.65 / 5.52 / not run. So layouts now change load time little; Parquet roughly halves the CPU of the pipe files. zstd text was slower at SF 1. Preparation at SF 3: sorted 0.60 s, split 0.49 s, Parquet 0.71 s, sorted Parquet 0.52 s. All 91 comparisons of the 20 warehouse tables (SF 0.1, 1, 3) equalled DuckDB on plain files.",
   "decisions": [
     {
@@ -150,6 +151,15 @@
       "generation": "8ff13656239349aeae9e58c616ae5bcc",
       "op": "take",
       "op_id": "45e18bb1a7d94ac593cd08f3089747af",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T08:26:14Z",
+      "client": "omp-coding-agent",
+      "generation": "8ff13656239349aeae9e58c616ae5bcc",
+      "op": "finish",
+      "op_id": "b92c4887e74a483090008142a3b0f0a5",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
