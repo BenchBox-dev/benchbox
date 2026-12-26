@@ -15,6 +15,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table updated with the version that ran; SF3 result published, its seed cell on, and the recorded largest passing scale updated."
   ],
+  "closing_note": "pandas 3.0.5 is supported in DataFrame mode (#5302). SF3 result published from seed run 51904068122 (develop 60b88df6a3), merged in #5381 as f258bdac6b, 258 of 258, and ranked on the live Explorer. Largest scale passed: 5 (run 51701319308).",
   "context": "State 2026-12-23: shared ETL merged in #5259 with no engine admitted. Feasibility measured at 1.06 GiB peak for an SF3 working set. If pandas is blocked for a pandas-only reason, record it and change Dask's needs to the adapter review so Dask can still be tried.\n\n2026-12-24, first counted attempt: SF3 run 51604262841 on e795deff3a green for pandas-df against DuckDB; peak process tree 2.14 GiB (run 51605269170); pandas 3.0.5, NumPy 2.4.4, PyArrow 24.0.0, delta-rs 1.6.3. Admission PR #5302 waits for CI and review.\n\n#5302 merged 2026-12-25 as 8fb67f2d4e with SHIP; eight platform and mode pairs are admitted. SF3 on the merged head 2f305f15a8 green, 258/258, 20 tables equal, peak 2.14 GiB. Open: SF5 run, then publication after the digest acceptance PR.\n\n2026-12-25, verified from artifacts: pandas SF5 PASSED, run 51701319308 (draft #5331, closed): audit 258/258, warehouse comparison with a same-run DuckDB clean, same source digest 90e85e9a, peak process-tree RSS 3.08 GiB. largest_scale_passed=5 and the measured peak go into the Dask PR, or a small PR if Dask is blocked. SF3 publication waits for the shared seed run.",
   "decisions": [
     {
@@ -330,6 +331,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "54d06675118a51f430213900fdb0e085",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T14:10:18Z",
+      "client": "omp-coding-agent",
+      "generation": "d952d32dc8174bb4a1e03e75d4d174e6",
+      "op": "finish",
+      "op_id": "313eb5555ddb9c8f9a7afcfeaa411610",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
