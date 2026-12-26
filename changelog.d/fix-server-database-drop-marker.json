@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "BenchBox could delete your own data on a database server. If the database you named held only tables that share names with the benchmark, such as orders and customer, a run without --force dropped the whole database and loaded benchmark data in its place. This affected every server platform that replaces a database by dropping it, including PostgreSQL and its extensions, ClickHouse, StarRocks, Doris, SingleStore, Trino, Redshift, BigQuery, Synapse and Spark. BenchBox now drops a server database by itself only if it holds a BenchBox marker, which it writes when it starts loading an empty database. Otherwise the run stops and changes nothing. An incomplete database left by an interrupted load, or made by an earlier version, may need --force datagen once. Complete databases from earlier versions are still reused."
+    }
+  ]
+}

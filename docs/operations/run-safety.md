@@ -67,6 +67,12 @@ and names the file. Incomplete or incompatible databases made by earlier version
 `--force datagen` once. So do TPC-DS, Write Primitives and Metadata
 Primitives databases from earlier versions, even complete ones.
 
+The same rule protects a database on a server. Without `--force`, BenchBox drops and rebuilds a server database only if
+it holds the marker, which there is a table named `benchbox_tuning_metadata`. Otherwise the run stops, names the database
+and changes nothing. This matters when the database holds your own tables under names the benchmark also uses, such as
+`orders`. A complete database without a marker is still reused. If BenchBox cannot write the marker on a platform, it
+warns, and replacing an incomplete database there needs `--force datagen`.
+
 ## Generation time estimate
 
 Before TPC-H or TPC-DS data generation, and before TPC-H or TPC-DS query generation, BenchBox prints a rough estimate
