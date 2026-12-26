@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from benchbox.core.tpcdi import step_timings
+from benchbox.core.tpcdi import phases, step_timings
 from scripts.tpcdi import compare_cross_engine
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -43,3 +43,15 @@ def test_comparison_time_joins_the_engines_timings_only_when_it_has_them(tmp_pat
     assert json.loads((tmp_path / step_timings.TIMINGS_FILE).read_text(encoding="utf-8")) == [
         {"phase": "comparison", "step": "warehouse", "part": "comparison", "seconds": 2.0}
     ]
+
+
+def test_completing_initialization_starts_a_new_record(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    step_timings.reset()
+    step_timings.add("conversion", 5.0, "an earlier run")
+    monkeypatch.setattr(phases, "latest_batch", lambda connection, runtime: -1)
+
+    with pytest.raises(phases.PhaseOrderError):
+        phases.complete_phase(None, phases.INITIALIZATION_PHASE, phases.INITIALIZATION_BATCH, runtime=object())
+    step_timings.write(tmp_path)
+
+    assert json.loads((tmp_path / step_timings.TIMINGS_FILE).read_text(encoding="utf-8")) == []

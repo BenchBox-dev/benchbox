@@ -72,6 +72,8 @@ def complete_phase(
     steps: tuple[StepResult, ...] = (),
 ) -> PhaseRecord:
     runtime = runtime or default_runtime()
+    if batch_id == INITIALIZATION_BATCH:
+        step_timings.reset()
     latest = latest_batch(connection, runtime)
     if latest != batch_id:
         raise PhaseOrderError(
@@ -116,7 +118,6 @@ def staging_is_unchanged(staging_dir: Path, manifest: dict[str, Any]) -> bool:
 def run_initialization(connection: Any, *, runtime: TPCDIRuntime | None = None) -> PhaseRecord:
     runtime = runtime or default_runtime()
     enter_run_phase(INITIALIZATION_PHASE)
-    step_timings.reset()
     runtime.hooks.prepare_session(connection)
     for step in (*INGEST_STEPS, *INCREMENTAL_INGEST_STEPS):
         if not step.loads_into_existing_table:
