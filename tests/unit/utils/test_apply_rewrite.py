@@ -187,14 +187,15 @@ def test_named_registry_resolves_every_moved_rewrite(name: str):
 
 def _configured_rewrite_names() -> set[str]:
     package = Path(benchbox.__file__).parent
-    trees = {
-        path: ast.parse(path.read_text(encoding="utf-8"))
+    sources = (
+        path.read_text(encoding="utf-8")
         for path in package.rglob("*.py")
         if "_vendor" not in path.relative_to(package).parts
-    }
+    )
+    consumers = [ast.parse(source) for source in sources if _REWRITE_CONSUMER.search(source)]
     constants = {
         target.id: node.value.value
-        for tree in trees.values()
+        for tree in consumers
         for node in tree.body
         if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
         for target in node.targets
@@ -214,7 +215,6 @@ def _configured_rewrite_names() -> set[str]:
         for profile in tpcdi_profiles().values()
         for name, _ in (*profile.etl_rewrites, *profile.validation_rewrites)
     )
-    consumers = [tree for path, tree in trees.items() if _REWRITE_CONSUMER.search(path.read_text(encoding="utf-8"))]
     for tree in consumers:
         for node in ast.walk(tree):
             if isinstance(node, ast.Tuple) and len(node.elts) == 2 and isinstance(node.elts[1], ast.Dict):
