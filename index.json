@@ -69888,10 +69888,15 @@
       "title": "Complete TPC-DI SF 100 generation measurement; retain measured SF 10 evidence"
     },
     "tpcdi-sf3-evidence-runs-once-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T22:57:34Z",
+        "generation": "dbbaf67f85d943988d685dfb6e5676c3",
+        "renewals": 0,
+        "worker": "release-simplification-20261222"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Run TPC-DI SF3 evidence once per pull request event"
     },
     "tpcdi-site-next-contract-red-20261122": {
