@@ -71641,6 +71641,15 @@
       "status": "done",
       "title": "TSBSDevOpsQueryManager uses the same stateful RNG pattern fixed for NYCTaxi in #3554"
     },
+    "tsql-primary-keys-need-not-enforced-20261226": {
+      "claim": null,
+      "needs": [
+        "synapse-native-unsized-varchar-20261226"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Create Synapse and Fabric Warehouse keys in the form those platforms accept"
+    },
     "tuned-run-marker-aborts-athena-synapse-bigquery-20261013": {
       "claim": null,
       "needs": [],

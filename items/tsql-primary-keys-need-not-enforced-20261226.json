@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "The key, unique and foreign-key forms that Synapse and Fabric Warehouse accept are recorded here with documentation links; the two platforms are checked separately.",
+    "A test generates native DDL for every benchmark on each platform and finds no key clause that the platform rejects.",
+    "Column and table definitions are otherwise unchanged, and no other platform's DDL changes.",
+    "make compat-inventory-check passes."
+  ],
+  "context": "Decision gate: ask the owner before dropping a key instead of declaring it NOT ENFORCED, because informational keys can change query plans. Guardrails: use a registered rewrite in Phase.DDL_OPTIMIZE, following bigquery_ddl_rewrites.py; no SQL text replacement; no live cloud call without approval; state that it is not verified live.",
+  "description": "Native DDL for Azure Synapse and Fabric Warehouse keeps plain PRIMARY KEY clauses (FlightData airlines, airports and flights are examples). Microsoft documents that Synapse dedicated pools accept a primary key only as NONCLUSTERED and NOT ENFORCED, so table creation is likely to fail on a live pool. BigQuery and Databricks already have such a rewrite; T-SQL has none. Found by reading the generated DDL offline; not run on a live pool.",
+  "sessions": [
+    {
+      "actor": "external-tables-ci",
+      "at": "2026-12-26T22:19:57Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3d1f74a6698142e2a9dd11886927dd70",
+      "session_id": "223c1cf0c9c042699e98e232b3076584"
+    }
+  ]
+}
