@@ -231,6 +231,11 @@ and SF3 and SF5 comparisons with no disagreement. The original audit SQL hash is
 | Databend | `fa0e17679fd5` | 52003452567 | 52002044889 | none |
 | ClickHouse server and ClickHouse Local | `09f56c1485fc` | 52003452567 | 52002044889 | DimAccount inactive customers |
 
+No broken warehouse can fail "DimAccount inactive customers": the official
+audit query keeps only groups with fewer than one row, and no group has fewer
+than one, so it reports OK for any data. This is why the matrix has no case for
+it.
+
 A new proof is needed only when a list's modified SQL hash changes. A fork or
 BenchBox change that leaves the hash as it is does not need one.
 
