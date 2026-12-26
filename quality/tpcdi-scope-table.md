@@ -39,10 +39,10 @@ A platform with no recorded disposition is `not evaluated`.
 | `fabric-spark` | SQL | SQL, DataFrame | blocked | cloud spend |
 | `fabric_dw` | SQL | SQL | blocked | cloud spend |
 | `firebolt` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
-| `gizmosql` | SQL | SQL | family | reuses the duckdb profile; tpcdi-local-family-coverage-20261220 |
+| `gizmosql` | SQL | SQL | supported | admitted profile, SQL mode, server 1.42.5 |
 | `glue` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `glue` | SQL | SQL, DataFrame | blocked | cloud spend |
-| `hardcharger` | SQL | SQL | family | reuses the duckdb profile; tpcdi-local-family-coverage-20261220 |
+| `hardcharger` | SQL | SQL | supported | admitted profile, SQL mode, server 2.15.1 |
 | `influxdb` | SQL | SQL | family | reuses the datafusion profile; tpcdi-local-family-coverage-20261220 |
 | `lakesail` | DataFrame | SQL, DataFrame | planned | tpcdi-dataframe-lakesail-20261220 |
 | `lakesail` | SQL | SQL, DataFrame | planned | tpcdi-27-platform-lakesail-20261120 |

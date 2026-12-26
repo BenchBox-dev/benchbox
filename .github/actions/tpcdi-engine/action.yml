@@ -41,6 +41,7 @@ runs:
         ENGINE: ${{ inputs.engine }}
       run: |
         set -euo pipefail
+        uv run --no-sync python scripts/tpcdi/local_server.py "$ENGINE"
         cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
         while read -r platform compose _; do
           if [ "$platform" = "$ENGINE" ] && [ "$compose" != - ]; then

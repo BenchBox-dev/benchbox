@@ -40,6 +40,28 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
         compose_files=("docker/clickhouse/docker-compose.yml", "docker/clickhouse/docker-compose.tpcdi.yml"),
     ),
     "pandas-df": EngineSettings(("pandas", "duckdb", "table-formats")),
+    "gizmosql": EngineSettings(
+        ("gizmosql", "duckdb"),
+        (
+            "host=127.0.0.1",
+            "port=31338",
+            "username=benchbox",
+            "password=benchbox-tpcdi",
+            "tls=false",
+            "allow_insecure_connection=true",
+        ),
+    ),
+    "hardcharger": EngineSettings(
+        ("hardcharger", "duckdb"),
+        (
+            "host=127.0.0.1",
+            "port=31337",
+            "username=hardcharger",
+            "password=benchbox-tpcdi",
+            "tls=false",
+            "allow_insecure_connection=true",
+        ),
+    ),
     "pyspark-df": EngineSettings(("pyspark", "duckdb", "table-formats"), jvm=True),
     "postgresql": _server("postgresql", "postgres:18", "username=benchbox", "password=benchbox"),
     "cedardb": _server(
