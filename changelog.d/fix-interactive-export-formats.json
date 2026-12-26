@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed interactive runs ending with `Unknown export format: console` after writing the JSON result, which also skipped the charts, publishing and saving the run for quick restart. The default `output.formats` is now `[\"json\"]`. A saved configuration that still lists `console` keeps working and is not rewritten."
+    }
+  ]
+}
