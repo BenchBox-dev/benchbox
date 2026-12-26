@@ -56825,7 +56825,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Remove the superseded worktrees and branches left by the Redshift and external table work"
     },
     "redshift-live-cache-scan-check-20261225": {
