@@ -41,7 +41,9 @@ jobs:
           export BENCHBOX_DATA_DIR="$RUNNER_TEMP/bbdata"
           export COMPOSE_FILE=docker/velox/docker-compose.yml:scripts/tpcdi/velox_attempt.compose.yml
           mkdir -p "$EVIDENCE" "$BENCHBOX_DATA_DIR"
-          sed -i 's/delta-spark_2.13:4.0.1/delta-spark_4.0_2.13:4.4.1/' scripts/tpcdi/velox_attempt.compose.yml
+          sed -i '/spark.jars.packages/d' scripts/tpcdi/velox_attempt.compose.yml
+          jars='io/delta/delta-spark_4.0_2.13/4.4.1/delta-spark_4.0_2.13-4.4.1.jar io/delta/delta-storage/4.4.1/delta-storage-4.4.1.jar io/delta/delta-kernel-api/4.4.1/delta-kernel-api-4.4.1.jar io/delta/delta-kernel-defaults/4.4.1/delta-kernel-defaults-4.4.1.jar io/delta/delta-kernel-unitycatalog/4.4.1/delta-kernel-unitycatalog-4.4.1.jar io/unitycatalog/unitycatalog-client/0.6.0/unitycatalog-client-0.6.0.jar io/unitycatalog/unitycatalog-hadoop/0.6.0/unitycatalog-hadoop-0.6.0.jar'
+          printf 'USER root\nRUN cd /opt/spark/jars && for p in %s; do curl -fsSL --retry 5 -O https://repo1.maven.org/maven2/$p || exit 1; done\n' "$jars" >> docker/velox/Dockerfile
           sed -i 's@tar -xOf "${RELEASE_TARBALL}" "${JAR_NAME}"@tar -tf "${RELEASE_TARBALL}"; JAR_NAME="$(tar -tf "${RELEASE_TARBALL}" \| grep -m1 "/gluten-velox-bundle-spark4[.]0.*[.]jar")"; tar -xOf "${RELEASE_TARBALL}" "${JAR_NAME}"@' docker/velox/Dockerfile
           grep -n 'tar -' docker/velox/Dockerfile
           docker compose build --build-arg GLUTEN_VERSION=1.8.0 velox-connect
