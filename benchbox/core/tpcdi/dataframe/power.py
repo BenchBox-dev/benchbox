@@ -19,10 +19,9 @@ from benchbox.core.tpcdi.phases import (
     INCREMENTAL_PHASES,
     INITIALIZATION_BATCH,
     INITIALIZATION_PHASE,
-    PhaseOrderError,
     PhaseRecord,
     complete_phase,
-    latest_batch,
+    require_previous_batch,
 )
 from benchbox.core.tpcdi.platform_power import run_timed_phases
 from benchbox.core.tpcdi.run_gate import tpcdi_runtime
@@ -86,12 +85,7 @@ class PowerRun:
     def incremental(self, batch_id: int) -> PhaseRecord:
         name = INCREMENTAL_PHASES[batch_id]
         enter_run_phase(name)
-        latest = latest_batch(self.session.connection, self.runtime)
-        if latest != batch_id - 1:
-            raise PhaseOrderError(
-                f"The {name} phase needs the completion record of BatchID {batch_id - 1} as the latest in DImessages; "
-                f"the latest is {latest}"
-            )
+        require_previous_batch(self.session.connection, name, batch_id, self.runtime)
         steps = tuple(self.family.incremental(batch_id))
         return complete_phase(self.session.connection, name, batch_id, self.runtime, steps)
 

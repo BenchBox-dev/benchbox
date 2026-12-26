@@ -332,6 +332,30 @@ def test_a_phase_whose_batch_is_not_the_latest_is_refused():
         phases.complete_phase(connection, phases.HISTORICAL_PHASE, phases.HISTORICAL_BATCH)
 
 
+@pytest.mark.parametrize(
+    ("messages", "allowed"),
+    [
+        ([(1, "PCR")], True),
+        ([(1, "Alert")], False),
+        ([(1, "PCR"), (2, "Alert"), (2, "PCR")], False),
+        ([(1, "PCR"), (3, "Alert")], False),
+    ],
+    ids=["normal order", "alerts without a completion record", "batch already completed", "later batch started"],
+)
+def test_an_update_needs_the_previous_batch_completed_and_nothing_after_it(messages, allowed):
+    connection = warehouse()
+    for batch_id, message_type in messages:
+        connection.execute(
+            "INSERT INTO DImessages VALUES (now(), ?, 'Phase', 'text', ?, 'x')", [batch_id, message_type]
+        )
+
+    if allowed:
+        phases.require_previous_batch(connection, "incremental", 2)
+    else:
+        with pytest.raises(PhaseOrderError, match="completion record of BatchID 1"):
+            phases.require_previous_batch(connection, "incremental", 2)
+
+
 def test_power_without_initialization_is_refused_with_the_owner_message(tmp_path):
     benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
     with pytest.raises(PhaseOrderError) as raised:

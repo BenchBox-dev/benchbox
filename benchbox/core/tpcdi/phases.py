@@ -63,6 +63,17 @@ def latest_batch(connection: Any, runtime: TPCDIRuntime | None = None) -> int:
     return int(execute_sql(connection, LATEST_BATCH_SQL, runtime).fetchone()[0])
 
 
+def require_previous_batch(connection: Any, name: str, batch_id: int, runtime: TPCDIRuntime | None = None) -> None:
+    previous = batch_id - 1
+    latest = latest_batch(connection, runtime)
+    completed = execute_sql(connection, COMPLETION_RECORD_SQL, runtime, {"batch_id": previous}).fetchone()[0]
+    if latest != previous or completed is None:
+        raise PhaseOrderError(
+            f"The {name} phase needs the completion record of BatchID {previous} as the latest in DImessages; "
+            f"the latest is {latest} and that record is {'missing' if completed is None else 'present'}"
+        )
+
+
 def complete_phase(
     connection: Any,
     name: str,
@@ -157,12 +168,7 @@ def run_incremental_update(
     runtime = runtime or default_runtime()
     name = INCREMENTAL_PHASES[batch_id]
     enter_run_phase(name)
-    latest = latest_batch(connection, runtime)
-    if latest != batch_id - 1:
-        raise PhaseOrderError(
-            f"The {name} phase needs the completion record of BatchID {batch_id - 1} as the latest in DImessages; "
-            f"the latest is {latest}"
-        )
+    require_previous_batch(connection, name, batch_id, runtime)
     results = (
         *load_batch(
             connection,
