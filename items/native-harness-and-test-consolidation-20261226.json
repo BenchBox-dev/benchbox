@@ -7,6 +7,17 @@
     "Pull request merged with required CI and hosted review."
   ],
   "context": "Origin: 2026-12-26 native datagen adversarial review (D14, S4, S5), Owner Decision A5, and agent://18680 review (move duplicate _measurement_iterations removal here after dropping Step 4b). Keep #5384 frozen per owner constraint.",
+  "decisions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T16:07:23Z",
+      "session": "abac2d77962c40b58a282a12769926a1",
+      "source": "Owner choice dialog, 2026-12-26 (native datagen adversarial review, Decision 5)",
+      "text": "Keep #5384 (44-case 0.4.10 certification evidence) frozen untouched. Compact future harness output format and deduplicate harness/test code and budget tables across BenchBox and benchbox-datagen."
+    }
+  ],
   "description": "Problem: _project/scripts/measure_datagen_organized.py (1,424 L) and its 1,008 L mock-heavy test duplicate build_library_layout, budget tables (7 definitions with 5 active drifts), and subprocess/wheel helpers, emit ~66% redundant per-sample JSON boilerplate, and have two latent bugs (_check_footer ignores vector byte-cap; _observe lacks NoSuchProcess handling). Four native-datagen unit test files (2,606 L) overlap heavily, including a 75-line fake write_tables despite the real wheel being installed, and _measurement_iterations is defined twice in benchmark_mixin.py.\nOutcome: keep #5384 frozen, shrink and harden the harness for future runs, unify BenchBox budget scripts onto one shared budget table, delete duplicate test fakes and dead helper definitions with net negative LOC.\nDecision gates: (1) Never edit _project/analysis/organized-datagen-certification-0.4.10/ or change any approved budget limit just to make a check pass. (2) Keep behavioral coverage intact when consolidating unit tests; measure fast-tier test duration before/after. (3) Align budget table reading with benchbox-datagen's unified budgets.json once landed on main.\nGuardrails: preflighted worktree under ~/Developer/worktrees/ from current develop; human commit identity; make comment-policy-check and make pr-preflight green; heavy work only under make heavy-run; no changes to #5384 evidence, published results, budgets, or tolerances; required CI and hosted review before merge.",
   "sessions": [
     {
@@ -15,6 +26,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "20261226000000000000000000000007",
+      "session_id": "abac2d77962c40b58a282a12769926a1"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
+      "at": "2026-12-26T16:07:23Z",
+      "client": "antigravity-client",
+      "op": "decide",
+      "op_id": "2026122600000000000000000000000b",
       "session_id": "abac2d77962c40b58a282a12769926a1"
     }
   ]
