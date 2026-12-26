@@ -43314,7 +43314,9 @@
     "external-table-replacement-rule-20261226": {
       "claim": null,
       "needs": [
-        "upload-preflight-identity-cleanup-20261226"
+        "upload-preflight-identity-cleanup-20261226",
+        "synapse-external-ddl-and-credentials-20261226",
+        "parquet-columns-checked-before-register-20261226"
       ],
       "priority": "medium",
       "status": "open",
