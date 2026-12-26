@@ -18,7 +18,10 @@ coauthor=$(printf '%s\n' "$body" |
 session=$(printf '%s\n' "$body" |
   grep -inE '^[ \t]*(claude|codex|gemini|chatgpt)-session:' || true)
 
-if [ -z "$coauthor" ] && [ -z "$session" ]; then
+subject=$(printf '%s\n' "$body" | sed -n '/[^[:space:]]/{p;q;}' |
+  grep -E '(^|[[:space:]])\[?(CLAUDE|CODEX|GEMINI|CHATGPT)\]?([[:space:]]+\(#[0-9]+\))?[[:space:]]*$' || true)
+
+if [ -z "$coauthor" ] && [ -z "$session" ] && [ -z "$subject" ]; then
   exit 0
 fi
 
@@ -27,12 +30,13 @@ fi
   echo
   [ -n "$coauthor" ] && printf '%s\n' "$coauthor" | sed 's/^/  /'
   [ -n "$session" ] && printf '%s\n' "$session" | sed 's/^/  /'
+  [ -n "$subject" ] && printf '  subject ends in an agent name: %s\n' "$subject"
   echo
   echo "[COMMIT-IDENTITY-001] forbids an agent Co-Authored-By trailer, or any"
   echo "equivalent attribution, unless the current task explicitly requested that"
-  echo "exact trailer. A tool convention is not authorization."
+  echo "exact attribution. A tool convention is not authorization."
   echo
-  echo "Remove the trailer, or -- if the task did request it -- declare that:"
+  echo "Remove the attribution, or -- if the task did request it -- declare that:"
   echo "  BENCHBOX_ALLOW_AGENT_COAUTHOR=1 git commit ..."
 } >&2
 
