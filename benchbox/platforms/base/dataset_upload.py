@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import re
+import stat
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
@@ -206,11 +207,30 @@ def refuse_ignored_sources(table: str, file_format: str, ignored: Sequence[objec
     if ignored:
         raise ConfigurationError(
             f"Table '{table}' mixes data sources. Loading it as {file_format} would leave out "
-            f"{', '.join(map(str, ignored))}. Keep one Delta table, one Iceberg table, or only Parquet files."
+            f"{', '.join(map(str, ignored))}. Keep one Delta table, one Iceberg table, or files of one format that "
+            "are named the same way."
+        )
+
+
+def _is_readable_source(path: Path) -> bool:
+    try:
+        found = path.stat()
+    except OSError:
+        return False
+    return stat.S_ISDIR(found.st_mode) or found.st_size > 0
+
+
+def require_source_files(table: str, paths: Sequence[Path]) -> None:
+    unusable = [str(path) for path in paths if not _is_readable_source(path)]
+    if unusable:
+        raise ConfigurationError(
+            f"Table '{table}' lists {len(unusable)} source file(s) that are missing or empty: "
+            f"{', '.join(unusable[:5])}. Generate the data again, or remove them from the list."
         )
 
 
 def table_source_files(table: str, paths: Sequence[Path]) -> tuple[str, list[tuple[Path, str]], Path | None]:
+    require_source_files(table, paths)
     directory = next((path for path in paths if (path / "_delta_log").is_dir() or is_iceberg_directory(path)), None)
     if directory is None:
         file_format = "parquet"

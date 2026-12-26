@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -17,9 +18,10 @@ from urllib.parse import urlparse
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.data_loading import is_table_format_dir
-from benchbox.platforms.base.dataset_upload import upload_dataset
+from benchbox.platforms.base.dataset_upload import refuse_ignored_sources, upload_dataset
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files
 from benchbox.utils.dependencies import get_package_install_message
+from benchbox.utils.file_format import strip_compression_suffix
 from benchbox.utils.hive_paths import require_hive_parquet_support
 
 logger = logging.getLogger(__name__)
@@ -55,6 +57,14 @@ def resolve_table_source_files(source_dir: Path, table: str, file_format: str | 
     if file_format:
         suffix = f".{file_format}"
         preferred = [path for path in matches if path.name.endswith(suffix)]
+        if preferred:
+            shard = re.compile(rf"{re.escape(suffix)}(\.\d+)?$")
+            left_out = [
+                path
+                for path in matches
+                if not path.name.endswith(suffix) and shard.search(strip_compression_suffix(path).name)
+            ]
+            refuse_ignored_sources(table, file_format, left_out)
         return preferred or matches
     return matches
 

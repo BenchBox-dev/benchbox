@@ -40,6 +40,8 @@ def is_ducklake_dir(path: Path) -> bool:
 def external_table_sources_from_data_source(
     source: Any, *, platform_label: str, allow_ducklake: bool = False
 ) -> dict[str, list[Path]]:
+    from benchbox.platforms.base.dataset_upload import refuse_ignored_sources
+
     if source is None:
         return {}
 
@@ -55,9 +57,20 @@ def external_table_sources_from_data_source(
                 raise ValueError(f"{platform_label} external table {table_name!r} requires a single table root: {path}")
             if not allow_ducklake and is_ducklake_dir(path):
                 raise ValueError(f"{platform_label} external table {table_name!r} cannot scan DuckLake table {path}")
+        file_format = _scanned_format(paths[0])
+        refuse_ignored_sources(table_name, file_format, [p for p in paths if _scanned_format(p) != file_format])
         table_sources[table_name] = paths
 
     return table_sources
+
+
+def _scanned_format(path: Path) -> str:
+    from benchbox.utils.file_format import detect_data_format
+
+    file_format = "parquet" if path.is_dir() else detect_data_format(path)
+    if file_format in ("tbl", "csv"):
+        return "delimited text"
+    return file_format if path.is_dir() or path.suffix.lower() == f".{file_format}" else path.name
 
 
 def delta_scan_expression(source_paths: list[Path]) -> str | None:

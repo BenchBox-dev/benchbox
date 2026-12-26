@@ -40,6 +40,7 @@ from benchbox.utils.native_datagen import (
     write_native_tables,
 )
 from benchbox.utils.organized_publication import claim_table_directory
+from benchbox.utils.source_files import refuse_repeated_sources
 
 logger = logging.getLogger(__name__)
 
@@ -159,6 +160,7 @@ class FormatConversionOrchestrator:
             if not source_files:
                 logger.warning(f"No source files found for table: {table_name}")
                 continue
+            refuse_repeated_sources({table_name: source_files})
 
             if source_format == target_key:
                 if not base_options.partition_cols and all(f.exists() for f in source_files):

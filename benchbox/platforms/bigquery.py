@@ -1430,9 +1430,9 @@ class BigQueryAdapter(PlatformAdapter):
     def _external_table_sources(
         self, table_name: str, file_paths: Any
     ) -> tuple[str, list[str], list[tuple[Path, str]], Path | None]:
-        valid_files = self._filter_valid_files(file_paths, allow_cloud=True)
-        cloud = [str(path) for path in valid_files if is_cloud_path(str(path))]
-        local = [path for path in valid_files if not is_cloud_path(str(path))]
+        listed = self._ensure_file_list(file_paths)
+        cloud = [str(path) for path in listed if is_cloud_path(str(path))]
+        local = [Path(path) for path in listed if not is_cloud_path(str(path))]
         local_format, files, directory = table_source_files(table_name.lower(), local)
         delta_uris = list(dict.fromkeys(uri.split("/_delta_log", 1)[0] + "/" for uri in cloud if "/_delta_log" in uri))
         metadata_uris = [uri for uri in cloud if uri.lower().endswith(".metadata.json")]

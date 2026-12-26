@@ -126,6 +126,30 @@ def test_convert_benchmark_tables_happy_path(monkeypatch, tmp_path):
     assert captured["written"] is True
 
 
+def test_convert_benchmark_tables_refuses_a_repeated_source_file(tmp_path):
+    (tmp_path / "customer.tbl").write_text("1|\n", encoding="utf-8")
+    entry = {"path": "customer.tbl", "size_bytes": 3, "row_count": 1}
+    manifest_path = tmp_path / MANIFEST_FILENAME
+    manifest_path.write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "benchmark": "tpch",
+                "scale_factor": 0.01,
+                "format_preference": ["tbl"],
+                "tables": {"customer": {"formats": {"tbl": [entry, entry]}}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    schemas = {"customer": {"columns": [{"name": "id", "type": "INTEGER"}]}}
+
+    with pytest.raises(ValueError, match=r"'customer'.*customer\.tbl.*more than once"):
+        FormatConversionOrchestrator().convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
+
+    assert not list(tmp_path.rglob("*.parquet"))
+
+
 def test_convert_benchmark_tables_converts_again_from_parquet_when_target_exists(monkeypatch, tmp_path):
     source_file = tmp_path / "title.parquet"
     source_file.write_text("parquet")

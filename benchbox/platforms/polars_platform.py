@@ -287,7 +287,8 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     def load_data(
         self, benchmark, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
-        from benchbox.platforms.base.data_loading import DataSourceResolver
+        from benchbox.platforms.base.data_loading import DataSourceResolver, normalize_table_paths
+        from benchbox.platforms.base.dataset_upload import require_source_files
 
         start_time = mono_time()
         self.log_operation_start("Data loading", f"mode: {self.execution_mode}")
@@ -302,6 +303,10 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
 
         if not data_source or not data_source.tables:
             raise ValueError(f"No data files found in {data_dir}")
+
+        if self.table_mode == "external":
+            for table_name, file_paths in data_source.tables.items():
+                require_source_files(table_name, normalize_table_paths(file_paths))
 
         table_stats = {}
         per_table_timings = {}
