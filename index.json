@@ -50705,6 +50705,13 @@
       "status": "open",
       "title": "Decide whether to move the shared omp pin from 19.8.9 to 19.8.14"
     },
+    "omp-pin-workflow-refresh-and-ci-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop the omp pin workflow refreshing needlessly, and document who starts its CI"
+    },
     "omp-production-pin-18-16-0-validation-decision-20261109": {
       "claim": null,
       "needs": [],
