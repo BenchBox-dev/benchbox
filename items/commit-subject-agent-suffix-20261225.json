@@ -12,7 +12,7 @@
     "Verify: a real commit attempt in a linked worktree with such a subject is refused, and the override variable still works.",
     "Verify: make comment-policy-check and the tests for this script pass."
   ],
-  "context": "The last criterion needs 14 days of merges. After the pull request merges, record the merge time and the exact git log command, mark the other criteria met, set not_before to the end of the window and release the claim. Finish only after that check passes.\n\nFiled 2026-12-25. The DeliveryQueue agent was told about the suffix on 2026-12-24, before #5320 merged with it, so a reminder alone did not work.\n\n2026-12-26: PR #5391 (a23d7fa6ce). 22 hook tests pass; the old script accepts the suffixes the new one refuses. Over the last 3000 develop subjects the new check refuses exactly the nine known ones. A real commit was refused, and the override passed the hook. Note for retests: pre-commit sets unstaged changes aside, so stage the script before trying a commit.\n\nPR #5391 merged 2026-12-26T15:13:45Z as 17765588d7. Only the 14-day check is left, due after 2027-01-09T15:14Z. Run: git fetch origin develop, then git log --format=\"%h %cI %s\" 17765588d7..origin/develop | grep -E \"(^|[[:space:]])\\\\[?(CLAUDE|CODEX|GEMINI|CHATGPT)\\\\]?([[:space:]]+\\\\(#[0-9]+\\\\))?$\". No output means it passes; record that and finish the item. A match from a worktree created before the merge is expected to be possible, because the hook runs the script in that worktree: check the branch base before treating it as a defect.",
+  "context": "The last criterion needs 14 days of merges. After the pull request merges, record the merge time and the exact git log command, mark the other criteria met, set not_before to the end of the window and release the claim. Finish only after that check passes.\n\nFiled 2026-12-25. The DeliveryQueue agent was told about the suffix on 2026-12-24, before #5320 merged with it, so a reminder alone did not work.\n\n2026-12-26: PR #5391 (a23d7fa6ce). 22 hook tests pass; the old script accepts the suffixes the new one refuses. Over the last 3000 develop subjects the new check refuses exactly the nine known ones. A real commit was refused, and the override passed the hook. Note for retests: pre-commit sets unstaged changes aside, so stage the script before trying a commit.\n\nPR #5391 merged 2026-12-26T15:13:45Z as 17765588d7. Only the 14-day check is left, due after 2027-01-09T15:14Z. Run: git fetch origin develop, then git log --format=\"%h %cI %s\" 17765588d7..origin/develop | grep -E \"(^|[[:space:]])\\\\[?(CLAUDE|CODEX|GEMINI|CHATGPT)\\\\]?([[:space:]]+\\\\(#[0-9]+\\\\))?$\". No output means it passes; record that and finish the item. A match from a worktree created before the merge is expected to be possible, because the hook runs the script in that worktree: check the branch base before treating it as a defect.\n\nExecutor: the next BenchBox maintenance session that starts after the hold ends. No scheduler. Agreed with the independent reviewer on 2026-12-26.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -97,6 +97,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fd74c6bdf69544649c41d4929db3fe16",
+      "session_id": "c1c6bb171e914df2bf34c38c877ec3bd"
+    },
+    {
+      "actor": "write-guard-20261226",
+      "at": "2026-12-26T17:59:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "60c8ba6c74b24908bce9be6ecf21de84",
       "session_id": "c1c6bb171e914df2bf34c38c877ec3bd"
     }
   ]
