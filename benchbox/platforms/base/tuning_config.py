@@ -67,10 +67,12 @@ class TuningConfigMixin:
             unsupported = self.tuning_metadata_unsupported_reason()
             if unsupported is not None:
                 result = MetadataValidationResult()
-                result.add_error(
-                    f"{unsupported} BenchBox cannot tell whether this database was tuned, "
-                    "so it is recreated instead of reused."
-                )
+                unknown = f"{unsupported} BenchBox cannot tell whether this database was tuned"
+                external = getattr(self, "table_mode", "native") == "external"
+                if external or (self.tuning_enabled and self.get_effective_tuning_configuration()):
+                    result.add_error(f"{unknown}, so a tuned or external run cannot reuse it.")
+                else:
+                    result.add_warning(f"{unknown}.")
                 self._drift_validation_result = result
                 return result
 
@@ -129,7 +131,7 @@ class TuningConfigMixin:
         if ledger is not None and not ledger.metadata_store_unsupported:
             ledger.metadata_store_unsupported = True
             self.logger.warning(
-                "%s This run proceeds without a tuned-run marker, and a database created by it cannot be reused.",
+                "%s This run proceeds without a tuned-run marker, and later tuned runs cannot reuse its database.",
                 reason,
             )
         return True
