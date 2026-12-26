@@ -4,7 +4,7 @@
     "The owner decision on the approach is recorded, or the item closes on the measurement.",
     "If changed, a failing combined tree is shown to still block the merge."
   ],
-  "context": "Filed separately because the CI queue item is at its size limit.\n\n2026-12-26 measurement: of the last 50 PRs merged to develop (5316 to 5383, merged 25 Dec 04:50Z to 26 Dec 10:35Z), the arming tool closed and reopened 9 (18%), 13 times in all. PRs: 5317 5323 5326 5333 5337 5342 5357 5359 5380. Added wait to the end of required checks: 996 minutes in total, median 53 per reopen. Rule: close and reopen within 5 seconds with a new CI run on the same head, a make pr-arm run active on that branch, and a file shared with a later develop commit. PR 5280 matches the first two; it ran under the wider trigger that PR 5264 narrowed on 23 Dec. In 10 of 13 cases the shared file landed while the first run was still going. Options: (1) run the stale-base check while checks are still running, in scripts/pr_arm.py; same combined-tree check, started earlier, saves up to about 560 of the 996 minutes; (2) the same from a workflow on each develop push, which needs an App token; (3) skip unchanged jobs in ci.yml, which risks weakening the check and overlaps ci-queue-throughput-delays-arming-20261101. Option 1 conflicts with pr-arm-cancels-its-own-ci-refresh-20261223, which proposes waiting; settle both together.\n\n2026-12-26 owner decision: option 1. Do pr-arm-cancels-its-own-ci-refresh-20261223 in the same PR and close both with it. Never start a refresh while one started by pr-arm is still running; decide again when it ends. A real failure or cancellation in the newest run must still refuse.",
+  "context": "Filed separately because the CI queue item is at its size limit.\n\n2026-12-26 measurement: of the last 50 PRs merged to develop (5316 to 5383, merged 25 Dec 04:50Z to 26 Dec 10:35Z), the arming tool closed and reopened 9 (18%), 13 times in all. PRs: 5317 5323 5326 5333 5337 5342 5357 5359 5380. Added wait to the end of required checks: 996 minutes in total, median 53 per reopen. Rule: close and reopen within 5 seconds with a new CI run on the same head, a make pr-arm run active on that branch, and a file shared with a later develop commit. PR 5280 matches the first two; it ran under the wider trigger that PR 5264 narrowed on 23 Dec. In 10 of 13 cases the shared file landed while the first run was still going. Options: (1) run the stale-base check while checks are still running, in scripts/pr_arm.py; same combined-tree check, started earlier, saves up to about 560 of the 996 minutes; (2) the same from a workflow on each develop push, which needs an App token; (3) skip unchanged jobs in ci.yml, which risks weakening the check and overlaps ci-queue-throughput-delays-arming-20261101. Option 1 conflicts with pr-arm-cancels-its-own-ci-refresh-20261223, which proposes waiting; settle both together.\n\n2026-12-26 owner decision: option 1. Do pr-arm-cancels-its-own-ci-refresh-20261223 in the same PR and close both with it. Never start a refresh while one started by pr-arm is still running; decide again when it ends. A real failure or cancellation in the newest run must still refuse.\n\nChecks for the detect-and-refuse version of #5419: (1) replay #5357: tested base 60b88df6a3 refuses and names 5d7a5a2544; (2) no overlap arms; (3) a change made and later reverted on develop, and a rename, still count as overlap; (4) missing, ambiguous or wrong-parent merge SHA refuses, as does incomplete local history; (5) CI still running waits; (6) no code path closes or reopens a PR; (7) the normal path makes no request per commit.",
   "decisions": [
     {
       "actor": "external-tables-completion",
@@ -120,6 +120,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "6c882976ead08033a363dad3732cd9a9",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T22:55:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b6b2300daa6da81bbdfc95ca9cc16d1c",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
