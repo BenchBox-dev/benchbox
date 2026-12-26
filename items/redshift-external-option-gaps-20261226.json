@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "A guided attach run is not asked for a cloud location; a create run still is.",
+    "Setting either option without --table-mode external is an error that names the option."
+  ],
+  "description": "## Problem\nFound by reading develop 59b017a6d9 on 2026-12-26; not run.\n1. In a guided run, _run_stages_through_cloud_storage in benchbox/cli/run_interactive.py ignores attach mode. The guided flow asks for a cloud location and stops without one, although attaching to existing Redshift external tables uploads nothing.\n2. external_schema and external_table_action are accepted without --table-mode external and have no effect, so a user can believe a native run read external tables.\n\n## Change\nSkip the cloud location question when the run attaches, and stop with a clear error when either option is set in native mode.\n\n## Guardrails\nLinked worktree; no live cloud call; keep create mode asking for storage.",
+  "sessions": [
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T15:46:09Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "2563b12ca4b74193baa53cc5d3b85085",
+      "session_id": "734e5e4aa38644b5af957f096b0c6e83"
+    }
+  ]
+}
