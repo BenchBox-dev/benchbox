@@ -17,7 +17,7 @@ from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
 from benchbox.core.ssb.benchmark import SSBBenchmark
 from benchbox.core.tsbs_devops.benchmark import TSBSDevOpsBenchmark
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 ROWS = 40
 LOADERS: dict[str, tuple[type, str, str]] = {
