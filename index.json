@@ -38793,6 +38793,15 @@
       "status": "open",
       "title": "Delete query plan code that nothing uses"
     },
+    "delimited-row-loads-trim-values-20261226": {
+      "claim": null,
+      "needs": [
+        "trino-presto-load-delta-iceberg-20261225"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Stop row-by-row delimited loads from trimming the first and last column"
+    },
     "demote-falsifiability-lint-to-advisory": {
       "claim": null,
       "needs": [],
