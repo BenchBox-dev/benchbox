@@ -4,7 +4,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "Read Primitives adds an ordered top-N query to the sampling group and runs the supported sampling queries on Redshift, Databricks and Spark."
+      "text": "Read Primitives adds an ordered top-N query to the sampling group and runs the supported sampling queries on Redshift, Databricks and Spark. The Redshift and Databricks queries are not verified live: we checked the generated SQL but have not run it on a warehouse."
     },
     {
       "category": "added",
