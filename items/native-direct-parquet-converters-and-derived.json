@@ -51,6 +51,15 @@
       "session": "4b35640ebe3b4e25947b9c6de56bfa89",
       "source": "Owner choice dialog, 2026-12-24 (performance plan, eight questions)",
       "text": "'Yes, both: the guide to next and the blog sentence to the live site', once their checks and review pass."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T02:23:40Z",
+      "session": "fde84fab0b2f40749fa575198c281dfc",
+      "source": "Owner choice dialog, 2026-12-25 (tracker review, two questions)",
+      "text": "Keep the criterion: every platform that lists Delta or Iceberg and can run locally or in CI, including Spark, Trino and Presto, must load a directly written table before this closes."
     }
   ],
   "deferrals": [
@@ -399,6 +408,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0094893ebac540a1a933aa062b3cb20d",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T02:23:40Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e965f3661a834a6bb65999b93f30f9e5",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
