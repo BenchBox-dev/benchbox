@@ -70379,7 +70379,9 @@
         "renewals": 0,
         "worker": "tpchavoc-bigquery-rerun"
       },
-      "needs": [],
+      "needs": [
+        "tpchavoc-1v7-two-stage-20261226"
+      ],
       "priority": "medium",
       "status": "active",
       "title": "Rerun and publish the three BigQuery TPC-Havoc results so they include 1_v7"
