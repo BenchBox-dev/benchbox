@@ -8,6 +8,17 @@
     "Pull request merged with required CI and hosted review, with changelog fragments for user-visible changes."
   ],
   "context": "Origin: 2026-12-26 native datagen adversarial review (S1, D10), Owner Decision A3, and agent://18680 review feedback (split data-safety publication/cleanup from shared readers, extend organized/<format>/<gen-id>/<table> rather than adding a second folder scheme, and write unsorted non-TIME tables in sorted Delta/Iceberg runs directly). Replaces native-direct-parquet-converters-and-derived-deferral-1 and consolidates writers-refuse-unowned-files-20261225.",
+  "decisions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T16:07:19Z",
+      "session": "abac2d77962c40b58a282a12769926a1",
+      "source": "Owner choice dialog, 2026-12-26 (native datagen adversarial review, Decision 3)",
+      "text": "Keep flat output_dir for single-file Parquet/text and extend the existing organized/<format>/<gen-id>/<table> directory scheme with pre-write recording, per-generation locking, atomic manifest swap, and lock-checked GC for multi-file/open-table generations, replacing native-direct-parquet-converters-and-derived-deferral-1."
+    }
+  ],
   "description": "Problem: interrupted or replaced Delta/Iceberg generations leak organized/<format>/tmp* directories, unsorted tables in sorted Delta/Iceberg runs still fall back to text plus Python conversion, and several non-Parquet writers still overwrite unlisted user files.\nOutcome: extend the existing organized/<format>/<gen-id>/<table> directory scheme with pre-write registration, a per-generation advisory lock, atomic manifest swap, and lock-checked garbage collection; keep flat output_dir for single-file Parquet/text; write unsorted non-TIME tables in sorted Delta/Iceberg runs directly via benchbox-datagen; apply reuseable refuse_unowned_files across remaining writers.\nDecision gates: (1) Extend organized/<format>/<gen-id>/<table> instead of inventing a second folder hierarchy; include Hive Parquet under versioned folders only if it produces a net line deletion. (2) Explicitly decide and document repair semantics (rewrite damaged table into a new generation folder vs preserving healthy file mtimes via hardlinks) and report net LOC delta. (3) Keep data-safety publication and cleanup in its own reviewable PR separate from reader/resolver refactors. (4) Keep existing flat caches readable.\nGuardrails: preflighted worktree under ~/Developer/worktrees/ from current develop; human commit identity; failing test first; make comment-policy-check and make pr-preflight green; heavy work only under make heavy-run; no digest checks on reuse (Owner Decision A2); no changes to #5384 evidence, published results, budgets, or tolerances; no live cloud spend; required CI and hosted review before merge.",
   "sessions": [
     {
@@ -16,6 +27,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "20261226000000000000000000000004",
+      "session_id": "abac2d77962c40b58a282a12769926a1"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
+      "at": "2026-12-26T16:07:19Z",
+      "client": "antigravity-client",
+      "op": "decide",
+      "op_id": "2026122600000000000000000000000a",
       "session_id": "abac2d77962c40b58a282a12769926a1"
     }
   ]
