@@ -65918,7 +65918,7 @@
         "redshift-offline-evidence-gaps-20261225"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Decide whether missing cache evidence should fail strict validation"
     },
     "structural-debt-base-layer-tpc-and-module-split": {
