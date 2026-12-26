@@ -49553,7 +49553,9 @@
       "claim": null,
       "needs": [
         "native-direct-parquet-single-pass",
-        "native-result-fault-fixes"
+        "native-result-fault-fixes",
+        "trino-presto-load-delta-iceberg-20261225",
+        "spark-load-converted-iceberg-and-organized-delta-20261225"
       ],
       "priority": "high",
       "status": "open",
