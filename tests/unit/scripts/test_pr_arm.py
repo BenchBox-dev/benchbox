@@ -956,7 +956,7 @@ def test_a_core_failure_in_a_completed_full_run_is_refused_with_the_rerun_advice
     assert "make pr-rerun PR=7" in err
 
 
-def test_a_core_failure_in_a_completed_run_is_not_held_by_another_run_in_progress(
+def test_a_core_failure_in_a_replaced_run_is_not_read_while_the_newest_run_is_in_progress(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     gh = FakeGh(
@@ -966,10 +966,10 @@ def test_a_core_failure_in_a_completed_run_is_not_held_by_another_run_in_progres
         ci_runs=[(91, "completed"), (92, "in_progress")],
     )
     assert _arm_live(gh) == 2
-    err = capsys.readouterr().err
-    assert "waiting for full CI run" not in err
-    assert "make pr-rerun PR=7" in err
-    assert "required check 'core' completed with conclusion 'failure'" in err
+    assert gh.merged() == []
+    captured = capsys.readouterr()
+    assert "outcome: waiting:" in captured.out
+    assert "make pr-rerun" not in captured.err
 
 
 @pytest.mark.parametrize("verdict", [None, {"verdict": "pass"}])

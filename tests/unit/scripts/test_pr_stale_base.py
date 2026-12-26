@@ -161,6 +161,8 @@ jobs:
     needs: paths
   core:
     needs: [code-test]
+  docs:
+    needs: paths
   uat:
     name: UAT slice (advisory)
     needs: paths
@@ -182,6 +184,15 @@ class Run:
     core: str = ""
     listed: bool = True
     jobs: str = "in_progress\t\tUAT slice (advisory)"
+    docs: str | None = None
+
+    def required(self) -> list[tuple[str, str, str]]:
+        states = {"core": self.core, "docs": self.core if self.docs is None else self.docs}
+        return [
+            (name, state, "") if state in ("queued", "in_progress") else (name, "completed", state)
+            for name, state in states.items()
+            if state
+        ]
 
     def finish(self, conclusion: str) -> None:
         self.conclusion = self.core = conclusion
@@ -203,7 +214,6 @@ class LiveGh:
         self.rows: list[str] | None = None
         self.workflow: str | None = WORKFLOW
         self.views = 0
-        self.reported_verdict = ""
         monkeypatch.setattr(pr_arm.pr_landing, "live_run", self)
         monkeypatch.setattr(pr_arm, "trunk_gate_refusal", lambda *_a, **_k: None)
         monkeypatch.setattr(
@@ -248,21 +258,22 @@ class LiveGh:
         self.runs.append(Run(self.runs[-1].run_id + 1, self.now + 2))
 
     def checks(self) -> str:
+        found = [(run.run_id, run.created, *check) for run in self.runs for check in run.required()]
+        found += [(500, 0, "hold", "completed", "success"), (501, 0, "verify", "completed", "skipped")]
         return "\n".join(
             json.dumps(
                 {
-                    "id": run.run_id,
-                    "name": "core",
-                    "status": "completed",
-                    "conclusion": run.core,
-                    "started_at": _stamp(run.created),
-                    "details_url": f"https://github.com/{REPO}/actions/runs/{run.run_id}/job/1",
+                    "id": run_id,
+                    "name": name,
+                    "status": status,
+                    "conclusion": conclusion or None,
+                    "started_at": _stamp(created),
+                    "details_url": f"https://github.com/{REPO}/actions/runs/{run_id}/job/1",
                     "head_sha": HEAD,
-                    "check_suite": {"id": run.run_id},
+                    "check_suite": {"id": run_id},
                 }
             )
-            for run in self.runs
-            if run.core
+            for run_id, created, name, status, conclusion in found
         )
 
     def pull_request(self, action: str) -> tuple[int, str]:
@@ -293,19 +304,20 @@ class LiveGh:
             )
             return 0, ""
         if "/rules/branches/" in last:
-            return 0, "core\nhold"
+            return 0, "core\ndocs\nhold\nverify\nreview-gate"
         if "/check-runs?" in last:
             return 0, self.checks()
         if "/statuses?" in last:
-            return 0, ""
+            return 0, "review-gate\tsuccess\tbenchbox-review[bot]\tBot\t"
+        if "/actions/runs?head_sha=" in last:
+            return 0, "500\n501"
         if "/actions/artifacts?" in last:
-            passed = [run for run in self.runs if run.core == "success"]
-            run_id = str(passed[-1].run_id) if passed else self.reported_verdict
-            return 0, f"{run_id} {HEAD}" if run_id else ""
+            return 0, "\n".join(f"{run.run_id} {HEAD}" for run in reversed(self.runs) if run.core == "success")
         if "/actions/runs/" in last:
             run = next(run for run in self.runs if run.run_id == int(last.split("/actions/runs/")[1].split("/")[0]))
             if "/jobs?" in last:
-                return 0, run.jobs + (f"\ncompleted\t{run.core}\tcore" if run.core else "")
+                required = [f"{status}\t{conclusion}\t{name}" for name, status, conclusion in run.required()]
+                return 0, "\n".join([run.jobs, *required])
             return 0, "completed" if run.conclusion else "in_progress"
         if "/actions/workflows/ci.yml/runs" in last:
             if ".workflow_runs[].status" in cmd:
@@ -376,6 +388,27 @@ def test_a_second_shared_change_never_cancels_the_refresh_that_is_running(live: 
     assert live.merged == [62 * MINUTE]
 
 
+STATES = ["", "queued", "in_progress", "success", "failure", "cancelled", "skipped", "neutral", "timed_out"]
+
+
+@pytest.mark.parametrize("older", ["success", "failure", "cancelled"])
+@pytest.mark.parametrize("ended", [False, True], ids=["unfinished", "ended"])
+@pytest.mark.parametrize("state", STATES, ids=[state or "absent" for state in STATES])
+@pytest.mark.parametrize("context", ["core", "docs"])
+def test_only_success_of_every_required_check_in_the_newest_run_arms(
+    live: LiveGh, context: str, state: str, ended: bool, older: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    newest = Run(92, MINUTE, "failure" if ended else "", "success", docs="success")
+    setattr(newest, context, state)
+    live.runs = [Run(91, 0, older, older), newest]
+    live.now = 2 * MINUTE
+    code = _pr_arm()
+    expected = "armed" if state == "success" else "refused" if ended else "waiting"
+    assert f"outcome: {expected}:" in capsys.readouterr().out
+    assert (code, live.merged) == ((0, [2 * MINUTE]) if expected == "armed" else (2, []))
+    assert live.reopened == []
+
+
 def test_checks_cancelled_by_a_replacement_run_are_waited_for(live: LiveGh, capsys: pytest.CaptureFixture[str]) -> None:
     live.runs = [Run(91, 0, "cancelled", "cancelled"), Run(92, 60)]
     assert _pr_arm() == 2
@@ -391,7 +424,6 @@ def test_checks_cancelled_by_a_replacement_run_are_waited_for(live: LiveGh, caps
         [Run(91, 0, "cancelled", "cancelled"), Run(92, 60, "failure", "failure")],
         [Run(91, 0, "cancelled", "cancelled"), Run(92, 60, "cancelled", "cancelled")],
         [Run(91, 0, "cancelled", "cancelled")],
-        [Run(91, 0, "cancelled", "failure"), Run(92, 60)],
         [Run(91, 0, "cancelled", "cancelled", listed=False), Run(92, 60)],
     ],
 )
@@ -451,42 +483,23 @@ def test_a_running_advisory_job_does_not_hold_the_arm_once_required_checks_pass(
     assert live.views == 3
 
 
-@pytest.mark.parametrize("workflow", [None, "jobs: [", "jobs: {paths: {}}", "jobs: {core: {needs: gone}}"])
-def test_an_unreadable_ci_definition_waits_for_the_whole_newest_run(live: LiveGh, workflow: str | None) -> None:
-    live.runs = [Run(91, 0, "success", "success"), Run(92, MINUTE, "", "success")]
-    live.workflow = workflow
-    live.newest_finishes(19, "success")
-    assert _pr_arm(30) == 0
-    assert live.merged == [21 * MINUTE]
+@pytest.mark.parametrize("state", ["success", ""])
+def test_the_ci_definition_never_decides_arming(live: LiveGh, state: str) -> None:
+    live.runs = [Run(91, 0, "success", "success"), Run(92, MINUTE, "", "success", docs=state)]
+    live.workflow = None
+    assert _pr_arm() == (0 if state else 2)
+    assert live.merged == ([0] if state else [])
 
 
-def test_a_missing_yaml_package_is_treated_like_an_unreadable_ci_definition(
-    live: LiveGh, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_a_missing_yaml_package_makes_every_failed_job_stop_the_refresh(
+    live: LiveGh, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setitem(sys.modules, "yaml", None)
-    live.runs = [Run(91, 0, "success", "success"), Run(92, MINUTE, "", "success")]
-    live.runs[1].jobs = "completed\tfailure\tUAT slice (advisory)"
-    assert _pr_arm() == 2
-    assert "waiting for full CI run 92 to complete" in capsys.readouterr().out
-    live.develop = [(2 * MINUTE, SHARED)]
-    live.now = 3 * MINUTE
+    live.runs[0].jobs = "completed\tfailure\tUAT slice (advisory)"
+    live.develop = [(MINUTE, SHARED)]
+    live.now = 2 * MINUTE
     assert _pr_arm() == 2
     assert live.reopened == live.merged == []
-
-
-@pytest.mark.parametrize("older_core", ["success", ""])
-def test_an_unreadable_ci_definition_refuses_when_the_newest_run_lacks_a_required_check(
-    live: LiveGh, older_core: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    live.runs = [Run(91, 0, "success", older_core), Run(92, MINUTE, "success")]
-    live.workflow = None
-    if not older_core:
-        live.reported_verdict = "91"
-    assert _pr_arm() == 2
-    assert live.merged == []
-    out = capsys.readouterr().out
-    assert "outcome: refused:" in out
-    assert ("ended without passing core" if older_core else "cannot tell which required checks") in out
 
 
 @pytest.mark.parametrize(("conclusion", "code", "merged"), [("success", 0, [20 * MINUTE]), ("failure", 2, [])])
@@ -500,15 +513,6 @@ def test_the_refresh_run_alone_decides_after_a_fully_green_first_run(
     assert _pr_arm(60) == code
     assert live.reopened == [2 * MINUTE]
     assert live.merged == merged
-
-
-def test_a_newest_run_that_ended_without_a_required_check_refuses(
-    live: LiveGh, capsys: pytest.CaptureFixture[str]
-) -> None:
-    live.runs = [Run(91, 0, "success", "success"), Run(92, MINUTE, "failure")]
-    assert _pr_arm() == 2
-    assert live.merged == []
-    assert "the newest CI run 92 ended without passing core" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("earlier_reopen", [[], [-5 * MINUTE]])
@@ -538,6 +542,7 @@ def test_a_failed_advisory_job_does_not_stop_the_refresh(live: LiveGh, finished:
         ("code-test (shard 1)", WORKFLOW),
         ("paths", WORKFLOW),
         ("a job the definition does not name", WORKFLOW),
+        ("UAT slice (advisory)", WORKFLOW.replace("  docs:\n", "  documents:\n")),
         ("UAT slice (advisory)", None),
         ("UAT slice (advisory)", "jobs: ["),
     ],

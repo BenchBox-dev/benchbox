@@ -141,10 +141,9 @@ def test_pr_arm_tells_advisory_jobs_from_what_the_aggregates_need() -> None:
     def run(cmd: list[str]) -> tuple[int, str]:
         if cmd[0] == "git":
             return 0, (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
-        return 0, "\n".join([*AGGREGATE_JOBS, "hold"])
+        return 0, "\n".join(AGGREGATE_JOBS) if "/rules/branches/" in cmd[-1] else ""
 
-    required, advisory = pr_stale_base._required_and_advisory_jobs(run, "o/r", "a" * 40, "develop")
-    assert required == set(AGGREGATE_JOBS)
+    advisory = pr_stale_base._advisory_jobs(run, "o/r", "a" * 40, "develop")
     assert "UAT slice (advisory)" in advisory
     assert not advisory & {*AGGREGATE_JOBS, "ci-paths", "lint", "short-checks", "datagen-combined-tree"}
 

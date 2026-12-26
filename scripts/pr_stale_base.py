@@ -29,6 +29,7 @@ CI_RUNS_JQ = (
 CI_RUN_RE = re.compile(r"([0-9]+)\t([a-z_]+)\t([a-z_]*)\t([0-9]{4}(?:-[0-9]{2}){2}T[0-9]{2}(?::[0-9]{2}){2}Z)")
 REOPENED_JQ = '.[] | select(.event == "reopened") | .created_at'
 JOBS_JQ = r".jobs[] | [.status, .conclusion, .name] | @tsv"
+OTHER_RUNS_JQ = '.workflow_runs[] | select(.path | startswith(".github/workflows/ci.yml") | not) | .id'
 CI_WORKFLOW = ".github/workflows/ci.yml"
 
 
@@ -47,14 +48,6 @@ class CiJob(NamedTuple):
     status: str
     conclusion: str
     name: str
-
-    @property
-    def passed(self) -> bool:
-        return self.status == "completed" and self.conclusion in pr_landing.check_suites.NON_BLOCKING
-
-    @property
-    def failed(self) -> bool:
-        return self.status == "completed" and not self.passed
 
 
 def _lines(run: Runner, command: list[str], what: str) -> list[str]:
@@ -83,6 +76,22 @@ def ci_runs(run: Runner, repo: str, head: str) -> list[CiRun]:
             raise pr_landing.LandingError(f"GitHub returned an incomplete CI run for {head[:9]}: {line[:200]!r}")
         runs.append(CiRun(fields[4], int(fields[1]), fields[2], fields[3]))
     return sorted(runs)
+
+
+def actions_run_id(url: object) -> int | None:
+    match = pr_landing.check_suites.ACTIONS_RUN_RE.search(str(url or ""))
+    return int(match.group(1)) if match else None
+
+
+def current_checks(run: Runner, repo: str, head: str) -> tuple[list[dict], int | None]:
+    runs = ci_runs(run, repo, head)
+    replaced = {item.run_id for item in runs[:-1]}
+    records = [
+        record
+        for record in pr_landing.live_check_runs(run, repo, head)
+        if actions_run_id(record.get("details_url")) not in replaced
+    ]
+    return records, runs[-1].run_id if runs and not runs[-1].finished else None
 
 
 def _shared_change(run: Runner, repo: str, number: int, base: str, since: str) -> str | None:
@@ -141,27 +150,36 @@ def ci_jobs(run: Runner, repo: str, run_id: int) -> list[CiJob]:
     return jobs
 
 
-def _required_and_advisory_jobs(run: Runner, repo: str, head: str, base: str) -> tuple[frozenset[str], frozenset[str]]:
+def _ci_contexts(run: Runner, repo: str, head: str, base: str) -> set[str]:
+    others = _lines(
+        run,
+        ["gh", "api", "--paginate", "--jq", OTHER_RUNS_JQ, f"repos/{repo}/actions/runs?head_sha={head}&per_page=100"],
+        f"list the other workflow runs of {head[:9]}",
+    )
+    reported = pr_landing.check_suites.suites_by_name(pr_landing.live_check_runs(run, repo, head))
+    elsewhere = {name for name, suites in reported.items() if all(str(s.actions_run_id) in others for s in suites)}
+    elsewhere |= pr_landing.live_commit_statuses(run, repo, head).keys() - reported.keys()
+    return set(pr_landing.ruleset_required_contexts(run, repo, base)) - elsewhere
+
+
+def _advisory_jobs(run: Runner, repo: str, head: str, base: str) -> set[str]:
     try:
         import release_probe_graph
         import yaml
     except ImportError:
-        return frozenset(), frozenset()
-    contexts = pr_landing.ruleset_required_contexts(run, repo, base)
+        return set()
     code, out = run(["git", "show", f"{head}:{CI_WORKFLOW}"])
-    if code != 0:
-        return frozenset(), frozenset()
     try:
-        jobs = yaml.safe_load(out)["jobs"]
+        jobs = yaml.safe_load(out)["jobs"] if code == 0 else {}
         names = {key: str(job.get("name", key)) for key, job in jobs.items()}
         ancestors = release_probe_graph.ancestors(jobs)
     except (yaml.YAMLError, KeyError, TypeError, AttributeError):
-        return frozenset(), frozenset()
-    required = [key for key, name in names.items() if name in contexts]
-    if not required:
-        return frozenset(), frozenset()
-    needed = {names[key] for key in {*required}.union(*(ancestors[key] for key in required))}
-    return frozenset(names[key] for key in required), frozenset(names.values()) - needed
+        return set()
+    contexts = _ci_contexts(run, repo, head, base)
+    if not contexts or not contexts <= set(names.values()):
+        return set()
+    required = {key for key, name in names.items() if name in contexts}
+    return set(names.values()) - {names[key] for key in required.union(*(ancestors[key] for key in required))}
 
 
 def _last_reopen(run: Runner, repo: str, number: int) -> str:
@@ -198,43 +216,33 @@ def _unproven_newest_run(
     if unlisted or len(runs) < 2:
         return unlisted
     newest = runs[-1]
-    required, _ = _required_and_advisory_jobs(run, repo, head, base)
-    if not required and not newest.finished:
-        return f"waiting for full CI run {newest.run_id} to complete: {CI_WORKFLOW} does not name its required checks"
-    if not required:
-        listed = {job.name for item in runs for job in ci_jobs(run, repo, item.run_id)}
-        required = listed.intersection(pr_landing.ruleset_required_contexts(run, repo, base))
-    if not required:
-        return f"cannot tell which required checks CI run {newest.run_id} must pass"
-    jobs = ci_jobs(run, repo, newest.run_id)
-    passed = {job.name for job in jobs if job.passed} - {job.name for job in jobs if not job.passed}
-    lacking = ", ".join(sorted(required - passed))
+    records, _ = current_checks(run, repo, head)
+    passed = {
+        name
+        for name, suites in pr_landing.check_suites.suites_by_name(records).items()
+        if any(suite.actions_run_id == newest.run_id and suite.passes() for suite in suites)
+    }
+    lacking = ", ".join(sorted(_ci_contexts(run, repo, head, base) - passed))
     if not lacking:
         return None
     if newest.finished:
-        return f"the newest CI run {newest.run_id} ended without passing {lacking}; results of older runs do not count"
+        return f"the newest CI run {newest.run_id} ended without success for {lacking}; older runs do not count"
     return f"waiting for required checks of CI run {newest.run_id}: {lacking}"
 
 
 def _failed_job(run: Runner, repo: str, head: str, base: str, runs: Sequence[CiRun]) -> str | None:
-    for current in runs:
-        if current.finished and current is not runs[-1]:
-            continue
-        failures = [job for job in ci_jobs(run, repo, current.run_id) if job.failed]
-        if not failures:
-            continue
-        _, advisory = _required_and_advisory_jobs(run, repo, head, base)
-        for job in failures:
-            if job.name in advisory:
-                continue
-            failed = (
-                f"its job {job.name!r} ended {job.conclusion} and is not known to be advisory, "
-                f"so CI is not started again"
-            )
-            if not current.finished:
-                return f"waiting for full CI run {current.run_id} to complete: {failed}"
-            return f"CI run {current.run_id} has ended and {failed}; {pr_combined_tree.refresh_step(base)}"
-    return None
+    newest = runs[-1]
+    failed = {
+        job.name
+        for job in ci_jobs(run, repo, newest.run_id)
+        if job.conclusion and job.conclusion not in pr_landing.check_suites.NON_BLOCKING
+    }
+    named = ", ".join(sorted(failed - _advisory_jobs(run, repo, head, base))) if failed else ""
+    if not named:
+        return None
+    if newest.finished:
+        return f"CI run {newest.run_id} ended with failed jobs: {named}; {pr_combined_tree.refresh_step(base)}"
+    return f"waiting for full CI run {newest.run_id} to complete: no fresh CI starts after a failed job: {named}"
 
 
 def _refresh_blocker(run: Runner, repo: str, number: int, head: str, base: str, runs: Sequence[CiRun]) -> str | None:

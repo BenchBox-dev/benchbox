@@ -73,7 +73,7 @@ Runner = Callable[[list[str]], tuple[int, str]]
 WRITE_FLAGS = frozenset({"-X", "--method", "-f", "-F", "--field", "--raw-field", "--input"})
 PINNED_RE = re.compile(r"[?&]ref=[0-9a-f]{40}(?:&|$)|/commits/[0-9a-f]{40}$")
 NAMED_RUN_RE = re.compile(r"waiting for full CI run (\d+)")
-REQUIRED_CHECKS_RE = re.compile(r"waiting for required checks of CI run (\d+)[^:]*: (.+)$")
+REQUIRED_CHECKS_RE = re.compile(r"waiting for required checks of CI run (\d+): (.+)$")
 CORE_PENDING = f"the {PRODUCER_CHECK} job that records it has not finished for "
 OPEN_RUN_STATUSES = frozenset({"queued", "in_progress", "waiting", "pending", "requested"})
 
@@ -105,21 +105,6 @@ class AttemptReads:
         return store[key]
 
 
-def _awaited_run(runs: Sequence[pr_stale_base.CiRun], name: str, url: str, conclusion: str | None) -> str | None:
-    match = pr_landing.check_suites.ACTIONS_RUN_RE.search(url)
-    own = next((item for item in runs if match and item.run_id == int(match.group(1))), None)
-    if own is None:
-        return None
-    if not own.finished:
-        return _waiting_reason(name, own.run_id)
-    if conclusion == own.conclusion == "cancelled" and not runs[-1].finished:
-        return (
-            f"waiting for required checks of CI run {runs[-1].run_id}, "
-            f"which replaced the cancelled run {own.run_id}: {name}"
-        )
-    return None
-
-
 class RerunClearable(str):
     pass
 
@@ -133,26 +118,23 @@ def with_rerun_step(reasons: Sequence[str], number: int) -> list[str]:
 
 def _waiting_reason(name: str, run_id: int) -> str:
     return (
-        f"waiting for full CI run {run_id} to complete: the required {name!r} check already failed inside it, "
+        f"waiting for full CI run {run_id} to complete: the required {name!r} check already ended without success, "
         f"and GitHub re-runs failed jobs only after the whole run completes; once it completes, run make pr-rerun "
         f"if the check is still failed, then arm again"
     )
 
 
 def _core_state(run: Runner, repo: str, number: int, head: str) -> str:
-    core = pr_landing.live_check_verdicts(run, repo, head).get(PRODUCER_CHECK)
+    records, running = pr_stale_base.current_checks(run, repo, head)
+    core = pr_landing.check_suites.verdicts(records).get(PRODUCER_CHECK)
     if core is None or core.get("status") != "completed":
         return (
             f"the {PRODUCER_CHECK} job that records it has not finished for {head[:9]}; "
             f"arm again once {PRODUCER_CHECK} completes"
         )
     conclusion = core.get("conclusion")
-    if conclusion not in pr_landing.check_suites.NON_BLOCKING:
-        waiting = _awaited_run(
-            pr_stale_base.ci_runs(run, repo, head), PRODUCER_CHECK, str(core.get("url") or ""), conclusion
-        )
-        if waiting is not None:
-            return waiting
+    if conclusion != "success" and running and pr_stale_base.actions_run_id(core.get("url")) == running:
+        return _waiting_reason(PRODUCER_CHECK, running)
     remedy = f"rerun it with make pr-rerun PR={number}"
     if conclusion not in pr_landing.check_suites.RERUN_FAILED | pr_landing.check_suites.RERUN_ALL:
         remedy += " (or push a new head if it refuses)"
@@ -162,41 +144,30 @@ def _core_state(run: Runner, repo: str, number: int, head: str) -> str:
     )
 
 
-def _in_flight_waits(run: Runner, repo: str, branch: str, head: str) -> tuple[dict, dict[str, dict]]:
+def _settled_checks(run: Runner, repo: str, branch: str, head: str) -> tuple[dict, list[str]]:
     required = pr_landing.ruleset_required_contexts(run, repo, branch)
-    evaluations = pr_landing.check_suites.evaluate(
-        pr_landing.live_check_runs(run, repo, head), required, pr_landing.check_suites.NON_BLOCKING
-    )
-    runs = pr_stale_base.ci_runs(run, repo, head) if any(item.failed for item in evaluations.values()) else []
-    waits_by_name: dict[str, dict] = {}
-    for name, item in evaluations.items():
-        waits = {}
-        for suite in item.failed:
-            waiting = _awaited_run(runs, name, suite.url, suite.conclusion)
-            if waiting is not None:
-                waits[suite] = waiting
-        waits_by_name[name] = waits
-    return evaluations, waits_by_name
+    records, running = pr_stale_base.current_checks(run, repo, head)
+    settled = {}
+    waiting = []
+    for name, item in pr_landing.check_suites.evaluate(records, required, pr_landing.check_suites.NON_BLOCKING).items():
+        held = [suite for suite in item.failed if running and suite.actions_run_id == running]
+        if held:
+            waiting.append(_waiting_reason(name, running))
+        settled[name] = pr_landing.check_suites.NameEvaluation(
+            name, tuple(suite for suite in item.suites if suite not in held), item.passing
+        )
+    return settled, waiting
 
 
 def suite_refusals(run: Runner, repo: str, branch: str, head: str) -> list[str]:
-    evaluations, waits_by_name = _in_flight_waits(run, repo, branch, head)
-    waiting: list[str] = []
-    remaining = {}
-    for name, item in evaluations.items():
-        waits = waits_by_name[name]
-        waiting.extend(dict.fromkeys(waits.values()))
-        remaining[name] = pr_landing.check_suites.NameEvaluation(
-            name, tuple(suite for suite in item.suites if suite not in waits), item.passing
-        )
-    hidden = pr_landing.check_suites.hidden_failure_reasons(remaining, remedy="")
+    settled, waiting = _settled_checks(run, repo, branch, head)
+    hidden = pr_landing.check_suites.hidden_failure_reasons(settled, remedy="")
     return [*waiting, *map(RerunClearable, hidden)]
 
 
 def visible_refusals(run: Runner, repo: str, branch: str, head: str) -> list[str]:
-    _, waits_by_name = _in_flight_waits(run, repo, branch, head)
-    waiting = frozenset(name for name, waits in waits_by_name.items() if waits)
-    return pr_landing.visible_required_failure_reasons(run, repo, branch, head, waiting)
+    settled, _ = _settled_checks(run, repo, branch, head)
+    return pr_landing.visible_required_failure_reasons(run, repo, head, settled)
 
 
 def _read_duration_verdict(run: Runner, repo: str, number: int, head: str) -> tuple[dict | None, str | None]:
@@ -206,14 +177,16 @@ def _read_duration_verdict(run: Runner, repo: str, number: int, head: str) -> tu
             "gh",
             "api",
             "--jq",
-            r'[.artifacts[] | select(.expired | not)][0] | if . == null then "" '
-            r'else "\(.workflow_run.id) \(.workflow_run.head_sha)" end',
+            r'.artifacts[] | select(.expired | not) | "\(.workflow_run.id) \(.workflow_run.head_sha)"',
             f"repos/{repo}/actions/artifacts?name={name}&per_page=5",
         ]
     )
     if code != 0:
         return None, f"could not look up the verify-fast-duration verdict of {head[:9]}: {out.strip()[:200]}"
-    fields = out.split()
+    replaced = {str(item.run_id) for item in pr_stale_base.ci_runs(run, repo, head)[:-1]}
+    fields = next(
+        (line.split() for line in out.splitlines() if line.split()[:1] and line.split()[0] not in replaced), []
+    )
     if not fields:
         return (
             None,
