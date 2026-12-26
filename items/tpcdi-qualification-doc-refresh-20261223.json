@@ -5,6 +5,12 @@
     "It says durability (3.4.6) is not claimed for in-memory warehouses and quotes 4.3.5.2 and 4.3.5.8 for reader visibility.",
     "Merged with doc checks green."
   ],
+  "acceptance_met": [
+    "No receipt process, manually keyed evidence record, local SF3 step, fixed engine order or time estimate remains; it states 28 cases. It says hosted SF3 is rerun when the ETL SQL, engine code or SQLGlot wheel changes.",
+    "Its admission steps equal the acceptance list on the engine items, including SF5, the audit-change rule and asking the owner about settings only TPC-DI needs.",
+    "It says durability (3.4.6) is not claimed for in-memory warehouses and quotes 4.3.5.2 and 4.3.5.8 for reader visibility.",
+    "Merged with doc checks green."
+  ],
   "context": "Waits for #5261 and #5258, which edit the same file (or, if PostgreSQL is blocked, the PR that carries its shared changes).\n\nAlso: docs/internal/tpcdi-duckdb-comparison.md labels the Audit DValue 31557600000 row Open. The owner decided it on 2026-12-23 (keep SNUM(15,5), store NULL, document it). Change the label.\n\nFrom tpcdi-dataframe-datafusion-20261220: after the next benchbox-site build, confirm that DataFusion SQL and DataFrame appear as separate ranking entries (#5303).",
   "description": "docs/internal/tpcdi-platform-qualification.md is the definition of supported, but on develop it still requires local receipts, evidence keyed by the SQLGlot wheel and local SF3 runs, says ten broken warehouses where the proof uses 28 cases, and gives a delivery estimate in weeks that nobody can use. #5261 removes only the receipts.\n\n## Decision gates\n- The document describes current practice and recorded owner decisions. If it would change a rule, stop and ask the owner.\n- Shorten it. Do not add process.\n\n## Guardrails\n- Own worktree under ~/Developer/worktrees; the primary clone is read-only. Commit as the configured human identity, no trailers, no comments or docstrings.\n- Admit one engine and mode per PR, and keep one engine-admission PR open to merge at a time. No SQL text per engine; gaps are named rules in benchbox-sqlglot.\n- Heavy local work only through make heavy-run. Prefer hosted Linux. No memory-check override, paid cloud service, hosted macOS job, stand-in review or force-push.\n- Never weaken a test, comparison or audit to pass. Report the comparison's exit status with every match claim.\n- A failed gate is reported and recorded here, never re-scoped.",
   "sessions": [
@@ -47,6 +53,14 @@
       "generation": "838373ff1d7545318da4a797fb67b0a7",
       "op": "take",
       "op_id": "378bbb8ff34ce6124646bbabf0733a86",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T17:12:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b8f1b7db55d3e9dc709e19e37e1accd3",
       "session_id": "6d1604c3732f4728acecf0307647b785"
     }
   ]
