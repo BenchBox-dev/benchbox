@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "The item lists every native DuckDB load path that passes a file name to DuckDB and which are affected.",
+    "Tests show Parquet and CSV native loads read only the named file when a similarly named file sits beside it.",
+    "Native and external DuckDB loads use one shared escaping helper."
+  ],
+  "context": "Found while reviewing abandoned multipart reader worktrees.",
+  "description": "## Problem\nDuckDB native loads pass file names to DuckDB unescaped, so `[`, `]`, `*` and `?` can act as patterns. Reproduced on develop on 2026-12-26 for Parquet and CSV: asked for `part[1]x`, with `part1x` in the same folder, `load_data` loaded `part1x` and reported no error. External mode read the right file. A folder named `run[1]` with no similarly named folder beside it loaded correctly.\nNot known: whether BenchBox ever generates such names; a user's own data folder could contain them.\n\n## Change\nEscape file names for native loads the way external mode already does. Share one helper instead of adding a second.\n\n## Decision gates\n1. List every native DuckDB load path that passes a file name to DuckDB (Parquet, CSV, compressed), and confirm which are affected.\n2. If a name cannot be escaped in the installed DuckDB version, refuse it by name.\n\n## Verification rubric\nPass: tests with `part[1]x` beside `part1x`, as Parquet and CSV, load only the named file in native mode, and external mode still passes.\nFail: the other file is read, or ordinary names stop loading.\n\n## Guardrails\n- Keep intended patterns working if any caller passes one on purpose; find those callers first.\n- DataFusion has its own item, datafusion-paths-with-glob-characters-20261225. Do not widen this one to cover it.\n- PR 5044 has a helper and tests for this, but was closed after its final review rejection. Use it as a reference only.\n- PR 5396 also changes loading. Check its state before editing the same code.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5044",
+    "datafusion-paths-with-glob-characters-20261225"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T17:01:22Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a35cf44c9c5d47a491128f2534b5a67d",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
