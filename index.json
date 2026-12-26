@@ -69527,10 +69527,15 @@
       "title": "Revisit TPC-DI standard scale factors, registry estimates and UAT settings now that one unit is 5,000 customers"
     },
     "tpcdi-starrocks-reader-saw-missing-table-during-swap-20261225": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T17:13:36Z",
+        "generation": "deaa293bd78048d689549ef904d0f60e",
+        "renewals": 0,
+        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "StarRocks: a reader briefly saw no table during a TPC-DI table exchange"
     },
     "tpcdi-starrocks-swap-hides-table-20261225": {
