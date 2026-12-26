@@ -5,6 +5,7 @@
     "Four sibling filters give SQL of the same order of size as three and five.",
     "TPC-DI output hashes are unchanged and BenchBox adopts the release."
   ],
+  "context": "2026-12-26: the decorrelation growth fix failed its safety gate and is not shipped. Four sibling filters, text key joined to an integer key, one bad row rejected by a sibling filter: today's rewrite returns rows, the version without copied filters raises a conversion error in DuckDB. Over 224 combinations it broke 41 of the 83 that work today, 19 of which also work as original SQL. A narrower variant broke 18 and did not fix the growth. No shipped query is known to hit the growth. Untested idea: share the key queries as CTEs. The other four fixes changed none of BenchBox's 3,134 recorded translations.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -32,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "6c1bad60f5bc41f085d90f6e0d563e1a",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T20:50:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "84a0e03e8a104ac7a881b68ff97243a0",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
