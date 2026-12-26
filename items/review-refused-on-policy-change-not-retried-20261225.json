@@ -5,7 +5,8 @@
     "The original refusal still happens when the policy differs, and never counts as a pass (test).",
     "docs/agent/merge-authority.md states what an author should expect and when a manual dispatch is still needed."
   ],
-  "context": "2026-12-25, note from the native data session: the owner dropped the same request on 2026-12-23 (review-refuses-when-policy-changes-while-queued-20261223: 'one line in the merge guide is enough'). Show the later cases (#5323, #5271) and ask whether to reopen it before doing more than measuring.",
+  "blocked_reason": "The fix belongs to Theseus: review-held-on-policy-change-20261224, released in 0.3.15. What is left here is the guide text and one live confirmation after adopt-theseus-0-3-15-20261226.",
+  "context": "2026-12-25, note from the native data session: the owner dropped the same request on 2026-12-23 (review-refuses-when-policy-changes-while-queued-20261223: 'one line in the merge guide is enough'). Show the later cases (#5323, #5271) and ask whether to reopen it before doing more than measuring.\n\n26 Dec 2026: the sweep does not cover this refusal (cli.py _stateless_retry needs a failed or cancelled run, and a held run ends as success). Two holds on PR 5255 were on different heads, so one retry per head would have covered both.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5",
@@ -48,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "55e5128d56324ca38dd49a02cb2b8e70",
+      "session_id": "57636531cdeb4e5c9c9b222246c21cda"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5",
+      "at": "2026-12-26T23:30:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9b1449b79fec4208a36e0c69149d0a6b",
       "session_id": "57636531cdeb4e5c9c9b222246c21cda"
     }
   ]
