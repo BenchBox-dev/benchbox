@@ -5,8 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from benchbox.core.benchmark_loader import get_core_benchmark_class
 from benchbox.core.dataframe.load_validation import validate_dataframe_loaded_tables
-from benchbox.core.validation.expected_tables import expected_table_names
+from benchbox.core.validation.expected_tables import created_table_names, expected_table_names
 from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.datagen_manifest import DataGenerationManifest
 
@@ -20,6 +21,22 @@ def _benchmark(backend: str | None) -> SimpleNamespace:
     if backend is not None:
         benchmark.datagen_binding = BoundDatagenBackend(backend, "0.1.0" if backend == "native" else None)
     return benchmark
+
+
+@pytest.mark.parametrize(
+    ("benchmark_id", "tables"),
+    [
+        ("transaction_primitives", {"orders", "customer", "orders_stage"}),
+        ("write_primitives", {"orders", "orders_stage", "lineitem_stage"}),
+        ("tpcds", {"store_sales", "dbgen_version"}),
+        ("clickbench", {"hits"}),
+        ("joinorder", {"title", "cast_info"}),
+    ],
+)
+def test_every_table_a_benchmark_creates_is_named(tmp_path: Path, benchmark_id: str, tables: set[str]) -> None:
+    benchmark = get_core_benchmark_class(benchmark_id)(scale_factor=1.0, output_dir=tmp_path)
+
+    assert tables <= created_table_names(benchmark)
 
 
 def test_native_tpcds_does_not_expect_the_dbgen_version_table() -> None:

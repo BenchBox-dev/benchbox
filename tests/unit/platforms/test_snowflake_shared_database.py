@@ -106,7 +106,7 @@ def test_a_reset_drops_an_external_table_with_the_statement_snowflake_requires(a
 
 
 def test_a_validation_mismatch_never_drops_the_database_other_benchmarks_share(adapter):
-    adapter.create_connection = Mock(return_value=_Connection([(None, "BENCHBOX_TUNING_METADATA")]))
+    adapter.create_connection = Mock(return_value=_Connection([(None, "BENCHBOX_DATABASE_MARKER")]))
     connection = _Connection()
     with _admin(adapter, connection):
         adapter._remove_database(
@@ -262,7 +262,7 @@ def test_a_validation_error_after_the_table_check_keeps_the_foreign_tables():
 
 @pytest.mark.parametrize("marked", [False, True])
 def test_a_reset_without_force_needs_the_marker(adapter, marked):
-    names = ["ORDERS", "CUSTOMER", *(["BENCHBOX_TUNING_METADATA"] if marked else [])]
+    names = ["ORDERS", "CUSTOMER", "BENCHBOX_TUNING_METADATA", *(["BENCHBOX_DATABASE_MARKER"] if marked else [])]
     adapter.create_connection = Mock(return_value=_Connection([(None, name) for name in names]))
     connection = _Connection()
 
@@ -281,6 +281,6 @@ def test_a_new_database_is_created_before_it_is_marked(adapter):
 
     adapter.write_database_marker(connection)
 
-    marker = next(i for i, sql in enumerate(connection.statements) if "benchbox_tuning_metadata" in sql.lower())
+    marker = next(i for i, sql in enumerate(connection.statements) if "benchbox_database_marker" in sql.lower())
     assert f"CREATE DATABASE IF NOT EXISTS {DATABASE}" in connection.statements[:marker]
     assert "CREATE SCHEMA IF NOT EXISTS PUBLIC" in connection.statements[:marker]

@@ -132,7 +132,7 @@ def test_incomplete_database_without_a_marker_is_refused(redshift):
 
 
 def test_incomplete_benchbox_database_is_still_recreated(redshift):
-    server = _Server(public=["orders", "benchbox_tuning_metadata"], external_schemas=["public_external"])
+    server = _Server(public=["orders", "benchbox_database_marker"], external_schemas=["public_external"])
     redshift(server).create_connection()
     assert server.dropped == ['DROP DATABASE "analytics"']
 

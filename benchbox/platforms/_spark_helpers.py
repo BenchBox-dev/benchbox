@@ -534,12 +534,8 @@ def run_spark_schema_creation_loop(
     statements: list[str],
     *,
     logger: logging.Logger,
-    on_pre_loop: Callable[[Any], None] | None = None,
     on_location_collision: Callable[[Any, str], None] | None = None,
 ) -> None:
-    if on_pre_loop is not None:
-        on_pre_loop(spark)
-
     for statement in statements:
         statement = statement.strip() if statement else ""
         if not statement:

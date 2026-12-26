@@ -323,7 +323,7 @@ class TestLivePostgreSQLExistingDatabase:
         assert first.returncode == 0, (first.stdout + first.stderr)[-6000:]
         exported = [path.read_text(encoding="utf-8") for path in (tmp_path / "results").rglob("*.json")]
         assert exported
-        assert not [text for text in exported if "benchbox_tuning_metadata" in text]
+        assert not [text for text in exported if "benchbox_database_marker" in text]
         complete = _row_counts(user_database)
         with _connect(user_database) as connection:
             connection.execute("DROP TABLE lineitem")
@@ -337,7 +337,7 @@ class TestLivePostgreSQLExistingDatabase:
         first = _run_tpch(user_database, tmp_path)
         assert first.returncode == 0, (first.stdout + first.stderr)[-6000:]
         with _connect(user_database) as connection:
-            connection.execute("DROP TABLE benchbox_tuning_metadata")
+            connection.execute("DROP TABLE benchbox_database_marker")
         before = _table_id(user_database, "orders")
 
         second = _run_tpch(user_database, tmp_path)

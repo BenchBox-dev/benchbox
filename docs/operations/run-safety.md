@@ -68,11 +68,18 @@ and names the file. Incomplete or incompatible databases made by earlier version
 Primitives databases from earlier versions, even complete ones.
 
 The same rule protects a database on a server. Without `--force`, BenchBox drops and rebuilds a server database only if
-it holds the marker, which there is a table named `benchbox_tuning_metadata`. Otherwise the run stops, names the database
-and changes nothing. This matters when the database holds your own tables under names the benchmark also uses, such as
-`orders`. A complete database without a marker is still reused. If BenchBox cannot write the marker on a platform, it
-warns, and replacing an incomplete database there needs `--force datagen`. That is always so on Athena, and on Azure
-Synapse with a schema other than `dbo`.
+it holds the marker, which there is a table named `benchbox_database_marker`. BenchBox creates that table only when it
+starts loading a database that holds no other tables. A table named `benchbox_tuning_metadata`, which tuned runs write,
+does not count as the marker. Without the marker the run stops, names the database and changes nothing. This matters when
+the database holds your own tables under names the benchmark also uses, such as `orders`.
+
+A complete database without a marker is still reused. Athena is the exception for tuned and external runs, because
+BenchBox cannot store there how a database was tuned: a tuned run needs `--force datagen` each time, and an untuned run
+reuses a complete database with a warning.
+
+If BenchBox cannot write the marker, it warns, and replacing an incomplete database there needs `--force datagen`. That
+is always so on Athena, and on Azure Synapse with a schema other than `dbo`. Velox and Firebolt Core cannot drop a
+database, so there the message tells you how to remove it yourself.
 
 Databricks and Snowflake keep the database or schema and reset only this benchmark's tables in it, under the same rule.
 If it holds other tables but none with this benchmark's names, the run loads into it and leaves the other tables alone.

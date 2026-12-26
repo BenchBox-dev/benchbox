@@ -138,9 +138,10 @@ def test_reset_marks_schema_for_replacement(adapter):
     assert adapter._schema_reset_in_place is True
 
 
-@pytest.mark.parametrize("marker", [[], [("sch", "benchbox_tuning_metadata", False)]], ids=["unmarked", "marked"])
+@pytest.mark.parametrize("marker", [[], [("sch", "benchbox_database_marker", False)]], ids=["unmarked", "marked"])
 def test_only_a_marked_schema_is_reset_and_other_tables_are_kept(adapter, marker):
-    connection, executed = _connection([("sch", "orders", False), ("sch", "invoices", False), *marker])
+    tables = [("sch", name, False) for name in ("orders", "invoices", "benchbox_tuning_metadata")]
+    connection, executed = _connection([*tables, *marker])
     adapter.create_connection = MagicMock(return_value=connection)
 
     with patch.object(adapter, "_create_admin_connection", return_value=connection):
@@ -162,7 +163,7 @@ def test_a_new_catalog_is_created_and_selected_before_the_marker(adapter):
 
     adapter.write_database_marker(connection)
 
-    marker = next(i for i, sql in enumerate(executed) if "benchbox_tuning_metadata" in sql)
+    marker = next(i for i, sql in enumerate(executed) if "benchbox_database_marker" in sql)
     assert executed[:4] == [
         "CREATE CATALOG IF NOT EXISTS cat",
         "CREATE SCHEMA IF NOT EXISTS cat.sch",

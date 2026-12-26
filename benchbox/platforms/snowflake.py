@@ -832,7 +832,7 @@ class SnowflakeAdapter(PlatformAdapter):
         return str(value)
 
     def _tables_owned_by_this_benchmark(self) -> list[str]:
-        return sorted({self._database_object_name(name, "table").upper() for name in self._benchmark_table_names()})
+        return sorted({self._database_object_name(name, "table").upper() for name in self._tables_to_reset()})
 
     def _drop_table_of_any_kind(self, cursor: Any, qualified_name: str) -> None:
         try:

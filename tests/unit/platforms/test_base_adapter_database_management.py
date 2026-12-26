@@ -74,7 +74,7 @@ class _TrackingAdapter(PlatformAdapter):
         return connection_config.get("server_exists", self.server_exists)
 
     def _get_existing_tables(self, connection) -> list[str]:
-        return ["benchbox_tuning_metadata"]
+        return ["benchbox_database_marker"]
 
     def drop_database(self, **connection_config) -> None:
         self.drop_calls.append(connection_config)

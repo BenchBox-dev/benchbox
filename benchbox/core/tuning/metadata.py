@@ -42,6 +42,14 @@ _CLICKHOUSE_METADATA_OPTIONS: dict[str, Any] = {
     "type_map": {"VARCHAR": "VARCHAR", "INT": "INTEGER", "TIMESTAMP": "TIMESTAMP"},
     "default_layout": {"engine": "MergeTree()", "sort_by": ("table_name", "tuning_type")},
 }
+_METADATA_COLUMNS = """
+            table_name VARCHAR(255) NOT NULL,
+            tuning_type VARCHAR(50) NOT NULL,
+            column_name VARCHAR(255) NOT NULL,
+            column_order INTEGER NOT NULL,
+            configuration_hash VARCHAR(64) NOT NULL,
+            created_at TIMESTAMP NOT NULL,
+            platform VARCHAR(50) NOT NULL"""
 _METADATA_DDL_TARGETS: dict[str, tuple[str, dict[str, Any]]] = {
     "bigquery": (
         "bigquery",
@@ -601,12 +609,8 @@ class TuningMetadataManager:
             return False
 
         try:
-            create_sql = self._get_create_table_sql()
-
             self.logger.info(f"Creating tuning metadata table: {self._metadata_table_name}")
-
-            with self._managed_connection() as conn:
-                self._execute_sql(conn, create_sql)
+            self._create_table(self._get_create_table_sql())
         except Exception as e:
             self.logger.error(f"Failed to create metadata table: {e}")
             return False
@@ -622,21 +626,22 @@ class TuningMetadataManager:
                 self.logger.warning(f"Failed to create tuning metadata index (non-fatal): {e}")
         return True
 
-    def _get_create_table_sql(self) -> str:
-        platform = self._platform_key()
+    def create_marker_table(self, name: str) -> None:
+        _, options = _METADATA_DDL_TARGETS.get(self._platform_key(), ("", {}))
+        null = " NOT NULL" if "default_layout" in options else ""
+        columns = f"table_name VARCHAR(255){null}, tuning_type VARCHAR(50){null}"
+        self._create_table(self._get_create_table_sql(name, columns))
 
+    def _create_table(self, create_sql: str) -> None:
+        with self._managed_connection() as conn:
+            self._execute_sql(conn, create_sql)
+
+    def _get_create_table_sql(self, name: Optional[str] = None, columns: str = _METADATA_COLUMNS) -> str:
         base_sql = f"""
-        CREATE TABLE IF NOT EXISTS {self._metadata_table_name} (
-            table_name VARCHAR(255) NOT NULL,
-            tuning_type VARCHAR(50) NOT NULL,
-            column_name VARCHAR(255) NOT NULL,
-            column_order INTEGER NOT NULL,
-            configuration_hash VARCHAR(64) NOT NULL,
-            created_at TIMESTAMP NOT NULL,
-            platform VARCHAR(50) NOT NULL
+        CREATE TABLE IF NOT EXISTS {name or self._metadata_table_name} ({columns}
         )"""
 
-        target = _METADATA_DDL_TARGETS.get(platform)
+        target = _METADATA_DDL_TARGETS.get(self._platform_key())
         if target is None:
             return base_sql
         dialect, options = target

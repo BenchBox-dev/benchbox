@@ -198,6 +198,15 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         self.strict_validation = self._coerce_bool(config.get("strict_validation"), False)
 
     @property
+    def manual_drop_hint(self) -> str | None:
+        if self.deployment_mode != "core":
+            return None
+        return (
+            "Core creates databases implicitly and offers no DROP DATABASE: drop the "
+            "benchmark tables manually, or remove the Core data directory and restart Core"
+        )
+
+    @property
     def platform_name(self) -> str:
         return f"Firebolt ({self.deployment_mode.title()})"
 
@@ -637,10 +646,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             self.fail_closed_on_force_recreate(
                 platform_label="Firebolt (Core)",
                 database=database,
-                manual_hint=(
-                    "Core creates databases implicitly and offers no DROP DATABASE: drop the "
-                    "benchmark tables manually, or remove the Core data directory and restart Core"
-                ),
+                manual_hint=self.manual_drop_hint,
             )
             self.log_verbose(f"Firebolt Core: database {database} will be recreated implicitly")
             return

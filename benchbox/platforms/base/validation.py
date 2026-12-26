@@ -1,16 +1,15 @@
 from __future__ import annotations
 
-import re
 from abc import ABC, abstractmethod
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from typing import Any
 
+from benchbox.core.validation.expected_tables import created_table_names
+from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES, DATABASE_MARKER
 from benchbox.platforms.base.external_objects import TABLE
 from benchbox.platforms.base.models import DatabaseValidationResult
 from benchbox.utils.tpcds_row_counts import TPCDS_LINEAR_TABLES, TPCDS_ROW_COUNTS, tpcds_spec_row_count
-
-_CREATE_TABLE_RE = re.compile(r'\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)', re.IGNORECASE)
 
 
 @dataclass
@@ -99,7 +98,7 @@ class SchemaValidator(BaseValidator):
                 return result
 
             existing_tables = self._get_existing_tables(connection)
-            result.holds_tables = bool(existing_tables)
+            result.holds_tables = bool(existing_tables - {DATABASE_MARKER})
 
             missing_tables = expected_tables - existing_tables
             extra_tables = existing_tables - expected_tables
@@ -122,7 +121,7 @@ class SchemaValidator(BaseValidator):
             result.add_warning(f"Table validation failed: {str(e)}")
             result.check_error = str(e) or type(e).__name__
 
-        names = expected_tables or self._schema_table_names()
+        names = created_table_names(getattr(self.adapter, "benchmark_instance", None))
         if names and not expected_tables:
             with suppress(Exception):
                 existing = self._get_existing_tables(connection)
@@ -132,19 +131,6 @@ class SchemaValidator(BaseValidator):
             self._check_object_types(connection, names | self._tpcdi_staging_names(), result)
 
         return result
-
-    def _schema_table_names(self) -> set[str]:
-        get_schema = getattr(getattr(self.adapter, "benchmark_instance", None), "get_schema", None)
-        schema = None
-        with suppress(Exception):
-            schema = get_schema() if callable(get_schema) else None
-        if isinstance(schema, dict):
-            return {str(name).lower() for name in schema}
-        if isinstance(schema, str):
-            return {name.lower() for name in _CREATE_TABLE_RE.findall(schema)}
-        if isinstance(schema, list):
-            return {str(table["name"]).lower() for table in schema if isinstance(table, dict) and "name" in table}
-        return set()
 
     def _check_object_types(self, connection: Any, names: set[str], result: ValidationResult) -> None:
         external = getattr(self.adapter, "table_mode", "native") == "external"
@@ -200,19 +186,17 @@ class SchemaValidator(BaseValidator):
             tables_owned_by_benchmark_family,
         )
 
-        family = benchmark_family_of(getattr(self.adapter, "benchmark_instance", None))
-        owned = tables_owned_by_benchmark_family(family) if family else frozenset()
+        benchmark = getattr(self.adapter, "benchmark_instance", None)
+        family = benchmark_family_of(benchmark)
+        created = created_table_names(benchmark)
+        owned = created | (tables_owned_by_benchmark_family(family) if family else frozenset())
         staging = self._tpcdi_staging_names()
-        if (self._schema_table_names() - staging) - existing:
+        if (created - staging) - existing:
             owned -= staging
         return {t for t in tables if t not in owned and not is_benchbox_staging_table(t)}
 
     def _filter_system_tables(self, tables: set[str]) -> set[str]:
-        system_tables = {
-            "benchbox_tuning_metadata",
-            "sqlite_sequence",
-        }
-        return tables - system_tables
+        return tables - BOOKKEEPING_TABLES - {"sqlite_sequence"}
 
 
 class RowCountStrategy(ABC):

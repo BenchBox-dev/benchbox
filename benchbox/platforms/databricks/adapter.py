@@ -36,7 +36,7 @@ from benchbox.core.gateway import UNKNOWN_GATEWAY_ENGINE
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.upload_validation import UploadValidationEngine
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
-from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES
+from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES, DATABASE_MARKER
 from benchbox.platforms.base.remote_work import StartedRemoteWork, cancel_cursor_query
 from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata, with_canonical_compute
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
@@ -1162,7 +1162,7 @@ class DatabricksAdapter(PlatformAdapter):
     def reset_database_in_place(self, **connection_config) -> bool:
         catalog = connection_config.get("catalog", self.catalog)
         schema = connection_config.get("schema", self.schema)
-        resettable = BOOKKEEPING_TABLES | {name.lower() for name in self._benchmark_table_names()}
+        resettable = (BOOKKEEPING_TABLES - {DATABASE_MARKER}) | self._tables_to_reset()
         connection = None
         try:
             connection = self._create_admin_connection(**connection_config)

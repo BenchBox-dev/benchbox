@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import re
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
 from benchbox.utils.datagen_backend import backend_omits_dbgen_version, resolve_bound_backend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, read_source_generator
+
+_CREATE_TABLE_RE = re.compile(r'\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)', re.IGNORECASE)
 
 
 def _declared_table_names(benchmark: Any) -> list[str] | None:
@@ -32,6 +36,16 @@ def _declared_table_names(benchmark: Any) -> list[str] | None:
         except (TypeError, AttributeError):
             pass
     return None
+
+
+def created_table_names(benchmark: Any) -> set[str]:
+    names = set(_declared_table_names(benchmark) or ())
+    for source in ("get_schema", "get_create_tables_sql"):
+        with suppress(Exception):
+            sql = getattr(benchmark, source)()
+            if isinstance(sql, str):
+                names.update(name.lower() for name in _CREATE_TABLE_RE.findall(sql))
+    return names
 
 
 def _data_generator_backend(benchmark: Any) -> str | None:

@@ -13,16 +13,32 @@ from unittest.mock import MagicMock
 import pytest
 
 import benchbox.platforms
-from benchbox import TPCH
+from benchbox import TPCH, TransactionPrimitives
 from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.base import PlatformAdapter
-from benchbox.platforms.base.connection_lifecycle import ConnectionLifecycleMixin
 from tests.unit.platforms.test_base_adapter_database_management import _TrackingAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-REFUSES_EVERY_DROP = {"AthenaAdapter", "FabricWarehouseAdapter", "PrestoTrinoAdapterBase"}
+NEVER_REPLACES_NATIVE_TABLES = {
+    "AWSGlueAdapter",
+    "AthenaSparkAdapter",
+    "DataFusionAdapter",
+    "DataprocAdapter",
+    "DataprocServerlessAdapter",
+    "EMRServerlessAdapter",
+    "FabricLakehouseAdapter",
+    "FabricSparkAdapter",
+    "InfluxDBAdapter",
+    "MotherDuckAdapter",
+    "PolarsAdapter",
+    "PrestoTrinoAdapterBase",
+    "QuantonAdapter",
+    "SynapseSparkAdapter",
+}
+REPLACES_ONLY_WITH_FORCE = {"DuckLakeAdapter", "GizmoSQLAdapter", "HardchargerAdapter"}
+REPLACES_ON_EVERY_LOAD = {"FabricWarehouseAdapter", "QuestDBAdapter", "SnowparkConnectAdapter"}
 
 
 class _ServerAdapter(_TrackingAdapter):
@@ -153,7 +169,7 @@ class _SharedSchemaAdapter(_ServerAdapter):
     resets_tables_in_place = True
 
     def reset_database_in_place(self, **connection_config: Any) -> bool:
-        for table in _tables(self.storage) & set(self._benchmark_table_names()):
+        for table in _tables(self.storage) & self._tables_to_reset():
             _sql(self.storage, f"DELETE FROM {table}")
         return True
 
@@ -167,7 +183,7 @@ def test_a_forced_reset_marks_only_a_schema_without_other_tables(tmp_path: Path,
 
     _load(_SharedSchemaAdapter(storage, force_recreate=True))
 
-    assert ("benchbox_tuning_metadata" in _tables(storage)) is (not other_tables)
+    assert ("benchbox_database_marker" in _tables(storage)) is (not other_tables)
     assert _tables(storage) >= {"customer", "orders", *other_tables}
 
 
@@ -216,11 +232,40 @@ def test_force_replaces_a_database_without_a_marker(tmp_path: Path) -> None:
     assert len(adapter.drop_calls) == 1
 
 
+def test_a_tuning_table_does_not_make_a_users_database_replaceable(tmp_path: Path) -> None:
+    storage = tmp_path / "server"
+    _user_tables(storage)
+    _sql(storage, "CREATE TABLE benchbox_tuning_metadata (table_name TEXT)")
+    adapter = _ServerAdapter(storage)
+
+    with pytest.raises(RuntimeError, match="benchbox_database_marker; benchbox_tuning_metadata does not count"):
+        adapter.create_connection()
+
+    assert adapter.drop_calls == []
+    assert _sql(storage, "SELECT id FROM orders") == [(7,)]
+
+
+def test_a_table_created_only_by_the_schema_sql_is_protected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    storage = tmp_path / "server"
+    _user_tables(storage)
+    adapter = _SharedSchemaAdapter(storage)
+    adapter.benchmark_instance = TransactionPrimitives(scale_factor=0.01, output_dir=tmp_path / "data")
+
+    with pytest.raises(RuntimeError, match=r"refusing to replace table\(s\) customer, orders"):
+        _load(adapter)
+
+    assert _sql(storage, "SELECT id FROM orders") == [(7,)]
+
+
 def test_a_platform_that_cannot_store_the_marker_warns_and_then_refuses(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     storage = tmp_path / "server"
-    monkeypatch.setattr("benchbox.core.tuning.metadata.TuningMetadataManager.create_metadata_table", lambda self: False)
+
+    def reject(self: TuningMetadataManager, name: str) -> None:
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(TuningMetadataManager, "create_marker_table", reject)
     with caplog.at_level("WARNING"):
         _interrupted_load(storage, monkeypatch)
     assert "Could not mark this database as made by BenchBox" in caplog.text
@@ -240,6 +285,30 @@ def test_doris_gets_a_table_definition_it_accepts() -> None:
     assert "'replication_num'='1'" in statement
 
 
+@pytest.mark.parametrize("platform", ["Trino", "Presto", "PostgreSQL", "Snowflake"])
+def test_the_marker_needs_no_not_null_support(platform: str) -> None:
+    assert "NOT NULL" not in _marker_statement(platform)
+
+
+def test_clickhouse_accepts_the_marker_table() -> None:
+    session = pytest.importorskip("chdb.session").Session()
+
+    session.query("CREATE DATABASE bench")
+    session.query("USE bench")
+    session.query(_marker_statement("ClickHouse Server"))
+
+    assert "benchbox_database_marker" in str(session.query("SHOW TABLES"))
+
+
+def _marker_statement(platform: str) -> str:
+    statements: list[str] = []
+    adapter = SimpleNamespace(
+        platform_name=platform, execute_query=lambda connection, sql, query_id: statements.append(sql) or {}
+    )
+    TuningMetadataManager(adapter, connection=MagicMock()).create_marker_table("benchbox_database_marker")
+    return statements[0]
+
+
 def test_the_refusal_names_the_schema_on_a_platform_without_databases() -> None:
     adapter = _ServerAdapter(Path("unused"))
     adapter.database = None
@@ -251,7 +320,7 @@ def test_the_refusal_names_the_schema_on_a_platform_without_databases() -> None:
 def _marks(adapter: _ServerAdapter, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     steps: list[str] = []
     monkeypatch.setattr(adapter, "_create_database_container", lambda connection: steps.append("container"))
-    monkeypatch.setattr(TuningMetadataManager, "create_metadata_table", lambda self: not steps.append("marker"))
+    monkeypatch.setattr(TuningMetadataManager, "create_marker_table", lambda self, name: steps.append("marker"))
     with closing(sqlite3.connect(adapter.storage)) as connection:
         adapter.write_database_marker(connection)
     return steps
@@ -283,7 +352,7 @@ def test_synapse_keeps_a_users_tables_in_a_schema_it_cannot_mark(monkeypatch: py
         adapter.write_database_marker(connection)
 
 
-def test_every_platform_that_drops_a_server_database_marks_the_ones_it_makes() -> None:
+def test_every_platform_is_guarded_or_listed_with_the_reason_it_is_not() -> None:
     adapters = set()
     for module in pkgutil.walk_packages(benchbox.platforms.__path__, "benchbox.platforms."):
         try:
@@ -291,13 +360,10 @@ def test_every_platform_that_drops_a_server_database_marks_the_ones_it_makes() -
         except ImportError:
             continue
         adapters |= {c for c in members if inspect.isclass(c) and issubclass(c, PlatformAdapter)}
-    base = ConnectionLifecycleMixin
-    droppers = {
-        adapter
-        for adapter in adapters
-        if adapter.check_server_database_exists is not base.check_server_database_exists
-        and adapter.__name__ not in REFUSES_EVERY_DROP
+    unguarded = {
+        adapter.__name__
+        for adapter in adapters - {PlatformAdapter}
+        if not (adapter.marks_server_database or adapter.guards_unmarked_tables or adapter.database_marker_write_sql)
     }
 
-    assert {"PostgreSQLAdapter", "StarRocksAdapter", "TrinoAdapter"} <= {adapter.__name__ for adapter in droppers}
-    assert sorted(adapter.__name__ for adapter in droppers if not adapter.marks_server_database) == []
+    assert unguarded == NEVER_REPLACES_NATIVE_TABLES | REPLACES_ONLY_WITH_FORCE | REPLACES_ON_EVERY_LOAD
