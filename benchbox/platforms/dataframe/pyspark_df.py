@@ -46,6 +46,7 @@ from benchbox.platforms.dataframe.expression_family import (
 )
 from benchbox.platforms.dataframe.shared_loading import resolve_empty_string_restore_columns
 from benchbox.utils.file_format import TRAILING_DUMMY_COLUMN, has_trailing_delimiter
+from benchbox.utils.spark_local import local_master
 
 if TYPE_CHECKING:
     from pyspark.sql.window import WindowSpec
@@ -84,7 +85,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         verbose: bool = False,
         very_verbose: bool = False,
         tuning_config: DataFrameTuningConfiguration | None = None,
-        master: str = "local[*]",
+        master: str | None = None,
         app_name: str = "BenchBox-TPC-H",
         driver_memory: str = "4g",
         executor_memory: str | None = None,
@@ -105,7 +106,8 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
             tuning_config=tuning_config,
         )
 
-        self._master = master
+        self._user_master = master
+        self._master = master or local_master()
         self._app_name = app_name
         self._driver_memory = driver_memory
         self._executor_memory = executor_memory
@@ -124,7 +126,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         config = self._tuning_config
 
         if config.parallelism.thread_count is not None:
-            self._master = f"local[{config.parallelism.thread_count}]"
+            self._master = self._user_master or local_master(config.parallelism.thread_count)
             self._shuffle_partitions = config.parallelism.thread_count
             self._log_verbose(f"Set master={self._master}, shuffle_partitions={self._shuffle_partitions}")
 

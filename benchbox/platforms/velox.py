@@ -15,6 +15,7 @@ from benchbox.core.execution_engine import (
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.spark_local import local_master, warn_retried_tasks
 
 from ..utils.dependencies import (
     check_platform_dependencies,
@@ -384,7 +385,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                     "Download the correct bundle for your Spark version and host arch. "
                     "See https://benchbox.dev/docs/platforms/velox_jar_setup.html."
                 )
-            builder = SparkSession.builder.master("local[*]")
+            builder = SparkSession.builder.master(local_master())
         else:
             self._ensure_server_ready()
             builder = SparkSession.builder.remote(self.endpoint)
@@ -457,6 +458,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
     def close_connection(self, connection: Any) -> None:
         try:
             if connection and hasattr(connection, "stop"):
+                warn_retried_tasks(connection)
                 connection.stop()
                 self._spark_session = None
         except Exception as e:

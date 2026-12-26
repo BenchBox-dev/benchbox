@@ -10,6 +10,7 @@ from types import ModuleType
 
 from benchbox.sql_compat.semi_structured import translate_variant_query
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.spark_local import local_master, warn_retried_tasks
 
 from .queries import external_queries
 
@@ -80,7 +81,7 @@ def _spark_reader(paths: list[Path], threads: int) -> Iterator[Callable[[str], l
     session = None
     try:
         _ensure_compatible_java()
-        config = spark.SparkConf().setMaster(f"local[{threads}]").setAppName("BenchBox Variant reader")
+        config = spark.SparkConf().setMaster(local_master(threads)).setAppName("BenchBox Variant reader")
         config.set("spark.ui.enabled", "false")
         context = spark.SparkContext(conf=config)
         session = SparkSession(context)
@@ -103,6 +104,7 @@ def _spark_reader(paths: list[Path], threads: int) -> Iterator[Callable[[str], l
     finally:
         try:
             if session is not None:
+                warn_retried_tasks(session)
                 session.stop()
             elif context is not None:
                 context.stop()

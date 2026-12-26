@@ -465,7 +465,7 @@ class TestVeloxLocalModeValidation:
         with patch.object(velox_module, "SparkSession", mock_session_class):
             session = adapter._create_spark_session()
         assert session is not None
-        mock_builder.master.assert_called_once_with("local[*]")
+        mock_builder.master.assert_called_once_with("local[*,4]")
 
 
 class TestVeloxRemoteMode:

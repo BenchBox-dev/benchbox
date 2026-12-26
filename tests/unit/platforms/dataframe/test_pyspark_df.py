@@ -190,12 +190,12 @@ class TestPySparkDataFrameAdapterConfigAndLifecycle:
             verbose=False,
         )
 
-        assert adapter._master == "local[6]"
+        assert adapter._master == "local[2]"
         assert adapter._shuffle_partitions == 6
         assert adapter._driver_memory == "3GB"
 
         summary = adapter.get_tuning_summary()
-        assert summary["master"] == "local[6]"
+        assert summary["master"] == "local[2]"
         assert summary["driver_memory"] == "3GB"
         assert summary["shuffle_partitions"] == 6
 

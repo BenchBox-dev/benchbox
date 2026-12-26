@@ -17,6 +17,7 @@ from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.platforms._spark_helpers import create_session_with_default_codecs, spark_aqe_conf_entries
 from benchbox.platforms.base.spark_logging import suppress_window_exec_warning
 from benchbox.utils.dependencies import get_package_install_message
+from benchbox.utils.spark_local import warn_retried_tasks
 
 try:
     import pyspark
@@ -340,6 +341,7 @@ class SparkSessionManager:
             return
         try:
             logger.info("Stopping shared SparkSession")
+            warn_retried_tasks(cls._session)
             cls._session.stop()
         finally:
             cls._session = None

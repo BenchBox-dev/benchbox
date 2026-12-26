@@ -14,6 +14,7 @@ from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.heavy_run_events import current_run_id
 from benchbox.utils.resource_limits import heavy_memory_budget_gib
+from benchbox.utils.spark_local import local_master, warn_retried_tasks
 
 from ..utils.dependencies import (
     check_platform_dependencies,
@@ -199,7 +200,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
         self._dialect = "spark"
 
-        self.master = config.get("master") or "local[*]"
+        self.master = config.get("master") or local_master()
         self.app_name = config.get("app_name") or "BenchBox"
         self.deploy_mode = config.get("deploy_mode")
 
@@ -241,8 +242,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         spark_group.add_argument(
             "--master",
             type=str,
-            default="local[*]",
-            help="Spark master URL (local[*], spark://host:port, k8s://host:port, yarn)",
+            help=f"Spark master URL (local[*], spark://host:port, k8s://host:port, yarn). Default: {local_master()}",
         )
         spark_group.add_argument("--app-name", type=str, default="BenchBox", help="Spark application name")
         spark_group.add_argument(
@@ -602,6 +602,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                 self._borrowed_session_count -= 1
                 return
             if connection and hasattr(connection, "stop"):
+                warn_retried_tasks(connection)
                 connection.stop()
                 self._spark_session = None
         except Exception as e:
