@@ -9,7 +9,7 @@
     "The inputs listed in the description are collected and summarised on this item, with issue links and fragment names.",
     "The owner's choice is recorded with record_decision, naming its source."
   ],
-  "context": "Origin: cedardb-tpcds-rollup-order-check-regression-20261219 (done). The owner decided on 19 Dec to publish 0.6.0 as planned and decide on a 0.6.1 once the root cause and fix size were known; that decision is recorded on that item. The not_before date gives the 'few days' the owner asked for and can be moved.\n\n2026-12-22 input for the choice: Hardcharger (#5046) and its table formats (#5159) are on develop only. Owner decision 1 on ship-hardcharger-in-0-6-1-20261218 (2026-12-18) says they ship in 0.6.1, not 0.7.0. Option (a) honours it. Option (b) excludes them and needs that decision changed explicitly. Under (c) they move to the next minor. GizmoSQL deprecation is triggered by a minor release containing Hardcharger, so a 0.6.1 patch does not trigger it.\n\nDecision inputs, checked 2026-12-23. User reports: no issue or discussion about 0.6.0 opened by a user since 19 Dec. Changes since v0.6.0: 105 commits on develop, 18 of them feat; one breaking fragment, feat-vector-portable-workload.json (BenchBox no longer creates the pgvector extension); fixes include #5138. Tests: trunk UAT 51256066145 passed on 23 Dec, after scheduled run 50923809811 failed on 21 Dec. The release canary has been red since 20 Dec (#5162). Its last failure (51223360586) was ruleset drift; #5235 updated the expected policy and #5226 the failing canary tests, but no canary has run since, so this is unproven. Nightly security failed (#5247); #5222 updated sqlparse afterwards.\nWhen the owner starts the release, re-read all of this live: these facts will be stale. Release measurements go on release-qualification-first-observation-20261221.\n\n2026-12-25, native data audit. The owner authorised five fixes before 0.6.1: polars-pandas-refuse-organized-parquet, datagen-evidence-0-4-11-and-release-step, tpcds-obt-parquet-codec, duckdb-delete-only-marked-databases, interactive-run-unknown-console-export (ids end in -20261225). The evidence gap, the console export error and the database rule are also in 0.6.0. Do not call organized output certified until native-organized-certified-evidence closes.",
+  "context": "Origin: cedardb-tpcds-rollup-order-check-regression-20261219 (done). Hardcharger (#5046, #5159) ships in 0.6.1 by owner decision 1 on ship-hardcharger-in-0-6-1-20261218. A 0.6.1 patch does not trigger the GizmoSQL deprecation, which waits for a minor release.\n\nFive fixes the owner authorised before 0.6.1 (ids end in -20261225): datagen-evidence-0-4-11-and-release-step, tpcds-obt-parquet-codec, duckdb-delete-only-marked-databases and interactive-run-unknown-console-export are done; polars-pandas-refuse-organized-parquet is open. Do not call organized output certified until native-organized-certified-evidence closes.\n\n2026-12-26: canary 51881270999 was red from two test faults, fixed by #5387 and #5388; canary 51975864220 runs on 1cf8ec03b4. TPC-DI on PySpark SQL ships with a known limitation (#5398; decision on tpcdi-pyspark-reader-lost-cached-block-20261226). Fragments marked breaking: external dataset identity, Redshift external tables, TPC-DI input layouts, portable Vector Search (accepted, decision 7), Zstandard default. Release measurements go on release-qualification-first-observation-20261221.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -185,6 +185,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "85166713166e46e493a0196059cca818",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T17:06:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fbc2565d29e94b05a188ac531fa26dc3",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
