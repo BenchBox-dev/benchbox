@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
+from benchbox.core.deployment import DEPLOYMENT_SELECTOR_PLATFORMS
 from benchbox.core.results.subscale_policy import normalize_tpc_benchmark_id
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, EXECUTION_MODES, EXECUTION_SQL, profile_for
@@ -69,6 +70,9 @@ def tpcdi_selector(platform: str, mode: str | None = None) -> tuple[str, str]:
     from benchbox.core.platform_registry import PlatformRegistry
 
     name = platform.strip().lower()
+    base = name.partition(":")[0]
+    if base in DEPLOYMENT_SELECTOR_PLATFORMS:
+        name = base
     implied_mode = get_platform_alias_modes("cli").get(name)
     canonical = PlatformRegistry.resolve_platform_name(get_all_platform_aliases().get(name, name))
     requested = mode.lower() if mode else implied_mode or PlatformRegistry.get_default_mode(canonical)

@@ -49,6 +49,9 @@ class TestGate:
     def test_every_admitted_platform_is_accepted(self, platform: str, mode: str) -> None:
         assert tpcdi_refusal(platform=platform, phases="generate,load,power", mode=mode) is None
 
+    def test_a_deployment_suffix_is_read_as_the_same_platform(self) -> None:
+        assert tpcdi_refusal(platform="databend:self-hosted", phases="generate,load,power") is None
+
     @pytest.mark.parametrize("platform", ["motherduck", "sqlite", "snowflake", "lakesail-df"])
     def test_every_other_platform_is_refused(self, platform: str) -> None:
         assert tpcdi_refusal(platform=platform) == PLATFORM_REFUSAL
