@@ -174,12 +174,12 @@ def test_layout_request_without_declared_decimals_is_decided_by_the_files(tmp_pa
     file = tmp_path / "hits.parquet"
     duckdb.sql(f"SELECT 1::{column_type} AS amount").write_parquet(str(file))
 
-    refuse_organized_parquet("polars-df", None, benchmark)
+    refuse_organized_parquet("polars-df", benchmark)
     if column_type == "DOUBLE":
-        refuse_organized_parquet("polars-df", None, benchmark, [file])
+        refuse_organized_parquet("polars-df", benchmark, [file])
     else:
         with pytest.raises(RunRefusedError, match=REFUSAL):
-            refuse_organized_parquet("polars-df", None, benchmark, [file])
+            refuse_organized_parquet("polars-df", benchmark, [file])
 
 
 def test_datafusion_dataframe_accepts_a_sorted_request(tmp_path: Path) -> None:
@@ -190,18 +190,14 @@ def test_datafusion_dataframe_accepts_a_sorted_request(tmp_path: Path) -> None:
     assert {query["status"] for query in result.query_results} == {"SUCCESS"}
 
 
-def test_pyspark_refusal_applies_to_the_dataframe_mode_only() -> None:
-    benchmark = TPCH(scale_factor=0.01, data_organization=_organization())
-
-    for platform, mode in (("pyspark-df", None), ("pyspark", "dataframe")):
-        with pytest.raises(RunRefusedError, match=REFUSAL):
-            refuse_organized_parquet(platform, mode, benchmark)
-    refuse_organized_parquet("pyspark", "sql", benchmark)
+@pytest.mark.parametrize("platform", ["pyspark-df", "pyspark", "datafusion-df", "dask-df"])
+def test_platforms_with_exact_decimals_are_not_refused(platform: str) -> None:
+    refuse_organized_parquet(platform, TPCH(scale_factor=0.01, data_organization=_organization()))
 
 
 def test_tpcdi_source_file_requests_are_left_to_tpcdi(monkeypatch: pytest.MonkeyPatch) -> None:
     benchmark = TPCDI(scale_factor=3)
     monkeypatch.setenv(DATA_ORGANIZATION_ENV, '{"parts": 2, "output_format": "text"}')
 
-    assert refuse_organized_parquet("polars-df", None, benchmark) is None
-    assert refuse_organized_parquet("polars-df", None, benchmark._impl) is None
+    assert refuse_organized_parquet("polars-df", benchmark) is None
+    assert refuse_organized_parquet("polars-df", benchmark._impl) is None

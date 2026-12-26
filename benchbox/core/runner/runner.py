@@ -2006,7 +2006,6 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
 def _refuse_unsupported_request(
     benchmark: Any,
     benchmark_config: BenchmarkConfig,
-    database_config: Any,
     platform_adapter: Any,
     platform_name: str | None,
     table_mode: str,
@@ -2016,8 +2015,7 @@ def _refuse_unsupported_request(
         return platform_adapter, False, None
     from benchbox.core.run_service import refuse_organized_parquet
 
-    mode = "dataframe" if _is_dataframe_adapter(platform_adapter) else getattr(database_config, "execution_mode", None)
-    refuse_organized_parquet(platform_name, mode, benchmark)
+    refuse_organized_parquet(platform_name, benchmark)
     options = getattr(benchmark_config, "options", {}) or {}
     if table_mode != "external" and not options.get("table_format"):
         return platform_adapter, False, None
@@ -2085,7 +2083,6 @@ def run_benchmark_lifecycle(
     platform_adapter, attaches_tables, table_format = _refuse_unsupported_request(
         benchmark,
         benchmark_config,
-        database_config,
         platform_adapter,
         target_platform_name,
         table_mode,
