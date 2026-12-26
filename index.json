@@ -64932,6 +64932,15 @@
       "status": "done",
       "title": "Refresh the bundled SQLGlot fork onto upstream v30.29.0 and adopt the wheel"
     },
+    "sqlglot-fork-retire-dead-rules-20261226": {
+      "claim": null,
+      "needs": [
+        "sqlglot-fork-rewrite-semantics-20261226"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Retire fork rules that only tests use"
+    },
     "sqlglot-fork-review-h1-governance": {
       "claim": null,
       "needs": [],
