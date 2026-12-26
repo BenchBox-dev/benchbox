@@ -64,6 +64,7 @@ tests/unit/core/test_gateway_capability.py
 tests/unit/core/test_generation_limits_removed.py
 tests/unit/core/test_platform_registry_behavioral.py
 tests/unit/core/test_query_catalog.py
+tests/unit/core/test_refuse_organized_parquet.py
 tests/unit/core/test_tpc_query_corpus_medium.py
 tests/unit/core/test_translation_source_dialects.py
 tests/unit/core/throughput/test_runner.py

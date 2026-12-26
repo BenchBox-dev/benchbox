@@ -35,8 +35,10 @@ from benchbox.utils.native_datagen import (
     PARQUET_ROW_GROUP_ROWS,
     NativeObtGeneration,
     bind_default_datagen_backend,
+    binding_plain_output,
     data_organization_in_effect,
     inherit_datagen_binding,
+    manifest_matches_plain_output,
     read_parquet_writer,
     write_native_obt,
 )
@@ -200,12 +202,16 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             dimension_mode=self.dimension_mode.lower(),
             channels=[str(channel).lower() for channel in self.channels],
             table_format=obt_output_format.lower(),
+            compression=self._parquet_codec(),
         )
         self.manifest = generation.manifest
         self._enforce_coverage(generation.manifest)
         self._write_datagen_manifest(generation, obt_output_format)
         self.tables[OBT_TABLE_NAME] = [file.path for file in generation.files]
-        self.datagen_binding = BoundDatagenBackend(NATIVE_BACKEND_NAME, generation.version)
+        bound = resolve_bound_backend(self)
+        self.datagen_binding = BoundDatagenBackend(
+            NATIVE_BACKEND_NAME, generation.version, table_format=bound.table_format, parquet_codec=bound.parquet_codec
+        )
         self._effective_output_format = obt_output_format
         return self._generation_result()
 
@@ -281,8 +287,17 @@ class TPCDSOBTBenchmark(BaseBenchmark):
                 row_count=file.rows,
                 size_bytes=file.size_bytes,
                 format=output_format,
+                metadata={"compression": self._parquet_codec()} if is_parquet else None,
             )
         manifest.write()
+
+    def _parquet_codec(self) -> str:
+        return binding_plain_output(getattr(self, "datagen_binding", None))[1]
+
+    def _codec_matches(self, manifest: Mapping[str, Any], output_format: str) -> bool:
+        return output_format.lower() != "parquet" or manifest_matches_plain_output(
+            manifest, "parquet", self._parquet_codec()
+        )
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         if str(manifest.get("dimension_mode", "")).lower() != self.dimension_mode.lower():
@@ -296,6 +311,8 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             return False
         expected_format = self._effective_output_format or self.output_format
         if str(manifest.get("output_format", "")).lower() != expected_format.lower():
+            return False
+        if not self._codec_matches(manifest, expected_format):
             return False
         obt_manifest_path = self.output_dir / f"{OBT_TABLE_NAME}_manifest.json"
         return obt_manifest_path.exists() and self._manifest_matches_model(obt_manifest_path)
@@ -314,6 +331,8 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             return False
         recorded_format = manifest.get("output_format")
         if isinstance(recorded_format, str) and recorded_format.lower() != output_format.lower():
+            return False
+        if not self._codec_matches(manifest, output_format):
             return False
         try:
             if float(manifest.get("scale_factor", -1)) != float(self.scale_factor):

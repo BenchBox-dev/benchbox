@@ -180,6 +180,8 @@ class DuckLakeAdapter(DuckDBAdapter):
     previews_external_views = False
     applied_system_defaults = frozenset({"memory_limit"})
     index_ddl_unsupported_reason = "ducklake: CREATE INDEX unsupported"
+    database_marker_write_sql = None
+    database_marker_replaceable_sql = None
 
     @property
     def platform_name(self) -> str:

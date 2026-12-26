@@ -137,6 +137,8 @@ def native_output_request(
     if table_format != "parquet" and table_format not in OPEN_TABLE_FORMATS:
         return None
     key = benchmark.strip().lower()
+    if key == "tpcds_obt" and table_format == "parquet" and not options.get("table_format_partition_cols"):
+        return table_format, validate_parquet_codec(options.get("table_format_compression"))
     if key not in DIRECT_PARQUET_BENCHMARKS:
         return None
     backend = options.get("datagen_backend") or get_default_datagen_backend(key, scale_factor=scale_factor)
@@ -376,9 +378,13 @@ def write_native_obt(
     dimension_mode: str,
     channels: list[str],
     table_format: str,
+    compression: str | None = None,
     threads: int | None = None,
 ) -> NativeObtGeneration:
     validate_native_scale("tpcds_obt", scale_factor)
+    options: dict[str, Any] = {"dimension_mode": dimension_mode, "channels": channels, "format": table_format}
+    if table_format == "parquet":
+        options["compression"] = validate_parquet_codec(compression)
     module = load_benchbox_datagen()
     output_stamp = new_output_stamp("tpcds_obt", float(scale_factor))
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -387,7 +393,7 @@ def write_native_obt(
         float(scale_factor),
         output_dir,
         threads,
-        {"dimension_mode": dimension_mode, "channels": channels, "format": table_format},
+        options,
     )
     manifest_path = next(Path(stat.path) for stat in stats if stat.table == f"{OBT_TABLE}_manifest")
     listed = json.loads(manifest_path.read_text(encoding="utf-8"))["output_files"]
@@ -1569,7 +1575,7 @@ def data_organization_in_effect(benchmark: Any) -> bool:
         _instance_component(benchmark, "_tpch_generator"),
         _instance_component(benchmark, "_data_generator"),
     )
-    if any(getattr(component, "_data_organization_config", None) is not None for component in components):
+    if any(_instance_component(component, "_data_organization_config") is not None for component in components):
         return True
     return _environment_data_organization_in_effect()
 
