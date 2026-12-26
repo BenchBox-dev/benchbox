@@ -32,6 +32,15 @@
       "op": "decide",
       "op_id": "5804e754786f4be4be8070ab4711e82d",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-26T21:48:38Z",
+      "client": "omp-coding-agent",
+      "generation": "0e187a94f6a949949ef2af793645f856",
+      "op": "take",
+      "op_id": "5f75416873544278b560707f45c0a9cb",
+      "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
     }
   ]
 }
