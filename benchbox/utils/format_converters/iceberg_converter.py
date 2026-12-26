@@ -20,8 +20,8 @@ from benchbox.utils.organized_publication import removing_new_files_on_failure
 
 
 def _publish_as_first_version(metadata_dir: Path, metadata_location: str) -> None:
-    os.replace(metadata_dir / metadata_location.rsplit("/", 1)[-1], metadata_dir / "v1.metadata.json")
     (metadata_dir / "version-hint.text").write_text("1", encoding="utf-8")
+    os.replace(metadata_dir / metadata_location.rsplit("/", 1)[-1], metadata_dir / "v1.metadata.json")
 
 
 class IcebergConverter(BaseFormatConverter):
@@ -100,7 +100,7 @@ class IcebergConverter(BaseFormatConverter):
         arrow_schema,
         combined_table,
         opts: ConversionOptions,
-    ) -> None:
+    ) -> str:
         from pyiceberg.catalog.sql import SqlCatalog
 
         catalog = SqlCatalog(
@@ -141,7 +141,7 @@ class IcebergConverter(BaseFormatConverter):
 
             iceberg_table = catalog.create_table(**create_kwargs)
             iceberg_table.overwrite(combined_table)
-            _publish_as_first_version(iceberg_table_path / "metadata", iceberg_table.metadata_location)
+            return iceberg_table.metadata_location
         finally:
             catalog.engine.dispose()
 
@@ -189,7 +189,7 @@ class IcebergConverter(BaseFormatConverter):
         iceberg_table_path: Path,
         opts: ConversionOptions,
         progress_callback: Callable[[str, float], None] | None = None,
-    ) -> None:
+    ) -> str:
         catalog_fd = None
         catalog_db: str | None = None
         try:
@@ -203,7 +203,7 @@ class IcebergConverter(BaseFormatConverter):
             if progress_callback:
                 progress_callback("Writing Iceberg table", 0.8)
 
-            self._write_iceberg_table(
+            return self._write_iceberg_table(
                 catalog_db, output_dir, iceberg_table_path, table_name, arrow_schema, combined_table, opts
             )
         except ConversionError:
@@ -260,7 +260,7 @@ class IcebergConverter(BaseFormatConverter):
         with removing_new_files_on_failure(iceberg_table_path):
             iceberg_table_path.mkdir(parents=True, exist_ok=True)
 
-            self._write_table_files(
+            metadata_location = self._write_table_files(
                 table_name, arrow_schema, combined_table, output_dir, iceberg_table_path, opts, progress_callback
             )
 
@@ -273,6 +273,8 @@ class IcebergConverter(BaseFormatConverter):
                     written_rows=row_count,
                     table_name=table_name,
                 )
+
+            _publish_as_first_version(iceberg_table_path / "metadata", metadata_location)
 
         output_size = sum(f.stat().st_size for f in iceberg_table_path.rglob("*") if f.is_file())
         metadata = self._build_iceberg_metadata(opts, combined_table, column_names, iceberg_table_path)

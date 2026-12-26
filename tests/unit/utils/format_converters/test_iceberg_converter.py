@@ -11,7 +11,11 @@ from benchbox.utils.format_converters.base import (
     SchemaError,
 )
 from benchbox.utils.format_converters.iceberg_converter import IcebergConverter
-from benchbox.utils.iceberg_layout import local_iceberg_location, open_static_iceberg_table
+from benchbox.utils.iceberg_layout import (
+    local_iceberg_location,
+    open_static_iceberg_table,
+    resolve_iceberg_metadata_file,
+)
 
 try:
     from pyiceberg.catalog.sql import SqlCatalog
@@ -527,6 +531,18 @@ class TestIcebergHadoopLayout:
         version = (metadata / "version-hint.text").read_text(encoding="utf-8")
         published = open_static_iceberg_table(metadata / f"v{version}.metadata.json")
         assert published.scan().to_arrow().column("id").to_pylist() == [1, 2]
+
+    def test_a_failed_reconversion_keeps_the_old_rows_readable(self, tmp_path: Path):
+        schema = {"name": "t", "columns": [{"name": "id", "type": "INTEGER"}]}
+        (tmp_path / "t.tbl").write_text("1|\n")
+        IcebergConverter().convert([tmp_path / "t.tbl"], "t", schema)
+
+        (tmp_path / "t.tbl").write_text("1|\n2|\n")
+        with pytest.raises(ConversionError):
+            IcebergConverter().convert([tmp_path / "t.tbl"], "t", schema, ConversionOptions(expected_row_count=99))
+
+        published = open_static_iceberg_table(resolve_iceberg_metadata_file(tmp_path / "t"))
+        assert published.scan().to_arrow().column("id").to_pylist() == [1]
 
 
 class TestIcebergPartitioning:
