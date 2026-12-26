@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Athena native loads now stop with an error when the S3 table or staging folder holds files the load would not replace, instead of reading them as data. A row-count mismatch now fails the load, a repeated Parquet load replaces the files the previous one recorded, and staging cleanup deletes only the files the load uploaded."
+    }
+  ]
+}
