@@ -46683,7 +46683,9 @@
     },
     "invalid-layout-request-discards-good-data-20261225": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "native-no-digest-reuse-and-single-evaluator-20261226"
+      ],
       "priority": "low",
       "status": "open",
       "title": "Keep existing data reusable after a refused layout request"
