@@ -736,6 +736,9 @@ class _S3Client:
     def upload_file(self, filename: str, bucket: str, key: str) -> None:
         self._state.uploads.append((bucket, key))
 
+    def put_object(self, *, Bucket: str, Key: str, Body: bytes) -> None:
+        self._state.uploads.append((Bucket, Key))
+
     def get_paginator(self, operation: str) -> _S3ListingPaginator:
         assert operation == "list_objects_v2"
         return _S3ListingPaginator(self._state)
@@ -747,7 +750,7 @@ class _S3ListingPaginator:
 
     def paginate(self, *, Bucket: str, Prefix: str) -> list[dict[str, Any]]:
         keys = [key for bucket, key in self._state.uploads if bucket == Bucket and key.startswith(Prefix)]
-        return [{"Contents": [{"Key": key} for key in keys]}]
+        return [{"Contents": [{"Key": key, "ETag": f'"{key}"', "Size": 1} for key in keys]}]
 
 
 class _Boto3Session:
