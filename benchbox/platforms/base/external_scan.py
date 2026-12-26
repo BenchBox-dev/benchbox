@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
+from benchbox.core.dataframe.schema_utils import extract_schema_columns, get_benchmark_schema_columns
 from benchbox.platforms.base.data_loading import (
     DUCKDB_NO_NULL_CONVERSION_SENTINEL,
     NO_BENCHMARK,
@@ -228,18 +228,10 @@ def build_csv_scan_expression(
 
 
 def get_benchmark_column_names(benchmark: Any, table_name: str) -> list[str] | None:
-    schema: dict | None = None
-    if hasattr(benchmark, "_impl") and hasattr(benchmark._impl, "get_schema"):
-        raw = benchmark._impl.get_schema()
-        if isinstance(raw, dict):
-            schema = raw
-    if schema is None and hasattr(benchmark, "get_schema"):
-        raw = benchmark.get_schema()
-        if isinstance(raw, dict):
-            schema = raw
-    if not schema:
-        return None
-    table_def = schema.get(table_name)
-    if not table_def or "columns" not in table_def:
-        return None
-    return [col["name"] for col in table_def["columns"]]
+    for source in (getattr(benchmark, "_impl", None), benchmark):
+        if hasattr(source, "get_schema"):
+            schema = extract_schema_columns(source.get_schema())
+            if schema:
+                columns = schema.get(table_name.lower())
+                return [column["name"] for column in columns] if columns else None
+    return None
