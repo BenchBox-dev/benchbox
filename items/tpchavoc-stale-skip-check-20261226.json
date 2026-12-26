@@ -4,6 +4,7 @@
     "The ClickHouse 16_v4 and DataFusion 12_v1 skips are removed with the check passing on the declared minimum engine versions, or kept with a version-specific reason.",
     "Decision gate: the PostgreSQL-family skips apply to pg-duckdb, pg-mooncake and TimescaleDB. Remove each only after running it on that engine; otherwise record that it is unproven."
   ],
+  "context": "2026-12-26: all 220 variants matched canonical TPC-H on PostgreSQL 16.15 at SF 0.1, including 5_v9, 7_v9, 9_v9, 10_v9, 11_v9 and 13_v9. Their skip reason says PostgreSQL-family engines reject them, which is false for PostgreSQL. Test them on pg-duckdb, pg-mooncake and TimescaleDB before removing those skips. Also, no CI job runs tests/integration/platforms/test_tpchavoc_postgres_equivalence.py: the docker-integration postgres job (run 52011116764) passed without it, so this check needs a scheduled home.",
   "description": "A skip is never re-tested, so runnable variants stay skipped after an engine or a translation improves. A replay on 2026-12-26 found eight that now pass: ClickHouse 16_v4 (chDB 4.5.0), DataFusion 12_v1 (55.0.0), and the PostgreSQL-family 5_v9, 7_v9, 9_v9, 10_v9, 11_v9 and 13_v9 (tested on PostgreSQL 16.2 only). Make the existing equivalence tests run skipped variants and fail when one passes, as they already do for stale KNOWN_DIVERGENCES. Guardrails: a variant counts as passing only when its results match canonical; keep the validator snapshot in step; do not remove a skip for an engine that was not run.",
   "sessions": [
     {
@@ -13,6 +14,14 @@
       "op": "create",
       "op_id": "05cc717c4685449c90fd2de59105c97f",
       "session_id": "0fd698be9d0444f39049a8feae5a8826"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-26T21:37:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d8aa158072d045ddb45538e724be41ad",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
