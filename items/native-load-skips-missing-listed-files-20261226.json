@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Each named platform is reproduced or ruled out offline with one listed file removed, and the result is recorded here, including whether a later row-count check already catches it.",
+    "Every reproduced native path stops before it uploads or creates anything, and the error names the table and the missing file.",
+    "A valid Parquet file with zero rows still loads. The rule for zero-byte text files is stated and tested.",
+    "Tests go through each platform's load entry point and fail on the old code."
+  ],
+  "context": "Decision gate: stop and ask the owner if a supported generator or manifest is found to list files that are legitimately absent. Guardrails: reuse require_source_files from the external-mode fix instead of adding a second check; do not delete or rewrite user files; do not hash or scan file contents; no live cloud runs. Verification: the focused loader tests for each changed platform, then the normal PR checks.",
+  "description": "Native loads on several platforms filter the listed source files before loading and drop any that are missing or empty. The load then continues with fewer rows than the dataset holds and no error at that point. External mode refuses the same input once fix/exact-source-lists merges; native mode does not. Found by reading the code, not by a run: redshift.py _filter_valid_files, snowflake.py _filter_valid_files and dataframe/shared_loading.py (the exists() filter before loading). BigQuery, Athena and Polars were reported to do the same and need checking. Databricks skips empty files with only a warning.",
+  "sessions": [
+    {
+      "actor": "external-tables-ci",
+      "at": "2026-12-26T21:26:02Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a5601f3d340c98feb374d02706e76735",
+      "session_id": "223c1cf0c9c042699e98e232b3076584"
+    }
+  ]
+}
