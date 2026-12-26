@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Azure Synapse and Fabric Warehouse native tables now give text columns declared without a length one (VARCHAR(8000), or NVARCHAR(4000) for national text) instead of a one-character column; this affects FlightData. Not verified against a live Synapse pool or Fabric Warehouse."
+    }
+  ]
+}

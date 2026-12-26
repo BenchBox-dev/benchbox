@@ -1214,6 +1214,34 @@ def placeholder_names(sql: str, dialect: str) -> list[str]:
     )
 
 
+_TSQL_SIZED_TEXT = {
+    "VARCHAR": ("VARCHAR", 8000),
+    "CHAR": ("VARCHAR", 8000),
+    "NVARCHAR": ("NVARCHAR", 4000),
+    "NCHAR": ("NVARCHAR", 4000),
+}
+
+
+def _size_tsql_text_columns(ddl: str, read: str) -> str:
+    from benchbox._vendor import sqlglot
+    from benchbox._vendor.sqlglot import exp
+
+    statements = [statement for statement in sqlglot.parse(ddl, read=read) if statement is not None]
+    unsized = [
+        data_type
+        for statement in statements
+        for column in statement.find_all(exp.ColumnDef)
+        for data_type in column.find_all(exp.DataType)
+        if data_type.this.name in _TSQL_SIZED_TEXT and not data_type.expressions
+    ]
+    if not unsized:
+        return ddl
+    for data_type in unsized:
+        name, length = _TSQL_SIZED_TEXT[data_type.this.name]
+        data_type.replace(exp.DataType.build(f"{name}({length})", dialect="tsql"))
+    return ";\n".join(statement.sql(dialect=read) for statement in statements)
+
+
 def translate_ddl(
     ddl: str,
     target_dialect: str,
@@ -1277,7 +1305,7 @@ def translate_ddl(
 
     try:
         statements = ddl_module.transpile_ddl(
-            ddl,
+            _size_tsql_text_columns(ddl, read) if write == "tsql" else ddl,
             read=read,
             write=target,
             options=ddl_module.DdlOptions(**options),
