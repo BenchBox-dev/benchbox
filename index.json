@@ -58549,10 +58549,15 @@
       "title": "Result Export Format Documentation"
     },
     "result-identity-includes-table-mode-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T18:41:35Z",
+        "generation": "b20439d69b3f49aeb0ea07dec04220d5",
+        "renewals": 0,
+        "worker": "external-tables-identity"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Give external results their own identity in comparisons, trends and published IDs"
     },
     "result-ingestion-hardening-followup": {
