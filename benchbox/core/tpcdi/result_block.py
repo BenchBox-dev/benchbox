@@ -31,11 +31,17 @@ PANDAS_FILES = tuple(
     Path(__file__).resolve().parents[2] / f"platforms/dataframe/{name}.py"
     for name in ("pandas_df", "pandas_family_etl", "pandas_family_expr")
 )
+DASK_FILE = Path(__file__).resolve().parents[2] / "platforms/dataframe/dask_df.py"
+PYSPARK_FILE = Path(__file__).resolve().parents[2] / "platforms/dataframe/pyspark_df.py"
+PYSPARK_SESSION_FILE = Path(__file__).resolve().parents[2] / "platforms/pyspark/session.py"
+SPARK_HELPERS_FILE = Path(__file__).resolve().parents[2] / "platforms/_spark_helpers.py"
 EXPRESSION_LAYER = (WINDOW_SPEC_FILE, EXPRESSION_FAMILY_FILE, UNIFIED_FRAME_FILE)
 ENGINE_LAYER = {
     "datafusion": (*EXPRESSION_LAYER, DATAFUSION_FILE, DATAFUSION_IDENTIFIERS_FILE),
+    "dask": (WINDOW_SPEC_FILE, DASK_FILE, *PANDAS_FILES[1:]),
     "pandas": (WINDOW_SPEC_FILE, *PANDAS_FILES),
     "polars": (*EXPRESSION_LAYER, POLARS_FILE),
+    "pyspark": (*EXPRESSION_LAYER, PYSPARK_FILE, PYSPARK_SESSION_FILE, SPARK_HELPERS_FILE),
 }
 _ELAPSED_KEYS = ("eh", "ei1", "ei2")
 _COMPLETION_KEYS = ("ct0", "ct1", "ct2", "ct3")
@@ -105,6 +111,7 @@ def build_tpcdi_evidence(
     *,
     staging_unchanged: bool,
     audit_engine: str = TPCDI_AUDIT_ROLE_SUT,
+    input_layout: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, float | int] | None]:
     counts = manifest["source"]["row_counts"]
     rows = (counts["historical"], counts["incremental_1"], counts["incremental_2"])
@@ -147,6 +154,9 @@ def build_tpcdi_evidence(
         "visibility": visibility,
         "validity": validity_block,
     }
+    if input_layout is not None:
+        block["source"]["input_layout"] = input_layout
+        return block, None
     if block["audit"]["status"] != OK_RESULT or not validity.valid:
         return block, None
     return block, {"th": metric.th, "ti1": metric.ti1, "ti2": metric.ti2, "tpc_di_rps": metric.tpc_di_rps}

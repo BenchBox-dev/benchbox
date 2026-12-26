@@ -263,9 +263,9 @@ are accepted.
 atomic multi-table step, and `UPDATE` needs a special key model plus a non-aliased
 statement. Run every incremental step against `<table>__shadow` clones, built by
 `update_to_rebuild` (or `INSERT ... SELECT` for append-only facts), then publish with the
-engine's atomic swap: `ALTER TABLE <a> REPLACE WITH TABLE <b>` on Doris and
-`ALTER TABLE <a> SWAP WITH <b>` on StarRocks. Both swap statements are taken from the
-vendor documentation; neither was run here. `DIMessages` is append-only
+engine's `INSERT OVERWRITE` of the whole table. The engines' table swaps
+(`REPLACE WITH TABLE`, `SWAP WITH`) hide the table from other sessions for a moment
+and are not used. `DIMessages` is append-only
 (`SHARED_APPEND_TABLE`) and stays out of the swap. Layout clauses go in the profile's
 `ddl_options`: `DUPLICATE KEY` on a non-string column for append tables, `replication_num = 1`, `VARCHAR(n)`
 for string columns that become keys, and `TIME` stored as `VARCHAR`. If the fork later

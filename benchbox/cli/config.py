@@ -16,7 +16,6 @@ from benchbox.core.config_utils import (
     load_config_file,
     save_config_file,
 )
-from benchbox.core.constants import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.core.tuning.interface import (
     BenchmarkTunings,
     TableTuning,
@@ -24,6 +23,7 @@ from benchbox.core.tuning.interface import (
     TuningType,
     UnifiedTuningConfiguration,
 )
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.config_interface import ConfigInterface, set_config_provider
 from benchbox.utils.database_naming import generate_database_filename
 from benchbox.utils.printing import quiet_console
@@ -51,6 +51,12 @@ def _drop_removed_config_keys(config_data: dict[str, Any]) -> None:
         if isinstance(section, dict) and leaf in section:
             del section[leaf]
             console.print(f"[yellow]Warning: {REMOVED_CONFIG_KEY_MESSAGE.format(key=key)}[/yellow]")
+
+
+def _drop_console_export_format(config_data: dict[str, Any]) -> None:
+    output = config_data.get("output")
+    if isinstance(output, dict) and isinstance(output.get("formats"), list):
+        output["formats"] = [name for name in output["formats"] if name != "console"]
 
 
 _CONFIG_VALIDATION_RULES: list[tuple[str, int, Any, str]] = [
@@ -199,6 +205,7 @@ class ConfigManager:
                         return self._get_default_config()
 
                     _drop_removed_config_keys(config_data)
+                    _drop_console_export_format(config_data)
                     default_config = self._get_default_config()
                     merged_config = deep_merge_dicts(default_config.model_dump(), config_data)
                     return BenchBoxConfig(**merged_config)
@@ -233,7 +240,7 @@ class ConfigManager:
                 "continue_on_error": False,
             },
             output={
-                "formats": ["json", "console"],
+                "formats": ["json"],
                 "timestamp_format": "%Y%m%d_%H%M%S",
                 "submit_to_service": False,
                 "service_url": "https://api.benchbox.dev/v1",

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.utils.clock import mono_time
+from benchbox.utils.delta_export import delta_writer_properties
 
 try:
     from deltalake import DeltaTable, write_deltalake
@@ -87,6 +88,7 @@ class DeltaLakeMaintenanceOperations(BaseDataFrameMaintenanceOperations):
             arrow_table,
             mode=delta_mode,
             partition_by=partition_columns,
+            writer_properties=delta_writer_properties(),
         )
 
         self.logger.info(f"Inserted {row_count} rows to Delta table at {table_path}")
@@ -107,7 +109,7 @@ class DeltaLakeMaintenanceOperations(BaseDataFrameMaintenanceOperations):
 
         rows_before = dt.to_pyarrow_table().num_rows
 
-        dt.delete(predicate=str(condition))
+        dt.delete(predicate=str(condition), writer_properties=delta_writer_properties())
 
         rows_after = dt.to_pyarrow_table().num_rows
         rows_deleted = rows_before - rows_after
@@ -134,6 +136,7 @@ class DeltaLakeMaintenanceOperations(BaseDataFrameMaintenanceOperations):
         dt.update(
             predicate=str(condition),
             updates=updates,
+            writer_properties=delta_writer_properties(),
         )
 
         self.logger.info(f"Updated rows in Delta table at {table_path} where {condition}")
@@ -163,6 +166,7 @@ class DeltaLakeMaintenanceOperations(BaseDataFrameMaintenanceOperations):
             predicate=str(merge_condition),
             source_alias="source",
             target_alias="target",
+            writer_properties=delta_writer_properties(),
         )
 
         if when_matched:
@@ -206,9 +210,15 @@ class DeltaLakeMaintenanceOperations(BaseDataFrameMaintenanceOperations):
             except Exception as e:
                 raise RuntimeError(f"Could not open Delta table at {table_path}: {e}") from e
             if normalized == "compact":
-                metrics = dt.optimize.compact(partition_filters=partition_filter)
+                metrics = dt.optimize.compact(
+                    partition_filters=partition_filter, writer_properties=delta_writer_properties()
+                )
             else:
-                metrics = dt.optimize.z_order(list(columns or []), partition_filters=partition_filter)
+                metrics = dt.optimize.z_order(
+                    list(columns or []),
+                    partition_filters=partition_filter,
+                    writer_properties=delta_writer_properties(),
+                )
             metrics = dict(metrics or {})
             files_affected = int(metrics.get("numFilesAdded", 0)) + int(metrics.get("numFilesRemoved", 0))
             end_time = mono_time()

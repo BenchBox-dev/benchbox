@@ -10,7 +10,13 @@ pytest.importorskip("duckdb")
 
 from benchbox.core.tpcdi.dataframe.common import Warehouse, conform, empty_table
 from benchbox.core.tpcdi.dataframe.family.runner import FamilyRun
-from benchbox.core.tpcdi.dataframe.family.staging import CUSTOMER_MGMT, FINWIRE, PROSPECT_RAW, SEQUENCE
+from benchbox.core.tpcdi.dataframe.family.staging import (
+    CUSTOMER_MGMT,
+    FINWIRE,
+    PROSPECT_RAW,
+    SEQUENCE,
+    staged_name,
+)
 from benchbox.core.tpcdi.dataframe.family.steps import PhaseInputs
 from tests.unit.core.tpcdi import test_etl_historical as sql_historical
 from tests.unit.core.tpcdi.test_dataframe_family_slice import adapter_context
@@ -33,8 +39,12 @@ def test_the_expression_dimensions_equal_the_sql_dimensions(engine, sql_warehous
     tables.update((name, empty_table(name)) for name in COMPARED)
     for name, table in tables.items():
         ctx.register_table(name, ctx.from_arrow(table).native)
-    for name in (CUSTOMER_MGMT, FINWIRE, PROSPECT_RAW):
+    for name, feeds in ((CUSTOMER_MGMT, "DimCustomer"), (FINWIRE, None), (PROSPECT_RAW, "Prospect")):
         raw = connection.cursor().sql(f"SELECT * FROM {name}").to_arrow_table()
+        if feeds:
+            raw = raw.rename_columns(
+                [column if column == "batchid" else staged_name(column, feeds) for column in raw.column_names]
+            )
         raw = raw.append_column(SEQUENCE, pa.array(range(raw.num_rows), type=pa.int64()))
         ctx.register_table(name, ctx.from_arrow(raw).native)
     messages = []

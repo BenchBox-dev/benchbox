@@ -26,6 +26,7 @@ from benchbox.cli.commands.run import (
 from benchbox.cli.composite_params import (
     CompressionConfig,
     ForceConfig,
+    TableFormatConfig,
 )
 from benchbox.cli.database import DatabaseManager
 from benchbox.cli.orchestrator import BenchmarkOrchestrator, resolved_deployment_mode
@@ -45,6 +46,7 @@ from benchbox.cli.run_resolution import (
     resolve_quick_restart_atomically,
 )
 from benchbox.cli.shared import console
+from benchbox.cli.tpcdi_inputs import print_tpcdi_notes
 from benchbox.cli.tuning_resolver import (
     TuningMode,
     TuningResolution,
@@ -249,15 +251,22 @@ def _interactive_normal_flow(s: types.SimpleNamespace, system_profile: Any) -> N
     interactive_platform_options = getattr(s, "_interactive_platform_options", None)
     if interactive_platform_options:
         s.parsed_platform_options = dict(interactive_platform_options)
-    _resolve_data_organization(s, resolve_dataframe=False)
-    if s.data_organization_payload is not None:
-        s.benchmark_config.options["data_organization"] = s.data_organization_payload
-    else:
-        s.benchmark_config.options.pop("data_organization", None)
+    _interactive_resolve_data_organization(s)
     if s.df_tuning_config:
         s.benchmark_config.options["df_tuning_config"] = s.df_tuning_config
     else:
         s.benchmark_config.options.pop("df_tuning_config", None)
+
+
+def _interactive_resolve_data_organization(s: types.SimpleNamespace) -> None:
+    _resolve_data_organization(s, resolve_dataframe=False)
+    if s.table_format_value is None:
+        s.benchmark_config.options.pop("table_format", None)
+    if s.data_organization_payload is not None:
+        s.benchmark_config.options["data_organization"] = s.data_organization_payload
+        s.benchmark_config.options["table_format_compression"] = s.table_format_compression
+    else:
+        s.benchmark_config.options.pop("data_organization", None)
 
 
 def _run_stages_through_cloud_storage(s: types.SimpleNamespace) -> bool:
@@ -365,7 +374,9 @@ def _interactive_prompt_output_and_format(
         selected_format, selected_compression = prompt_table_format_fn(s.database_config.type)
         if selected_format:
             s.table_format_value = selected_format
+            s.table_format = TableFormatConfig(format=selected_format)
             if selected_compression:
+                s.table_format = TableFormatConfig(selected_format, selected_compression, compression_explicit=True)
                 s.table_format_compression = selected_compression
 
 
@@ -797,6 +808,7 @@ def _interactive_handle_result(s: types.SimpleNamespace, result: Any, orchestrat
         else:
             console.print(f"\n[green]✅ Benchmark completed with status: {result.validation_status}[/green]")
             console.print(f"Result ID: [cyan]{result.execution_id}[/cyan]")
+            print_tpcdi_notes(result)
             for format_name, filepath in exported_files.items():
                 console.print(f"{format_name.upper()}: [dim]{filepath}[/dim]")
 

@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpcdi_sf3_duckdb_sql_20261226_054052_c7a93363.json",
+  "bundle_hash": "1c4615a5fb17d09ad9845aac5ecb699fb2e603e95b5b60b07bd72427f3e7049e",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

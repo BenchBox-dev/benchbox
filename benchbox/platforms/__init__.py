@@ -556,6 +556,7 @@ pg-duckdb|duckdb_db_path|Path to the DuckDB database file pg_duckdb attaches|{}
 ducklake|metadata_path|DuckLake catalog metadata file path (.ducklake)|{}
 ducklake|data_path|DuckLake Parquet data directory (local path or cloud URI: s3://, gs://, az://)|{}
 ducklake|catalog|DuckLake catalog backend: duckdb, sqlite, or postgres|{'choices': ('duckdb', 'sqlite', 'postgres'), 'default': 'duckdb'}
+ducklake|parquet_compression|Parquet codec for files DuckLake writes (default: zstd)|{'choices': ('zstd', 'snappy', 'gzip', 'none')}
 ducklake|pg_host|PostgreSQL hostname for the postgres catalog backend|{'default': 'localhost'}
 ducklake|pg_port|PostgreSQL port for the postgres catalog backend|{'parser': 'int', 'default': 5432}
 ducklake|pg_database|PostgreSQL database name for the postgres catalog backend (must already exist; DuckLake does not CREATE DATABASE)|{}
@@ -776,6 +777,7 @@ fabric-spark|adaptive_enabled|Enable or disable Fabric Spark Adaptive Query Exec
 spark|java_home|Path to the JDK Spark should run under|{}
 spark|driver_memory|Spark driver JVM heap, e.g. 4g or 8g (default 4g)|{}
 pyspark|driver_memory|PySpark driver JVM heap, e.g. 4g or 8g (default 4g)|{}
+pyspark|table_format|Table format for managed tables (parquet, orc, delta, iceberg)|{'choices': ('parquet', 'orc', 'delta', 'iceberg')}
 pyspark|shuffle_partitions|Number of PySpark shuffle partitions|{'parser': 'int'}
 pyspark|allow_third_party_extensions|Allow SKETCH operations in the write-primitives DataFrame workload on DuckDB 2.x to install the datasketches extension from the third-party Query.Farm repository (https://duckdb-extensions.query.farm); without it they are skipped|{'parser': 'parse_bool', 'default': False}
 athena|aws_profile|Named AWS CLI profile to authenticate with|{}

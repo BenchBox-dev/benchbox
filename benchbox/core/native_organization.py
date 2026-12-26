@@ -10,20 +10,26 @@ if TYPE_CHECKING:
     from benchbox.core.data_organization.config import DataOrganizationConfig
 
 
-def pop_data_organization_config(kwargs: dict[str, Any], logger_name: str) -> DataOrganizationConfig | None:
+def pop_data_organization_config(
+    kwargs: dict[str, Any], logger_name: str, **defaults: Any
+) -> DataOrganizationConfig | None:
     config = kwargs.pop("data_organization", None)
     raw_config = os.getenv(DATA_ORGANIZATION_ENV) if config is None else None
     if config is None and not raw_config:
         return None
     from benchbox.core.data_organization.config import DataOrganizationConfig
 
-    if isinstance(config, DataOrganizationConfig):
-        return config
+    source = DATA_ORGANIZATION_ENV if raw_config else "data_organization"
     try:
-        return DataOrganizationConfig.from_dict(json.loads(raw_config) if raw_config else config)
+        if not isinstance(config, DataOrganizationConfig):
+            config = DataOrganizationConfig.from_dict(
+                {**defaults, **(json.loads(raw_config) if raw_config else config)}
+            )
+        if config.output_format == "text" and defaults.get("output_format") != "text":
+            raise ValueError("output_format='text' applies to the tpcdi source files only")
     except (ValueError, TypeError, AttributeError) as exc:
-        source = DATA_ORGANIZATION_ENV if raw_config else "data_organization"
         raise ValueError(f"{logger_name}: invalid {source}: {exc}") from exc
+    return config
 
 
 class NativeOrganizationMixin:

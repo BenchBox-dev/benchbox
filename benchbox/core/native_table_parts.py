@@ -19,7 +19,6 @@ from benchbox.utils.organized_publication import matches_digest
 from benchbox.utils.part_publication import publish_json
 
 TABLE_COMMITS_FILENAME = "_datagen_table_commits.json"
-DEFAULT_TABLE_CODEC = "snappy"
 TABLE_CODECS = ("snappy", "gzip", "zstd", "none")
 STAGED_FILE = re.compile(r"(?P<table>\w+)/data-[A-Za-z0-9]{24}/part-(?P<ordinal>\d{8})\.parquet", re.ASCII)
 

@@ -111,7 +111,7 @@ class ParquetConverter(BaseFormatConverter):
             "none": None,
             None: None,
         }
-        compression = compression_map.get(opts.compression, "SNAPPY")
+        compression = compression_map[opts.compression]
 
         if opts.partition_cols:
             return self._write_partitioned(

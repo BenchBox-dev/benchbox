@@ -22,6 +22,7 @@ from benchbox.core.tpcdi.etl.render import default_profile
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, STEPS_BY_NAME
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import (
+    SPLIT_AUDIT_MODIFICATION,
     TPCDIPlatformProfile,
     admitted_keys,
     profile_for,
@@ -36,7 +37,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
 DUCKDB_STRATEGIES = {
     "ingest": "read_csv",
-    "xml": "webbed",
+    "xml": "client_python",
     "apply": "update_insert_transaction",
     "boolean": "schema_emit",
 }
@@ -99,7 +100,7 @@ def test_duckdb_records_the_strategies_it_always_used():
     assert profile is not None and profile.admitted
     assert profile.strategy_labels() == DUCKDB_STRATEGIES
     assert _etl_evidence(profile)["strategies"] == DUCKDB_STRATEGIES
-    assert profile.native_ingest and not profile.client_xml and not profile.shadow_swap
+    assert profile.native_ingest and not profile.shadow_swap
     assert ("duckdb", "sql") in admitted_keys()
 
 
@@ -151,10 +152,10 @@ def test_a_profile_must_name_all_four_strategies():
 
 def test_duckdb_hooks_are_accepted_for_the_duckdb_adapter_class_only():
     from benchbox.platforms.duckdb import DuckDBAdapter
-    from benchbox.platforms.ducklake import DuckLakeAdapter
+    from benchbox.platforms.motherduck import MotherDuckAdapter
 
     accepted = DuckDBAdapter.__new__(DuckDBAdapter)
-    subclass = DuckLakeAdapter.__new__(DuckLakeAdapter)
+    subclass = MotherDuckAdapter.__new__(MotherDuckAdapter)
 
     assert tpcdi_runtime(accepted).profile is profile_for("duckdb", "sql")
     assert subclass.tpcdi_hooks() is None
@@ -198,7 +199,8 @@ def test_audit_modifications_are_a_registry_and_duckdb_uses_none():
     )
     assert "type_union_null_batch_column" in AUDIT_MODIFICATIONS
     for key in admitted_keys():
-        assert set(profile_for(*key).approved_modifications) <= AUDIT_MODIFICATIONS.keys()
+        rewrites = set(profile_for(*key).approved_modifications) - {SPLIT_AUDIT_MODIFICATION}
+        assert rewrites <= AUDIT_MODIFICATIONS.keys()
     assert load_appendix_sql("audit", "duckdb").modifications == ()
 
 
@@ -337,10 +339,10 @@ def test_a_platform_that_reads_files_natively_never_loads_them(monkeypatch):
     assert result.rows == 0
 
 
-def test_client_side_xml_is_parsed_in_python_and_needs_no_extension(tmp_path, monkeypatch):
+def test_client_side_xml_is_parsed_in_python(tmp_path, monkeypatch):
     pytest.importorskip("pyarrow")
     hooks = Recorder()
-    runtime = TPCDIRuntime(foreign_profile(xml="client_python"), hooks)
+    runtime = TPCDIRuntime(foreign_profile(), hooks)
     document = tmp_path / "CustomerMgmt.xml"
     document.write_text(
         '<TPCDI:Actions xmlns:TPCDI="urn:x"><TPCDI:Action ActionType="NEW" ActionTS="2020-01-01T00:00:00">'
@@ -348,8 +350,6 @@ def test_client_side_xml_is_parsed_in_python_and_needs_no_extension(tmp_path, mo
         encoding="utf-8",
     )
     monkeypatch.setattr(staging, "render_sql", lambda sql, profile, *, before=(), after=(): ["SELECT 1"])
-    staging.prepare_xml_reader(Counting(), allow_third_party_extensions=False, runtime=runtime)
-
     staging.run_step(
         Counting(),
         STEPS_BY_NAME["customer_mgmt"],
@@ -362,13 +362,6 @@ def test_client_side_xml_is_parsed_in_python_and_needs_no_extension(tmp_path, mo
     assert load[:3] == ("load_arrow", "tpcdi_src_ingest_customer_mgmt", 1)
     assert load[3][:4] == ["actiontype", "actionts", "customerid", "taxid"]
     assert [event[0] for event in hooks.events] == ["load_arrow", "execute", "drop"]
-
-
-def test_the_native_xml_reader_still_needs_the_extension_option():
-    runtime = TPCDIRuntime(default_profile(), Recorder())
-
-    with pytest.raises(staging.ThirdPartyExtensionRequired):
-        staging.prepare_xml_reader(Counting(), allow_third_party_extensions=False, runtime=runtime)
 
 
 def test_written_tables_include_messages_but_leave_out_temporary_tables():
@@ -480,18 +473,32 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "cedardb": "v2026-12-02",
         "starrocks": "4.1.8",
         "clickhouse-local": "4.5.0",
+        "clickhouse-server": "26.11",
+        "dask": locked["dask"],
+        "databend": "1.2.925-patch-16",
         "datafusion": "55.0.0",
+        "doris": "4.0.3",
         "duckdb": locked["duckdb"],
+        "gizmosql": locked["gizmosql"],
+        "ducklake": locked["duckdb"],
+        "hardcharger": locked["hardcharger"],
         "pandas": "3.0.5",
         "polars": locked["polars"],
         "postgresql": "18.6",
+        "trino": "484",
+        "pyspark": locked["pyspark"],
     }
-    assert tpcdi_profiles()["starrocks", "sql"].qualified_requirements == (f"pymysql=={locked['pymysql']}",)
+    for server in ("doris", "starrocks"):
+        assert tpcdi_profiles()[server, "sql"].qualified_requirements == (f"pymysql=={locked['pymysql']}",)
+    assert tpcdi_profiles()["databend", "sql"].qualified_requirements == (
+        f"databend-driver=={locked['databend-driver']}",
+    )
     for wire_client in ("cedardb", "postgresql"):
         assert tpcdi_profiles()[wire_client, "sql"].qualified_requirements == (
             f"psycopg=={locked['psycopg']}",
             f"psycopg-binary=={locked['psycopg-binary']}",
         )
+    assert tpcdi_profiles()["pyspark", "sql"].companion_packages == {"delta-spark": locked["delta-spark"]}
     assert all(tpcdi_profiles()[key].engine_package for key in admitted_keys())
     polars = tpcdi_profiles()["polars", "dataframe"]
     assert polars.companion_packages == {"deltalake": locked["deltalake"], "duckdb": locked["duckdb"]}
@@ -502,3 +509,24 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "numpy": "2.4.4",
         "pyarrow": locked["pyarrow"],
     }
+    assert tpcdi_profiles()["dask", "dataframe"].companion_packages == {
+        **pandas.companion_packages,
+        "distributed": locked["distributed"],
+        "pandas": "3.0.5",
+    }
+
+
+def test_no_spark_etl_rewrite_follows_the_one_that_writes_the_statement_out() -> None:
+    final = "insert_cte_inside_query"
+    spark = {
+        key: [name for name, _ in profile.etl_rewrites]
+        for key, profile in tpcdi_profiles().items()
+        if profile.dialect == "spark" and profile.etl_rewrites
+    }
+    assert ("pyspark", "sql") in spark
+    assert not [key for key, names in spark.items() if final in names and names.index(final) != len(names) - 1]
+
+
+def test_a_profile_naming_an_xml_reader_that_does_not_exist_is_refused():
+    with pytest.raises(ValueError, match="XML reader 'webbed'"):
+        foreign_profile(xml="webbed")

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "PySpark and LakeSail DataFrame mode return the number of days or seconds between two dates; date differences in days were always 0, which affected the read_primitives query asof_join_basic."
+    }
+  ]
+}

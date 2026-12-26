@@ -190,29 +190,24 @@ def _fork(sql: str, dialect: str, *steps: tuple[str, dict]) -> str:
 def _variant_ids(target: str) -> list[str]:
     if target == "bigquery":
         ids = set(cloud_compat.BIGQUERY_FILTER_IDS) | set(cloud_compat._BIGQUERY_FROMLESS_IDS)
-        ids |= set(cloud_compat._BIGQUERY_HAVING_COLUMNS) | {BIGQUERY_ORDER_ID, "1_v7"}
+        ids |= set(cloud_compat._BIGQUERY_HAVING_COLUMNS) | {BIGQUERY_ORDER_ID}
     elif target == "databricks":
-        ids = set(dialect_compat.SPARK_VARIANT_IDS) | {"1_v7"}
+        ids = set(dialect_compat.SPARK_VARIANT_IDS)
     elif target == "snowflake":
-        ids = set(cloud_compat._SNOWFLAKE_EMPTY_GROUP_IDS) | {"1_v7"}
+        ids = set(cloud_compat._SNOWFLAKE_EMPTY_GROUP_IDS)
     elif target == "clickhouse":
         ids = set(dialect_compat.CLICKHOUSE_FILTER_VARIANT_IDS)
     elif target == "datafusion":
         ids = set(dialect_compat.DATAFUSION_EMPTY_GROUP_VARIANT_IDS)
     elif target in PRESTO_DIALECTS:
-        ids = (
-            set(dialect_compat.PRESTO_ALIAS_VARIANT_IDS)
-            | set(dialect_compat.PRESTO_WINDOW_FILTER_VARIANT_IDS)
-            | set(dialect_compat.LIST_AGGREGATE_VARIANT_IDS)
-        )
+        ids = set(dialect_compat.PRESTO_ALIAS_VARIANT_IDS) | set(dialect_compat.PRESTO_WINDOW_FILTER_VARIANT_IDS)
     else:
         ids = set(POSTGRES_ID_SETS)
     return sorted(ids | {CONTROL_ID})
 
 
 def _havoc_output(query_id: str, translated: str, target: str) -> str:
-    rewritten = dialect_compat.translate_list_aggregate_variant(query_id, _benchmark().get_query(query_id), target)
-    return rewritten if rewritten is not None else dialect_compat.rewrite_dialect_variant(query_id, translated, target)
+    return dialect_compat.rewrite_dialect_variant(query_id, translated, target)
 
 
 def _havoc_target_cases() -> list[Case]:

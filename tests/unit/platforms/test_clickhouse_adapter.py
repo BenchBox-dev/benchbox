@@ -212,9 +212,9 @@ class TestClickHouseAdapter:
             with (
                 patch(
                     "benchbox.platforms.clickhouse.client.http_insert",
-                    side_effect=lambda endpoint, table, fmt, chunks, settings, columns=None: b"".join(chunks).count(
-                        b"\n"
-                    ),
+                    side_effect=lambda endpoint, table, fmt, chunks, settings, columns=None, source="": b"".join(
+                        chunks
+                    ).count(b"\n"),
                 ) as http_insert,
                 patch(
                     "benchbox.platforms.clickhouse.workload.wait_for_merges_to_settle",

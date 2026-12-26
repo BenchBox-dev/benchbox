@@ -153,9 +153,9 @@ def test_unchanged_havoc_runs_keep_the_historical_cohort(mode, keys):
 
 
 def test_havoc_comparison_excludes_only_changed_sql_variants(tmp_path):
-    keys = ("6_v10", "19_v1", "5_v1")
+    keys = ("6_v10", "19_v1", "1_v7", "5_v1")
     result = make_benchmark_results(benchmark_id="tpchavoc", query_results=[{"query_id": key} for key in keys])
-    assert set(_attach_query_revisions(result).query_revisions) == {"6_v10", "19_v1"}
+    assert set(_attach_query_revisions(result).query_revisions) == {"6_v10", "19_v1", "1_v7"}
     bundle = make_v2_result_dict(
         benchmark_id="tpchavoc",
         benchmark_name="TPC-Havoc",
@@ -173,7 +173,7 @@ def test_havoc_comparison_excludes_only_changed_sql_variants(tmp_path):
     mixed = exporter.compare_results(baseline, current)
     assert [q["query_id"] for q in mixed["query_comparisons"]] == ["5_v1"]
     same = exporter.compare_results(current, current)
-    assert {q["query_id"] for q in same["query_comparisons"]} == {"6_v10", "19_v1", "5_v1"}
+    assert {q["query_id"] for q in same["query_comparisons"]} == set(keys)
 
 
 def _havoc_bundle(*keys, platform="DuckDB", timestamp="2026-12-03T12:00:00"):
@@ -236,7 +236,7 @@ def test_havoc_subsets_report_missing_coverage_not_transitions(tmp_path, left, r
 
 
 def test_havoc_revisions_require_known_absence_to_rule_out_historical_changes():
-    keys = {f"{q}_v{v}" for q in (6, 19) for v in range(1, 11)}
+    keys = {f"{q}_v{v}" for q in (6, 19) for v in range(1, 11)} | {"1_v7"}
     modern = _havoc_bundle(*sorted(keys))
     historical = _havoc_bundle("Q6v1")
     del historical["benchmark"]["query_revisions"]

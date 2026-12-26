@@ -80,7 +80,7 @@ jobs:
       contents: read
       packages: write
     with:
-      images: '["starrocks"]'
+      images: '["starrocks","doris","trino","databend"]'
 
   mirror-postgres17:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'mirror-postgres17' || inputs.domain == 'sql-execution-gate-obt' }}

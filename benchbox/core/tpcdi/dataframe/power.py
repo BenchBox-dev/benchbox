@@ -104,7 +104,7 @@ def execute_dataframe_power_test(benchmark: Any, adapter: Any, ctx: FamilyContex
     require_dependencies()
     runtime = tpcdi_runtime(adapter)
     benchmark.begin_dataframe_run(runtime.profile)
-    staging_dir = benchmark.source_staging_dir
+    staging_dir = benchmark.etl_source_dir
     run = PowerRun(
         ctx, staging_dir, Path(benchmark.config.warehouse_dir) / DELTA_DIRECTORY, runtime.hooks.harness_settings()
     )
@@ -130,3 +130,4 @@ def execute_dataframe_power_test(benchmark: Any, adapter: Any, ctx: FamilyContex
         return rows
     finally:
         run.close()
+        benchmark.release_input_layout()

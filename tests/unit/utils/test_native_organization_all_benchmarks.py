@@ -343,16 +343,12 @@ def test_skew_and_tsbs_regeneration_is_skipped_for_the_same_layout(tmp_path: Pat
         assert rerun.tables[case.table] == first[case.table]
 
 
-def test_native_accepts_data_organization_for_every_covered_benchmark_and_tpcdi_still_refuses() -> None:
+def test_native_accepts_data_organization_for_every_covered_benchmark() -> None:
     for benchmark in (case.benchmark for case in CASES):
         selection = resolve_datagen_backend(
             benchmark, requested="native", scale_factor=1.0, data_organization=True, extra_checker=lambda _: True
         )
         assert selection.backend == "native"
-    with pytest.raises(DatagenBackendError, match="does not support data organization for tpcdi"):
-        resolve_datagen_backend(
-            "tpcdi", requested="native", scale_factor=5, data_organization=True, extra_checker=lambda _: True
-        )
 
 
 def test_vector_columns_keep_their_float_arrays_when_organized(tmp_path: Path) -> None:

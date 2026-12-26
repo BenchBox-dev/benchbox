@@ -7,9 +7,10 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.csv as pacsv
+import pyarrow.parquet as pq
 
 from benchbox.core.tpcdi import xml_client
-from benchbox.core.tpcdi.dataframe.common import arrow_type
+from benchbox.core.tpcdi.dataframe.common import arrow_type, table_schema
 from benchbox.core.tpcdi.dataframe.family.context import FamilyContext
 from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, IngestSpec, parse_ingest_spec, resolve_paths
 from benchbox.core.tpcdi.etl.staging import INGEST_DIR, IngestStep
@@ -54,6 +55,15 @@ PHONE_FIELDS = tuple(f"{prefix}_{part}" for prefix in PHONE_PREFIXES for part in
 IngestResult = tuple[str, str, int]
 
 
+def source_column(name: str) -> str:
+    return f"src_{name}"
+
+
+def staged_name(name: str, table: str) -> str:
+    feeds = {column.lower() for column in table_schema(table).names}
+    return source_column(name) if name in feeds else name
+
+
 def _sequenced(table: pa.Table, batch_id: int | None) -> pa.Table:
     table = table.append_column(SEQUENCE, pa.array(range(table.num_rows), pa.int64()))
     if batch_id is not None:
@@ -62,6 +72,8 @@ def _sequenced(table: pa.Table, batch_id: int | None) -> pa.Table:
 
 
 def _read_text(source: Path, spec: IngestSpec) -> pa.Table:
+    if source.suffix == ".parquet":
+        return pq.read_table(source)
     columns = {name: pa.string() for name, _ in spec.columns}
     if source.stat().st_size == 0:
         return pa.schema(columns).empty_table()
@@ -114,7 +126,7 @@ def read_finwire(batch_dir: Path) -> pa.Table:
 
 def read_customer_mgmt(source: Path) -> pa.Table:
     sql = (INGEST_DIR / "customer_mgmt.sql").read_text(encoding="utf-8")
-    fields = xml_client.parse(sql, source)
+    fields = xml_client.parse(sql, resolve_paths(str(source)))
     blanked = {
         name: pc.if_else(pc.equal(fields[name], ""), pa.scalar(None, pa.string()), fields[name])
         for name in (*[name for name, _ in CUSTOMER_MGMT_COLUMNS if name != "update_ts"], *PHONE_FIELDS, "actionts")
@@ -126,7 +138,12 @@ def read_customer_mgmt(source: Path) -> pa.Table:
 def typed(ctx: FamilyContext, table: pa.Table, columns: Sequence[tuple[str, str]]) -> Any:
     frame = ctx.from_arrow(table)
     extras = [ctx.col(name) for name in (SEQUENCE, "batchid") if name in table.column_names]
-    projected = [ctx.parse_text(ctx.col(name), arrow_type(sql_type)).alias(name) for name, sql_type in columns]
+    projected = [
+        ctx.parse_text(ctx.col(name), arrow_type(sql_type)).alias(name)
+        if pa.types.is_string(table.schema.field(name).type)
+        else ctx.col(name)
+        for name, sql_type in columns
+    ]
     return frame.select(*projected, *extras)
 
 
@@ -145,7 +162,7 @@ def _phones(ctx: FamilyContext) -> list[Any]:
             ctx.when(local.is_not_null())
             .then(country_code.concat_str(area_code, local, ctx.coalesce(ext, lit(""))))
             .otherwise(lit(None))
-            .alias(prefix)
+            .alias(staged_name(prefix, "DimCustomer"))
         )
     return result
 
@@ -153,7 +170,7 @@ def _phones(ctx: FamilyContext) -> list[Any]:
 def typed_customer(ctx: FamilyContext, table: pa.Table, columns: Sequence[tuple[str, str]]) -> Any:
     raw = ctx.from_arrow(table)
     projected = [
-        ctx.parse_text(ctx.col(name), arrow_type(sql_type)).alias(name)
+        ctx.parse_text(ctx.col(name), arrow_type(sql_type)).alias(staged_name(name, "DimCustomer"))
         for name, sql_type in columns
         if name not in PHONE_FIELDS
     ]
@@ -177,7 +194,12 @@ def register_prospect(ctx: FamilyContext, batch_dir: Path, batch_id: int) -> Ing
     prospect = typed(ctx, table, columns).with_columns(
         ctx.when(nameplate == lit("")).then(lit(None)).otherwise(nameplate).alias("marketingnameplate")
     )
-    ctx.register_table(PROSPECT_RAW, prospect.native)
+    staged = [*(name for name, _ in columns), "marketingnameplate"]
+    extras = [col(name) for name in (SEQUENCE, "batchid")]
+    ctx.register_table(
+        PROSPECT_RAW,
+        prospect.select(*[col(name).alias(staged_name(name, "Prospect")) for name in staged], *extras).native,
+    )
     return "prospect", PROSPECT_RAW, table.num_rows
 
 

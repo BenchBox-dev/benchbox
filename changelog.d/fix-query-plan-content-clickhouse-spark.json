@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Captured query plans from ClickHouse, Spark, LakeSail and Databend now keep the filters, join types and conditions, group keys, aggregates, sort keys and limits the engine prints, so queries that differ in these get different plan fingerprints. ClickHouse plans are requested with `actions = 1`. Spark and LakeSail file scans are named after the table, without the file extension or LakeSail's random directory ID. DataFusion DataFrame runs now store the physical plan instead of a one-line logical plan."
+    }
+  ]
+}

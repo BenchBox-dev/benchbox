@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Run TPC-DI in SQL mode on PySpark 4.2.0 with Delta Lake 4.5.0 tables, with the historical load, both incremental updates and the automated audit."
+    }
+  ]
+}

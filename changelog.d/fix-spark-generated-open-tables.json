@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed Spark failing to find converted Iceberg tables, such as those made by `benchbox convert --format iceberg`. Converted tables now carry `v1.metadata.json` and `version-hint.text`; convert tables made earlier again. Spark still needs the Iceberg package that matches its version."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed `--presort delta-sorted` failing to load on Spark unless `--table-format delta` was also given. Spark still needs the Delta package that matches its version."
+    }
+  ]
+}

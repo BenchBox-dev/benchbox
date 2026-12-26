@@ -5,13 +5,52 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.text import sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
+    JoinType,
     LogicalOperator,
     LogicalOperatorType,
     QueryPlanDAG,
 )
 
 logger = logging.getLogger(__name__)
+
+
+_JOIN_TYPES = {
+    "inner": JoinType.INNER,
+    "cross": JoinType.CROSS,
+    "left": JoinType.LEFT,
+    "leftouter": JoinType.LEFT,
+    "right": JoinType.RIGHT,
+    "rightouter": JoinType.RIGHT,
+    "full": JoinType.FULL,
+    "fullouter": JoinType.FULL,
+    "leftsemi": JoinType.SEMI,
+    "rightsemi": JoinType.SEMI,
+    "leftanti": JoinType.ANTI,
+    "rightanti": JoinType.ANTI,
+    "leftmark": JoinType.MARK,
+}
+
+
+def _items(text: str) -> list[str]:
+    return split_top_level(text, quotes="")
+
+
+def _list_after(text: str, marker: str) -> list[str]:
+    start = text.find(marker + "[")
+    if start == -1:
+        return []
+    start += len(marker) + 1
+    depth = 1
+    for end in range(start, len(text)):
+        if text[end] == "[":
+            depth += 1
+        elif text[end] == "]":
+            depth -= 1
+            if not depth:
+                return _items(text[start:end])
+    return _items(text[start:])
 
 
 class SparkQueryPlanParser(QueryPlanParser):
@@ -55,6 +94,12 @@ class SparkQueryPlanParser(QueryPlanParser):
     _TREE_MARKER_RE = re.compile(r"^(?:[+:]- |:  )", re.MULTILINE)
     _PART_FILE_RE = re.compile(r"^(?:part|chunk|data|file|\d+)(?:[-_.].*)?$|^[0-9a-f]{8}-[0-9a-f]{4}-", re.IGNORECASE)
     _FILE_GROUPS_RE = re.compile(r"file_groups=\{[^\[]*\[\[([^\],]+)")
+    _FILE_SCAN_RE = re.compile(r"^FileScan \w+ \[")
+    _LOCATION_RE = re.compile(r"Location: \w+(?: ?\([^)]*\))?\[([^\],]+)\]")
+    _UUID_SUFFIX_RE = re.compile(r"-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
+    _METADATA_FILTERS_RE = re.compile(r"(?:PushedFilters|PartitionFilters): \[(.*?)(?:\]|(?<=\.\.\.)), (?=\w+: )")
+    _ATTRIBUTE_LIST_RE = re.compile(r"(?:FileScan \w+ [\w.]*\[|output=\[|keys=\[|Project \[)([^\]]*)\]")
+    _ALIAS_REFERENCE_RE = re.compile(r"(?<![A-Za-z0-9_])#(\d+)")
 
     def __init__(self):
         super().__init__("spark")
@@ -70,6 +115,7 @@ class SparkQueryPlanParser(QueryPlanParser):
         if not parsed_nodes:
             raise ValueError("No operators found in Spark physical plan")
 
+        self._prepare_references(parsed_nodes, physical_text, explain_output)
         root = self._build_tree(parsed_nodes)
         self._name_file_scans(root, self._logical_table_names(explain_output))
         return QueryPlanDAG(
@@ -103,6 +149,76 @@ class SparkQueryPlanParser(QueryPlanParser):
             parsed.append({"depth": depth, "name": name_match.group(1), "details": node_text})
         return parsed
 
+    def _prepare_references(self, parsed_nodes: list[dict[str, Any]], physical_text: str, explain_output: str) -> None:
+        self._aliases: dict[str, str] = {}
+        self._attribute_names: set[str] = set()
+        self._flavor_is_datafusion = any(node["name"].endswith("Exec") for node in parsed_nodes)
+        if not self._flavor_is_datafusion:
+            for names in self._ATTRIBUTE_LIST_RE.findall(physical_text):
+                self._attribute_names.update(re.findall(r"(\w+)#\d+", names))
+            self._attribute_names.update(re.findall(r" AS (\w+)#\d+", physical_text))
+            self._attribute_names.add("subquery")
+            self._relation_names = self._view_names(explain_output)
+            return
+        for node in parsed_nodes:
+            for value in self._fields(node["details"]).values():
+                for item in _items(value.strip().removeprefix("[").removesuffix("]")):
+                    alias = re.match(r"(.*) as #(\d+)$", re.sub(r"@\d+", "", item))
+                    if alias and alias.group(1) != f"#{alias.group(2)}":
+                        self._aliases.setdefault(alias.group(2), alias.group(1))
+
+    @staticmethod
+    def _view_names(explain_output: str) -> dict[str, str]:
+        section = explain_output.split("== Analyzed Logical Plan ==", 1)[-1].split("== Optimized Logical Plan ==", 1)[0]
+        aliases: list[tuple[int, str]] = []
+        names: dict[str, str] = {}
+        for line in section.splitlines():
+            if alias := re.search(r"SubqueryAlias (\S+)", line):
+                aliases.append((alias.start(), alias.group(1)))
+            elif relation := re.search(r"Relation [^\[]*\[([^\]]*)\]", line):
+                name = next((name for start, name in reversed(aliases) if start < relation.start()), None)
+                if name:
+                    names.update(dict.fromkeys(re.findall(r"#(\d+)", relation.group(1)), name))
+        return names
+
+    def _view_name(self, details: str) -> str | None:
+        columns = re.match(r"FileScan \w+ \[([^\]]*)\]", details)
+        if not columns or self._flavor_is_datafusion:
+            return None
+        ids = re.findall(r"#(\d+)", columns.group(1))
+        return next((self._relation_names[i] for i in ids if i in self._relation_names), None)
+
+    def _clean(self, text: str) -> str:
+        if self._flavor_is_datafusion:
+            return self._resolve(re.sub(r"@\d+", "", text), frozenset())
+        text = re.sub(r"(?<=\))#\d+L?|\b(?:id=#|plan_id=)\d+", "", text)
+        return re.sub(
+            r"\b(\w+)#\d+L?",
+            lambda match: match.group(1) if match.group(1) in self._attribute_names else match.group(0),
+            text,
+        )
+
+    def _resolve(self, text: str, seen: frozenset[str]) -> str:
+        def replace(match: re.Match[str]) -> str:
+            key = match.group(1)
+            if key not in self._aliases or key in seen:
+                return match.group(0)
+            return self._resolve(self._aliases[key], seen | {key})
+
+        return self._ALIAS_REFERENCE_RE.sub(replace, text)
+
+    @staticmethod
+    def _fields(details: str) -> dict[str, str]:
+        _, separator, rest = details.partition(": ")
+        if not separator:
+            return {}
+        fields: dict[str, str] = {}
+        for part in _items(rest):
+            key, equals, value = part.partition("=")
+            if equals and key.isidentifier():
+                fields.setdefault(key, value)
+        return fields
+
     def _build_tree(self, parsed_nodes: list[dict[str, Any]]) -> LogicalOperator:
         stack: list[tuple[int, LogicalOperator]] = []
         root: LogicalOperator | None = None
@@ -131,9 +247,10 @@ class SparkQueryPlanParser(QueryPlanParser):
 
         kwargs: dict[str, Any] = {}
         if logical_type == LogicalOperatorType.SCAN:
-            table = self._extract_table(details)
+            table = self._extract_table(details) or self._view_name(details)
             if table:
                 kwargs["table_name"] = table
+        kwargs.update(self._extract_fields(logical_type, name, self._clean(details)))
 
         physical_op = self._create_physical_operator(
             name,
@@ -146,6 +263,98 @@ class SparkQueryPlanParser(QueryPlanParser):
             physical_operator=physical_op,
             **kwargs,
         )
+
+    def _extract_scan_filters(self, details: str) -> list[str]:
+        filters = [item for listed in self._METADATA_FILTERS_RE.findall(details) for item in _items(listed)]
+        predicate = re.search(r"(?<![\w])predicate=(.*?)(?=, (?:\w+=|required_guarantees)|$)", details)
+        if predicate:
+            condition = re.sub(r"(?: AND )?DynamicFilter \[[^\]]*\](?: AND )?", "", predicate.group(1)).strip()
+            if condition:
+                filters.append(condition)
+        return filters
+
+    def _extract_fields(self, logical_type: LogicalOperatorType, name: str, details: str) -> dict[str, Any]:
+        rest = details[len(name) :].removeprefix(":").strip()
+        fields = self._fields(details)
+        kwargs: dict[str, Any] = {}
+        sort_items: list[str] = []
+        limit = re.search(r"\b(?:fetch|limit)=(\d+)", details)
+        offset = re.search(r"\b(?:skip|offset)=(\d+)", details)
+
+        if logical_type == LogicalOperatorType.SCAN:
+            filters = self._extract_scan_filters(details)
+            if filters:
+                kwargs["filter_expressions"] = filters
+        elif logical_type == LogicalOperatorType.FILTER:
+            condition = re.split(r", (?:projection|fetch)=", rest)[0]
+            if condition:
+                kwargs["filter_expressions"] = [condition]
+        elif logical_type == LogicalOperatorType.JOIN:
+            kwargs.update(self._extract_join(name, rest, fields))
+        elif logical_type == LogicalOperatorType.AGGREGATE:
+            keys = _list_after(details, "keys=") or _list_after(details, "gby=")
+            keys = [re.sub(r" as [^ ]+$", "", key) for key in keys]
+            if keys:
+                kwargs["group_by_keys"] = keys
+            aggregates = _list_after(details, "functions=") or _list_after(details, "aggr=")
+            if aggregates:
+                kwargs["aggregation_functions"] = aggregates
+        elif logical_type == LogicalOperatorType.SORT:
+            sort_items = (
+                _list_after(details, "orderBy=")
+                or _list_after(details, "expr=")
+                or _list_after(details, f"{name}: ")
+                or _list_after(details, f"{name} ")
+            )
+        elif logical_type == LogicalOperatorType.LIMIT:
+            positional = re.match(r"(\d+)(?:, (\d+))?$", rest)
+            if positional:
+                limit = re.match(r"(\d+)", rest)
+                offset = re.match(r"\d+, (\d+)", rest)
+        elif logical_type == LogicalOperatorType.WINDOW:
+            functions = _list_after(details, "wdw=") or _list_after(details, f"{name} ")
+            if functions:
+                kwargs["aggregation_functions"] = [
+                    function.split(": Field ")[0] for function in functions if not function.startswith("frame: ")
+                ]
+
+        if sort_items:
+            kwargs["sort_keys"] = [sort_key(item) for item in sort_items]
+        if limit:
+            kwargs["limit_count"] = int(limit.group(1))
+        if offset:
+            kwargs["offset_count"] = int(offset.group(1))
+        return kwargs
+
+    @staticmethod
+    def _extract_join(name: str, rest: str, fields: dict[str, str]) -> dict[str, Any]:
+        join_type: str | None = None
+        conditions: list[str] = []
+        if name.endswith("Exec"):
+            join_type = fields.get("join_type")
+            for pair in _items(fields.get("on", "").removeprefix("[").removesuffix("]")):
+                conditions.append(" = ".join(_items(pair.removeprefix("(").removesuffix(")"))))
+            if "filter" in fields:
+                conditions.append(fields["filter"])
+        else:
+            keys: list[list[str]] = []
+            for part in _items(rest):
+                if part.startswith("["):
+                    keys.append(_items(part[1:-1]))
+                elif part.lower() in _JOIN_TYPES or part.startswith("ExistenceJoin"):
+                    join_type = part
+                elif part not in ("BuildLeft", "BuildRight", "true", "false") and not part.startswith("isSkewJoin="):
+                    conditions.append(part)
+            if len(keys) == 2 and len(keys[0]) == len(keys[1]):
+                conditions = [f"{left} = {right}" for left, right in zip(*keys, strict=True)] + conditions
+        kwargs: dict[str, Any] = {}
+        if join_type:
+            kwargs["join_type"] = _JOIN_TYPES.get(join_type.lower(), join_type)
+        elif name in ("CrossJoinExec", "CartesianProduct"):
+            kwargs["join_type"] = JoinType.CROSS
+        if conditions:
+            kwargs["join_conditions"] = conditions
+        return kwargs
 
     @classmethod
     def _map_operator_type(cls, name: str) -> LogicalOperatorType:
@@ -169,7 +378,7 @@ class SparkQueryPlanParser(QueryPlanParser):
                 continue
             indent = len(scan.group(1))
             for earlier in reversed(lines[:index]):
-                alias = re.match(r"(\s*)SubqueryAlias: ([A-Za-z_]\w*)\s*$", earlier)
+                alias = re.match(r"(\s*)SubqueryAlias: ((?!__)[A-Za-z_]\w*)\s*$", earlier)
                 if alias and len(alias.group(1)) < indent:
                     names.add(alias.group(2))
                     break
@@ -187,9 +396,11 @@ class SparkQueryPlanParser(QueryPlanParser):
             files = cls._FILE_GROUPS_RE.search(node.physical_operator.platform_metadata.get("details") or "")
             if not files:
                 continue
-            *directories, filename = files.group(1).split("/")
+            *directories, filename = re.sub(r":\d+\.\.\d+$", "", files.group(1)).split("/")
             stem = re.sub(r"\.\d+$", "", filename.rsplit(".", 1)[0])
             directory = next((part for part in reversed(directories) if part and "=" not in part), None)
+            if directory:
+                directory = cls._UUID_SUFFIX_RE.sub("", directory)
             scans.append((node, directory, stem))
         if not scans:
             return
@@ -216,6 +427,12 @@ class SparkQueryPlanParser(QueryPlanParser):
     def _extract_table(details: str) -> str | None:
         if SparkQueryPlanParser._FILE_GROUPS_RE.search(details):
             return None
+        if SparkQueryPlanParser._FILE_SCAN_RE.match(details):
+            location = SparkQueryPlanParser._LOCATION_RE.search(details)
+            if not location or "..." in location.group(1):
+                return None
+            filename = location.group(1).rstrip("/").rsplit("/", 1)[-1]
+            return filename.rsplit(".", 1)[0]
         match = re.search(r"(?:FileScan|Scan)\s+\w+\s+([A-Za-z_][\w.]*)", details)
         if match:
             return match.group(1)

@@ -80,7 +80,7 @@ def test_baseline_session_sets_only_harness_settings(monkeypatch: pytest.MonkeyP
     builder.config.return_value = builder
     session = MagicMock()
     builder.getOrCreate.return_value = session
-    monkeypatch.setattr(session_module, "SparkSession", SimpleNamespace(builder=builder))
+    monkeypatch.setattr(session_module, "SparkSession", SimpleNamespace(builder=builder, getActiveSession=lambda: None))
     monkeypatch.setattr(session_module, "suppress_window_exec_warning", lambda _: None)
 
     SparkSessionManager._create_session(
@@ -277,7 +277,7 @@ class _RecordingBuilder:
 
 def _create_session_with_fake_builder(monkeypatch: pytest.MonkeyPatch, config: SparkSessionConfig) -> dict[str, str]:
     builder = _RecordingBuilder()
-    fake_spark_session = SimpleNamespace(builder=builder)
+    fake_spark_session = SimpleNamespace(builder=builder, getActiveSession=lambda: None)
     monkeypatch.setattr(session_module, "SparkSession", fake_spark_session)
     SparkSessionManager._create_session(config)
     assert isinstance(builder.entries, dict)
@@ -324,3 +324,34 @@ class TestCreateSessionAqeKeys:
 
         assert entries["spark.sql.adaptive.enabled"] == "false"
         assert entries["spark.sql.adaptive.skewJoin.enabled"] == "true"
+
+
+@pytest.mark.parametrize("borrowed", [True, False])
+def test_only_a_session_the_manager_created_gets_default_codecs(
+    monkeypatch: pytest.MonkeyPatch, borrowed: bool
+) -> None:
+    builder = MagicMock()
+    for method in ("master", "appName", "config"):
+        getattr(builder, method).return_value = builder
+    session = MagicMock()
+    session.sparkContext.getConf.return_value.contains.return_value = False
+    builder.getOrCreate.return_value = session
+    existing = session if borrowed else None
+    monkeypatch.setattr(
+        session_module, "SparkSession", SimpleNamespace(builder=builder, getActiveSession=lambda: existing)
+    )
+    monkeypatch.setattr(session_module, "suppress_window_exec_warning", lambda _: None)
+
+    SparkSessionManager._create_session(
+        SparkSessionConfig(
+            master="local[1]",
+            app_name="borrowed",
+            driver_memory=None,
+            executor_memory=None,
+            shuffle_partitions=None,
+            enable_aqe=None,
+            extra_configs=(),
+        )
+    )
+
+    assert session.conf.set.called is not borrowed

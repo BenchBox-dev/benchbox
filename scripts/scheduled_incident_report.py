@@ -23,6 +23,7 @@ REQUIRED = {
     "docker-integration": {
         "validate-input",
         "mirror-clickhouse",
+        "mirror-clickhouse-server",
         "mirror-trino",
         "mirror-presto",
         "mirror-postgres",
@@ -727,7 +728,7 @@ def _deselected(workflow: str, needs: dict[str, Job]) -> set[str]:
     if selector.get("live_schedule"):
         return needs.keys() - LIVE_PLATFORM_JOBS - {"validate-input"}
     names = set(selector.get("outputs", {}).get("deselected", "").split(",")) - {""}
-    return {key for key in needs if key.removeprefix("mirror-") in names}
+    return {key for key in needs if key.removeprefix("mirror-").removesuffix("-server") in names}
 
 
 def _unexpected_skips(

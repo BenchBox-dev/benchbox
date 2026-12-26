@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
+from functools import partial
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 
@@ -128,28 +129,37 @@ class DataFusionTPCDIHooks(TPCDIHooks):
 
         if not paths:
             raise FileNotFoundError(f"No input matches {spec.parameter}")
-        options = (
-            CsvReadOptions()
-            .with_schema(_csv_schema(spec))
-            .with_has_header(spec.header)
-            .with_delimiter(spec.delimiter)
-            .with_quote(spec.quote or "\0")
-            .with_escape(spec.escape if spec.escape and spec.escape != spec.quote else None)
-            .with_file_extension("")
-        )
-        if spec.null_string is not None:
-            options.with_null_regex(f"^{re.escape(spec.null_string)}$")
+        schema = _csv_schema(spec)
+        parquet = paths[0].endswith(".parquet")
+        if parquet:
+            read = connection.read_parquet
+        else:
+            options = (
+                CsvReadOptions()
+                .with_schema(schema)
+                .with_has_header(spec.header)
+                .with_delimiter(spec.delimiter)
+                .with_quote(spec.quote or "\0")
+                .with_escape(spec.escape if spec.escape and spec.escape != spec.quote else None)
+                .with_file_extension("")
+            )
+            if spec.null_string is not None:
+                options.with_null_regex(f"^{re.escape(spec.null_string)}$")
+            if paths[0].endswith(".zst"):
+                options.with_file_compression_type("zstd")
+            read = partial(connection.read_csv, options=options)
         if spec.filename:
-            frames = (connection.read_csv(path, options=options).with_column("filename", lit(path)) for path in paths)
+            frames = (read(path).with_column("filename", lit(path)) for path in paths)
             frame = next(frames)
             for other in frames:
                 frame = frame.union(other)
         else:
-            frame = connection.read_csv(list(paths), options=options)
-        for name, sql_type in spec.columns:
-            if sql_type == "BOOLEAN":
+            frame = read(list(paths))
+        for (name, sql_type), field in zip(spec.columns, schema):
+            if sql_type == "BOOLEAN" or parquet:
                 column = name.lower()
-                frame = frame.with_column(column, col(column).cast(pa.bool_()))
+                target = pa.bool_() if sql_type == "BOOLEAN" else field.type
+                frame = frame.with_column(column, col(column).cast(target))
         connection.register_view(relation, frame)
 
     def load_arrow(self, connection: DataFusionConnectionCompat, relation: str, table: pa.Table) -> None:

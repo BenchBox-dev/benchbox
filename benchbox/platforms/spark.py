@@ -23,6 +23,7 @@ from ._spark_helpers import (
     SPARK_AQE_KEYS,
     SparkLikeAdapterMixin,
     analyze_spark_table,
+    create_session_with_default_codecs,
     default_spark_driver_memory,
     get_spark_query_plan,
     list_spark_tables,
@@ -177,6 +178,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
     physical_identifier_case = "lower"
     timing_method = TIMING_METHOD_QUERY_ONLY
     _df_caching_supported = False
+    configures_delta_from_layout = True
 
     plan_capture_phase_eligible = True
 
@@ -426,7 +428,8 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         if self.disable_cache:
             conf["spark.sql.inMemoryColumnarStorage.enabled"] = "false"
 
-        if self.table_format == "delta":
+        reads_delta_data = self.requested_table_format == "delta" and self.table_format != "iceberg"
+        if self.table_format == "delta" or reads_delta_data:
             conf["spark.sql.extensions"] = "io.delta.sql.DeltaSparkSessionExtension"
             conf["spark.sql.catalog.spark_catalog"] = "org.apache.spark.sql.delta.catalog.DeltaCatalog"
 
@@ -489,7 +492,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
         try:
             borrowed = bool(getattr(self, "_validating_database", False)) and self._spark_session is not None
-            spark = builder.getOrCreate()
+            spark = create_session_with_default_codecs(builder, SparkSession, spark_conf)
             self._spark_session = spark
             self.capture_effective_session_config(spark, "session_created")
 

@@ -11,6 +11,7 @@ from benchbox.core.tpcdi.hooks import TPCDIHooks
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
 from benchbox.platforms.clickhouse.statements import prepare_clickhouse_statements
 from benchbox.sql_compat.rules.ddl_optimize.clickhouse_ddl_rewrites import LOWERCASE_IDENTIFIERS
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.dialect_utils import apply_rewrite
 
 if TYPE_CHECKING:
@@ -145,10 +146,12 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
         names = ", ".join(name for name, _ in columns)
         for path in paths:
             tagged = f", {_literal(path)} AS filename" if spec.filename else ""
-            client.execute(
-                f"INSERT INTO {relation} SELECT {names}{tagged} FROM file({_literal(path)}, 'CSV', {structure}) "
-                f"SETTINGS {', '.join(settings)}"
+            source = (
+                f"file({_literal(path)}, 'Parquet')"
+                if path.endswith(".parquet")
+                else f"file({_literal(path)}, 'CSV', {structure}) SETTINGS {', '.join(settings)}"
             )
+            client.execute(f"INSERT INTO {relation} SELECT {names}{tagged} FROM {source}")
 
     def load_arrow(self, connection: Any, relation: str, table: pa.Table) -> None:
         client = _client(connection)
@@ -158,7 +161,7 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
         client.execute(f"CREATE TABLE {relation} ({definition}) ENGINE = MergeTree ORDER BY tuple()")
         with tempfile.TemporaryDirectory() as scratch:
             path = Path(scratch) / "source.parquet"
-            parquet.write_table(table, path)
+            parquet.write_table(table, path, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE)
             client.execute(f"INSERT INTO {relation} SELECT * FROM file({_literal(str(path))}, 'Parquet')")
 
     def clone_table(self, connection: Any, table: str, clone: str) -> None:

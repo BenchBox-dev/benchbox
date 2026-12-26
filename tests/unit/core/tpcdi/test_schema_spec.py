@@ -318,14 +318,6 @@ DValue SNUM(15,5)
 
 STAGING_TABLE_NAMES = [
     "FinWire",
-    "WatchIncremental",
-    "DailyMarketIncremental",
-    "CashTransactionIncremental",
-    "HoldingIncremental",
-    "TradeIncremental",
-    "AccountIncremental",
-    "CustomerIncremental",
-    "ProspectIncremental",
     "BatchDate",
 ]
 
@@ -435,9 +427,6 @@ def test_money_and_quantity_columns_are_exact_numerics():
         "FactMarketHistory": ["Yield", "ClosePrice", "DayHigh", "DayLow", "Volume", "PERatio"],
         "DimSecurity": ["Dividend"],
         "Financial": ["FI_REVENUE", "FI_BASIC_EPS", "FI_OUT_BASIC"],
-        "TradeIncremental": ["bidprice", "tradeprice", "fee", "commission", "tax"],
-        "DailyMarketIncremental": ["dm_close", "dm_high", "dm_low"],
-        "CashTransactionIncremental": ["cash"],
     }
     types = {(t, name): column_type for t in TABLES for name, column_type, _ in actual_columns(t)}
     for table, names in money.items():
@@ -459,7 +448,6 @@ def test_flag_columns_follow_the_per_platform_rule(dialect):
     assert f"IsCurrent {flag_type} NOT NULL" in get_create_table_sql("DimAccount", dialect)
     assert f"CashFlag {flag_type} NOT NULL" in get_create_table_sql("DimTrade", dialect)
     assert f"isLowGrade {flag_type}" in get_create_table_sql("DimCompany", dialect)
-    assert f"cashflag {flag_type}" in get_create_table_sql("TradeIncremental", dialect)
 
 
 @pytest.mark.parametrize(

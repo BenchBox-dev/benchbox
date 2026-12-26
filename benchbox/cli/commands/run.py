@@ -62,8 +62,10 @@ from benchbox.cli.run_platform_resolution import (
     _build_data_organization_from_tuning as _build_data_organization_from_tuning,
     _check_benchmark_platform_compatibility,
     _check_platforms_status,
+    _organized_codec,
     _parse_plat_bench_options,
     _platform_option_config_entries,
+    _refuse_parquet_codec_for_delimited_files,
     _requested_layout_output,
     _resolve_data_organization_payload,
     _resolve_platform_mode,
@@ -77,6 +79,7 @@ from benchbox.cli.run_resolution import (
 )
 from benchbox.cli.shared import console, silence_output
 from benchbox.cli.system import SystemProfiler
+from benchbox.cli.tpcdi_inputs import print_tpcdi_notes, resolve_tpcdi_input_layout
 from benchbox.cli.tuning_resolver import (
     TuningMode,
     TuningResolution,
@@ -96,7 +99,6 @@ from benchbox.cli.tuning_runtime import (
 )
 from benchbox.core.config import DatabaseConfig
 from benchbox.core.constants import (
-    DEFAULT_OUTPUT_COMPRESSION_TYPE,
     NO_COMPRESSION_ENV_VAR,
     RUN_MODES,
     VALID_PHASES,
@@ -116,7 +118,7 @@ from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec
 from benchbox.core.tpcdi.run_gate import tpcdi_platform
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.utils.cloud_storage import is_cloud_path
-from benchbox.utils.compression import CompressionManager
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE, CompressionManager
 from benchbox.utils.datagen_backend import (
     DatagenBackendError,
     resolve_datagen_backend,
@@ -802,17 +804,28 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
 
     try:
         platform = resolve_platform_selector(s.platform_key) if s.platform_key else None
-        data_organization_payload = _apply_file_layout(
-            _resolve_data_organization_payload(
-                s.benchmark, s.presort, _build_data_organization_from_tuning(s.loaded_unified_config, platform)
-            ),
-            getattr(s, "file_layout", None),
-            platform,
-            _requested_layout_output(s.table_format_value, s.table_format_compression, s.presort),
-        )
+        tuning_payload = _build_data_organization_from_tuning(s.loaded_unified_config, platform)
+        tpcdi = str(s.benchmark or "").lower() == "tpcdi"
+        if tpcdi:
+            data_organization_payload = resolve_tpcdi_input_layout(s, tuning_payload, _env_disables_compression())
+        else:
+            data_organization_payload = _apply_file_layout(
+                _resolve_data_organization_payload(s.benchmark, s.presort, tuning_payload),
+                getattr(s, "file_layout", None),
+                platform,
+                _requested_layout_output(s.table_format_value, s.table_format_compression, s.presort),
+            )
     except ValueError as exc:
         console.print(f"[red]❌ {exc}[/red]")
         s.ctx.exit(1)
+    if data_organization_payload is not None:
+        if codec := (None if tpcdi else _organized_codec(s.table_format, getattr(s, "requested_compression", None))):
+            data_organization_payload["compression"] = s.table_format_compression = codec
+        if s.benchmark and normalize_benchmark_name(s.benchmark) == "datavault":
+            console.print(
+                "[yellow]⚠️ datavault organizes only its TPC-H source files; "
+                "the Data Vault tables are not organized.[/yellow]"
+            )
     s.data_organization_payload = data_organization_payload
     if data_organization_payload is None:
         os.environ.pop(DATA_ORGANIZATION_ENV, None)
@@ -938,6 +951,7 @@ def _resolve_run_request(
     if from_command_line:
         _apply_benchmark_default_scale(s)
         s.table_format_compression = _resolve_table_format_compression(s)
+        s.requested_compression = s.compression
     _apply_cli_adapter(s)
     _validate_initial_flags(s)
     _parse_plat_bench_options(s)
@@ -955,6 +969,8 @@ def _resolve_run_request(
     _check_benchmark_platform_compatibility(s)
     _resolve_tuning(s, non_interactive_override=tuning_non_interactive)
     _resolve_data_organization(s)
+    if from_command_line and s.data_organization_payload is None:
+        _refuse_parquet_codec_for_delimited_files(s)
     s.resolved_datagen_backend = resolve_datagen_backend(
         s.benchmark,
         requested=getattr(s, "datagen_backend", None),
@@ -1447,8 +1463,7 @@ def _direct_handle_result(
                 )
             else:
                 console.print(f"\n[green]✅ Benchmark completed: {result.validation_status}[/green]")
-            if getattr(result, "tpcdi", None):
-                console.print(f"Label: {official_mode_disclaimer('tpcdi')}", soft_wrap=True)
+            print_tpcdi_notes(result)
             for format_name, filepath in exported_files.items():
                 console.print(f"{format_name.upper()}: [dim]{filepath}[/dim]")
             _print_results_location(exported_files)
@@ -1919,7 +1934,8 @@ def _data_or_load_handle_result(
     default=None,
     help="Files of generated data: partition=TABLE.COLUMN (one directory per value, repeatable), "
     "parts=N (files of at most rows/N), max-partitions=N (default 1024). "
-    "Example: partition=orders.o_orderstatus,parts=4",
+    "Example: partition=orders.o_orderstatus,parts=4. TPC-DI takes sort=TABLE.COLUMN, "
+    "cluster=TABLE.COLUMN (two or more) and parts=N for its source files; the run is then not standard.",
 )
 @advanced_option(
     "--validation",

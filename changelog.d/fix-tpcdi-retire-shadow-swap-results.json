@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DI results from StarRocks and Doris now record that they publish tables with INSERT OVERWRITE. Earlier results, measured with a table swap that hid tables from other sessions, are no longer ranked."
+    }
+  ]
+}

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, TPCDIPlatformProfile, profile_for
+from benchbox.utils.duckdb_extensions import finish_unfinished_result
 
 if TYPE_CHECKING:
     from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
@@ -51,6 +52,20 @@ class TPCDIHooks:
         raise NotImplementedError(f"{self.platform} cannot export {table}")
 
 
+class DuckDBSessionHooks(TPCDIHooks):
+    def load_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:
+        finish_unfinished_result(connection)
+        connection.register(relation, connection.read_parquet(list(paths), filename=True))
+
+    def load_arrow(self, connection: Any, relation: str, table: Any) -> None:
+        finish_unfinished_result(connection)
+        connection.register(relation, table)
+
+    def drop_table(self, connection: Any, table: str) -> None:
+        finish_unfinished_result(connection)
+        connection.unregister(table)
+
+
 @dataclass(frozen=True)
 class TPCDIRuntime:
     profile: TPCDIPlatformProfile
@@ -65,4 +80,4 @@ class TPCDIRuntime:
 def default_runtime() -> TPCDIRuntime:
     profile = profile_for(DEFAULT_PLATFORM)
     assert profile is not None
-    return TPCDIRuntime(profile, TPCDIHooks())
+    return TPCDIRuntime(profile, DuckDBSessionHooks())

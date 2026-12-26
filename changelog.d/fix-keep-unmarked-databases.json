@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "lead": "BenchBox no longer deletes a local database it cannot tell it made.",
+      "text": "A DuckDB, SQLite or local ClickHouse database holding your own tables, such as `orders` and `customer`, could be taken for an unfinished benchmark database and deleted. BenchBox now marks the databases it loads and, without `--force datagen`, refuses to delete an unmarked one, leaving its contents as they were.",
+      "details": [
+        "Incomplete or incompatible databases made by earlier versions need `--force datagen` once.",
+        "Complete databases from earlier versions are still reused, except for TPC-DS, Write Primitives and Metadata Primitives. Earlier versions rebuilt those on every run, so they also need `--force datagen` once."
+      ]
+    }
+  ]
+}

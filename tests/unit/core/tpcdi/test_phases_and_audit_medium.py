@@ -4,6 +4,7 @@ import hashlib
 import json
 from unittest.mock import Mock
 
+import duckdb
 import pytest
 
 from benchbox.core.results.bundle_json_schema import build_result_bundle_schema
@@ -15,12 +16,18 @@ from benchbox.core.results.tpcdi_audit import legacy_tpcdi_note
 from benchbox.core.tpcdi import audit, benchmark as benchmark_module, phases
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import AuditResult
+from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+from benchbox.core.tpcdi.etl.staging import STEPS_BY_NAME, StepResult, load_batch
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_power import timed_row
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.reference_counts import REFERENCE_SOURCES
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
+from benchbox.core.tpcdi.sources import downsample, staging as source_staging
+from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.validation.bundle import find_public_path_leaks, validate_bundles
+from tests.fixtures.tpcdi_result import native_manifest
+from tests.integration._tpcdi_staging_outputs import customer_mgmt_digest
 from tests.unit.core.tpcdi.test_phases_and_audit import (
     StubRunner,
     measured_benchmark,
@@ -145,3 +152,103 @@ def test_tpcdi_evidence_and_metric_round_trip(measured_benchmark, tmp_path):
     assert any(message in error for error in validate_bundles([path])[0].errors)
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(payload, schema)
+
+
+def test_a_repeat_duckdb_run_initializes_its_database_again_and_keeps_a_users_table(tmp_path, monkeypatch):
+    monkeypatch.setattr(phases, "verify_staging", lambda _output_dir: native_manifest())
+    database = tmp_path / "warehouse.duckdb"
+
+    def run() -> TPCDIBenchmark:
+        adapter = DuckDBAdapter(database_path=str(database))
+        benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
+        adapter.benchmark_instance = benchmark
+        adapter.run_benchmark(benchmark, benchmark_name="tpcdi", test_execution_type="load_only")
+        return benchmark
+
+    assert run().take_initialization_record() is not None
+    with duckdb.connect(str(database)) as connection:
+        connection.execute("CREATE TABLE TradeRaw (a INTEGER)")
+        connection.execute("CREATE TABLE customer_notes AS SELECT 42 AS a")
+
+    assert run().take_initialization_record() is not None
+
+    with duckdb.connect(str(database)) as connection:
+        assert connection.execute("SELECT a FROM customer_notes").fetchall() == [(42,)]
+        assert connection.execute("SELECT count(*) FROM duckdb_tables() WHERE table_name = 'TradeRaw'").fetchone() == (
+            0,
+        )
+
+
+def test_completing_a_phase_logs_its_five_slowest_steps(caplog):
+    connection = duckdb.connect()
+    TPCDISchemaManager().create_schema(connection, "duckdb")
+    connection.execute("INSERT INTO DImessages VALUES (now(), 1, 'Phase', 'Batch one', 'Status', 'x')")
+    steps = tuple(
+        StepResult(STEPS_BY_NAME[name], 1, seconds)
+        for name, seconds in (
+            ("dim_date", 0.2),
+            ("dim_time", 0.9),
+            ("industry", 0.1),
+            ("status_type", 0.5),
+            ("tax_rate", 0.7),
+            ("trade_type", 0.3),
+        )
+    )
+
+    with caplog.at_level("INFO", logger=phases.__name__):
+        phases.complete_phase(connection, phases.HISTORICAL_PHASE, phases.HISTORICAL_BATCH, steps=steps)
+
+    assert [record.getMessage() for record in caplog.records if record.name == phases.__name__] == [
+        "TPC-DI historical_load slowest steps: dim_time (DimTime) 0.900s, tax_rate (TaxRate) 0.700s, "
+        "status_type (StatusType) 0.500s, trade_type (TradeType) 0.300s, dim_date (DimDate) 0.200s"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("create", "refusal"),
+    [
+        (
+            ("CREATE TABLE CustomerRaw AS SELECT 42 AS a",),
+            r"refusing to drop the database.*\(customerraw\)",
+        ),
+        (
+            ("CREATE VIEW CustomerRaw AS SELECT 42 AS a", "CREATE VIEW TradeIncremental AS SELECT 42 AS a"),
+            r"Not native tables: customerraw \(view\), tradeincremental \(view\)",
+        ),
+        (
+            ("CREATE TABLE CustomerRaw AS SELECT 42 AS a", "CREATE TABLE DimDate AS SELECT 7 AS a"),
+            r"refusing to drop the database.*\(customerraw\)",
+        ),
+        (
+            ('CREATE TABLE "CUSTOMERRAW" AS SELECT 42 AS a', 'CREATE TABLE "dimDATE" AS SELECT 7 AS a'),
+            r"refusing to drop the database.*\(customerraw\)",
+        ),
+    ],
+    ids=["table", "views", "beside-a-schema-name", "mixed-case"],
+)
+def test_a_database_holding_only_a_users_objects_under_staging_names_is_refused(tmp_path, create, refusal):
+    database = tmp_path / "warehouse.duckdb"
+    with duckdb.connect(str(database)) as connection:
+        for statement in create:
+            connection.execute(statement)
+    adapter = DuckDBAdapter(database_path=str(database))
+    adapter.benchmark_instance = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
+
+    with pytest.raises(RuntimeError, match=refusal):
+        adapter.handle_existing_database(database_path=str(database))
+
+    with duckdb.connect(str(database)) as connection:
+        assert connection.execute("SELECT a FROM CustomerRaw").fetchall() == [(42,)]
+        if any("date" in statement.lower() for statement in create):
+            assert connection.execute("SELECT a FROM DimDate").fetchall() == [(7,)]
+
+
+@pytest.mark.data_generation
+def test_customer_rows_at_scale_factor_001_match_the_recorded_digest(tmp_path):
+    source_staging.generate(3, tmp_path / "sf3")
+    downsample.downsample(tmp_path / "sf3", tmp_path / "sf001", 0.01)
+    connection = duckdb.connect()
+
+    load_batch(connection, tmp_path / "sf001", 1, steps=[STEPS_BY_NAME["customer_mgmt"]])
+
+    assert customer_mgmt_digest(connection) == "bb86ccd4ed3a3edee5b4e4eeb7181ad671b0f62332b3e0174e1d667f5afa46f9"

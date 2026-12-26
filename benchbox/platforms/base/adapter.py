@@ -630,6 +630,7 @@ class PlatformAdapter(
             self.capture_plans,
             existing_errors=list(self.plan_capture_errors),
             scope=self.plan_capture_scope,
+            unrecorded_error=self._unrecorded_plan_error,
         )
 
     @staticmethod
@@ -1189,6 +1190,8 @@ class PlatformAdapter(
     def _setup_fresh_database_phases(self, benchmark, connection: Any, effective_tuning_config) -> tuple:
         benchmark_schema_loader = self._benchmark_schema_loader(benchmark)
         data_dir = Path(benchmark.output_dir) if hasattr(benchmark, "output_dir") else Path(".")
+
+        self.write_database_marker(connection)
 
         if self.table_mode == "external":
             return self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)

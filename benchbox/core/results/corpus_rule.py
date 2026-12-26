@@ -13,7 +13,7 @@ from fractions import Fraction
 from functools import cache
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, NamedTuple
 
 DATA_PATH = Path(__file__).with_name("corpus_rule_data.json")
 RETAINED_OBT_NO_REFERENCE_DIGESTS = frozenset(
@@ -145,6 +145,8 @@ HELD_GATEWAY_ROUTED = "gateway_routed"
 HELD_UNVERIFIED_NATIVE_QUERY_GENERATOR = "unverified_native_query_generator"
 HELD_KNOWN_DEFECT = "known_defect"
 HELD_FAILED_VALIDATION = "failed_validation"
+HELD_RETIRED_XML_READER = "retired_xml_reader"
+HELD_RETIRED_TABLE_PUBLICATION = "retired_table_publication"
 
 BAND_STANDARD = "standard"
 BAND_SUBSCALE = "subscale"
@@ -212,6 +214,33 @@ HELD_LABELS = {
 }
 
 
+class RetiredStrategy(NamedTuple):
+    platform: str | None
+    field: str
+    value: str
+    held_reason: str
+    label: str
+
+
+_RETIRED_PUBLICATION_LABEL = (
+    "Not ranked: published its tables by swapping them, which hid them from other sessions; "
+    "not comparable with current results"
+)
+RETIRED_STRATEGIES = (
+    RetiredStrategy(
+        None,
+        "xml",
+        "webbed",
+        HELD_RETIRED_XML_READER,
+        "Not ranked: measured with an XML reader BenchBox no longer uses; not comparable with current results",
+    ),
+    RetiredStrategy("starrocks", "apply", "shadow_swap", HELD_RETIRED_TABLE_PUBLICATION, _RETIRED_PUBLICATION_LABEL),
+    RetiredStrategy("doris", "apply", "shadow_swap", HELD_RETIRED_TABLE_PUBLICATION, _RETIRED_PUBLICATION_LABEL),
+)
+RETIRED_HELD_REASONS = frozenset(row.held_reason for row in RETIRED_STRATEGIES)
+HELD_LABELS.update({row.held_reason: row.label for row in RETIRED_STRATEGIES})
+
+
 def derived_results_disclaimer(benchmark: str) -> str:
     return (
         f"Derived from {benchmark}. These results do not comply with the {benchmark} Specification "
@@ -234,6 +263,7 @@ class Facts:
     unverified_native_query_generator: bool = False
     tpcdi_problems: tuple[str, ...] | None = None
     median_of_runs: int | None = None
+    retired_strategy: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1156,10 +1186,9 @@ def _tpcdi_provenance_problems(
     problems = []
     etl = _mapping(block.get("etl"))
     profile = _mapping(rule.get("tpcdi_etl"))
-    shipped = _by_platform_mode(profile.get("strategies"))
     recorded, named = _platform_key(etl.get("platform")), _platform_key(platform)
     agreed = ("platform" not in etl or bool(recorded)) and not (recorded and named and recorded != named)
-    expected = _mapping(shipped.get((recorded or named, mode))) if agreed else {}
+    accepted = _accepted_for(profile.get("accepted_strategies"), recorded or named, mode) if agreed else []
     strategies = _mapping(etl.get("strategies"))
     departures = etl.get("departures_kept")
     digest = etl.get("sql_sha256")
@@ -1170,8 +1199,7 @@ def _tpcdi_provenance_problems(
             profile
             and agreed
             and all(etl.get(key) == profile[key] for key in ("base", "canonical_dialect"))
-            and expected
-            and all(strategies.get(key) == value for key, value in expected.items())
+            and any(all(strategies.get(key) == value for key, value in labels.items()) for labels in accepted)
             and isinstance(departures, list)
             and all(isinstance(departure, str) for departure in departures)
             and sorted(departures) == sorted(profile["departures_kept"])
@@ -1237,6 +1265,8 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
     problems.extend(_tpcdi_visibility_schedule_problems(visibility, _mapping(block.get("timing"))))
     problems.extend(_tpcdi_timing_problems(data, block))
     problems.extend(_tpcdi_source_problems(data, block, _mapping(rule.get("tpcdi_source"))))
+    if _mapping(block.get("source")).get("input_layout") is not None:
+        problems.append("The ETL read a tuned copy of the source files; the run is not a standard TPC-DI result.")
     if _mapping(block.get("source")).get("staging_unchanged") is not True:
         problems.append("The DIGen staging files were not shown unchanged after loading.")
     generation_hash = benchmark.get("data_generation_hash")
@@ -1349,11 +1379,17 @@ def _held_reason(facts: Facts) -> str | None:
         return HELD_KNOWN_DEFECT
     if facts.validation_failed:
         return HELD_FAILED_VALIDATION
+    if facts.retired_strategy:
+        return facts.retired_strategy
     return None
 
 
 def _hold(outcome: Outcome, reason: str, *, validation_failed: bool = False) -> Outcome:
-    keeps_admission = reason == HELD_KNOWN_DEFECT and not validation_failed and outcome.class_name != CLASS_UNDETERMINED
+    keeps_admission = (
+        reason in (HELD_KNOWN_DEFECT, *RETIRED_HELD_REASONS)
+        and not validation_failed
+        and outcome.class_name != CLASS_UNDETERMINED
+    )
     return replace(
         outcome,
         public_admission=keeps_admission and outcome.public_admission,
@@ -1709,6 +1745,20 @@ def median_run_count(data: Mapping[str, Any]) -> int | None:
     return count
 
 
+def _retired_strategy(data: Mapping[str, Any], benchmark: Mapping[str, Any]) -> str | None:
+    etl = _mapping(_mapping(benchmark.get("tpcdi")).get("etl"))
+    strategies = _mapping(etl.get("strategies"))
+    platform = _platform_key(etl.get("platform") or _mapping(data.get("platform")).get("name"))
+    return next(
+        (
+            row.held_reason
+            for row in RETIRED_STRATEGIES
+            if strategies.get(row.field) == row.value and (row.platform is None or row.platform == platform)
+        ),
+        None,
+    )
+
+
 def facts_from_result(
     data: Mapping[str, Any],
     *,
@@ -1751,6 +1801,7 @@ def facts_from_result(
         measured_iterations=len(_measured_iterations(data)) or None,
         tpcdi_problems=tpcdi_evidence_problems(data) if normalize_benchmark_id(benchmark_id) == "tpcdi" else None,
         median_of_runs=median_run_count(data),
+        retired_strategy=_retired_strategy(data, benchmark),
     )
 
 

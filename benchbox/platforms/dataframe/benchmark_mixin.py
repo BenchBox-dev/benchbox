@@ -535,11 +535,10 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         monitor: Any | None = None,
         **run_config: Any,
     ) -> BenchmarkResults:
+        from benchbox.core.run_service import RunRefusedError
+
         phases = phases or DataFramePhases()
-        if isinstance(options, dict):
-            options = DataFrameRunOptions(**options)
-        else:
-            options = options or DataFrameRunOptions()
+        options = DataFrameRunOptions(**options) if isinstance(options, dict) else options or DataFrameRunOptions()
 
         if benchmark_config is None:
             benchmark_config = self._extract_benchmark_config(benchmark, run_config)
@@ -713,7 +712,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     capture_errors=capture_errors,
                 )
 
-        except (PlanCaptureError, RunTimeoutError):
+        except (PlanCaptureError, RunTimeoutError, RunRefusedError):
             raise
         except Exception as e:
             logger.error(f"DataFrame benchmark failed: {e}")
@@ -1085,10 +1084,16 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             logger.info(f"Using prepared data: {len(prepared_paths)} tables")
             return prepared_paths
 
+        from benchbox.core.run_service import refuse_organized_parquet
+
+        refuse_organized_parquet(platform_name, "dataframe", benchmark_instance)
+
         data_paths = self._resolve_data_paths(benchmark_instance, data_dir, options, loader)
 
         if not data_paths:
             raise ValueError("No data source available. Either provide data_dir or generate data first.")
+
+        refuse_organized_parquet(platform_name, "dataframe", benchmark_instance, data_paths.values())
 
         if options.prefer_parquet:
             data_paths = _prepare_data_or_raise()

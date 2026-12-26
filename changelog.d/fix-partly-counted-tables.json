@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed TPC-H and TPC-DS data validation skipping the row check of a table when only some of its files had a recorded row count. Such data is now regenerated."
+    }
+  ]
+}

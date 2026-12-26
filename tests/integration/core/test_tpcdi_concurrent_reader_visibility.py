@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import functools
 import os
 import re
+import shutil
 import threading
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -15,8 +18,12 @@ import pytest
 from benchbox.core.tpcdi import phases
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.etl import apply, staging as staging_module
+from benchbox.core.tpcdi.etl.ingest_spec import parse_ingest_spec
+from benchbox.core.tpcdi.etl.render import render_sql
+from benchbox.core.tpcdi.etl.staging import ETL_DIR
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import profile_for
+from benchbox.core.tpcdi.schema import TABLES
 from benchbox.utils.clock import mono_time
 
 pytestmark = [
@@ -26,11 +33,13 @@ pytestmark = [
     pytest.mark.tpcdi,
 ]
 
-DATAFRAME_ENGINES = ["polars", "datafusion", "pandas"]
+DATAFRAME_ENGINES = ["polars", "datafusion", "pandas", "dask", "pyspark"]
 
 SCALE = 0.01
 BATCH = 2
 MINIMUM_OVERLAPPING_READS = 20
+EXCHANGE_READS = 8_000
+EXCHANGE_READERS = 4
 PARK_TIMEOUT_SECONDS = 120
 
 CURRENT_ROWS = "sum(CASE WHEN iscurrent THEN 1 ELSE 0 END)"
@@ -71,6 +80,11 @@ MARKER_INSERT = (
 )
 State = tuple[tuple[Any, ...], ...]
 Query = Callable[[str], tuple[Any, ...]]
+
+
+@pytest.fixture(autouse=True)
+def own_spark_environment(spark_runtime_environment):
+    return None
 
 
 def read_state(query: Query) -> State:
@@ -244,20 +258,43 @@ class Warehouse:
         )
 
 
+SHAPE_CHECKED_PLATFORMS = frozenset({"databend", "duckdb", "ducklake", "gizmosql", "hardcharger"})
+PREPARING_PLATFORMS = frozenset({"duckdb", "ducklake", "gizmosql", "hardcharger"})
+PREPARED_TABLE = "DimAccount"
+
+
+def table_shapes(hooks: TPCDIHooks, session: Any) -> dict[str, list[tuple[Any, ...]]]:
+    if hooks.platform not in SHAPE_CHECKED_PLATFORMS:
+        return {}
+    return {table: [tuple(row) for row in hooks.execute(session, f"DESCRIBE {table}").fetchall()] for table in TABLES}
+
+
 @contextmanager
 def loaded_warehouse(
-    hooks: TPCDIHooks, connection: Any, staging: Path, *, extensions: bool, spell: Callable[[str], str] = str
+    hooks: TPCDIHooks, connection: Any, staging: Path, *, spell: Callable[[str], str] = str
 ) -> Iterator[Warehouse]:
     profile = profile_for(hooks.platform)
     assert profile is not None
     runtime = TPCDIRuntime(profile, hooks)
     phases.run_initialization(connection, runtime=runtime)
-    phases.run_historical_load(
-        hooks.writer_session(connection), staging, allow_third_party_extensions=extensions, runtime=runtime
-    )
+    phases.run_historical_load(hooks.writer_session(connection), staging, runtime=runtime)
     session = hooks.visibility_session(connection)
     try:
+        before = table_shapes(hooks, session)
+        prepare = hooks.platform in PREPARING_PLATFORMS
+        if prepare:
+            hooks.execute(session, f"PREPARE shape_probe AS SELECT * FROM {PREPARED_TABLE}")
         yield Warehouse(hooks, connection, runtime, session, spell)
+        after = table_shapes(hooks, session)
+        changed = [
+            (table, old[:3], new[:3])
+            for table in before
+            for old, new in zip(before[table], after[table], strict=True)
+            if old != new
+        ]
+        assert not changed, f"{len(changed)} columns changed: {changed[:12]}"
+        if prepare:
+            assert hooks.execute(session, "EXECUTE shape_probe").fetchall()
     finally:
         if hasattr(session, "close"):
             session.close()
@@ -304,8 +341,81 @@ def duckdb_engine(tmp_path: Path) -> tuple[TPCDIHooks, Any]:
     pytest.importorskip("duckdb")
     from benchbox.platforms.duckdb import DuckDBAdapter
 
-    adapter = DuckDBAdapter(database_path=str(tmp_path / "tpcdi.duckdb"), allow_third_party_extensions=True)
+    adapter = DuckDBAdapter(database_path=str(tmp_path / "tpcdi.duckdb"))
     return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
+@pytest.fixture(scope="module")
+def trino_staging() -> Iterator[Path]:
+    mounted = os.environ.get("BENCHBOX_DATA_DIR")
+    if not mounted:
+        if os.environ.get("BENCHBOX_REQUIRE_TRINO"):
+            pytest.fail("BENCHBOX_DATA_DIR must name the directory mounted into the Trino server")
+        pytest.skip("BENCHBOX_DATA_DIR does not name a directory mounted into a Trino server")
+    output = Path(mounted) / f"tpcdi-reader-{uuid.uuid4().hex}"
+    output.mkdir()
+    try:
+        yield TPCDIBenchmark(scale_factor=SCALE, output_dir=output).generate_source_data().output_dir
+    finally:
+        shutil.rmtree(output, ignore_errors=True)
+
+
+def trino_engine() -> tuple[TPCDIHooks, Any]:
+    trino = pytest.importorskip("trino")
+    from benchbox.platforms.trino import TrinoAdapter
+
+    probe = trino.dbapi.connect(host="localhost", port=18080, user="benchbox", catalog="iceberg")
+    try:
+        probe.cursor().execute("SELECT 1").fetchall()
+    except (trino.exceptions.TrinoConnectionError, trino.exceptions.HttpError) as error:
+        if os.environ.get("BENCHBOX_REQUIRE_TRINO"):
+            raise
+        pytest.skip(f"no trino server: {error}")
+    finally:
+        probe.close()
+    adapter = TrinoAdapter(port=18080, catalog="iceberg", schema="tpcdi_reader", source_catalog="hive")
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
+def ducklake_engine(tmp_path: Path) -> tuple[TPCDIHooks, Any]:
+    pytest.importorskip("duckdb")
+    from benchbox.platforms.ducklake import DuckLakeAdapter
+
+    adapter = DuckLakeAdapter(
+        metadata_path=str(tmp_path / "lake.ducklake"),
+        data_path=str(tmp_path / "lake_data"),
+    )
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
+def hardcharger_engine() -> tuple[TPCDIHooks, Any]:
+    from benchbox.core.tpcdi.ci_cells import CI_PLATFORM_OPTIONS
+    from benchbox.platforms.hardcharger import HardchargerAdapter
+
+    options = dict(option.split("=", 1) for option in CI_PLATFORM_OPTIONS["hardcharger"])
+    adapter = HardchargerAdapter(**options)
+    try:
+        connection = adapter.create_connection()
+    except Exception as error:
+        if os.environ.get("BENCHBOX_REQUIRE_HARDCHARGER"):
+            raise
+        pytest.skip(f"no Hardcharger server: {error}")
+    return adapter.tpcdi_hooks(), connection
+
+
+def gizmosql_engine() -> tuple[TPCDIHooks, Any]:
+    from benchbox.core.tpcdi.ci_cells import CI_PLATFORM_OPTIONS
+    from benchbox.platforms.gizmosql import GizmoSQLAdapter
+
+    options = dict(option.split("=", 1) for option in CI_PLATFORM_OPTIONS["gizmosql"])
+    adapter = GizmoSQLAdapter(**options)
+    try:
+        connection = adapter.create_connection()
+    except Exception as error:
+        if os.environ.get("BENCHBOX_REQUIRE_GIZMOSQL"):
+            raise
+        pytest.skip(f"no GizmoSQL server: {error}")
+    return adapter.tpcdi_hooks(), connection
 
 
 def server_engine(platform: str) -> tuple[TPCDIHooks, Any]:
@@ -336,6 +446,10 @@ def server_engine(platform: str) -> tuple[TPCDIHooks, Any]:
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 
+class RecorderReentered(BaseException):
+    pass
+
+
 class Recorder:
     def __init__(self, query: Query, insert_marker: Callable[[], None] | None = None) -> None:
         self.query = query
@@ -343,8 +457,18 @@ class Recorder:
         self.snapshots: list[tuple[str, dict[str, tuple[Any, ...]]]] = []
         self.problems: list[str] = []
         self.markers = 0
+        self.recording = False
 
     def __call__(self, where: str) -> None:
+        if self.recording:
+            raise RecorderReentered(f"{where}: the recorder's own query started another reader pass")
+        self.recording = True
+        try:
+            self.record(where)
+        finally:
+            self.recording = False
+
+    def record(self, where: str) -> None:
         states = {}
         for table in reversed(FINGERPRINTS):
             try:
@@ -384,6 +508,13 @@ class Recorder:
         if self.insert_marker is not None:
             (kept,) = self.query(f"SELECT count(*) FROM dimessages WHERE messagesource = '{MARKER}'")
             assert kept == self.markers, f"{self.markers - kept} of {self.markers} rows added by the reader were lost"
+
+
+def test_a_recorder_that_reads_through_itself_fails_at_once():
+    recorder = Recorder(lambda sql: recorder("inside a publication"))
+
+    with pytest.raises(RecorderReentered):
+        recorder("before publishing")
 
 
 def record_between_steps(recorder: Recorder, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -440,7 +571,7 @@ def test_datafusion_reader_without_the_harness_lock_follows_the_specification(st
     hooks, connection = datafusion()
     from datafusion.catalog import Catalog, Schema
 
-    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
         recorder = Recorder(warehouse.unlocked_query, lambda: warehouse.session.execute(MARKER_INSERT))
         record_between_steps(recorder, monkeypatch)
         targets = [
@@ -458,7 +589,7 @@ def test_datafusion_reader_without_the_harness_lock_follows_the_specification(st
 def test_clickhouse_local_reader_without_the_harness_lock_follows_the_specification(staging, tmp_path, monkeypatch):
     hooks, connection = clickhouse_local(tmp_path)
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             recorder = Recorder(warehouse.unlocked_query, lambda: warehouse.session.client.execute(MARKER_INSERT))
             record_between_steps(recorder, monkeypatch)
             inside = record_inside_publication(hooks, recorder, [(connection, "execute")], monkeypatch)
@@ -471,7 +602,7 @@ def test_clickhouse_local_reader_without_the_harness_lock_follows_the_specificat
 def test_duckdb_reader_inside_each_transaction_follows_the_specification(staging, tmp_path, monkeypatch):
     hooks, connection = duckdb_engine(tmp_path)
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=True) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             recorder = Recorder(warehouse.unlocked_query, lambda: warehouse.session.execute(MARKER_INSERT))
             record_between_steps(recorder, monkeypatch)
             execute = hooks.execute
@@ -492,7 +623,7 @@ def test_duckdb_reader_inside_each_transaction_follows_the_specification(staging
 def test_server_reader_inside_each_transaction_follows_the_specification(platform, staging, monkeypatch):
     hooks, connection = server_engine(platform)
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             recorder = Recorder(warehouse.unlocked_query, lambda: warehouse.session.execute(MARKER_INSERT))
             record_between_steps(recorder, monkeypatch)
             execute = hooks.execute
@@ -519,6 +650,14 @@ def dataframe_context(engine: str) -> Any:
         from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 
         return PandasDataFrameAdapter().create_etl_context()
+    if engine == "dask":
+        from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+
+        return DaskDataFrameAdapter().create_etl_context()
+    if engine == "pyspark":
+        from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
+
+        return PySparkDataFrameAdapter().create_context()
     from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 
     return DataFusionDataFrameAdapter().create_context()
@@ -530,7 +669,8 @@ def delta_warehouse(engine: str, staging: Path, root: Path) -> Iterator[tuple[An
     pytest.importorskip("duckdb")
     from benchbox.core.tpcdi.dataframe.power import PowerRun
 
-    run = PowerRun(dataframe_context(engine), staging, root)
+    context = dataframe_context(engine)
+    run = PowerRun(context, staging, root)
     session = None
     try:
         run.initialize()
@@ -546,6 +686,8 @@ def delta_warehouse(engine: str, staging: Path, root: Path) -> Iterator[tuple[An
         if session is not None:
             session.close()
         run.close()
+        if engine == "dask":
+            context.adapter.close()
 
 
 @pytest.mark.parametrize("engine", DATAFRAME_ENGINES)
@@ -568,7 +710,7 @@ def test_delta_reader_between_table_commits_follows_the_specification(engine, st
 def test_datafusion_reader_sees_each_step_only_before_or_after_a_shadow_swap(staging, monkeypatch, capsys):
     hooks, connection = datafusion()
     park = Park()
-    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
         park_before_publication(hooks, park, monkeypatch)
         observation = observe(warehouse.write(staging), warehouse.read, park)
     report(capsys, "datafusion", observation, assert_each_step_is_seen_only_before_or_after(observation))
@@ -580,7 +722,7 @@ def test_clickhouse_local_reader_sees_each_step_only_before_or_after_a_shadow_sw
     hooks, connection = clickhouse_local(tmp_path)
     park = Park()
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             park_before_publication(hooks, park, monkeypatch)
             observation = observe(warehouse.write(staging), warehouse.read, park)
     finally:
@@ -592,7 +734,7 @@ def test_duckdb_reader_sees_each_step_only_before_or_after_a_transaction(staging
     hooks, connection = duckdb_engine(tmp_path)
     park = Park()
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=True) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             park_before_commit(hooks, park, monkeypatch)
             observation = observe(warehouse.write(staging), warehouse.read, park)
     finally:
@@ -605,7 +747,7 @@ def test_server_reader_sees_each_step_only_before_or_after_a_transaction(platfor
     hooks, connection = server_engine(platform)
     park = Park()
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             park_before_commit(hooks, park, monkeypatch)
             observation = observe(warehouse.write(staging), warehouse.read, park)
     finally:
@@ -646,7 +788,7 @@ def test_datafusion_failed_publication_leaves_the_state_unchanged(staging, monke
     hooks, connection = datafusion()
     from datafusion.catalog import Catalog
 
-    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
 
         def fail(*args: Any) -> None:
             raise RuntimeError("injected publication failure")
@@ -658,7 +800,7 @@ def test_datafusion_failed_publication_leaves_the_state_unchanged(staging, monke
 def test_clickhouse_local_failed_publication_leaves_the_state_unchanged(staging, tmp_path, monkeypatch):
     hooks, connection = clickhouse_local(tmp_path)
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             execute = connection.execute
             failed: list[str] = []
 
@@ -672,6 +814,40 @@ def test_clickhouse_local_failed_publication_leaves_the_state_unchanged(staging,
             assert_a_failed_publication_changes_nothing(warehouse, staging)
     finally:
         connection.close()
+
+
+def assert_a_failed_append_changes_nothing(
+    warehouse: Warehouse, staging: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hooks = warehouse.hooks
+    publish, execute = hooks.publish, hooks.execute
+    states: list[State] = []
+
+    def alerts() -> int:
+        query = "SELECT count(*) FROM DImessages WHERE MessageType = 'Alert'"
+        return execute(warehouse.connection, query).fetchone()[0]
+
+    published_alerts = [alerts()]
+
+    def failing_append(connection: Any, sql: str, parameters: Any = None) -> Any:
+        if sql.lower().startswith("insert into dimessages select"):
+            raise RuntimeError("injected publication failure")
+        return execute(connection, sql, parameters)
+
+    def publish_with_a_failing_append(connection: Any, swaps: Any) -> None:
+        if "dimessages" not in {table.lower() for table in swaps}:
+            publish(connection, swaps)
+            published_alerts.append(alerts())
+            return None
+        states.append(warehouse.read())
+        monkeypatch.setattr(hooks, "execute", failing_append)
+        publish(connection, swaps)
+
+    monkeypatch.setattr(hooks, "publish", publish_with_a_failing_append)
+    with pytest.raises(RuntimeError, match="injected"):
+        warehouse.write(staging)()
+    assert warehouse.read() == states[0]
+    assert alerts() == published_alerts[-1]
 
 
 def fail_in_the_third_atomic_step(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -708,14 +884,14 @@ def fail_mid_batch(warehouse: Warehouse, staging: Path, monkeypatch: pytest.Monk
 
 def test_datafusion_mid_batch_failure_keeps_the_committed_steps(staging, monkeypatch):
     hooks, connection = datafusion()
-    with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
         fail_mid_batch(warehouse, staging, monkeypatch)
 
 
 def test_clickhouse_local_mid_batch_failure_keeps_the_committed_steps(staging, tmp_path, monkeypatch):
     hooks, connection = clickhouse_local(tmp_path)
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             fail_mid_batch(warehouse, staging, monkeypatch)
     finally:
         connection.close()
@@ -724,7 +900,7 @@ def test_clickhouse_local_mid_batch_failure_keeps_the_committed_steps(staging, t
 def test_duckdb_mid_batch_failure_keeps_the_committed_steps(staging, tmp_path, monkeypatch):
     hooks, connection = duckdb_engine(tmp_path)
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=True) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             fail_mid_batch(warehouse, staging, monkeypatch)
     finally:
         connection.close()
@@ -734,7 +910,7 @@ def test_duckdb_mid_batch_failure_keeps_the_committed_steps(staging, tmp_path, m
 def test_server_mid_batch_failure_keeps_the_committed_steps(platform, staging, monkeypatch):
     hooks, connection = server_engine(platform)
     try:
-        with loaded_warehouse(hooks, connection, staging, extensions=False) as warehouse:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
             fail_mid_batch(warehouse, staging, monkeypatch)
     finally:
         connection.close()
@@ -780,10 +956,11 @@ def test_delta_mid_batch_failure_keeps_the_committed_tables(engine, staging, tmp
 
 
 @dataclass(frozen=True)
-class StarRocks:
+class MySqlWireEngine:
     hooks: TPCDIHooks
     connection: Any
     reader: Any
+    open_reader: Callable[[], Any]
 
     def spell(self, sql: str) -> str:
         with self.reader.cursor() as cursor:
@@ -807,111 +984,560 @@ class StarRocks:
 
     @contextmanager
     def warehouse(self, staging: Path) -> Iterator[Warehouse]:
-        with loaded_warehouse(self.hooks, self.connection, staging, extensions=False, spell=self.spell) as warehouse:
+        with loaded_warehouse(self.hooks, self.connection, staging, spell=self.spell) as warehouse:
             yield warehouse
 
 
-@pytest.fixture
-def starrocks() -> Iterator[StarRocks]:
+@pytest.fixture(
+    params=[
+        pytest.param("starrocks", marks=pytest.mark.live_starrocks),
+        pytest.param("doris", marks=pytest.mark.live_doris),
+    ]
+)
+def mysql_wire(request) -> Iterator[MySqlWireEngine]:
     pymysql = pytest.importorskip("pymysql")
+    from benchbox.platforms.doris import DorisAdapter
     from benchbox.platforms.starrocks import StarRocksAdapter
     from tests.integration.platforms.conftest import skip_unless_docker_service
 
-    port = int(os.getenv("STARROCKS_HOST_PORT", "19030"))
-    if not os.environ.get("BENCHBOX_REQUIRE_STARROCKS"):
-        skip_unless_docker_service("localhost", port, platform="StarRocks")
-    adapter = StarRocksAdapter(
+    database = f"tpcdi_reader_{uuid.uuid4().hex[:8]}"
+    if request.param == "starrocks":
+        port = int(os.getenv("STARROCKS_HOST_PORT", "19030"))
+        http_port = int(os.getenv("STARROCKS_HTTP_PORT", "18040"))
+        if not os.environ.get("BENCHBOX_REQUIRE_STARROCKS"):
+            skip_unless_docker_service("localhost", port, platform="StarRocks")
+        adapter = StarRocksAdapter(host="localhost", port=port, http_port=http_port, database=database)
+    else:
+        port = int(os.getenv("DORIS_HOST_PORT", "19031"))
+        if not os.environ.get("BENCHBOX_REQUIRE_DORIS"):
+            skip_unless_docker_service("localhost", port, platform="Doris")
+        adapter = DorisAdapter(
+            host="localhost",
+            port=port,
+            http_port=int(os.getenv("DORIS_HTTP_PORT", "18030")),
+            be_http_port=int(os.getenv("DORIS_BE_HTTP_PORT", "18040")),
+            database=database,
+        )
+    connection = adapter.create_connection()
+    open_reader = functools.partial(
+        pymysql.connect,
         host="localhost",
         port=port,
-        http_port=int(os.getenv("STARROCKS_HTTP_PORT", "18040")),
-        database=f"tpcdi_reader_{uuid.uuid4().hex[:8]}",
+        user="root",
+        password="",
+        database=adapter.database,
+        autocommit=True,
     )
-    connection = adapter.create_connection()
-    reader = pymysql.connect(
-        host="localhost", port=port, user="root", password="", database=adapter.database, autocommit=True
-    )
+    reader = open_reader()
     try:
-        yield StarRocks(adapter.tpcdi_hooks(), connection, reader)
+        yield MySqlWireEngine(adapter.tpcdi_hooks(), connection, reader, open_reader)
     finally:
         reader.close()
         connection.close()
         adapter.drop_database()
 
 
-@pytest.mark.live_starrocks
-def test_starrocks_table_exchange_never_hides_the_table_from_another_connection(starrocks):
-    hooks, connection = starrocks.hooks, starrocks.connection
-    hooks.execute(connection, "CREATE TABLE exchanged PROPERTIES('replication_num' = '1') AS SELECT 1 AS x")
-    reads: list[Any] = []
+def create_version(mysql_wire: MySqlWireEngine, table: str, version: int) -> None:
+    mysql_wire.hooks.execute(
+        mysql_wire.connection,
+        f"CREATE TABLE {table} PROPERTIES('replication_num' = '1') AS SELECT {version} AS x",
+    )
+    for _ in range(version - 1):
+        mysql_wire.hooks.execute(mysql_wire.connection, f"INSERT INTO {table} VALUES ({version})")
+    assert mysql_wire.query(f"SELECT count(*), min(x), max(x) FROM {table}") == (version, version, version)
+
+
+def test_mysql_wire_table_overwrite_never_hides_or_mixes_the_table_for_other_connections(mysql_wire):
+    hooks, connection = mysql_wire.hooks, mysql_wire.connection
+    for table, version in (("exchanged", 1), ("exchanged_one", 1), ("exchanged_two", 2)):
+        create_version(mysql_wire, table, version)
+    statements = [
+        hooks.overwrite_statement(connection, "exchanged", source) for source in ("exchanged_two", "exchanged_one")
+    ]
+    reads: list[list[Any]] = [[] for _ in range(EXCHANGE_READERS)]
     stop = threading.Event()
 
-    def read() -> None:
-        while not stop.is_set():
-            try:
-                reads.append(starrocks.query("SELECT count(*) FROM exchanged"))
-            except Exception as error:
-                reads.append(error)
+    def read(results: list[Any]) -> None:
+        reader = mysql_wire.open_reader()
+        try:
+            while not stop.is_set():
+                try:
+                    with reader.cursor() as cursor:
+                        cursor.execute("SELECT count(*), min(x), max(x) FROM exchanged")
+                        results.append(cursor.fetchone())
+                except Exception as error:
+                    results.append(("error", time.strftime("%H:%M:%S UTC", time.gmtime()), *error.args))
+        finally:
+            reader.close()
 
-    reader = threading.Thread(target=read)
-    reader.start()
+    readers = [threading.Thread(target=read, args=(results,)) for results in reads]
+    for reader in readers:
+        reader.start()
     try:
-        for _ in range(50):
-            hooks.clone_table(connection, "exchanged", "exchanged__shadow")
-            hooks.publish(connection, {"exchanged": "exchanged__shadow"})
+        published = 0
+        while sum(map(len, reads)) < EXCHANGE_READS and all(reader.is_alive() for reader in readers):
+            hooks.execute(connection, statements[published % 2])
+            published += 1
     finally:
         stop.set()
-        reader.join()
+        for reader in readers:
+            reader.join()
 
-    assert len(reads) >= MINIMUM_OVERLAPPING_READS
-    failures = [read for read in reads if read != (1,)]
-    assert not failures, f"{len(failures)} of {len(reads)} reads failed, first: {failures[0]!r}"
+    total = sum(map(len, reads))
+    failures = [read for results in reads for read in results if read not in ((1, 1, 1), (2, 2, 2))]
+    assert total >= EXCHANGE_READS
+    assert not failures, f"{len(failures)} of {total} reads failed, first five: {failures[:5]!r}"
 
 
-@pytest.mark.live_starrocks
-def test_starrocks_reader_on_a_separate_connection_follows_the_specification(starrocks, staging, monkeypatch):
-    with starrocks.warehouse(staging) as warehouse:
-        recorder = Recorder(starrocks.query, lambda: starrocks.execute(MARKER_INSERT))
+@pytest.mark.parametrize("failing_write", range(4), ids=["first", "second", "third", "message_append"])
+def test_mysql_wire_publication_that_fails_at_any_write_restores_every_table(mysql_wire, monkeypatch, failing_write):
+    hooks, connection = mysql_wire.hooks, mysql_wire.connection
+    tables = ("first_target", "second_target", "third_target", "dimessages")
+    for table in tables:
+        create_version(mysql_wire, table, 1)
+        create_version(mysql_wire, f"{table}__shadow", 2)
+    execute = hooks.execute
+    writes: list[str] = []
+
+    def failing_execute(connection: Any, sql: str, parameters: Any = None) -> Any:
+        if not sql.startswith("INSERT"):
+            return execute(connection, sql, parameters)
+        writes.append(sql)
+        if len(writes) != failing_write + 1:
+            return execute(connection, sql, parameters)
+        if "__shadow" in sql and sql.startswith("INSERT OVERWRITE"):
+            execute(connection, sql, parameters)
+        raise RuntimeError("injected publication failure")
+
+    monkeypatch.setattr(hooks, "execute", failing_execute)
+    with pytest.raises(RuntimeError, match="injected"):
+        hooks.publish(connection, {table: f"{table}__shadow" for table in tables})
+
+    for table in tables:
+        assert mysql_wire.query(f"SELECT count(*), min(x), max(x) FROM {table}") == (1, 1, 1), table
+    with mysql_wire.reader.cursor() as cursor:
+        cursor.execute("SHOW TABLES")
+        assert not [name for (name,) in cursor.fetchall() if name.endswith("__previous")]
+
+
+def test_mysql_wire_reader_on_a_separate_connection_follows_the_specification(mysql_wire, staging, monkeypatch):
+    with mysql_wire.warehouse(staging) as warehouse:
+        recorder = Recorder(mysql_wire.query, lambda: mysql_wire.execute(MARKER_INSERT))
         record_between_steps(recorder, monkeypatch)
-        inside = record_inside_publication(starrocks.hooks, recorder, [(starrocks.hooks, "execute")], monkeypatch)
+        inside = record_inside_publication(mysql_wire.hooks, recorder, [(mysql_wire.hooks, "execute")], monkeypatch)
         record_batch(warehouse, staging, recorder)
     assert inside
 
 
-@pytest.mark.live_starrocks
-def test_starrocks_reader_sees_each_step_only_before_or_after_a_table_exchange(starrocks, staging, monkeypatch, capsys):
+def test_mysql_wire_reader_sees_each_step_only_before_or_after_a_table_exchange(
+    mysql_wire, staging, monkeypatch, capsys
+):
     park = Park()
-    with starrocks.warehouse(staging) as warehouse:
-        park_before_publication(starrocks.hooks, park, monkeypatch)
-        observation = observe(warehouse.write(staging), lambda: read_state(starrocks.query), park)
-    report(capsys, "starrocks", observation, assert_each_step_is_seen_only_before_or_after(observation))
+    with mysql_wire.warehouse(staging) as warehouse:
+        park_before_publication(mysql_wire.hooks, park, monkeypatch)
+        observation = observe(warehouse.write(staging), lambda: read_state(mysql_wire.query), park)
+    report(capsys, mysql_wire.hooks.platform, observation, assert_each_step_is_seen_only_before_or_after(observation))
 
 
-@pytest.mark.live_starrocks
-def test_starrocks_failed_publication_leaves_the_state_unchanged(starrocks, staging, monkeypatch):
-    hooks = starrocks.hooks
-    with starrocks.warehouse(staging) as warehouse:
-        publish, execute = hooks.publish, hooks.execute
-        states: list[State] = []
-
-        def failing_append(connection: Any, sql: str, parameters: Any = None) -> Any:
-            if sql.lower().startswith("insert into dimessages select"):
-                raise RuntimeError("injected publication failure")
-            return execute(connection, sql, parameters)
-
-        def publish_with_a_failing_append(connection: Any, swaps: Any) -> None:
-            if "dimessages" not in {table.lower() for table in swaps}:
-                return publish(connection, swaps)
-            states.append(warehouse.read())
-            monkeypatch.setattr(hooks, "execute", failing_append)
-            publish(connection, swaps)
-
-        monkeypatch.setattr(hooks, "publish", publish_with_a_failing_append)
-        with pytest.raises(RuntimeError, match="injected"):
-            warehouse.write(staging)()
-        assert warehouse.read() == states[0]
+def test_mysql_wire_failed_publication_leaves_the_state_unchanged(mysql_wire, staging, monkeypatch):
+    with mysql_wire.warehouse(staging) as warehouse:
+        assert_a_failed_append_changes_nothing(warehouse, staging, monkeypatch)
 
 
-@pytest.mark.live_starrocks
-def test_starrocks_mid_batch_failure_keeps_the_committed_steps(starrocks, staging, monkeypatch):
-    with starrocks.warehouse(staging) as warehouse:
+def test_mysql_wire_mid_batch_failure_keeps_the_committed_steps(mysql_wire, staging, monkeypatch):
+    with mysql_wire.warehouse(staging) as warehouse:
         fail_mid_batch(warehouse, staging, monkeypatch)
+
+
+def trino_definitions(hooks: TPCDIHooks, connection: Any, tables: Any) -> dict[str, str]:
+    return {table: hooks.execute(connection, f"SHOW CREATE TABLE {table}").fetchone()[0] for table in tables}
+
+
+def test_trino_publication_keeps_the_table_definition():
+    hooks, connection = trino_engine()
+    hooks.drop_table(connection, "DimTrade_next")
+    hooks.execute(connection, "CREATE OR REPLACE TABLE DimTrade (TradeID BIGINT NOT NULL, Status VARCHAR NOT NULL)")
+    try:
+        hooks.execute(connection, "INSERT INTO DimTrade VALUES (1, 'a')")
+        definitions = trino_definitions(hooks, connection, ["DimTrade"])
+        hooks.clone_table(connection, "DimTrade", "DimTrade_next")
+        hooks.execute(connection, "INSERT INTO DimTrade_next VALUES (2, 'b')")
+        hooks.publish(connection, {"DimTrade": "DimTrade_next"})
+        found = hooks.execute(connection, "SELECT TradeID, Status FROM DimTrade ORDER BY TradeID").fetchall()
+        assert [tuple(row) for row in found] == [(1, "a"), (2, "b")]
+        assert trino_definitions(hooks, connection, ["DimTrade"]) == definitions
+    finally:
+        hooks.drop_table(connection, "DimTrade_next")
+        hooks.drop_table(connection, "DimTrade")
+
+
+def test_trino_reader_sees_each_step_only_before_or_after_a_replacement(trino_staging, monkeypatch, capsys):
+    hooks, connection = trino_engine()
+    park = Park()
+    with loaded_warehouse(hooks, connection, trino_staging) as warehouse:
+        assert warehouse.session.connection is not connection
+        definitions = trino_definitions(hooks, connection, FINGERPRINTS)
+        park_before_publication(hooks, park, monkeypatch)
+        observation = observe(warehouse.write(trino_staging), warehouse.read, park)
+        assert trino_definitions(hooks, connection, FINGERPRINTS) == definitions
+    report(capsys, "trino", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+def test_trino_reader_follows_the_specification_between_replacements(trino_staging, monkeypatch):
+    hooks, connection = trino_engine()
+    with loaded_warehouse(hooks, connection, trino_staging) as warehouse:
+
+        def query(sql: str) -> tuple[Any, ...]:
+            cursor = warehouse.session.connection.cursor()
+            cursor.execute(sql)
+            rows = cursor.fetchall()
+            return tuple(rows[0]) if rows else ()
+
+        recorder = Recorder(query, lambda: query(MARKER_INSERT))
+        record_between_steps(recorder, monkeypatch)
+        inside = record_inside_publication(hooks, recorder, [(hooks, "execute")], monkeypatch)
+        record_batch(warehouse, trino_staging, recorder)
+    assert inside
+
+
+def test_trino_failed_publication_leaves_the_state_unchanged(trino_staging, monkeypatch):
+    hooks, connection = trino_engine()
+    with loaded_warehouse(hooks, connection, trino_staging) as warehouse:
+        assert_a_failed_append_changes_nothing(warehouse, trino_staging, monkeypatch)
+
+
+def test_trino_mid_batch_failure_keeps_the_committed_steps(trino_staging, monkeypatch):
+    hooks, connection = trino_engine()
+    with loaded_warehouse(hooks, connection, trino_staging) as warehouse:
+        fail_mid_batch(warehouse, trino_staging, monkeypatch)
+
+
+PYSPARK_TIMEOUT_SECONDS = 1800
+
+
+def pyspark_engine(monkeypatch: pytest.MonkeyPatch) -> tuple[TPCDIHooks, Any]:
+    if not os.environ.get("BENCHBOX_REQUIRE_PYSPARK"):
+        pytest.skip("set BENCHBOX_REQUIRE_PYSPARK=1 with the Delta Lake jar in PYSPARK_SUBMIT_ARGS")
+    from benchbox.platforms.pyspark.sql_adapter import PySparkSQLAdapter
+
+    monkeypatch.setenv("SPARK_AUTH_SOCKET_TIMEOUT", "15")
+    monkeypatch.setenv("SPARK_BUFFER_SIZE", "65536")
+    adapter = PySparkSQLAdapter(table_format="delta")
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
+def spark_schemas(connection: Any) -> dict[str, Any]:
+    return {table: connection.table(table).schema.jsonValue() for table in FINGERPRINTS}
+
+
+def pyspark_reader(connection: Any) -> Query:
+    session = connection.newSession()
+    session.catalog.setCurrentDatabase(connection.catalog.currentDatabase())
+
+    def query(sql: str) -> tuple[Any, ...]:
+        rows = session.sql(sql).collect()
+        return tuple(rows[0]) if rows else ()
+
+    return query
+
+
+@pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
+def test_pyspark_sql_reader_sees_each_step_only_before_or_after_a_replacement(staging, monkeypatch, capsys):
+    hooks, connection = pyspark_engine(monkeypatch)
+    park = Park()
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
+        query = pyspark_reader(connection)
+        schemas = spark_schemas(connection)
+        park_before_publication(hooks, park, monkeypatch)
+        observation = observe(warehouse.write(staging), lambda: read_state(query), park)
+        assert spark_schemas(connection) == schemas
+    report(capsys, "pyspark", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+def test_pyspark_sql_publication_keeps_the_schema_for_an_earlier_query(monkeypatch):
+    hooks, connection = pyspark_engine(monkeypatch)
+    hooks.execute(
+        connection,
+        "CREATE OR REPLACE TABLE DimTrade (TradeID BIGINT NOT NULL, Status VARCHAR(10) NOT NULL) USING delta",
+    )
+    try:
+        hooks.execute(connection, "INSERT INTO DimTrade VALUES (1, 'a')")
+        schema = connection.table("DimTrade").schema.jsonValue()
+        hooks.clone_table(connection, "DimTrade", "DimTrade_next")
+        hooks.execute(connection, "INSERT INTO DimTrade_next VALUES (2, 'b')")
+        earlier = connection.sql("SELECT count(*), max(Status) FROM DimTrade")
+        hooks.publish(connection, {"DimTrade": "DimTrade_next"})
+        assert tuple(earlier.collect()[0]) == (2, "b")
+        assert connection.table("DimTrade").schema.jsonValue() == schema
+    finally:
+        hooks.drop_table(connection, "DimTrade_next")
+        hooks.drop_table(connection, "DimTrade")
+
+
+@pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
+def test_pyspark_sql_reader_follows_the_specification_between_replacements(staging, monkeypatch, capsys):
+    hooks, connection = pyspark_engine(monkeypatch)
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
+        query = pyspark_reader(connection)
+        recorder = Recorder(query, lambda: query(MARKER_INSERT))
+        record_between_steps(recorder, monkeypatch)
+        inside = record_inside_publication(hooks, recorder, [(hooks, "execute")], monkeypatch)
+        record_batch(warehouse, staging, recorder)
+    with capsys.disabled():
+        print(f"\npyspark: {len(recorder.snapshots)} reader passes, {len(inside)} inside publications")
+    assert inside
+
+
+@pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
+def test_pyspark_sql_failed_publication_leaves_the_state_unchanged(staging, monkeypatch):
+    hooks, connection = pyspark_engine(monkeypatch)
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
+        assert_a_failed_append_changes_nothing(warehouse, staging, monkeypatch)
+
+
+def test_pyspark_sql_keeps_a_spring_gap_wall_time_outside_utc(tmp_path, monkeypatch):
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        hooks, connection = pyspark_engine(monkeypatch)
+        connection.conf.set("spark.sql.session.timeZone", "America/New_York")
+        spec = parse_ingest_spec((ETL_DIR / "ingest" / "trade_history.sql").read_text(encoding="utf-8"))
+        source = tmp_path / "TradeHistory.txt"
+        source.write_text(spec.delimiter.join(("1", "2024-03-10 02:30:00", "CMPT")) + "\n", encoding="utf-8")
+        hooks.load_files(connection, "tpcdi_spring_gap", spec, [str(source)])
+        try:
+            found = hooks.execute(connection, "SELECT CAST(th_dts AS STRING) FROM tpcdi_spring_gap").fetchone()
+        finally:
+            hooks.drop_table(connection, "tpcdi_spring_gap")
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert found == ("2024-03-10 02:30:00",)
+
+
+def test_pyspark_sql_keeps_same_day_finwire_records_in_order_across_a_spring_gap(monkeypatch):
+    hooks, connection = pyspark_engine(monkeypatch)
+    connection.conf.set("spark.sql.session.timeZone", "America/New_York")
+    (statement,) = render_sql(
+        "SELECT CAST(rects AS VARCHAR) FROM (SELECT CAST(strptime(line, '%Y%m%d-%H%M%S') AS TIMESTAMP) AS rects "
+        "FROM (VALUES ('20240310-030000'), ('20240310-023000')) AS finwire(line)) AS parsed ORDER BY rects",
+        profile_for("pyspark"),
+    )
+    assert hooks.execute(connection, statement).fetchall() == [("2024-03-10 02:30:00",), ("2024-03-10 03:00:00",)]
+
+
+def clickhouse_server_engine(platform: str) -> tuple[TPCDIHooks, Any]:
+    from benchbox.platforms.clickhouse_server import ClickHouseServerAdapter
+
+    adapter = ClickHouseServerAdapter(password="benchbox", database=SERVER_DATABASE)
+    try:
+        connection = adapter.create_connection()
+    except Exception as error:
+        if os.environ.get("BENCHBOX_REQUIRE_CLICKHOUSE_SERVER"):
+            raise
+        pytest.skip(f"no {platform} server: {error}")
+    return adapter.tpcdi_hooks(), connection
+
+
+@pytest.mark.parametrize("platform", ["clickhouse-server"])
+def test_server_reader_sees_each_step_only_before_or_after_a_shadow_swap(platform, staging, monkeypatch, capsys):
+    hooks, connection = clickhouse_server_engine(platform)
+    park = Park()
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+            park_before_publication(hooks, park, monkeypatch)
+            observation = observe(warehouse.write(staging), warehouse.read, park)
+    finally:
+        connection.close()
+    report(capsys, platform, observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+@pytest.mark.parametrize("platform", ["clickhouse-server"])
+def test_server_reader_without_the_harness_lock_follows_the_specification_across_swaps(platform, staging, monkeypatch):
+    hooks, connection = clickhouse_server_engine(platform)
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+            recorder = Recorder(warehouse.unlocked_query, lambda: warehouse.session.client.execute(MARKER_INSERT))
+            record_between_steps(recorder, monkeypatch)
+            inside = record_inside_publication(hooks, recorder, [(connection, "execute")], monkeypatch)
+            record_batch(warehouse, staging, recorder)
+    finally:
+        connection.close()
+    assert inside
+
+
+def databend_engine() -> tuple[TPCDIHooks, Any]:
+    from benchbox.core.tpcdi.ci_cells import CI_PLATFORM_OPTIONS
+    from benchbox.platforms.databend.adapter import DatabendAdapter
+
+    options = dict(option.split("=", 1) for option in CI_PLATFORM_OPTIONS["databend"])
+    try:
+        adapter = DatabendAdapter(**options, database="tpcdi_reader_visibility")
+        connection = adapter.create_connection()
+    except Exception as error:
+        if os.environ.get("BENCHBOX_REQUIRE_DATABEND"):
+            raise
+        pytest.skip(f"no Databend server: {error}")
+    return adapter.tpcdi_hooks(), connection
+
+
+ADMITTED_ENGINES: dict[str, Callable[[Path], tuple[TPCDIHooks, Any]]] = {
+    "clickhouse-server": lambda tmp_path: clickhouse_server_engine("clickhouse-server"),
+    "databend": lambda tmp_path: databend_engine(),
+    "ducklake": ducklake_engine,
+    "gizmosql": lambda tmp_path: gizmosql_engine(),
+    "hardcharger": lambda tmp_path: hardcharger_engine(),
+}
+
+
+@pytest.mark.parametrize("platform", sorted(ADMITTED_ENGINES))
+def test_admitted_engine_mid_batch_failure_keeps_the_committed_steps(platform, staging, tmp_path, monkeypatch):
+    hooks, connection = ADMITTED_ENGINES[platform](tmp_path)
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+            fail_mid_batch(warehouse, staging, monkeypatch)
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize("platform", ["clickhouse-server"])
+def test_server_failed_exchange_leaves_the_state_unchanged(platform, staging, monkeypatch):
+    hooks, connection = clickhouse_server_engine(platform)
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+            execute = connection.execute
+            failed: list[str] = []
+
+            def exchange_fails_once(sql: str, *args: Any, **kwargs: Any) -> Any:
+                if sql.startswith("EXCHANGE TABLES") and not failed:
+                    failed.append(sql)
+                    raise RuntimeError("injected publication failure")
+                return execute(sql, *args, **kwargs)
+
+            monkeypatch.setattr(connection, "execute", exchange_fails_once)
+            assert_a_failed_publication_changes_nothing(warehouse, staging)
+    finally:
+        connection.close()
+
+
+def test_ducklake_reader_sees_each_step_only_before_or_after_a_transaction(staging, tmp_path, monkeypatch, capsys):
+    hooks, connection = ducklake_engine(tmp_path)
+    park = Park()
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+            park_before_commit(hooks, park, monkeypatch)
+            observation = observe(warehouse.write(staging), warehouse.read, park)
+    finally:
+        connection.close()
+    report(capsys, "ducklake", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+@pytest.mark.parametrize("platform", ["gizmosql", "hardcharger"])
+def test_admitted_server_reader_sees_each_step_only_before_or_after_a_transaction(
+    platform, staging, tmp_path, monkeypatch, capsys
+):
+    hooks, connection = ADMITTED_ENGINES[platform](tmp_path)
+    park = Park()
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+            park_before_commit(hooks, park, monkeypatch)
+            observation = observe(warehouse.write(staging), warehouse.read, park)
+    finally:
+        connection.close()
+    report(capsys, platform, observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+def test_databend_reader_sees_each_step_only_before_or_after_a_shadow_swap(staging, monkeypatch, capsys):
+    hooks, connection = databend_engine()
+    park = Park()
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+            park_before_publication(hooks, park, monkeypatch)
+            observation = observe(warehouse.write(staging), warehouse.read, park)
+    finally:
+        connection.close()
+    report(capsys, "databend", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+def test_databend_reader_without_the_harness_lock_sees_parents_before_their_children(staging, monkeypatch):
+    hooks, connection = databend_engine()
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+
+            def unlocked(sql: str) -> tuple[Any, ...]:
+                (row,) = hooks._run(warehouse.session.connection, sql, None)
+                return tuple(row)
+
+            recorder = Recorder(unlocked, lambda: hooks._run(warehouse.session.connection, MARKER_INSERT, None))
+            record_between_steps(recorder, monkeypatch)
+            inside = record_inside_publication(hooks, recorder, [(hooks, "execute")], monkeypatch)
+            record_batch(warehouse, staging, recorder)
+    finally:
+        connection.close()
+    assert inside
+    assert not recorder.problems, recorder.problems[:5]
+
+
+@pytest.mark.parametrize(
+    ("rows", "changes", "expected"),
+    [
+        (
+            2,
+            (
+                "UPDATE Industry SET IN_SC_ID = '1' WHERE IN_ID = '1'",
+                "UPDATE Industry SET IN_SC_ID = '2' WHERE IN_ID = '2'",
+            ),
+            (2, 2, 3),
+        ),
+        (
+            2,
+            ("DELETE FROM Industry WHERE IN_ID = '1'", "UPDATE Industry SET IN_SC_ID = '2' WHERE IN_ID = '2'"),
+            (1, 1, 2),
+        ),
+        (
+            2000,
+            (
+                "UPDATE Industry SET IN_SC_ID = '1' WHERE CAST(IN_ID AS INT) <= 2",
+                "UPDATE Industry SET IN_SC_ID = '2' WHERE CAST(IN_ID AS INT) > 2",
+            ),
+            (2000, 2000, 3998),
+        ),
+    ],
+    ids=["two-updates", "delete-then-update", "two-thousand-rows"],
+)
+def test_databend_two_changes_to_one_table_in_one_step(rows, changes, expected):
+    hooks, connection = databend_engine()
+    runtime = TPCDIRuntime(profile_for(hooks.platform), hooks, visibility_active=True)
+    hooks.prepare_session(connection)
+    hooks.execute(connection, "DROP TABLE IF EXISTS Industry")
+    hooks.execute(connection, "CREATE TABLE Industry (IN_ID VARCHAR, IN_NAME VARCHAR, IN_SC_ID VARCHAR)")
+    values = ", ".join(f"('{key}', 'name', '0')" for key in range(1, rows + 1))
+    hooks.execute(connection, f"INSERT INTO Industry VALUES {values}")
+
+    apply.run(connection, "; ".join(changes), [], runtime, {})
+
+    (found,) = hooks.execute(
+        connection, "SELECT count(*), count(DISTINCT IN_ID), sum(CAST(IN_SC_ID AS INT)) FROM Industry"
+    ).fetchall()
+    hooks.execute(connection, "DROP TABLE Industry")
+    connection.close()
+    assert tuple(int(value) for value in found) == expected
+
+
+def test_databend_failed_publication_leaves_the_state_unchanged(staging, monkeypatch):
+    hooks, connection = databend_engine()
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+            execute = hooks.execute
+            failed: list[str] = []
+
+            def swap_fails_once(session: Any, sql: str, parameters: Any = None) -> Any:
+                if sql.startswith("ALTER TABLE") and not failed:
+                    failed.append(sql)
+                    raise RuntimeError("injected publication failure")
+                return execute(session, sql, parameters)
+
+            monkeypatch.setattr(hooks, "execute", swap_fails_once)
+            assert_a_failed_publication_changes_nothing(warehouse, staging)
+    finally:
+        connection.close()

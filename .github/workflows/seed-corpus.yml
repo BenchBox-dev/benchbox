@@ -360,17 +360,16 @@ jobs:
 
       - name: Run benchmark
         if: env.SELECTED == 'true'
-        env:
-          SEED_PLATFORM_OPTIONS: ${{ matrix.platform_options }}
         run: |
           command=(uv run benchbox run \
             --platform "${{ matrix.platform }}" \
             --benchmark "${{ matrix.benchmark }}" \
             --scale "${{ matrix.scale_factor }}" \
-            --phases generate,load,power \
-            --compression zstd:9)
-          read -r -a options <<< "$SEED_PLATFORM_OPTIONS"
+            --phases generate,load,power)
+          seed_options="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --seed-options "${{ matrix.platform }}")"
+          read -r -a options <<< "$seed_options"
           for option in "${options[@]}"; do command+=(--platform-option "$option"); done
+          if [ -n "${{ matrix.mode }}" ]; then command+=(--mode "${{ matrix.mode }}"); fi
           if [ "${{ matrix.ignore_memory_warnings }}" = "true" ]; then
             command+=(--ignore-memory-warnings)
           fi
@@ -393,12 +392,6 @@ jobs:
       pull-requests: write
 
     steps:
-      - name: Require the TPC-DI cell list
-        if: needs.tpcdi-cells.result != 'success'
-        run: |
-          echo "::error::The TPC-DI seed cells were not listed, so no TPC-DI cell ran."
-          exit 1
-
       - name: Require the PR token
         env:
           PR_TOKEN: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN }}
@@ -543,6 +536,31 @@ jobs:
       - name: No changes to commit
         if: steps.check.outputs.no_changes == 'true'
         run: echo "All generated bundles already exist in the repo - nothing to commit."
+
+  require-tpcdi-cells:
+    name: Require the requested TPC-DI cells to have run
+    needs: [seed-tpcdi, create-pr]
+    if: always() && github.event.inputs.plan_capture_measurement != 'true' && (github.event_name == 'schedule' || github.event.inputs.benchmark == '' || github.event.inputs.benchmark == 'tpcdi')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    steps:
+      - name: Download cell statuses
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: seed-status--tpcdi--*
+          path: seed-status/
+          merge-multiple: true
+
+      - name: Fail when no TPC-DI cell ran
+        run: |
+          shopt -s nullglob
+          statuses=(seed-status/tpcdi--*)
+          if [ "${#statuses[@]}" -eq 0 ]; then
+            echo "::error::TPC-DI was requested and no TPC-DI cell ran."
+            exit 1
+          fi
 
   measure-plan-capture:
     name: "plan capture measurement / ${{ matrix.benchmark }} / ${{ matrix.platform }} / sf${{ matrix.scale_factor }}"

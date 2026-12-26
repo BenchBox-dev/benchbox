@@ -31,13 +31,22 @@ on:
       - 'benchbox/platforms/dataframe/pandas_df.py'
       - 'benchbox/platforms/dataframe/pandas_family_etl.py'
       - 'benchbox/platforms/dataframe/pandas_family_expr.py'
+      - 'benchbox/platforms/dataframe/dask_df.py'
+      - 'benchbox/platforms/dataframe/pyspark_df.py'
+      - 'benchbox/platforms/pyspark/session.py'
+      - 'benchbox/platforms/_spark_helpers.py'
       - 'benchbox/core/tpcdi/hooks.py'
       - 'benchbox/platforms/*_tpcdi.py'
       - 'benchbox/platforms/dataframe/*_tpcdi.py'
       - 'benchbox/sql_compat/rules/query_adapter/*_tpcdi_rewrites.py'
+      - 'docker/clickhouse/**'
       - 'docker/postgresql/**'
       - 'docker/cedardb/**'
       - 'docker/starrocks/**'
+      - 'docker/doris/**'
+      - 'docker/trino/**'
+      - 'docker/databend/**'
+      - 'benchbox/platforms/databend/**'
       - 'benchbox/_vendor/sqlglot.json'
 
 concurrency:
@@ -92,6 +101,7 @@ jobs:
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
       BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
       EVIDENCE: ${{ github.workspace }}/evidence
+      BENCHBOX_DATA_DIR: ${{ github.workspace }}/evidence
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -131,28 +141,30 @@ jobs:
       - name: Run generate, load and power on each engine from one generated source
         run: |
           set -euo pipefail
+          mkdir -p "$EVIDENCE"
           cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
           echo "$cells"
-          while read -r platform compose platform_options; do
+          while read -r platform compose platform_options mode _; do
             option=()
             if [ "$platform_options" != - ]; then
               IFS=, read -r -a pairs <<< "$platform_options"
               for pair in "${pairs[@]}"; do option+=(--platform-option "$pair"); done
             fi
+            if [ "$mode" != - ]; then option+=(--mode "$mode"); fi
             if [ "$compose" != - ]; then
               mkdir -p "$EVIDENCE/$platform"
-              docker compose -f "$compose" config --images > "$EVIDENCE/$platform/image.txt"
+              COMPOSE_FILE="$compose" docker compose config --images > "$EVIDENCE/$platform/image.txt"
             fi
             status=0
             BENCHBOX_RESULTS_DIR="$EVIDENCE/$platform/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$platform/export" \
               uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale "$SCALE" \
               --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 < /dev/null || status=$?
             if [ "$compose" != - ]; then
-              docker compose -f "$compose" exec -T "$platform" cat /sys/fs/cgroup/memory.peak < /dev/null \
+              COMPOSE_FILE="$compose" docker compose exec -T "${platform%-server}" cat /sys/fs/cgroup/memory.peak < /dev/null \
                 | tee "$EVIDENCE/$platform/memory-peak-bytes.txt" || true
             fi
             [ "$status" = 0 ] || exit "$status"
-            if [ "$compose" != - ]; then docker compose -f "$compose" down -v < /dev/null; fi
+            if [ "$compose" != - ]; then COMPOSE_FILE="$compose" docker compose down -v < /dev/null; fi
           done <<< "$cells"
 
       - name: Check every audit and compare all twenty warehouse tables with DuckDB
@@ -166,6 +178,17 @@ jobs:
             exports+=("$EVIDENCE/$platform/export")
           done <<< "$cells"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "${exports[@]}" | tee "$EVIDENCE/comparison.log"
+
+      - name: Save the server log and container state
+        if: failure()
+        run: |
+          compose="docker/$ENGINE/docker-compose.yml"
+          [ -f "$compose" ] || exit 0
+          mkdir -p "$EVIDENCE/$ENGINE/server"
+          docker compose -f "$compose" logs --no-color --tail 2000 > "$EVIDENCE/$ENGINE/server/server.log" 2>&1 || true
+          docker compose -f "$compose" ps -aq \
+            | xargs -r docker inspect --format '{{json .State}} restarts={{.RestartCount}} limit={{.HostConfig.Memory}}' \
+            | tee "$EVIDENCE/$ENGINE/server/inspect.txt"
 
       - name: Upload results, comparison log and commit
         if: always()
@@ -182,4 +205,5 @@ jobs:
             evidence/*/memory-peak-bytes.txt
             evidence/*/results
             evidence/*/export/manifest.json
+            evidence/*/server
           if-no-files-found: warn

@@ -13,8 +13,8 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.datagen_backend import (
-    DEFAULT_PARQUET_CODEC,
     DIRECT_PARQUET_BENCHMARKS,
     NATIVE_BACKEND_NAME,
     NATIVE_SOURCE_BENCHMARKS,
@@ -24,7 +24,6 @@ from benchbox.utils.datagen_backend import (
     DatagenBackendError,
     get_default_datagen_backend,
     manifest_backend_name,
-    require_native_organization_support,
     resolve_bound_backend,
     resolve_installed_package_version,
     validate_native_scale,
@@ -90,7 +89,7 @@ VECTOR_VALUE_BYTES = 4
 
 
 def validate_parquet_codec(codec: str | None) -> str:
-    resolved = (codec or DEFAULT_PARQUET_CODEC).strip().lower()
+    resolved = (codec or DEFAULT_OUTPUT_COMPRESSION_TYPE).strip().lower()
     if resolved not in PARQUET_CODECS:
         raise DatagenBackendError(
             f"Parquet compression {resolved!r} is not supported; supported Parquet codecs: {', '.join(PARQUET_CODECS)}"
@@ -137,6 +136,8 @@ def native_output_request(
     if table_format != "parquet" and table_format not in OPEN_TABLE_FORMATS:
         return None
     key = benchmark.strip().lower()
+    if key == "tpcds_obt" and table_format == "parquet" and not options.get("table_format_partition_cols"):
+        return table_format, validate_parquet_codec(options.get("table_format_compression"))
     if key not in DIRECT_PARQUET_BENCHMARKS:
         return None
     backend = options.get("datagen_backend") or get_default_datagen_backend(key, scale_factor=scale_factor)
@@ -376,9 +377,13 @@ def write_native_obt(
     dimension_mode: str,
     channels: list[str],
     table_format: str,
+    compression: str | None = None,
     threads: int | None = None,
 ) -> NativeObtGeneration:
     validate_native_scale("tpcds_obt", scale_factor)
+    options: dict[str, Any] = {"dimension_mode": dimension_mode, "channels": channels, "format": table_format}
+    if table_format == "parquet":
+        options["compression"] = validate_parquet_codec(compression)
     module = load_benchbox_datagen()
     output_stamp = new_output_stamp("tpcds_obt", float(scale_factor))
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -387,7 +392,7 @@ def write_native_obt(
         float(scale_factor),
         output_dir,
         threads,
-        {"dimension_mode": dimension_mode, "channels": channels, "format": table_format},
+        options,
     )
     manifest_path = next(Path(stat.path) for stat in stats if stat.table == f"{OBT_TABLE}_manifest")
     listed = json.loads(manifest_path.read_text(encoding="utf-8"))["output_files"]
@@ -918,26 +923,16 @@ def _declares_time(schema: Mapping[str, Any]) -> bool:
     )
 
 
-def open_output_matches(manifest: Mapping[str, Any], bound: Any) -> bool:
-    recorded = manifest.get("data_organization")
-    if layout_requested(recorded):
-        return True
-    wanted = open_table_output(bound)
-    return (recorded and (recorded["format"], recorded["compression"])) == (
-        wanted and (wanted.output_format, wanted.compression)
-    )
-
-
 def open_table_output(bound: Any) -> OpenTableOutput | None:
     if isinstance(bound, BoundDatagenBackend) and bound.is_native and bound.table_format in OPEN_TABLE_FORMATS:
-        return OpenTableOutput(bound.table_format, bound.parquet_codec or DEFAULT_PARQUET_CODEC)
+        return OpenTableOutput(bound.table_format, bound.parquet_codec or DEFAULT_OUTPUT_COMPRESSION_TYPE)
     return None
 
 
 def binding_plain_output(bound: Any) -> tuple[str, str]:
     if isinstance(bound, BoundDatagenBackend) and bound.writes_parquet:
-        return "parquet", bound.parquet_codec or DEFAULT_PARQUET_CODEC
-    return "tbl", DEFAULT_PARQUET_CODEC
+        return "parquet", bound.parquet_codec or DEFAULT_OUTPUT_COMPRESSION_TYPE
+    return "tbl", DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 
 def manifest_matches_plain_output(manifest: Mapping[str, Any], table_format: str, codec: str) -> bool:
@@ -1341,6 +1336,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 format=output_format,
                 metadata={
                     "layout_hash": file.layout_hash,
+                    "compression": config.compression,
                     "table_version": file.table_version,
                     "files": [dict(data_file) for data_file in file.data_files],
                 },
@@ -1532,11 +1528,6 @@ def bind_datagen_backend(
     parquet_codec: str | None = None,
 ) -> None:
     implementation = benchmark.__dict__.get("_impl")
-    if manifest_backend_name(backend) == NATIVE_BACKEND_NAME:
-        for target in (benchmark, implementation):
-            benchmark_name = getattr(target, "_get_benchmark_name", None)
-            if callable(benchmark_name) and data_organization_in_effect(target):
-                require_native_organization_support(benchmark_name())
     bound = BoundDatagenBackend(backend, version, table_format=table_format, parquet_codec=parquet_codec)
     seen: set[int] = set()
     for target in (benchmark, implementation):
@@ -1578,7 +1569,7 @@ def data_organization_in_effect(benchmark: Any) -> bool:
         _instance_component(benchmark, "_tpch_generator"),
         _instance_component(benchmark, "_data_generator"),
     )
-    if any(getattr(component, "_data_organization_config", None) is not None for component in components):
+    if any(_instance_component(component, "_data_organization_config") is not None for component in components):
         return True
     return _environment_data_organization_in_effect()
 

@@ -24,13 +24,14 @@ from tests.unit.sql_compat.golden_corpus._tpcdi_platform import (
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
-CANDIDATES = ("postgresql", "cedardb", "starrocks")
+CANDIDATES = ("postgresql", "cedardb", "starrocks", "doris")
 UNIVERSAL = r"\*\s*EXCEPT\b|\bEXCLUDE\b|READ_CSV|INT128"
 POSTGRES = UNIVERSAL + r"|IGNORE NULLS|TRY_CAST|CREATE OR REPLACE|\bARG_(?:MAX|MIN)\b|REGEXP_EXTRACT"
 REJECTED = {
     "postgresql": POSTGRES,
     "cedardb": POSTGRES.replace(r"|\bARG_(?:MAX|MIN)\b", "") + r"|TO_CHAR\(|TO_TIMESTAMP\(|PG_INPUT_IS_VALID",
     "starrocks": UNIVERSAL + r"|TRY_CAST|CREATE OR REPLACE|\bFILTER\s*\(",
+    "doris": UNIVERSAL + r"|CREATE OR REPLACE|\bFILTER\s*\(|AS __s\(__k\)",
 }
 
 
@@ -45,11 +46,10 @@ def renderers(platform: str) -> dict[str, Callable[[], str]]:
             prepare_step(step, runtime, step.path.read_text(encoding="utf-8"), parameters).statements
         )
     for name, sql in PHASE_STATEMENTS.items():
-        if name != "webbed_loaded":
-            before = [("replace_table_function", {"function": "read_csv", "table": "tpcdi_src_audit"})]
-            found[f"phase:{name}"] = lambda sql=sql, before=before: ";\n".join(
-                render_sql(sql, profile, before=before if "read_csv" in sql.lower() else [])
-            )
+        before = [("replace_table_function", {"function": "read_csv", "table": "tpcdi_src_audit"})]
+        found[f"phase:{name}"] = lambda sql=sql, before=before: ";\n".join(
+            render_sql(sql, profile, before=before if "read_csv" in sql.lower() else [])
+        )
     for name in APPENDIX_NAMES:
         found[f"appendix:{name}"] = render_appendix(name, platform)
     return found
@@ -89,8 +89,9 @@ def test_starrocks_statements_name_every_derived_table():
     assert offenders == []
 
 
-def test_starrocks_shadow_statements_never_name_the_published_table():
-    runtime = TPCDIRuntime(profile_for("starrocks"), TPCDIHooks(), visibility_active=True)
+@pytest.mark.parametrize("platform", ["starrocks", "pyspark", "trino"])
+def test_shadow_statements_never_name_the_published_table(platform):
+    runtime = TPCDIRuntime(profile_for(platform), TPCDIHooks(), visibility_active=True)
     offenders = []
     for step in INCREMENTAL_STEPS:
         targets, statements = shadow_statements(step.path.read_text(encoding="utf-8"), runtime)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import partial
@@ -11,13 +12,13 @@ from typing import TYPE_CHECKING, Any, Protocol
 from benchbox.core.config import BenchmarkConfig, RunConfig
 from benchbox.core.config_utils import load_config_file
 from benchbox.core.constants import (
-    DEFAULT_OUTPUT_COMPRESSION_TYPE,
     GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS,
     GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS,
     NO_COMPRESSION_ENV_VAR,
     QUERY_PHASES,
 )
 from benchbox.core.results.subscale_policy import normalize_tpc_benchmark_id
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 TPC_ALLOWED_SCALE_FACTORS: frozenset[int | float] = frozenset({1, 10, 30, 100, 300, 1000, 3000, 10000, 30000, 100000})
 
@@ -54,6 +55,58 @@ def refuse_unsupported_run(
     message = tpcdi_refusal(platform=platform, phases=phases, iterations=iterations, official=official, mode=mode)
     if message is not None:
         raise RunRefusedError(message)
+
+
+_INEXACT_DECIMAL_DATAFRAMES = {"polars": "Polars", "pandas": "Pandas", "pyspark": "PySpark"}
+
+
+def refuse_organized_parquet(platform: object, mode: object, benchmark: Any, data_paths: Iterable[object] = ()) -> None:
+    from benchbox.core.benchmark_registry import get_benchmark_id_for_class_name
+
+    name = str(platform or "").lower()
+    key = name.removesuffix("-df")
+    label = _INEXACT_DECIMAL_DATAFRAMES.get(key)
+    if label is None or (key == "pyspark" and name == key and str(mode or "").lower() != "dataframe"):
+        return
+    if get_benchmark_id_for_class_name(type(benchmark).__name__.removesuffix("Benchmark")) == "tpcdi":
+        return
+    organized = _organization_requested(benchmark)
+    plain_parquet = str(getattr(getattr(benchmark, "_impl", benchmark), "output_format", "")).lower() == "parquet"
+    if (organized and _declares_decimals(benchmark)) or (
+        (organized or not plain_parquet) and _holds_decimal_parquet(data_paths)
+    ):
+        raise RunRefusedError(
+            f"{label} DataFrame cannot run on sorted or organized Parquet data: exact decimal arithmetic is not "
+            "supported yet on this platform. Run without the layout option (--presort, --file-layout, or sort, "
+            "cluster and partition keys in a tuning file), or use a SQL platform. If Parquet files from an earlier "
+            "run are still in the data folder, add --force datagen to regenerate them."
+        )
+
+
+def _declares_decimals(benchmark: Any) -> bool:
+    return re.search(r"\b(DECIMAL|NUMERIC)\b", repr(benchmark.get_schema())) is not None
+
+
+def _organization_requested(benchmark: Any) -> bool:
+    from benchbox.utils.native_datagen import data_organization_in_effect
+
+    return any(
+        data_organization_in_effect(target) or getattr(target, "__dict__", {}).get("_data_organization") is not None
+        for target in (benchmark, getattr(benchmark, "_impl", benchmark))
+    )
+
+
+def _holds_decimal_parquet(data_paths: Iterable[object]) -> bool:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    for entry in data_paths:
+        for path in map(Path, entry if isinstance(entry, list) else [entry]):
+            files = path.rglob("*.parquet") if path.is_dir() else [path] if path.suffix == ".parquet" else []
+            first = next((file for file in files if file.is_file()), None)
+            if first is not None and any(pa.types.is_decimal(field.type) for field in pq.read_schema(first)):
+                return True
+    return False
 
 
 def official_scale_points(benchmark_id: str | None) -> frozenset[int | float]:
@@ -501,32 +554,36 @@ def _execute_run(
     if callable(cleanup):
         register_remote_cleanup(adapter, cleanup, type(adapter).__name__)
     reject_unsupported_dataframe_phases(execution_mode, phases_to_run, adapter)
-    if execution_mode == "dataframe" and adapter is not None:
-        reject_engine_bypassing_benchmark(
-            benchmark_instance,
-            config.name,
-            database_config.type,
-            getattr(adapter, "requested_execution_engine", DEFAULT_EXECUTION_ENGINE),
+    try:
+        if execution_mode == "dataframe" and adapter is not None:
+            reject_engine_bypassing_benchmark(
+                benchmark_instance,
+                config.name,
+                database_config.type,
+                getattr(adapter, "requested_execution_engine", DEFAULT_EXECUTION_ENGINE),
+            )
+
+        result = run_benchmark_lifecycle(
+            benchmark_config=config,
+            database_config=database_config,
+            system_profile=system_profile,
+            platform_config=platform_config,
+            phases=phases,
+            validation_opts=validation,
+            output_root=output_root,
+            benchmark_instance=benchmark_instance,
+            platform_adapter=adapter,
+            verbosity=verbosity,
+            monitor=monitor,
+            enable_resource_monitoring=False,
+            execution_context=execution_context,
         )
 
-    result = run_benchmark_lifecycle(
-        benchmark_config=config,
-        database_config=database_config,
-        system_profile=system_profile,
-        platform_config=platform_config,
-        phases=phases,
-        validation_opts=validation,
-        output_root=output_root,
-        benchmark_instance=benchmark_instance,
-        platform_adapter=adapter,
-        verbosity=verbosity,
-        monitor=monitor,
-        enable_resource_monitoring=False,
-        execution_context=execution_context,
-    )
-
-    apply_driver_metadata(result, database_config=database_config, platform_adapter=adapter)
-    return result
+        apply_driver_metadata(result, database_config=database_config, platform_adapter=adapter)
+        return result
+    finally:
+        if getattr(adapter, "closes_after_run", False) is True:
+            adapter.close()
 
 
 def translate_platform_options_for_adapter(platform: str, options: dict) -> dict:
@@ -652,6 +709,7 @@ def map_phases_to_execution_type(phases: list[str]) -> str:
 __all__ = [
     "RunRefusedError",
     "refuse_unsupported_run",
+    "refuse_organized_parquet",
     "require_vector_search_route",
     "AdapterFactory",
     "begin_run",

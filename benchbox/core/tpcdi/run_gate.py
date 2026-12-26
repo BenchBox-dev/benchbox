@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
+from benchbox.core.deployment import DEPLOYMENT_SELECTOR_PLATFORMS
 from benchbox.core.results.subscale_policy import normalize_tpc_benchmark_id
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, EXECUTION_MODES, EXECUTION_SQL, profile_for
@@ -22,9 +23,6 @@ _CLICKHOUSE_SELECTORS = {
     "clickhouse:local": "clickhouse-local",
     "clickhouse:server": "clickhouse-server",
 }
-TPCDI_CLICKHOUSE_SERVER_REFUSAL = (
-    "TPC-DI does not support ClickHouse server mode. Use --platform clickhouse-local (embedded chDB)."
-)
 TPCDI_PHASES_REFUSAL = "TPC-DI supports only the generate, load and power phases."
 TPCDI_ITERATIONS_REFUSAL = "TPC-DI runs once per invocation. --iterations above 1 and warm-up runs are not supported."
 TPCDI_OFFICIAL_REFUSAL = (
@@ -63,6 +61,11 @@ def tpcdi_runtime(adapter: Any) -> TPCDIRuntime:
     profile = profile_for(hooks.platform, hooks.execution_mode) if hooks is not None else None
     if profile is None or not profile.admitted:
         raise RunRefusedError(TPCDI_PLATFORM_REFUSAL)
+    if profile.table_format and getattr(adapter, "table_format", None) != profile.table_format:
+        raise RunRefusedError(
+            f"TPC-DI on {profile.platform} needs --platform-option table_format={profile.table_format}: "
+            "other table formats cannot replace a table atomically"
+        )
     _record_harness_settings(adapter, hooks)
     return TPCDIRuntime(profile, hooks)
 
@@ -72,6 +75,9 @@ def tpcdi_selector(platform: str, mode: str | None = None) -> tuple[str, str]:
     from benchbox.core.platform_registry import PlatformRegistry
 
     name = platform.strip().lower()
+    base = name.partition(":")[0]
+    if base in DEPLOYMENT_SELECTOR_PLATFORMS:
+        name = base
     implied_mode = get_platform_alias_modes("cli").get(name)
     canonical = PlatformRegistry.resolve_platform_name(get_all_platform_aliases().get(name, name))
     requested = mode.lower() if mode else implied_mode or PlatformRegistry.get_default_mode(canonical)
@@ -97,8 +103,6 @@ def mode_selector(platform: str, execution_mode: str) -> str | None:
 
 def platform_refusal(platform: str, mode: str | None = None) -> str | None:
     key, execution_mode = tpcdi_selector(platform, mode)
-    if key == "clickhouse-server":
-        return TPCDI_CLICKHOUSE_SERVER_REFUSAL
     supported = [
         candidate
         for candidate in EXECUTION_MODES

@@ -7,7 +7,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.errors import PlanParseError
 from benchbox.core.execution_variant import resolve_variant_platform_id
+from benchbox.core.query_plans.parsers.polars import PolarsQueryPlanParser
 from benchbox.core.results.corpus_rule import (
     Facts,
     carries_tpcdi_evidence,
@@ -824,17 +826,40 @@ def _attach_plan(
     if recorded_run_type and run_type and recorded_run_type != run_type:
         return
 
+    if plan_entry.get("capture_time_ms") is not None:
+        result["plan_capture_time_ms"] = plan_entry["capture_time_ms"]
+
     plan_dict = plan_entry.get("plan")
     if isinstance(plan_dict, dict) and "logical_root" in plan_dict:
         result["query_plan"] = QueryPlanDAG.from_dict(plan_dict)
     elif plan_dict is not None:
+        parsed = _parse_saved_polars_plan(plan_dict, str(result.get("query_id", "")))
+        if parsed is not None:
+            result["query_plan"] = parsed
+            result["plan_fingerprint"] = parsed.plan_fingerprint
+            result["plan_fingerprint_normalized"] = parsed.normalized_fingerprint
+            return
         result["query_plan_raw"] = plan_dict
     if plan_entry.get("fingerprint"):
         result["plan_fingerprint"] = plan_entry["fingerprint"]
     if plan_entry.get("fingerprint_normalized"):
         result["plan_fingerprint_normalized"] = plan_entry["fingerprint_normalized"]
-    if plan_entry.get("capture_time_ms") is not None:
-        result["plan_capture_time_ms"] = plan_entry["capture_time_ms"]
+
+
+def _parse_saved_polars_plan(plan: Any, query_id: str) -> QueryPlanDAG | None:
+    if not isinstance(plan, dict) or str(plan.get("platform", "")).lower().removesuffix("-df") != "polars":
+        return None
+    text = plan.get("plan_text")
+    if not isinstance(text, str) or not text.strip():
+        return None
+    try:
+        parsed = PolarsQueryPlanParser().parse_explain_output(query_id, text)
+    except PlanParseError as exc:
+        logger.debug("Saved Polars plan for %s stays text: %s", query_id, exc)
+        return None
+    if parsed is not None:
+        parsed.raw_explain_output = text
+    return parsed
 
 
 def _index_plan_entries(plans_data: dict[str, Any] | None) -> dict[str, Any]:

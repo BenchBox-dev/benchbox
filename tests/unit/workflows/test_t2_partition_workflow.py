@@ -16,7 +16,11 @@ MOVED_STEPS = {
         "Run the required local-engine cases",
         "Run TPC-Havoc DataFusion variant-equivalence sample and .tbl load regression",
     ),
-    "b": ("Run in-process plan-capture gate", "Run the polars-df smoke and cross-surface gates on Polars 2.0.0"),
+    "b": (
+        "Run in-process plan-capture gate",
+        "Load generated Delta and Iceberg tables on Spark 4.1",
+        "Run the polars-df smoke and cross-surface gates on Polars 2.0.0",
+    ),
 }
 HEAVY_CONDITION = "${{ needs.ci-paths.outputs.heavy-needed == 'true' }}"
 
@@ -69,7 +73,7 @@ def test_heavy_checks_run_last_in_their_partition_even_after_a_failure() -> None
             assert step["if"] == f"${{{{ !cancelled() && matrix.partition == '{partition}' }}}}"
             assert step["timeout-minutes"] > 0
     assert [step["name"] for step in _moved(job) if step.get("continue-on-error")] == [MOVED_STEPS["a"][1]]
-    assert names[-1] == MOVED_STEPS["b"][1]
+    assert names[-1] == MOVED_STEPS["b"][-1]
     polars = job["steps"][-1]["run"]
     assert polars.index('uv pip install "polars==2.0.0"') < polars.index("make polars-df-compat-check")
 

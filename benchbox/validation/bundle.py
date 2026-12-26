@@ -550,7 +550,7 @@ DUCKDB_HAVOC_RELEASE_VARIANTS = TPCHAVOC_CANONICAL_VARIANTS - {"5_v1"}
 DUCKDB_HAVOC_RELEASE_ITERATIONS = 3
 TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
     "sqlite": frozenset(["5_v8"]),
-    "starrocks": frozenset(["1_v7", "8_v1"]),
+    "starrocks": frozenset(["8_v1"]),
     "datafusion": frozenset(
         [
             "12_v1",
@@ -582,7 +582,6 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
             "17_v4",
             "17_v7",
             "1_v1",
-            "1_v7",
             "1_v8",
             "2_v5",
             "2_v7",
@@ -607,7 +606,6 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
             "17_v10",
             "17_v7",
             "1_v10",
-            "1_v7",
             "3_v1",
             "3_v10",
             "3_v9",
@@ -628,44 +626,9 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
             "9_v9",
         ]
     ),
-    "snowflake": frozenset(
-        [
-            "1_v7",
-            "2_v2",
-        ]
-    ),
-    "databricks": frozenset(
-        [
-            "1_v7",
-        ]
-    ),
+    "snowflake": frozenset(["2_v2"]),
     "bigquery": frozenset(["2_v2"]),
 }
-
-
-TPCHAVOC_LIST_AGGREGATE_PLATFORM_ALIASES = {
-    "apache-doris": "doris",
-    "azure-synapse": "synapse",
-    "fabric-warehouse": "fabric-dw",
-    "snowpark-connect-for-spark": "snowpark-connect",
-    "snowparkconnectadapter": "snowpark-connect",
-}
-
-
-TPCHAVOC_LIST_AGGREGATE_SKIP_PLATFORMS = frozenset(
-    {
-        "databend",
-        "doris",
-        "fabric-dw",
-        "fabric-lakehouse",
-        "questdb",
-        "redshift",
-        "singlestore",
-        "snowpark-connect",
-        "starrocks",
-        "synapse",
-    }
-)
 
 
 def _tpchavoc_documented_skips(platform_name: Any) -> frozenset[str]:
@@ -674,17 +637,9 @@ def _tpchavoc_documented_skips(platform_name: Any) -> frozenset[str]:
     platform = re.sub(r"[^a-z0-9]+", "-", platform_name.lower()).strip("-")
     if platform in {"clickhouse-local", "clickhouse-server", "clickhouse-cloud"}:
         return TPCHAVOC_DOCUMENTED_SKIPS["clickhouse"]
-    if platform in {"pg-duckdb", "pg-mooncake"}:
-        return TPCHAVOC_DOCUMENTED_SKIPS["postgres"] | {"1_v7"}
-    if platform == "timescaledb":
+    if platform in {"pg-duckdb", "pg-mooncake", "timescaledb"}:
         return TPCHAVOC_DOCUMENTED_SKIPS["postgres"]
-    documented = TPCHAVOC_DOCUMENTED_SKIPS.get(platform)
-    if documented is not None:
-        return documented
-    platform = TPCHAVOC_LIST_AGGREGATE_PLATFORM_ALIASES.get(platform, platform)
-    if platform in TPCHAVOC_LIST_AGGREGATE_SKIP_PLATFORMS:
-        return frozenset({"1_v7"})
-    return frozenset()
+    return TPCHAVOC_DOCUMENTED_SKIPS.get(platform, frozenset())
 
 
 def _has_positive_timing(query: dict) -> bool:

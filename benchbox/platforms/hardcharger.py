@@ -557,6 +557,11 @@ class HardchargerAdapter(PlatformAdapter):
             counts[table_name] = self._replace_view(connection=connection, table=table, scan_expression=scan.expression)
         return counts, elapsed_seconds(start), None
 
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.hardcharger_tpcdi import HardchargerTPCDIHooks
+
+        return HardchargerTPCDIHooks(self)
+
     def new_stream_connection(self, connection: Any, *, benchmark_type: str | None = None) -> Any:
         del connection, benchmark_type
         return self._connect(schema=self.schema)
@@ -714,6 +719,9 @@ class HardchargerAdapter(PlatformAdapter):
         try:
             rows = self._rows(connection=connection, sql=f"EXPLAIN ({options}) {query}")
         except Exception as exc:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(self._redact(text=str(exc)))
             self.logger.warning("Could not get the Hardcharger query plan: %s", self._redact(text=str(exc)))
             return None
         return extract_explain_json(rows)
@@ -728,6 +736,7 @@ class HardchargerAdapter(PlatformAdapter):
             self.server_info = self._server_identity(connection=connection)
         configuration = {field: getattr(self, field) for field in _CONNECTION_FIELDS if field != "session_settings"}
         configuration["session_settings"] = self.session_settings or None
+        configuration["sql_engine"] = "DuckDB"
         return {
             **super().get_platform_info(connection),
             "platform_type": "hardcharger",

@@ -130,7 +130,7 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ),
     (
         "ci.yml",
-        "native-datagen-parity",
+        "tpcdi-proof",
         "Run TPC-DI at scale 0.01 on every admitted engine from the built wheel, prove "
         "Java is never invoked and compare the warehouses",
     ): (
@@ -143,7 +143,7 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "uv run -- python scripts/tpcdi/compare_cross_engine.py --cells runs benchbox run --platform <engine> "
         "--benchmark tpcdi "
         "--scale 0.01 "
-        "--phases generate,load,power (with --platform-option allow_third_party_extensions=true on duckdb) with "
+        "--phases generate,load,power with "
         "BENCHBOX_TPCDI_WAREHOUSE_EXPORT set, then "
         "uv run -- python scripts/tpcdi/check_subscale_result.py <output dir> and "
         "uv run -- python scripts/tpcdi/compare_cross_engine.py on the exports>'."
@@ -188,7 +188,7 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ),
     (
         "ci.yml",
-        "native-datagen-parity",
+        "tpcdi-proof",
         "Prove a TPC-DI reader sees each step only before or after it during an incremental update",
     ): (
         "Reads the warehouse during a real SF 0.01 incremental update on DuckDB, DataFusion, ClickHouse Local and "
@@ -201,10 +201,25 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "make heavy-run CMD='uv run -- python -m pytest -m resource_heavy -n 0 "
         "tests/integration/core/test_tpcdi_concurrent_reader_visibility.py -k <engine>'."
     ),
+    (
+        "ci.yml",
+        "tpcdi-pyspark-readers",
+        "Prove PySpark SQL keeps readers, failed publications and wall-clock times right",
+    ): (
+        "Needs Java 17 or 21 and the Delta Lake jar in PYSPARK_SUBMIT_ARGS. Run locally with "
+        "make heavy-run CMD='uv run -- python -m pytest -m resource_heavy -n 0 "
+        "tests/integration/core/test_tpcdi_concurrent_reader_visibility.py -k pyspark_sql' "
+        "with BENCHBOX_REQUIRE_PYSPARK=1."
+    ),
     ("ci.yml", "tpcdi-engine", "Check that values that cannot be converted fail the Stream Load"): (
         "Needs the engine's server from docker/<engine>/docker-compose.yml. With it running, run locally with "
         'make heavy-run CMD=\'uv run -- python -m pytest -m "" -n 0 '
         "tests/integration/platforms/test_tpcdi_stream_load_values_live.py -k <engine>'."
+    ),
+    ("ci.yml", "tpcdi-engine", "Check that a Stream Load with a lost answer loads its rows exactly once"): (
+        "Needs the engine's server from docker/<engine>/docker-compose.yml. With it running, run locally with "
+        'make heavy-run CMD=\'uv run -- python -m pytest -m "" -n 0 '
+        "tests/integration/platforms/test_stream_load_exactly_once_live.py -k <engine>'."
     ),
     ("ci.yml", "tpcdi-engine", "Run TPC-DI at scale 0.01 on this engine and compare the warehouse with DuckDB"): (
         "Needs the engine's server from docker/<engine>/docker-compose.yml. With it running, run TPC-DI at scale "
@@ -212,8 +227,8 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ),
     (
         "ci.yml",
-        "native-datagen-parity",
-        "Compare the TPC-DI DataFrame family on Polars, DataFusion, pandas and Dask with the canonical SQL at scale 0.01",
+        "tpcdi-proof",
+        "Compare the TPC-DI DataFrame family on Polars, DataFusion, pandas, Dask and PySpark with the canonical SQL at scale 0.01",
     ): (
         "Generates TPC-DI staging at SF 0.01, runs the canonical SQL on DuckDB and compares the family-native "
         "transforms on Polars, DataFusion, pandas and Dask with it after each phase. Run locally with make heavy-run "
@@ -370,6 +385,10 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "Cache warm-up for the fast lane; it asserts nothing and only shortens collection in the step after it."
     ),
     ("ci.yml", "medium-test", "Run medium speed tier"): "Covered by the local `test-medium` target.",
+    ("ci.yml", "correctness-gate", "Load generated Delta and Iceberg tables on Spark 4.1"): (
+        "Needs PySpark 4.1 over the locked version and Delta and Iceberg packages from Maven; run the file with "
+        "`uv run --with 'pyspark==4.1.*'`."
+    ),
     ("ci.yml", "correctness-gate", "Run bounded real-result correctness gate"): (
         "Covered by the local `test-correctness-gate` target."
     ),
