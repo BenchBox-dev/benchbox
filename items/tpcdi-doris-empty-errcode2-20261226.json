@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "When a CI reader test fails with this error, the frontend log printed by the job is attached here with the failing statement and stack. The test is not loosened and no retry is added to hide it.",
+    "The cause is identified from a captured log, or the error is reproduced on a newer Doris release and reported upstream, or the owner accepts it as a documented limit."
+  ],
+  "description": "Doris 4.0.3, single backend: 2 of 1,760,000 reads failed with error 1105, errCode = 2 and an empty message while INSERT OVERWRITE TABLE rewrote the table being read. Controls: 0 of 640,000 with no publication and 0 of 960,000 while an unrelated table was overwritten, too few to show that publication causes it. No missing, wrong or mixed read was seen. An 8,000-read CI run should hit it about 1% of the time. Separately, after many thousands of back-to-back overwrites the server stopped answering (No backend available as scan node); cause not established.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T02:05:25Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9e45ba644dbf4ee199a1c16829d72879",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    }
+  ]
+}
