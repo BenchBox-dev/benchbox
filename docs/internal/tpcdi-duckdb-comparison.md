@@ -458,7 +458,7 @@ stay unlisted:
 
 | Difference | After historical / update 1 / update 2 | Reading |
 |---|---|---|
-| `Audit` row `Generator ONE_YEAR_IN_MILLISECONDS`, `DValue` | 1 / 1 / 1 row | Open. Table 3.2.23 types `DValue` `SNUM(15,5)`, which cannot hold 31557600000. BenchBox stores NULL and records the value in `dvalues_not_stored`; the audit reads neither. |
+| `Audit` row `Generator ONE_YEAR_IN_MILLISECONDS`, `DValue` | 1 / 1 / 1 row | Accepted by the owner. Table 3.2.23 types `DValue` `SNUM(15,5)`, which cannot hold 31557600000. BenchBox stores NULL and records the value in `dvalues_not_stored`; the audit reads neither. |
 | `Prospect` rows only BenchBox keeps | 0 / 18 / 36 rows | Theirs drops agencies missing from the latest file (4.6.14.1). No entry: the warehouses cannot prove the kept row's columns. |
 | `DimCustomer` `CreditRating`, `NetWorth`, `MarketingNameplate` on expired records | 0 / 4 / 11 rows each | Theirs overwrites the record in place (4.4.1.3). No entry: nothing in either warehouse holds the old value. |
 
