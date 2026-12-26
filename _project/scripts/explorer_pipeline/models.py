@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_valid
 
 from benchbox.core.cost.models import NormalizedCost
 from benchbox.core.cost.pricing import PRICING_VERSION
+from benchbox.core.execution_variant import platform_name_without_sql_mode
 from benchbox.core.results.corpus_rule import normalize_benchmark_id
 from benchbox.core.results.execution_variant import MODE_VARIANT_SUFFIXES
 from benchbox.core.results.status import validation_status_is_non_clean
@@ -898,6 +899,11 @@ class BundlePlatformBlock(_BundleBlock):
         if value is None:
             return "unknown"
         return value
+
+    @field_validator("name")
+    @classmethod
+    def _name_without_sql_mode(cls, name: str) -> str:
+        return platform_name_without_sql_mode(name)
 
 
 class BundleConfigBlock(_BundleBlock):

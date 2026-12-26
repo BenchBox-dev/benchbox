@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed results from PySpark in SQL mode being treated as a separate `pyspark-sql` platform. They now group under PySpark."
+    }
+  ]
+}
