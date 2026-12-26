@@ -64346,6 +64346,13 @@
       "status": "open",
       "title": "Stop the Windows sqlglot-delivery readiness test timing out on its node child"
     },
+    "sqlglot-delivery-reconcile-obsolete-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Close obsolete adoption PRs that are green or armed, and cover the missed workflow cases"
+    },
     "sqlglot-delivery-schedules-start-hours-late-20261117": {
       "claim": null,
       "needs": [],
