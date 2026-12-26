@@ -1164,11 +1164,8 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             self.logger.error(f"Failed to connect to Redshift: {e}")
             raise
 
-    def create_schema(self, benchmark, connection: Any) -> float:
-        start_time = mono_time()
-
+    def _create_database_container(self, connection: Any) -> None:
         cursor = connection.cursor()
-
         try:
             if self.schema and self.schema.lower() != "public":
                 self.log_verbose(f"Creating schema: {self.schema}")
@@ -1177,6 +1174,16 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
             self.log_very_verbose(f"Setting search_path to: {self.schema}")
             cursor.execute(f'SET search_path TO "{self.schema}"')
+        finally:
+            cursor.close()
+
+    def create_schema(self, benchmark, connection: Any) -> float:
+        start_time = mono_time()
+
+        cursor = connection.cursor()
+
+        try:
+            self._create_database_container(connection)
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 

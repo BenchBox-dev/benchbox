@@ -371,6 +371,7 @@ class ConnectionLifecycleMixin:
         from benchbox.core.tuning.metadata import TuningMetadataManager
 
         try:
+            self._create_database_container(connection)
             if self._get_existing_tables(connection) or self.unlisted_objects_in_database(connection):
                 return
             marked = TuningMetadataManager(self, connection=connection).create_metadata_table()
@@ -414,8 +415,14 @@ class ConnectionLifecycleMixin:
     def reset_database_in_place(self, **connection_config) -> bool:
         return False
 
+    def _create_database_container(self, connection: Any) -> None:
+        return None
+
+    def _current_benchmark(self) -> Any:
+        return getattr(self, "benchmark_instance", None) or getattr(self, "benchmark", None)
+
     def _benchmark_table_names(self) -> list[str]:
-        benchmark = getattr(self, "benchmark_instance", None) or getattr(self, "benchmark", None)
+        benchmark = self._current_benchmark()
         schema = benchmark.get_schema() if benchmark is not None and hasattr(benchmark, "get_schema") else None
         if not isinstance(schema, dict) or not schema:
             raise RuntimeError(

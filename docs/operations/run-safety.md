@@ -58,8 +58,8 @@ the wrong one.
 | `all` or `datagen,upload` | As `datagen` | As `datagen`, plus the re-upload |
 
 Deleting the target database means: a local database file or directory is deleted; on a remote platform the database
-is dropped, except Snowflake (drops this benchmark's tables and tuning metadata, keeps the database) and Databricks
-(truncates every table in the schema). Platforms that cannot drop a database refuse the run instead.
+is dropped, except Snowflake (drops this benchmark's tables, clears the tuning metadata, keeps the database) and Databricks
+(empties this benchmark's tables and the tuning metadata, keeps the schema). Platforms that cannot drop a database refuse the run instead.
 
 Without `--force`, a local DuckDB, SQLite or ClickHouse database that cannot be reused is deleted and rebuilt only if it
 holds a BenchBox marker (written when BenchBox starts loading an empty database) or is empty. Otherwise the run stops
@@ -71,7 +71,8 @@ The same rule protects a database on a server. Without `--force`, BenchBox drops
 it holds the marker, which there is a table named `benchbox_tuning_metadata`. Otherwise the run stops, names the database
 and changes nothing. This matters when the database holds your own tables under names the benchmark also uses, such as
 `orders`. A complete database without a marker is still reused. If BenchBox cannot write the marker on a platform, it
-warns, and replacing an incomplete database there needs `--force datagen`.
+warns, and replacing an incomplete database there needs `--force datagen`. That is always so on Athena, and on Azure
+Synapse with a schema other than `dbo`.
 
 Databricks and Snowflake keep the database or schema and reset only this benchmark's tables in it, under the same rule.
 

@@ -14,6 +14,7 @@ import pytest
 import benchbox.platforms
 from benchbox import TPCH
 from benchbox.core.tuning.metadata import TuningMetadataManager
+from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.base import PlatformAdapter
 from benchbox.platforms.base.connection_lifecycle import ConnectionLifecycleMixin
 from tests.unit.platforms.test_base_adapter_database_management import _TrackingAdapter
@@ -155,6 +156,14 @@ def test_the_refusal_names_the_schema_on_a_platform_without_databases() -> None:
     adapter.schema = "tpch_sf1"
 
     assert adapter._server_database_name(schema=None) == "tpch_sf1"
+
+
+@pytest.mark.parametrize(("schema", "marked"), [("dbo", True), ("bench", False)])
+def test_synapse_marks_only_the_schema_its_marker_is_created_in(schema: str, marked: bool) -> None:
+    adapter = AzureSynapseAdapter.__new__(AzureSynapseAdapter)
+    adapter.schema = schema
+
+    assert adapter.marks_server_database is marked
 
 
 def test_every_platform_that_drops_a_server_database_marks_the_ones_it_makes() -> None:

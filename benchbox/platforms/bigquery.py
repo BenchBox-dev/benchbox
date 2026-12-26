@@ -938,24 +938,24 @@ class BigQueryAdapter(PlatformAdapter):
             self.log_very_verbose(f"Could not get row count for {table}: {e}")
             return 0
 
+    def _create_database_container(self, connection: Any) -> None:
+        dataset_ref = connection.dataset(self.dataset_id)
+        try:
+            connection.get_dataset(dataset_ref)
+            self.logger.info(f"Dataset {self.dataset_id} already exists")
+        except NotFound:
+            dataset = bigquery.Dataset(dataset_ref)
+            dataset.location = self.location
+            name = getattr(self._current_benchmark(), "_name", "benchmark")
+            dataset.description = f"BenchBox benchmark data for {name}"
+            connection.create_dataset(dataset)
+            self.logger.info(f"Created dataset {self.dataset_id}")
+
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
 
         try:
-            dataset_ref = connection.dataset(self.dataset_id)
-
-            try:
-                connection.get_dataset(dataset_ref)
-                self.logger.info(f"Dataset {self.dataset_id} already exists")
-            except NotFound:
-                dataset = bigquery.Dataset(dataset_ref)
-                dataset.location = self.location
-                dataset.description = (
-                    f"BenchBox benchmark data for {benchmark._name if hasattr(benchmark, '_name') else 'benchmark'}"
-                )
-
-                dataset = connection.create_dataset(dataset)
-                self.logger.info(f"Created dataset {self.dataset_id}")
+            self._create_database_container(connection)
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 

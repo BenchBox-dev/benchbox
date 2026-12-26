@@ -854,14 +854,14 @@ class SnowflakeAdapter(PlatformAdapter):
             cursor = connection.cursor()
             for table in tables:
                 self._drop_table_of_any_kind(cursor, f"{database}.{schema}.{table}")
-            cursor.execute(f"DROP TABLE IF EXISTS {database}.{schema}.{metadata_table}")
+            cursor.execute(f"TRUNCATE TABLE IF EXISTS {database}.{schema}.{metadata_table}")
         except Exception as e:
             raise RuntimeError(f"Failed to reset Snowflake database {database}: {e}") from e
         finally:
             if connection is not None:
                 connection.close()
         self.log_verbose(
-            f"Dropped {len(tables)} table(s) of this benchmark and the tuning metadata from {database}.{schema}; "
+            f"Dropped {len(tables)} table(s) of this benchmark and cleared the tuning metadata in {database}.{schema}; "
             "kept the database"
         )
         return True
@@ -990,6 +990,20 @@ class SnowflakeAdapter(PlatformAdapter):
             self.log_very_verbose(f"Schema check failed: {e} - proceeding with creation")
             return False
 
+    def _create_database_container(self, connection: Any) -> None:
+        self._guard_greybeam_database_write()
+        cursor = connection.cursor()
+        try:
+            self.log_verbose(f"Creating/using database: {self.database}")
+            cursor.execute(f"CREATE DATABASE IF NOT EXISTS {self.database}")
+            cursor.execute(f"USE DATABASE {self.database}")
+
+            self.log_verbose(f"Creating/using schema: {self.schema}")
+            cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {self.schema}")
+            cursor.execute(f"USE SCHEMA {self.schema}")
+        finally:
+            cursor.close()
+
     def create_schema(self, benchmark, connection: Any) -> float:
         self._guard_greybeam_database_write()
         self.log_operation_start("Snowflake schema creation")
@@ -1001,13 +1015,7 @@ class SnowflakeAdapter(PlatformAdapter):
         cursor = connection.cursor()
 
         try:
-            self.log_verbose(f"Creating/using database: {self.database}")
-            cursor.execute(f"CREATE DATABASE IF NOT EXISTS {self.database}")
-            cursor.execute(f"USE DATABASE {self.database}")
-
-            self.log_verbose(f"Creating/using schema: {self.schema}")
-            cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {self.schema}")
-            cursor.execute(f"USE SCHEMA {self.schema}")
+            self._create_database_container(connection)
 
             if self._should_skip_schema_creation(benchmark, connection):
                 elapsed_time = elapsed_seconds(start_time)

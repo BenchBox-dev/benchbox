@@ -854,7 +854,7 @@ class TestRedshiftAdapter:
         assert schema_time >= 0
 
         assert mock_cursor.execute.call_count >= 2
-        mock_cursor.close.assert_called_once()
+        mock_cursor.close.assert_called()
 
     def test_load_data_with_copy_command(self):
         try:

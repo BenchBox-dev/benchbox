@@ -508,7 +508,7 @@ benchbox-fixture-key-material
         assert any("CREATE DATABASE" in sql for sql in setup_sqls)
         assert any("CREATE SCHEMA" in sql for sql in setup_sqls)
 
-        mock_cursor.close.assert_called_once()
+        mock_cursor.close.assert_called()
 
     @patch("benchbox.platforms.snowflake.snowflake")
     def test_load_data_with_file_upload(self, mock_snowflake):

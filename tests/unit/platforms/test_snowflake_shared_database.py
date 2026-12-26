@@ -68,7 +68,7 @@ def test_a_reset_drops_only_this_benchmarks_tables_and_keeps_the_database(adapte
 
     assert sorted(connection.statements) == sorted(
         [f"DROP TABLE IF EXISTS {DATABASE}.PUBLIC.{name.upper()}" for name in TPCH_TABLES]
-        + [f"DROP TABLE IF EXISTS {DATABASE}.PUBLIC.BENCHBOX_TUNING_METADATA"]
+        + [f"TRUNCATE TABLE IF EXISTS {DATABASE}.PUBLIC.BENCHBOX_TUNING_METADATA"]
     )
     assert not any("DATABASE" in statement.upper().replace(DATABASE.upper(), "") for statement in connection.statements)
     assert connection.closed
@@ -79,7 +79,7 @@ def test_a_reset_clears_the_tuning_metadata_so_a_later_run_cannot_trust_it(adapt
     with _admin(adapter, connection):
         adapter.reset_database_in_place(database=DATABASE, schema="PUBLIC")
 
-    assert f"DROP TABLE IF EXISTS {DATABASE}.PUBLIC.BENCHBOX_TUNING_METADATA" in connection.statements
+    assert f"TRUNCATE TABLE IF EXISTS {DATABASE}.PUBLIC.BENCHBOX_TUNING_METADATA" in connection.statements
 
 
 def test_a_reset_drops_an_external_table_with_the_statement_snowflake_requires(adapter):
@@ -274,3 +274,13 @@ def test_a_reset_without_force_needs_the_marker(adapter, marked):
                 adapter._remove_database(False, "", database=DATABASE, schema="PUBLIC")
 
     assert bool(connection.statements) is marked
+
+
+def test_a_new_database_is_created_before_it_is_marked(adapter):
+    connection = _Connection([])
+
+    adapter.write_database_marker(connection)
+
+    marker = next(i for i, sql in enumerate(connection.statements) if "benchbox_tuning_metadata" in sql.lower())
+    assert f"CREATE DATABASE IF NOT EXISTS {DATABASE}" in connection.statements[:marker]
+    assert "CREATE SCHEMA IF NOT EXISTS PUBLIC" in connection.statements[:marker]
