@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`--force datagen` and `--platform-option force_recreate=true` now take effect on BigQuery, Trino, Presto, StarRocks and Firebolt. These platforms ignored the option and reused the existing database; they now drop and reload it, or stop with an error if they cannot drop it."
+    }
+  ]
+}
