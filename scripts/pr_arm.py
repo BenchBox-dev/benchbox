@@ -70,9 +70,10 @@ _last_transient_kind = ""
 Runner = Callable[[list[str]], tuple[int, str]]
 
 WRITE_FLAGS = frozenset({"-X", "--method", "-f", "-F", "--field", "--raw-field", "--input"})
-PINNED_REF_RE = re.compile(r"[?&]ref=[0-9a-f]{40}(?:&|$)")
+PINNED_RE = re.compile(r"[?&]ref=[0-9a-f]{40}(?:&|$)|/commits/[0-9a-f]{40}$")
 NAMED_RUN_RE = re.compile(r"waiting for full CI run (\d+)")
 CORE_PENDING = f"the {PRODUCER_CHECK} job that records it has not finished for "
+ALREADY_FAILED = "check already failed inside it"
 OPEN_RUN_STATUSES = frozenset({"queued", "in_progress", "waiting", "pending", "requested"})
 
 
@@ -93,7 +94,7 @@ class AttemptReads:
     def __call__(self, cmd: list[str]) -> tuple[int, str]:
         if cmd[:2] != ["gh", "api"] or "graphql" in cmd or WRITE_FLAGS.intersection(cmd):
             return self._run(cmd)
-        store = self._pinned if any(PINNED_REF_RE.search(part) for part in cmd) else self._attempt
+        store = self._pinned if any(PINNED_RE.search(part) for part in cmd) else self._attempt
         key = tuple(cmd)
         if key not in store:
             result = self._run(cmd)
@@ -103,36 +104,19 @@ class AttemptReads:
         return store[key]
 
 
-CI_RUNS_JQ = r".workflow_runs[] | [.id, .status] | @tsv"
-
-
-def _unfinished_ci_runs(run: Runner, repo: str, head: str) -> frozenset[int]:
-    code, out = run(
-        [
-            "gh",
-            "api",
-            "--paginate",
-            "--jq",
-            CI_RUNS_JQ,
-            f"repos/{repo}/actions/workflows/ci.yml/runs?event=pull_request&head_sha={head}&per_page=100",
-        ]
-    )
-    if code != 0:
-        raise pr_landing.LandingError(f"could not list the CI runs of {head[:9]}: {out.strip()[:200]}")
-    unfinished: set[int] = set()
-    for line in out.splitlines():
-        run_id, _, status = line.partition("\t")
-        if run_id.isdigit() and status != "completed":
-            unfinished.add(int(run_id))
-    return frozenset(unfinished)
-
-
-def _waiting_full_run(unfinished: frozenset[int], url: str) -> int | None:
+def _awaited_run(runs: Sequence[pr_stale_base.CiRun], name: str, url: str, conclusion: str | None) -> str | None:
     match = pr_landing.check_suites.ACTIONS_RUN_RE.search(url)
-    if match is None:
+    own = next((item for item in runs if match and item.run_id == int(match.group(1))), None)
+    if own is None:
         return None
-    failed_run = int(match.group(1))
-    return failed_run if failed_run in unfinished else None
+    if not own.finished:
+        return _waiting_reason(name, own.run_id)
+    if conclusion == own.conclusion == "cancelled" and not runs[-1].finished:
+        return (
+            f"waiting for full CI run {runs[-1].run_id} to complete: it replaced run {own.run_id}, "
+            f"which was cancelled with the required {name!r} check"
+        )
+    return None
 
 
 class RerunClearable(str):
@@ -148,7 +132,7 @@ def with_rerun_step(reasons: Sequence[str], number: int) -> list[str]:
 
 def _waiting_reason(name: str, run_id: int) -> str:
     return (
-        f"waiting for full CI run {run_id} to complete: the required {name!r} check already failed inside it, "
+        f"waiting for full CI run {run_id} to complete: the required {name!r} {ALREADY_FAILED}, "
         f"and GitHub re-runs failed jobs only after the whole run completes; once it completes, run make pr-rerun "
         f"if the check is still failed, then arm again"
     )
@@ -163,9 +147,11 @@ def _core_state(run: Runner, repo: str, number: int, head: str) -> str:
         )
     conclusion = core.get("conclusion")
     if conclusion not in pr_landing.check_suites.NON_BLOCKING:
-        waiting = _waiting_full_run(_unfinished_ci_runs(run, repo, head), str(core.get("url") or ""))
+        waiting = _awaited_run(
+            pr_stale_base.ci_runs(run, repo, head), PRODUCER_CHECK, str(core.get("url") or ""), conclusion
+        )
         if waiting is not None:
-            return _waiting_reason(PRODUCER_CHECK, waiting)
+            return waiting
     remedy = f"rerun it with make pr-rerun PR={number}"
     if conclusion not in pr_landing.check_suites.RERUN_FAILED | pr_landing.check_suites.RERUN_ALL:
         remedy += " (or push a new head if it refuses)"
@@ -180,14 +166,12 @@ def _in_flight_waits(run: Runner, repo: str, branch: str, head: str) -> tuple[di
     evaluations = pr_landing.check_suites.evaluate(
         pr_landing.live_check_runs(run, repo, head), required, pr_landing.check_suites.NON_BLOCKING
     )
-    unfinished = (
-        _unfinished_ci_runs(run, repo, head) if any(item.failed for item in evaluations.values()) else frozenset()
-    )
+    runs = pr_stale_base.ci_runs(run, repo, head) if any(item.failed for item in evaluations.values()) else []
     waits_by_name: dict[str, dict] = {}
     for name, item in evaluations.items():
         waits = {}
         for suite in item.failed:
-            waiting = _waiting_full_run(unfinished, suite.url)
+            waiting = _awaited_run(runs, name, suite.url, suite.conclusion)
             if waiting is not None:
                 waits[suite] = waiting
         waits_by_name[name] = waits
@@ -200,7 +184,7 @@ def suite_refusals(run: Runner, repo: str, branch: str, head: str) -> list[str]:
     remaining = {}
     for name, item in evaluations.items():
         waits = waits_by_name[name]
-        waiting.extend(_waiting_reason(name, run_id) for run_id in dict.fromkeys(waits.values()))
+        waiting.extend(dict.fromkeys(waits.values()))
         remaining[name] = pr_landing.check_suites.NameEvaluation(
             name, tuple(suite for suite in item.suites if suite not in waits), item.passing
         )
@@ -442,6 +426,10 @@ def _is_waiting(reason: str, head: str, wait_on_pending_review: bool) -> bool:
     return wait_on_pending_review and _review_verdict_pending(reason, head)
 
 
+def _refreshable(reasons: Sequence[str], head: str, wait_on_pending_review: bool) -> bool:
+    return all(_is_waiting(reason, head, wait_on_pending_review) and ALREADY_FAILED not in reason for reason in reasons)
+
+
 def arm(
     pr: str | None,
     head: str | None,
@@ -510,11 +498,13 @@ def arm(
                 ),
             ],
         )
-        if reasons:
+        if not _refreshable(reasons, local_head, wait_on_pending_review):
             return _blocked(view["number"], reasons, local_head, wait_on_pending_review, "was not armed")
-        stale = (stale_base or pr_stale_base.stale_base_refusals)(run, repo, int(view["number"]), local_head, base)
-        if stale:
-            return _blocked(view["number"], stale, local_head, wait_on_pending_review, "is not armed yet")
+        stale = (stale_base or pr_stale_base.stale_base_refusals)(
+            run, repo, int(view["number"]), local_head, base, checks_running=bool(reasons)
+        )
+        if reasons or stale:
+            return _blocked(view["number"], [*reasons, *stale], local_head, wait_on_pending_review, "is not armed yet")
         combined = pr_combined_tree.combined_tree_refusals(run, repo, int(view["number"]), local_head, base)
         if combined:
             return _blocked(view["number"], combined, local_head, wait_on_pending_review, "was not armed")
@@ -728,6 +718,15 @@ def still_blocked(run: Runner, repo: str) -> bool:
     return not core_pending or _ci_run_open(run, repo, _last_head)
 
 
+def refresh_due(run: Runner, repo: str, base: str) -> bool:
+    if not _last_number or any(ALREADY_FAILED in reason for reason in _last_reasons):
+        return False
+    try:
+        return pr_stale_base.refresh_due(run, repo, int(_last_number), _last_head, base)
+    except pr_landing.LandingError:
+        return True
+
+
 def rate_limit_reset_seconds(run: Runner = pr_landing.live_run, now: Callable[[], float] = time.time) -> float | None:
     try:
         code, out = run(
@@ -879,7 +878,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
         attempt,
         lambda: trunk_gate_refusal(args.pr, args.repo, trunk_run=trunk_run),
         minutes,
-        blocked=lambda: still_blocked(watching, args.repo),
+        blocked=lambda: still_blocked(watching, args.repo) and not refresh_due(reads.start_attempt(), args.repo, base),
         reset_in=rate_limit_reset_seconds,
         waiting_gate=lambda: trunk_gate_refusal(args.pr, args.repo, trunk_run=watching_trunk),
     )
