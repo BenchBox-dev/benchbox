@@ -205,5 +205,6 @@ jobs:
             evidence/*/memory-peak-bytes.txt
             evidence/*/results
             evidence/*/export/manifest.json
+            evidence/*/export/step-timings.json
             evidence/*/server
           if-no-files-found: warn

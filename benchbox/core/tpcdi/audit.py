@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.results.tpcdi_audit import UNAUDITED_VALIDATION_STATUS
+from benchbox.core.tpcdi import step_timings
 from benchbox.core.tpcdi.appendix import (
     APPENDIX_FILES,
     AppendixSql,
@@ -273,14 +274,22 @@ def run_audit(
 ) -> AuditOutcome:
     runtime = runtime or default_runtime()
     enter_run_phase(AUDIT_PHASE)
-    corrections, not_stored = load_audit_table(connection, staging_dir, runtime)
+    step_timings.close_phase("after_load")
+    with step_timings.step("audit_load"), step_timings.timed("preparation"):
+        corrections, not_stored = load_audit_table(connection, staging_dir, runtime)
     appendix = load_appendix_sql("audit", profile=runtime.profile)
     executed = audit_statements(runtime.profile, appendix)
-    fetched = [runtime.hooks.execute(connection, statement).fetchall() for statement in executed]
+    fetched = []
+    for index, statement in enumerate(executed):
+        with step_timings.step(f"audit statement {index}"), step_timings.timed("audit") as entry:
+            fetched.append(runtime.hooks.execute(connection, statement).fetchall())
+        if runtime.profile.split_audit and fetched[-1]:
+            entry["step"] = f"audit statement {index}: {fetched[-1][0][0]}"
     if runtime.profile.split_audit:
         rows = list(dict.fromkeys(tuple(row) for part in fetched for row in part))
     else:
         rows = fetched[-1]
+    step_timings.close_phase("audit")
     specs = audit_test_specs()
     later = {
         (data_set, attribute)

@@ -18,6 +18,8 @@ from benchbox.core.tpcdi.ci_cells import (
     sync_extras,
 )
 from benchbox.core.tpcdi.platform_profile import tpcdi_profiles
+from benchbox.core.tpcdi.step_timings import TIMINGS_FILE
+from benchbox.utils.clock import elapsed_seconds, mono_time
 
 COMPARE = Path(__file__).with_name("compare_warehouses.py")
 
@@ -78,11 +80,21 @@ def load_reference(export: Path, database: Path) -> Path:
     return module.load_export(export, database)
 
 
+def record_comparison(export: Path, seconds: float) -> None:
+    path = export / TIMINGS_FILE
+    if not path.is_file():
+        return
+    entries = json.loads(path.read_text(encoding="utf-8"))
+    entries.append({"phase": "comparison", "step": "warehouse", "part": "comparison", "seconds": seconds})
+    path.write_text(json.dumps(entries, indent=1) + "\n", encoding="utf-8")
+
+
 def compare_exports(reference: Path, others: list[Path]) -> int:
     failed = []
     with tempfile.TemporaryDirectory() as scratch:
         database = load_reference(reference, Path(scratch) / "reference.duckdb")
         for other in others:
+            started = mono_time()
             status = subprocess.run(
                 [
                     sys.executable,
@@ -96,7 +108,11 @@ def compare_exports(reference: Path, others: list[Path]) -> int:
                 ],
                 check=False,
             ).returncode
-            print(f"{reference.name} vs {other.name}: {'identical' if status == 0 else f'FAILED ({status})'}")
+            seconds = elapsed_seconds(started)
+            record_comparison(other, seconds)
+            print(
+                f"{reference.name} vs {other.name}: {'identical' if status == 0 else f'FAILED ({status})'} {seconds:.1f}s"
+            )
             if status:
                 failed.append(other.name)
     return 1 if failed else 0

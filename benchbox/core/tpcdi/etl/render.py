@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from benchbox.core.tpcdi import step_timings
 from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
 from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile, profile_for
 from benchbox.utils.dialect_utils import (
@@ -30,19 +31,20 @@ def render_sql(
     before: Sequence[tuple[str, dict[str, Any]]] = (),
     after: Sequence[tuple[str, dict[str, Any]]] = (),
 ) -> list[str]:
-    profile = profile or default_profile()
-    translated = translate_sql_query(
-        sql,
-        profile.dialect,
-        source_dialect=SOURCE_DIALECT,
-        identify=False,
-        strict="raise_unsupported",
-        rewrites=[*before, *profile.etl_rewrites, *after],
-    )
-    statements = split_sql_statements(translated, profile.dialect)
-    if not profile.table_format:
-        return statements
-    return [_name_table_format(statement, profile) for statement in statements]
+    with step_timings.timed("rendering"):
+        profile = profile or default_profile()
+        translated = translate_sql_query(
+            sql,
+            profile.dialect,
+            source_dialect=SOURCE_DIALECT,
+            identify=False,
+            strict="raise_unsupported",
+            rewrites=[*before, *profile.etl_rewrites, *after],
+        )
+        statements = split_sql_statements(translated, profile.dialect)
+        if not profile.table_format:
+            return statements
+        return [_name_table_format(statement, profile) for statement in statements]
 
 
 def _name_table_format(statement: str, profile: TPCDIPlatformProfile) -> str:

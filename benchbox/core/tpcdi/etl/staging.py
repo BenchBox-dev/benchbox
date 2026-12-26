@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from benchbox.core.tpcdi import xml_client
+from benchbox.core.tpcdi import step_timings, xml_client
 from benchbox.core.tpcdi.etl import apply
 from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, parse_ingest_spec, prepared_paths, resolve_paths
 from benchbox.core.tpcdi.etl.render import execute_statements, render_sql, statement_parameters
@@ -191,15 +191,18 @@ def run_prepared(
     *,
     sql: str,
     atomic: bool,
+    part: str = "execution",
 ) -> float:
     started = mono_time()
     try:
         if prepared.load is not None:
-            prepared.load(connection)
-        if atomic:
-            apply.run(connection, sql, prepared.statements, runtime, parameters)
-        else:
-            execute_statements(connection, prepared.statements, runtime, parameters)
+            with step_timings.timed("ingest"):
+                prepared.load(connection)
+        with step_timings.timed(part):
+            if atomic:
+                apply.run(connection, sql, prepared.statements, runtime, parameters)
+            else:
+                execute_statements(connection, prepared.statements, runtime, parameters)
         return elapsed_seconds(started)
     finally:
         if prepared.cleanup is not None:
@@ -222,13 +225,24 @@ def run_step(
     table_exists: bool,
 ) -> StepResult:
     runtime = runtime or default_runtime()
-    before = _count(connection, step.table) if table_exists else 0
-    sql = step.path.read_text(encoding="utf-8")
-    prepared = prepare_step(step, runtime, sql, parameters)
-    seconds = run_prepared(
-        connection, prepared, runtime, parameters, sql=sql, atomic=bool(getattr(step, "atomic", False))
-    )
-    return StepResult(step, _count(connection, step.table) - before, seconds)
+    with step_timings.step(step.name):
+        with step_timings.timed("row_counts"):
+            before = _count(connection, step.table) if table_exists else 0
+        sql = step.path.read_text(encoding="utf-8")
+        with step_timings.timed("preparation"):
+            prepared = prepare_step(step, runtime, sql, parameters)
+        seconds = run_prepared(
+            connection,
+            prepared,
+            runtime,
+            parameters,
+            sql=sql,
+            atomic=bool(getattr(step, "atomic", False)),
+            part="ingest" if isinstance(step, IngestStep) else "execution",
+        )
+        with step_timings.timed("row_counts"):
+            rows = _count(connection, step.table) - before
+    return StepResult(step, rows, seconds)
 
 
 def _run_ingest_step(

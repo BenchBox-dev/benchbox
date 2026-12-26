@@ -8,6 +8,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.tpcdi import step_timings
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.etl.historical import TransformStep, load_historical
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS, INCREMENTAL_STEPS, load_incremental
@@ -77,8 +78,9 @@ def complete_phase(
             f"The {name} phase must leave BatchID {batch_id} as the latest in DImessages before Appendix B runs; "
             f"the latest is {latest}"
         )
-    for statement in load_appendix_sql("validation", profile=runtime.profile).statements():
-        runtime.hooks.execute(connection, statement)
+    with step_timings.step("appendix_b"), step_timings.timed("execution"):
+        for statement in load_appendix_sql("validation", profile=runtime.profile).statements():
+            runtime.hooks.execute(connection, statement)
     completed_mono = mono_time()
     completed_at = execute_sql(connection, COMPLETION_RECORD_SQL, runtime, {"batch_id": batch_id}).fetchone()[0]
     if completed_at is None:
@@ -90,6 +92,7 @@ def complete_phase(
             name,
             ", ".join(f"{result.step.name} ({result.step.table}) {result.seconds:.3f}s" for result in slowest),
         )
+    step_timings.close_phase(name)
     return PhaseRecord(name, batch_id, completed_at, completed_mono, steps)
 
 
@@ -113,6 +116,7 @@ def staging_is_unchanged(staging_dir: Path, manifest: dict[str, Any]) -> bool:
 def run_initialization(connection: Any, *, runtime: TPCDIRuntime | None = None) -> PhaseRecord:
     runtime = runtime or default_runtime()
     enter_run_phase(INITIALIZATION_PHASE)
+    step_timings.reset()
     runtime.hooks.prepare_session(connection)
     for step in (*INGEST_STEPS, *INCREMENTAL_INGEST_STEPS):
         if not step.loads_into_existing_table:

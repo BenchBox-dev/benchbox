@@ -9,6 +9,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.csv as pacsv
 
+from benchbox.core.tpcdi import step_timings
 from benchbox.core.tpcdi.dataframe.common import StepIdentity, Warehouse, conform
 from benchbox.core.tpcdi.dataframe.family import (
     cash_watches,
@@ -182,10 +183,12 @@ class FamilyRun:
         required = {name for step in phase_steps for name in (step.table, *step.reads)}
         view = self.ctx.snapshot()
         for table in sorted(required.intersection(CORE_TABLES)):
-            view.register_table(table, view.from_arrow(self.warehouse.tables[table]).native)
+            with step_timings.step(table), step_timings.timed("conversion"):
+                view.register_table(table, view.from_arrow(self.warehouse.tables[table]).native)
         started = mono_time()
         inputs = steps.PhaseInputs(batch_id, read_batch_date(batch_dir))
         results = [StepResult(StepIdentity("batch_date", "BatchDate"), 1, elapsed_seconds(started))]
+        step_timings.add("preparation", results[0].seconds, "batch_date")
         results.extend(self._ingest_results(staging.register_batch(view, batch_dir, batch_id, catalog, required)))
         return results + self._publish(view, phase_steps, inputs)
 
@@ -194,7 +197,9 @@ class FamilyRun:
         started = mono_time()
         for name, table, rows in ingested:
             finished = mono_time()
-            yield StepResult(StepIdentity(name, table), rows, elapsed_seconds(started, finished))
+            seconds = elapsed_seconds(started, finished)
+            step_timings.add("ingest", seconds, name)
+            yield StepResult(StepIdentity(name, table), rows, seconds)
             started = finished
 
     def _publish(
@@ -206,22 +211,25 @@ class FamilyRun:
         for step in phase_steps:
             started = mono_time()
             added = 0
-            for change in step.run(view, inputs):
-                replace = self._arrow(view, change.replace, change.table)
-                append = self._arrow(view, change.append, change.table)
-                messages = self._arrow(view, change.messages, MESSAGES_TABLE)
-                self._advance_view(view, change.table, replace, append)
-                staged.append(StagedChange(change.table, replace, append, messages))
-                before = sizes[change.table]
-                after = before if replace is None else replace.num_rows
-                if append is not None:
-                    after += append.num_rows
-                sizes[change.table] = after
-                added += after - before
+            with step_timings.step(step.name), step_timings.timed("execution"):
+                for change in step.run(view, inputs):
+                    replace = self._arrow(view, change.replace, change.table)
+                    append = self._arrow(view, change.append, change.table)
+                    messages = self._arrow(view, change.messages, MESSAGES_TABLE)
+                    with step_timings.timed("conversion"):
+                        self._advance_view(view, change.table, replace, append)
+                    staged.append(StagedChange(change.table, replace, append, messages))
+                    before = sizes[change.table]
+                    after = before if replace is None else replace.num_rows
+                    if append is not None:
+                        after += append.num_rows
+                    sizes[change.table] = after
+                    added += after - before
             results.append(StepResult(StepIdentity(step.name, step.table), added, elapsed_seconds(started)))
         started = mono_time()
         self._commit(staged, inputs)
         results.append(StepResult(COMMIT_STEP, 0, elapsed_seconds(started)))
+        step_timings.add("publication", results[-1].seconds, COMMIT_STEP.name)
         return results
 
     @staticmethod

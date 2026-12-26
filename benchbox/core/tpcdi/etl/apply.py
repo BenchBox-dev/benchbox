@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
+from benchbox.core.tpcdi import step_timings
 from benchbox.core.tpcdi.etl.render import SOURCE_DIALECT, execute_statements, render_sql
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import APPLY_TRANSACTION, SHADOW_APPLY_STRATEGIES
@@ -45,7 +46,8 @@ def transaction(
     except BaseException:
         runtime.hooks.execute(connection, rollback)
         raise
-    runtime.hooks.execute(connection, commit)
+    with step_timings.timed("publication"):
+        runtime.hooks.execute(connection, commit)
 
 
 def shadow_statements(sql: str, runtime: TPCDIRuntime) -> tuple[dict[str, str], list[str]]:
@@ -63,11 +65,13 @@ def shadow_swap(connection: Any, sql: str, runtime: TPCDIRuntime, parameters: Ma
     targets, statements = shadow_statements(sql, runtime)
     clones: dict[str, str] = {}
     try:
-        for table, clone in targets.items():
-            hooks.clone_table(connection, table, clone)
-            clones[table] = clone
+        with step_timings.timed("publication"):
+            for table, clone in targets.items():
+                hooks.clone_table(connection, table, clone)
+                clones[table] = clone
         execute_statements(connection, statements, runtime, parameters)
-        hooks.publish(connection, clones)
+        with step_timings.timed("publication"):
+            hooks.publish(connection, clones)
     except BaseException:
         for clone in clones.values():
             hooks.drop_table(connection, clone)
