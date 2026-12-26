@@ -68147,17 +68147,12 @@
       "title": "TPC-DI: support StarRocks in SQL mode"
     },
     "tpcdi-24-platform-cedardb-20261120": {
-      "claim": {
-        "expires_at": "2026-12-27T14:08:46Z",
-        "generation": "3216ffaa74b248fbbf7bb4e4ce7b488e",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-21-platform-postgresql-20261120"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: support CedarDB in SQL mode"
     },
     "tpcdi-25-platform-trino-20261120": {

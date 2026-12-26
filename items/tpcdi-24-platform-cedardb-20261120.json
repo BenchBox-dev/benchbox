@@ -17,6 +17,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
+  "closing_note": "CedarDB v2026-12-02 is supported in SQL mode (#5265). SF3 result published from seed run 51904068122 (develop 60b88df6a3), merged in #5381 as f258bdac6b, 258 of 258, and ranked on the live Explorer. Largest scale passed: 3. SF5 runs out of CedarDB working memory in the 8 GiB container; the README says so.",
   "context": "Merged #5265 as 450e8ffea0 (SHIP), CedarDB v2026-12-02. Develop SF3 run 51598298125: 258/258, 20 tables equal. Known difference: when every key in a window is NULL, CedarDB arg_max returns a value and DuckDB returns NULL; the generated data does not contain that case.\n\nLargest scale: 3. SF5 failed twice, both in market_history_staging. With the self-join (51610511818) it spilled over 85 GB and filled the disk. With year_range_frames_to_numeric_key (51671626623) it ran out of working memory: 1024 MB requested, workmemsize, 8 GiB container, no OOM kill. Per the recorded rule SF3 is the documented limit; no setting was changed.\n\nSF3 with the new rule (51651497086, verified): 258/258, 0 differences; that statement 342.3 s to 7.5 s, run 375 s to 67 s, disk peak 114.5 to 69.0 GB, memory peak 8.59 to 3.20 GB. Branch feat/tpcdi-cedardb-year-frame opens when 30.41.0.7 is adopted.\n\nOpen: that PR, then publish the SF3 result.",
   "decisions": [
     {
@@ -314,6 +315,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b166c90867169135ee7b2e9213e6bb34",
+      "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T14:08:57Z",
+      "client": "omp-coding-agent",
+      "generation": "3216ffaa74b248fbbf7bb4e4ce7b488e",
+      "op": "finish",
+      "op_id": "7df54979a1ef805e09f7bc2b446509f5",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
     }
   ]
