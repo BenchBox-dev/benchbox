@@ -9,6 +9,7 @@
     "The owner's choice is recorded; for (a) or (b) a replay with a deliberately changed expectation shows the adoption PR passing without a manual PR; for (c) the SQLGlot delivery doc and sqlglot-e2e-first-release-certification describe the manual route and when it applies.",
     "Delivery verification steps are unchanged (diff of the delivery workflow's verification steps shown)."
   ],
+  "closing_note": "Owner chose to accept new rewrite names and document the manual route. Done in #5355; proven by the unattended adoption of 30.41.0.9 (#5364), which added a rewrite. The delivery workflow and script were not changed.",
   "context": "From the AdoptSqlglot3036 report (2026-12-02): #4573 closed, #4595 closed, #4599 merged 447aef1d.\n\nAnother instance (2026-12-10): adopting benchbox-sqlglot 30.39.0.1 needed one baseline update, mysql-percentile-decorator (expected SyntheticPercentileDecorator -> UnsupportedError, upstream tobymao/sqlglot#9524), so the App-opened delivery refused adoption and it went through the manual route (item sqlglot-adopt-30-39-0-1-20261210).\n\n2026-12-23: two more adoptions needed a hand-written test edit, which an App PR cannot carry. 30.41.0.2 (#5153) added the 14 TPC-DI batch-2 names to TPCDI_REWRITES in tests/unit/utils/test_apply_rewrite.py and re-recorded the golden corpus. 30.41.0.5 (#5262) added one name, try_cast_to_pattern_check, with no SQL change at all. So include name registries in the inventory, not only SQL expectations: every fork release that adds a rewrite fails this test. Cheapest candidate for option (a): derive the list from the adopted runtime, if the test still catches a rewrite that disappears. 30.41.0.4 (#5236) needed no test edit and was adopted by hand only because the App proposed nothing (sqlglot-delivery-queue-full-20261223).\n\n2026-12-24: 30.41.0.6 (#5294) needed four more names in TPCDI_REWRITES and changed no recorded SQL.\n\nPlan 2026-12-25: (1) record the inventory; (2) in tests/unit/utils/test_apply_rewrite.py replace the exact match with 'every listed rewrite is exposed', and prove it both ways: passes with an extra rewrite, fails with one removed; (3) document when and how to adopt by hand; (4) one PR through normal review. Gate: if any other test pins the full rewrite list, stop and report it. Of the last five hand adoptions, #5262, #5294 and #5334 edited only this test.\n\nInventory 2026-12-25: 84 test files hold 318 assertions that compare against a literal SQL string (heuristic count: equality asserts in test files that mention sqlglot or a translation call; it can include SQL that sqlglot did not produce). One test pinned the full rewrite list. Fixed by #5355 (d15d6bb7e33f418b90fa7c43e949eec70b647085): new names pass, a missing one fails, and the release guide says when to adopt by hand. Proof on a real release: 30.41.0.9 added strptime_to_ntz_parse, and the App opened and merged #5364 (6f01178244d304618898014b0a395d97e0b94425) with no test edit.",
   "decisions": [
     {
@@ -102,6 +103,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e5570d88af1b4f20b03be9771308331d",
+      "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
+    },
+    {
+      "actor": "sqlglot-fork-maintenance",
+      "at": "2026-12-26T02:38:33Z",
+      "client": "omp-coding-agent",
+      "generation": "e6d7690445db4b2d9d8294b462662bb5",
+      "op": "finish",
+      "op_id": "a6d06844d6b148b1aa2274bd8d3c1650",
       "session_id": "0eb8480a57cf4f55bdc2060b4a3a5347"
     }
   ]

@@ -63885,15 +63885,10 @@
       "title": "SQLGlot adoption does not report translated-SQL changes for platforms the execution gate never runs"
     },
     "sqlglot-adoption-pr-cannot-carry-expectation-updates-20261203": {
-      "claim": {
-        "expires_at": "2026-12-26T17:45:59Z",
-        "generation": "e6d7690445db4b2d9d8294b462662bb5",
-        "renewals": 0,
-        "worker": "sqlglot-fork-maintenance"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "An App-opened SQLGlot adoption PR cannot carry test-expectation updates, so intentional output changes need a manual adoption"
     },
     "sqlglot-annotated-research-worktree-cleanup-20261208": {
