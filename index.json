@@ -41341,7 +41341,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Refuse a source file listed twice for one table instead of loading its rows twice"
     },
     "duckdb-example-modernization-completed": {
