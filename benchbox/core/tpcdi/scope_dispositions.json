@@ -35,7 +35,6 @@
   {"platform": "quanton", "disposition": "blocked", "reason": "cloud spend"},
   {"platform": "cudf", "disposition": "blocked", "reason": "hardware"},
   {"platform": "firebolt", "mode": "sql", "disposition": "family", "lead": "postgresql", "item": "tpcdi-local-family-coverage-20261220"},
-  {"platform": "databend", "mode": "sql", "disposition": "planned", "item": "tpcdi-local-family-coverage-20261220"},
   {"platform": "questdb", "mode": "sql", "disposition": "planned", "item": "tpcdi-local-family-coverage-20261220"},
   {"platform": "singlestore", "mode": "sql", "disposition": "planned", "item": "tpcdi-local-family-coverage-20261220"},
   {"platform": "spark", "mode": "sql", "disposition": "planned", "item": "tpcdi-local-family-coverage-20261220"},

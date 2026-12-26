@@ -366,6 +366,14 @@
           "statement_timestamp_microseconds"
         ]
       ],
+      "databend:sql": [
+        [
+          "flag_comparisons_to_boolean",
+          "cast_message_data_to_bigint",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries"
+        ]
+      ],
       "datafusion:dataframe": [
         []
       ],
@@ -443,6 +451,12 @@
         "lowercase_identifiers",
         "statement_timestamp_microseconds"
       ],
+      "databend:sql": [
+        "flag_comparisons_to_boolean",
+        "cast_message_data_to_bigint",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries"
+      ],
       "datafusion:dataframe": [],
       "datafusion:sql": [
         "flag_comparisons_to_boolean",
@@ -483,6 +497,9 @@
       ],
       "clickhouse-server:sql": [
         "84d20aec80f2429dfb4ba45926f49fbbbcfdf2bbfbc37f746cfb9a9797eb2628"
+      ],
+      "databend:sql": [
+        "d019b8da64dc642a513de8a1a02b4c2ef8ed4bab434f29bda7c9473d0b5328b5"
       ],
       "datafusion:dataframe": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
@@ -1143,6 +1160,9 @@
       "clickhouse-server:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
+      "databend:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
       "datafusion:dataframe": [
         "9d14b93a4898dd7fa41a842389970d4b9e7f51971856399108ddb568dd48367a",
         "1311b59c5317a44c57113c8f291ec57107abf7f38e29da9db5f19597c5a766e3",
@@ -1212,6 +1232,14 @@
           "apply": "shadow_swap",
           "boolean": "boolean",
           "ingest": "http_insert",
+          "xml": "client_python"
+        }
+      ],
+      "databend:sql": [
+        {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "stage_load",
           "xml": "client_python"
         }
       ],

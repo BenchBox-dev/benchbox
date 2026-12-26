@@ -43,6 +43,8 @@ on:
       - 'docker/cedardb/**'
       - 'docker/starrocks/**'
       - 'docker/doris/**'
+      - 'docker/databend/**'
+      - 'benchbox/platforms/databend/**'
       - 'benchbox/_vendor/sqlglot.json'
 
 concurrency:

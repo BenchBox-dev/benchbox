@@ -18,7 +18,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `clickhouse-server` | SQL | SQL | supported | admitted profile, SQL mode, server 26.11 |
 | `cudf` | DataFrame | DataFrame | blocked | hardware |
 | `dask` | DataFrame | DataFrame | planned | tpcdi-dataframe-dask-20261220 |
-| `databend` | SQL | SQL | planned | tpcdi-local-family-coverage-20261220 |
+| `databend` | SQL | SQL | supported | admitted profile, SQL mode, server 1.2.925-patch-16 |
 | `databricks` | DataFrame | SQL, DataFrame | blocked | cloud spend; tpcdi-30-platform-databricks-20261120 |
 | `databricks` | SQL | SQL, DataFrame | blocked | cloud spend; tpcdi-30-platform-databricks-20261120 |
 | `databricks-df` | DataFrame | SQL, DataFrame | blocked | cloud spend |

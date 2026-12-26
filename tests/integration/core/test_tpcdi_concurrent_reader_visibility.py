@@ -1105,8 +1105,24 @@ def test_server_reader_without_the_harness_lock_follows_the_specification_across
     assert inside
 
 
+def databend_engine() -> tuple[TPCDIHooks, Any]:
+    from benchbox.core.tpcdi.ci_cells import CI_PLATFORM_OPTIONS
+    from benchbox.platforms.databend.adapter import DatabendAdapter
+
+    options = dict(option.split("=", 1) for option in CI_PLATFORM_OPTIONS["databend"])
+    try:
+        adapter = DatabendAdapter(**options, database="tpcdi_reader_visibility")
+        connection = adapter.create_connection()
+    except Exception as error:
+        if os.environ.get("BENCHBOX_REQUIRE_DATABEND"):
+            raise
+        pytest.skip(f"no Databend server: {error}")
+    return adapter.tpcdi_hooks(), connection
+
+
 ADMITTED_ENGINES: dict[str, Callable[[Path], tuple[TPCDIHooks, Any]]] = {
     "clickhouse-server": lambda tmp_path: clickhouse_server_engine("clickhouse-server"),
+    "databend": lambda tmp_path: databend_engine(),
     "ducklake": ducklake_engine,
     "gizmosql": lambda tmp_path: gizmosql_engine(),
     "hardcharger": lambda tmp_path: hardcharger_engine(),
@@ -1168,3 +1184,59 @@ def test_admitted_server_reader_sees_each_step_only_before_or_after_a_transactio
     finally:
         connection.close()
     report(capsys, platform, observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+def test_databend_reader_sees_each_step_only_before_or_after_a_shadow_swap(staging, monkeypatch, capsys):
+    hooks, connection = databend_engine()
+    park = Park()
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+            park_before_publication(hooks, park, monkeypatch)
+            observation = observe(warehouse.write(staging), warehouse.read, park)
+    finally:
+        connection.close()
+    report(capsys, "databend", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+def test_databend_reader_without_the_harness_lock_sees_parents_before_their_children(staging, monkeypatch):
+    hooks, connection = databend_engine()
+    try:
+        with loaded_warehouse(hooks, connection, staging) as warehouse:
+
+            def unlocked(sql: str) -> tuple[Any, ...]:
+                (row,) = hooks._run(warehouse.session.connection, sql, None)
+                return tuple(row)
+
+            recorder = Recorder(unlocked, lambda: hooks._run(warehouse.session.connection, MARKER_INSERT, None))
+            record_between_steps(recorder, monkeypatch)
+            inside = record_inside_publication(hooks, recorder, [(hooks, "execute")], monkeypatch)
+            record_batch(warehouse, staging, recorder)
+    finally:
+        connection.close()
+    assert inside
+    assert not recorder.problems, recorder.problems[:5]
+
+
+@pytest.mark.parametrize(
+    ("rows", "statements", "expected"),
+    [
+        (2, ("UPDATE {t} SET v = 1 WHERE k = 1", "UPDATE {t} SET v = 2 WHERE k = 2"), (2, 2, 3)),
+        (2, ("DELETE FROM {t} WHERE k = 1", "UPDATE {t} SET v = 2 WHERE k = 2"), (1, 1, 2)),
+        (2000, ("UPDATE {t} SET v = 1 WHERE k <= 2", "UPDATE {t} SET v = 2 WHERE k > 2"), (2000, 2000, 3998)),
+    ],
+    ids=["two-updates", "delete-then-update", "two-thousand-rows"],
+)
+def test_databend_two_changes_to_one_table_in_one_step(rows, statements, expected):
+    hooks, connection = databend_engine()
+    runtime = TPCDIRuntime(profile_for(hooks.platform), hooks)
+    table = "tpcdi_two_changes"
+    hooks.prepare_session(connection)
+    hooks.execute(connection, f"DROP TABLE IF EXISTS {table}")
+    hooks.execute(connection, f"CREATE TABLE {table} (k INT, v INT)")
+    values = ", ".join(f"({key}, 0)" for key in range(1, rows + 1))
+    hooks.execute(connection, f"INSERT INTO {table} VALUES {values}")
+    apply.transaction(connection, [statement.format(t=table) for statement in statements], runtime, {})
+    (found,) = hooks.execute(connection, f"SELECT count(*), count(DISTINCT k), sum(v) FROM {table}").fetchall()
+    hooks.execute(connection, f"DROP TABLE {table}")
+    connection.close()
+    assert tuple(int(value) for value in found) == expected
