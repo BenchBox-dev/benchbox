@@ -23,6 +23,7 @@ from benchbox.core.tpcdi.phases import run_historical_load, run_incremental_upda
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.result_block import _etl_evidence
 from tests.utilities.lakesail_server import require_lakesail_server
+from tests.utilities.optional_engines import require_pyspark
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.resource_heavy, pytest.mark.tpcdi]
 
@@ -76,7 +77,7 @@ def adapter_context(engine: str):
 
         return LakeSailDataFrameAdapter().create_context()
     if engine == "pyspark":
-        pytest.importorskip("pyspark")
+        require_pyspark()
         from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
 
         return PySparkDataFrameAdapter().create_context()
@@ -121,7 +122,7 @@ def datafusion_sql_calls(monkeypatch) -> list[str]:
 
 @pytest.fixture
 def spark_sql_calls(monkeypatch) -> list[str]:
-    pytest.importorskip("pyspark")
+    require_pyspark()
     from pyspark.sql import SparkSession, functions
     from pyspark.sql.classic.dataframe import DataFrame
     from pyspark.sql.connect.dataframe import DataFrame as ConnectDataFrame
