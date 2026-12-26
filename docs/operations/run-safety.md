@@ -62,9 +62,9 @@ is dropped, except Snowflake (drops this benchmark's tables and tuning metadata,
 (truncates every table in the schema). Platforms that cannot drop a database refuse the run instead.
 
 Without `--force`, a local DuckDB, SQLite or ClickHouse database that cannot be reused is deleted and rebuilt only if it
-holds a BenchBox marker (written when BenchBox starts loading it) or holds no tables or views. Otherwise the run stops
+holds a BenchBox marker (written when BenchBox starts loading an empty database) or is empty. Otherwise the run stops
 and names the file. Incomplete or incompatible databases made by earlier versions have no marker, so they need
-`--force datagen` once.
+`--force datagen` once. So do TPC-DS and Write Primitives databases from earlier versions, even complete ones.
 
 ## Generation time estimate
 

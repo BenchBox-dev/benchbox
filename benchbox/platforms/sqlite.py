@@ -25,7 +25,6 @@ if TYPE_CHECKING:
     )
 
 from .base import DriverIsolationCapability, PlatformAdapter
-from .base.connection_lifecycle import DATABASE_MARKER
 from .base.connection_wrappers import _make_stream_cursor
 from .base.ddl_helpers import translate_schema_with_tpcds_fk_strip
 
@@ -54,6 +53,9 @@ def _split_sqlite_script(sql: str) -> list[str]:
     if tail:
         statements.append(tail)
     return [statement for statement in statements if statement.strip("; \t\r\n")]
+
+
+_BENCHBOX_APPLICATION_ID = int.from_bytes(b"BBox", "big")
 
 
 class _SQLiteScriptConnection(_ScriptConnectionBase):
@@ -235,10 +237,10 @@ class SQLiteAdapter(PlatformAdapter):
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
     supports_refresh_functions = True
-    database_marker_write_sql = f"CREATE VIEW IF NOT EXISTS {DATABASE_MARKER} AS SELECT 1"
+    database_marker_write_sql = f"PRAGMA application_id = {_BENCHBOX_APPLICATION_ID}"
     database_marker_replaceable_sql = (
-        f"SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = '{DATABASE_MARKER}') "
-        "OR NOT EXISTS (SELECT 1 FROM sqlite_master)"
+        f"SELECT application_id = {_BENCHBOX_APPLICATION_ID} OR NOT EXISTS (SELECT 1 FROM sqlite_master) "
+        "FROM pragma_application_id"
     )
 
     @property

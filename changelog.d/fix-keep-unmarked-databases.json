@@ -8,7 +8,7 @@
       "text": "A DuckDB, SQLite or local ClickHouse database holding your own tables, such as `orders` and `customer`, could be taken for an unfinished benchmark database and deleted. BenchBox now marks the databases it loads and, without `--force datagen`, refuses to delete an unmarked one, leaving its contents as they were.",
       "details": [
         "Incomplete or incompatible databases made by earlier versions need `--force datagen` once.",
-        "Complete databases from earlier versions are still reused."
+        "Complete databases from earlier versions are still reused, except for TPC-DS and Write Primitives. Earlier versions rebuilt those on every run, so they also need `--force datagen` once."
       ]
     }
   ]

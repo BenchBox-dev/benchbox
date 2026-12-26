@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import partial
@@ -65,16 +66,21 @@ def refuse_organized_parquet(platform: object, mode: object, benchmark: Any, dat
     label = _INEXACT_DECIMAL_DATAFRAMES.get(key)
     if label is None or (key == "pyspark" and name == key and str(mode or "").lower() != "dataframe"):
         return
-    if _organization_requested(benchmark) or (
-        str(getattr(getattr(benchmark, "_impl", benchmark), "output_format", "")).lower() != "parquet"
-        and _holds_decimal_parquet(data_paths)
+    organized = _organization_requested(benchmark)
+    plain_parquet = str(getattr(getattr(benchmark, "_impl", benchmark), "output_format", "")).lower() == "parquet"
+    if (organized and _declares_decimals(benchmark)) or (
+        (organized or not plain_parquet) and _holds_decimal_parquet(data_paths)
     ):
         raise RunRefusedError(
             f"{label} DataFrame cannot run on sorted or organized Parquet data: exact decimal arithmetic is not "
             "supported yet on this platform. Run without the layout option (--presort, --file-layout, or sort, "
-            "cluster and partition keys in a tuning file) and without previously generated Parquet data, or use "
-            "a SQL platform or datafusion-df."
+            "cluster and partition keys in a tuning file), or use a SQL platform. If Parquet files from an earlier "
+            "run are still in the data folder, add --force datagen to regenerate them."
         )
+
+
+def _declares_decimals(benchmark: Any) -> bool:
+    return re.search(r"\b(DECIMAL|NUMERIC)\b", repr(benchmark.get_schema())) is not None
 
 
 def _organization_requested(benchmark: Any) -> bool:

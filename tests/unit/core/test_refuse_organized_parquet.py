@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import duckdb
 import pytest
 from click.testing import CliRunner
 
 from benchbox.cli.main import cli
+from benchbox.clickbench import ClickBench
 from benchbox.core.benchmark_registry import get_presort_table_configs
 from benchbox.core.config import BenchmarkConfig
 from benchbox.core.run_service import RunRefusedError, refuse_organized_parquet
@@ -151,6 +153,21 @@ def test_plain_run_still_succeeds(tmp_path: Path, platform: str) -> None:
 
     assert result.validation_status != "FAILED"
     assert {query["status"] for query in result.query_results} == {"SUCCESS"}
+
+
+@pytest.mark.parametrize("column_type", ["DECIMAL(12,2)", "DOUBLE"])
+def test_layout_request_without_declared_decimals_is_decided_by_the_files(tmp_path: Path, column_type: str) -> None:
+    layout = {"table_partition_configs": {"hits": ["AdvEngineID"]}, "output_format": "parquet"}
+    benchmark = ClickBench(scale_factor=0.01, output_dir=tmp_path / "data", data_organization=layout)
+    file = tmp_path / "hits.parquet"
+    duckdb.sql(f"SELECT 1::{column_type} AS amount").write_parquet(str(file))
+
+    refuse_organized_parquet("polars-df", None, benchmark)
+    if column_type == "DOUBLE":
+        refuse_organized_parquet("polars-df", None, benchmark, [file])
+    else:
+        with pytest.raises(RunRefusedError, match=REFUSAL):
+            refuse_organized_parquet("polars-df", None, benchmark, [file])
 
 
 def test_datafusion_dataframe_accepts_a_sorted_request(tmp_path: Path) -> None:

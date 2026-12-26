@@ -393,7 +393,10 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
     database_marker_write_sql: str | None = f"CREATE OR REPLACE MACRO {DATABASE_MARKER}() AS 1"
     database_marker_replaceable_sql: str | None = (
         f"SELECT EXISTS (SELECT 1 FROM duckdb_functions() WHERE function_name = '{DATABASE_MARKER}') "
-        "OR NOT EXISTS (SELECT 1 FROM duckdb_tables() UNION ALL SELECT 1 FROM duckdb_views() WHERE NOT internal)"
+        "OR NOT EXISTS (SELECT 1 FROM duckdb_tables() UNION ALL SELECT 1 FROM duckdb_views() WHERE NOT internal "
+        "UNION ALL SELECT 1 FROM duckdb_functions() WHERE NOT internal AND database_name = current_database() "
+        "UNION ALL SELECT 1 FROM duckdb_types() WHERE NOT internal AND database_name = current_database() "
+        "UNION ALL SELECT 1 FROM duckdb_sequences())"
     )
 
     def __init_subclass__(cls, **kwargs: Any) -> None:

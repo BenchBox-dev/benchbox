@@ -356,8 +356,17 @@ class ConnectionLifecycleMixin:
             raise RuntimeError(f"Could not remove existing database: {e}") from e
 
     def write_database_marker(self, connection: Any) -> None:
-        if self.database_marker_write_sql and not (self.dry_run or getattr(self, "dry_run_mode", False)):
+        if not self.database_marker_write_sql or self.dry_run or getattr(self, "dry_run_mode", False):
+            return
+        if self._is_marked_or_empty(connection):
             connection.execute(self.database_marker_write_sql)
+
+    def _is_marked_or_empty(self, connection: Any) -> bool:
+        if not self.database_marker_replaceable_sql:
+            return False
+        result = connection.execute(self.database_marker_replaceable_sql)
+        rows = result if isinstance(result, list) else result.fetchall()
+        return bool(rows[0][0])
 
     def _may_delete_database(self, **connection_config) -> bool:
         from benchbox.platforms.base.validation import ConnectionValidator
@@ -365,11 +374,7 @@ class ConnectionLifecycleMixin:
         with ConnectionValidator(self, connection_config).create_temporary_connection() as connection:
             if _EARLIER_MARKER_TABLES.intersection(name.lower() for name in self._get_existing_tables(connection)):
                 return True
-            if not self.database_marker_replaceable_sql:
-                return False
-            result = connection.execute(self.database_marker_replaceable_sql)
-            rows = result if isinstance(result, list) else result.fetchall()
-            return bool(rows[0][0])
+            return self._is_marked_or_empty(connection)
 
     def reset_database_in_place(self, **connection_config) -> bool:
         return False

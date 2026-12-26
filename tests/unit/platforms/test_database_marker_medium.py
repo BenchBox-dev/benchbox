@@ -43,13 +43,17 @@ def _sql(engine: str, path: Path, *statements: str) -> list[tuple]:
     if engine == "sqlite":
         with closing(sqlite3.connect(path)) as connection, connection:
             return [connection.execute(statement).fetchall() for statement in statements][-1]
-    from benchbox.platforms.clickhouse.client import ClickHouseLocalClient
-
-    client = ClickHouseLocalClient(db_path=str(path))
+    client = _chdb_client(path)
     try:
         return [list(client.execute(statement)) for statement in statements][-1]
     finally:
         client.close()
+
+
+def _chdb_client(path: Path) -> Any:
+    from benchbox.platforms.clickhouse.client import ClickHouseLocalClient
+
+    return ClickHouseLocalClient(db_path=str(path))
 
 
 def _user_tables(engine: str, path: Path) -> None:
@@ -93,6 +97,43 @@ def test_users_own_database_is_refused_and_left_intact(engine: str, tmp_path: Pa
     if before is not None:
         assert path.read_bytes() == before
     assert _sql(engine, path, "SELECT id FROM orders") == [(7,)]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_starting_a_run_does_not_mark_a_users_database(engine: str, tmp_path: Path) -> None:
+    path = _database_path(engine, tmp_path)
+    _user_tables(engine, path)
+    connect = {"duckdb": duckdb.connect, "sqlite": sqlite3.connect, "chdb": _chdb_client}[engine]
+    adapter = _adapter(engine, path)
+    connection = connect(path)
+    adapter.write_database_marker(connection)
+    connection.close()
+
+    with pytest.raises(RuntimeError, match="no BenchBox marker"):
+        _open(_adapter(engine, path))
+
+    assert _sql(engine, path, "SELECT id FROM orders") == [(7,)]
+
+
+@pytest.mark.parametrize(
+    "statement", ["CREATE MACRO mine() AS 1", "CREATE SEQUENCE mine", "CREATE TYPE mine AS ENUM ('a')"]
+)
+def test_duckdb_file_without_tables_but_with_user_objects_is_kept(tmp_path: Path, statement: str) -> None:
+    path = tmp_path / "run.duckdb"
+    _sql("duckdb", path, statement)
+
+    assert _adapter("duckdb", path)._may_delete_database(database_path=str(path)) is False
+
+
+def test_sqlite_marker_adds_nothing_to_the_catalog(tmp_path: Path) -> None:
+    path = tmp_path / "run.sqlite"
+    with closing(sqlite3.connect(path)) as connection:
+        _adapter("sqlite", path).write_database_marker(connection)
+        connection.commit()
+
+    assert _sql("sqlite", path, "SELECT name FROM sqlite_master") == []
+    _sql("sqlite", path, "CREATE TABLE orders (id INTEGER)")
+    assert _adapter("sqlite", path)._may_delete_database(database_path=str(path)) is True
 
 
 @pytest.mark.parametrize("engine", ENGINES)
