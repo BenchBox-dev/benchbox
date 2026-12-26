@@ -4,6 +4,7 @@ import re
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime, time
 from decimal import Decimal
+from itertools import islice
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.hooks import TPCDIHooks
@@ -81,16 +82,33 @@ def arrow_value(value: Any, sql_type: str) -> Any:
     return value
 
 
+INSERT_BATCH_ROWS = 500
+
+
+def sql_literal(value: Any) -> str:
+    if value is None:
+        return "NULL"
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, (int, Decimal)):
+        return str(value)
+    return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
 class DatabaseAPIHooks(TPCDIHooks):
     quote = '"'
     staging_create = "CREATE TABLE"
     text_type = "VARCHAR"
+    column_types: Mapping[str, str] = {}
 
     def __init__(self, adapter: Any) -> None:
         self._adapter = adapter
 
     def quoted(self, name: str) -> str:
         return self.quote + name.replace(self.quote, self.quote * 2) + self.quote
+
+    def column_type(self, sql_type: str) -> str:
+        return self.column_types.get(sql_type.upper(), sql_type)
 
     def staging_suffix(self, columns: Sequence[str]) -> str:
         return ""
@@ -107,7 +125,10 @@ class DatabaseAPIHooks(TPCDIHooks):
         return HookSession(opened, hooks=self, owned=opened is not raw)
 
     def execute(self, connection: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
-        cursor = unwrap(connection).cursor()
+        return self.run(unwrap(connection), sql, parameters)
+
+    def run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
+        cursor = raw.cursor()
         if parameters:
             cursor.execute(sql, dict(parameters))
         else:
@@ -115,7 +136,7 @@ class DatabaseAPIHooks(TPCDIHooks):
         return cursor
 
     def staging_columns(self, spec: IngestSpec) -> list[tuple[str, str]]:
-        columns = [(name.lower(), sql_type) for name, sql_type in spec.columns]
+        columns = [(name.lower(), self.column_type(sql_type)) for name, sql_type in spec.columns]
         if spec.filename:
             columns.append((FILENAME_COLUMN, self.text_type))
         return columns
@@ -132,8 +153,23 @@ class DatabaseAPIHooks(TPCDIHooks):
         if not paths:
             raise FileNotFoundError(f"No input matches {spec.parameter}")
         self.create_staging_table(connection, relation, self.staging_columns(spec))
+        self.copy_files(connection, relation, spec, paths)
+
+    def copy_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:
         for path in paths:
             self.copy_file(connection, relation, spec, path)
+
+    def insert_arrow(self, connection: Any, relation: str, table: pa.Table) -> None:
+        names = [name.lower() for name in table.column_names]
+        self.create_staging_table(connection, relation, [(name, self.text_type) for name in names])
+        columns = ", ".join(self.quoted(name) for name in names)
+        rows = zip(*(column.to_pylist() for column in table.columns), strict=True)
+        while chunk := list(islice(rows, INSERT_BATCH_ROWS)):
+            values = ", ".join(
+                "(" + ", ".join("NULL" if value is None else sql_literal(str(value)) for value in row) + ")"
+                for row in chunk
+            )
+            self.execute(connection, f"INSERT INTO {relation} ({columns}) VALUES {values}")
 
     def drop_table(self, connection: Any, table: str) -> None:
         self.execute(connection, f"DROP TABLE IF EXISTS {table}")

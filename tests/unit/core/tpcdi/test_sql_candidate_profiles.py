@@ -89,8 +89,9 @@ def test_starrocks_statements_name_every_derived_table():
     assert offenders == []
 
 
-def test_starrocks_shadow_statements_never_name_the_published_table():
-    runtime = TPCDIRuntime(profile_for("starrocks"), TPCDIHooks(), visibility_active=True)
+@pytest.mark.parametrize("platform", ["starrocks", "pyspark", "trino"])
+def test_shadow_statements_never_name_the_published_table(platform):
+    runtime = TPCDIRuntime(profile_for(platform), TPCDIHooks(), visibility_active=True)
     offenders = []
     for step in INCREMENTAL_STEPS:
         targets, statements = shadow_statements(step.path.read_text(encoding="utf-8"), runtime)

@@ -26,6 +26,8 @@ from benchbox.core.results.result_outcome import facts_for_result, facts_from_js
 from benchbox.core.results.schema import SchemaV2Validator, build_result_payload
 from benchbox.core.results.submit_classification import classify_result_path
 from benchbox.core.results.tpcdi_audit import tpcdi_bundle_view
+from benchbox.core.tpcdi.platform_profile import profile_for
+from benchbox.core.tpcdi.result_block import _etl_evidence
 from benchbox.validation.bundle import validate_bundles
 from tests.fixtures.tpcdi_result import (
     as_polars_dataframe,
@@ -1590,3 +1592,13 @@ def test_every_standard_tpcdi_scale_has_registry_cases_for_staging_and_bundles()
     for scale in TPCDI_STANDARD_SCALES:
         assert registry.current_entries("tpcdi", registry.PURPOSE_FRESHNESS, scale)
         assert registry.current_entries("tpcdi", registry.PURPOSE_CORPUS, scale)
+
+
+def test_a_display_name_ending_in_sql_matches_the_etl_platform() -> None:
+    payload = complete_payload()
+    payload["platform"]["name"] = "PySpark SQL"
+    _block(payload)["etl"] = _etl_evidence(profile_for("pyspark"))
+
+    assert "The ETL provenance does not match the shipped TPC-DI profile." not in corpus_rule.tpcdi_evidence_problems(
+        payload
+    )

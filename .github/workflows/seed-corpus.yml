@@ -370,6 +370,7 @@ jobs:
           seed_options="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --seed-options "${{ matrix.platform }}")"
           read -r -a options <<< "$seed_options"
           for option in "${options[@]}"; do command+=(--platform-option "$option"); done
+          if [ -n "${{ matrix.mode }}" ]; then command+=(--mode "${{ matrix.mode }}"); fi
           if [ "${{ matrix.ignore_memory_warnings }}" = "true" ]; then
             command+=(--ignore-memory-warnings)
           fi

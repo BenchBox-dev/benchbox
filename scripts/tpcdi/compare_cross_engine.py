@@ -52,7 +52,7 @@ def compared_engines() -> list[str]:
 
 def cell_lines(engine: str | None = None) -> list[str]:
     return [
-        f"{cell.run_platform} {cell.compose_file or '-'} {','.join(cell.platform_options) or '-'}"
+        f"{cell.run_platform} {cell.compose_file or '-'} {','.join(cell.platform_options) or '-'} {cell.mode or '-'}"
         for cell in cells_for(engine)
     ]
 

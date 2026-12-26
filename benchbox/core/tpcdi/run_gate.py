@@ -61,6 +61,11 @@ def tpcdi_runtime(adapter: Any) -> TPCDIRuntime:
     profile = profile_for(hooks.platform, hooks.execution_mode) if hooks is not None else None
     if profile is None or not profile.admitted:
         raise RunRefusedError(TPCDI_PLATFORM_REFUSAL)
+    if profile.table_format and getattr(adapter, "table_format", None) != profile.table_format:
+        raise RunRefusedError(
+            f"TPC-DI on {profile.platform} needs --platform-option table_format={profile.table_format}: "
+            "other table formats cannot replace a table atomically"
+        )
     _record_harness_settings(adapter, hooks)
     return TPCDIRuntime(profile, hooks)
 

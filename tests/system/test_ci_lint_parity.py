@@ -201,6 +201,16 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "make heavy-run CMD='uv run -- python -m pytest -m resource_heavy -n 0 "
         "tests/integration/core/test_tpcdi_concurrent_reader_visibility.py -k <engine>'."
     ),
+    (
+        "ci.yml",
+        "tpcdi-pyspark-readers",
+        "Prove PySpark SQL keeps readers, failed publications and wall-clock times right",
+    ): (
+        "Needs Java 17 or 21 and the Delta Lake jar in PYSPARK_SUBMIT_ARGS. Run locally with "
+        "make heavy-run CMD='uv run -- python -m pytest -m resource_heavy -n 0 "
+        "tests/integration/core/test_tpcdi_concurrent_reader_visibility.py -k pyspark_sql' "
+        "with BENCHBOX_REQUIRE_PYSPARK=1."
+    ),
     ("ci.yml", "tpcdi-engine", "Check that values that cannot be converted fail the Stream Load"): (
         "Needs the engine's server from docker/<engine>/docker-compose.yml. With it running, run locally with "
         'make heavy-run CMD=\'uv run -- python -m pytest -m "" -n 0 '

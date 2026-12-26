@@ -52,11 +52,11 @@ def test_cell_lines_carry_platform_compose_file_and_option(monkeypatch: pytest.M
         compare_cross_engine, "admitted_ci_cells", lambda: ci_cells.ci_cells(sql_keys("datafusion", "duckdb", engine))
     )
     assert compare_cross_engine.cell_lines() == [
-        "duckdb - -",
+        "duckdb - - -",
         *sorted(
             (
-                "datafusion - -",
-                f"{engine} {':'.join(ci_cells.compose_files(engine))} {','.join(ci_cells.CI_PLATFORM_OPTIONS[engine])}",
+                "datafusion - - -",
+                f"{engine} {':'.join(ci_cells.compose_files(engine))} {','.join(ci_cells.CI_PLATFORM_OPTIONS[engine])} -",
             ),
             key=lambda line: line.split()[0],
         ),
@@ -173,7 +173,9 @@ def test_dataframe_profile_runs_under_its_dataframe_alias() -> None:
     assert ci_cells.cli_platform("datafusion", "sql") == "datafusion"
     assert ci_cells.cli_platform("datafusion", "dataframe") == "datafusion-df"
     with pytest.raises(ValueError, match="no --platform selector"):
-        ci_cells.cli_platform("pyspark", "sql")
+        ci_cells.cli_platform("postgresql", "dataframe")
+    (cell,) = [c for c in ci_cells.ci_cells(sql_keys("duckdb", "pyspark")) if c.run_platform == "pyspark"]
+    assert (cell.mode, cell.needs_jvm) == ("sql", True)
 
 
 def test_cell_platform_options_are_accepted_by_their_platform() -> None:
@@ -261,7 +263,7 @@ def test_the_engine_action_sets_up_java_only_for_a_jvm_engine() -> None:
     (java,) = [step for step in action["runs"]["steps"] if "setup-java" in step.get("uses", "")]
 
     assert java["if"] == "steps.runtime.outputs.jvm == 'true'"
-    assert [cell.run_platform for cell in ci_cells.admitted_ci_cells() if cell.needs_jvm] == ["pyspark-df"]
+    assert [cell.run_platform for cell in ci_cells.admitted_ci_cells() if cell.needs_jvm] == ["pyspark-df", "pyspark"]
 
 
 def test_seed_options_reach_the_run_without_passing_through_the_job_output(capsys: pytest.CaptureFixture[str]) -> None:

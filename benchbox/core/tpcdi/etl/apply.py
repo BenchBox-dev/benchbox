@@ -52,7 +52,8 @@ def shadow_statements(sql: str, runtime: TPCDIRuntime) -> tuple[dict[str, str], 
     targets = {table: f"{table}{SHADOW_SUFFIX}" for table in written_tables(sql)}
     rewrites = list(runtime.profile.etl_rewrites)
     names = [name for name, _ in rewrites]
-    position = names.index(LOWER_TABLE_REPLACEMENT) if LOWER_TABLE_REPLACEMENT in names else len(rewrites)
+    after_retargeting = (LOWER_TABLE_REPLACEMENT, "insert_cte_inside_query")
+    position = next((index for index, name in enumerate(names) if name in after_retargeting), len(rewrites))
     rewrites.insert(position, (RETARGET_TABLES, {"tables": targets}))
     return targets, render_sql(sql, replace(runtime.profile, etl_rewrites=tuple(rewrites)))
 

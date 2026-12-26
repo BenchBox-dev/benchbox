@@ -3,6 +3,7 @@ from __future__ import annotations
 import functools
 import os
 import re
+import shutil
 import threading
 import time
 import uuid
@@ -17,6 +18,9 @@ import pytest
 from benchbox.core.tpcdi import phases
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.etl import apply, staging as staging_module
+from benchbox.core.tpcdi.etl.ingest_spec import parse_ingest_spec
+from benchbox.core.tpcdi.etl.render import render_sql
+from benchbox.core.tpcdi.etl.staging import ETL_DIR
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.schema import TABLES
@@ -338,6 +342,38 @@ def duckdb_engine(tmp_path: Path) -> tuple[TPCDIHooks, Any]:
     from benchbox.platforms.duckdb import DuckDBAdapter
 
     adapter = DuckDBAdapter(database_path=str(tmp_path / "tpcdi.duckdb"))
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
+@pytest.fixture(scope="module")
+def trino_staging() -> Iterator[Path]:
+    mounted = os.environ.get("BENCHBOX_DATA_DIR")
+    if not mounted:
+        if os.environ.get("BENCHBOX_REQUIRE_TRINO"):
+            pytest.fail("BENCHBOX_DATA_DIR must name the directory mounted into the Trino server")
+        pytest.skip("BENCHBOX_DATA_DIR does not name a directory mounted into a Trino server")
+    output = Path(mounted) / f"tpcdi-reader-{uuid.uuid4().hex}"
+    output.mkdir()
+    try:
+        yield TPCDIBenchmark(scale_factor=SCALE, output_dir=output).generate_source_data().output_dir
+    finally:
+        shutil.rmtree(output, ignore_errors=True)
+
+
+def trino_engine() -> tuple[TPCDIHooks, Any]:
+    trino = pytest.importorskip("trino")
+    from benchbox.platforms.trino import TrinoAdapter
+
+    probe = trino.dbapi.connect(host="localhost", port=18080, user="benchbox", catalog="iceberg")
+    try:
+        probe.cursor().execute("SELECT 1").fetchall()
+    except (trino.exceptions.TrinoConnectionError, trino.exceptions.HttpError) as error:
+        if os.environ.get("BENCHBOX_REQUIRE_TRINO"):
+            raise
+        pytest.skip(f"no trino server: {error}")
+    finally:
+        probe.close()
+    adapter = TrinoAdapter(port=18080, catalog="iceberg", schema="tpcdi_reader", source_catalog="hive")
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 
@@ -780,6 +816,40 @@ def test_clickhouse_local_failed_publication_leaves_the_state_unchanged(staging,
         connection.close()
 
 
+def assert_a_failed_append_changes_nothing(
+    warehouse: Warehouse, staging: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hooks = warehouse.hooks
+    publish, execute = hooks.publish, hooks.execute
+    states: list[State] = []
+
+    def alerts() -> int:
+        query = "SELECT count(*) FROM DImessages WHERE MessageType = 'Alert'"
+        return execute(warehouse.connection, query).fetchone()[0]
+
+    published_alerts = [alerts()]
+
+    def failing_append(connection: Any, sql: str, parameters: Any = None) -> Any:
+        if sql.lower().startswith("insert into dimessages select"):
+            raise RuntimeError("injected publication failure")
+        return execute(connection, sql, parameters)
+
+    def publish_with_a_failing_append(connection: Any, swaps: Any) -> None:
+        if "dimessages" not in {table.lower() for table in swaps}:
+            publish(connection, swaps)
+            published_alerts.append(alerts())
+            return None
+        states.append(warehouse.read())
+        monkeypatch.setattr(hooks, "execute", failing_append)
+        publish(connection, swaps)
+
+    monkeypatch.setattr(hooks, "publish", publish_with_a_failing_append)
+    with pytest.raises(RuntimeError, match="injected"):
+        warehouse.write(staging)()
+    assert warehouse.read() == states[0]
+    assert alerts() == published_alerts[-1]
+
+
 def fail_in_the_third_atomic_step(monkeypatch: pytest.MonkeyPatch) -> None:
     execute_statements = apply.execute_statements
     calls: list[int] = []
@@ -1070,32 +1140,190 @@ def test_mysql_wire_reader_sees_each_step_only_before_or_after_a_table_exchange(
 
 
 def test_mysql_wire_failed_publication_leaves_the_state_unchanged(mysql_wire, staging, monkeypatch):
-    hooks = mysql_wire.hooks
     with mysql_wire.warehouse(staging) as warehouse:
-        publish, execute = hooks.publish, hooks.execute
-        states: list[State] = []
-
-        def failing_append(connection: Any, sql: str, parameters: Any = None) -> Any:
-            if sql.lower().startswith("insert into dimessages select"):
-                raise RuntimeError("injected publication failure")
-            return execute(connection, sql, parameters)
-
-        def publish_with_a_failing_append(connection: Any, swaps: Any) -> None:
-            if "dimessages" not in {table.lower() for table in swaps}:
-                return publish(connection, swaps)
-            states.append(warehouse.read())
-            monkeypatch.setattr(hooks, "execute", failing_append)
-            publish(connection, swaps)
-
-        monkeypatch.setattr(hooks, "publish", publish_with_a_failing_append)
-        with pytest.raises(RuntimeError, match="injected"):
-            warehouse.write(staging)()
-        assert warehouse.read() == states[0]
+        assert_a_failed_append_changes_nothing(warehouse, staging, monkeypatch)
 
 
 def test_mysql_wire_mid_batch_failure_keeps_the_committed_steps(mysql_wire, staging, monkeypatch):
     with mysql_wire.warehouse(staging) as warehouse:
         fail_mid_batch(warehouse, staging, monkeypatch)
+
+
+def trino_definitions(hooks: TPCDIHooks, connection: Any, tables: Any) -> dict[str, str]:
+    return {table: hooks.execute(connection, f"SHOW CREATE TABLE {table}").fetchone()[0] for table in tables}
+
+
+def test_trino_publication_keeps_the_table_definition():
+    hooks, connection = trino_engine()
+    hooks.drop_table(connection, "DimTrade_next")
+    hooks.execute(connection, "CREATE OR REPLACE TABLE DimTrade (TradeID BIGINT NOT NULL, Status VARCHAR NOT NULL)")
+    try:
+        hooks.execute(connection, "INSERT INTO DimTrade VALUES (1, 'a')")
+        definitions = trino_definitions(hooks, connection, ["DimTrade"])
+        hooks.clone_table(connection, "DimTrade", "DimTrade_next")
+        hooks.execute(connection, "INSERT INTO DimTrade_next VALUES (2, 'b')")
+        hooks.publish(connection, {"DimTrade": "DimTrade_next"})
+        found = hooks.execute(connection, "SELECT TradeID, Status FROM DimTrade ORDER BY TradeID").fetchall()
+        assert [tuple(row) for row in found] == [(1, "a"), (2, "b")]
+        assert trino_definitions(hooks, connection, ["DimTrade"]) == definitions
+    finally:
+        hooks.drop_table(connection, "DimTrade_next")
+        hooks.drop_table(connection, "DimTrade")
+
+
+def test_trino_reader_sees_each_step_only_before_or_after_a_replacement(trino_staging, monkeypatch, capsys):
+    hooks, connection = trino_engine()
+    park = Park()
+    with loaded_warehouse(hooks, connection, trino_staging) as warehouse:
+        assert warehouse.session.connection is not connection
+        definitions = trino_definitions(hooks, connection, FINGERPRINTS)
+        park_before_publication(hooks, park, monkeypatch)
+        observation = observe(warehouse.write(trino_staging), warehouse.read, park)
+        assert trino_definitions(hooks, connection, FINGERPRINTS) == definitions
+    report(capsys, "trino", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+def test_trino_reader_follows_the_specification_between_replacements(trino_staging, monkeypatch):
+    hooks, connection = trino_engine()
+    with loaded_warehouse(hooks, connection, trino_staging) as warehouse:
+
+        def query(sql: str) -> tuple[Any, ...]:
+            cursor = warehouse.session.connection.cursor()
+            cursor.execute(sql)
+            rows = cursor.fetchall()
+            return tuple(rows[0]) if rows else ()
+
+        recorder = Recorder(query, lambda: query(MARKER_INSERT))
+        record_between_steps(recorder, monkeypatch)
+        inside = record_inside_publication(hooks, recorder, [(hooks, "execute")], monkeypatch)
+        record_batch(warehouse, trino_staging, recorder)
+    assert inside
+
+
+def test_trino_failed_publication_leaves_the_state_unchanged(trino_staging, monkeypatch):
+    hooks, connection = trino_engine()
+    with loaded_warehouse(hooks, connection, trino_staging) as warehouse:
+        assert_a_failed_append_changes_nothing(warehouse, trino_staging, monkeypatch)
+
+
+def test_trino_mid_batch_failure_keeps_the_committed_steps(trino_staging, monkeypatch):
+    hooks, connection = trino_engine()
+    with loaded_warehouse(hooks, connection, trino_staging) as warehouse:
+        fail_mid_batch(warehouse, trino_staging, monkeypatch)
+
+
+PYSPARK_TIMEOUT_SECONDS = 1800
+
+
+def pyspark_engine(monkeypatch: pytest.MonkeyPatch) -> tuple[TPCDIHooks, Any]:
+    if not os.environ.get("BENCHBOX_REQUIRE_PYSPARK"):
+        pytest.skip("set BENCHBOX_REQUIRE_PYSPARK=1 with the Delta Lake jar in PYSPARK_SUBMIT_ARGS")
+    from benchbox.platforms.pyspark.sql_adapter import PySparkSQLAdapter
+
+    monkeypatch.setenv("SPARK_AUTH_SOCKET_TIMEOUT", "15")
+    monkeypatch.setenv("SPARK_BUFFER_SIZE", "65536")
+    adapter = PySparkSQLAdapter(table_format="delta")
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
+def spark_schemas(connection: Any) -> dict[str, Any]:
+    return {table: connection.table(table).schema.jsonValue() for table in FINGERPRINTS}
+
+
+def pyspark_reader(connection: Any) -> Query:
+    session = connection.newSession()
+    session.catalog.setCurrentDatabase(connection.catalog.currentDatabase())
+
+    def query(sql: str) -> tuple[Any, ...]:
+        rows = session.sql(sql).collect()
+        return tuple(rows[0]) if rows else ()
+
+    return query
+
+
+@pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
+def test_pyspark_sql_reader_sees_each_step_only_before_or_after_a_replacement(staging, monkeypatch, capsys):
+    hooks, connection = pyspark_engine(monkeypatch)
+    park = Park()
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
+        query = pyspark_reader(connection)
+        schemas = spark_schemas(connection)
+        park_before_publication(hooks, park, monkeypatch)
+        observation = observe(warehouse.write(staging), lambda: read_state(query), park)
+        assert spark_schemas(connection) == schemas
+    report(capsys, "pyspark", observation, assert_each_step_is_seen_only_before_or_after(observation))
+
+
+def test_pyspark_sql_publication_keeps_the_schema_for_an_earlier_query(monkeypatch):
+    hooks, connection = pyspark_engine(monkeypatch)
+    hooks.execute(
+        connection,
+        "CREATE OR REPLACE TABLE DimTrade (TradeID BIGINT NOT NULL, Status VARCHAR(10) NOT NULL) USING delta",
+    )
+    try:
+        hooks.execute(connection, "INSERT INTO DimTrade VALUES (1, 'a')")
+        schema = connection.table("DimTrade").schema.jsonValue()
+        hooks.clone_table(connection, "DimTrade", "DimTrade_next")
+        hooks.execute(connection, "INSERT INTO DimTrade_next VALUES (2, 'b')")
+        earlier = connection.sql("SELECT count(*), max(Status) FROM DimTrade")
+        hooks.publish(connection, {"DimTrade": "DimTrade_next"})
+        assert tuple(earlier.collect()[0]) == (2, "b")
+        assert connection.table("DimTrade").schema.jsonValue() == schema
+    finally:
+        hooks.drop_table(connection, "DimTrade_next")
+        hooks.drop_table(connection, "DimTrade")
+
+
+@pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
+def test_pyspark_sql_reader_follows_the_specification_between_replacements(staging, monkeypatch, capsys):
+    hooks, connection = pyspark_engine(monkeypatch)
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
+        query = pyspark_reader(connection)
+        recorder = Recorder(query, lambda: query(MARKER_INSERT))
+        record_between_steps(recorder, monkeypatch)
+        inside = record_inside_publication(hooks, recorder, [(hooks, "execute")], monkeypatch)
+        record_batch(warehouse, staging, recorder)
+    with capsys.disabled():
+        print(f"\npyspark: {len(recorder.snapshots)} reader passes, {len(inside)} inside publications")
+    assert inside
+
+
+@pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)
+def test_pyspark_sql_failed_publication_leaves_the_state_unchanged(staging, monkeypatch):
+    hooks, connection = pyspark_engine(monkeypatch)
+    with loaded_warehouse(hooks, connection, staging) as warehouse:
+        assert_a_failed_append_changes_nothing(warehouse, staging, monkeypatch)
+
+
+def test_pyspark_sql_keeps_a_spring_gap_wall_time_outside_utc(tmp_path, monkeypatch):
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        hooks, connection = pyspark_engine(monkeypatch)
+        connection.conf.set("spark.sql.session.timeZone", "America/New_York")
+        spec = parse_ingest_spec((ETL_DIR / "ingest" / "trade_history.sql").read_text(encoding="utf-8"))
+        source = tmp_path / "TradeHistory.txt"
+        source.write_text(spec.delimiter.join(("1", "2024-03-10 02:30:00", "CMPT")) + "\n", encoding="utf-8")
+        hooks.load_files(connection, "tpcdi_spring_gap", spec, [str(source)])
+        try:
+            found = hooks.execute(connection, "SELECT CAST(th_dts AS STRING) FROM tpcdi_spring_gap").fetchone()
+        finally:
+            hooks.drop_table(connection, "tpcdi_spring_gap")
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert found == ("2024-03-10 02:30:00",)
+
+
+def test_pyspark_sql_keeps_same_day_finwire_records_in_order_across_a_spring_gap(monkeypatch):
+    hooks, connection = pyspark_engine(monkeypatch)
+    connection.conf.set("spark.sql.session.timeZone", "America/New_York")
+    (statement,) = render_sql(
+        "SELECT CAST(rects AS VARCHAR) FROM (SELECT CAST(strptime(line, '%Y%m%d-%H%M%S') AS TIMESTAMP) AS rects "
+        "FROM (VALUES ('20240310-030000'), ('20240310-023000')) AS finwire(line)) AS parsed ORDER BY rects",
+        profile_for("pyspark"),
+    )
+    assert hooks.execute(connection, statement).fetchall() == [("2024-03-10 02:30:00",), ("2024-03-10 03:00:00",)]
 
 
 def clickhouse_server_engine(platform: str) -> tuple[TPCDIHooks, Any]:

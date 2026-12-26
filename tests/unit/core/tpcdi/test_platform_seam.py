@@ -22,6 +22,7 @@ from benchbox.core.tpcdi.etl.render import default_profile
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, STEPS_BY_NAME
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import (
+    SPLIT_AUDIT_MODIFICATION,
     TPCDIPlatformProfile,
     admitted_keys,
     profile_for,
@@ -198,7 +199,8 @@ def test_audit_modifications_are_a_registry_and_duckdb_uses_none():
     )
     assert "type_union_null_batch_column" in AUDIT_MODIFICATIONS
     for key in admitted_keys():
-        assert set(profile_for(*key).approved_modifications) <= AUDIT_MODIFICATIONS.keys()
+        rewrites = set(profile_for(*key).approved_modifications) - {SPLIT_AUDIT_MODIFICATION}
+        assert rewrites <= AUDIT_MODIFICATIONS.keys()
     assert load_appendix_sql("audit", "duckdb").modifications == ()
 
 
@@ -483,6 +485,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "pandas": "3.0.5",
         "polars": locked["polars"],
         "postgresql": "18.6",
+        "trino": "484",
         "pyspark": locked["pyspark"],
     }
     for server in ("doris", "starrocks"):
@@ -495,6 +498,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
             f"psycopg=={locked['psycopg']}",
             f"psycopg-binary=={locked['psycopg-binary']}",
         )
+    assert tpcdi_profiles()["pyspark", "sql"].companion_packages == {"delta-spark": locked["delta-spark"]}
     assert all(tpcdi_profiles()[key].engine_package for key in admitted_keys())
     polars = tpcdi_profiles()["polars", "dataframe"]
     assert polars.companion_packages == {"deltalake": locked["deltalake"], "duckdb": locked["duckdb"]}
@@ -510,6 +514,17 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "distributed": locked["distributed"],
         "pandas": "3.0.5",
     }
+
+
+def test_no_spark_etl_rewrite_follows_the_one_that_writes_the_statement_out() -> None:
+    final = "insert_cte_inside_query"
+    spark = {
+        key: [name for name, _ in profile.etl_rewrites]
+        for key, profile in tpcdi_profiles().items()
+        if profile.dialect == "spark" and profile.etl_rewrites
+    }
+    assert ("pyspark", "sql") in spark
+    assert not [key for key, names in spark.items() if final in names and names.index(final) != len(names) - 1]
 
 
 def test_a_profile_naming_an_xml_reader_that_does_not_exist_is_refused():

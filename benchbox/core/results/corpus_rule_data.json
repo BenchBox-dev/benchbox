@@ -424,11 +424,30 @@
       "pyspark:dataframe": [
         []
       ],
+      "pyspark:sql": [
+        [
+          "flag_comparisons_to_boolean",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries"
+        ]
+      ],
       "starrocks:sql": [
         [
           "flag_comparisons_to_boolean",
           "aggregate_correlated_scalar_subqueries",
           "decorrelate_aggregate_scalar_subqueries"
+        ]
+      ],
+      "trino:sql": [
+        [
+          "flag_comparisons_to_boolean",
+          "cast_message_data_to_bigint",
+          "date_integer_arithmetic_to_interval",
+          "cast_compared_dates",
+          "aggregate_correlated_scalar_subqueries",
+          "decorrelate_aggregate_scalar_subqueries",
+          "insert_select_cast_to_target",
+          "split_audit_union_branches"
         ]
       ]
     },
@@ -486,10 +505,25 @@
         "type_union_null_batch_column"
       ],
       "pyspark:dataframe": [],
+      "pyspark:sql": [
+        "flag_comparisons_to_boolean",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries"
+      ],
       "starrocks:sql": [
         "flag_comparisons_to_boolean",
         "aggregate_correlated_scalar_subqueries",
         "decorrelate_aggregate_scalar_subqueries"
+      ],
+      "trino:sql": [
+        "flag_comparisons_to_boolean",
+        "cast_message_data_to_bigint",
+        "date_integer_arithmetic_to_interval",
+        "cast_compared_dates",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries",
+        "insert_select_cast_to_target",
+        "split_audit_union_branches"
       ]
     },
     "executed_sql_sha256_by_platform": {
@@ -541,8 +575,14 @@
       "pyspark:dataframe": [
         "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ],
+      "pyspark:sql": [
+        "3813eb6c47e0ce2610bc9274675ef6af302c75420d32ff551eeda779fe3ae89c"
+      ],
       "starrocks:sql": [
         "75ff7a5dea164a42df7c5915100c3b2b5c6da3dc6070b372e75a60cecd50fb55"
+      ],
+      "trino:sql": [
+        "ecaebc7d86ff0de890af83d930e739097df4c4a2bfbe88dd8c8a191dc2aa7b2e"
       ]
     },
     "roles_by_mode": {
@@ -1217,7 +1257,13 @@
       "pyspark:dataframe": [
         "9c2036333d20833fb6af8f14d140fc13d80e5ff7906c55dcc7c4d1e7ed1471d2"
       ],
+      "pyspark:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
       "starrocks:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
+      "trino:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ]
     },
@@ -1368,6 +1414,14 @@
           "xml": "client_python"
         }
       ],
+      "pyspark:sql": [
+        {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "spark_csv_reader",
+          "xml": "client_python"
+        }
+      ],
       "starrocks:sql": [
         {
           "apply": "shadow_swap",
@@ -1379,6 +1433,14 @@
           "apply": "insert_overwrite",
           "boolean": "boolean",
           "ingest": "stream_load",
+          "xml": "client_python"
+        }
+      ],
+      "trino:sql": [
+        {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "external_parquet",
           "xml": "client_python"
         }
       ]

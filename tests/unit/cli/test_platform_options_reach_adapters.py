@@ -82,6 +82,7 @@ OPTION_CASES: dict[str, dict[str, tuple[str, str, Any]]] = {
         "shuffle_partitions": ("64", "shuffle_partitions", 64),
         "fetch_mode": ("rows", "fetch_mode", "rows"),
         "allow_third_party_extensions": ("true", "allow_third_party_extensions", True),
+        "table_format": ("delta", "table_format", "delta"),
     },
     "spark": {
         "adaptive_enabled": ("false", "adaptive_enabled", False),

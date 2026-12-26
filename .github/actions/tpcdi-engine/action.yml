@@ -24,6 +24,10 @@ runs:
       with:
         distribution: temurin
         java-version: '21'
+    - name: Add the Delta Lake jar to PySpark
+      if: inputs.engine == 'pyspark'
+      shell: bash
+      run: echo "PYSPARK_SUBMIT_ARGS=--packages io.delta:delta-spark_4.2_2.13:4.5.0 pyspark-shell" >> "$GITHUB_ENV"
     - name: Authenticate to GHCR and point the compose images at it
       shell: bash
       env:
@@ -32,6 +36,9 @@ runs:
         set -euo pipefail
         printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
         uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --mirror-env >> "$GITHUB_ENV"
+        data_dir="${BENCHBOX_DATA_DIR:-${BENCHBOX_OUTPUT_DIR:-$RUNNER_TEMP}}"
+        mkdir -p "$data_dir"
+        echo "BENCHBOX_DATA_DIR=$data_dir" >> "$GITHUB_ENV"
     - name: Raise the memory map limit that some servers require
       shell: bash
       run: sudo sysctl -w vm.max_map_count=2000000

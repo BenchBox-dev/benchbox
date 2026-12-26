@@ -84,7 +84,7 @@ class TestGate:
         message = tpcdi_refusal(platform="duckdb", mode="vectorized")
         assert message is not None and "vectorized mode is not supported" in message
 
-    @pytest.mark.parametrize(("platform", "mode"), [("sqlite", "dataframe"), ("lakesail", "sql"), ("trino", None)])
+    @pytest.mark.parametrize(("platform", "mode"), [("sqlite", "dataframe"), ("lakesail", "sql"), ("velox", None)])
     def test_an_unadmitted_platform_keeps_the_general_refusal_in_any_mode(
         self, platform: str, mode: str | None
     ) -> None:
