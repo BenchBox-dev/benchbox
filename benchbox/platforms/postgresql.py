@@ -293,6 +293,7 @@ def _benchmark_date_years(benchmark: Any) -> tuple[int, int] | None:
 
 
 class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, PlatformAdapter):
+    marks_server_database = True
     explain_analyze_options: tuple[str, ...] = ("ANALYZE", "BUFFERS")
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     plan_capture_phase_eligible = True

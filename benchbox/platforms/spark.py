@@ -175,6 +175,7 @@ def _ensure_compatible_java(java_home_override: str | None = None) -> str | None
 
 
 class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutionMixin, PlatformAdapter):
+    marks_server_database = True
     physical_identifier_case = "lower"
     timing_method = TIMING_METHOD_QUERY_ONLY
     _df_caching_supported = False

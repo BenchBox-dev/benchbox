@@ -132,6 +132,7 @@ class ExternalTable(NamedTuple):
 
 
 class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
+    marks_server_database = True
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
     plan_capture_phase_eligible = True

@@ -24,6 +24,7 @@ PRESTO_DIALECT = "presto"
 
 
 class PrestoAdapter(PrestoTrinoAdapterBase):
+    marks_server_database = True
     plan_capture_phase_eligible = True
 
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY

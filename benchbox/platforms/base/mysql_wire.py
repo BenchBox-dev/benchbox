@@ -117,6 +117,7 @@ class MySqlWireConnectionWrapper:
 
 
 class MySqlWireLifecycleMixin:
+    marks_server_database = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     database_identifier_max_length = 128
     connection_operation_name = "MySQL-wire connection"

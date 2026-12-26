@@ -95,6 +95,7 @@ BIGQUERY_JOB_STATS_RETRY_DELAY_SECONDS = 0.25
 
 
 class BigQueryAdapter(PlatformAdapter):
+    marks_server_database = True
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
     physical_identifier_case = "upper"

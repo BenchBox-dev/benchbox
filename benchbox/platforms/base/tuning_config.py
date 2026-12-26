@@ -199,8 +199,4 @@ class TuningConfigMixin:
                 "Could not record that refresh functions or data maintenance modified this database; "
                 "refusing to run them because a later run could not tell the data had changed"
             )
-        committer = getattr(connection, "commit", None) or getattr(
-            getattr(connection, "connection", None), "commit", None
-        )
-        if callable(committer):
-            committer()
+        self._commit_if_supported(connection)

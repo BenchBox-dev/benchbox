@@ -136,6 +136,7 @@ def _validate_firebolt_mode_config(adapter: FireboltAdapter) -> None:
 
 
 class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
+    marks_server_database = True
     plan_capture_phase_eligible = True
     timing_method = TIMING_METHOD_QUERY_ONLY
 

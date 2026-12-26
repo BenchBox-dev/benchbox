@@ -3,6 +3,7 @@
 
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -255,20 +256,67 @@ def _run_tpch(database: str, output: Path, *extra: str) -> subprocess.CompletedP
     command += ["--scale", "0.01", "--phases", "generate,load", "--non-interactive", "--output", str(output), *extra]
     for name, value in options.items():
         command += ["--platform-option", f"{name}={value}"]
-    return subprocess.run(command, capture_output=True, text=True, timeout=600)
+    environment = {**os.environ, "BENCHBOX_RESULTS_DIR": str(output / "results")}
+    return subprocess.run(command, capture_output=True, text=True, timeout=600, env=environment)
+
+
+def _create_user_tables(database: str) -> None:
+    with _connect(database) as connection:
+        connection.execute("CREATE TABLE orders (id integer, note text)")
+        connection.execute("INSERT INTO orders VALUES (1, 'mine'), (2, 'mine'), (3, 'mine')")
+        connection.execute("CREATE TABLE customer (id integer, name text)")
+        connection.execute("INSERT INTO customer VALUES (1, 'Ada'), (2, 'Grace')")
+
+
+def _table_id(database: str, table: str) -> int:
+    with _connect(database) as connection:
+        return connection.execute("SELECT %s::regclass::oid::bigint", (table,)).fetchone()[0]
 
 
 class TestLivePostgreSQLExistingDatabase:
     def test_users_own_tables_with_benchmark_names_are_not_dropped(self, user_database, tmp_path):
-        with _connect(user_database) as connection:
-            connection.execute("CREATE TABLE orders (id integer, note text)")
-            connection.execute("INSERT INTO orders VALUES (1, 'mine'), (2, 'mine'), (3, 'mine')")
-            connection.execute("CREATE TABLE customer (id integer, name text)")
-            connection.execute("INSERT INTO customer VALUES (1, 'Ada'), (2, 'Grace')")
+        _create_user_tables(user_database)
 
         run = _run_tpch(user_database, tmp_path)
 
         output = run.stdout + run.stderr
         assert _row_counts(user_database) == {"orders": 3, "customer": 2}, output[-6000:]
         assert run.returncode != 0
-        assert "refusing to drop" in output
+        message = " ".join(output.split())
+        assert f"database '{user_database}'" in message
+        assert "no BenchBox marker" in message
+
+    def test_force_datagen_replaces_the_users_tables(self, user_database, tmp_path):
+        _create_user_tables(user_database)
+
+        run = _run_tpch(user_database, tmp_path, "--force", "datagen")
+
+        assert run.returncode == 0, (run.stdout + run.stderr)[-6000:]
+        assert _row_counts(user_database)["orders"] == 15000
+
+    def test_incomplete_benchbox_database_is_rebuilt_without_force(self, user_database, tmp_path):
+        first = _run_tpch(user_database, tmp_path)
+        assert first.returncode == 0, (first.stdout + first.stderr)[-6000:]
+        exported = [path.read_text(encoding="utf-8") for path in (tmp_path / "results").rglob("*.json")]
+        assert exported
+        assert not [text for text in exported if "benchbox_tuning_metadata" in text]
+        complete = _row_counts(user_database)
+        with _connect(user_database) as connection:
+            connection.execute("DROP TABLE lineitem")
+
+        second = _run_tpch(user_database, tmp_path)
+
+        assert second.returncode == 0, (second.stdout + second.stderr)[-6000:]
+        assert _row_counts(user_database) == complete
+
+    def test_complete_database_without_a_marker_is_reused(self, user_database, tmp_path):
+        first = _run_tpch(user_database, tmp_path)
+        assert first.returncode == 0, (first.stdout + first.stderr)[-6000:]
+        with _connect(user_database) as connection:
+            connection.execute("DROP TABLE benchbox_tuning_metadata")
+        before = _table_id(user_database, "orders")
+
+        second = _run_tpch(user_database, tmp_path)
+
+        assert second.returncode == 0, (second.stdout + second.stderr)[-6000:]
+        assert _table_id(user_database, "orders") == before

@@ -32,6 +32,7 @@ def _trino_release_number(version: Any) -> int | None:
 
 
 class TrinoAdapter(PrestoTrinoAdapterBase):
+    marks_server_database = True
     physical_identifier_case = "lower"
 
     plan_capture_phase_eligible = True
