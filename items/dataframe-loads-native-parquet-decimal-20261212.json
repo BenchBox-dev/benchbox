@@ -25,6 +25,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Owner choice dialog, 2026-12-26",
       "text": "Keep refusing sorted Parquet on Polars and pandas until decimals are built. No interim float conversion."
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T16:06:20Z",
+      "session": "abac2d77962c40b58a282a12769926a1",
+      "source": "Owner choice dialog, 2026-12-26 (native datagen adversarial review, Decision 1)",
+      "text": "Expression-family DataFrame adapters (Polars, DataFusion, PySpark, LakeSail) keep exact Decimal on Parquet end-to-end; Pandas-family adapters (pandas, Dask, cuDF when tested) cast Decimal money columns to Float64 on load. Supersedes the 2026-12-12 df_decimal=decimal_end_to_end decision for Pandas-family only. Preserves Polars Parquet predicate pushdown and row-group skipping (1/5 vs 5/5 row groups; 1.48x Q6 speedup) and avoids slow Python Decimal arithmetic in pandas."
     }
   ],
   "description": "DataFrame platforms convert generated delimited files with their own loader (benchbox/core/dataframe/data_loader.py) instead of the shared FormatConversionOrchestrator, which since #4559 asks benchbox-datagen to write Parquet directly. The duplicate path maps DECIMAL(15,2) to Float64 and read whole files until the streaming fix. Owner decision 2026-12-12 (df_decimal=decimal_end_to_end): route DataFrame loading for native-generated data through the shared converter, keep decimal128 money columns end to end, and remove the duplicate conversion where the shared path covers it.",
@@ -100,6 +109,14 @@
       "op": "update",
       "op_id": "d205036fa50f4e6096db51d6729448f3",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
+      "at": "2026-12-26T16:06:20Z",
+      "client": "antigravity-client",
+      "op": "decide",
+      "op_id": "20261226000000000000000000000002",
+      "session_id": "abac2d77962c40b58a282a12769926a1"
     }
   ]
 }
