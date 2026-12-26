@@ -15,6 +15,15 @@
       "session": "39c7d45ebf684cada6c4813f016cbaec",
       "source": "Owner reply in session, 2026-12-26",
       "text": "Adopt 0.4.11 although tpch_skew SF 1 Parquet misses its 4 s limit on slower GitHub machines. Record it as an existing miss: on one machine 0.4.10 took 4.90 s and 0.4.11 4.77 s. No limit changes."
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T16:06:16Z",
+      "session": "abac2d77962c40b58a282a12769926a1",
+      "source": "Owner choice dialog, 2026-12-26 (native datagen adversarial review, Decision 4)",
+      "text": "Merge chore/adopt-datagen-0-4-11 now keeping clickbench SF 1 Parquet at 512 MiB (peaked at 334 MiB on hosted Linux run 51922894131); only vector_search rises to 768 MiB temporarily (peaked at 555 MiB). Then land 0.4.12 fixes (max_closed byte cap, fast vector_search text, sort/Hilbert hot-path fixes, unified budgets.json) on benchbox-datagen main and stop before tagging or publishing 0.4.12 to PyPI."
     }
   ],
   "description": "Problem: plain Parquet for wide tables, and Delta and Iceberg, are written on one core in 0.4.10. Outcome: BenchBox locks 0.4.11 and its wheel budget check passes on both hosts.\nCross-repository need: release-0-4-11 in the benchbox-datagen tracker must be done first.\nDecision gates: the plain SF 1 memory limit rises from 512 to 768 MiB for clickbench and vector_search only (owner, 2026-12-24). Any other Parquet miss stops adoption: BenchBox stays on 0.4.10, and a new library item for a later version records the failing case. A text-format case that misses equally with 0.4.10 is recorded as an existing miss and does not hold adoption. No other limit changes.\nGuardrails: do not move the revision or wheel that the 44 certification cells are frozen on; organized limits unchanged.",
@@ -74,6 +83,14 @@
       "op": "decide",
       "op_id": "6adf8025d397426b8af063244086502d",
       "session_id": "39c7d45ebf684cada6c4813f016cbaec"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
+      "at": "2026-12-26T16:06:16Z",
+      "client": "antigravity-client",
+      "op": "decide",
+      "op_id": "20261226000000000000000000000001",
+      "session_id": "abac2d77962c40b58a282a12769926a1"
     }
   ]
 }
