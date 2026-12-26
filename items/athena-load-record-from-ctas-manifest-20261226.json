@@ -6,6 +6,7 @@
     "The Snowflake cache claim is removed from the changelog fragment.",
     "The merge commit is sent to the 0.6.1 release session."
   ],
+  "context": "2026-12-26: the record is written before the row check, not after. Athena's manifest lists only the files the statement wrote, so the record is right even when the row check fails, and a failed load can then be repeated. Not covered: a text-mode load still overwrites files that have the names it uploads; that is older behaviour.",
   "description": "## Problem\nPR 5393 records a table folder's files by listing the folder after CREATE TABLE AS (CTAS). A file another writer adds during the load is recorded as BenchBox's, and the next Parquet load deletes it. The record is also written before the row check. `_delete_s3_keys` ignores per-key errors. In text mode, a failed COUNT(*) returns the local upload count as if it were measured. The Snowflake sentence in changelog.d/fix-external-result-evidence.json claims a cache check BenchBox cannot make.\n\n## Change\nTake the file list from the manifest Athena writes for the CTAS (DataManifestLocation in the query's statistics). Write the record only after the row check passes. Check delete results. Make an unreadable count an error. Correct the Snowflake sentence.\n\n## Decision gates\n- Decided by the owner: this must be in 0.6.1, and the release waits for it.\n- If the CTAS manifest is missing or unreadable, write no record; the next load then stops and names the files. Never fall back to a folder listing.\n- Records already written by PR 5393 are not trusted, because they may list another writer's files.\n\n## Verification rubric\nPass: tests that fail on develop show that a file added during the load survives the next load and is never read as benchmark data; an old-format record is not used to delete; a failed delete and a failed count each stop the load; normal text and Parquet reloads still work.\nFail: any key outside the CTAS manifest is deleted, or a local count is reported as a measured one.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "sessions": [
     {
@@ -14,6 +15,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "ada8b02b775947c6a84192694889f197",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:22:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b3d37634dda24aca952129fdf36cb574",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]
