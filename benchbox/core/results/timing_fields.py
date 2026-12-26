@@ -72,6 +72,8 @@ def _request_problems(index: int, request: Any) -> list[str]:
                 problems.append(f"{prefix}.fields keys must be strings")
             elif value is not None and not isinstance(value, bool) and not _is_number(value):
                 problems.append(f"{prefix}.fields.{name} must be a finite number, boolean or null")
+            elif _is_number(value) and value < 0:
+                problems.append(f"{prefix}.fields.{name} must be non-negative, got {value!r}")
     return problems
 
 

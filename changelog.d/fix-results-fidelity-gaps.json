@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Loading a saved result and saving it again now keeps the run's seed. The detailed CSV export has a new last column, run_type, that tells warmup rows from measured rows. Result validation now reports negative per-request platform figures, such as scanned bytes or planning time."
+    }
+  ]
+}
