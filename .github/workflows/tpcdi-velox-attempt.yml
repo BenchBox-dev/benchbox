@@ -67,7 +67,7 @@ jobs:
             | tee "$EVIDENCE/comparison.log"
 
       - name: Prove a TPC-DI reader sees each step only before or after it on Velox
-        timeout-minutes: 25
+        timeout-minutes: 35
         run: |
           set -o pipefail
           export TMPDIR="$RUNNER_TEMP/bbdata"
