@@ -7,6 +7,17 @@
     "Temporary datasets are gone."
   ],
   "context": "Approved: owner chose to rerun the three results, choice dialog, 2026-12-25. The dialog did not state the cost; the cap was set afterwards and reported to the owner. Related: live-cloud-benchmark-tpc-variants-experimental owns the wider campaign.\n\n2026-12-25/26: paused, waiting for the owner. SF 0.1 stopped at the gate: 1_v7 ran over 20 minutes without a result, so nothing was published. Cause: the BigQuery form looks up each list element by position (SAFE_OFFSET), which grows with the square of the list length; #5224 had checked it only at SF 0.01. Live tests: separate lists joined by offset work at SF 0.1 (3 s) and SF 1 (9 s) but run out of memory at SF 10; one ARRAY_AGG of STRUCT(price, discount, tax) without ORDER BY runs at SF 10 in 18 s with exact values. Proposed: change the fork's BigQuery form, release, adopt, then rerun. Also: runs load into and reuse the shared tpch_sf*_notuning_noconstraints datasets, whose SF 0.1 copy has the address defect; force_recreate did not reload it. Nothing was replaced. Backups named tpchavoc_sf{01,1,10}_notuning_noconstraints_bak20261225 were created and can be dropped. Spend so far is under USD 0.15.\n\n2026-12-26: waits for tpchavoc-1v7-two-stage-20261226, which replaces the 1_v7 SQL that did not finish here. Restart from SF 0.1 on a develop commit that contains it.",
+  "decisions": [
+    {
+      "actor": "tpchavoc-bigquery-rerun",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T13:28:56Z",
+      "session": "0fd698be9d0444f39049a8feae5a8826",
+      "source": "owner, choice dialog, 2026-12-26",
+      "text": "Copy tpch_sf01, tpch_sf1 and tpch_sf10_notuning_noconstraints to backups, then replace them with clean data and rerun. Backups stay until the owner agrees to delete them."
+    }
+  ],
   "description": "## Problem\nThe published BigQuery TPC-Havoc results at SF 0.1 (143d6f5e), SF 1 (53fc08cb) and SF 10 (ad5f29c8) were run while 1_v7 was skipped. #5224 removed that skip. All three also carry the known defect defective-macdbgen-addresses.\n\n## Outcome\nComplete results at the three scales, run on released or develop code, published through the normal corpus route.\n\n## Steps\n1. Confirm the generated data is canonical (no macdbgen defect) and that the plan includes 1_v7, without any BigQuery query.\n2. Run SF 0.1 with the same settings as before (power phase, 3 iterations, same tuning and location). Check it, then SF 1, then SF 10.\n3. Validate each bundle with scripts/validate_submission.py and publish all three in one PR. Handle the old bundles as results-data/CORPUS_NOTES.md and the corpus docs require.\n\n## Decision gates\n- Total spend cap USD 20 across all attempts, counted from bytes billed. Last time: 0.20 + 1.29 + 12.77 = 14.25. Before each scale, continue only if spent so far plus 1.2 times that scale's last cost stays under the cap.\n- SF 0.1 has a failed query, lacks 1_v7, or carries a data defect: stop, do not start SF 1.\n- At most 2 attempts per scale, 6 hours per run.\n- The new result is over 25% slower or faster than the old one: publish nothing until the cause is known.\n\n## Guardrails\n- Use the existing BigQuery project and location. Never print credentials. Drop only datasets these runs created, and confirm they are gone.\n- Never edit a bundle by hand or remove a known-defect flag without evidence.\n- Follow BenchBox AGENTS.md: linked worktree from make worktree-create, commit as Joe Harris <joeharris76@gmail.com>, stage named paths only. Publish through make pr-preflight or make cloud-handoff, then make pr-arm on green required CI and hosted SHIP at the exact head. Never bypass a check, skip a test or post a stand-in review. Report only observed results and name anything not run.",
   "sessions": [
     {
@@ -40,6 +51,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e6cd7b96325f4e7495303ca44c0b9b80",
+      "session_id": "0fd698be9d0444f39049a8feae5a8826"
+    },
+    {
+      "actor": "tpchavoc-bigquery-rerun",
+      "at": "2026-12-26T13:28:56Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d55a1206217c40888de3e12f9b3f45f2",
       "session_id": "0fd698be9d0444f39049a8feae5a8826"
     }
   ]
