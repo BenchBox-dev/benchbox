@@ -31623,7 +31623,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "PR checks wait hours in a 100+ run Actions queue, so a fix cycle costs half a day"
     },
     "ci-rebalance-medium-shards": {
