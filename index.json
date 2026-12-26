@@ -69316,13 +69316,18 @@
       "title": "Close out the TPC-DI platform qualification workstream against its completion criteria"
     },
     "tpcdi-qualification-doc-refresh-20261223": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-27T17:12:13Z",
+        "generation": "838373ff1d7545318da4a797fb67b0a7",
+        "renewals": 0,
+        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
+      },
       "needs": [
         "tpcdi-mode-identity-20261220",
         "tpcdi-21-platform-postgresql-20261120"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI: make the qualification document match how engines are really admitted"
     },
     "tpcdi-qualification-plan-20261216": {
