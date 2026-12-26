@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed the bundled Databend server: on the previous image (v1.2.881) some joins could return too few rows without any error. docker/databend now runs v1.2.925-patch-16. If you run your own Databend server, use this version or later."
+    }
+  ]
+}
