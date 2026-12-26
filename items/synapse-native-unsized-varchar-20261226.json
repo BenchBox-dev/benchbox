@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "No benchmark creates an unsized text column on native Synapse.",
+    "make compat-inventory-check passes, and other platforms are unchanged or named."
+  ],
+  "description": "## Problem\nFlightData native tables on Azure Synapse are created with 10 bare VARCHAR columns (found by generating the DDL offline on 2026-12-26). In a column definition, VARCHAR without a length means one character, so loads would fail or lose text. The external-table path has its own fix.\n\n## Change\nEmit an explicit length for bare VARCHAR and CHAR in the DDL generated for Synapse, through the registered DDL phase, not by editing SQL text.\n\n## Decision gates\n- First check which other platforms with the T-SQL dialect (Fabric Warehouse) get the same DDL. If they do, fix them in the same place.\n- Choose the same length as the external path unless a distribution or index rule forbids it; record why if it differs.\n\n## Verification rubric\nPass: generated native DDL for every benchmark has no unsized text column on Synapse, and sized columns do not change.\nFail: any other platform changes its DDL without being named in the pull request.\n\n## Guardrails\n- Linked worktree; named paths; pinned human identity; no agent attribution.\n- No live cloud call or spend. Never skip, xfail or loosen a check. Arm only after CI and hosted review pass, and not before the 0.6.1 merge pause has ended.\n- Say that it is not verified on a live pool.",
+  "sessions": [
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:34:02Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "84cfc08455ca40ce89e2fe2526863a62",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    }
+  ]
+}

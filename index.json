@@ -66081,6 +66081,13 @@
       "status": "active",
       "title": "Give Synapse text columns a length, avoid unsupported DROP syntax, and clean up old credentials"
     },
+    "synapse-native-unsized-varchar-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Give native Synapse text columns a length"
+    },
     "synapse-spark-apply-unified-tuning-signature-20261004": {
       "claim": null,
       "needs": [],
