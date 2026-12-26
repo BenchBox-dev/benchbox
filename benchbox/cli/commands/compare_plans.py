@@ -1,4 +1,5 @@
 import json
+from html import escape
 from pathlib import Path
 
 import click
@@ -11,8 +12,7 @@ from benchbox.core.query_plans.comparison import (
     generate_plan_comparison_summary,
 )
 from benchbox.core.query_plans.visualization import render_comparison
-from benchbox.core.results.loader import iter_query_results, load_result_file
-from benchbox.core.results.query_normalizer import normalize_query_id
+from benchbox.core.results.loader import find_plan_execution, iter_query_results, load_result_file
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, legacy_tpcdi_note
 
 
@@ -42,6 +42,9 @@ def compare_plans(
         if legacy_tpcdi_note(results1) or legacy_tpcdi_note(results2):
             raise ValueError(LEGACY_TPCDI_REFUSAL)
         if show_summary:
+            for results in (results1, results2):
+                if load_error := getattr(results, "plans_load_error", None):
+                    click.echo(f"Warning: plans file exists but failed to load: {load_error}", err=True)
             _run_summary_mode(results1, results2, output_format, output_file, regression_threshold)
             return
 
@@ -102,8 +105,8 @@ def _build_comparisons(
 ) -> list:
     comparisons = []
     for qid in query_ids:
-        exec1 = _find_query_execution(results1, qid)
-        exec2 = _find_query_execution(results2, qid)
+        exec1 = find_plan_execution(results1, qid)
+        exec2 = find_plan_execution(results2, qid)
         if not exec1 or not exec2:
             _warn_if_explicit(explicit_query_id, f"Query '{qid}' not found in both runs")
             continue
@@ -152,14 +155,6 @@ def _emit_comparisons(comparisons, output_format, output_file, explicit_query_id
     if output_file and output is not None:
         output_file.write_text(output, encoding="utf-8")
         console.print(f"[green]Report written to:[/green] {output_file}")
-
-
-def _find_query_execution(results, query_id: str):
-    normalized_target = normalize_query_id(query_id)
-    return next(
-        (qr for qr in iter_query_results(results) if normalize_query_id(qr.get("query_id", "")) == normalized_target),
-        None,
-    )
 
 
 def _output_text(comparisons: list, single_query: bool, return_string: bool = False) -> str | None:
@@ -245,6 +240,8 @@ def _output_summary_text(summary, return_string: bool = False) -> str | None:
     if summary.plans_not_comparable or not summary.engines_differ:
         regressions = [corr for corr in summary.performance_correlations if corr.is_regression]
         lines.extend(_summary_regression_lines(regressions, summary.plans_not_comparable))
+    if note := _untimed_note(summary):
+        lines.append(note)
     text = "\n".join(lines)
     if return_string:
         return text
@@ -258,6 +255,11 @@ def _format_similarity(similarity: float | None) -> str:
 
 def _not_checked_note(count: int) -> str:
     return f"Plan regressions not checked for {count} queries: plans come from different BenchBox versions"
+
+
+def _untimed_note(summary) -> str | None:
+    untimed = [corr.query_id for corr in summary.performance_correlations if corr.perf_change_pct is None]
+    return f"Timing unavailable, not checked for regression: {', '.join(untimed)}" if untimed else None
 
 
 def _summary_regression_lines(regressions: list, not_comparable: int) -> list[str]:
@@ -289,6 +291,8 @@ def _output_summary_html(summary) -> str:
         body += f"<p>{ENGINES_DIFFER_WARNING}</p>"
     if summary.plans_not_comparable:
         body += f"<p><strong>{_not_checked_note(summary.plans_not_comparable)}</strong></p>"
+    if note := _untimed_note(summary):
+        body += f"<p><strong>{escape(note)}</strong></p>"
     if regressions := [corr for corr in summary.performance_correlations if corr.is_regression]:
         body += "<h2>Performance Regressions</h2>"
         body += _html_table(

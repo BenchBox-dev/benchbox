@@ -35,6 +35,7 @@ from benchbox.core.results.regression_policy import is_regression
 from benchbox.core.results.schema_policy import is_loader_supported_result_schema
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, legacy_tpcdi_note
 from benchbox.core.runtime_paths import resolve_results_dir_from_env
+from benchbox.utils.printing import emit
 from benchbox.validation.bundle import NON_RESULT_SUFFIXES
 
 COMPARE_EXIT_CODES = (
@@ -1239,12 +1240,15 @@ def _run_file_comparison(
     min_aggregate_delta_ms = _validate_min_regression_delta(min_aggregate_regression_delta)
 
     if len(result_files) > 2:
-        console.print("[yellow]Note: Multi-file comparison not yet supported. Comparing first 2 files only.[/yellow]\n")
+        _print_notice(
+            "[yellow]Note: Multi-file comparison not yet supported. Comparing first 2 files only.[/yellow]\n",
+            output_format,
+        )
 
     baseline_path = Path(result_files[0])
     current_path = Path(result_files[1])
 
-    baseline, baseline_raw, current, current_raw = _load_comparison_files(baseline_path, current_path)
+    baseline, baseline_raw, current, current_raw = _load_comparison_files(baseline_path, current_path, include_plans)
     if not allow_heterogeneous_comparison:
         from benchbox.core.results.execution_variant import IncomparableVariantsError, bundle_variant_differences
 
@@ -1264,12 +1268,26 @@ def _run_file_comparison(
         sys.exit(ExitCode.NOT_COMPARABLE)
 
     comparison = _perform_comparison(
-        baseline, current, baseline_path, current_path, include_plans, plan_threshold, output_format
+        baseline,
+        current,
+        baseline_path,
+        current_path,
+        include_plans,
+        plan_threshold,
+        output_format,
+        loaded_data=(baseline_raw, current_raw),
     )
 
     _output_file_comparison(comparison, baseline, current, output_format, output_file, show_all_queries)
 
-    _check_regression_threshold(comparison, regression_threshold, min_delta_ms, min_aggregate_delta_ms)
+    _check_regression_threshold(comparison, regression_threshold, min_delta_ms, min_aggregate_delta_ms, output_format)
+
+
+def _print_notice(message: str, output_format: str) -> None:
+    if output_format == "text":
+        console.print(message)
+    else:
+        emit(message, stderr=True)
 
 
 def _validate_min_regression_delta(min_regression_delta: str | None) -> float | None:
@@ -1298,10 +1316,12 @@ def _validate_regression_threshold(fail_on_regression: str | None) -> float | No
     return regression_threshold
 
 
-def _load_comparison_files(baseline_path: Path, current_path: Path) -> tuple[Any, dict[str, Any], Any, dict[str, Any]]:
+def _load_comparison_files(
+    baseline_path: Path, current_path: Path, include_plans: bool
+) -> tuple[Any, dict[str, Any], Any, dict[str, Any]]:
     try:
-        baseline, baseline_raw = load_result_file(baseline_path)
-        current, current_raw = load_result_file(current_path)
+        baseline, baseline_raw = load_result_file(baseline_path, include_plans=include_plans)
+        current, current_raw = load_result_file(current_path, include_plans=include_plans)
         if legacy_tpcdi_note(baseline) or legacy_tpcdi_note(current):
             console.print(f"[red]Error: {LEGACY_TPCDI_REFUSAL}[/red]")
             sys.exit(ExitCode.NOT_COMPARABLE)
@@ -1328,9 +1348,10 @@ def _perform_comparison(
     include_plans: bool,
     plan_threshold: float,
     output_format: str = "text",
+    loaded_data: tuple[dict[str, Any], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     exporter = ResultExporter(anonymize=True)
-    comparison = exporter.compare_results(baseline_path, current_path)
+    comparison = exporter.compare_results(baseline_path, current_path, loaded_data=loaded_data)
 
     if "error" in comparison:
         console.print(f"[red]Comparison failed: {comparison['error']}[/red]")
@@ -1385,6 +1406,7 @@ def _check_regression_threshold(
     regression_threshold: float | None,
     min_delta_ms: float | None = None,
     min_aggregate_delta_ms: float | None = None,
+    output_format: str = "text",
 ) -> None:
     if regression_threshold is None:
         return
@@ -1399,16 +1421,21 @@ def _check_regression_threshold(
     if has_regression:
         if missing_queries:
             missing_ids = ", ".join(str(q["query_id"]) for q in missing_queries)
-            console.print(f"\n[bold red]❌ Missing baseline queries in current run: {escape(missing_ids)}[/bold red]")
+            _print_notice(
+                f"\n[bold red]❌ Missing baseline queries in current run: {escape(missing_ids)}[/bold red]",
+                output_format,
+            )
         if failed_queries:
             failed_desc = ", ".join(
                 f"{q['query_id']} ({q.get('reason') or q.get('status') or 'failed'})" for q in failed_queries
             )
-            console.print(f"\n[bold red]❌ Failed queries in current run: {escape(failed_desc)}[/bold red]")
-        console.print(f"\n[bold red]❌ Performance regression detected ({criteria})[/bold red]")
+            _print_notice(
+                f"\n[bold red]❌ Failed queries in current run: {escape(failed_desc)}[/bold red]", output_format
+            )
+        _print_notice(f"\n[bold red]❌ Performance regression detected ({criteria})[/bold red]", output_format)
         sys.exit(ExitCode.REGRESSION)
     else:
-        console.print(f"\n[bold green]✓ No performance regression ({criteria})[/bold green]")
+        _print_notice(f"\n[bold green]✓ No performance regression ({criteria})[/bold green]", output_format)
 
 
 def _missing_plans_note(baseline: Any, current: Any) -> str:
@@ -1428,6 +1455,10 @@ def _compare_plans(
     plan_threshold: float = 0.0,
 ) -> dict[str, Any] | None:
     from benchbox.core.query_plans.comparison import ENGINES_DIFFER_WARNING, generate_plan_comparison_summary
+
+    for results in (baseline, current):
+        if load_error := getattr(results, "plans_load_error", None):
+            click.secho(f"Warning: plans file exists but failed to load: {load_error}", fg="yellow", err=True)
 
     try:
         summary = generate_plan_comparison_summary(
@@ -1465,10 +1496,11 @@ def _compare_plans(
             "is_regression": timing.is_regression,
         }
         for change, timing in zip(compared_changes, summary.performance_correlations, strict=True)
-        if plan_threshold <= 0 or change.similarity < plan_threshold
     ]
 
     regressions = [p for p in plan_comparisons if p["is_regression"]]
+    if plan_threshold > 0:
+        plan_comparisons = [p for p in plan_comparisons if p["similarity"] < plan_threshold]
 
     return {
         "plans_compared": summary.plans_compared,
@@ -1740,7 +1772,7 @@ def _append_markdown_plan_section(lines: list[str], plan_comparison: dict[str, A
             lines.append(
                 f"| {_markdown_cell(plan.get('query_id', '?'))} | {plan.get('similarity', 1.0):.1%} | "
                 f"{plan.get('type_mismatches', 0)} | {plan.get('property_mismatches', 0)} | "
-                f"{plan.get('perf_change_pct', 0.0):+.1f}% | {_markdown_cell(status)} |"
+                f"{_plan_perf_delta(plan)} | {_markdown_cell(status)} |"
             )
         lines.append("")
 
@@ -2013,12 +2045,11 @@ def _format_plan_analysis_section(lines: list[str], comparison: dict[str, Any]) 
             similarity = plan.get("similarity", 1.0)
             type_diff = plan.get("type_mismatches", 0)
             prop_diff = plan.get("property_mismatches", 0)
-            perf_change = plan.get("perf_change_pct", 0.0)
             is_regression = plan.get("is_regression", False)
 
             status = _plan_status_label(plan.get("plans_identical", False), similarity, is_regression)
 
-            perf_str = f"{perf_change:+.1f}%" if perf_change != 0 else "-"
+            perf_str = "-" if plan.get("perf_change_pct", 0.0) == 0 else _plan_perf_delta(plan)
             type_str = str(type_diff) if type_diff > 0 else "-"
             prop_str = str(prop_diff) if prop_diff > 0 else "-"
 
@@ -2050,16 +2081,26 @@ def _plans_not_checked_note(count: int) -> str:
     return f"Plan regressions not checked for {count} queries: plans come from different BenchBox versions"
 
 
-def _plan_status_label(plans_identical: bool, similarity: float, is_regression: bool) -> str:
-    if plans_identical:
-        return "✓ Identical"
-    if similarity >= 0.95:
-        return "≈ Nearly Identical"
-    if similarity >= 0.75:
-        return "~ Similar"
+def _plan_status(plans_identical: bool, similarity: float, is_regression: bool) -> tuple[str, str, str]:
     if is_regression:
-        return "🔴 REGRESSION"
-    return "✗ Different"
+        return "🔴", "REGRESSION", "regressed"
+    if plans_identical:
+        return "✓", "Identical", "improved"
+    if similarity >= 0.95:
+        return "≈", "Nearly Identical", "improved"
+    if similarity >= 0.75:
+        return "~", "Similar", ""
+    return "✗", "Different", "minor"
+
+
+def _plan_status_label(plans_identical: bool, similarity: float, is_regression: bool) -> str:
+    symbol, label, _ = _plan_status(plans_identical, similarity, is_regression)
+    return f"{symbol} {label}"
+
+
+def _plan_perf_delta(plan: dict[str, Any]) -> str:
+    change = plan.get("perf_change_pct", 0.0)
+    return "n/a" if change is None else f"{change:+.1f}%"
 
 
 def _append_html_compatibility_section(html: list[str], comparison: dict[str, Any]) -> None:
@@ -2221,19 +2262,6 @@ def _append_html_incomparable_queries(html: list[str], comparison: dict[str, Any
     html.append("</table>")
 
 
-def _html_plan_status(plan: dict[str, Any]) -> tuple[str, str]:
-    if plan.get("plans_identical"):
-        return "Identical", "improved"
-    similarity = plan.get("similarity", 1.0)
-    if similarity >= 0.95:
-        return "Nearly Identical", "improved"
-    if similarity >= 0.75:
-        return "Similar", ""
-    if plan.get("is_regression", False):
-        return "REGRESSION", "regressed"
-    return "Different", "minor"
-
-
 def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> None:
     plan_comparison = comparison.get("plan_comparison")
     if not plan_comparison:
@@ -2277,18 +2305,19 @@ def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> No
         )
 
         for plan in sorted(query_plans, key=lambda p: p.get("similarity", 1.0)):
-            status, status_class = _html_plan_status(plan)
             is_regression = plan.get("is_regression", False)
+            _, status, status_class = _plan_status(
+                plan.get("plans_identical", False), plan.get("similarity", 1.0), is_regression
+            )
             row_class = ' class="critical"' if is_regression else ""
             type_diff = plan.get("type_mismatches", 0)
             prop_diff = plan.get("property_mismatches", 0)
-            perf_change = plan.get("perf_change_pct", 0.0)
             html.append(f"<tr{row_class}>")
             html.append(f"<td>{_escape_html(plan.get('query_id', '?'))}</td>")
             html.append(f"<td>{plan.get('similarity', 1.0):.1%}</td>")
             html.append(f"<td>{type_diff if type_diff > 0 else '-'}</td>")
             html.append(f"<td>{prop_diff if prop_diff > 0 else '-'}</td>")
-            html.append(f"<td>{perf_change:+.1f}%</td>")
+            html.append(f"<td>{_plan_perf_delta(plan)}</td>")
             html.append(f"<td class='{status_class}'>{status}</td>")
             html.append("</tr>")
 

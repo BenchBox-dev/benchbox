@@ -681,12 +681,16 @@ class ResultExporter:
         if len(results) > 10:
             self.console.print(f"\n[dim]... and {len(results) - 10} more results[/dim]")
 
+    @staticmethod
+    def _result_version(data: dict[str, Any]) -> Any:
+        return data.get("result_schema_version") or data.get("version") or "unknown"
+
     def load_result_from_file(self, filepath: Path) -> dict[str, Any] | None:
         try:
             with open(filepath, encoding="utf-8") as handle:
                 data = json.load(handle)
 
-            version = data.get("result_schema_version") or data.get("version") or "unknown"
+            version = self._result_version(data)
             return {"data": data, "version": version, "result_schema_version": version, "filepath": filepath}
 
         except Exception as exc:
@@ -952,27 +956,34 @@ class ResultExporter:
                 }
         return changes
 
-    def compare_results(self, baseline_path: Path, current_path: Path) -> dict[str, Any]:
-        baseline_result = self.load_result_from_file(baseline_path)
-        current_result = self.load_result_from_file(current_path)
+    def compare_results(
+        self,
+        baseline_path: Path,
+        current_path: Path,
+        *,
+        loaded_data: tuple[dict[str, Any], dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        if loaded_data is None:
+            baseline_result = self.load_result_from_file(baseline_path)
+            current_result = self.load_result_from_file(current_path)
 
-        if not baseline_result or not current_result:
-            return {
-                "error": "Failed to load one or both result files",
-                "baseline_loaded": bool(baseline_result),
-                "current_loaded": bool(current_result),
-            }
+            if not baseline_result or not current_result:
+                return {
+                    "error": "Failed to load one or both result files",
+                    "baseline_loaded": bool(baseline_result),
+                    "current_loaded": bool(current_result),
+                }
+            loaded_data = (baseline_result["data"], current_result["data"])
 
-        for loaded in (baseline_result, current_result):
-            if is_legacy_tpcdi_bundle(loaded["data"]):
+        for data in loaded_data:
+            if is_legacy_tpcdi_bundle(data):
                 return {
                     "error": LEGACY_TPCDI_REFUSAL,
                     "error_code": "VALIDATION_ERROR",
                     "details": {"benchmark": "tpcdi", "legacy": True},
                 }
 
-        baseline_data = baseline_result["data"]
-        current_data = current_result["data"]
+        baseline_data, current_data = loaded_data
         mode_differences = bundle_mode_differences(baseline_data, current_data)
         if mode_differences:
             return {
@@ -980,8 +991,8 @@ class ResultExporter:
                 "error_code": "VALIDATION_ERROR",
                 "details": {"differences": mode_differences},
             }
-        baseline_version = baseline_result.get("result_schema_version") or baseline_result.get("version", "unknown")
-        current_version = current_result.get("result_schema_version") or current_result.get("version", "unknown")
+        baseline_version = self._result_version(baseline_data)
+        current_version = self._result_version(current_data)
 
         perf_baseline = self._extract_performance_metrics(baseline_data)
         perf_current = self._extract_performance_metrics(current_data)
