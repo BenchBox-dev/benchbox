@@ -70536,7 +70536,7 @@
         "sqlglot-fork-tpcdi-batch2-rewrites-20261216"
       ],
       "priority": "medium",
-      "status": "blocked",
+      "status": "dropped",
       "title": "Retire the Snowflake TPC-Havoc 1_v7 skip after a live proof of the adopted list-aggregate form"
     },
     "tpchavoc-stale-skip-check-20261226": {
