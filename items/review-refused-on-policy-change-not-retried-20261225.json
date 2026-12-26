@@ -5,6 +5,7 @@
     "The original refusal still happens when the policy differs, and never counts as a pass (test).",
     "docs/agent/merge-authority.md states what an author should expect and when a manual dispatch is still needed."
   ],
+  "context": "2026-12-25, note from the native data session: the owner dropped the same request on 2026-12-23 (review-refuses-when-policy-changes-while-queued-20261223: 'one line in the merge guide is enough'). Show the later cases (#5323, #5271) and ask whether to reopen it before doing more than measuring.",
   "description": "## Problem\nIf `.github/review.yml` changes on develop while a hosted review is queued, the review stops without a verdict: \"Not reviewed · the trusted checkout's .github/review.yml differs from the develop tip\". The refusal is correct. But the head then needs someone to notice it and dispatch a new review by hand. Until then review-gate shows a red failure that looks like a verdict.\n\nSeen twice on #5323:\n- Head f7ae2b2769, refused 2026-12-24 21:14 UTC. No new verdict had been posted when the branch moved on, about an hour later.\n- Head 81dfa850be, refused 2026-12-25 02:17 UTC, dispatched by hand at 02:50, SHIP at 04:54.\n\nQueues of an hour or more make this likely after every policy change. `review.yml` changed on develop at least twice on 24 December (#5305 and #5328).\n\nThe hourly sweep in `review-verdict.yml` dispatches due retries. Whether it covers this refusal is not known; the first case suggests that it may not.\n\n## Change\nFirst establish whether the sweep retries this refusal, and after how long. If it does not, make it do so. The sweep belongs to Theseus, so that fix is probably a Theseus change followed by a lock update here. If the sweep does cover it, document the expected delay in `docs/agent/merge-authority.md` and close this item.\n\n## Decision gates\n- Record the sweep's behaviour, with run IDs or the code that decides it, before any edit.\n- If the fix is in Theseus, record it in the Theseus tracker, link it here, and set this item to blocked with that reason. Do not build a second dispatcher in BenchBox.\n- Any change to when a review is trusted, or to what review-gate accepts, is the owner's decision.\n\n## Verification rubric\nPass: a head refused for this reason gets a new review without manual action, within a stated time, and only one.\nFail: a review runs under the old policy, a refusal counts as a pass, or a head with a review queued or running gets a second one.\n## Guardrails\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip or xfail, loosen a threshold, bypass a check, lift a hold or post a stand-in review.\n- Arm with one `make pr-arm` job, only when required CI is green and the hosted review says SHIP on the exact head.\n- No explanatory comments or docstrings (`make comment-policy-check`).\n- Do not change `.github/review.yml` on develop only to reproduce this. Use a test, or wait for the next real change.\n- A retry must not use up the daily rerun budget, as `docs/agent/merge-authority.md` already states for a failure before any reviewer ran.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5323",
@@ -20,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "7855a5dd48e64c1492439a817f633bd7",
+      "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
+      "at": "2026-12-26T02:24:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "56095868f9bb4b24a2abb7c82ff895e4",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
     }
   ]
