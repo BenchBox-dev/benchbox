@@ -78,9 +78,7 @@ def test_one_engine_cells_keep_the_reference_beside_it(monkeypatch: pytest.Monke
 def test_ci_step_derives_its_engines_from_the_cells() -> None:
     workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
     (step,) = [
-        step
-        for step in workflow["jobs"]["native-datagen-parity"]["steps"]
-        if step.get("name", "").startswith(CI_STEP_PREFIX)
+        step for step in workflow["jobs"]["tpcdi-proof"]["steps"] if step.get("name", "").startswith(CI_STEP_PREFIX)
     ]
     assert "compare_cross_engine.py --cells" in step["run"]
     admitted = tuple(platform for platform, _ in admitted_keys())
@@ -149,12 +147,24 @@ def test_every_mirrored_image_has_a_mirror_case_a_seeding_job_and_the_compose_di
 def test_every_server_engine_runs_in_the_engine_matrix_and_nowhere_else_in_ci() -> None:
     jobs = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
     matrix = jobs["tpcdi-engine"]["strategy"]["matrix"]["engine"]
-    parity = "\n".join(step.get("run", "") for step in jobs["native-datagen-parity"]["steps"])
+    proof = "\n".join(step.get("run", "") for step in jobs["tpcdi-proof"]["steps"])
 
     assert matrix == "${{ fromJSON(needs.tpcdi-engine-list.outputs.engines) }}"
     assert {"tpcdi-engine-list", "tpcdi-engine"} <= set(jobs["core"]["needs"])
-    assert 'if [ "$compose" != - ]; then continue; fi' in parity
-    assert "docker compose" not in parity
+    assert 'if [ "$compose" != - ]; then continue; fi' in proof
+    assert "docker compose" not in proof
+
+
+def test_every_tpcdi_proof_runs_in_its_own_leg_and_blocks_the_core_gate() -> None:
+    jobs = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+    proof = jobs["tpcdi-proof"]
+    conditions = [step["if"] for step in proof["steps"] if "if" in step]
+    (aggregate,) = [step["run"] for step in jobs["core"]["steps"] if step.get("id") == "aggregate"]
+
+    assert conditions == [f"matrix.proof == '{leg}'" for leg in proof["strategy"]["matrix"]["proof"]]
+    assert proof["if"] == jobs["native-datagen-parity"]["if"]
+    assert "tpcdi-proof" in jobs["core"]["needs"]
+    assert "--expect tpcdi-proof=${{ needs.ci-paths.outputs.native-datagen-parity-needed == 'true' }}" in aggregate
 
 
 def test_dataframe_profile_runs_under_its_dataframe_alias() -> None:
