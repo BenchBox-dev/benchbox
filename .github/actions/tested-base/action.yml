@@ -1,0 +1,16 @@
+name: Resolve the tested base commit
+description: Outputs the base parent of the checked out pull request merge commit.
+
+outputs:
+  sha:
+    description: Commit the pull request was merged onto for this run.
+    value: ${{ steps.resolve.outputs.sha }}
+
+runs:
+  using: composite
+  steps:
+    - id: resolve
+      shell: bash
+      env:
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: python3 scripts/tested_merge_base.py
