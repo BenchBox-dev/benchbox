@@ -1593,6 +1593,16 @@ jobs:
         timeout-minutes: 10
         run: make plan-capture-gate
 
+      - name: Load generated Delta and Iceberg tables on Spark 4.1
+        if: ${{ !cancelled() && matrix.partition == 'b' }}
+        timeout-minutes: 15
+        env:
+          BENCHBOX_REQUIRE_SPARK_41: '1'
+        run: >
+          uv run --with 'pyspark==4.1.*' -- python -m pytest
+          tests/integration/platforms/test_spark_generated_open_tables_live.py
+          -m "" -n 0 -v --timeout=600
+
       - name: Run the polars-df smoke and cross-surface gates on Polars 2.0.0
         if: ${{ !cancelled() && matrix.partition == 'b' }}
         timeout-minutes: 30

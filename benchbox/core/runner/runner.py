@@ -1859,7 +1859,7 @@ def _configure_lifecycle_adapter(
     if adapter is not None and hasattr(adapter, "table_mode"):
         adapter.table_mode = table_mode
 
-    requested_format = str((getattr(benchmark_config, "options", None) or {}).get("table_format") or "").strip().lower()
+    requested_format = _requested_table_format(getattr(benchmark_config, "options", None) or {})
     if adapter is not None and requested_format:
         adapter.requested_table_format = requested_format
 
@@ -1886,6 +1886,12 @@ def _dataframe_generation_guard(
     if (getattr(benchmark_config, "options", None) or {}).get("ignore_memory_warnings"):
         return None
     return lambda: refuse_insufficient_generation_memory(benchmark, benchmark_config, platform_name)
+
+
+def _requested_table_format(options: Mapping[str, Any]) -> str:
+    named = str(options.get("table_format") or "").strip().lower()
+    organization = options.get("data_organization") or {}
+    return named or ("delta" if organization.get("output_format") == "delta" else "")
 
 
 def _resolve_lifecycle_table_format(adapter: Any | None, options: dict[str, Any], table_mode: str) -> str | None:

@@ -19,6 +19,11 @@ from benchbox.utils.iceberg_layout import local_iceberg_location
 from benchbox.utils.organized_publication import removing_new_files_on_failure
 
 
+def _publish_as_first_version(metadata_dir: Path, metadata_location: str) -> None:
+    os.replace(metadata_dir / metadata_location.rsplit("/", 1)[-1], metadata_dir / "v1.metadata.json")
+    (metadata_dir / "version-hint.text").write_text("1", encoding="utf-8")
+
+
 class IcebergConverter(BaseFormatConverter):
     def get_file_extension(self) -> str:
         return ""
@@ -136,6 +141,7 @@ class IcebergConverter(BaseFormatConverter):
 
             iceberg_table = catalog.create_table(**create_kwargs)
             iceberg_table.overwrite(combined_table)
+            _publish_as_first_version(iceberg_table_path / "metadata", iceberg_table.metadata_location)
         finally:
             catalog.engine.dispose()
 

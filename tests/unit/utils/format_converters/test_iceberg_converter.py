@@ -11,7 +11,7 @@ from benchbox.utils.format_converters.base import (
     SchemaError,
 )
 from benchbox.utils.format_converters.iceberg_converter import IcebergConverter
-from benchbox.utils.iceberg_layout import local_iceberg_location
+from benchbox.utils.iceberg_layout import local_iceberg_location, open_static_iceberg_table
 
 try:
     from pyiceberg.catalog.sql import SqlCatalog
@@ -514,6 +514,19 @@ class TestIcebergConversion:
         assert result.success is True
         assert result.output_files[0].is_absolute()
         assert result.output_files[0].exists()
+
+
+class TestIcebergHadoopLayout:
+    def test_reconverting_points_the_version_hint_at_the_new_rows(self, tmp_path: Path):
+        schema = {"name": "t", "columns": [{"name": "id", "type": "INTEGER"}]}
+        for rows in ("1|\n", "1|\n2|\n"):
+            (tmp_path / "t.tbl").write_text(rows)
+            IcebergConverter().convert([tmp_path / "t.tbl"], "t", schema)
+
+        metadata = tmp_path / "t" / "metadata"
+        version = (metadata / "version-hint.text").read_text(encoding="utf-8")
+        published = open_static_iceberg_table(metadata / f"v{version}.metadata.json")
+        assert published.scan().to_arrow().column("id").to_pylist() == [1, 2]
 
 
 class TestIcebergPartitioning:
