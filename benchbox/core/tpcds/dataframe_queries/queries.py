@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from csv import reader
 from datetime import datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -9484,7 +9485,9 @@ def _q23_frequent_items_and_best_customers_expression(
     else:
         max_sales_val = max_store_sales.to_numpy()[0, 0]
 
-    threshold = (top_percent / 100.0) * float(max_sales_val) if max_sales_val is not None else None
+    if isinstance(max_sales_val, Decimal):
+        max_sales_val = float(max_sales_val)
+    threshold = (top_percent / 100.0) * max_sales_val if max_sales_val is not None else None
 
     best_customers = (
         store_sales.join(customer, left_on="ss_customer_sk", right_on="c_customer_sk")
