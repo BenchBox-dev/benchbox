@@ -60,6 +60,14 @@
       "op": "decide",
       "op_id": "d55a1206217c40888de3e12f9b3f45f2",
       "session_id": "0fd698be9d0444f39049a8feae5a8826"
+    },
+    {
+      "actor": "tpchavoc-bigquery-rerun",
+      "at": "2026-12-26T13:29:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ef91b70d3f8c4f67a301736db1730bcb",
+      "session_id": "0fd698be9d0444f39049a8feae5a8826"
     }
   ]
 }

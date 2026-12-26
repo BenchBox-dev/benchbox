@@ -70410,7 +70410,8 @@
         "worker": "tpchavoc-bigquery-rerun"
       },
       "needs": [
-        "tpchavoc-1v7-two-stage-20261226"
+        "tpchavoc-1v7-two-stage-20261226",
+        "force-recreate-ignored-by-server-adapters-20261226"
       ],
       "priority": "medium",
       "status": "active",
