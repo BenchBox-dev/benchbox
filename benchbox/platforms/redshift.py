@@ -1644,7 +1644,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         for name, paths in tables.items():
             table = name.lower()
             valid = self._filter_valid_files(paths)
-            formats[table], files[table], directory = table_source_files(valid)
+            formats[table], files[table], directory = table_source_files(table, valid)
             if directory is not None:
                 directories[table] = directory
             elif not files[table]:

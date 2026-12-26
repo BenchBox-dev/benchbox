@@ -325,3 +325,14 @@ def test_the_registered_profiles_rendered_audit_executes_on_an_initialized_wareh
     assert appendix.modifications[-1] == "decorrelate_aggregate_scalar_subqueries"
     for statement in appendix.statements():
         runtime.hooks.execute(connection, statement).fetchall()
+
+
+def test_a_published_table_keeps_the_definition_of_the_table_it_replaces(warehouse):
+    connection, runtime = warehouse
+    declared = connection.table("statustype").schema()
+    connection.execute("CREATE TABLE statustype__shadow AS SELECT arrow_cast('A', 'Utf8') st_id, 'new' st_name")
+
+    runtime.hooks.publish(connection, {"StatusType": "StatusType__shadow"})
+
+    assert connection.table("statustype").schema() == declared
+    assert connection.execute("SELECT st_id, st_name FROM statustype").fetchall() == [("A", "new")]
