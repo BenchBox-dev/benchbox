@@ -25,6 +25,7 @@ from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.schema import TABLES
 from benchbox.utils.clock import mono_time
+from tests.utilities.optional_engines import require_pyspark
 
 pytestmark = [
     pytest.mark.integration,
@@ -655,6 +656,7 @@ def dataframe_context(engine: str) -> Any:
 
         return DaskDataFrameAdapter().create_etl_context()
     if engine == "pyspark":
+        require_pyspark()
         from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
 
         return PySparkDataFrameAdapter().create_context()
