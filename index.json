@@ -59819,6 +59819,13 @@
       "status": "done",
       "title": "benchbox results validate reports corpus-inventory.json as a failing bundle"
     },
+    "results-validation-warnings-lost-on-export-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Result export and load drop the validation warnings that the runner records"
+    },
     "results-vendor-publication-terms-review-20261113": {
       "claim": null,
       "needs": [],
