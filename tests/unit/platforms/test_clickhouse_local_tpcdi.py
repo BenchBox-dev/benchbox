@@ -372,7 +372,8 @@ def test_a_published_table_keeps_the_definition_of_the_table_it_replaces(warehou
     assert connection.execute("SHOW TABLES LIKE 'statustype\\\\_\\\\_%'").fetchall() == []
 
 
-def test_publication_refuses_a_null_in_a_column_declared_not_null(warehouse):
+@pytest.mark.parametrize("cast_keep_nullable", [0, 1])
+def test_publication_refuses_a_null_in_a_column_declared_not_null(warehouse, cast_keep_nullable):
     _, connection, runtime = warehouse
     run_initialization(connection, runtime=runtime)
     hooks = runtime.hooks
@@ -381,6 +382,7 @@ def test_publication_refuses_a_null_in_a_column_declared_not_null(warehouse):
         connection,
         "CREATE TABLE StatusType__shadow AS SELECT toNullable('A') AS st_id, CAST(NULL AS Nullable(String)) AS st_name",
     )
+    connection.execute(f"SET cast_keep_nullable = {cast_keep_nullable}")
 
     with pytest.raises(Exception, match="NULL"):
         hooks.publish(connection, {"StatusType": "statustype__shadow"})
