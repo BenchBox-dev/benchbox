@@ -69116,7 +69116,7 @@
         "tpcdi-23-platform-starrocks-20261120"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "TPC-DI: support SingleStore (local container) in SQL mode"
     },
     "tpcdi-platform-sqlite-20261223": {

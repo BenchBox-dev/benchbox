@@ -8,6 +8,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
+  "blocked_reason": "The local container needs a SingleStore licence that only the owner can accept, and the owner chose to leave it out for now. Next option: the owner supplies a licence key as a CI secret; the draft profile has never run on a server.",
   "context": "State 2026-12-23: PostgreSQL profile; statement 343 failed on CAST AS INT and REGEXP_MATCH. Needs its own MySQL-family profile; reuse the StarRocks wire hooks. Ran without a licence key; if a real run needs one, record as blocked. Discovery rounds: 51350685321 and https://github.com/BenchBox-dev/benchbox/actions/runs/51368928051 . Discovery code: branch chore/tpcdi-remaining-engines and the discovery branches named in the tracker history.\n\n2026-12-24: draft profile and hooks exist on the discovery branch, never run on a server. Known gaps from static rendering: TIMESTAMPNTZ in finwire ingest, ARG_MAX and ARG_MIN. The local container needs a licence that only the owner can accept.",
   "decisions": [
     {
@@ -44,6 +45,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "ee5597fec2bbb10f573de377101f2798",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-26T17:37:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e274e8c703776bb6aa2f8df93d34a11c",
       "session_id": "6d1604c3732f4728acecf0307647b785"
     }
   ]
