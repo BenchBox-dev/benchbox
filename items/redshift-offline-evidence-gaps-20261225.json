@@ -1,7 +1,11 @@
 {
   "acceptance": [
-    "Gaps 1 to 4 each have a recorded decision with its reason.",
-    "For gap 3, a test runs a parameterised external query through each real driver's own code, or the owner accepts the gap. The psycopg connection options are already tested."
+    "Statements that differ only inside a literal never match each other.",
+    "An earlier identical statement outside the recorder is never credited to a later one.",
+    "The probe rejects a wrong ID, a missing statement and a cache hit with scanned bytes, shown with contradictory fakes.",
+    "Workload duration excludes evidence collection.",
+    "A child-query test and a test through both real drivers' parameter handling pass without a server.",
+    "Strict validation names a query with no trusted ID."
   ],
   "context": "Collected from the closing notes of redshift-trust-metrics, redshift-trust-lifecycle and redshift-trust-regression.",
   "decisions": [
@@ -15,7 +19,7 @@
       "text": "Strict validation fails when a Redshift query has no trusted query ID. Ordinary runs are unaffected."
     }
   ],
-  "description": "## Problem\nThese gaps were left when the Redshift work closed. None is known to give a wrong number:\n1. Cache source query and S3 listing units are not captured.\n2. No test covers a statement that Redshift records with child queries.\n3. No offline test runs an external query through redshift_connector or psycopg; tests replace the connection. This is how the psycopg fallback stayed broken unnoticed.\n4. A run with no trusted query ID reports timing as unavailable, but strict validation does not name it.\n\n## Change\nUse the live check's result to decide each gap: fix, or accept with a reason. Prefer one test that exercises both real drivers' connection and parameter handling without a server.\n\n## Decision gates\n- Decide only after the live check. If the live run shows a child-query or ID problem, that becomes its own higher-priority defect.\n- Gap 1 is dropped unless a named report or decision will use the data.\n- Gap 4 changes what counts as valid, so it needs the owner.\n\n## Verification rubric\nPass: each of the four has a recorded outcome; any new test fails when the code it guards is broken on purpose.\nFail: a gap is closed with no reason, or a test only checks that a mock was called.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`, never the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never post a stand-in review or override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check, or raise a timeout, to make it pass.\n- No live cloud call or spend without the owner's approval in the current task.\n- Do only the change above. File anything else you find separately.",
+  "description": "## Problem\n1. History matching strips whitespace inside SQL literals, so `'a b'` and `'ab'` count as the same statement, and it accepts any matching row in a window that opens 10 minutes before the first submission. A wrong match needs identical SQL run in the same session outside the recorder.\n2. The live probe does not check scanned bytes on cache hits, and does not compare its six statements with the session's own history.\n3. The power test's workload duration includes the time spent collecting evidence.\n4. No offline test covers a statement recorded with child queries, or an external query through the real redshift_connector and psycopg parameter handling.\n5. Strict validation does not name a query that has no trusted ID.\n\n## Change\nKeep whitespace inside literals; use each statement's submission time when choosing a row, and report unclear evidence as unavailable. Make the probe reconcile all six statements and IDs with the session history on its own, and check hits as well as misses. Exclude evidence collection from the workload duration, and keep the total elapsed time separately. Add the two missing tests. Make strict validation fail on a missing trusted ID.\n\n## Decision gates\n- Decided by the owner: strict validation fails without a trusted ID.\n- Cache-source and S3-listing figures (old gap 1) are dropped: no report uses them.\n- No new matching design. Allow for clock differences between client and server, and record the tolerance.\n- If the duration change alters a published figure or needs a schema version, stop and ask.\n\n## Verification rubric\nPass: tests that fail on develop cover differing literals, an earlier identical unrecorded statement, late rows, child queries, a cache hit with scanned bytes and a missing ID; a fake-clock test shows collection outside the workload duration.\nFail: unclear evidence is reported as a figure, or individual query times change.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "links": [
     "benchbox/platforms/redshift.py",
     "benchbox/platforms/redshift_history.py",
@@ -45,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "1e5343b00b814ea1a6a098f730fe459c",
+      "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-26T18:17:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8ed15b79430f4006abc744064491bb40",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
     }
   ]

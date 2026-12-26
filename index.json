@@ -57004,12 +57004,10 @@
     },
     "redshift-offline-evidence-gaps-20261225": {
       "claim": null,
-      "needs": [
-        "redshift-live-cache-scan-check-20261225"
-      ],
-      "priority": "low",
+      "needs": [],
+      "priority": "high",
       "status": "open",
-      "title": "Decide which Redshift evidence gaps are worth closing after the live check"
+      "title": "Make Redshift query evidence trustworthy offline before the live check"
     },
     "redshift-spectrum-cost-estimate-20261225": {
       "claim": null,
