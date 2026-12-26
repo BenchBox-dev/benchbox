@@ -70847,6 +70847,13 @@
       "status": "done",
       "title": "Probe DataFusion empty-tuple tpchavoc skips on current version"
     },
+    "tpchavoc-evidence-tests-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Tighten the TPC-Havoc and SQLGlot checks that let real defects pass"
+    },
     "tpchavoc-fourth-engine-equivalence-sampling": {
       "claim": null,
       "needs": [],
