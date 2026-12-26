@@ -15,6 +15,16 @@
       "recorded_at": "2026-12-25T18:13:13Z",
       "session": "aa13c9e8b2d041e98ac54822bc2330de",
       "text": "Merge PR 5300 (omp 19.8.14), or close it and stay on 19.8.9? Recommended: close it unless 19.8.14 has a fix you need. 19.8.9 serves every model in the chains, and one merge now changes all four repositories at once and needs a gateway restart."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-26T23:34:39Z",
+      "session": "57636531cdeb4e5c9c9b222246c21cda",
+      "source": "Owner's choice form, 26 December 2026",
+      "text": "Close PR 5300 and stay on omp 19.8.9."
     }
   ],
   "description": "PR 5300 pins omp 19.8.14. The owner closed the earlier proposal, PR 5263 for 19.8.11, because 19.8.9 supports every model in use and because benchbox-datagen and benchbox-sqlglot would have stayed on another version. The second reason no longer applies: all four repositories now read BenchBox's settings, so one merge moves all of them, with no pull request in the other three.",
@@ -46,6 +56,14 @@
       "op": "decide",
       "op_id": "475bd27cfeb247e4a33633a1db5a0d01",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5",
+      "at": "2026-12-26T23:34:39Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b8de1f4807d8442f87089badf6087020",
+      "session_id": "57636531cdeb4e5c9c9b222246c21cda"
     }
   ]
 }
