@@ -46052,6 +46052,13 @@
       "status": "open",
       "title": "Stop leftover test folders and a locked uv cache filling the development Mac"
     },
+    "hosted-model-provider-allowlist-test-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Add a test that hosted review chains use only Anthropic and OpenAI models"
+    },
     "hosted-review-recovery-steps-undocumented-20261112": {
       "claim": null,
       "needs": [],

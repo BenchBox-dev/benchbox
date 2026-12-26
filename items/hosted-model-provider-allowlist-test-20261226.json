@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Decision gate: extend tests/unit/scripts/test_review_provider_diversity.py; do not add a new test file or tool.",
+    "Verify: the test fails when a Google model is added to any chain, role or fallback, and passes on the current settings.",
+    "Guardrail: tests only; no model setting changes."
+  ],
+  "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks. Theseus gate, policy, selection, workflow, release and lock changes also need an independent review of the final head recorded on the pull request BEFORE merge; any later commit needs it again. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset, weaken a check, or post an owner ruling. Commit as Joe Harris with no agent trailers. No credentials, raw logs or host configuration in the tracker or pull requests. Contest a review finding once with evidence; if it is maintained and there is no small real fix, ask the owner.",
+  "description": "No hosted chain uses a Google model today, but only inspection shows it. An assertion in the existing provider diversity test would keep it that way.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5",
+      "at": "2026-12-26T23:30:15Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d6eb4728d2ca4f5188923b62b09068dc",
+      "session_id": "57636531cdeb4e5c9c9b222246c21cda"
+    }
+  ]
+}
