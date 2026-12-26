@@ -43259,6 +43259,19 @@
       "status": "done",
       "title": "Refuse a table whose sources mix a Delta or Iceberg folder with loose Parquet files"
     },
+    "external-mode-guide-behaviour-update-20261226": {
+      "claim": null,
+      "needs": [
+        "external-table-replacement-rule-20261226",
+        "duckdb-external-user-view-replacement-20261225",
+        "upload-preflight-identity-cleanup-20261226",
+        "synapse-external-ddl-and-credentials-20261226",
+        "result-identity-includes-table-mode-20261226"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Update the external table guide for the new replacement, view, upload and ranking rules"
+    },
     "external-no-implicit-database-drop": {
       "claim": null,
       "needs": [],
