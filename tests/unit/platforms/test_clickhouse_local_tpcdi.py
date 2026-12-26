@@ -356,3 +356,17 @@ def test_row_counts_resolve_spec_spelled_table_names(warehouse):
     execute_sql(connection, "INSERT INTO StatusType VALUES ('A', 'x')", runtime)
 
     assert adapter.get_table_row_count(connection, "StatusType") == 1
+
+
+def test_a_published_table_keeps_the_definition_of_the_table_it_replaces(warehouse):
+    _, connection, runtime = warehouse
+    run_initialization(connection, runtime=runtime)
+    hooks = runtime.hooks
+    declared = connection.execute("DESCRIBE statustype").fetchall()
+    hooks.execute(connection, "CREATE TABLE StatusType__shadow AS SELECT toNullable('A') AS st_id, 'new' AS st_name")
+
+    hooks.publish(connection, {"StatusType": "statustype__shadow"})
+
+    assert connection.execute("DESCRIBE statustype").fetchall() == declared
+    assert connection.execute("SELECT st_id, st_name FROM statustype").fetchall() == [("A", "new")]
+    assert connection.execute("SHOW TABLES LIKE 'statustype\\\\_\\\\_%'").fetchall() == []
