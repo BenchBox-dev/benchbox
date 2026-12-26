@@ -740,7 +740,7 @@ class PlatformAdapter(
 
             quiet_console.print(f"Connecting to {self.platform_name}...")
             self.log_very_verbose(f"database_was_reused flag BEFORE connection: {self.database_was_reused}")
-            self.benchmark = benchmark
+            self.benchmark = self.benchmark_instance = benchmark
             self._drift_validation_result = None
             connection = self.create_connection(**run_config.get("connection", {}))
             self.connection = connection
@@ -1280,7 +1280,7 @@ class PlatformAdapter(
     def open_loaded_database(self, benchmark, **connection_config) -> Any:
         self._check_benchmark_support(benchmark)
         self._reset_run_scoped_state()
-        self.benchmark = benchmark
+        self.benchmark = self.benchmark_instance = benchmark
         connection = self.create_connection(**connection_config)
         self.connection = connection
         try:

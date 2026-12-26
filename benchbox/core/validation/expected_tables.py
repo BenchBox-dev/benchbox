@@ -8,7 +8,9 @@ from typing import Any
 from benchbox.utils.datagen_backend import backend_omits_dbgen_version, resolve_bound_backend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, read_source_generator
 
-_CREATE_TABLE_RE = re.compile(r'\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)', re.IGNORECASE)
+_CREATE_TABLE_RE = re.compile(
+    r'\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:["`]?\w+["`]?\.)*["`]?(\w+)', re.IGNORECASE
+)
 
 
 def _declared_table_names(benchmark: Any) -> list[str] | None:

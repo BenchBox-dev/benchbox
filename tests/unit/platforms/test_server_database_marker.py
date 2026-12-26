@@ -220,6 +220,24 @@ def test_an_interrupted_load_is_not_reused_whatever_form_the_schema_takes(
     assert created == ["schema"]
 
 
+@pytest.mark.parametrize("entry_point", ["run_benchmark", "open_loaded_database"])
+def test_a_python_run_keeps_a_users_table_in_a_marked_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entry_point: str
+) -> None:
+    storage = tmp_path / "server"
+    benchmark = _interrupted_load(storage, monkeypatch).benchmark_instance
+    _sql(storage, "CREATE TABLE mine (id INTEGER)", "INSERT INTO mine VALUES (7)")
+    adapter = _ServerAdapter(storage)
+    adapter.benchmark_instance = None
+    monkeypatch.setattr(adapter, "_create_enhanced_data_generation_phase", lambda benchmark: None)
+
+    with pytest.raises(RuntimeError, match="mine"):
+        getattr(adapter, entry_point)(benchmark)
+
+    assert adapter.drop_calls == []
+    assert _sql(storage, "SELECT id FROM mine") == [(7,)]
+
+
 class _SharedSchemaAdapter(_ServerAdapter):
     resets_tables_in_place = True
 

@@ -78,3 +78,10 @@ def test_the_data_manifest_decides_over_the_bound_backend(
     benchmark.output_dir = tmp_path
 
     assert expected_table_names(benchmark) == expected
+
+
+@pytest.mark.parametrize("name", ["orders", '"orders"', "main.orders", '"main"."orders"', "`shop`.`main`.`orders`"])
+def test_created_table_names_ignore_the_schema_prefix(name: str) -> None:
+    benchmark = SimpleNamespace(get_create_tables_sql=lambda: f"CREATE TABLE IF NOT EXISTS {name} (id INT)")
+
+    assert created_table_names(benchmark) == {"orders"}
