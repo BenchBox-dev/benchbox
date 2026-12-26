@@ -8,8 +8,8 @@ permissions:
   contents: read
 
 jobs:
-  swap:
-    name: ${{ matrix.engine }} table swap under 80000 reads
+  shapes:
+    name: ${{ matrix.engine }} table shapes across a real publication
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -18,19 +18,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {engine: clickhouse-server, ref: develop}
+        engine: [databend, clickhouse-server, ducklake, hardcharger, gizmosql, duckdb, datafusion, clickhouse-local]
+    env:
+      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
     steps:
-      - name: Checkout the engine branch
+      - name: Checkout the Databend branch, which carries every supported SQL engine
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ matrix.ref }}
+          ref: feat/tpcdi-admit-databend
 
-      - name: Add the probe
+      - name: Add the reader tests with the table shape check
         run: |
           set -euo pipefail
           git fetch --depth 1 origin "$GITHUB_SHA"
-          git checkout "$GITHUB_SHA" -- scripts/tpcdi/probe_swap.py
+          git checkout "$GITHUB_SHA" -- tests/integration/core/test_tpcdi_concurrent_reader_visibility.py
 
       - name: Set up Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -45,38 +46,33 @@ jobs:
           ENGINE: ${{ matrix.engine }}
         run: |
           set -euo pipefail
-          uv sync --group dev --extra duckdb
-          if [ "$ENGINE" = databend ]; then
-            uv sync --group dev --extra duckdb --extra databend
-          else
-            read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras "$ENGINE")"
-            uv sync --group dev "${extras[@]}"
-          fi
+          uv sync --group dev
+          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras "$ENGINE")"
+          uv sync --group dev --extra duckdb "${extras[@]}"
 
       - name: Start the engine's server
-        if: ${{ matrix.engine != 'databend' && matrix.engine != 'ducklake' }}
+        if: ${{ matrix.engine == 'databend' || matrix.engine == 'clickhouse-server' || matrix.engine == 'hardcharger' || matrix.engine == 'gizmosql' }}
         uses: ./.github/actions/tpcdi-engine
         with:
           engine: ${{ matrix.engine }}
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Start Databend
-        if: ${{ matrix.engine == 'databend' }}
-        run: docker compose -f docker/databend/docker-compose.yml up -d --wait --wait-timeout 600
-
-      - name: Swap a table while four connections read it
+      - name: Run the reader tests of this engine
         env:
           ENGINE: ${{ matrix.engine }}
         run: |
           set -o pipefail
-          uv run --no-sync python scripts/tpcdi/probe_swap.py "$ENGINE" swap.json 2>&1 | tail -40 | tee swap.log
+          required="${ENGINE^^}"
+          export "BENCHBOX_REQUIRE_${required//-/_}=1"
+          uv run --no-sync python scripts/generate_corpus_rule_data.py --accept
+          uv run --no-sync python -m pytest -m resource_heavy -n 0 -rA --tb=short --timeout 900 \
+            -k "${ENGINE//clickhouse-local/clickhouse_local}" \
+            tests/integration/core/test_tpcdi_concurrent_reader_visibility.py 2>&1 | tee "$GITHUB_WORKSPACE/reader.log"
 
-      - name: Upload the counts
+      - name: Upload the log
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: swap-${{ matrix.engine }}
-          path: |
-            swap.json
-            swap.log
+          name: shapes-${{ matrix.engine }}
+          path: reader.log
           if-no-files-found: warn
