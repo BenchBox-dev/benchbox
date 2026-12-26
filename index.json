@@ -46303,15 +46303,10 @@
       "title": "Measure the inert-path tree scan against the medium lane's 60 s limit"
     },
     "inert-path-scan-timeout-20261225": {
-      "claim": {
-        "expires_at": "2026-12-26T17:46:03Z",
-        "generation": "5ae140c9fa6849b880dba2c2e0e9edd6",
-        "renewals": 0,
-        "worker": "sqlglot-delivery-queue"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Speed up the repository scan that times out in test_inert_paths on slow runners"
     },
     "inert-paths-manifest-20261021": {
