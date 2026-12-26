@@ -472,6 +472,7 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "starrocks": "4.1.8",
         "clickhouse-local": "4.5.0",
         "clickhouse-server": "26.11",
+        "dask": locked["dask"],
         "databend": "1.2.925-patch-16",
         "datafusion": "55.0.0",
         "doris": "4.0.3",
@@ -503,6 +504,11 @@ def test_every_admitted_profile_carries_the_version_its_evidence_was_qualified_o
         "duckdb": locked["duckdb"],
         "numpy": "2.4.4",
         "pyarrow": locked["pyarrow"],
+    }
+    assert tpcdi_profiles()["dask", "dataframe"].companion_packages == {
+        **pandas.companion_packages,
+        "distributed": locked["distributed"],
+        "pandas": "3.0.5",
     }
 
 

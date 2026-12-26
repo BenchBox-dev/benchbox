@@ -85,7 +85,7 @@ def adapter_context(engine: str):
     if engine == "dask":
         from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
 
-        return DaskDataFrameAdapter(execution_engine="threaded").create_etl_context()
+        return DaskDataFrameAdapter().create_etl_context()
     from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 
     return DataFusionDataFrameAdapter().create_context()
@@ -144,7 +144,7 @@ def spark_sql_calls(monkeypatch) -> list[str]:
 def this_tree_accepted(monkeypatch) -> None:
     rule = copy.deepcopy(corpus_rule.load_data())
     accepted = rule["tpcdi_etl"]["accepted_sql_sha256"]
-    for platform in ("datafusion", "pandas", "pyspark"):
+    for platform in ("datafusion", "pandas", "dask", "pyspark"):
         digest = _etl_evidence(profile_for(platform, "dataframe"))["sql_sha256"]
         accepted.setdefault(f"{platform}:dataframe", []).append(digest)
     monkeypatch.setattr(corpus_rule, "load_data", lambda *_: rule)
@@ -199,12 +199,15 @@ def case_only_column_pairs(monkeypatch) -> set[tuple[str, ...]]:
 
 @pytest.mark.parametrize("engine", ["polars", "datafusion", "pandas", "dask", "pyspark"])
 def test_the_expression_family_equals_the_canonical_sql_at_scale_factor_001(
-    engine, staging_dir, canonical, case_only_column_pairs
+    engine, staging_dir, canonical, case_only_column_pairs, request
 ):
     phases, alerts = canonical
     emitted: list[pa.Table] = []
     warehouse = Warehouse(sink=emitted.append, tables={name: empty_table(name) for name in DELTA_TABLES})
-    run = FamilyRun(adapter_context(engine), warehouse, staging_dir, lambda tables, pending: None)
+    context = adapter_context(engine)
+    if engine == "dask":
+        request.addfinalizer(context.adapter.close)
+    run = FamilyRun(context, warehouse, staging_dir, lambda tables, pending: None)
     for batch in BATCHES:
         run.historical() if batch == 1 else run.incremental(batch)
         for name in DELTA_TABLES:
@@ -267,3 +270,32 @@ def test_the_pyspark_dataframe_benchmark_passes_without_any_sql(
 
     assert_the_dataframe_benchmark_passes("pyspark-df", "pyspark", tmp_path, monkeypatch)
     assert spark_sql_calls == []
+
+
+def test_the_dask_dataframe_benchmark_passes_without_sql_or_another_engine(tmp_path, monkeypatch, this_tree_accepted):
+    import dask.dataframe as dd
+    import pandas as pd
+
+    from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
+    from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+
+    calls: list[str] = []
+
+    def refuse(owner: object, name: str) -> None:
+        def refused(*args, **kwargs):
+            calls.append(name)
+            raise AssertionError(f"Dask DataFrame mode called {name}")
+
+        monkeypatch.setattr(owner, name, refused)
+
+    for name in ("read_sql", "read_sql_query", "read_sql_table"):
+        refuse(pd, name)
+    for name in ("read_sql", "read_sql_query", "read_sql_table"):
+        refuse(dd, name)
+    for adapter in (PolarsDataFrameAdapter, DataFusionDataFrameAdapter):
+        refuse(adapter, "create_context")
+    refuse(PandasDataFrameAdapter, "create_etl_context")
+
+    assert_the_dataframe_benchmark_passes("dask-df", "dask", tmp_path, monkeypatch)
+    assert calls == []

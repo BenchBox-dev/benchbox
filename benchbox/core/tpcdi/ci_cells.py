@@ -40,6 +40,7 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
         compose_files=("docker/clickhouse/docker-compose.yml", "docker/clickhouse/docker-compose.tpcdi.yml"),
     ),
     "pandas-df": EngineSettings(("pandas", "duckdb", "table-formats")),
+    "dask-df": EngineSettings(("dask", "duckdb", "table-formats")),
     "gizmosql": EngineSettings(
         ("gizmosql", "duckdb"),
         (

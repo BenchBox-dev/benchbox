@@ -366,6 +366,9 @@
           "statement_timestamp_microseconds"
         ]
       ],
+      "dask:dataframe": [
+        []
+      ],
       "databend:sql": [
         [
           "flag_comparisons_to_boolean",
@@ -451,6 +454,7 @@
         "lowercase_identifiers",
         "statement_timestamp_microseconds"
       ],
+      "dask:dataframe": [],
       "databend:sql": [
         "flag_comparisons_to_boolean",
         "cast_message_data_to_bigint",
@@ -497,6 +501,9 @@
       ],
       "clickhouse-server:sql": [
         "84d20aec80f2429dfb4ba45926f49fbbbcfdf2bbfbc37f746cfb9a9797eb2628"
+      ],
+      "dask:dataframe": [
+        "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
       ],
       "databend:sql": [
         "d019b8da64dc642a513de8a1a02b4c2ef8ed4bab434f29bda7c9473d0b5328b5"
@@ -1160,6 +1167,9 @@
       "clickhouse-server:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
+      "dask:dataframe": [
+        "93d088fdd19d8396fa3a9501123869ce7641f40b22adb85c6991d44c8d2a1f69"
+      ],
       "databend:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
@@ -1189,7 +1199,8 @@
       ],
       "pandas:dataframe": [
         "d455d4df220b4e119b2dd93d42ab93a85c712b4e69148e9945f71f24cc478f5f",
-        "a79ff587a37fe292cdad0f38dce2e2c9247db806135bf6951cf10a5147753860"
+        "a79ff587a37fe292cdad0f38dce2e2c9247db806135bf6951cf10a5147753860",
+        "4f61226fe78ee0972facbc94d545e63cc6176f2a147eb6b3078b6fe4defc55ec"
       ],
       "polars:dataframe": [
         "4f94fd19701fd260f671c5c16940dd8811b1d3431fda8f660a4d8b421d5dc452",
@@ -1232,6 +1243,14 @@
           "apply": "shadow_swap",
           "boolean": "boolean",
           "ingest": "http_insert",
+          "xml": "client_python"
+        }
+      ],
+      "dask:dataframe": [
+        {
+          "apply": "delta_commit",
+          "boolean": "boolean",
+          "ingest": "arrow_csv",
           "xml": "client_python"
         }
       ],
