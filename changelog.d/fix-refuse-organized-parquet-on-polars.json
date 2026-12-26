@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Polars, pandas and PySpark DataFrame runs now stop with a clear message when asked to use sorted or organized Parquet data that has decimal columns, instead of reporting wrong money totals or failing queries. Run without the layout option, or use a SQL platform. Average ticket values in pandas and Dask runs of the TPC-DS one-big-table benchmark are no longer rounded to two decimal places."
+    }
+  ]
+}

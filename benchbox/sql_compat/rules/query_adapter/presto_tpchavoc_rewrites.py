@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from benchbox.core.tpchavoc.dialect_compat import (
-    LIST_AGGREGATE_VARIANT_IDS,
     PRESTO_ALIAS_VARIANT_IDS,
     PRESTO_WINDOW_FILTER_VARIANT_IDS,
 )
@@ -13,7 +12,6 @@ from benchbox.sql_compat.registry import REGISTRY
 _TRANSFORMERS = {
     "inline_select_alias": "inline_select_aliases",
     "window_filter_to_if": "filtered_aggregates_to_conditional",
-    "array_aggregation": "reduce_list_aggregates",
 }
 
 for _platform, _engine_label in (("presto", "Presto"), ("trino", "Trino"), ("athena", "Athena")):
@@ -27,11 +25,6 @@ for _platform, _engine_label in (("presto", "Presto"), ("trino", "Trino"), ("ath
             PRESTO_WINDOW_FILTER_VARIANT_IDS,
             "window_filter_to_if",
             "{engine} rejects FILTER on window aggregates; move the condition into the aggregate argument",
-        ),
-        (
-            LIST_AGGREGATE_VARIANT_IDS,
-            "array_aggregation",
-            "Order the LIST aggregates as {engine} ARRAY_AGG and reduce the DuckDB list functions to {engine} array functions",
         ),
     ):
         _reason = _reason_template.format(engine=_engine_label)

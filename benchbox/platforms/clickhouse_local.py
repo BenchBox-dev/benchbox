@@ -64,6 +64,7 @@ class ClickHouseTPCDILayoutGuard:
 
     def _benchmark_schema_loader(self: Any, benchmark: Any) -> Callable[[Any], dict[str, int]] | None:
         if _is_tpcdi(benchmark):
+            self._validate_tpcdi_layout()
             return lambda connection: benchmark.run_skipped_data_load(self, connection)
         return super()._benchmark_schema_loader(benchmark)
 

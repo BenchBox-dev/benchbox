@@ -321,9 +321,12 @@ class Ledger:
 
     def count_stream(self) -> bytes:
         counted = COUNT_TARGET.search(self.last_sql)
-        if not counted:
+        if "benchbox_database_marker" in self.last_sql:
+            table = pa.table({"marked": [1]})
+        elif counted:
+            table = pa.table({"count()": [1 + self.inserted.get(table_key(counted.group(1)), 0)]})
+        else:
             return b""
-        table = pa.table({"count()": [1 + self.inserted.get(table_key(counted.group(1)), 0)]})
         sink = pa.BufferOutputStream()
         with pa.ipc.new_stream(sink, table.schema) as writer:
             writer.write_table(table)

@@ -16,7 +16,7 @@ from benchbox.core.tpcdi.platform_profile import admitted_keys, tpcdi_profiles
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 README = Path(__file__).resolve().parents[4] / "README.md"
-README_ROW = re.compile(r"^\s*\| [^|]+ \| `([a-z-]+)(?: --mode ([a-z]+))?` \| ([v\d.-]+) \| (\d+) \|$", re.MULTILINE)
+README_ROW = re.compile(r"^\s*\| [^|]+ \| `([a-z-]+)(?: --mode ([a-z]+))?` \| ([\w.-]+) \| (\d+) \|$", re.MULTILINE)
 WARNING = "has passed up to scale factor 3"
 
 

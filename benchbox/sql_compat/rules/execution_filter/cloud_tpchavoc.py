@@ -10,11 +10,7 @@ CLOUD_TPCHAVOC_SKIPS: dict[str, dict[str, str]] = {
         "2_v2": "BigQuery rejects the correlated scalar subquery in this grouped variant.",
     },
     "snowflake": {
-        "1_v7": "The Snowflake form of the list aggregates (REDUCE over TRANSFORM(ARRAYS_ZIP(...))) has not run on Snowflake yet, so its results are unproven.",
         "2_v2": "Snowflake rejects the correlated scalar subquery in this grouped variant.",
-    },
-    "databricks": {
-        "1_v7": "The Databricks form of the list aggregates (AGGREGATE over SORT_ARRAY(COLLECT_LIST(...))) has not run on Databricks yet, so its results are unproven.",
     },
 }
 

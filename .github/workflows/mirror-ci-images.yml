@@ -54,6 +54,7 @@ jobs:
             cedardb) compose=docker/cedardb/docker-compose.yml; service=cedardb ;;
             starrocks) compose=docker/starrocks/docker-compose.yml; service=starrocks ;;
             doris) compose=docker/doris/docker-compose.yml; service=doris ;;
+            databend) compose=docker/databend/docker-compose.yml; service=databend ;;
             postgres)
               compose=docker/postgresql/docker-compose.yml
               service=postgresql

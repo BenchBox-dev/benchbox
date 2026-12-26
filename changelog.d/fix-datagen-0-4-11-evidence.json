@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "BenchBox now checks row counts again for TPC-H at SF 1 and 10, TPC-DS at SF 10 and TPC-DS OBT, and accepts Vector Search results, when benchbox-datagen 0.4.11 is installed. pip installs that version by default, and earlier BenchBox versions skip these checks with it."
+    }
+  ]
+}

@@ -273,7 +273,7 @@ Every TPC-DI result carries this label: "Derived from TPC-DI. Not an audited TPC
 result; not comparable to TPC Benchmark Results."
 
 - **Platform and status.** TPC-DI is in beta. It runs in SQL mode on DuckDB,
-  DataFusion, ClickHouse Local (chDB), ClickHouse server, PostgreSQL, CedarDB, StarRocks, Doris, DuckLake, Hardcharger, GizmoSQL, Trino and PySpark, and in DataFrame mode on Polars
+  DataFusion, ClickHouse Local (chDB), ClickHouse server, PostgreSQL, CedarDB, StarRocks, Doris, Databend, DuckLake, Hardcharger, GizmoSQL, Trino and PySpark, and in DataFrame mode on Polars
   (`--platform polars-df`), DataFusion 55.0.0 (`--platform datafusion-df`),
   pandas 3.0.5 (`--platform pandas-df`), Dask 2026.8.0 (`--platform dask-df`)
   and PySpark 4.2.0 (`--platform pyspark-df`, which needs Java 17 or 21). A
@@ -308,6 +308,7 @@ result; not comparable to TPC Benchmark Results."
   | Doris, SQL | `doris` | 4.0.3 | 5 |
   | Trino, SQL | `trino` | 484 | 3 |
   | PySpark, SQL | `pyspark --mode sql` | 4.2.0 | 3 |
+  | Databend, SQL | `databend` | 1.2.925-patch-16 | 5 |
   | PySpark, DataFrame | `pyspark-df` | 4.2.0 | 3 |
 
   On Dask each step's output is collected into one frame for the Delta commit,
@@ -389,7 +390,14 @@ result; not comparable to TPC Benchmark Results."
   4.1.8 only. For Apache Doris, use `--platform doris` with, for the bundled
   `docker/doris/docker-compose.yml`, `--platform-option port=19031
   --platform-option http_port=18030 --platform-option be_http_port=18040`; TPC-DI
-  has run on Doris 4.0.3 only.
+  has run on Doris 4.0.3 only. For a Databend server you run yourself, use
+  `--platform databend:self-hosted` with `--platform-option host=...` and its
+  user and password (add `--platform-option ssl=false` for plain HTTP). A server
+  on `localhost` is recorded as self-hosted without the suffix. Set
+  `BENCHBOX_ACKNOWLEDGE_BILLABLE_PLATFORM=1`, which BenchBox asks of every
+  Databend run. TPC-DI needs version 1.2.925-patch-16 or newer and refuses an
+  older server, which can silently drop rows from some joins;
+  `docker compose -f docker/databend/docker-compose.yml up -d` starts it.
   For a ClickHouse server, use `--platform clickhouse:server` with
   `--platform-option password=...`. TPC-DI needs version 26.11 or newer and
   refuses an older server before loading anything;
