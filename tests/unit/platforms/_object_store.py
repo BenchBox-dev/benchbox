@@ -24,17 +24,18 @@ class ObjectStore:
     def _listing(self, bucket: str, prefix: str) -> list[SimpleNamespace]:
         root = f"{bucket}/"
         return [
-            SimpleNamespace(name=key.removeprefix(root), size=len(data))
+            SimpleNamespace(
+                name=key.removeprefix(root),
+                size=len(data),
+                etag=f"0x{self.uploads.count(key)}",
+                generation=self.uploads.count(key),
+            )
             for key, data in self.objects.items()
             if key.startswith(f"{root}{prefix}")
         ]
 
     def upload_file(self, filename, bucket, key, ExtraArgs=None):
         self.put(f"{bucket}/{key}", Path(filename).read_bytes())
-
-    def head_object(self, Bucket, Key):
-        if f"{Bucket}/{Key}" not in self.objects:
-            raise ClientError({"Error": {"Code": "404"}}, "HeadObject")
 
     def get_object(self, Bucket, Key):
         return {"Body": io.BytesIO(self.objects[f"{Bucket}/{Key}"])}
@@ -45,7 +46,7 @@ class ObjectStore:
     def paginate(self, Bucket, Prefix):
         yield {}
         for item in self._listing(Bucket, Prefix):
-            yield {"Contents": [{"Key": item.name, "Size": item.size}]}
+            yield {"Contents": [{"Key": item.name, "Size": item.size, "ETag": f'"{item.etag}"'}]}
 
     def bucket(self, name):
         return SimpleNamespace(
@@ -64,7 +65,6 @@ class ObjectStore:
         return SimpleNamespace(
             upload_from_filename=lambda path: self.put(key, Path(path).read_bytes()),
             upload_blob=lambda data, overwrite: self.put(key, data.read()),
-            exists=lambda: key in self.objects,
             download_as_bytes=lambda: self.objects[key],
             download_blob=lambda: SimpleNamespace(readall=lambda: self.objects[key]),
         )

@@ -113,6 +113,7 @@ def test_marker_is_written_last_and_completes_an_interrupted_upload(tmp_path):
     assert marker["created_by"] == "test-spark"
     lineitem = marker["tables"]["lineitem"]
     assert Path(lineitem.pop("location").removeprefix("file://")) == folder
+    assert lineitem.pop("identities").keys() == lineitem["files"].keys()
     assert lineitem == {
         "row_count": None,
         "metadata_location": None,
@@ -166,22 +167,94 @@ def test_an_interrupted_forced_upload_is_not_reused(tmp_path):
     assert _rows(folder) == ["1|", "2|"]
 
 
+@pytest.mark.parametrize("interrupted", [False, True])
 @pytest.mark.parametrize("force", [False, True])
-def test_a_stray_file_stops_the_run_instead_of_being_read_as_data(tmp_path, force):
+def test_a_stray_file_stops_the_run_before_anything_is_written(tmp_path, force, interrupted):
     staging = CountingStaging(tmp_path / "staging")
     source = _source(tmp_path / "source", {"lineitem.tbl": "1|\n"})
     folder = _stage(staging, source)["lineitem"]
+    if interrupted:
+        (folder.parent / "_benchbox.json").unlink()
     (folder / "stray.tbl").write_text("9|\n", encoding="utf-8")
+    staging.uploads.clear()
     with pytest.raises(ConfigurationError, match=r"did not upload.*stray\.tbl"):
         _stage(staging, source, force=force)
+    assert staging.uploads == []
+
+
+def _replace(path: Path, text: str) -> None:
+    written = path.stat().st_mtime_ns + 1_000_000_000
+    path.write_bytes(text.encode())
+    os.utime(path, ns=(written, written))
+
+
+def test_a_file_changed_to_the_same_size_is_uploaded_again(tmp_path):
+    staging = CountingStaging(tmp_path / "staging")
+    source = _source(tmp_path / "source", {"lineitem.tbl": "1|\n"})
+    folder = _stage(staging, source)["lineitem"]
+    _replace(folder / "lineitem.tbl", "9|\n")
+
+    assert _stage(staging, source)["lineitem"] == folder
+    assert _rows(folder) == ["1|"]
+
+
+def test_a_manifest_without_identities_is_reused_by_size(tmp_path, caplog):
+    staging = CountingStaging(tmp_path / "staging")
+    source = _source(tmp_path / "source", {"lineitem.tbl": "1|\n"})
+    folder = _stage(staging, source)["lineitem"]
+    marker = folder.parent / "_benchbox.json"
+    manifest = json.loads(marker.read_text(encoding="utf-8"))
+    manifest["tables"]["lineitem"].pop("identities", None)
+    marker.write_text(json.dumps(manifest), encoding="utf-8")
+    _replace(folder / "lineitem.tbl", "1|\n")
+    staging.uploads.clear()
+
+    _stage(staging, source)
+    assert staging.uploads == []
+    assert "compared by size only" in caplog.text
+
+    _replace(folder / "lineitem.tbl", "1|2|\n")
+    _stage(staging, source)
+    assert _rows(folder) == ["1|"]
+
+
+def test_relocated_files_are_compared_with_what_was_uploaded(tmp_path):
+    staging = CountingStaging(tmp_path / "staging")
+    source = _source(tmp_path / "source", {"v1.metadata.json": "local"})
+
+    def relocate(table, uri):
+        directory = _source(tmp_path / "relocated", {"v1.metadata.json": uri})
+        return [(directory / "v1.metadata.json", "metadata/v1.metadata.json")], f"{uri}metadata/v1.metadata.json"
+
+    def upload():
+        uris, uploaded = upload_dataset(
+            staging,
+            root_uri=staging.config.uri,
+            benchmark="tpch",
+            scale=1.0,
+            file_format="iceberg",
+            platform_name="test",
+            tables={"lineitem": [(source / "v1.metadata.json", "metadata/v1.metadata.json")]},
+            relocate=relocate,
+        )
+        return uris["lineitem"], uploaded
+
+    uri, uploaded = upload()
+    assert uploaded
+    assert upload() == (uri, False)
+
+    metadata = Path(uri.removeprefix("file://")) / "metadata" / "v1.metadata.json"
+    _replace(metadata, "x" * len(uri))
+    assert upload() == (uri, True)
+    assert metadata.read_text(encoding="utf-8") == uri
 
 
 def test_a_file_removed_during_upload_never_gets_a_manifest(tmp_path):
     staging = CountingStaging(tmp_path / "staging")
     source = _source(tmp_path / "source", {"lineitem.tbl.1": "1|\n", "lineitem.tbl.2": "2|\n"})
-    listing = staging.list_sizes
+    listing = staging.list_stored_files
     with (
-        patch.object(staging, "list_sizes", lambda prefix="": dict(list(listing(prefix).items())[1:])),
+        patch.object(staging, "list_stored_files", lambda prefix="": dict(list(listing(prefix).items())[1:])),
         pytest.raises(RuntimeError, match="changed while"),
     ):
         _stage(staging, source)

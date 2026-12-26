@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from click.testing import CliRunner
@@ -11,7 +11,7 @@ from click.testing import CliRunner
 from benchbox.cli.app import cli
 from benchbox.cli.exit_codes import ExitCode
 from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging, S3Staging
-from benchbox.platforms.base.dataset_upload import upload_dataset
+from benchbox.platforms.base.dataset_upload import read_manifest, upload_dataset
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -19,8 +19,6 @@ BUCKET_ROOT = "s3://bucket/data"
 
 
 class FakeS3:
-    exceptions = SimpleNamespace(ClientError=KeyError)
-
     def __init__(self) -> None:
         self.objects: dict[str, bytes] = {}
         self.fail_after: int | None = None
@@ -28,17 +26,22 @@ class FakeS3:
     def upload_file(self, filename, bucket, key, ExtraArgs=None):
         self.objects[key] = Path(filename).read_bytes()
 
-    def head_object(self, Bucket, Key):
-        if Key not in self.objects:
-            raise self.exceptions.ClientError()
-
     def get_paginator(self, name):
         return self
 
     def paginate(self, Bucket, Prefix):
         keys = sorted(key for key in self.objects if key.startswith(Prefix))
         for start in range(0, len(keys), 2):
-            yield {"Contents": [{"Key": key, "Size": len(self.objects[key])} for key in keys[start : start + 2]]}
+            yield {
+                "Contents": [
+                    {
+                        "Key": key,
+                        "Size": len(self.objects[key]),
+                        "ETag": f'"{hashlib.md5(self.objects[key], usedforsecurity=False).hexdigest()}"',
+                    }
+                    for key in keys[start : start + 2]
+                ]
+            }
 
     def get_object(self, Bucket, Key):
         return {"Body": io.BytesIO(self.objects[Key])}
@@ -234,6 +237,111 @@ def test_a_dataset_uploaded_again_during_the_prompt_is_kept(tmp_path, s3, monkey
     assert set(s3.objects) == _keys(fingerprint)
 
 
+@pytest.mark.parametrize("content", [b"ONE,a.csv\n", b"longer than before\n"], ids=["same-size", "other-size"])
+def test_a_changed_file_keeps_the_whole_folder(tmp_path, s3, content):
+    changed = _upload(tmp_path, BUCKET_ROOT, "one")
+    good = _upload(tmp_path, BUCKET_ROOT, "two")
+    s3.objects[f"data/{changed}/lineitem/a.csv"] = content
+
+    result = _run(BUCKET_ROOT, "--delete", changed, "--delete", good, "--yes")
+
+    assert result.exit_code == 1
+    assert f"Refused {changed}: 1 listed file(s) changed after the upload: {changed}/lineitem/a.csv" in result.output
+    assert set(s3.objects) == _keys(changed)
+    assert s3.objects[f"data/{changed}/lineitem/a.csv"] == content
+
+
+def test_a_file_changed_during_the_prompt_is_kept(tmp_path, s3, monkeypatch):
+    fingerprint = _upload(tmp_path, BUCKET_ROOT, "one")
+
+    def change(*args, **kwargs):
+        s3.objects[f"data/{fingerprint}/lineitem/b.csv"] = b"ONE,b.csv\n"
+        return True
+
+    monkeypatch.setattr("benchbox.cli.commands.uploads.confirm_or_refuse", change)
+    result = _run(BUCKET_ROOT, "--delete", fingerprint)
+
+    assert result.exit_code == 1
+    assert "changed after the upload" in result.output
+    assert "Deleted 0 of 3 files" in result.output
+    assert set(s3.objects) == _keys(fingerprint)
+
+
+def test_a_manifest_without_identities_is_cleaned_by_size(tmp_path, s3):
+    fingerprint = _upload(tmp_path, BUCKET_ROOT, "one")
+    tables = json.loads(s3.objects[f"data/{fingerprint}/_benchbox.json"])["tables"]
+    tables["lineitem"].pop("identities", None)
+    _forge(s3, fingerprint, {"tables": tables})
+    original = s3.objects[f"data/{fingerprint}/lineitem/a.csv"]
+    s3.objects[f"data/{fingerprint}/lineitem/a.csv"] = b"longer than before\n"
+
+    refused = _run(BUCKET_ROOT, "--delete", fingerprint, "--yes")
+
+    assert refused.exit_code == 1
+    assert set(s3.objects) == _keys(fingerprint)
+
+    s3.objects[f"data/{fingerprint}/lineitem/a.csv"] = original
+    deleted = _run(BUCKET_ROOT, "--delete", fingerprint, "--yes")
+
+    assert deleted.exit_code == 0, deleted.output
+    assert "compared by size only" in deleted.output
+    assert s3.objects == {}
+
+
+def test_cleanup_looks_at_each_listed_file_a_constant_number_of_times(tmp_path, monkeypatch):
+    looks = 0
+
+    class Counted(dict):
+        def __iter__(self):
+            nonlocal looks
+            for key in super().__iter__():
+                looks += 1
+                yield key
+
+        def items(self):
+            return ((key, self[key]) for key in self)
+
+        def __getitem__(self, key):
+            nonlocal looks
+            looks += 1
+            return super().__getitem__(key)
+
+        def __contains__(self, key):
+            nonlocal looks
+            looks += 1
+            return super().__contains__(key)
+
+    def counted_manifest(*args):
+        manifest, listed = read_manifest(*args)
+        return manifest, Counted(listed)
+
+    monkeypatch.setattr("benchbox.cli.commands.uploads.read_manifest", counted_manifest)
+    per_file = []
+    for count in (5, 50):
+        root = tmp_path / f"staging-{count}"
+        source = tmp_path / f"source-{count}"
+        source.mkdir()
+        files = [(source / f"{index}.csv", f"{index}.csv") for index in range(count)]
+        for path, name in files:
+            path.write_text(name, encoding="utf-8")
+        uris, _ = upload_dataset(
+            CloudSparkStaging.from_uri(str(root)),
+            root_uri=str(root),
+            benchmark="tpch",
+            scale=0.01,
+            file_format="csv",
+            platform_name="glue",
+            tables={"lineitem": files},
+        )
+        looks = 0
+        result = _run(str(root), "--delete", uris["lineitem"].rstrip("/").split("/")[-2], "--yes")
+        assert result.exit_code == 0, result.output
+        assert _files(root) == set()
+        per_file.append(looks / count)
+
+    assert per_file[0] == per_file[1]
+
+
 def test_a_refused_folder_fails_the_command_even_when_the_rest_is_declined(tmp_path, s3):
     fingerprint = _upload(tmp_path, BUCKET_ROOT, "one")
     result = _run(BUCKET_ROOT, "--delete", "0" * 16, "--delete", fingerprint, input="n\n")
@@ -271,6 +379,7 @@ def test_folder_without_manifest_is_refused_and_others_are_deleted(tmp_path, s3)
         {"tables": {"lineitem": {"files": {"a.csv": 1, "s3://bucket/data/keep": 4}}}},
         {"tables": {"lineitem": {"files": {"a.csv": 1, "x\\y": 4}}}},
         {"tables": {"lineitem": {"files": {"a.csv": 1, "": 4}}}},
+        {"tables": {"lineitem": {"files": {"a.csv": 1}, "identities": ["a.csv"]}}},
         {"tables": {"..": {"files": {"keep": 4}}}},
         {"tables": {"": {"files": {"keep": 4}}}},
         {"tables": {"/data": {"files": {"keep": 4}}}},

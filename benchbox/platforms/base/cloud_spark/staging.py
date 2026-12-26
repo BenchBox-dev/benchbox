@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.data_loading import is_table_format_dir
-from benchbox.platforms.base.dataset_upload import upload_dataset
+from benchbox.platforms.base.dataset_upload import StoredFile, upload_dataset
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files
 from benchbox.utils.dependencies import get_package_install_message
 from benchbox.utils.hive_paths import require_hive_parquet_support
@@ -169,11 +169,7 @@ class CloudSparkStaging(ABC):
         pass
 
     @abstractmethod
-    def file_exists(self, remote_path: str) -> bool:
-        pass
-
-    @abstractmethod
-    def list_sizes(self, prefix: str = "") -> dict[str, int]:
+    def list_stored_files(self, prefix: str = "") -> dict[str, StoredFile]:
         pass
 
     @abstractmethod
@@ -322,12 +318,12 @@ class S3Staging(CloudSparkStaging):
 
         return f"s3://{self.config.bucket}/{key}"
 
-    def list_sizes(self, prefix: str = "") -> dict[str, int]:
+    def list_stored_files(self, prefix: str = "") -> dict[str, StoredFile]:
         root = self._full_key("")
         folder = f"{prefix}/" if prefix else ""
         paginator = self._get_client().get_paginator("list_objects_v2")
         return {
-            obj["Key"][len(root) :]: obj["Size"]
+            obj["Key"][len(root) :]: StoredFile(obj["Size"], obj.get("ETag"))
             for page in paginator.paginate(Bucket=self.config.bucket, Prefix=self._full_key(folder))
             for obj in page.get("Contents", [])
         }
@@ -335,16 +331,6 @@ class S3Staging(CloudSparkStaging):
     def read_file(self, remote_path: str) -> bytes:
         response = self._get_client().get_object(Bucket=self.config.bucket, Key=self._full_key(remote_path))
         return response["Body"].read()
-
-    def file_exists(self, remote_path: str) -> bool:
-        client = self._get_client()
-        key = self._full_key(remote_path)
-
-        try:
-            client.head_object(Bucket=self.config.bucket, Key=key)
-            return True
-        except client.exceptions.ClientError:
-            return False
 
     def list_files(self, remote_prefix: str) -> list[str]:
         client = self._get_client()
@@ -409,23 +395,18 @@ class GCSStaging(CloudSparkStaging):
 
         return f"gs://{self.config.bucket}/{blob_path}"
 
-    def list_sizes(self, prefix: str = "") -> dict[str, int]:
+    def list_stored_files(self, prefix: str = "") -> dict[str, StoredFile]:
         root = self._full_path("")
         folder = f"{prefix}/" if prefix else ""
         bucket = self._get_client().bucket(self.config.bucket)
-        return {blob.name[len(root) :]: blob.size for blob in bucket.list_blobs(prefix=self._full_path(folder))}
+        return {
+            blob.name[len(root) :]: StoredFile(blob.size, blob.generation)
+            for blob in bucket.list_blobs(prefix=self._full_path(folder))
+        }
 
     def read_file(self, remote_path: str) -> bytes:
         bucket = self._get_client().bucket(self.config.bucket)
         return bucket.blob(self._full_path(remote_path)).download_as_bytes()
-
-    def file_exists(self, remote_path: str) -> bool:
-        client = self._get_client()
-        bucket = client.bucket(self.config.bucket)
-        blob_path = self._full_path(remote_path)
-        blob = bucket.blob(blob_path)
-
-        return blob.exists()
 
     def list_files(self, remote_prefix: str) -> list[str]:
         client = self._get_client()
@@ -496,24 +477,24 @@ class AzureADLSStaging(CloudSparkStaging):
 
         return f"{self.config.uri.rstrip('/')}/{remote_path}"
 
-    def list_sizes(self, prefix: str = "") -> dict[str, int]:
+    def list_stored_files(self, prefix: str = "") -> dict[str, StoredFile]:
+        from azure.core.exceptions import ResourceNotFoundError
+
         root = self._full_path("")
         paths = self._get_client().get_paths(path=self._full_path(prefix).rstrip("/") or None)
-        return {path.name[len(root) :]: path.content_length for path in paths if not path.is_directory}
+        try:
+            return {
+                path.name[len(root) :]: StoredFile(path.content_length, path.etag)
+                for path in paths
+                if not path.is_directory
+            }
+        except ResourceNotFoundError as error:
+            if getattr(error, "error_code", None) != "PathNotFound":
+                raise
+            return {}
 
     def read_file(self, remote_path: str) -> bytes:
         return self._get_client().get_file_client(self._full_path(remote_path)).download_file().readall()
-
-    def file_exists(self, remote_path: str) -> bool:
-        client = self._get_client()
-        file_path = self._full_path(remote_path)
-        file_client = client.get_file_client(file_path)
-
-        try:
-            file_client.get_file_properties()
-            return True
-        except Exception:
-            return False
 
     def list_files(self, remote_prefix: str) -> list[str]:
         client = self._get_client()
@@ -576,21 +557,14 @@ class AzureBlobStaging(CloudSparkStaging):
 
         return f"{self.config.uri.rstrip('/')}/{remote_path}"
 
-    def list_sizes(self, prefix: str = "") -> dict[str, int]:
+    def list_stored_files(self, prefix: str = "") -> dict[str, StoredFile]:
         root = self._full_path("")
         folder = f"{prefix}/" if prefix else ""
         blobs = self._get_client().list_blobs(name_starts_with=self._full_path(folder))
-        return {blob.name[len(root) :]: blob.size for blob in blobs}
+        return {blob.name[len(root) :]: StoredFile(blob.size, blob.etag) for blob in blobs}
 
     def read_file(self, remote_path: str) -> bytes:
         return self._get_client().get_blob_client(self._full_path(remote_path)).download_blob().readall()
-
-    def file_exists(self, remote_path: str) -> bool:
-        client = self._get_client()
-        blob_path = self._full_path(remote_path)
-        blob_client = client.get_blob_client(blob_path)
-
-        return blob_client.exists()
 
     def list_files(self, remote_prefix: str) -> list[str]:
         client = self._get_client()
@@ -643,24 +617,23 @@ class DBFSStaging(CloudSparkStaging):
 
         return f"dbfs:{dbfs_path}"
 
-    def list_sizes(self, prefix: str = "") -> dict[str, int]:
+    def list_stored_files(self, prefix: str = "") -> dict[str, StoredFile]:
+        from databricks.sdk.errors import NotFound
+
         root = self._full_path("")
         entries = self._get_client().dbfs.list(self._full_path(prefix), recursive=True)
-        return {entry.path.removeprefix("dbfs:")[len(root) :]: entry.file_size for entry in entries if not entry.is_dir}
+        try:
+            return {
+                entry.path.removeprefix("dbfs:")[len(root) :]: StoredFile(entry.file_size, entry.modification_time)
+                for entry in entries
+                if not entry.is_dir
+            }
+        except NotFound:
+            return {}
 
     def read_file(self, remote_path: str) -> bytes:
         with self._get_client().dbfs.download(self._full_path(remote_path)) as f:
             return f.read()
-
-    def file_exists(self, remote_path: str) -> bool:
-        client = self._get_client()
-        dbfs_path = self._full_path(remote_path)
-
-        try:
-            client.dbfs.get_status(dbfs_path)
-            return True
-        except Exception:
-            return False
 
     def list_files(self, remote_prefix: str) -> list[str]:
         client = self._get_client()
@@ -692,18 +665,16 @@ class LocalStaging(CloudSparkStaging):
 
         return f"file://{dest}"
 
-    def list_sizes(self, prefix: str = "") -> dict[str, int]:
+    def list_stored_files(self, prefix: str = "") -> dict[str, StoredFile]:
         return {
-            path.relative_to(self._base_path).as_posix(): path.stat().st_size
+            path.relative_to(self._base_path).as_posix(): StoredFile(status.st_size, status.st_mtime_ns)
             for path in (self._base_path / prefix).rglob("*")
             if path.is_file()
+            for status in [path.stat()]
         }
 
     def read_file(self, remote_path: str) -> bytes:
         return (self._base_path / remote_path).read_bytes()
-
-    def file_exists(self, remote_path: str) -> bool:
-        return (self._base_path / remote_path).exists()
 
     def list_files(self, remote_prefix: str) -> list[str]:
         prefix_path = self._base_path / remote_prefix
