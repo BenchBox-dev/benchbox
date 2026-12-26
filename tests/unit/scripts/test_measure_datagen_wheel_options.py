@@ -11,7 +11,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
     ("cell", "budget"),
     [
         ((1.0, "tbl"), (10.0, 512)),
-        ((1.0, "parquet"), (8.0, 512)),
+        ((1.0, "parquet"), (8.0, 768)),
         ((10.0, "tbl"), (95.0, 1024)),
         ((10.0, "parquet"), (80.0, 1024)),
     ],
@@ -20,8 +20,11 @@ def test_vector_search_on_linux_uses_the_hosted_linux_budgets(cell, budget):
     assert options.budget_table("vector_search", "linux")[cell] == budget
 
 
-def test_vector_search_elsewhere_keeps_the_synthetic_budgets():
-    assert options.budget_table("vector_search", "darwin") is options.SYNTHETIC_BUDGETS
+def test_vector_search_elsewhere_raises_only_the_sf1_parquet_memory_limit():
+    assert options.budget_table("vector_search", "darwin") == {
+        **options.SYNTHETIC_BUDGETS,
+        (1.0, "parquet"): (6.0, 768),
+    }
 
 
 @pytest.mark.parametrize(
