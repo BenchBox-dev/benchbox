@@ -56901,15 +56901,10 @@
       "title": "Fix two Redshift external option gaps: guided attach asks for S3, options ignored in native mode"
     },
     "redshift-external-superseded-worktrees-20261225": {
-      "claim": {
-        "expires_at": "2026-12-27T16:54:25Z",
-        "generation": "3c29e0c624b8438f8b871ce5b28bd231",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Remove the superseded worktrees and branches left by the Redshift and external table work"
     },
     "redshift-live-cache-scan-check-20261225": {
