@@ -82,7 +82,8 @@ class SparkTableRegistrationMixin:
         table_uris, _ = self.stage_and_register_tables(
             benchmark, connection, source_path, tables, file_format, table_format
         )
-        return dict.fromkeys(tables, 0), elapsed_seconds(start_time), {"table_uris": table_uris}
+        table_stats = self._count_registered_tables(connection, tables)
+        return table_stats, elapsed_seconds(start_time), {"table_uris": table_uris}
 
     def stage_and_register_tables(
         self,
@@ -203,6 +204,72 @@ class SparkTableRegistrationMixin:
             raise RuntimeError(result.get("error") or result.get("status"))
         return result.get("results") or []
 
+    def _count_registered_tables(self, connection: Any, tables: list[str]) -> dict[str, int]:
+        table_stats: dict[str, int] = {}
+        for table in tables:
+            table_stats[table] = self._count_external_table_rows(connection, table)
+            logger.info(f"Registered external table '{table}' ({table_stats[table]:,} rows)")
+        return table_stats
+
+    def _external_count_sql(self, table_name: str) -> str:
+        database = self._registration_database()
+        self._validate_external_identifier(table_name, "table name")
+        if database:
+            self._validate_external_identifier(database, "database name")
+            qualified = f"{database}.{table_name}"
+        else:
+            qualified = table_name
+        return f"SELECT COUNT(*) AS row_count FROM {qualified}"
+
+    def _external_count_rows(self, connection: Any, table_name: str) -> list[Any]:
+        result = self.execute_query(
+            connection,
+            self._external_count_sql(table_name),
+            query_id=f"external-count-{table_name}",
+        )
+        if result.get("status") != "SUCCESS":
+            raise RuntimeError(
+                f"External table row count failed for '{table_name}': {result.get('error') or result.get('status')}"
+            )
+        return result.get("results") or []
+
+    def _count_external_table_rows(self, connection: Any, table_name: str) -> int:
+        rows = self._external_count_rows(connection, table_name)
+        if not rows:
+            raise RuntimeError(f"External table row count returned no rows for '{table_name}'")
+        for row in rows:
+            if isinstance(row, dict):
+                values = list(row.values())
+            elif isinstance(row, (list, tuple)):
+                values = list(row)
+            else:
+                values = [row]
+            if not values:
+                raise RuntimeError(f"External table row count returned an empty row for '{table_name}'")
+            for value in values:
+                if value is None:
+                    continue
+                if isinstance(value, bool):
+                    continue
+                if isinstance(value, int):
+                    return value
+                if isinstance(value, float):
+                    if value.is_integer():
+                        return int(value)
+                    continue
+                text = str(value).strip().replace(",", "")
+                if not text:
+                    continue
+                candidates = [text] if "|" not in text else [part.strip() for part in text.split("|")]
+                for candidate in candidates:
+                    if not candidate:
+                        continue
+                    try:
+                        return int(candidate)
+                    except (ValueError, TypeError):
+                        continue
+        raise RuntimeError(f"External table row count returned no parseable integer for '{table_name}': {rows!r}")
+
     def _create_table_statement(self, qualified_name: str, table: str, location: str, file_format: str) -> str:
         return f"CREATE TABLE {qualified_name} USING {file_format.upper()} LOCATION '{location}'"
 
@@ -316,57 +383,6 @@ class SparkExternalTableMixin(SparkTableRegistrationMixin):
             "stage Parquet/CSV/Delta sources instead."
         )
 
-    def _external_count_sql(self, table_name: str) -> str:
-        database = getattr(self, "database", "") or ""
-        self._validate_external_identifier(table_name, "table name")
-        if database:
-            self._validate_external_identifier(database, "database name")
-            qualified = f"{database}.{table_name}"
-        else:
-            qualified = table_name
-        return f"SELECT COUNT(*) AS row_count FROM {qualified}"
-
-    def _count_external_table_rows(self, connection: Any, table_name: str) -> int:
-        result = self.execute_query(
-            connection,
-            self._external_count_sql(table_name),
-            query_id=f"external-count-{table_name}",
-        )
-        if result.get("status") != "SUCCESS":
-            raise RuntimeError(
-                f"External table row count failed for '{table_name}': {result.get('error') or result.get('status')}"
-            )
-        rows = result.get("results") or []
-        if not rows:
-            raise RuntimeError(f"External table row count returned no rows for '{table_name}'")
-        for row in rows:
-            values = list(row.values()) if isinstance(row, dict) else [row]
-            if not values:
-                raise RuntimeError(f"External table row count returned an empty row for '{table_name}'")
-            for value in values:
-                if value is None:
-                    continue
-                if isinstance(value, bool):
-                    continue
-                if isinstance(value, int):
-                    return value
-                if isinstance(value, float):
-                    if value.is_integer():
-                        return int(value)
-                    continue
-                text = str(value).strip().replace(",", "")
-                if not text:
-                    continue
-                candidates = [text] if "|" not in text else [part.strip() for part in text.split("|")]
-                for candidate in candidates:
-                    if not candidate:
-                        continue
-                    try:
-                        return int(candidate)
-                    except (ValueError, TypeError):
-                        continue
-        raise RuntimeError(f"External table row count returned no parseable integer for '{table_name}': {rows!r}")
-
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -389,9 +405,5 @@ class SparkExternalTableMixin(SparkTableRegistrationMixin):
             benchmark, connection, source_path, tables, file_format, file_format
         )
 
-        table_stats: dict[str, int] = {}
-        for table in tables:
-            table_stats[table] = self._count_external_table_rows(connection, table)
-            logger.info(f"Registered external table '{table}' ({table_stats[table]:,} rows)")
-
+        table_stats = self._count_registered_tables(connection, tables)
         return table_stats, elapsed_seconds(start_time), {"table_uris": table_uris}

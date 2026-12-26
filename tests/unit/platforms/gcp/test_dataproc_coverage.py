@@ -8,6 +8,7 @@ import pytest
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.gcp import DataprocAdapter
+from tests.utilities.spark_row_counts import answer_row_counts
 
 pytestmark = [
     pytest.mark.unit,
@@ -365,19 +366,19 @@ def test_submit_spark_sql_job_without_wait() -> None:
     assert state == "PENDING"
 
 
-def test_load_data_returns_zero_counts_and_uploaded_uris(tmp_path) -> None:
+def test_load_data_returns_counted_rows_and_uploaded_uris(tmp_path) -> None:
     adapter = _adapter()
     adapter._staging = MagicMock()
     adapter._staging.stage_dataset.return_value = {"lineitem": "gs://bucket/path/fp/lineitem/"}
 
     with (
-        patch.object(adapter, "execute_query", return_value={"status": "SUCCESS", "results": []}),
+        patch.object(adapter, "execute_query", side_effect=answer_row_counts({"lineitem": 60175})),
         patch.object(adapter, "_ensure_cluster_exists"),
         patch.object(adapter, "_submit_spark_sql_job", return_value=("j1", "DONE")),
     ):
         stats, _, metadata = adapter.load_data(_benchmark("lineitem"), None, tmp_path)
 
-    assert stats == {"lineitem": 0}
+    assert stats == {"lineitem": 60175}
     assert metadata == {"table_uris": {"lineitem": "gs://bucket/path/fp/lineitem/"}}
 
 

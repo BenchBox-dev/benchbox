@@ -337,7 +337,8 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegistr
             self._registration_format(source_path, tables, explicit_data_files),
             data_files=explicit_data_files,
         )
-        return {}, elapsed_seconds(start_time), per_table_timings or None
+        table_stats = self._count_registered_tables(connection, tables)
+        return table_stats, elapsed_seconds(start_time), per_table_timings or None
 
     def _registration_format(self, source_path: Path, tables: list[str], data_files: Mapping[str, Any] | None) -> str:
         for table in tables:

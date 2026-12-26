@@ -4,18 +4,20 @@ import importlib
 import re
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
 from benchbox.platforms.base.cloud_spark.staging import CloudProvider, LocalStaging, StagingConfig
+from tests.utilities.spark_row_counts import livy_sql_output
 
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.medium,
 ]
 
-TABLES = ("lineitem", "orders")
+TABLES = {"lineitem": 7, "orders": 3}
 
 AZURE_FLAGS = ("AZURE_IDENTITY_AVAILABLE", "REQUESTS_AVAILABLE")
 AZURE_CLIENTS = ("DefaultAzureCredential",)
@@ -103,8 +105,22 @@ def _recording_adapter(platform: str, monkeypatch: pytest.MonkeyPatch):
 
         return _submit
 
+    def count(query: str) -> int:
+        dataset = importlib.import_module("pyarrow.dataset")
+        folder = created[query.rsplit(" ", 1)[-1].rsplit(".", 1)[-1]].removeprefix("file://")
+        return dataset.dataset(folder, format="parquet").count_rows()
+
     def execute_query(connection, query, query_id, **kwargs):
-        return {"status": "SUCCESS", "results": [] if query_id == "spark-table-lookup" else [{"row_count": 1}]}
+        return {
+            "status": "SUCCESS",
+            "results": [] if query_id == "spark-table-lookup" else [{"row_count": count(query)}],
+        }
+
+    def execute_statement(statement: str, kind: str = "sql") -> dict[str, Any]:
+        record(statement)
+        if statement.startswith("SELECT COUNT(*)"):
+            return livy_sql_output(["row_count"], [[count(statement)]])
+        return livy_sql_output([], [])
 
     def fake(name: str, replacement) -> None:
         monkeypatch.setattr(adapter, name, replacement)
@@ -126,7 +142,7 @@ def _recording_adapter(platform: str, monkeypatch: pytest.MonkeyPatch):
         )
         fake("_get_glue_client", lambda: glue)
     elif platform in ("fabric-spark", "synapse-spark"):
-        fake("_execute_statement", lambda statement, kind="sql": record(statement) or {})
+        fake("_execute_statement", execute_statement)
     elif platform == "dataproc":
         fake("_ensure_cluster_exists", lambda: None)
         fake("_submit_spark_sql_job", submit(("job", "DONE")))
@@ -155,8 +171,8 @@ def test_tables_are_created_where_the_data_was_uploaded(platform, mode, tmp_path
     monkeypatch.setattr(adapter, "_staging", staging)
     source = tmp_path / "source"
     source.mkdir()
-    for table in TABLES:
-        pq.write_table(pa.table({f"{table}_key": [1]}), source / f"{table}.parquet")
+    for table, rows in TABLES.items():
+        pq.write_table(pa.table({f"{table}_key": list(range(rows))}), source / f"{table}.parquet")
     benchmark = SimpleNamespace(
         name="tpch", scale_factor=1.0, tables={table: source / f"{table}.parquet" for table in TABLES}
     )
@@ -164,8 +180,9 @@ def test_tables_are_created_where_the_data_was_uploaded(platform, mode, tmp_path
 
     for _ in range(2):
         created.clear()
-        _, _, metadata = load(benchmark, None, source)
+        stats, _, metadata = load(benchmark, None, source)
 
+        assert stats == TABLES
         assert set(created) == set(TABLES)
         for table, location in created.items():
             folder = Path(location.removeprefix("file://"))

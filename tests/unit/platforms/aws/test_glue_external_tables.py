@@ -13,6 +13,7 @@ import pytest
 
 from benchbox import TPCH
 from benchbox.core.exceptions import ConfigurationError
+from tests.utilities.spark_row_counts import answer_row_counts
 
 pytestmark = [
     pytest.mark.unit,
@@ -95,7 +96,10 @@ class TestRegisterSparkTables:
         pq.write_table(table, tmp_path / "lineitem.parquet")
         client = self._client({})
         adapter._staging.stage_dataset.return_value = {"lineitem": self.URI}
-        with patch.object(adapter, "_get_glue_client", return_value=client):
+        with (
+            patch.object(adapter, "_get_glue_client", return_value=client),
+            patch.object(adapter, "execute_query", side_effect=answer_row_counts({"lineitem": 1})),
+        ):
             adapter.load_data(_benchmark("lineitem"), None, tmp_path)
 
         columns = client.create_table.call_args[1]["TableInput"]["StorageDescriptor"]["Columns"]
@@ -118,7 +122,10 @@ class TestRegisterSparkTables:
         client = self._client({})
         adapter._staging.stage_dataset.return_value = dict.fromkeys(schema, self.URI)
 
-        with patch.object(adapter, "_get_glue_client", return_value=client):
+        with (
+            patch.object(adapter, "_get_glue_client", return_value=client),
+            patch.object(adapter, "execute_query", side_effect=answer_row_counts(dict.fromkeys(schema, 1))),
+        ):
             adapter.load_data(_benchmark(*schema), None, tmp_path)
 
         registered = {

@@ -142,6 +142,18 @@ class LivyStatementMixin:
     def _query_table_details(self, connection: Any, statement: str) -> Any:
         return self._execute_statement(statement, kind="sql").get("data")
 
+    def _external_count_rows(self, connection: Any, table_name: str) -> list[Any]:
+        output = self._execute_statement(self._external_count_sql(table_name), kind="sql")
+        data = output.get("data")
+        result = data.get("application/json") if isinstance(data, dict) else None
+        rows = result.get("data") if isinstance(result, dict) else None
+        if not isinstance(rows, list):
+            raise RuntimeError(
+                f"Could not read the row count of table '{table_name}': the Livy statement output has no "
+                f"application/json rows (output: {output!r})."
+            )
+        return rows
+
     def _run_spark_ddl(self, statement: str) -> None:
         self._execute_statement(statement, kind="sql")
 

@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from benchbox.core.exceptions import ConfigurationError
+from tests.utilities.spark_row_counts import answer_row_counts
 
 pytestmark = [
     pytest.mark.unit,
@@ -245,10 +246,11 @@ class TestQuantonAdapterDataLoading:
                 s3_staging_dir="s3://bucket/data",
             )
 
-            stats, _, metadata = adapter.load_data(_benchmark("lineitem", "orders"), None, source_dir)
+            counts = {"lineitem": 60175, "orders": 15000}
+            with patch.object(adapter, "execute_query", side_effect=answer_row_counts(counts)):
+                stats, _, metadata = adapter.load_data(_benchmark("lineitem", "orders"), None, source_dir)
 
-            assert "lineitem" in stats
-            assert "orders" in stats
+            assert stats == counts
             assert metadata is not None
             assert "lineitem" in metadata["table_uris"]
             mock_staging_instance.stage_dataset.assert_called_once()
@@ -803,9 +805,10 @@ class TestQuantonAdapterLoadDataFull:
                 s3_staging_dir="s3://bucket/data",
             )
 
-            stats, _, metadata = adapter.load_data(_benchmark("lineitem"), None, source_dir)
+            with patch.object(adapter, "execute_query", side_effect=answer_row_counts({"lineitem": 60175})):
+                stats, _, metadata = adapter.load_data(_benchmark("lineitem"), None, source_dir)
 
-            assert "lineitem" in stats
+            assert stats == {"lineitem": 60175}
             assert metadata is not None
             assert "lineitem" in metadata["table_uris"]
             mock_staging_instance.stage_dataset.assert_called_once()

@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Native loads on Athena Spark, EMR Serverless, Glue, Dataproc, Dataproc Serverless, Synapse Spark, Fabric Spark and Quanton now count the rows in each table after creating it and report that number. Before, they reported no rows, so every run stopped with \"no rows were loaded for any table\" even when the tables were correct. The load time now includes the counting, as it already did for external tables. If a count cannot be read, the run stops with an error that names the table. Not yet verified on the live services.",
+      "platforms": [
+        "athena-spark",
+        "emr-serverless",
+        "glue",
+        "dataproc",
+        "dataproc-serverless",
+        "synapse-spark",
+        "fabric-spark",
+        "quanton"
+      ]
+    }
+  ]
+}
