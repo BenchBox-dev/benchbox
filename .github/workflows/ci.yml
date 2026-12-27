@@ -183,7 +183,9 @@ jobs:
           git diff --no-renames --name-only -z --diff-filter=d "$BASE_SHA...HEAD" -- results-data/bundles | tr '\0' '\n' > "$live"
           git diff --no-renames --name-only -z --diff-filter=D "$BASE_SHA...HEAD" -- results-data/bundles | tr '\0' '\n' > "$deleted"
           git diff --no-renames --name-only -z --diff-filter=A "$BASE_SHA...HEAD" -- results-data/bundles | tr '\0' '\n' > "$added"
-          uv run -- python scripts/validate_submission.py --corpus-changed-paths "$live" --deleted-corpus-paths "$deleted" --added-corpus-paths "$added"
+          changed="$RUNNER_TEMP/corpus-changed-companion-paths.txt"
+          cat "$live" "$deleted" > "$changed"
+          uv run -- python scripts/validate_submission.py --corpus-changed-paths "$live" --deleted-corpus-paths "$deleted" --added-corpus-paths "$added" --companion-paths "$changed"
       - name: Corpus, submission, and explorer-pipeline contract tests
         id: results-tests
         if: ${{ !cancelled() && steps.results-permits.conclusion == 'success' }}

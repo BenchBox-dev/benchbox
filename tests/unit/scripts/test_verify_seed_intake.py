@@ -909,6 +909,58 @@ def test_only_official_and_explicitly_uncaptured_cells_may_omit_plans() -> None:
     assert ("ssb", "duckdb", "0.01") not in cells
 
 
+def _without_tables(plans: dict, *tables: str) -> dict:
+    for entry in plans["queries"].values():
+        pending = [entry["plan"]["logical_root"]]
+        while pending:
+            node = pending.pop()
+            if str(node.get("table_name", "")).rpartition(".")[2] in tables:
+                node["table_name"] = None
+            pending.extend(node.get("children", []))
+        dag = QueryPlanDAG.from_dict(entry["plan"], verify_fingerprint=False)
+        fingerprint = dag.compute_plan_fingerprint()
+        entry["plan"]["plan_fingerprint"] = entry["fingerprint"] = fingerprint
+        entry["fingerprint_normalized"] = dag.normalized_fingerprint
+    return plans
+
+
+@pytest.mark.parametrize("tables", [tuple(sorted(verifier.BASE_TABLES["tpch"])), ("region",)])
+def test_captured_plans_must_name_every_expected_base_table(tables: tuple[str, ...]) -> None:
+    primary = json.loads(FIXTURE.read_bytes())
+    verifier.check_plans(primary, _without_tables(current_plans()))
+    with pytest.raises(verifier.Refusal, match="no scan of expected base tables"):
+        verifier.check_plans(primary, _without_tables(current_plans(), *tables))
+
+
+def _producer_workflow() -> str:
+    return (Path(verifier.__file__).resolve().parents[1] / verifier.SEED_WORKFLOW).read_text(encoding="utf-8")
+
+
+def test_unrelated_producer_workflow_edits_keep_the_capture_policy() -> None:
+    workflow = _producer_workflow()
+    edited = "# a comment\n" + workflow.replace("timeout-minutes: 60", "timeout-minutes: 90")
+
+    assert verifier._uncaptured_cells(edited.encode()) == verifier._uncaptured_cells(workflow.encode())
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("plan_capture: power", "plan_capture: none"),
+        ('scale_factor: "0.1"', 'scale_factor: "0.2"'),
+        ("        include:\n", "        exclude: []\n        include:\n"),
+        ("jobs:\n", "jobs: [\n"),
+        ("  generate-seed-corpus:\n", "  renamed:\n"),
+    ],
+)
+def test_a_different_or_unreadable_capture_policy_is_refused(old: str, new: str) -> None:
+    workflow = _producer_workflow()
+    assert old in workflow
+
+    with pytest.raises(verifier.Refusal, match="plan capture requirements"):
+        verifier._uncaptured_cells(workflow.replace(old, new, 1).encode())
+
+
 def test_partial_diagnostics_do_not_establish_query_coverage() -> None:
     primary = json.loads(FIXTURE.read_bytes())
     plans = current_plans()
@@ -930,6 +982,7 @@ def test_qualified_plan_entries_share_a_single_logical_query_count() -> None:
         and row["run_type"] == entry["run_type"]
     )
     primary["queries"] = [{**row, "stream": 0}, {**row, "stream": 1}]
+    primary["benchmark"]["id"] = "synthetic"
     plans.update(queries={f"Q{qid}#0": entry, f"{qid}#1": {**entry}}, plans_captured=1)
     verifier.check_plans(primary, plans)
     plans["plans_captured"] = 2

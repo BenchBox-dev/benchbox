@@ -40,6 +40,9 @@ from benchbox.core.results.query_execution import query_execution_from_compact_v
 from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.query_plan_models import FINGERPRINT_VERSION, FingerprintIntegrity
 from benchbox.core.results.schema_policy import LOADER_SCHEMA_POLICY, result_schema_version_value
+from benchbox.core.ssb.schema import TABLES as SSB_TABLES
+from benchbox.core.tpcds.schema.registry import TABLES_BY_NAME as TPCDS_TABLES
+from benchbox.core.tpch.schema import TABLES_BY_NAME as TPCH_TABLES
 from benchbox.validation.bundle import (
     TranslatorVersionError,
     ValidationResult,
@@ -88,6 +91,13 @@ ELIGIBLE = "eligible"
 LEDGER_FREE_FIELDS = ("generated_at", "source_resolved_at")
 LEDGER_MAIN_SOURCE = "working-tree"
 SEED_WORKFLOW = ".github/workflows/seed-corpus.yml"
+CAPTURE_POLICY_KEYS = ("benchmark", "platform", "scale_factor", "official", "plan_capture", "capture_plans")
+BASE_TABLES = {
+    "ssb": frozenset(SSB_TABLES),
+    "tpcds": frozenset(TPCDS_TABLES) - {"dbgen_version"},
+    "tpch": frozenset(TPCH_TABLES),
+}
+TABLE_NAMING_PLATFORMS = frozenset({"cedardb", "clickhouse-local", "datafusion", "duckdb"})
 
 
 class Refusal(Exception):
@@ -462,6 +472,22 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
         _check_serialized_dag(key, entry, plan)
 
     check_plan_attachments(primary["queries"], payload, power_only=_power_only_capture(primary, queries))
+    _check_scanned_tables(primary["benchmark"]["id"], expected_platform, payload)
+
+
+def _check_scanned_tables(benchmark: str, platform: str, payload: dict[str, Any]) -> None:
+    pending = [entry["plan"]["logical_root"] for entry in payload["queries"].values() if entry["plan_format"] == "dag"]
+    if not pending or platform not in TABLE_NAMING_PLATFORMS:
+        return
+    expected = BASE_TABLES.get(benchmark, frozenset())
+    named: set[str] = set()
+    while pending:
+        node = pending.pop()
+        if table := node.get("table_name"):
+            named.add(table.rpartition(".")[2].strip('"`').lower())
+        pending.extend(node.get("children", []))
+    if (missing := expected - named) and (not payload.get("errors") or not expected & named):
+        raise Refusal(f"captured plans name no scan of expected base tables: {', '.join(sorted(missing))}")
 
 
 def _power_only_capture(primary: dict[str, Any], queries: dict[str, Any]) -> bool:
@@ -687,11 +713,23 @@ def _matches_row(claim: dict[str, Any], row: dict[str, Any]) -> bool:
     return True
 
 
+def _capture_policy(workflow: bytes) -> tuple[list[dict[str, Any]], list[str]]:
+    matrix = yaml.safe_load(workflow)["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]
+    if set(matrix) != {"include"}:
+        raise ValueError("the seed matrix must list its cells under include only")
+    cells = matrix["include"]
+    return cells, sorted(json.dumps([item.get(key) for key in CAPTURE_POLICY_KEYS]) for item in cells)
+
+
 def _uncaptured_cells(workflow: bytes) -> set[tuple[str, str, str]]:
     trusted = Path(__file__).resolve().parents[1] / SEED_WORKFLOW
-    if workflow != trusted.read_bytes():
-        raise Refusal("cannot establish plan capture requirements for the producer workflow")
-    matrix = yaml.safe_load(workflow)["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
+    try:
+        matrix, policy = _capture_policy(workflow)
+        _, trusted_policy = _capture_policy(trusted.read_bytes())
+    except (yaml.YAMLError, KeyError, TypeError, AttributeError, ValueError) as exc:
+        raise Refusal(f"cannot establish plan capture requirements for the producer workflow: {exc}") from exc
+    if policy != trusted_policy:
+        raise Refusal("cannot establish plan capture requirements: the producer workflow's capture policy differs")
     return {
         (item["benchmark"], item["platform"], str(item["scale_factor"]))
         for item in matrix
