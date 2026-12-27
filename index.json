@@ -53752,7 +53752,9 @@
     },
     "polars-pandas-refuse-organized-parquet-20261225": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "exact-money-pandas-dask-modin-20261227"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Refuse organized Parquet on Polars and pandas until decimal money columns are supported"
