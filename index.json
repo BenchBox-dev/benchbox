@@ -71789,15 +71789,10 @@
       "title": "Make Trunk culprit naming and site-inputs safe for Trunk runs that finish out of commit order"
     },
     "trunk-coverage-restore-six-slot-cadence-20261210": {
-      "claim": {
-        "expires_at": "2026-12-28T16:34:01Z",
-        "generation": "ac75eefa2c0f4c8d890a7bbc1803edd3",
-        "renewals": 0,
-        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Restore trunk-coverage.yml 6-slot producer schedule to match staleness limits"
     },
     "trunk-coverage-scheduled-not-per-push-20261024": {

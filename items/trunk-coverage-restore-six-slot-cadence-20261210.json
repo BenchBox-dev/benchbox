@@ -11,6 +11,7 @@
     "docs/internal/merge-queue-governance.md and docs/internal/dev-loop-property-ledger.md accurately describe the restored 6-slot schedule (~2 delivered builds/day under GitHub cron coalescing) and its alignment with STALENESS_BEHIND_LIMIT=20 and MAX_MAP_BEHIND_COMMITS=50.",
     "make comment-policy-check, make pr-preflight, hosted benchbox-review (soundness path), and required CI pass and the PR squash-merges onto develop."
   ],
+  "closing_note": "Merged #4936 as f04f9129ec with SHIP and green core/docs. Six producer slots and the distinct daily monitor are pinned in the workflow, its tests, the renamed merge-and-trunk governance guide and property ledger. Scheduled 52074138414 executed collection, all four medium shards and coverage-map successfully. Scheduled 52125458482 ran the independent staleness monitor. Focused coverage and summary tests: 21 passed on 27 December.",
   "context": "Owner decision D1 (2026-12-10, choice dialog): \"(Recommended) Restore the 6-slot schedule (17 1,5,9,13,17,21 * * *) — empirically delivers ~2 builds/day (~100 min/day) and stays under STALENESS_BEHIND_LIMIT=20\". Urgent because develop is already >40 commits ahead of the last coverage map (2026-12-09 19:04Z), exceeding STALENESS_BEHIND_LIMIT=20.",
   "description": "## Problem\nPR #4878 throttled `.github/workflows/trunk-coverage.yml` from `17 1,5,9,13,17,21 * * *` to `17 19 * * *` (once daily), assuming 6 slots ran 6 times/day (~294 min/day). Live schedule history (2026-12-02 through 2026-12-09) shows GitHub delivered ~2 producer builds/day (~100 min/day) from the 6-slot schedule, keeping the map 3-14 commits behind `develop`. With 1 slot/day against `develop`'s 20-49 commits/day velocity, `develop` has already drifted >40 commits past the last map, tripping `STALENESS_BEHIND_LIMIT = 20` (`scripts/coverage_map_staleness.py:17`) and risking `MAX_MAP_BEHIND_COMMITS = 50` (`scripts/coverage_test_selection.py:29`).\n\n## Expected outcome\nRestore `.github/workflows/trunk-coverage.yml`'s producer cron to `17 1,5,9,13,17,21 * * *` (keeping `47 7 * * *` for `coverage-map-staleness`), update `tests/unit/workflows/test_trunk_coverage_workflow.py`, and sync `docs/internal/merge-queue-governance.md` and `docs/internal/dev-loop-property-ledger.md`.\n\n## Decision gates\n- Owner decision D1 (2026-12-10) already selects restoring `17 1,5,9,13,17,21 * * *` and keeping `STALENESS_BEHIND_LIMIT = 20` and `MAX_MAP_BEHIND_COMMITS = 50` unchanged.\n- Do not bundle unrelated changes into this urgent PR so it lands on `develop` immediately.\n\n## Verification rubric\n- `uv run -- python -m pytest tests/unit/workflows/test_trunk_coverage_workflow.py tests/unit/workflows/test_workflow_trigger_events.py tests/unit/scripts/test_scheduled_workflow_liveness.py -q` passes.\n- `make comment-policy-check`, `scripts/check_doc_anchors.py`, `make pr-preflight`, hosted `benchbox-review`, and required CI pass.\n\n## Guardrails\n- Linked worktree only (`make worktree-create`, `make agent-write-preflight`); never edit `/Users/joe/Developer/BenchBox`.\n- `.github/workflows/trunk-coverage.yml` is a soundness path: complete hosted `benchbox-review` and required CI before arming.\n- Do not change `STALENESS_BEHIND_LIMIT`, `MAX_MAP_BEHIND_COMMITS`, or `SELECTION_SHADOW`.\n- Zero explanatory comments/docstrings (`make comment-policy-check`), human commit identity, durable PR/commit prose.",
   "links": [
@@ -53,6 +54,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3e0d794259b343f792a37885c4f9c47b",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-27T16:34:09Z",
+      "client": "omp-coding-agent",
+      "generation": "ac75eefa2c0f4c8d890a7bbc1803edd3",
+      "op": "finish",
+      "op_id": "38e2ff4e68174d54a77c193ffbab83bb",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
