@@ -62,6 +62,9 @@ class _StarRocksConnectionWrapper(MySqlWireConnectionWrapper):
 
 
 class StarRocksSetupMixin:
+    connection_target_keys = ("host", "port", "database")
+    marks_server_database = True
+
     def _setup_connection_config(self, config: dict[str, Any]) -> None:
         self.host = config.get("host") or os.environ.get("STARROCKS_HOST", "localhost")
         self.port = int(config.get("port") or os.environ.get("STARROCKS_PORT", 9030))
@@ -189,7 +192,7 @@ class StarRocksSetupMixin:
                 admin_conn.close()
         except Exception as e:
             self.logger.debug(f"Failed to check database existence: {e}")
-            return False
+            return self._existence_check_failed(e)
 
     def drop_database(self, **connection_config) -> None:
         db_name = connection_config.get("database", self.database)

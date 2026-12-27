@@ -10,8 +10,9 @@ from __future__ import annotations
 import importlib
 import re
 from collections.abc import Callable, Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -47,6 +48,7 @@ class Divergence:
     query_id: int
     variant_id: int
     detail: str
+    outside_waiver: bool = False
 
     @property
     def key(self) -> str:
@@ -73,6 +75,13 @@ def _rstrip_char_cells(rows: list[tuple[Any, ...]], column_indexes: Collection[i
     ]
 
 
+def unexplained_keys(divergences: Collection[Divergence], known: Collection[str]) -> set[str]:
+    return {d.key for d in divergences if d.outside_waiver or d.key not in known}
+
+
+RowSnapper = Callable[[list[tuple[Any, ...]], list[tuple[Any, ...]]], list[tuple[Any, ...]]]
+
+
 def find_divergences(
     connection: Any,
     benchmark: TPCHavocBenchmark,
@@ -84,11 +93,13 @@ def find_divergences(
     skip_variants: Collection[str] | None = None,
     execute_transform: Callable[[str], str] | None = None,
     char_padding_columns: Mapping[int, Collection[int]] | None = None,
+    waivers: Mapping[str, RowSnapper] | None = None,
 ) -> list[Divergence]:
     ids = query_ids if query_ids is not None else benchmark.get_implemented_queries()
     render_variant = translate_variant if translate_variant is not None else _identity
     transform_for_engine = execute_transform if execute_transform is not None else _identity
     excluded = set(skip_variants or ())
+    waived = waivers or {}
     divergences: list[Divergence] = []
     for query_id in ids:
         normalize = lambda rows: _rstrip_char_cells(rows, (char_padding_columns or {}).get(query_id, ()))
@@ -113,6 +124,7 @@ def find_divergences(
         for variant_id in range(1, 11):
             if f"{query_id}_v{variant_id}" in excluded:
                 continue
+            snap = waived.get(f"{query_id}_v{variant_id}")
             try:
                 if variant_query is None:
                     rendered = render_variant(strip_top_n(benchmark.get_query(f"{query_id}_v{variant_id}")))
@@ -122,9 +134,17 @@ def find_divergences(
                 variant_rows = normalize(connection.execute(variant_sql).fetchall())
                 benchmark.validate_variant_equivalence(query_id, variant_id, original, variant_rows)
             except ValidationError as exc:
-                divergences.append(Divergence(query_id, variant_id, str(exc)))
+                outside_waiver = False
+                if snap is not None:
+                    try:
+                        benchmark.validate_variant_equivalence(
+                            query_id, variant_id, original, snap(original, variant_rows)
+                        )
+                    except ValidationError:
+                        outside_waiver = True
+                divergences.append(Divergence(query_id, variant_id, str(exc), outside_waiver))
             except Exception as exc:
-                divergences.append(Divergence(query_id, variant_id, f"error: {exc}"))
+                divergences.append(Divergence(query_id, variant_id, f"error: {exc}", snap is not None))
     return divergences
 
 
@@ -246,7 +266,7 @@ def _report(
     review_by: dict[str, date] | None = None,
 ) -> int:
     found = {d.key for d in divergences}
-    new = sorted(found - set(known), key=_sort_key)
+    new = sorted(unexplained_keys(divergences, known), key=_sort_key)
     resolved = sorted(set(known) - found, key=_sort_key)
     review_by = review_by or {}
     review_due = sorted(key for key, due in review_by.items() if key in known and due < date.today())
@@ -256,7 +276,7 @@ def _report(
 
     by_class: dict[str, list[Divergence]] = {}
     for divergence in sorted(divergences, key=lambda d: _sort_key(d.key)):
-        klass = known.get(divergence.key, "UNCLASSIFIED")
+        klass = "UNCLASSIFIED" if divergence.key in new else known[divergence.key]
         by_class.setdefault(klass, []).append(divergence)
     for klass in sorted(by_class):
         print(f"  [{klass}]")
@@ -287,11 +307,7 @@ def _merge_divergences(
 ) -> list[Divergence]:
     by_key = {divergence.key: divergence for divergence in primary}
     for divergence in additional:
-        annotated = Divergence(
-            divergence.query_id,
-            divergence.variant_id,
-            f"{divergence.detail} [{context_label}]",
-        )
+        annotated = replace(divergence, detail=f"{divergence.detail} [{context_label}]")
         if divergence.key not in by_key:
             by_key[divergence.key] = annotated
     return list(by_key.values())
@@ -426,14 +442,12 @@ def find_postgres_divergences(
     *,
     query_ids: list[int] | None = None,
 ) -> list[Divergence]:
-    from benchbox.sql_compat.rules.execution_filter.postgres_tpchavoc import POSTGRES_TPCHAVOC_SKIPS
-
     return _dialect_sample_divergences(
         connection,
         tpchavoc,
         tpch,
         POSTGRES_TARGET_DIALECT,
-        POSTGRES_TPCHAVOC_SKIPS,
+        (),
         query_ids=query_ids,
         char_padding_columns={4: (0,), 5: (0,), 7: (0, 1), 12: (0,)},
     )
@@ -443,8 +457,6 @@ def run_postgres_sample() -> int:
     import tempfile
 
     import psycopg
-
-    from benchbox.sql_compat.rules.execution_filter.postgres_tpchavoc import POSTGRES_TPCHAVOC_SKIPS
 
     try:
         with tempfile.TemporaryDirectory() as tmp:
@@ -457,7 +469,7 @@ def run_postgres_sample() -> int:
         print(f"PostgreSQL equivalence sample SKIPPED - could not connect to PostgreSQL: {exc}")
         return 0
 
-    total = len(tpchavoc.get_implemented_queries()) * 10 - len(POSTGRES_TPCHAVOC_SKIPS)
+    total = len(tpchavoc.get_implemented_queries()) * 10
     return _report(
         divergences,
         total,
@@ -468,6 +480,10 @@ def run_postgres_sample() -> int:
 
 
 DATAFUSION_TARGET_DIALECT = "datafusion"
+
+DATAFUSION_AVERAGE_COLUMNS = (6, 7, 8)
+
+DATAFUSION_AVERAGE_UNIT = Decimal("0.000001")
 
 
 def _close_quietly(connection: Any) -> None:
@@ -495,6 +511,21 @@ def build_datafusion_with_tpch(scale_factor: float, output_dir: str | Path) -> t
     return connection, tpchavoc, tpch
 
 
+def _snap_datafusion_averages(original: list[tuple[Any, ...]], variant: list[tuple[Any, ...]]) -> list[tuple[Any, ...]]:
+    canonical_by_group = {row[:2]: row for row in original}
+
+    def _snap(row: tuple[Any, ...], column: int, cell: Any) -> Any:
+        canonical_row = canonical_by_group.get(row[:2])
+        if column not in DATAFUSION_AVERAGE_COLUMNS or canonical_row is None:
+            return cell
+        canonical = canonical_row[column]
+        if canonical is None or cell is None:
+            return cell
+        return canonical if abs(Decimal(str(canonical)) - Decimal(str(cell))) < DATAFUSION_AVERAGE_UNIT else cell
+
+    return [tuple(_snap(row, column, cell) for column, cell in enumerate(row)) for row in variant]
+
+
 def find_datafusion_divergences(
     connection: Any,
     tpchavoc: TPCHavocBenchmark,
@@ -519,6 +550,7 @@ def find_datafusion_divergences(
             f"{query_id}_v{variant_id}", dialect=DATAFUSION_TARGET_DIALECT
         ),
         skip_variants=set(DATAFUSION_TPCHAVOC_SKIPS),
+        waivers=dict.fromkeys(DATAFUSION_KNOWN_DIVERGENCES, _snap_datafusion_averages),
     )
 
 
