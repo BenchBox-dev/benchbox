@@ -23,6 +23,33 @@ AGGREGATOR_STEP_NAME = "lint-guard-summary"
 
 SETUP_STEP_NAMES = {"Install dependencies"}
 
+
+@pytest.mark.parametrize("warm", [False, True], ids=["cold", "warm"])
+def test_pyspark_uses_the_cached_ivy_directory_and_the_pinned_delta_package(tmp_path: Path, warm: bool) -> None:
+    action = yaml.safe_load((REPO_ROOT / ".github/actions/tpcdi-engine/action.yml").read_text(encoding="utf-8"))
+    steps = action["runs"]["steps"]
+    (cache,) = [step for step in steps if step.get("uses", "").startswith("actions/cache@")]
+    (submit,) = [step for step in steps if "PYSPARK_SUBMIT_ARGS=" in step.get("run", "")]
+    assert cache["if"] == submit["if"] == "inputs.engine == 'pyspark'"
+    ivy = tmp_path / cache["with"]["path"].removeprefix("~/")
+    if warm:
+        ivy.mkdir()
+    output = tmp_path / "env"
+    script_path = tmp_path / "workflow-step.sh"
+    script_path.write_text(submit["run"], encoding="utf-8")
+    subprocess.run(
+        ["bash", "-eu", "workflow-step.sh"],
+        cwd=tmp_path,
+        env={**os.environ, "HOME": str(tmp_path), "GITHUB_ENV": str(output)},
+        check=True,
+    )
+    package = "io.delta:delta-spark_4.2_2.13:4.5.0"
+    assert cache["with"]["key"] == package.removeprefix("io.delta:").replace(":", "-")
+    assert output.read_text(encoding="utf-8").strip() == (
+        f"PYSPARK_SUBMIT_ARGS=--conf spark.jars.ivy={ivy} --packages {package} pyspark-shell"
+    )
+
+
 EXCLUDED_STEPS: dict[str, str] = {
     "Run promoted regression reproducers": (
         "Promoted slow and medium regression reproducers; they are intentionally CI-gated, run here so they stay "
