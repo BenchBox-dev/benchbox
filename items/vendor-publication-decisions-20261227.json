@@ -6,6 +6,17 @@
   ],
   "blocked_reason": "2026-12-27: owner requested the tracker plan only; policy decisions and implementation approval are outstanding.",
   "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: does the owner accept the verified vendor-specific approach and authorize implementation? On 2026-12-27 the owner selected “Prepare a detailed tracker plan and decision gates for the recommendation. No implementation yet.” Related: tpchavoc-bigquery-republish-20261226. D2 addresses Snowflake, not Google.",
+  "decisions": [
+    {
+      "actor": "sqlglot-fork-session",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T17:13:53Z",
+      "session": "6fe0a120caa549a79fd95a337149a005",
+      "source": "Owner selection in the independent notice review choice dialog, 2026-12-27",
+      "text": "“Prepare a detailed tracker plan and decision gates for the recommendation. No implementation yet.”"
+    }
+  ],
   "description": "The 2026-11-17 mandatory-field rule treats three different contracts alike. Read D1–D6 and the current governing terms (including order form, purchase route and effective date); separate contractual obligations from project safeguards. No policy change is authorized by this task. Get a separate owner decision per tradeoff and cite the provision and owner source. Escalate conflicting or uncertain contract rights rather than treating silence as permission.",
   "links": [
     "_project/decisions/vendor-publication-terms-2026-11-19.md",
@@ -30,6 +41,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7f689b84c9ce4c218ea7fd870d055c39",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:13:54Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "331a502ceb5d4e2db9865ca670c59b28",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
