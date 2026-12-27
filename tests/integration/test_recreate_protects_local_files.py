@@ -5,11 +5,13 @@ import sqlite3
 from contextlib import closing
 from types import SimpleNamespace
 
+import duckdb
 import pytest
 
 from benchbox.core.platform_registry import PlatformRegistry
+from tests.integration.test_ducklake_integration import _skip_unless_extensions
 
-pytestmark = [pytest.mark.medium, pytest.mark.unit]
+pytestmark = [pytest.mark.medium, pytest.mark.integration]
 
 _SCHEMA = {
     "nation": {"name": "nation", "columns": [{"name": "n_key", "type": "INTEGER"}]},
@@ -112,7 +114,6 @@ def test_sqlite_forced_reruns(tmp_path, runs_dir, statements, named):
     ],
 )
 def test_duckdb_forced_reruns(tmp_path, runs_dir, statement, catalog_query, named):
-    duckdb = pytest.importorskip("duckdb")
     path = runs_dir / "bench.duckdb"
 
     _twice_then_refused(
@@ -135,24 +136,12 @@ def _ducklake_options(directory, **options):
 
 
 def _ducklake_sql(options, *statements):
-    import duckdb
-
     with closing(duckdb.connect()) as connection:
         connection.execute("LOAD ducklake")
         connection.execute(f"ATTACH 'ducklake:{options['metadata_path']}' AS lake (DATA_PATH '{options['data_path']}')")
         for statement in statements:
             rows = connection.execute(statement).fetchall()
     return rows
-
-
-def _require_ducklake(tmp_path):
-    duckdb = pytest.importorskip("duckdb")
-    try:
-        with closing(duckdb.connect()) as connection:
-            connection.execute("INSTALL ducklake")
-            connection.execute("LOAD ducklake")
-    except duckdb.Error as error:
-        pytest.skip(f"ducklake extension unavailable: {error}")
 
 
 @pytest.mark.parametrize(
@@ -171,7 +160,7 @@ def _require_ducklake(tmp_path):
     ],
 )
 def test_ducklake_forced_reruns(tmp_path, runs_dir, statements, query, named):
-    _require_ducklake(tmp_path)
+    _skip_unless_extensions("ducklake")
     options = _ducklake_options(runs_dir)
 
     _twice_then_refused(
@@ -185,7 +174,7 @@ def test_ducklake_forced_reruns(tmp_path, runs_dir, statements, query, named):
 
 
 def test_ducklake_keeps_files_its_catalog_does_not_own(tmp_path, runs_dir):
-    _require_ducklake(tmp_path)
+    _skip_unless_extensions("ducklake")
     options = _ducklake_options(runs_dir)
     mine = runs_dir / "lake" / "mine.parquet"
     backup = runs_dir / "cat.ducklake-my-backup"
@@ -231,7 +220,7 @@ def test_a_forced_run_replaces_what_an_interrupted_run_left(tmp_path, runs_dir, 
 
 
 def test_uncommitted_ducklake_files_block_a_forced_run_only_outside_the_output_directory(tmp_path, runs_dir):
-    _require_ducklake(tmp_path)
+    _skip_unless_extensions("ducklake")
     inside, outside = runs_dir / "inside", tmp_path / "outside"
     for directory in (inside, outside):
         directory.mkdir()
@@ -248,7 +237,6 @@ def test_uncommitted_ducklake_files_block_a_forced_run_only_outside_the_output_d
 
 
 def test_an_unreadable_ducklake_catalog_keeps_a_data_folder_outside_the_output_directory(tmp_path, runs_dir):
-    pytest.importorskip("duckdb")
     mine = tmp_path / "lake" / "mine.parquet"
     mine.parent.mkdir()
     mine.write_text("mine")

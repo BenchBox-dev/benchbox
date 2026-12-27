@@ -170,7 +170,7 @@ def harness():
                 [
                     patch("benchbox.platforms.lakesail.SparkSession", SimpleNamespace(builder=builder)),
                     patch("benchbox.platforms.lakesail.is_spark_connect_reachable", lambda endpoint: server.running),
-                    patch("benchbox.platforms.lakesail.importlib.import_module", MagicMock()),
+                    patch.dict("sys.modules", {"pysail": MagicMock()}),
                     patch.object(LakeSailAdapter, "_auto_start_local_server", auto_start),
                 ]
             )

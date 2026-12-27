@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
-from contextlib import ExitStack, closing, contextmanager, nullcontext
+from contextlib import ExitStack, closing, contextmanager
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -101,21 +101,18 @@ def _fields(name):
 
 
 def _drivers(server):
-    import prestodb
-    import pymysql
-    import trino
-
     import benchbox.platforms.firebolt as firebolt
+    import benchbox.platforms.presto as presto
     import benchbox.platforms.redshift as redshift
+    import benchbox.platforms.starrocks.setup as starrocks
+    import benchbox.platforms.trino as trino
 
+    driver = MagicMock()
+    driver.connect = driver.dbapi.connect = server.connect
     stack = ExitStack()
-    for module, attr in (
-        (trino.dbapi, "connect"),
-        (prestodb.dbapi, "connect"),
-        (pymysql, "connect"),
-        (firebolt, "firebolt_connect"),
-    ):
-        stack.enter_context(patch.object(module, attr, server.connect))
+    for module, attr in ((trino, "trino"), (presto, "prestodb"), (starrocks, "pymysql")):
+        stack.enter_context(patch.object(module, attr, driver))
+    stack.enter_context(patch.object(firebolt, "firebolt_connect", server.connect))
     stack.enter_context(patch.object(redshift, "redshift_connector", MagicMock()))
     stack.enter_context(patch.object(redshift, "get_dependency_group_packages", lambda platform: []))
     return stack
@@ -343,7 +340,6 @@ def test_the_option_deletes_an_uninspectable_file_outside_the_output_directory(t
 
 
 def _ducklake_adapter(directory, tables, **options):
-    pytest.importorskip("duckdb")
     adapter = PlatformRegistry.get_adapter_class("ducklake").from_config(
         {
             "benchmark": "tpch",
@@ -395,12 +391,12 @@ def test_a_corrupt_ducklake_catalog_in_the_output_directory_is_rebuilt(runs_dir)
 @pytest.mark.parametrize("problem", ["corrupt", "locked"])
 def test_an_uninspectable_ducklake_catalog_outside_the_output_directory_is_left_unchanged(tmp_path, runs_dir, problem):
     adapter = _ducklake_adapter(tmp_path, None)
-    before = adapter.metadata_path.read_bytes()
-    failure = sqlite3.OperationalError("database is locked")
-    with patch("sqlite3.connect", side_effect=failure) if problem == "locked" else nullcontext():
+    adapter.metadata_path.unlink()
+    with _unreadable(adapter.metadata_path, problem):
+        before = adapter.metadata_path.read_bytes()
         with pytest.raises(RuntimeError, match="Could not inspect.*drop_unrelated_tables=true"):
             adapter.handle_existing_database()
-    assert adapter.metadata_path.read_bytes() == before
+        assert adapter.metadata_path.read_bytes() == before
 
 
 def test_the_option_deletes_an_uninspectable_ducklake_catalog(tmp_path, runs_dir):
