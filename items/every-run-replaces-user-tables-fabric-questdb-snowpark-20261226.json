@@ -16,6 +16,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Owner choice dialog, 2026-12-26, BenchBox 0.6.1 release session",
       "text": "0.6.1 warns about this clearly in the release notes and docs; the fix goes into the next release."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T16:35:02Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe Harris, native data generation session, 2026-12-27, choice dialog",
+      "text": "Database-table faults: \"I fix both now, after file safety\" (this session)."
     }
   ],
   "description": "On these three platforms an ordinary run without --force removes any table that shares a name with the benchmark. Fabric Warehouse drops each one before creating it (fabric_warehouse.py:409 calls the drop at :528). QuestDB drops them first in managed mode (questdb.py:619-625). Snowpark Connect truncates or overwrites them (snowpark_connect.py:251,264). Reproduced 2026-12-26 with the real adapter code and fake connections: a user's orders, customer and nation were lost on Fabric and QuestDB, and orders was truncated by the Snowpark load step. The same on develop 8348c99bdf. server-database-drop-needs-marker-20261226 does not cover them.\n\n## Verification rubric\nPass: a user table survives an ordinary run on each platform, and BenchBox reruns still work. Fail: the check runs after the first change, or a second ownership rule is added.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
@@ -50,6 +59,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6765ac4cb2514052ba30c20c6b58941f",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:35:02Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "33ca3fcc06a1427490d2eda25ac2a3e7",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
