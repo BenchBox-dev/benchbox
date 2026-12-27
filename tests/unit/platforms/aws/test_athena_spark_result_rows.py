@@ -18,7 +18,7 @@ from benchbox.platforms.aws.athena_spark_adapter import _emit_result_rows
 
 pytestmark = [
     pytest.mark.unit,
-    pytest.mark.fast,
+    pytest.mark.medium,
 ]
 
 
