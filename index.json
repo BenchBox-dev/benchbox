@@ -57875,10 +57875,15 @@
       "title": "Get release-canary.yml actually firing: the workflow is not on the default branch, so its daily schedule has never run"
     },
     "release-canary-spark-jdk-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T16:36:22Z",
+        "generation": "2a5d60c094aa4cc4a14b8e7ed20174e7",
+        "renewals": 0,
+        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Run the release canary Spark cases on a supported JDK"
     },
     "release-canary-stale-tests-20261222": {
