@@ -4,6 +4,7 @@
     "Test TPC-Havoc SF 0.1, 1 and 10, correct 219-query coverage and documented 2_v2 exclusion for the current BigQuery case only; include another benchmark and a non-cloud control. Do not publish proprietary SQL, private paths, credentials, service identifiers or unredacted commands. Stop where disclosure would conflict with licensing or confidentiality.",
     "Demonstrate public replication package vs any additional private material a vendor needs. Make declarations distinct from independently checked facts. Keep engine correctness, address validation, defect flags and existing quality gates separate."
   ],
+  "blocked_reason": "2026-12-27: owner requested the tracker plan only; policy decisions and implementation approval are outstanding.",
   "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: approve minimum reproducibility checks and a compatibility strategy for results that cannot be recreated? Current campaign query records contain IDs and metrics, not query text.",
   "description": "Check what each result actually contains rather than assuming it includes SQL. Design the smallest offline replication check using existing result config and query generation, with recorded identity for the runner, generator, dialect and inputs. Respect query, data and software licensing. A hash alone does not make a query reproducible.",
   "links": [
@@ -19,6 +20,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "1e624f2a2c414783a872e553eed39db3",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:15:42Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "77945eb87c0246abba19ba0b9159b068",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]

@@ -74958,7 +74958,7 @@
         "vendor-publication-decisions-20261227"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Prove managed benchmark results can be reproduced from public inputs"
     },
     "vendor-publication-scope-20261227": {
