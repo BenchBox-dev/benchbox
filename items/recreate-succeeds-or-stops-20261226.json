@@ -4,6 +4,7 @@
     "Firebolt recreates the database or refuses before dropping it.",
     "None names fall back to the generated name for load-only runs."
   ],
+  "context": "2026-12-27: forced-run existence checks and the Firebolt refusal are in fix/protect-unrelated-tables-on-recreate; the load-only names fix is 1282cc064b on fix/load-only-keeps-generated-names, on top of it. Both are local until #5439 merges. Only simulated drivers were used for BigQuery and Firebolt.",
   "description": "Firebolt Cloud drops the database and reconnects without creating it. BigQuery, Firebolt and StarRocks treat a failed existence check as absent, so force_recreate silently reuses old data. Load-only runs pass explicit None names over generated ones (Trino creates hive.None). Gate: if Firebolt cannot create a database safely, refuse through fail_closed_on_force_recreate. Guardrails: no skipped tests, loosened limits or bypassed checks; no live drops outside BenchBox-owned test databases.",
   "sessions": [
     {
@@ -13,6 +14,14 @@
       "op": "create",
       "op_id": "3ac59dde65f34bc28d9cad4b951b7b67",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T03:44:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f330f98895a04a86b559449ac077cf6b",
+      "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
     }
   ]
 }
