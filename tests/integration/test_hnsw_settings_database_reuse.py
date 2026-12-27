@@ -100,6 +100,7 @@ def test_changing_only_ef_search_keeps_the_loaded_database(tmp_path):
 def test_hnsw_settings_on_another_benchmark_are_refused_before_the_database_is_opened(tmp_path):
     first, _ = _run(tmp_path, "tpch", _tuning_file(tmp_path, "plain"))
     assert first.returncode == 0, first.stdout + first.stderr
+    assert "Connecting to DuckDB" in first.stdout
     database = _only_database(tmp_path)
     before = (database.stat().st_ino, hashlib.sha256(database.read_bytes()).hexdigest())
 
@@ -110,6 +111,7 @@ def test_hnsw_settings_on_another_benchmark_are_refused_before_the_database_is_o
     )
 
     assert refused.returncode != 0
+    assert "Connecting to DuckDB" not in refused.stdout
     assert "apply only to Vector Search Q5" in " ".join((refused.stdout + refused.stderr).split())
     assert results == []
     assert _only_database(tmp_path) == database
