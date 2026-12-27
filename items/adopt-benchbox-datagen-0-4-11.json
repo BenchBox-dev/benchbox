@@ -26,6 +26,15 @@
       "session": "abac2d77962c40b58a282a12769926a1",
       "source": "Owner choice dialog, 2026-12-26 (native datagen adversarial review, Decision 4)",
       "text": "Merge chore/adopt-datagen-0-4-11 now keeping clickbench SF 1 Parquet at 512 MiB (peaked at 334 MiB on hosted Linux run 51922894131); only vector_search rises to 768 MiB temporarily (peaked at 555 MiB). Then land 0.4.12 fixes (max_closed byte cap, fast vector_search text, sort/Hilbert hot-path fixes, unified budgets.json) on benchbox-datagen main and stop before tagging or publishing 0.4.12 to PyPI."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T16:34:59Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe Harris, native data generation session, 2026-12-27, choice dialog",
+      "text": "Vector Search text at scale 10: \"Record the miss and close the item, keeping the 95 s limit\". Later versions must still meet it."
     }
   ],
   "description": "## Problem\nVersion 0.4.11 is adopted (#5415), but the hosted check cannot pass. `ci_wheel_budget_verdict.py` knows hosted limits only for TPC-H and TPC-DS and uses the library's own limits for the rest. Four of the five failures in run 51922894131 are false. It also allows ClickBench SF 1 Parquet 768 MiB where 512 is approved.\n\n## Outcome\nThree scripts share one table of the limits in adr-benchbox-datagen.md, and the adoption closes on a full hosted run.\n\n## Decision gates\n- The table copies approved numbers. Change none of them, including AMPLab.\n- Organized limits stay as they are: Vector Search SF 1 is based on 512 MiB there, although plain output may use 768 MiB until the library limits that memory.\n- A row missing from the table fails. Never fall back to the measured tool's limit.\n- Vector Search SF 10 text is an accepted miss, by owner decision. Keep the 95 s limit and add no exception to the code.\n- Dispatch the full hosted run once. Do not repeat it to find a faster machine.\n\n## Verification rubric\nPass: a replay of run 51922894131 fails only Vector Search SF 10 text. Fail: a limit changes, or an unknown row passes.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
@@ -140,6 +149,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "393ff6ad82b54d448f80432c634f5cba",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:34:59Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "54c48ed88f47481fa7bd5a9204f9d0e6",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
