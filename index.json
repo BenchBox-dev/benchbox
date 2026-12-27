@@ -53397,7 +53397,7 @@
         "parquet-capability-missing-platforms-20261225"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Retire unused FormatSelector, unify platform format profiles, and run changed slow tests in PR CI"
     },
     "platform-live-integration-tests": {
