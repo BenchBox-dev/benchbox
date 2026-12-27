@@ -19,7 +19,7 @@ from benchbox.core.manifest import (
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.datagen_contract import recorded_output_stamp
-from benchbox.utils.datagen_manifest import file_sha256, layout_requested
+from benchbox.utils.datagen_manifest import file_sha256, layout_requested, read_source_manifest
 from benchbox.utils.datagen_version import native_source_staleness
 from benchbox.utils.format_converters import (
     ConversionOptions,
@@ -301,7 +301,7 @@ class FormatConversionOrchestrator:
             else:
                 target_dir = directory.parent
                 name = f"{table_name}.{'parquet' if isinstance(converter, ParquetConverter) else 'vortex'}"
-                with publishing_files(target_dir, _owned_files(manifest, target_dir, [name]), [name]) as work:
+                with publishing_files(target_dir, _owned_files(target_dir, [name]), [name]) as work:
                     result = converter.convert(
                         source_files=source_files,
                         table_name=table_name,
@@ -428,7 +428,7 @@ class FormatConversionOrchestrator:
                 compression=options.compression or "none",
             ),
             target_dir,
-            _owned_files(manifest, target_dir, names),
+            _owned_files(target_dir, names),
             tables=manifest.extra_fields.get("native_table_selection"),
             expected=names,
         )
@@ -778,10 +778,8 @@ class FormatConversionOrchestrator:
             )
 
 
-def _owned_files(manifest: ManifestV2, target_dir: Path, names: list[str]) -> dict[str, set[str]]:
-    owned = owned_table_paths(target_dir, None)
-    for name, table in manifest.tables.items():
-        owned.setdefault(name, set()).update(entry.path for entries in table.formats.values() for entry in entries)
+def _owned_files(target_dir: Path, names: list[str]) -> dict[str, set[str]]:
+    owned = owned_table_paths(target_dir, read_source_manifest(target_dir))
     for name in names:
         if written_by_benchbox(target_dir / name):
             owned.setdefault(name.rpartition(".")[0], set()).add(name)

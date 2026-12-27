@@ -593,11 +593,9 @@ def test_an_interrupted_mixed_parquet_run_can_be_repeated(tmp_path, monkeypatch)
     write = native_datagen.write_native_tables
 
     def interrupted(request, output_dir, **kwargs):
-        generation = write(request, output_dir, **kwargs)
-        if output_dir == tmp_path:
-            (tmp_path / "nation.parquet").write_bytes(b"partial")
-            raise KeyboardInterrupt
-        return generation
+        write(request, output_dir, **kwargs)
+        (output_dir / "nation.parquet").write_bytes(b"partial")
+        raise KeyboardInterrupt
 
     monkeypatch.setattr(native_datagen, "write_native_tables", interrupted)
     with pytest.raises(KeyboardInterrupt):

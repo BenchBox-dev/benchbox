@@ -43,6 +43,7 @@ from benchbox.utils.datagen_manifest import (
 )
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, strip_compression_suffix
+from benchbox.utils.generation_marker import dataset_lock
 from benchbox.utils.hive_paths import hive_null_keys
 from benchbox.utils.organized_publication import (
     matches_digest,
@@ -1390,80 +1391,80 @@ def generate_native_benchmark_tables(
     config = generator.validate_native_organization(schemas, selected)
     required_rows = {table: rows for table, rows in expected_rows.items() if selected is None or table in selected}
     output_format = config.output_format if config is not None else "tbl"
-    with generator._native_organization_dir(output_dir, output_format) as organization_dir:
-        generation, raw_paths = write_native_organized_tables(
-            NativeLibraryRequest(
-                benchmark,
-                generator.scale_factor,
-                options,
-                seed,
-                generator.native_table_format(),
-                generator.native_compression(),
-            ),
-            output_dir,
-            config=config,
-            all_tables=list(schemas),
-            tables=selected,
-            organization_dir=organization_dir,
-            organization_identity=generator._native_layout(selected or list(schemas), config=config),
+    with dataset_lock(output_dir):
+        with generator._native_organization_dir(output_dir, output_format) as organization_dir:
+            generation, raw_paths = write_native_organized_tables(
+                NativeLibraryRequest(
+                    benchmark,
+                    generator.scale_factor,
+                    options,
+                    seed,
+                    generator.native_table_format(),
+                    generator.native_compression(),
+                ),
+                output_dir,
+                config=config,
+                all_tables=list(schemas),
+                tables=selected,
+                organization_dir=organization_dir,
+                organization_identity=generator._native_layout(selected or list(schemas), config=config),
+            )
+        generated = {table: table_file.rows for table, table_file in generation.files.items()}
+        if generated != required_rows:
+            raise DatagenBackendError(
+                f"benchbox-datagen produced {label} row counts {generated} but the benchmark requires "
+                f"{required_rows} at scale factor {generator.scale_factor:g}"
+            )
+        identity_configuration = {
+            **({"seed": seed} if seed is not None else {}),
+            **({"options": dict(options)} if options else {}),
+        }
+        hashed_configuration = identity_configuration if generator.native_options_in_identity else {"seed": seed}
+        formats, layout_metadata = generator._native_layout_metadata(
+            benchmark, generator.scale_factor, generation, identity_configuration, config=config
         )
-    generated = {table: table_file.rows for table, table_file in generation.files.items()}
-    if generated != required_rows:
-        raise DatagenBackendError(
-            f"benchbox-datagen produced {label} row counts {generated} but the benchmark requires "
-            f"{required_rows} at scale factor {generator.scale_factor:g}"
-        )
-    identity_configuration = {
-        **({"seed": seed} if seed is not None else {}),
-        **({"options": dict(options)} if options else {}),
-    }
-    hashed_configuration = identity_configuration if generator.native_options_in_identity else {"seed": seed}
-    formats, layout_metadata = generator._native_layout_metadata(
-        benchmark, generator.scale_factor, generation, identity_configuration, config=config
-    )
-    paths = {table: single_or_list(p) for table, p in raw_paths.items()}
-    manifest = DataGenerationManifest(
-        output_dir=output_dir,
-        benchmark=benchmark,
-        scale_factor=generator.scale_factor,
-        compression=resolve_compression_metadata(generator),
-        extra_metadata={
-            "row_counts_source": "measured",
-            **dict(getattr(generator, "extra_manifest_metadata", None) or {}),
-            **({"native_table_selection": selected} if selected is not None else {}),
-            **({"native_options": dict(options)} if options else {}),
-            **({"native_seed": seed} if seed is not None else {}),
-            **generation.output_stamp,
-            **(
-                {
-                    "data_generation_configuration": hashed_configuration,
-                    "data_generation_identity_hash": compute_datagen_identity_hash(
-                        benchmark,
-                        hashed_configuration,
-                        backend=NATIVE_BACKEND_NAME,
-                        backend_version=generation.version,
-                        scale_factor=generator.scale_factor,
-                        output_stamp=generation.output_stamp or None,
-                    ),
-                }
-                if seed is not None or (generator.native_options_in_identity and options)
-                else {}
+        manifest = DataGenerationManifest(
+            output_dir=output_dir,
+            benchmark=benchmark,
+            scale_factor=generator.scale_factor,
+            compression=resolve_compression_metadata(generator),
+            extra_metadata={
+                "row_counts_source": "measured",
+                **dict(getattr(generator, "extra_manifest_metadata", None) or {}),
+                **({"native_table_selection": selected} if selected is not None else {}),
+                **({"native_options": dict(options)} if options else {}),
+                **({"native_seed": seed} if seed is not None else {}),
+                **generation.output_stamp,
+                **(
+                    {
+                        "data_generation_configuration": hashed_configuration,
+                        "data_generation_identity_hash": compute_datagen_identity_hash(
+                            benchmark,
+                            hashed_configuration,
+                            backend=NATIVE_BACKEND_NAME,
+                            backend_version=generation.version,
+                            scale_factor=generator.scale_factor,
+                            output_stamp=generation.output_stamp or None,
+                        ),
+                    }
+                    if seed is not None or (generator.native_options_in_identity and options)
+                    else {}
+                ),
+                **layout_metadata,
+            },
+            formats=formats,
+            generator_backend=NATIVE_BACKEND_NAME,
+            generator_backend_version=generation.version,
+            parquet_writer=layout_metadata.get("parquet_writer"),
+            parquet_row_group_size=(
+                layout_metadata.get("data_organization", {}).get("row_group_size") if formats == ["parquet"] else None
             ),
-            **layout_metadata,
-        },
-        formats=formats,
-        generator_backend=NATIVE_BACKEND_NAME,
-        generator_backend_version=generation.version,
-        parquet_writer=layout_metadata.get("parquet_writer"),
-        parquet_row_group_size=(
-            layout_metadata.get("data_organization", {}).get("row_group_size") if formats == ["parquet"] else None
-        ),
-    )
-    for table, table_file in generation.files.items():
-        generator._add_native_manifest_entry(manifest, table, table_file, formats[0], entry_metadata, config=config)
-    require_manifest_files(manifest.file_counts()[1], label=label, output_dir=output_dir)
-    manifest.write()
-    return paths
+        )
+        for table, table_file in generation.files.items():
+            generator._add_native_manifest_entry(manifest, table, table_file, formats[0], entry_metadata, config=config)
+        require_manifest_files(manifest.file_counts()[1], label=label, output_dir=output_dir)
+        manifest.write()
+    return {table: single_or_list(p) for table, p in raw_paths.items()}
 
 
 _BINDING_COMPONENTS = (

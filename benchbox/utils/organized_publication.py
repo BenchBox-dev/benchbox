@@ -252,7 +252,7 @@ def _table_paths(table: str, names: Iterable[Any]) -> set[str]:
     owned = set()
     for name in names:
         relative = PurePosixPath(str(name))
-        single_file = len(relative.parts) == 1 and relative.name.startswith(f"{table}.")
+        single_file = len(relative.parts) == 1 and relative.name.startswith((f"{table}.", f"{table}_"))
         if ".." not in relative.parts and (relative.parts[:1] == (table,) or single_file):
             owned.add(relative.as_posix())
     return owned
@@ -290,7 +290,7 @@ def _include_conversions(output_dir: Path, table: str, names: set[str]) -> None:
 def owned_table_paths(output_dir: Path, manifest: Mapping[str, Any] | None) -> dict[str, set[str]]:
     owned = _unreplaced_table_paths(output_dir)
     for table, data in ((manifest or {}).get("tables") or {}).items():
-        formats = data.get("formats", {}) if isinstance(data, dict) else {}
+        formats = data.get("formats", {}) if isinstance(data, dict) else {"tbl": data}
         files = owned.setdefault(table, set())
         for fmt, entries in formats.items():
             for entry in entries:

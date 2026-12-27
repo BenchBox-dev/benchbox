@@ -76,11 +76,11 @@ def _dataset(root: Path) -> None:
     (root / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
 
 
-def _convert(root: Path, table_format: str) -> None:
+def _convert(root: Path, table_format: str, output_dir: Path | None = None) -> None:
     if not (root / MANIFEST_FILENAME).exists():
         _dataset(root)
     FormatConversionOrchestrator().convert_benchmark_tables(
-        root / MANIFEST_FILENAME, root, table_format, {"orders": ORDERS}, ConversionOptions()
+        root / MANIFEST_FILENAME, root, table_format, {"orders": ORDERS}, ConversionOptions(output_dir=output_dir)
     )
 
 
@@ -159,6 +159,19 @@ def test_a_user_file_under_a_target_name_stops_the_run_and_keeps_its_bytes(write
     assert _leftovers(root) == []
 
 
+def test_files_listed_by_the_older_generator_are_replaced(tmp_path: Path) -> None:
+    listed = ["date.tbl", "date_1_4.tbl"]
+    for name in (*listed, "date_notes.txt"):
+        (tmp_path / name).write_text("old", encoding="utf-8")
+    entries = [{"path": name, "size_bytes": 3, "row_count": 1} for name in listed]
+    (tmp_path / MANIFEST_FILENAME).write_text(json.dumps({"tables": {"date": entries}}), encoding="utf-8")
+
+    _ssb(tmp_path)
+
+    assert sorted(path.name for path in tmp_path.glob("date*")) == ["date.tbl", "date_notes.txt"]
+    assert (tmp_path / "date.tbl").read_text(encoding="utf-8") != "old"
+
+
 @pytest.mark.parametrize("writer", ["parquet conversion", "native text", "native parquet", "obt", "primitives"])
 def test_writing_again_replaces_what_benchbox_wrote(writer: str, tmp_path: Path) -> None:
     write, name = WRITERS[writer]
@@ -210,6 +223,26 @@ def test_two_processes_share_one_folder(formats: tuple[str | None, str | None], 
     assert _broken(root) == []
     _ssb(root)
     assert _broken(root) == []
+
+
+@pytest.mark.parametrize("table_format", ["parquet", "vortex"])
+def test_an_export_keeps_a_user_file_named_like_one_in_the_source_folder(table_format: str, tmp_path: Path) -> None:
+    source, target = tmp_path / "data", tmp_path / "export"
+    if table_format == "vortex":
+        pytest.importorskip("vortex")
+    _convert(source, table_format)
+    target.mkdir()
+    user_file = target / f"orders.{table_format}"
+    user_file.write_bytes(USER_BYTES)
+
+    with pytest.raises(DatagenBackendError, match="Refusing to replace"):
+        _convert(source, table_format, output_dir=target)
+    assert user_file.read_bytes() == USER_BYTES
+
+    user_file.unlink()
+    for _ in range(2):
+        _convert(source, table_format, output_dir=target)
+    assert user_file.is_file()
 
 
 def test_two_conversions_share_one_dataset(tmp_path: Path) -> None:
