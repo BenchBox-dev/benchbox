@@ -46067,6 +46067,13 @@
       "status": "done",
       "title": "Keep the loaded database when HNSW settings change or are refused"
     },
+    "hnsw-tuning-receipt-says-unverified-20261227": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Report verified HNSW settings as verified in the tuning receipt"
+    },
     "hold-label-and-batch-e2e-20261106-umbrella": {
       "claim": null,
       "needs": [],
