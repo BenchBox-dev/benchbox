@@ -31,7 +31,7 @@
       "text": "Do not extend the refusal to cudf-df, lakesail-df and databricks-df. Find the root cause of the wrong PySpark value with the 5 whys method instead."
     }
   ],
-  "description": "Problem: with --presort parquet-sorted, polars-df finishes TPC-H with wrong money totals and no error. Polars keeps decimal(15,2) at scale 2 when it multiplies two decimals. pandas-df fails or gives wrong values on the same data. Outcome: every request that would load organized (sorted, clustered or Hive) native Parquet on polars-df or pandas-df is refused before data is generated, with a message that names the reason and a working alternative.\nDecision gates: remove the refusal only when dataframe-loads-native-parquet-decimal-20261212 passes its value checks. If another DataFrame platform fails the same value check, add it to the refusal; do not widen it without that evidence. Use one shared check before generation in core/runner/runner.py, together with the other items filed on 2026-12-25 that refuse a request before generating.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "description": "Problem: with --presort parquet-sorted, polars-df finishes TPC-H with wrong money totals and no error. Polars keeps decimal(15,2) at scale 2 when it multiplies two decimals. pandas-df fails or gives wrong values on the same data. Outcome: every request that would load organized (sorted, clustered or Hive) native Parquet on polars-df or pandas-df is refused before data is generated, with a message that names the reason and a working alternative.\nDecision gates: remove the refusal only when dataframe-loads-native-parquet-decimal-20261212 passes its value checks. If another DataFrame platform fails the same value check, add it to the refusal; do not widen it without that evidence. Use one shared check before generation in core/runner/runner.py, together with the other items filed on 2026-12-25 that refuse a request before generating.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.\n\n## Verification rubric\nPass: until exact money lands, every route is refused before a file is written; afterwards the refusal is gone and the exact checks pass. Fail: the refusal is removed while any money check fails.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -111,6 +111,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f98cdd16ce604c5ea0f63bb9f109602a",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:36:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "10fbadaa295d474ea0f936b6eb9cd20f",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
