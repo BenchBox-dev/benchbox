@@ -17,6 +17,15 @@
       "op": "create",
       "op_id": "20261226000000000000000000000006",
       "session_id": "abac2d77962c40b58a282a12769926a1"
+    },
+    {
+      "actor": "native-generation-takeover-75d0c3eb",
+      "at": "2026-12-27T02:45:51Z",
+      "client": "omp-coding-agent",
+      "generation": "50f3b6424e1046f782f49895c1b444a8",
+      "op": "take",
+      "op_id": "e1e4cd1fa2c243f3b65c6bfdcc615fa1",
+      "session_id": "80b83fb119bc4698ba83e0eeca645b10"
     }
   ]
 }
