@@ -1483,40 +1483,33 @@ NOT_REFUSED_FOR_LOCAL_FILES: dict[tuple[str, str], str] = {
     (platform, "external"): READS_A_STAGING_FOLDER for platform in ("presto", "snowflake", "starburst", "trino")
 }
 
-CHECKS_NO_LISTED_FILES: dict[tuple[str, str], str] = {
-    (platform, "external"): "managed Spark checks the dataset manifest itself when it stages the files"
-    for platform in ("athena-spark", "dataproc-serverless", "emr-serverless", "glue")
-} | {("redshift", "external"): "the default external_table_action attaches tables that already exist"}
-EARLIER_REFUSALS = (
-    "does not support --force-recreate",
-    "cannot be used for an external run",
-    "DuckLake reused an existing database",
-    "no BenchBox run identity",
-)
+KEEPS_THE_EXISTING_DATABASE: dict[str, str] = {
+    "ducklake": "without --force an existing local catalog is reused, so nothing is loaded",
+    "ducklake-postgres_catalog": DEFAULT_MODE_REFUSALS["ducklake-postgres_catalog"],
+}
 
 
 def refusal_params() -> list[Any]:
     params = []
     for case in CASES:
-        modes = ["native"]
-        if PlatformRegistry.get_adapter_class(case.key).supports_external_tables:
-            modes.append("external")
-        params += [
-            pytest.param(case, mode, id=f"{case.id}-{mode}")
-            for mode in modes
-            if (case.key, mode) not in NOT_REFUSED_FOR_LOCAL_FILES
-        ]
+        for force_recreate, never_loads in ((True, FORCE_RECREATE_FAIL_CLOSED), (False, KEEPS_THE_EXISTING_DATABASE)):
+            for mode in ("native", "external"):
+                supported = mode == "native" or PlatformRegistry.get_adapter_class(case.key).supports_external_tables
+                if supported and case.id not in never_loads and (case.key, mode) not in NOT_REFUSED_FOR_LOCAL_FILES:
+                    name = f"{case.id}-{mode}-{'force' if force_recreate else 'default'}"
+                    params.append(pytest.param(case, mode, force_recreate, id=name))
     return params
 
 
 def list_a_missing_file(case: Case, world: Path) -> Any:
     benchmark = make_benchmark(world, case.spec.region_schema)
-    present, missing = (world / "data" / f"region_{part}.parquet" for part in (1, 2))
+    folder = benchmark.output_dir
+    present, missing = (folder / f"region_{part}.parquet" for part in (1, 2))
     pq.write_table(pa.table({"r_regionkey": pa.array([0], pa.int32())}), present)
     benchmark.tables = {"region": [present, missing]}
     listed = [{"path": path.name, "size_bytes": 1, "row_count": 1} for path in (present, missing)]
     manifest = {"version": 2, "format_preference": ["parquet"], "tables": {"region": {"formats": {"parquet": listed}}}}
-    (world / "data" / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (folder / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     return benchmark
 
 
@@ -1532,12 +1525,15 @@ def test_a_missing_source_file_is_refused_before_a_new_schema_is_created(key, wo
     assert not [event for event in ledger.events if "CREATE SCHEMA" in event.target]
 
 
-@pytest.mark.parametrize("force_recreate", [True, False], ids=["force", "default"])
-@pytest.mark.parametrize(("case", "table_mode"), refusal_params())
+@pytest.mark.parametrize(("case", "table_mode", "force_recreate"), refusal_params())
 def test_a_missing_source_file_changes_nothing(case, table_mode, force_recreate, world, ledger):
     adapter = make_adapter(case, world, ledger, force_recreate=force_recreate)
+    adapter.tuning_enabled = False
     adapter.table_mode = table_mode
-    adapter.validate_external_table_requirements = lambda: None
+    if table_mode == "external":
+        adapter.external_table_action = "create"
+        adapter.validate_external_table_requirements = lambda: None
+        adapter.check_database_exists = lambda **_: force_recreate
     benchmark = list_a_missing_file(case, world)
     adapter.benchmark_instance = benchmark
     files = set(world.rglob("*"))
@@ -1553,17 +1549,48 @@ def test_a_missing_source_file_changes_nothing(case, table_mode, force_recreate,
 
     adapter._validate_database_compatibility = validate
 
-    with pytest.raises((ConfigurationError, RuntimeError, ValueError)) as refusal:
+    with pytest.raises(ConfigurationError, match=r"'region'.*missing.*region_2\.parquet"):
         adapter.open_loaded_database(benchmark)
 
     destroyed = [event for event in ledger.events if event.destructive and event.target.strip().upper() != "DELETE"]
-    assert not destroyed, f"{refusal.value}\n{describe(destroyed)}"
-    refused_earlier = any(reason in str(refusal.value) for reason in EARLIER_REFUSALS)
-    if not refused_earlier and (case.key, table_mode) not in CHECKS_NO_LISTED_FILES:
-        assert "missing or empty" in str(refusal.value)
-        written = [event for event in ledger.events if WRITING_SQL.match(event.target) and event not in inspecting]
-        assert not written, describe(written)
-        assert set(world.rglob("*")) == files
+    written = [event for event in ledger.events if WRITING_SQL.match(event.target) and event not in inspecting]
+    assert not destroyed, describe(destroyed)
+    assert not written, describe(written)
+    assert set(world.rglob("*")) == files
+
+
+CLOUD_FOLDERS = {
+    "bigquery": "gs://bucket/data",
+    "databricks": "dbfs:/Volumes/c/s/v",
+    "databricks-df": "dbfs:/Volumes/c/s/v",
+}
+READS_THE_FOLDER_NOT_THE_LIST = {"motherduck": "its Parquet folder", "snowpark-connect": "its Parquet folder"}
+
+
+@pytest.mark.parametrize("mixed", [False, True], ids=["cloud", "mixed"])
+@pytest.mark.parametrize("case", [case for case in CASE_PARAMS if case.id not in READS_THE_FOLDER_NOT_THE_LIST])
+def test_listed_cloud_files_are_loaded_or_refused(case, mixed, world, ledger, monkeypatch):
+    adapter = make_adapter(case, world, ledger, force_recreate=case.id in KEEPS_THE_EXISTING_DATABASE)
+    adapter.tuning_enabled = False
+    adapter.check_database_exists = lambda **_: False
+    benchmark = make_benchmark(world, case.spec.region_schema)
+    uris = [f"{CLOUD_FOLDERS.get(case.key, 's3://bucket/data')}/region_{part}.parquet" for part in (1, 2)]
+    local = benchmark.output_dir / "region_1.parquet"
+    pq.write_table(pa.table({"r_regionkey": pa.array([0], pa.int32())}), local)
+    benchmark.tables = {"region": [local, uris[1]] if mixed else uris}
+    if case.key == "bigquery":
+        adapter.storage_bucket = "bucket"
+        loaded: list[Any] = []
+        monkeypatch.setattr(adapter, "_load_table_via_cloud_storage", lambda *args: loaded.extend(args[3]) or 1)
+        adapter.open_loaded_database(benchmark)
+        assert uris[1] in loaded
+    elif case.key in CLOUD_FOLDERS and not mixed:
+        adapter.open_loaded_database(benchmark)
+        assert any("COPY INTO" in event.target and "region_" in event.target for event in ledger.events)
+    else:
+        with pytest.raises(ConfigurationError, match=rf"'region'.*cloud file.*{re.escape(uris[1])}"):
+            adapter.open_loaded_database(benchmark)
+        assert not [event for event in ledger.events if WRITING_SQL.match(event.target)]
 
 
 def test_pyspark_force_recreate_drops_existing_database_only_once(world, ledger):

@@ -372,6 +372,18 @@ def test_databricks_loads_staged_files_that_are_not_on_this_machine(tmp_path: Pa
     assert adapter.load_data(benchmark, _connection(), tmp_path)[0] == {"orders": 1}
 
 
+def test_databricks_refuses_a_cloud_table_beside_local_ones(tmp_path: Path) -> None:
+    local = tmp_path / "customer.tbl"
+    local.write_text("1|\n", encoding="utf-8")
+    benchmark = _Benchmark({"customer": [local], "orders": ["dbfs:/Volumes/c/s/v/data/orders_1.tbl"]})
+    connection = _connection()
+
+    with pytest.raises(ConfigurationError, match=r"'orders'.*cloud file.*orders_1\.tbl.*only cloud files"):
+        _databricks(_Loads()).load_data(benchmark, connection, tmp_path)
+
+    assert not connection.cursor.return_value.execute.called
+
+
 def test_bigquery_loads_cloud_files_only_with_a_bucket(tmp_path: Path) -> None:
     benchmark = _Benchmark({"orders": ["gs://bucket/orders_1.tbl"]})
 

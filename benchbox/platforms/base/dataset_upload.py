@@ -13,6 +13,7 @@ from typing import Any, NamedTuple, Protocol
 
 import benchbox
 from benchbox.core.exceptions import ConfigurationError
+from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256, load_manifest, recorded_sha256
 from benchbox.utils.iceberg_layout import is_iceberg_directory, relocate_iceberg_table
 
@@ -254,6 +255,19 @@ def require_source_files(table: str, paths: Sequence[Path]) -> None:
             f"Table '{table}' lists {len(unusable)} source file(s) that are missing or empty: "
             f"{', '.join(unusable[:5])}. Generate the data again, or remove them from the list."
         )
+
+
+def require_native_sources(
+    table: str, listed: Any, *, platform: str, loads_cloud_files: bool, remedy: str = "List local files instead."
+) -> None:
+    paths = listed if isinstance(listed, list) else [listed]
+    cloud = [str(path) for path in paths if is_cloud_path(path)]
+    if cloud and not loads_cloud_files:
+        raise ConfigurationError(
+            f"Table '{table}' lists {len(cloud)} cloud file(s) that this {platform} run cannot load: "
+            f"{', '.join(cloud[:5])}. {remedy}"
+        )
+    require_source_files(table, [Path(path) for path in paths if not is_cloud_path(path)])
 
 
 def table_source_files(table: str, paths: Sequence[Path]) -> tuple[str, list[tuple[Path, str]], Path | None]:

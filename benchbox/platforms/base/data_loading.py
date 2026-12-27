@@ -26,7 +26,7 @@ from typing import Any, Protocol
 
 from benchbox.core.loaded_tables import is_data_loading_skipped
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata, partition_files_by_header
-from benchbox.platforms.base.dataset_upload import require_source_files
+from benchbox.platforms.base.dataset_upload import require_native_sources
 from benchbox.platforms.base.format_capabilities import normalize_platform_key
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import is_cloud_path
@@ -635,13 +635,11 @@ class DataSourceResolver:
             source = checked[2]
         else:
             source = self.locate(benchmark, data_dir)
-        platform = str(self._manifest_source._platform_name or "").strip().lower()
-        if source is not None and self._manifest_source._table_mode != "external" and platform != "databricks":
-            for table, paths in source.tables.items():
-                listed = self._normalize_paths(paths)
-                if platform == "bigquery":
-                    listed = [path for path in listed if not is_cloud_path(path)]
-                require_source_files(table, listed)
+        platform = str(self._manifest_source._platform_name or "")
+        key = normalize_platform_key(platform)
+        if source is not None and self._manifest_source._table_mode != "external" and key != "databricks":
+            for table, listed in source.tables.items():
+                require_native_sources(table, listed, platform=platform, loads_cloud_files=key == "bigquery")
         return source
 
     def locate(self, benchmark: Any, data_dir: Path) -> DataSource | None:
@@ -2472,7 +2470,6 @@ def run_staged_table_loads(
 
 class SchemaHelpersMixin:
     def _calculate_data_size(self, benchmark: Any) -> float:
-        from benchbox.utils.cloud_storage import is_cloud_path
 
         data_dir = getattr(benchmark, "output_dir", None)
         if data_dir is None or is_cloud_path(str(data_dir)):

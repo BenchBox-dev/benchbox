@@ -343,7 +343,8 @@ def test_bigquery_without_a_bucket_refuses_cloud_files_before_the_dataset_change
     benchmark = _dataset(tmp_path)
     benchmark.tables = {"orders": ["gs://b/data/orders_2.tbl"]}
 
-    _refused(lambda: _run(adapter, benchmark))
+    with pytest.raises(ConfigurationError, match=r"'orders'.*cloud file.*gs://b/data/orders_2\.tbl.*storage_bucket"):
+        _run(adapter, benchmark)
 
     assert drops == []
     assert driver.mock_calls == []

@@ -47,7 +47,7 @@ from .base import DriverIsolationCapability, PlatformAdapter
 from .base.data_loading import NO_BENCHMARK, DataSource, resolve_adapter_data_source, resolve_csv_dialect
 from .base.dataset_upload import (
     refuse_ignored_sources,
-    require_source_files,
+    require_native_sources,
     table_source_files,
     upload_benchmark_tables,
 )
@@ -1097,7 +1097,13 @@ class BigQueryAdapter(PlatformAdapter):
 
     def _require_local_sources(self, tables: Mapping[str, Any]) -> None:
         for table_name, file_paths in tables.items():
-            require_source_files(table_name, [Path(path) for path in self._ensure_file_list(file_paths)])
+            require_native_sources(
+                table_name,
+                file_paths,
+                platform=self.platform_name,
+                loads_cloud_files=False,
+                remedy="Set --platform-option storage_bucket=<bucket>, or list local files.",
+            )
 
     def _resolve_data_files(self, benchmark: Any, data_dir: Path) -> Any:
         return resolve_adapter_data_source(self, benchmark, data_dir)
