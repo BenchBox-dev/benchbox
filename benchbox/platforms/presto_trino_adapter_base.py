@@ -310,6 +310,17 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
     def _server_overrides(connection_config: dict[str, Any]) -> dict[str, Any]:
         return {key: connection_config[key] for key in ("host", "port") if connection_config.get(key)}
 
+    def _drop_target(self, connection_config: dict[str, Any]) -> tuple[str, str]:
+        catalog = connection_config.get("catalog")
+        schema = connection_config.get("schema")
+        if catalog is None:
+            catalog = self.catalog
+        if schema is None:
+            schema = self.schema
+        if not self._validate_identifier(catalog) or not self._validate_identifier(schema):
+            raise ValueError(f"Invalid catalog or schema identifier: {catalog}.{schema}")
+        return catalog, schema
+
     def check_server_database_exists(self, **connection_config) -> bool:
         try:
             catalog = connection_config.get("catalog") or self.catalog

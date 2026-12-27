@@ -230,6 +230,40 @@ def _trino_port() -> int:
     return port
 
 
+def test_command_line_load_uses_the_generated_schema(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from click.testing import CliRunner
+
+    from benchbox.cli.main import cli
+
+    port = _trino_port()
+    schema = "tpch_sf001_notuning_noconstraints"
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
+    connection = trino.dbapi.connect(host="localhost", port=port, user="benchbox", catalog="iceberg")
+    try:
+        assert (schema,) not in fetch_rows(connection, "SHOW SCHEMAS FROM iceberg")
+        args = [
+            "run",
+            "--platform",
+            "trino",
+            "--benchmark",
+            "tpch",
+            "--scale",
+            "0.01",
+            "--phases",
+            "generate,load",
+            "--non-interactive",
+        ]
+        for option in (f"port={port}", "catalog=iceberg", "source_catalog=hive"):
+            args.extend(["--platform-option", option])
+        result = CliRunner().invoke(cli, args)
+        assert result.exit_code == 0, result.output
+        assert fetch_rows(connection, f"SELECT count(*) FROM iceberg.{schema}.orders") == [(15000,)]
+        fetch_rows(connection, f"DROP SCHEMA iceberg.{schema} CASCADE")
+    finally:
+        connection.close()
+
+
 @pytest.fixture
 def shared_schema():
     schema = f"benchbox_recreate_{uuid.uuid4().hex[:12]}"

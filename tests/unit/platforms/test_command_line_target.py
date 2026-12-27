@@ -96,3 +96,69 @@ def test_an_explicit_target_is_checked_dropped_and_opened(
     adapter.create_connection(host="their-host", catalog="hive", schema="theirs")
 
     assert targets == dict.fromkeys(targets, {("their-host", "hive", "theirs")})
+
+
+def _adapter_with_recorded_sql(
+    monkeypatch: pytest.MonkeyPatch, platform: str, class_name: str, driver: str
+) -> tuple[Any, MagicMock]:
+    module = importlib.import_module(f"benchbox.platforms.{platform}")
+    connector = MagicMock()
+    monkeypatch.setattr(module, driver, connector)
+    adapter = getattr(module, class_name)(host="own-host", username="u", catalog="hive", schema="own")
+    monkeypatch.setattr(adapter, "_validate_catalog_exists", lambda catalog: catalog)
+    cursor = connector.dbapi.connect.return_value.cursor.return_value
+    cursor.fetchall.return_value = []
+    return adapter, cursor
+
+
+@pytest.mark.parametrize(
+    ("platform", "class_name", "driver"), [("trino", "TrinoAdapter", "trino"), ("presto", "PrestoAdapter", "prestodb")]
+)
+@pytest.mark.parametrize(
+    ("given", "dropped"),
+    [
+        ({}, "hive.own"),
+        ({"host": "their-host"}, "hive.own"),
+        ({"host": "their-host", "catalog": None, "schema": None}, "hive.own"),
+        ({"schema": "theirs"}, "hive.theirs"),
+        ({"catalog": "iceberg", "schema": None}, "iceberg.own"),
+        ({"catalog": "iceberg", "schema": "theirs"}, "iceberg.theirs"),
+    ],
+)
+def test_a_drop_uses_the_configured_target_unless_one_is_given(
+    monkeypatch: pytest.MonkeyPatch,
+    platform: str,
+    class_name: str,
+    driver: str,
+    given: dict[str, Any],
+    dropped: str,
+) -> None:
+    adapter, cursor = _adapter_with_recorded_sql(monkeypatch, platform, class_name, driver)
+
+    adapter.drop_database(**given)
+
+    statements = [call.args[0] for call in cursor.execute.call_args_list]
+    assert [sql.split()[4] for sql in statements if sql.startswith("DROP SCHEMA")] == [dropped]
+
+
+@pytest.mark.parametrize(
+    ("platform", "class_name", "driver"), [("trino", "TrinoAdapter", "trino"), ("presto", "PrestoAdapter", "prestodb")]
+)
+@pytest.mark.parametrize(
+    "given",
+    [
+        {"schema": ""},
+        {"catalog": ""},
+        {"host": "their-host", "catalog": "iceberg", "schema": ""},
+        {"host": "their-host", "catalog": "", "schema": "theirs"},
+    ],
+)
+def test_a_drop_with_an_empty_target_is_refused_before_any_sql(
+    monkeypatch: pytest.MonkeyPatch, platform: str, class_name: str, driver: str, given: dict[str, Any]
+) -> None:
+    adapter, cursor = _adapter_with_recorded_sql(monkeypatch, platform, class_name, driver)
+
+    with pytest.raises(ValueError, match="Invalid catalog or schema identifier"):
+        adapter.drop_database(**given)
+
+    cursor.execute.assert_not_called()
