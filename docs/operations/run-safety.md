@@ -129,8 +129,9 @@ with the benchmark's names stops the run, even if the data is complete. Both ref
 with an earlier version use an empty schema. A marked schema is reloaded on each run. A schema that holds other tables
 is not marked, so a second run there stops too.
 
-This rule does not cover QuestDB. There, every run that loads data replaces the tables that share a name with the
-benchmark's tables, with or without `--force`. Use a database that holds none of your own tables.
+QuestDB applies the same rule to its one database before it drops or creates a table. A complete load from an earlier
+version is still reused; reloading it needs `--force datagen` once, which replaces only this benchmark's tables. While
+the database also holds other tables it is not marked, so each reload there needs `--force datagen`.
 
 ## Generation time estimate
 

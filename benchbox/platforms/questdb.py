@@ -268,6 +268,8 @@ def _http_post(url: str, **kwargs: Any) -> Any:
 
 
 class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
+    marks_server_database = True
+    resets_tables_in_place = True
     plan_capture_phase_eligible = True
     default_service_port = 8812
 
@@ -423,6 +425,13 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
 
         self.skip_database_management = True
         self._table_column_cache: dict[str, frozenset[str]] = {}
+
+    def write_database_marker(self, connection: Any) -> None:
+        if not self.is_dry_run:
+            self._mark_new_server_database(connection)
+
+    def _replacement_advice(self, action: str) -> str:
+        return f" (on QuestDB, another server), or re-run with --force datagen to {action}."
 
     def _table_columns(self, table_name: str) -> frozenset[str] | None:
         if table_name not in self._table_column_cache:
@@ -606,6 +615,8 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
         critical_failures = []
         try:
             if not self.is_dry_run and not getattr(self, "database_was_reused", False):
+                self.benchmark = self.benchmark_instance = benchmark
+                self.write_database_marker(connection)
                 benchmark_tables = getattr(benchmark, "tables", None)
                 candidates = list(benchmark_tables) if isinstance(benchmark_tables, dict) else []
                 candidates.extend(name for stmt in statements for name in [self._extract_table_name(stmt)] if name)

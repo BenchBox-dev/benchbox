@@ -43,7 +43,6 @@ NEVER_REPLACES_NATIVE_TABLES = {
     "SynapseSparkAdapter",
 }
 REPLACES_ONLY_WITH_FORCE = {"DuckLakeAdapter", "GizmoSQLAdapter", "HardchargerAdapter"}
-REPLACES_ON_EVERY_LOAD = {"QuestDBAdapter"}
 
 
 class _ServerAdapter(_TrackingAdapter):
@@ -627,4 +626,4 @@ def test_every_platform_is_guarded_or_listed_with_the_reason_it_is_not() -> None
         if not (adapter.marks_server_database or adapter.guards_unmarked_tables or adapter.database_marker_write_sql)
     }
 
-    assert unguarded == NEVER_REPLACES_NATIVE_TABLES | REPLACES_ONLY_WITH_FORCE | REPLACES_ON_EVERY_LOAD
+    assert unguarded == NEVER_REPLACES_NATIVE_TABLES | REPLACES_ONLY_WITH_FORCE

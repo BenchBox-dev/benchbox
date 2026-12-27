@@ -26,6 +26,11 @@ pytestmark = [
 
 
 @pytest.fixture(autouse=True)
+def _unguarded_schema_creation(monkeypatch):
+    monkeypatch.setattr(QuestDBAdapter, "write_database_marker", lambda self, connection: None)
+
+
+@pytest.fixture(autouse=True)
 def _no_ilp_timestamp_columns(monkeypatch):
     monkeypatch.setattr(QuestDBAdapter, "_ilp_timestamp_columns", lambda self, table_name, designated: frozenset())
 
