@@ -123,15 +123,21 @@ def _pandas_string_columns(
     return string_columns
 
 
-def _pandas_decimal_types(names: list[str] | None, column_types: list[str] | None) -> dict[str, Any]:
+def _pandas_exact_types(
+    names: list[str] | None, column_types: list[str] | None
+) -> tuple[dict[str, Any], dict[str, Any]]:
     if not names or not column_types or len(column_types) != len(names):
-        return {}
+        return {}, {}
     import pyarrow as pa
 
     from benchbox.utils.format_converters.base import ArrowTypeMapper
 
     kinds = {name: ArrowTypeMapper.map_sql_type_to_arrow(str(kind)) for name, kind in zip(names, column_types) if kind}
-    return {name: loaded_decimal(kind) for name, kind in kinds.items() if pa.types.is_decimal(kind)}
+    decimals = {name: loaded_decimal(kind) for name, kind in kinds.items() if pa.types.is_decimal(kind)}
+    if not decimals:
+        return {}, {}
+    nullable = pd.ArrowDtype(pa.int64())
+    return decimals, {name: nullable for name, kind in kinds.items() if pa.types.is_integer(kind)}
 
 
 def _coerce_date_columns(df: PandasDF, date_columns: list[str]) -> PandasDF:
@@ -264,7 +270,7 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
         }
         date_columns: list[str] = []
         string_columns: list[str] = []
-        decimal_types = _pandas_decimal_types(names, column_types)
+        decimal_types, integer_types = _pandas_exact_types(names, column_types)
 
         if names:
             read_kwargs["names"] = names
@@ -276,6 +282,7 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
                 **dict.fromkeys(string_columns, "str"),
                 **dict.fromkeys(date_columns, "object"),
                 **dict.fromkeys(decimal_types, "string[pyarrow]"),
+                **integer_types,
             }
 
         if null_marker is not None and names and has_trailing_delimiter(path, delimiter, names):

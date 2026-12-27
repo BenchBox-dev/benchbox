@@ -48,7 +48,7 @@ from benchbox.core.execution_engine import (
 )
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.removed_options import reject_removed_keywords
-from benchbox.platforms.dataframe.pandas_df import _pandas_decimal_types, _pandas_string_columns
+from benchbox.platforms.dataframe.pandas_df import _pandas_exact_types, _pandas_string_columns
 from benchbox.platforms.dataframe.pandas_family import (
     PandasFamilyAdapter,
 )
@@ -466,13 +466,14 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
             read_kwargs["header"] = None
 
         string_columns: list[str] = []
-        decimal_types = _pandas_decimal_types(names, column_types)
+        decimal_types, integer_types = _pandas_exact_types(names, column_types)
         if names:
             read_kwargs["names"] = names
             string_columns = _pandas_string_columns(names, column_types, set())
             read_kwargs["dtype"] = {
                 **dict.fromkeys(string_columns, "object"),
                 **dict.fromkeys(decimal_types, "string[pyarrow]"),
+                **integer_types,
             }
 
         if null_marker is not None and names and has_trailing_delimiter(path, delimiter, names):
