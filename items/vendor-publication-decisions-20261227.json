@@ -15,6 +15,14 @@
       "session": "6fe0a120caa549a79fd95a337149a005",
       "source": "Owner selection in the independent notice review choice dialog, 2026-12-27",
       "text": "“Prepare a detailed tracker plan and decision gates for the recommendation. No implementation yet.”"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "id": 2,
+      "kind": "question",
+      "recorded_at": "2026-12-27T17:13:57Z",
+      "session": "6fe0a120caa549a79fd95a337149a005",
+      "text": "Which vendor-specific notice, consent, publication authority, historical and replication rules should supersede the existing rules, and which changes may proceed? Obtain the decisions separately before implementation."
     }
   ],
   "description": "The 2026-11-17 mandatory-field rule treats three different contracts alike. Read D1–D6 and the current governing terms (including order form, purchase route and effective date); separate contractual obligations from project safeguards. No policy change is authorized by this task. Get a separate owner decision per tradeoff and cite the provision and owner source. Escalate conflicting or uncertain contract rights rather than treating silence as permission.",
@@ -49,6 +57,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "331a502ceb5d4e2db9865ca670c59b28",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:13:57Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "aff902cd8bbc4cb3b8045798a7317bff",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
