@@ -4,6 +4,7 @@
     "Every configured rewrite is resolved by the test, and removing one fails it.",
     "postgres, postgresql, pg and pgsql all require the six variants; pg-duckdb still does not."
   ],
+  "closing_note": "BenchBox #5425 merged at 91a689d72e83. Only bounded average differences pass for DataFusion 1_v4 and 1_v7. Registry checks resolve production rewrite names, including strptime_to_ntz_parse. Cross-engine CI also covers the loader and translator. Ordinary PostgreSQL and all four aliases require the six window variants, unlike the extension engines. Linux preflight: 8,882 tests passed; separate PostgreSQL 16.15 SF 0.1 proof: all 220 variants, no divergence.",
   "context": "2026-12-26: PR 5425 holds the change. PostgreSQL proof was a local run against a temporary PostgreSQL 16.15 server: 220 variants, 0 divergences at SF 0.1. CI does not run that comparison.",
   "description": "The DataFusion exemption for 1_v4 and 1_v7 is by query ID, so any wrong result passes. The registry test misses strptime_to_ntz_parse, which production uses. The cross-engine CI trigger ignores benchbox/_vendor/__init__.py and utils/dialect_utils.py. PostgreSQL equivalence excludes six variants it can run, and the validator accepts postgres results without them. Guardrails: no skipped tests, loosened limits or bypassed checks; no live drops outside BenchBox-owned test databases.",
   "sessions": [
@@ -30,6 +31,15 @@
       "generation": "0dabc2549e7c4ba3814ce99f40943cce",
       "op": "take",
       "op_id": "63a6c8fade604dc4a2e4ee56776dd7fa",
+      "session_id": "6c4c915fc9da4ad6a7a514f6792341b8"
+    },
+    {
+      "actor": "sqlglot-review-closeout",
+      "at": "2026-12-27T16:30:04Z",
+      "client": "omp-coding-agent",
+      "generation": "0dabc2549e7c4ba3814ce99f40943cce",
+      "op": "finish",
+      "op_id": "c23075a5fedf4dd59101661df23e2c3e",
       "session_id": "6c4c915fc9da4ad6a7a514f6792341b8"
     }
   ]
