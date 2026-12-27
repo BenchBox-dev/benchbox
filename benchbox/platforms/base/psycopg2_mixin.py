@@ -80,11 +80,7 @@ class PsycopgConnectionMixin:
                 self.logger.debug(f"Error closing connection: {e}")
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
-        try:
-            cursor = connection.cursor()
-        except Exception as e:
-            self.logger.warning(f"Failed to get existing tables: {e}")
-            return []
+        cursor = connection.cursor()
         try:
             cursor.execute(
                 """
@@ -94,10 +90,6 @@ class PsycopgConnectionMixin:
                 """,
                 (self.schema,),
             )
-            result = cursor.fetchall()
-            return [row[0].lower() for row in result]
-        except Exception as e:
-            self.logger.warning(f"Failed to get existing tables: {e}")
-            return []
+            return [row[0].lower() for row in cursor.fetchall()]
         finally:
             cursor.close()

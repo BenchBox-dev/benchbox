@@ -125,7 +125,7 @@ def find_latest_result(
     return candidates[0][0]
 
 
-def load_result_file(filepath: Path | str) -> tuple[BenchmarkResults, dict[str, Any]]:
+def load_result_file(filepath: Path | str, *, include_plans: bool = True) -> tuple[BenchmarkResults, dict[str, Any]]:
     filepath_obj = Path(filepath) if isinstance(filepath, str) else filepath
 
     if not filepath_obj.exists():
@@ -146,7 +146,7 @@ def load_result_file(filepath: Path | str) -> tuple[BenchmarkResults, dict[str, 
     if not version_decision.accepted:
         raise UnsupportedSchemaError(version_decision.error_message())
 
-    plans_data, plans_load_error = _load_companion_file(filepath_obj, ".plans.json")
+    plans_data, plans_load_error = load_plans_companion(filepath_obj, data) if include_plans else (None, None)
     tuning_data, _tuning_load_error = _load_companion_file(filepath_obj, ".tuning.json")
     applied_data, _applied_load_error = _load_companion_file(filepath_obj, ".applied.json")
 
@@ -160,10 +160,32 @@ def load_result_file(filepath: Path | str) -> tuple[BenchmarkResults, dict[str, 
     return result, data
 
 
-def _load_companion_file(main_file: Path, suffix: str) -> tuple[dict[str, Any] | None, str | None]:
+def companion_path_for(main_file: Path, suffix: str) -> Path:
     name = main_file.name
     companion_name = name[: -len(".json")] + suffix if name.endswith(".json") else name + suffix
-    companion_path = main_file.with_name(companion_name)
+    return main_file.with_name(companion_name)
+
+
+def load_plans_companion(main_file: Path, data: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
+    plans, error = _load_companion_file(main_file, ".plans.json")
+    if plans is None:
+        return None, error
+    run = data.get("run")
+    run_id = run.get("id") if isinstance(run, dict) else None
+    plans_run_id = plans.get("run_id") if isinstance(plans, dict) else None
+    if not isinstance(plans, dict):
+        problem = "plans companion is not a JSON object"
+    elif run_id and plans_run_id and str(plans_run_id) != str(run_id):
+        problem = f"plans belong to run {plans_run_id}, not result run {run_id}"
+    else:
+        return plans, None
+    error = f"{companion_path_for(main_file, '.plans.json').name}: {problem}"
+    logger.warning("Plans companion refused: %s", error)
+    return None, error
+
+
+def _load_companion_file(main_file: Path, suffix: str) -> tuple[dict[str, Any] | None, str | None]:
+    companion_path = companion_path_for(main_file, suffix)
 
     if not companion_path.exists():
         return None, None
@@ -337,7 +359,6 @@ def reconstruct_benchmark_results(
     system_profile = _extract_system_profile(environment_section)
     execution_environment = _extract_execution_environment(environment_section)
     cost_summary = _extract_cost_summary(data.get("cost", {}), data.get("normalized_cost"), summary_section.get("cost"))
-    plans_captured, plan_failures = _extract_plans_info(plans_data)
 
     queries_counts = summary_section.get("queries", {})
     benchmark_id, scale_factor = _recorded_benchmark(benchmark_section)
@@ -400,8 +421,7 @@ def reconstruct_benchmark_results(
         applied_ledger_hash=_extract_applied_ledger_hash(platform_section, applied_data),
         effective_session_config=platform_section.get("effective_session_config"),
         failed_task_attempts=_failed_task_attempts(execution_section),
-        query_plans_captured=plans_captured,
-        plan_capture_failures=plan_failures,
+        **_plan_capture_fields(plans_data),
         cost_summary=cost_summary,
         execution_phases=execution_phases,
         native_comparison=native_comparison,
@@ -751,10 +771,13 @@ def _extract_cost_summary(
     return summary
 
 
-def _extract_plans_info(plans_data: dict[str, Any] | None) -> tuple[int, int]:
-    if not plans_data:
-        return 0, 0
-    return plans_data.get("plans_captured", 0), plans_data.get("capture_failures", 0)
+def _plan_capture_fields(plans_data: dict[str, Any] | None) -> dict[str, Any]:
+    plans_data = plans_data or {}
+    return {
+        "query_plans_captured": plans_data.get("plans_captured", 0),
+        "plan_capture_failures": plans_data.get("capture_failures", 0),
+        "plan_capture_errors": [dict(error) for error in plans_data.get("errors") or [] if isinstance(error, dict)],
+    }
 
 
 def _reconstruct_query_results(
@@ -792,12 +815,7 @@ def _reconstruct_query_results(
                 result["error_type"] = error.get("type")
                 result["error_message"] = error.get("message")
 
-        _attach_plan(
-            result,
-            _lookup_plan_entry(plan_entries, query_id, q.get("stream", 0), q.get("test_type"), q.get("run")),
-            iteration=q.get("iter"),
-            run_type=q.get("run_type"),
-        )
+        _attach_plan(result, plan_entry_for_execution(plan_entries, q))
         results.append(result)
 
     for error in errors_list:
@@ -817,6 +835,24 @@ def _reconstruct_query_results(
     return results
 
 
+def plan_entry_for_execution(plan_entries: dict[str, Any], row: dict[str, Any]) -> dict[str, Any] | None:
+    entry = _lookup_plan_entry(plan_entries, row.get("id"), row.get("stream", 0), row.get("test_type"), row.get("run"))
+    if entry and _plan_binds(entry, row.get("iter"), row.get("run_type"), row.get("stream", 0)):
+        return entry
+    return None
+
+
+def _plan_binds(entry: dict[str, Any], iteration: Any, run_type: Any, stream: Any = None) -> bool:
+    recorded_iteration = entry.get("iteration")
+    if recorded_iteration is not None:
+        if iteration is not None and recorded_iteration != iteration:
+            return False
+        if stream is not None and entry.get("stream") is not None and str(entry["stream"]) != str(stream):
+            return False
+    recorded_run_type = entry.get("run_type")
+    return not (recorded_run_type and run_type and recorded_run_type != run_type)
+
+
 def _attach_plan(
     result: dict[str, Any],
     plan_entry: dict[str, Any] | None,
@@ -824,13 +860,7 @@ def _attach_plan(
     iteration: Any = None,
     run_type: Any = None,
 ) -> None:
-    if not plan_entry:
-        return
-    recorded_iteration = plan_entry.get("iteration")
-    if recorded_iteration is not None and iteration is not None and recorded_iteration != iteration:
-        return
-    recorded_run_type = plan_entry.get("run_type")
-    if recorded_run_type and run_type and recorded_run_type != run_type:
+    if not plan_entry or not _plan_binds(plan_entry, iteration, run_type):
         return
 
     if plan_entry.get("capture_time_ms") is not None:
@@ -898,6 +928,15 @@ def _lookup_plan_entry(
 
 def iter_query_results(results: Any) -> list[dict[str, Any]]:
     return list(getattr(results, "query_results", None) or [])
+
+
+def find_plan_execution(results: Any, query_id: str) -> dict[str, Any] | None:
+    target = normalize_query_id(query_id)
+    matches = [qr for qr in iter_query_results(results) if normalize_query_id(qr.get("query_id", "")) == target]
+    return next(
+        (qr for qr in matches if qr.get("query_plan") is not None or qr.get("query_plan_raw") is not None),
+        matches[0] if matches else None,
+    )
 
 
 _RECONSTRUCTED_PHASES = frozenset(

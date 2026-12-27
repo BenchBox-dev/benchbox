@@ -2026,10 +2026,11 @@ def _refuse_unsupported_request(
 ) -> tuple[Any, bool, str | None]:
     if getattr(benchmark_config, "test_execution_type", "standard") == "data_only":
         return platform_adapter, False, None
-    from benchbox.core.run_service import refuse_organized_parquet
+    from benchbox.core.run_service import refuse_organized_parquet, refuse_unsupported_pgvector_input
 
     refuse_organized_parquet(platform_name, benchmark)
     options = getattr(benchmark_config, "options", {}) or {}
+    refuse_unsupported_pgvector_input(platform_name, benchmark, options, getattr(benchmark_config, "queries", None))
     if table_mode != "external" and not options.get("table_format"):
         return platform_adapter, False, None
     platform_adapter, _ = configure_adapter(platform_adapter)

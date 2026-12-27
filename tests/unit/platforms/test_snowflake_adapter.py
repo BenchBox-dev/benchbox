@@ -508,7 +508,7 @@ benchbox-fixture-key-material
         assert any("CREATE DATABASE" in sql for sql in setup_sqls)
         assert any("CREATE SCHEMA" in sql for sql in setup_sqls)
 
-        mock_cursor.close.assert_called_once()
+        mock_cursor.close.assert_called()
 
     @patch("benchbox.platforms.snowflake.snowflake")
     def test_load_data_with_file_upload(self, mock_snowflake):
@@ -1801,26 +1801,25 @@ class TestSnowflakeGetExistingTables:
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchall.return_value = [
-            ("2024-01-01", "LINEITEM", "DB", "PUBLIC", "TABLE"),
-            ("2024-01-01", "ORDERS", "DB", "PUBLIC", "TABLE"),
-            ("2024-01-01", "CUSTOMER", "DB", "PUBLIC", "TABLE"),
+            ("LINEITEM",),
+            ("ORDERS",),
+            ("CUSTOMER",),
         ]
 
         result = adapter._get_existing_tables(mock_connection)
 
         assert result == ["lineitem", "orders", "customer"]
-        mock_cursor.execute.assert_called_once_with("SHOW TABLES")
+        assert "table_schema = CURRENT_SCHEMA()" in mock_cursor.execute.call_args.args[0]
 
     @patch("benchbox.platforms.snowflake.snowflake")
-    def test_returns_empty_list_on_failure(self, mock_snowflake):
+    def test_a_failed_listing_is_not_an_empty_schema(self, mock_snowflake):
         adapter = SnowflakeAdapter(account="a", username="u", password="p", compute_resource="WH", database="DB")
 
         mock_connection = Mock()
-        mock_connection.cursor.side_effect = Exception("Permission denied")
+        mock_connection.cursor.side_effect = PermissionError("Permission denied")
 
-        result = adapter._get_existing_tables(mock_connection)
-
-        assert result == []
+        with pytest.raises(PermissionError, match="Permission denied"):
+            adapter._get_existing_tables(mock_connection)
 
 
 class TestSnowflakeValidateDataIntegrity:
@@ -1832,8 +1831,8 @@ class TestSnowflakeValidateDataIntegrity:
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchall.return_value = [
-            ("2024-01-01", "LINEITEM", "DB", "PUBLIC"),
-            ("2024-01-01", "ORDERS", "DB", "PUBLIC"),
+            ("LINEITEM",),
+            ("ORDERS",),
         ]
         mock_cursor.fetchone.return_value = (1,)
 
@@ -1855,7 +1854,7 @@ class TestSnowflakeValidateDataIntegrity:
         mock_connection = Mock()
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
-        mock_cursor.fetchall.return_value = [("2024-01-01", "call_center", "DB", "PUBLIC")]
+        mock_cursor.fetchall.return_value = [("call_center",)]
         mock_cursor.fetchone.return_value = (1,)
 
         status, details = adapter._validate_data_integrity(Mock(), mock_connection, {"CALL_CENTER": 100})

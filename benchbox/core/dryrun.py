@@ -913,6 +913,11 @@ class DryRunExecutor:
             },
         }
 
+        if unified_config.platform_optimizations.hnsw_settings:
+            tuning_dict["platform_optimizations"]["hnsw_settings"] = dict(
+                unified_config.platform_optimizations.hnsw_settings
+            )
+
         for field_name, owning_platform in DryRunExecutor._PLATFORM_SPECIFIC_OPTIMIZATION_FIELDS.items():
             if platform_key == owning_platform:
                 tuning_dict["platform_optimizations"][field_name] = getattr(

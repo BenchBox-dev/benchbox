@@ -10,7 +10,10 @@ WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
   AND left(n.nspname, 3) <> 'pg_'
   AND left(n.nspname, 12) <> '_timescaledb'
   AND n.nspname NOT IN ('information_schema', 'catalog_history')
-  AND NOT (n.nspname = %s AND c.relkind IN ('r', 'p'))
+  AND NOT (n.nspname = %s AND c.relkind IN ('r', 'p') AND EXISTS (
+    SELECT 1 FROM information_schema.tables t
+    WHERE t.table_schema = n.nspname AND t.table_name = c.relname
+  ))
 """
 _NOT_EXTENSION_OWNED = """
   AND NOT EXISTS (

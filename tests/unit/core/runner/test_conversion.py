@@ -100,6 +100,19 @@ def test_update_manifest_with_results_adds_target_format_and_preference(tmp_path
     assert manifest.format_preference[0] == "parquet"
 
 
+def test_partitioned_conversion_produces_a_reusable_manifest(tmp_path):
+    path = tmp_path / MANIFEST_FILENAME
+    (tmp_path / "customer.tbl").write_bytes(b"1|Europe|\n")
+    conv_module.write_manifest(_build_manifest_with_tbl(), path)
+    columns = [{"name": "id", "type": "INTEGER"}, {"name": "region", "type": "VARCHAR"}]
+    FormatConversionOrchestrator().convert_benchmark_tables(
+        path, tmp_path, "parquet", {"customer": {"columns": columns}}, ConversionOptions(partition_cols=["region"])
+    )
+    data = json.loads(path.read_bytes())
+    (entry,) = data["tables"]["customer"]["formats"]["parquet"]
+    assert runner._validate_manifest_entry(entry, tmp_path, "customer")
+
+
 def test_convert_benchmark_tables_happy_path(monkeypatch, tmp_path):
     manifest = _build_manifest_with_tbl()
     source_file = tmp_path / "customer.tbl"

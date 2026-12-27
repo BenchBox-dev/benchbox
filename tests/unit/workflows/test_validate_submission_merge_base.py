@@ -88,6 +88,29 @@ def test_diffs_after_the_resolve_step_see_the_bundle_a_pr_adds(tmp_path: Path) -
     assert "results-data/bundles/added.json" in output.splitlines()
 
 
+def test_an_older_event_base_moves_the_validator_checkout_to_the_merge_parent(tmp_path: Path) -> None:
+    skip_without_posix_shell()
+    script = (
+        f"export GITHUB_ENV={tmp_path.as_posix()}/env GITHUB_OUTPUT={tmp_path.as_posix()}/out\n"
+        f"{ORIGIN_SETUP}"
+        'git checkout -q --detach "$BASE~1"\n'
+        'export BASE_SHA_INPUT="$(git rev-parse HEAD)"\n'
+        "export PR_NUMBER=7\n"
+        "export HEAD_SHA=$HEAD_SHA\n"
+        f"( {_resolve_step()} )\n"
+        'echo "parent=$BASE"\n'
+        'echo "checkout=$(git rev-parse HEAD)"\n'
+        'grep "^BASE_SHA=" "$GITHUB_ENV"\n'
+    )
+    run = run_posix_shell(script, capture_output=True, encoding="utf-8", errors="replace", cwd=tmp_path)
+    printed = dict(
+        line.split("=", 1) for line in run.stdout.splitlines() if line.startswith(("parent=", "checkout=", "BASE_SHA="))
+    )
+
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert printed["checkout"] == printed["BASE_SHA"] == printed["parent"]
+
+
 def test_resolve_step_fails_when_the_pr_shares_no_history_with_its_base(tmp_path: Path) -> None:
     returncode, output = _run(tmp_path, "8")
 

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Converting or regenerating data no longer treats an entire Delta, DuckLake, Iceberg or partitioned Parquet folder as safe to replace. BenchBox keeps files it cannot verify, including existing Iceberg metadata. If BenchBox names a file in an older converted dataset, move the affected table folders aside once and rerun, or generate into a fresh directory."
+    }
+  ]
+}
