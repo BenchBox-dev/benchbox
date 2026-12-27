@@ -7,7 +7,14 @@
     "All seven premature option-resolution cases (CLI codec before tuning/layout/interactive, TPC-DI table_format mutation, runner pre-gen format check including load_only, plain decimal Parquet refusal before generation, DataFrame memory guard ordering, Delta/Iceberg manifest compression, dryrun codec) are resolved through one effective-options pass (tests).",
     "Pull request merged with required CI and hosted review, with changelog fragments for user-visible changes."
   ],
-  "context": "Origin: 2026-12-26 native datagen adversarial review (D2, D10, S2) and Owner Decision A2. Measured on develop 2994c18387: organized reuse hashes single-threaded twice per run (~5.4-10.8s at SF 10), DataFrame _compute_source_hash hashes every source file on cache hits (~1.2-3.4s at SF 10), and a single reuse+load reads _datagen_manifest.json 12-16 times. Consolidates invalid-layout-request-discards-good-data-20261225 and quick-restart-keeps-codec-20261225. Coordinates guide wording update in native-site-guide-accuracy-20261226.\n\nPrerequisites #5396 and #5415 merged. Earlier review addressed same-size repair, read-only stamped table digests, compression outside organized tables, lazy source validation and saved TPC-DI inputs. The separate data-loss correction landed in #5449. The prior reuse branch cf1afc9f57 passed Linux preflight after 406 TPC-DI/CLI checks, but #5448 changed the lifecycle before PR opening. Original branch kept unchanged.\n\nIntegrated on fix/native-reuse-and-verification at 58b25e2ab0, parent c5ec8b9268. Preserved the pgvector guard before adapter configuration; 1610 focused tests and 300 final caller tests passed. Cloud preflight pending. Keep package PR unarmed through release clearance.\n\nHosted preflight receipt e1a2d1328ec354c6bea8395d7938c70f8b8e1569 and https://github.com/BenchBox-dev/BenchBox/pull/5456 opened on 58b25e2ab0, not armed. Advisory review notes a stale digest guarantee in adr-benchbox-datagen.md:537. Existing checks can finish, but no new push or cloud run during release #5439 and UAT.",
+  "acceptance_met": [
+    "Instrumented reuse runs of plain TBL, plain Parquet, organized Parquet, organized Delta/Iceberg, DataFrame cache hit, and verified part-set load perform zero data-file content reads or file_sha256 calls (tests; fail on develop).",
+    "Copying a generated dataset to a new directory (changing mtime_ns) still reuses the dataset without regenerating; modifying a DataFrame cache source file invalidates the derived cache (tests).",
+    "Opt-in digest verification (--verify-digests or --verify-parts) still hashes files and detects same-size corruption; unverified part sets still require --verify-parts before loading (tests).",
+    "Invalid layout requests fail before writing the generation-in-progress marker so existing datasets remain reusable, and quick-restart restores saved codecs or emits one clear note for older saved runs (tests).",
+    "All seven premature option-resolution cases (CLI codec before tuning/layout/interactive, TPC-DI table_format mutation, runner pre-gen format check including load_only, plain decimal Parquet refusal before generation, DataFrame memory guard ordering, Delta/Iceberg manifest compression, dryrun codec) are resolved through one effective-options pass (tests)."
+  ],
+  "context": "Origin: 2026-12-26 native datagen adversarial review (D2, D10, S2) and Owner Decision A2. Measured on develop 2994c18387: organized reuse hashes single-threaded twice per run (~5.4-10.8s at SF 10), DataFrame _compute_source_hash hashes every source file on cache hits (~1.2-3.4s at SF 10), and a single reuse+load reads _datagen_manifest.json 12-16 times. Consolidates invalid-layout-request-discards-good-data-20261225 and quick-restart-keeps-codec-20261225. Coordinates guide wording update in native-site-guide-accuracy-20261226.\n\nPrerequisites #5396 and #5415 merged. Earlier review addressed same-size repair, read-only stamped table digests, compression outside organized tables, lazy source validation and saved TPC-DI inputs. The separate data-loss correction landed in #5449. The prior reuse branch cf1afc9f57 passed Linux preflight after 406 TPC-DI/CLI checks, but #5448 changed the lifecycle before PR opening. Original branch kept unchanged.\n\nIntegrated on fix/native-reuse-and-verification at 58b25e2ab0, parent c5ec8b9268. Preserved the pgvector guard before adapter configuration; 1610 focused tests and 300 final caller tests passed. Cloud preflight pending. Keep package PR unarmed through release clearance.\n\nHosted preflight receipt e1a2d1328ec354c6bea8395d7938c70f8b8e1569 and https://github.com/BenchBox-dev/BenchBox/pull/5456 opened on 58b25e2ab0, not armed. Advisory review notes a stale digest guarantee in adr-benchbox-datagen.md:537. Existing checks can finish, but no new push or cloud run during release #5439 and UAT.\n\n#5456 at 58b25e2ab0 passed preflight. Hosted review D1–D3 all accepted: the ADR and two pending notes promised data-file hashing during reuse. Corrected the current behavior and copied Iceberg exception locally at bcfdf6d576add3e9d890a4a6d7b1dfccddde52f5. make changelog-check docs-check passed. The published head still contains the old wording. Do not push or rerun hosted CI until release lead clearance. If 0.6.1 consumes the two earlier fragments, do not recreate them; preserve the accurate 0.6.1 history and carry the changed contract in feat-native-reuse-effective-options.json. Fresh hosted review and merge still required.",
   "decisions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
@@ -293,6 +300,14 @@
       "generation": "847b42ccdbce4e2788f0f796d95e5d93",
       "op": "take",
       "op_id": "ec5af3b8f84e4abb84a2ffcdb082b39d",
+      "session_id": "80b83fb119bc4698ba83e0eeca645b10"
+    },
+    {
+      "actor": "native-generation-takeover-75d0c3eb",
+      "at": "2026-12-27T05:10:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4b2a100d74cd4cae9dd20154e652af65",
       "session_id": "80b83fb119bc4698ba83e0eeca645b10"
     }
   ]
