@@ -8,6 +8,7 @@
   "acceptance_met": [
     "Merged on hosted SHIP and green required CI, and the next natural nightly CedarDB and Sunday qualification runs pass or their failures are mapped."
   ],
+  "closing_note": "Merged #5256 ea041899c0 and site #474 db5b5d2af0. First subsequent scheduled nightly 51484328715 executed the full-spec CedarDB TPC-DS SF1 cell successfully. Scheduled run 52148454315 completed both qualified engines with exactly 103 distinct passing gates each and a guarded pandas zero. These prove compatibility of the stock statements, not that every erroneous value will be caught. The near-boundary SQL rank regression in the cross-surface fallback is separately addressed by #5472.",
   "context": "Found by the independent review of the qualification replay change.\n\nBranch fix/limit-boundary-tie-rule at 71b67f1e3c; the guess is deleted. Independent review: the old rule accepted 110 of 2,421 corrupted official answers, the new code none; all eight findings fixed. SF 1: no statement lost its pass; 15 cross-surface gates pass. Public page change ready in benchbox-site (docs/tpcds-display-precision-limit-statements, 7916d29674); publish after the BenchBox PR merges.\n\nPR #5256 at a915ce1b0c: local review SHIP. SF 1 on this head: Polars and DataFusion 206 of 206 in the independent replay; tpcds, clickbench, read_primitives and vector_search gates exit 0. Waiting for hosted review and CI.\n\nPR #5256 merged 2026-12-23 as ea041899c0. Public page PR opened in benchbox-site against next. Remaining: that page merged, the next nightly CedarDB run, and Sunday's qualification run (2026-12-27).\n\nbenchbox-site #474 merged as db5b5d2af0. Remaining: next nightly CedarDB and Sunday's qualification run.",
   "decisions": [
     {
@@ -85,6 +86,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7521222e6d3340afbd1aacef169b5898",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-27T18:03:04Z",
+      "client": "omp-coding-agent",
+      "generation": "e3051c6c99ac41efa33d5d0f4c09be8a",
+      "op": "finish",
+      "op_id": "c33350497874408ba36aea028ad2bd47",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
