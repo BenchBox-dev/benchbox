@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+from contextlib import ExitStack
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -120,7 +121,10 @@ class FormatConversionOrchestrator:
         schemas: dict[str, dict[str, Any]],
         options: ConversionOptions | None = None,
     ) -> dict[str, ConversionResult]:
-        with dataset_lock(output_dir):
+        target_dir = (options.output_dir if options else None) or output_dir
+        with ExitStack() as locks:
+            for directory in sorted({output_dir.resolve(), target_dir.resolve()}):
+                locks.enter_context(dataset_lock(directory))
             return self._convert_tables(manifest_path, output_dir, target_format, schemas, options)
 
     def _convert_tables(

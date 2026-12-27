@@ -288,6 +288,22 @@ def test_two_conversions_share_one_dataset(tmp_path: Path) -> None:
     assert {"tbl", "parquet", "delta"} <= formats.keys()
 
 
+def test_an_export_waits_for_the_run_that_writes_its_target_folder(tmp_path: Path) -> None:
+    source, target = tmp_path / "data", tmp_path / "export"
+    _dataset(source)
+    target.mkdir()
+    export = threading.Thread(target=_convert, args=(source, "parquet", target))
+
+    with generation_marker.dataset_lock(target):
+        export.start()
+        export.join(timeout=0.5)
+        assert export.is_alive()
+        assert not (target / "orders.parquet").exists()
+    export.join(timeout=30)
+
+    assert (target / "orders.parquet").is_file()
+
+
 def test_an_independent_thread_waits_but_a_nested_call_does_not(tmp_path: Path) -> None:
     entered, order = threading.Event(), []
 

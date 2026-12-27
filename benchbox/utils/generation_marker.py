@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -11,6 +12,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 GENERATION_IN_PROGRESS_MARKER = ".benchbox-generation-in-progress"
+_LOCK_POLL_SECONDS = 0.2
 
 _lock = threading.Lock()
 _active: dict[Path, tuple[int, bool]] = {}
@@ -38,7 +40,7 @@ def generation_in_progress(data_dir: Any) -> bool:
 
 @contextmanager
 def dataset_lock(data_dir: Any) -> Iterator[None]:
-    from benchbox.utils.host_lock import lock_exclusive, try_lock, unlock
+    from benchbox.utils.host_lock import try_lock, unlock
     from benchbox.utils.part_publication import open_lock_file
 
     directory = _local_directory(data_dir)
@@ -49,7 +51,8 @@ def dataset_lock(data_dir: Any) -> Iterator[None]:
     with open_lock_file(directory, "generation") as lock:
         if not try_lock(lock.fileno()):
             logger.warning("Another BenchBox run is writing %s. Waiting for it to finish.", directory)
-            lock_exclusive(lock.fileno())
+            while not try_lock(lock.fileno()):
+                time.sleep(_LOCK_POLL_SECONDS)
         held.add(directory)
         try:
             yield
