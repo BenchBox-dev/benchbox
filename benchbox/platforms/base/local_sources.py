@@ -65,9 +65,17 @@ def _folder_files(table: str, path: Path) -> list[Path]:
     files = [entry for entry in sorted(path.iterdir()) if not _is_sidecar(entry)]
     if not files:
         raise ConfigurationError(f"Table '{table}' lists the folder {path}, which holds no data files.")
-    unknown = [entry for entry in files if get_data_extension(entry) is None and not entry.is_dir()]
+    unknown = [entry for entry in files if not _is_data_shard(entry) and not entry.is_dir()]
     refuse_ignored_sources(table, "data files", unknown)
     return files
+
+
+def _is_data_shard(path: Path) -> bool:
+    for suffix in reversed(path.suffixes):
+        if suffix[1:].isdecimal() or is_compression_extension(suffix):
+            continue
+        return is_data_format_extension(suffix)
+    return False
 
 
 def _refuse_unreadable_compression(table: str, paths: list[Path]) -> None:

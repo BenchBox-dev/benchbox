@@ -173,6 +173,20 @@ def test_local_external_mode_refuses_a_folder_holding_a_file_it_would_leave_out(
 
 
 @LOCAL_READERS
+@pytest.mark.parametrize("name", ["part-0.parquet.bak", "part-0.parquet.tmp", "orders.csv.bak", "orders.csv.md5"])
+def test_local_external_mode_refuses_backup_and_checksum_files(tmp_path: Path, engine: str, name: str) -> None:
+    folder = tmp_path / "orders"
+    if ".parquet." in name:
+        shard = _parquet(folder / "part-0.parquet", 1)
+    else:
+        shard = _csv(folder / "orders.csv", 1)
+    (folder / name).write_bytes(shard.read_bytes())
+
+    with pytest.raises(ConfigurationError, match=rf"'orders'.*{name}"):
+        _load_locally(engine, "external", [folder], tmp_path)
+
+
+@LOCAL_READERS
 def test_local_external_mode_refuses_a_folder_listed_with_its_own_file(tmp_path: Path, engine: str) -> None:
     folder = tmp_path / "orders"
     shard = _parquet(folder / "orders.parquet")
@@ -185,13 +199,13 @@ def test_local_external_mode_refuses_a_folder_listed_with_its_own_file(tmp_path:
 @LOCAL_READERS
 def test_local_external_mode_reads_every_file_of_a_plain_folder(tmp_path: Path, engine: str) -> None:
     _parquet(tmp_path / "a" / "part-0.parquet", 2)
-    _parquet(tmp_path / "a" / "part-1.parquet", 0)
+    _parquet(tmp_path / "a" / "part-1.parquet.1", 1)
     _csv(tmp_path / "b" / "part-0.csv", 1, 2, 3)
     for sidecar in ("_SUCCESS", ".part-0.parquet.crc"):
         _text(tmp_path / "a" / sidecar)
     extra = _parquet(tmp_path / "c" / "part-0.parquet", 4)
 
-    assert _load_locally(engine, "external", [tmp_path / "a", extra], tmp_path) == {"orders": 6}
+    assert _load_locally(engine, "external", [tmp_path / "a", extra], tmp_path) == {"orders": 7}
     assert _load_locally(engine, "external", [tmp_path / "b"], tmp_path) == {"orders": 3}
 
 
