@@ -177,6 +177,7 @@ def _expand_named_column_aliases(query: str) -> str:
 
 class TPCHBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     DATAGEN_BENCHMARK_KEY = "tpch"
+    TRANSLATION_REWRITES: dict[str, tuple[tuple[str, dict[str, Any]], ...]] = {}
 
     def __init__(
         self,
@@ -277,6 +278,7 @@ class TPCHBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             target_dialect=tgt,
             source_dialect=src,
             identify=True,
+            rewrites=self.TRANSLATION_REWRITES.get(tgt),
         )
 
     def get_query(
