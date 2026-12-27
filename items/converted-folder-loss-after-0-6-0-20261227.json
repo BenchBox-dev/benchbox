@@ -4,7 +4,10 @@
     "Refuse unsafe replacements by name. Test normal reruns, format changes, interruptions and legacy migration. Document any one-time manual recovery.",
     "Independent review of destructive calls, passing focused tests, required gates and hosted review on the final head, merged PR and coordinator notification."
   ],
-  "context": "Split from the approved unlisted-file protection work for independent review before 0.6.1; the atomic publication and other writer work remain on native-open-table-atomic-publication-20261226.",
+  "acceptance_met": [
+    "Reproduce with user files on develop and compare the same operations against v0.6.0. Report each outcome before a fix."
+  ],
+  "context": "Split from the approved unlisted-file protection work for independent review before 0.6.1; the atomic publication and other writer work remain on native-open-table-atomic-publication-20261226.\n\nBefore production edits, three SF 0.01 TPC-H tests failed on develop c89706ffbe: regeneration removed orders/mine.txt from a legacy size-only Delta directory; Iceberg changed both user pointer files; Delta retry deleted added-after-failure.txt following a failed row count check. On v0.6.0 (4d2731c413) pointer and retry probes passed. Regeneration raised the existing stale-manifest error, and a separate assertion proved the user file was intact after that refusal. Evidence reported to the release coordinator before fixing. Worktree fix/converted-file-ownership.",
   "description": "Isolate the upgrade safety regressions from native-open-table-atomic-publication-20261226. Compare v0.6.0 with current develop: legacy directory ownership inferred from an aggregate size, Iceberg pointer replacement in unowned directories, and stale table-wide claims on conversion retry. Fix reproduced regressions only. Do not change format selection or published results. Only file-specific ownership and matching contents may authorize destructive replacement.",
   "sessions": [
     {
@@ -22,6 +25,14 @@
       "generation": "e21d6b60cffd47b092a6773c9fcfde29",
       "op": "take",
       "op_id": "6d53f982c9e04de79a5ff986a48ebb0a",
+      "session_id": "80b83fb119bc4698ba83e0eeca645b10"
+    },
+    {
+      "actor": "native-generation-takeover-75d0c3eb",
+      "at": "2026-12-27T01:48:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "02ed927effb04deab6b1e168b8c654ce",
       "session_id": "80b83fb119bc4698ba83e0eeca645b10"
     }
   ]
