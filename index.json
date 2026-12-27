@@ -50836,7 +50836,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Stop the omp pin workflow refreshing needlessly, and document who starts its CI"
     },
     "omp-production-pin-18-16-0-validation-decision-20261109": {
