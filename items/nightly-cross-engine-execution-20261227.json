@@ -7,7 +7,7 @@
   "acceptance_met": [
     "Tests cover missing, skipped, xfailed, duplicate and wrong-class reports as well as a passing inventory."
   ],
-  "context": "27 December artifacts (52034866560) confirm 22 DataFusion passes and 22 expected failures each for Polars and chDB. No passes on either latter leg. Focused workflow verification passed (95 tests), including damaged, incomplete and duplicate inventories. The next hosted run must verify real results, not just the process exit code.\n\nReal SF0.01 run: DataFusion 22/22. chDB initially diverged on Q13 and Q17, then 22/22 with SQL NULL join and empty aggregate settings. Polars raised eight real scale-2 product mismatches on Q3,5,6,7,9,10,15,19; Q6 1193053.17 vs 1193053.2253. Production fix owned by dataframe-loads-native-parquet-decimal-20261212. Preserve full query coverage and decimal inputs. No widened tolerances.",
+  "context": "27 December artifacts (52034866560) confirm 22 DataFusion passes and 22 expected failures each for Polars and chDB. No passes on either latter leg. Focused workflow verification passed (95 tests), including damaged, incomplete and duplicate inventories. The next hosted run must verify real results, not just the process exit code.\n\nReal SF0.01 run: DataFusion 22/22. chDB initially diverged on Q13 and Q17, then 22/22 with SQL NULL join and empty aggregate settings. Polars raised eight real scale-2 product mismatches on Q3,5,6,7,9,10,15,19; Q6 1193053.17 vs 1193053.2253. Production fix owned by dataframe-loads-native-parquet-decimal-20261212. Preserve full query coverage and decimal inputs. No widened tolerances.\n\nLocal comparison changes on fix/nightly-cross-engine-evidence. Final run of 66 real cases on native DuckDB Parquet: 22 DataFusion and 22 chDB passes, Polars 14 passes / 8 failures. The actual inventory check accepts the first two and rejects Polars. 94 workflow tests, lint, type, comment and docs inventory checks pass. Separate widened-input diagnostic: 22/22 and 625/625 exact decimal matches, not a substitute for testing native input. Wait for the production loader owned by dataframe-loads-native-parquet-decimal-20261212 (after #5427 and #5456), then rerun on original fixture before publication.",
   "description": "Nightly 51877488633 accepted all-xfail Polars and chDB legs. Read actual result rows, fail on unexpected exceptions or missing inventory and preserve diagnostic artifacts. No blanket xfail, skip or wider tolerance; report a real engine difference rather than adjusting expected results.",
   "sessions": [
     {
@@ -59,6 +59,14 @@
       "generation": "42764a91d0f44810aed98223c6e9a774",
       "op": "take",
       "op_id": "705957d07a694c6da8dbd780b6bfd560",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-27T19:12:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cc6fd2d5935545ac8dd0904d65a7b8d7",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
