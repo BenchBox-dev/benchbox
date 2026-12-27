@@ -10,7 +10,7 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment, required CI and hosted review, and the release session and the benchbox-site tracker have the exact new behavior and wording."
   ],
-  "context": "Found by the external adversarial review of the Vector Search work and checked by the implementing session on 2026-12-26.\n\n2026-12-27: in progress in PR #5448. Parquet gate: --table-format, --presort and --file-layout reach the failing loader and are refused. Parquet left by an earlier run does not, because the generator registers its CSV as tbl, which PostgreSQL prefers. First hosted run: at 2,001 Q5 was skipped with the limit as reason; at 2,000 the 621-row table was too small for PostgreSQL to choose the index, so the test now uses SF 0.1.",
+  "context": "Found by the external adversarial review of the Vector Search work and checked by the implementing session on 2026-12-26.\n\n2026-12-27: in progress in PR #5448. Parquet gate: --table-format, --presort and --file-layout reach the failing loader and are refused. Parquet left by an earlier run does not, because the generator registers its CSV as tbl, which PostgreSQL prefers. First hosted run: at 2,001 Q5 was skipped with the limit as reason; at 2,000 the 621-row table was too small for PostgreSQL to choose the index, so the test now uses SF 0.1.\n\n2026-12-27: PR #5448 merged as 8a693e0a8f. On PostgreSQL 18 with pgvector at SF 0.1, Q5 ran at 2,000 dimensions and was skipped with its reason at 2,001 (hosted run 52044056955). Not closed yet: the tracker worker shared by sessions on this Mac holds another claim.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -50,6 +50,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ae71a793c26246f5848fb3ef73d1d3c9",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T04:01:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1eeccbbf6f434f31ab3398a6be030897",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
