@@ -40113,7 +40113,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Decide whether sorted Delta and Iceberg runs write their unsorted tables directly"
     },
     "disable-auto-merge-is-not-durable": {
