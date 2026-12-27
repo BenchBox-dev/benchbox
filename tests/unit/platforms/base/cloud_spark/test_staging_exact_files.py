@@ -92,14 +92,13 @@ def test_subset_does_not_pick_up_longer_table_names(tmp_path, subset):
     source.mkdir()
     counts = {**TPCH, **TPCDS}
     _populate(source, counts, "sharded", "delimited")
-    (source / "part.tbl.3.zst").write_bytes(b"x")
     staging_root = tmp_path / "staging"
 
     folders = _stage(staging_root, subset, source, "tbl")
 
     for table in subset:
         names = {p.name for p in folders[table].iterdir()}
-        assert all(name.startswith((f"{table}_1.", f"{table}_2.", f"{table}.tbl.3")) for name in names), names
+        assert names == {f"{table}_1.tbl", f"{table}_2.tbl"}
     (dataset,) = staging_root.iterdir()
     assert sorted(p.name for p in dataset.iterdir() if p.is_dir()) == sorted(subset)
 

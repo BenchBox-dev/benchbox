@@ -139,9 +139,19 @@ whose own audit cannot finish within two hours is not supported.
 
 ## Staying verified
 
-The hosted SF3 workflow runs on a pull request that changes the ETL SQL, engine
-code, engine containers or the `benchbox-sqlglot` wheel; its `paths` filter is
-the list. CI also runs it for a pull request that adds an accepted digest.
+The `paths` filter in `tpcdi-sf3-evidence.yml` starts an advisory check, not
+necessarily a comparison. `scripts/tpcdi/evidence_rules.py` selects the union
+of engines affected by the changed paths, including both sides of a rename.
+Unrelated changes stop before the matrix. Shared inputs such as the schema or
+DuckDB reference, and unrecognized TPC-DI modules, run all admitted engines.
+Manual dispatch runs all engines at the requested scale (3, 5 or 10).
+
+When a pull request adds an accepted ETL digest, `ci.yml` requires SF3 evidence
+inside `core`. The advisory check validates the addition and leaves the matrix
+to required CI. If the only change appends current digests to existing lists
+for admitted DataFrame engines in `corpus_rule_data.json`, only those engines
+run. A SQL digest or any accompanying source change runs all engines. An
+invalid addition fails the check.
 
 ### Accepted digests
 

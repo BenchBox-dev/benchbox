@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import glob
 import json
 import logging
 import os
@@ -105,6 +106,10 @@ _LOCAL_SCHEDULER_ENGINES = {
     ("dask.local", "get_sync"): "synchronous",
     ("dask.multiprocessing", "get"): "processes",
 }
+
+
+def _dask_path(path: Path) -> str:
+    return glob.escape(str(path)) if "*" in str(path) else str(path)
 
 
 class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
@@ -471,7 +476,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
             extended_names = names + [TRAILING_DUMMY_COLUMN]
             read_kwargs["names"] = extended_names
 
-        df = dd.read_csv(path, **read_kwargs, **csv_null_options(null_marker))
+        df = dd.read_csv(_dask_path(path), **read_kwargs, **csv_null_options(null_marker))
 
         df = coerce_empty_string_columns(df, string_columns, null_marker)
 
@@ -483,7 +488,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
     def read_parquet(self, path: Path) -> DaskDF:
         import pyarrow.types as pa_types
 
-        df = dd.read_parquet(path, dataset={"partitioning": None})
+        df = dd.read_parquet(_dask_path(path), dataset={"partitioning": None})
         decimal_columns = [
             name
             for name, dtype in df.dtypes.items()
