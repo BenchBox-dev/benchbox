@@ -312,8 +312,6 @@ def show_tables_lower(connection: Any) -> list[str]:
     try:
         cursor.execute("SHOW TABLES")
         return [row[0].lower() for row in cursor.fetchall()]
-    except Exception:
-        return []
     finally:
         cursor.close()
 

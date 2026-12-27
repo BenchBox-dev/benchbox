@@ -186,6 +186,11 @@ class QuantonAdapter(
         }
 
     def create_connection(self, **kwargs: Any) -> Any:
+        self.fail_closed_on_force_recreate(
+            platform_label="Onehouse Quanton",
+            database=self.database,
+            manual_hint="Remove the benchmark's tables yourself.",
+        )
         try:
             if self._client.test_connection():
                 logger.info("Connected to Onehouse Quanton API")
