@@ -643,6 +643,7 @@ class TestSetup:
         conn = MagicMock()
         conn.execute.return_value.fetchone.return_value = (5,)
 
+        wp._staging_ownership_recorded = lambda _connection: True
         with (
             patch.object(wp, "_acquire_setup_lock", return_value=True),
             patch.object(wp, "_release_setup_lock"),
@@ -696,6 +697,7 @@ class TestTeardown:
     def test_handles_drop_exception_gracefully(self, wp):
         conn = MagicMock()
         conn.execute.side_effect = Exception("permission denied")
+        wp._staging_ownership_recorded = lambda _connection: True
         wp.teardown(conn)
 
 
@@ -738,6 +740,7 @@ class TestReset:
         conn = MagicMock()
         conn.execute.side_effect = Exception("truncate not supported")
 
+        wp._staging_ownership_recorded = lambda _connection: True
         with patch.object(wp, "_populate_staging_tables", return_value={}):
             wp.reset(conn)
 

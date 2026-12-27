@@ -1035,6 +1035,7 @@ class TestSetupAndTeardown:
 
     def test_teardown_drops_tables(self, wp_benchmark):
 
+        wp_benchmark._staging_ownership_recorded = lambda _connection: True
         mock_conn = Mock()
 
         wp_benchmark.teardown(mock_conn)
@@ -1066,6 +1067,8 @@ class TestSetupAndTeardown:
         mock_conn.execute.assert_not_called()
 
     def test_setup_uses_datafusion_dialect_for_staging_tables(self, wp_benchmark, monkeypatch):
+
+        wp_benchmark._staging_ownership_recorded = lambda _connection: True
 
         class _Result:
             def __init__(self, row=(1,)):
@@ -1461,6 +1464,7 @@ def test_generate_data_calls_generator_and_returns_list(fast_bench):
 
 
 def test_setup_success_creates_and_populates_tables(fast_bench, fast_conn):
+    fast_bench._staging_ownership_recorded = lambda _connection: True
     with (
         patch.object(fast_bench, "_acquire_setup_lock", return_value=True),
         patch.object(fast_bench, "_release_setup_lock"),
@@ -1517,6 +1521,7 @@ def test_teardown_drops_all_tables(fast_bench, fast_conn):
 
 
 def test_teardown_ignores_drop_errors(fast_bench):
+    fast_bench._staging_ownership_recorded = lambda _connection: True
     conn = MagicMock()
     conn.execute.side_effect = Exception("table does not exist")
     fast_bench.teardown(conn)
@@ -1707,6 +1712,7 @@ def test_populate_staging_tables_required_empty_source_raises(fast_bench):
 
 
 def test_reset_truncate_exception_is_silenced(fast_bench):
+    fast_bench._staging_ownership_recorded = lambda _connection: True
     conn = MagicMock()
     conn.execute.side_effect = Exception("TRUNCATE not supported")
 
