@@ -345,36 +345,25 @@ not yet scheduled, with the constraint a change must respect.
   from `queries.py`. Keep the fresh per-instance dict so mutation stays
   local.
 
-### C-03: `core/query_plans/parsers` - 4 pairs - CANDIDATES (two behavior families)
+### C-03: `core/query_plans/parsers` - RESOLVED (two behavior families)
 
-| Pair | Lines | What repeats |
-|---|---|---|
-| `datafusion` ↔ `redshift` | 37 | `_build_tree` stack builder, key `indent`; the last root wins |
-| `fabric_warehouse` ↔ `firebolt` | 22 | `_build_tree` stack builder, key `depth`; the last root wins |
-| `clickhouse` ↔ `spark` | 28 | `_build_tree` stack builder (key `indent` / `depth`); a second root becomes a child of the first root |
-| `databend` ↔ `questdb` | 24 | the `_parse_impl` skeleton (empty check, error-banner check, `_parse_lines`, `_build_raw_tree`, `_convert_raw`, `QueryPlanDAG`) |
+`QueryPlanParser` in `parsers/base.py` now holds the shared code:
 
-- **Evidence**: the empty-output check and the "Failed to get query plan" /
-  "Could not get query plan" check are byte-identical in `databend`, `doris`,
-  `questdb`, `singlestore`, and `spark`; the indentation-stack `_build_tree`
-  appears in seven parsers. Last root wins: `datafusion`, `redshift`,
-  `fabric_warehouse`, `firebolt`. A second root is appended to the first:
-  `clickhouse`, `spark`, and `doris` (which returns `None` instead of raising
-  when there is no root). `singlestore` tracks the last node per depth and is
-  a different algorithm.
-- **Why the stack builders are not one function yet**: the two root policies
-  differ in output when a plan has several top-level nodes, and the depth key
-  differs. A shared helper must take the depth key and keep both root
-  policies as separate named behaviors; a single merged policy would change
-  parsed plans.
-- **Candidate 1**: a `QueryPlanParser` helper for the five-site input
-  preamble (same messages, same `ValueError`s).
-- **Candidate 2**: a shared stack builder with the depth key and node
-  converter as parameters, one function per root policy, migrating the six
-  sites that raise on a missing root; `doris` (returns `None`) and
-  `singlestore` stay separate.
-- **Not a candidate**: the per-parser `_convert_to_logical_operator`
-  methods; they map platform operators and encode the dialect.
+- `_require_plan_text` checks for empty output and for the "Failed to get
+  query plan" / "Could not get query plan" messages. `databend`, `doris`,
+  `questdb`, `singlestore` and `spark` use it.
+- `_tree_from_last_root` and `_tree_under_first_root` build a tree from nodes
+  and their depths. They stay separate because they differ when a plan has
+  several top-level nodes: the first returns the last one (`datafusion`,
+  `redshift`, `fabric_warehouse`, `firebolt`), the second adds the others under
+  the first (`clickhouse`, `spark`).
+
+What stays separate:
+
+- `doris` returns `None` when there is no root, and `singlestore` tracks the
+  last node per depth, which is a different algorithm.
+- The per-parser `_convert_to_logical_operator` methods map platform operators
+  and encode the dialect.
 
 ### C-04: `simple_benchmark_mixin.py` ↔ `h2odb/benchmark.py`, `read_primitives/benchmark.py` - 2 pairs (49, 37 lines) - CANDIDATE
 
@@ -534,12 +523,11 @@ AST-only top groups (not pylint pairs): `build_*_duckdb` equivalence builders
 
 The existing extraction tickets are ranked by benefit relative to risk:
 
-1. [C-03: query-plan parser helpers](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c03-query-plan-parser-helpers-20261205.json).
-2. [C-12: common driver and verbosity keys](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c12-duckdb-ducklake-forward-keys-20261205.json).
-3. [C-08: TPC-DS table lists](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c08-tpcds-table-lists-constants-20261205.json); [C-05: TPC-H columns](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c05-tpch-columns-from-schema-20261205.json).
-4. [C-10: JoinOrder query grouping](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c10-joinorder-query-grouping-20261205.json); [C-11: Glue schema creation](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c11-glue-create-schema-helper-20261205.json).
-5. [C-04: per-query timing](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c04-benchmark-timing-loop-20261205.json); [C-06: YAML schema loader](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c06-yaml-schema-loader-20261205.json).
-6. [C-02 and C-13: variant registry and Databricks keys](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c02-c13-small-extractions-20261205.json).
+1. [C-12: common driver and verbosity keys](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c12-duckdb-ducklake-forward-keys-20261205.json).
+2. [C-08: TPC-DS table lists](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c08-tpcds-table-lists-constants-20261205.json); [C-05: TPC-H columns](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c05-tpch-columns-from-schema-20261205.json).
+3. [C-10: JoinOrder query grouping](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c10-joinorder-query-grouping-20261205.json); [C-11: Glue schema creation](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c11-glue-create-schema-helper-20261205.json).
+4. [C-04: per-query timing](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c04-benchmark-timing-loop-20261205.json); [C-06: YAML schema loader](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c06-yaml-schema-loader-20261205.json).
+5. [C-02 and C-13: variant registry and Databricks keys](https://github.com/BenchBox-dev/BenchBox/blob/todo-state/items/dup-c02-c13-small-extractions-20261205.json).
 
 Pairs in C-01, C-07, C-09, the `nyctaxi`/`tsbs_devops` schema pair, the
 `__all__` lists, the `read_primitives` projection tuples, and the Redshift key

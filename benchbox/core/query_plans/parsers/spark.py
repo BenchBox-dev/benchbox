@@ -105,10 +105,7 @@ class SparkQueryPlanParser(QueryPlanParser):
         super().__init__("spark")
 
     def _parse_impl(self, query_id: str, explain_output: str) -> QueryPlanDAG:
-        if not explain_output or not explain_output.strip():
-            raise ValueError("Empty EXPLAIN output")
-        if explain_output.lstrip().startswith(("Failed to get query plan", "Could not get query plan")):
-            raise ValueError("EXPLAIN returned an error message, not a plan")
+        self._require_plan_text(explain_output)
 
         physical_text = self._extract_physical_section(explain_output)
         parsed_nodes = self._parse_lines(physical_text)
@@ -116,7 +113,7 @@ class SparkQueryPlanParser(QueryPlanParser):
             raise ValueError("No operators found in Spark physical plan")
 
         self._prepare_references(parsed_nodes, physical_text, explain_output)
-        root = self._build_tree(parsed_nodes)
+        root = self._tree_under_first_root(parsed_nodes, "depth", self._convert_to_logical_operator)
         self._name_file_scans(root, self._logical_table_names(explain_output))
         return QueryPlanDAG(
             query_id=query_id,
@@ -218,27 +215,6 @@ class SparkQueryPlanParser(QueryPlanParser):
             if equals and key.isidentifier():
                 fields.setdefault(key, value)
         return fields
-
-    def _build_tree(self, parsed_nodes: list[dict[str, Any]]) -> LogicalOperator:
-        stack: list[tuple[int, LogicalOperator]] = []
-        root: LogicalOperator | None = None
-
-        for node in parsed_nodes:
-            logical_op = self._convert_to_logical_operator(node)
-            while stack and stack[-1][0] >= node["depth"]:
-                stack.pop()
-            if not stack:
-                if root is None:
-                    root = logical_op
-                else:
-                    root.children.append(logical_op)
-            else:
-                stack[-1][1].children.append(logical_op)
-            stack.append((node["depth"], logical_op))
-
-        if root is None:
-            raise ValueError("Could not determine root operator")
-        return root
 
     def _convert_to_logical_operator(self, node: dict[str, Any]) -> LogicalOperator:
         name = node["name"]

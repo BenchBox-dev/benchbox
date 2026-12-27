@@ -80,10 +80,7 @@ class QuestDBQueryPlanParser(QueryPlanParser):
         super().__init__("questdb")
 
     def _parse_impl(self, query_id: str, explain_output: str) -> QueryPlanDAG:
-        if not explain_output or not explain_output.strip():
-            raise ValueError("Empty EXPLAIN output")
-        if explain_output.lstrip().startswith(("Failed to get query plan", "Could not get query plan")):
-            raise ValueError("EXPLAIN returned an error message, not a plan")
+        self._require_plan_text(explain_output)
 
         parsed_lines = self._parse_lines(explain_output)
         if not parsed_lines:

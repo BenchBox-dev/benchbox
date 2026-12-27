@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import re
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any, TypeVar
 
 from benchbox.core.errors import PlanParseError
@@ -277,6 +277,44 @@ class QueryPlanParser(ABC):
                     pass
 
         return cost, rows
+
+    @staticmethod
+    def _require_plan_text(explain_output: str) -> None:
+        if not explain_output or not explain_output.strip():
+            raise ValueError("Empty EXPLAIN output")
+        if explain_output.lstrip().startswith(("Failed to get query plan", "Could not get query plan")):
+            raise ValueError("EXPLAIN returned an error message, not a plan")
+
+    @staticmethod
+    def _linked_roots(
+        nodes: list[dict[str, Any]], depth_key: str, convert: Callable[[dict[str, Any]], LogicalOperator]
+    ) -> list[LogicalOperator]:
+        roots: list[LogicalOperator] = []
+        ancestors: list[tuple[int, LogicalOperator]] = []
+        for node in nodes:
+            operator = convert(node)
+            while ancestors and ancestors[-1][0] >= node[depth_key]:
+                ancestors.pop()
+            siblings = ancestors[-1][1].children if ancestors else roots
+            siblings.append(operator)
+            ancestors.append((node[depth_key], operator))
+        if not roots:
+            raise ValueError("Could not determine root operator")
+        return roots
+
+    @classmethod
+    def _tree_from_last_root(
+        cls, nodes: list[dict[str, Any]], depth_key: str, convert: Callable[[dict[str, Any]], LogicalOperator]
+    ) -> LogicalOperator:
+        return cls._linked_roots(nodes, depth_key, convert)[-1]
+
+    @classmethod
+    def _tree_under_first_root(
+        cls, nodes: list[dict[str, Any]], depth_key: str, convert: Callable[[dict[str, Any]], LogicalOperator]
+    ) -> LogicalOperator:
+        root, *others = cls._linked_roots(nodes, depth_key, convert)
+        root.children.extend(others)
+        return root
 
     def _create_physical_operator(
         self,

@@ -52,7 +52,7 @@ class FabricWarehouseQueryPlanParser(QueryPlanParser):
         if not parsed:
             raise ValueError("No operators found in SHOWPLAN_TEXT output")
 
-        root = self._build_tree(parsed)
+        root = self._tree_from_last_root(parsed, "depth", self._convert)
         return QueryPlanDAG(
             query_id=query_id,
             platform=self.platform_name,
@@ -75,24 +75,6 @@ class FabricWarehouseQueryPlanParser(QueryPlanParser):
                 args = content[content.find("(") + 1 : content.rfind(")")] if ")" in content else ""
             parsed.append({"depth": idx, "operator": name, "args": args})
         return parsed
-
-    def _build_tree(self, parsed: list[dict[str, Any]]) -> LogicalOperator:
-        stack: list[tuple[int, LogicalOperator]] = []
-        root: LogicalOperator | None = None
-
-        for node in parsed:
-            operator = self._convert(node)
-            while stack and stack[-1][0] >= node["depth"]:
-                stack.pop()
-            if not stack:
-                root = operator
-            else:
-                stack[-1][1].children.append(operator)
-            stack.append((node["depth"], operator))
-
-        if root is None:
-            raise ValueError("Could not determine root operator")
-        return root
 
     def _convert(self, node: dict[str, Any]) -> LogicalOperator:
         operator_str = node["operator"]
