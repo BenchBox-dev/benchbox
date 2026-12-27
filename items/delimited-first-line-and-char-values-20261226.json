@@ -7,7 +7,7 @@
   "acceptance_met": [
     "Unit tests for CHAR values with leading spaces and only spaces on the INSERT path of delimited files; they fail on develop."
   ],
-  "context": "Found 2026-12-26. The column-count half of the original item is fixed in #5382.\n\n2026-12-27: fixed locally, held until 0.6.1 is released. Branch fix/trino-char-spaces, worktree BenchBox.wt-fix-trino-char-spaces, not pushed. json_cell treats CHAR like VARCHAR. Gate passed: only TPC-H and SSB at SF 0.01 are published for Trino and nothing for Presto; the 16 TPC-H CHAR columns hold no leading-space or blank value, and SSB has no CHAR column. Five new cases fail on develop; 317 Trino, Presto and Starburst tests pass. Left: live parity test in CI, pull request.",
+  "context": "Found 2026-12-26. The column-count half of the original item is fixed in #5382.\n\n2026-12-27: fixed locally, held until 0.6.1 is released. Branch fix/trino-char-spaces, worktree BenchBox.wt-fix-trino-char-spaces, not pushed. json_cell treats CHAR like VARCHAR. Gate passed: only TPC-H and SSB at SF 0.01 are published for Trino and nothing for Presto; the 16 TPC-H CHAR columns hold no leading-space or blank value, and SSB has no CHAR column. Five new cases fail on develop; 317 Trino, Presto and Starburst tests pass. Left: live parity test in CI, pull request.\n\n2026-12-27: rebased onto develop with #5458; head f3e0db0f8c, 32 tests pass. Still held until 0.6.1 is released, not pushed.",
   "description": "Problem: json_cell (benchbox/platforms/presto_trino_utils.py) strips CHAR values that come from delimited files, so leading spaces are lost and an all-space value becomes NULL. Outcome: the INSERT path keeps the file's values.\nDecision gates: check first that no published Trino or Presto result has a CHAR value that starts with a space; if one does, ask the owner before merging.\nGuardrails: preflighted worktree from current develop. Failing test first. No change to quoted files, bulk loads or tolerances. No live cloud run.",
   "sessions": [
     {
@@ -32,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4ceeb0cde3b140c78704b34c0200c010",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T10:53:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9eb4e6a265064bb1a9cfb508c0640ba4",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
