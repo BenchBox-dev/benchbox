@@ -153,8 +153,7 @@ def _reason_to_keep(adapter: Any, connection_config: Mapping[str, Any], *, loade
     try:
         foreign = adapter.find_unrelated_objects(**connection_config)
     except Exception as exc:
-        adapter.logger.debug(f"Could not list the objects in the qualification database: {exc}")
-        return None
+        return f"its objects could not be listed, so it may hold data that BenchBox did not create ({exc})"
     if not foreign:
         return None
     shown = ", ".join(foreign[:10]) + (f" and {len(foreign) - 10} more" if len(foreign) > 10 else "")

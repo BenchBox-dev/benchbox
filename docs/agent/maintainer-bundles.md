@@ -128,7 +128,7 @@ times must match.
 Qualification refuses an existing scratch database. After the check it closes and removes
 the scratch database, or clears the separate DataFrame context, even if qualification failed.
 It keeps a server database, and fails with an error that names it, when the database holds objects that
-do not belong to the benchmark, or when the load failed and the database has no BenchBox marker. Remove it
+do not belong to the benchmark or cannot be listed, or when the load failed and the database has no BenchBox marker. Remove it
 yourself before the next qualification.
 Server platforms may require additional privileges to create and drop that database.
 

@@ -137,7 +137,6 @@ def test_server_qualification_closes_then_drops_the_scratch_database(monkeypatch
         get_database_path=lambda **config: None,
         check_database_exists=lambda **config: bool(calls),
         find_unrelated_objects=lambda **config: (),
-        logger=SimpleNamespace(debug=lambda message: None),
         open_loaded_database=open_database,
         close_connection=lambda connection: calls.append("close"),
         drop_database=lambda **config: calls.append("drop"),
@@ -179,7 +178,6 @@ def _server_scratch(calls, *, marked, open_database, foreign=()):
     return SimpleNamespace(
         database="run_qualification",
         platform_name="Server",
-        logger=SimpleNamespace(debug=lambda message: None),
         get_database_path=lambda **config: None,
         check_database_exists=lambda **config: next(answers, True),
         may_delete_database=marked,
@@ -231,6 +229,17 @@ def test_server_qualification_drops_the_database_it_loaded_without_asking_for_a_
     monkeypatch.setattr(qualification, "_qualify", lambda *args: {"status": "passed"})
     assert _qualify_scratch(adapter, tmp_path, monkeypatch) == {"status": "passed"}
     assert calls == ["close", "drop"]
+
+
+def test_server_qualification_keeps_a_loaded_database_whose_objects_cannot_be_listed(monkeypatch, tmp_path):
+    calls = []
+    adapter = _server_scratch(calls, marked=_unreadable, open_database=lambda benchmark, **config: object())
+    adapter.find_unrelated_objects = _unreadable
+    monkeypatch.setattr(qualification, "cursor_executor", lambda *args: None)
+    monkeypatch.setattr(qualification, "_qualify", lambda *args: {"status": "passed"})
+    with pytest.raises(RuntimeError, match=r"was not dropped.*could not be listed.*permission denied"):
+        _qualify_scratch(adapter, tmp_path, monkeypatch)
+    assert calls == ["close"]
 
 
 @pytest.mark.parametrize("loaded", [True, False])
