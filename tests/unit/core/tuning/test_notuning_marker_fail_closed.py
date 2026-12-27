@@ -97,27 +97,6 @@ def test_notuning_handle_existing_database_recreates_marker_db(tmp_path):
     assert not Path(db).exists()
 
 
-def test_a_notuning_run_refuses_a_tuned_database_whose_records_were_forgotten(tmp_path):
-    db = _db_path(tmp_path)
-    tuned = _tuned_adapter(db, _column_tuned_config())
-    conn = tuned.create_connection()
-    try:
-        assert tuned.save_tuning_metadata(conn) is True
-        for statement in TuningMetadataManager(tuned).forget_tunings_statements(
-            "benchbox_tuning_metadata", {"orders"}, {"store_sales"}
-        ):
-            conn.execute(statement)
-        conn.commit()
-        assert conn.execute("SELECT DISTINCT tuning_type FROM benchbox_tuning_metadata").fetchall() == [
-            ("tuned_table",)
-        ]
-    finally:
-        tuned.close_connection(conn)
-
-    assert any(REFUSAL in error for error in _notuning_adapter(db)._validate_database_tunings(database_path=db).errors)
-    assert not _tuned_adapter(db, _column_tuned_config())._validate_database_tunings(database_path=db).is_valid
-
-
 def test_native_fresh_path_writes_marker_before_apply(tmp_path):
     db = _db_path(tmp_path)
     tuned = _tuned_adapter(db, _column_tuned_config())

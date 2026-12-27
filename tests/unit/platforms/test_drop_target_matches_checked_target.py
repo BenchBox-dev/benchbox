@@ -8,7 +8,7 @@ import pytest
 
 from benchbox.platforms.base.validation import DatabaseValidator
 
-pytestmark = [pytest.mark.fast, pytest.mark.unit]
+pytestmark = [pytest.mark.medium, pytest.mark.unit]
 
 SERVER = {"host": "127.0.0.1", "port": 1, "username": "u", "password": "p"}
 
