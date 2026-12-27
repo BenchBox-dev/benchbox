@@ -45,8 +45,8 @@ def _annotate_overhead(report, pg_duckdb_path: Path, duckdb_path: Path) -> dict:
     duckdb_wins = []
 
     for query_id, qc in report.query_comparisons.items():
-        pg_time = qc.metrics.get(pg_duckdb_name, {}).get("median", 0)
-        dk_time = qc.metrics.get(duckdb_name, {}).get("median", 0)
+        pg_time = qc.metrics[pg_duckdb_name].median
+        dk_time = qc.metrics[duckdb_name].median
 
         if dk_time > 0 and pg_time > 0:
             overhead_pct = ((pg_time - dk_time) / dk_time) * 100
@@ -127,6 +127,8 @@ def format_table_report(annotated: dict) -> str:
         )
 
     report = annotated["report"]
+    if report["warnings"]:
+        lines.extend(["", "Warnings:", *(f"  - {warning}" for warning in report["warnings"])])
     if report.get("insights"):
         lines.extend(["", "Insights (from PlatformComparison):"])
         for insight in report["insights"][:5]:

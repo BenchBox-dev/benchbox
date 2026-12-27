@@ -105,20 +105,19 @@ def _contained(rows: Rows, pool: Rows, tolerance: float) -> bool:
 
 def ranking_query(sql: str, columns: list[tuple[str, str]]) -> str:
     body = _TRAILING_SEMICOLON.sub("", sql)
-    limit, keys, terms = split_ranking_clauses(body, [name.lower() for name, _ in columns])
+    limit, terms = split_ranking_clauses(body, [name.lower() for name, _ in columns])
     if limit is not None:
         body, found = _TRAILING_LIMIT.subn("", body)
         if found != 1:
             raise ValueError("Cannot remove the final LIMIT of the pinned statement")
-    selected = ", ".join(["*", *(f"{key} AS k{index}" for index, key in enumerate(keys))])
     aliases = ", ".join(f"c{index}" for index in range(len(columns)))
-    query = f"SELECT {selected} FROM (\n{body}\n) AS pinned({aliases})"
-    if terms:
-        ordering = ", ".join(terms)
-        if limit is not None:
-            query += f" QUALIFY rank() OVER (ORDER BY {ordering}) <= {2 * (limit + trailing_offset(sql))}"
-        query += f" ORDER BY {ordering}"
-    return query
+    source = f"FROM (\n{body}\n) AS pinned({aliases})"
+    if not terms:
+        return f"SELECT * {source}"
+    query = f"SELECT *, rank() OVER (ORDER BY {', '.join(terms)}) AS peer_rank {source}"
+    if limit is not None:
+        query += f" QUALIFY peer_rank <= {2 * (limit + trailing_offset(sql))}"
+    return f"{query} ORDER BY peer_rank"
 
 
 def trailing_offset(sql: str) -> int:
@@ -147,7 +146,7 @@ class Reference:
         first: tuple[Any, ...] | None = None
         for row in self._normalized(ranked):
             key = row[width:]
-            if first is None or not _same_row(first, key, tolerance):
+            if key != first:
                 self._groups.append([])
                 first = key
             self._groups[-1].append(row[:width])

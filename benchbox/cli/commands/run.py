@@ -46,10 +46,7 @@ from benchbox.cli.host_lock_optin import host_guarded
 from benchbox.cli.logo import rich_logo
 from benchbox.cli.orchestrator import BenchmarkOrchestrator
 from benchbox.cli.output import ResultExporter
-from benchbox.cli.platform import (
-    get_platform_manager,
-    resolve_platform_selector,
-)
+from benchbox.cli.platform import get_platform_manager
 from benchbox.cli.platform_hooks import PlatformOptionError
 from benchbox.cli.progress import BenchmarkProgress, should_show_progress
 from benchbox.cli.publication_guard import PUBLISH_LABEL_HELP, enforce_maintainer_label
@@ -58,18 +55,16 @@ from benchbox.cli.run_platform_resolution import (
     BENCHMARK_ALIASES as BENCHMARK_ALIASES,
     _apply_benchmark_default_scale,
     _apply_dataframe_suffix_mode as _apply_dataframe_suffix_mode,
-    _apply_file_layout,
-    _build_data_organization_from_tuning as _build_data_organization_from_tuning,
     _check_benchmark_platform_compatibility,
     _check_platforms_status,
-    _organized_codec,
     _parse_plat_bench_options,
     _platform_option_config_entries,
     _refuse_parquet_codec_for_delimited_files,
-    _requested_layout_output,
-    _resolve_data_organization_payload,
+    _requested_table_codec,
+    _resolve_input_layout,
     _resolve_platform_mode,
     _resolve_table_format_compression,
+    _table_format_option_entries,
     normalize_benchmark_name,
 )
 from benchbox.cli.run_resolution import (
@@ -79,7 +74,7 @@ from benchbox.cli.run_resolution import (
 )
 from benchbox.cli.shared import console, silence_output
 from benchbox.cli.system import SystemProfiler
-from benchbox.cli.tpcdi_inputs import print_tpcdi_notes, resolve_tpcdi_input_layout
+from benchbox.cli.tpcdi_inputs import print_tpcdi_notes
 from benchbox.cli.tuning_resolver import (
     TuningMode,
     TuningResolution,
@@ -121,6 +116,7 @@ from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE, CompressionManager
 from benchbox.utils.datagen_backend import (
     DatagenBackendError,
+    DatagenBackendSelection,
     resolve_datagen_backend,
 )
 from benchbox.utils.input_validation import MAX_QUERY_ID_LENGTH
@@ -798,39 +794,20 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
             sorted_ingestion_method=s.sorted_ingestion_method,
             parsed_platform_options=s.parsed_platform_options,
         )
+        s.data_organization_payload = _resolve_input_layout(s, _env_disables_compression())
     except ValueError as exc:
         console.print(f"[red]❌ {exc}[/red]")
-        s.ctx.exit(1)
-
-    try:
-        platform = resolve_platform_selector(s.platform_key) if s.platform_key else None
-        tuning_payload = _build_data_organization_from_tuning(s.loaded_unified_config, platform)
-        tpcdi = str(s.benchmark or "").lower() == "tpcdi"
-        if tpcdi:
-            data_organization_payload = resolve_tpcdi_input_layout(s, tuning_payload, _env_disables_compression())
-        else:
-            data_organization_payload = _apply_file_layout(
-                _resolve_data_organization_payload(s.benchmark, s.presort, tuning_payload),
-                getattr(s, "file_layout", None),
-                platform,
-                _requested_layout_output(s.table_format_value, s.table_format_compression, s.presort),
-            )
-    except ValueError as exc:
-        console.print(f"[red]❌ {exc}[/red]")
-        s.ctx.exit(1)
-    if data_organization_payload is not None:
-        if codec := (None if tpcdi else _organized_codec(s.table_format, getattr(s, "requested_compression", None))):
-            data_organization_payload["compression"] = s.table_format_compression = codec
+        ctx: click.Context = s.ctx
+        ctx.exit(1)
+    if s.data_organization_payload is None:
+        os.environ.pop(DATA_ORGANIZATION_ENV, None)
+    else:
+        os.environ[DATA_ORGANIZATION_ENV] = json.dumps(s.data_organization_payload)
         if s.benchmark and normalize_benchmark_name(s.benchmark) == "datavault":
             console.print(
                 "[yellow]⚠️ datavault organizes only its TPC-H source files; "
                 "the Data Vault tables are not organized.[/yellow]"
             )
-    s.data_organization_payload = data_organization_payload
-    if data_organization_payload is None:
-        os.environ.pop(DATA_ORGANIZATION_ENV, None)
-    else:
-        os.environ[DATA_ORGANIZATION_ENV] = json.dumps(data_organization_payload)
 
     if not resolve_dataframe:
         return
@@ -915,7 +892,9 @@ def _resolve_compression_settings(s: types.SimpleNamespace) -> None:
 
 
 def _capture_resolved_run_plan(s: types.SimpleNamespace) -> ResolvedRunPlan:
-    return capture_resolved_run_plan(s, canonical_tuning_mode=_canonical_tuning_mode(s))
+    return capture_resolved_run_plan(
+        s, canonical_tuning_mode=_canonical_tuning_mode(s), requested_table_codec=_requested_table_codec(s)
+    )
 
 
 def _enforce_full_spec(s: types.SimpleNamespace) -> None:
@@ -942,6 +921,28 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
         s.ctx.exit(1)
 
 
+def _resolve_run_datagen_backend(s: types.SimpleNamespace) -> None:
+    s.resolved_datagen_backend = resolve_datagen_backend(
+        s.benchmark,
+        requested=getattr(s, "datagen_backend", None),
+        scale_factor=s.scale,
+        data_organization=s.data_organization_payload is not None,
+        benchmark_options=getattr(s, "parsed_benchmark_options", None),
+    )
+
+
+def _datagen_backend_option_entries(
+    s: types.SimpleNamespace, resolved: DatagenBackendSelection | None
+) -> dict[str, Any]:
+    if resolved is None:
+        return {}
+    return {
+        "datagen_backend": resolved.backend,
+        **({"datagen_backend_version": resolved.backend_version} if resolved.backend_version is not None else {}),
+        **({"datagen_backend_explicit": True} if getattr(s, "datagen_backend", None) is not None else {}),
+    }
+
+
 def _resolve_run_request(
     s: types.SimpleNamespace,
     *,
@@ -950,8 +951,8 @@ def _resolve_run_request(
 ) -> None:
     if from_command_line:
         _apply_benchmark_default_scale(s)
-        s.table_format_compression = _resolve_table_format_compression(s)
         s.requested_compression = s.compression
+        _resolve_table_format_compression(s)
     _apply_cli_adapter(s)
     _validate_initial_flags(s)
     _parse_plat_bench_options(s)
@@ -971,13 +972,7 @@ def _resolve_run_request(
     _resolve_data_organization(s)
     if from_command_line and s.data_organization_payload is None:
         _refuse_parquet_codec_for_delimited_files(s)
-    s.resolved_datagen_backend = resolve_datagen_backend(
-        s.benchmark,
-        requested=getattr(s, "datagen_backend", None),
-        scale_factor=s.scale,
-        data_organization=s.data_organization_payload is not None,
-        benchmark_options=s.parsed_benchmark_options,
-    )
+    _resolve_run_datagen_backend(s)
     backend = s.resolved_datagen_backend.backend
     validate_seed_for_backend(
         s.seed, s.benchmark, backend, streams=getattr(s, "concurrency", None), scale_factor=s.scale
@@ -1051,25 +1046,12 @@ def _build_benchmark_config(
         **({"df_tuning_config": plan.dataframe_tuning_config} if plan.dataframe_tuning_config else {}),
         **({"data_organization": dict(plan.data_organization)} if plan.data_organization is not None else {}),
         **({"seed": plan.seed} if plan.seed is not None else {}),
-        **(
-            {
-                "datagen_backend": s.resolved_datagen_backend.backend,
-                **(
-                    {"datagen_backend_version": s.resolved_datagen_backend.backend_version}
-                    if s.resolved_datagen_backend.backend_version is not None
-                    else {}
-                ),
-                **({"datagen_backend_explicit": True} if getattr(s, "datagen_backend", None) is not None else {}),
-            }
-            if getattr(s, "resolved_datagen_backend", None) is not None
-            else {}
-        ),
+        **_datagen_backend_option_entries(s, plan.datagen_backend),
         **({"power_iterations": plan.iterations} if plan.iterations is not None else {}),
         **_stream_timeout_config_entries(s),
         **({"validation_mode": s.validation_mode} if s.validation_mode is not None else {}),
         **({"cache_dir": str(Path.home() / ".benchbox" / "datagen")} if s.global_cache else {}),
-        **({"table_format": s.table_format_value} if s.table_format_value is not None else {}),
-        **({"table_format_compression": s.table_format_compression} if s.table_format_compression is not None else {}),
+        **_table_format_option_entries(s),
         **(
             {"table_format_partition_cols": list(s.table_format_partition_cols)}
             if s.table_format_partition_cols
@@ -1501,7 +1483,7 @@ def _direct_handle_result(
             iterations=s.resolved_run_plan.iterations,
             non_replayable_options=list(s.resolved_run_plan.non_replayable_options),
             output=s.output,
-            additional_options={"table_mode": s.table_mode},
+            additional_options={"table_mode": s.table_mode, "table_codec": s.resolved_run_plan.requested_table_codec},
         )
         if result_cli_failure_reason(result):
             s.ctx.exit(1)
@@ -1704,7 +1686,7 @@ def _data_or_load_handle_result(
             iterations=s.resolved_run_plan.iterations,
             non_replayable_options=list(s.resolved_run_plan.non_replayable_options),
             output=s.output,
-            additional_options={"table_mode": s.table_mode},
+            additional_options={"table_mode": s.table_mode, "table_codec": s.resolved_run_plan.requested_table_codec},
         )
     else:
         _emit_load_failure_marker(result)

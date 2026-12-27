@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed a bug that could delete an existing database after BenchBox refused to load it for qualification. BenchBox now checks local paths directly and requires its marker before dropping a server database after a failed load. It also keeps the database if the platform reports unrelated objects or a listing error. Check any database named in the error before removing it yourself."
+    }
+  ]
+}

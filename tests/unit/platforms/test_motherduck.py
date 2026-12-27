@@ -140,6 +140,7 @@ class TestMotherDuckAdapter:
         def _execute(sql, *args, **kwargs):
             executed_sql.append(str(sql))
             result = Mock()
+            result.fetchall.return_value = []
             if str(sql).strip().upper().startswith("SELECT COUNT(*)"):
                 result.fetchone.return_value = (3,)
             else:

@@ -136,6 +136,7 @@ def test_server_qualification_closes_then_drops_the_scratch_database(monkeypatch
         database="run_qualification",
         get_database_path=lambda **config: None,
         check_database_exists=lambda **config: bool(calls),
+        find_unrelated_objects=lambda **config: (),
         open_loaded_database=open_database,
         close_connection=lambda connection: calls.append("close"),
         drop_database=lambda **config: calls.append("drop"),
@@ -166,6 +167,126 @@ def test_sql_qualification_refuses_to_delete_an_existing_scratch_file(tmp_path):
             benchmark_id="tpch", adapter=adapter, benchmark=None, main_identity=None, connection_config={}
         )
     assert scratch.read_text(encoding="utf-8") == "existing data"
+
+
+def _refused(*args, **config):
+    raise RuntimeError("refusing to replace table(s)")
+
+
+def _server_scratch(calls, *, marked, open_database, foreign=()):
+    answers = iter([False])
+    return SimpleNamespace(
+        database="run_qualification",
+        platform_name="Server",
+        get_database_path=lambda **config: None,
+        check_database_exists=lambda **config: next(answers, True),
+        may_delete_database=marked,
+        find_unrelated_objects=lambda **config: foreign,
+        open_loaded_database=open_database,
+        close_connection=lambda connection: calls.append("close"),
+        drop_database=lambda **config: calls.append("drop"),
+        get_target_dialect=lambda: "dialect-a",
+    )
+
+
+def _qualify_scratch(adapter, tmp_path, monkeypatch):
+    monkeypatch.setattr(qualification, "require_run_generator_data", lambda *args: None)
+    return qualification.qualify_sql(
+        benchmark_id="tpch",
+        adapter=adapter,
+        benchmark=SimpleNamespace(output_dir=tmp_path),
+        main_identity=None,
+        connection_config={},
+    )
+
+
+def _unreadable(**config):
+    raise ConnectionError("permission denied")
+
+
+@pytest.mark.parametrize("marked", [lambda **config: False, _unreadable], ids=["unmarked", "unreadable"])
+def test_server_qualification_keeps_a_database_it_cannot_prove_it_made(monkeypatch, tmp_path, marked):
+    calls = []
+    adapter = _server_scratch(calls, marked=marked, open_database=_refused)
+    with pytest.raises(RuntimeError, match=r"refusing to replace.*'run_qualification' was not dropped") as error:
+        _qualify_scratch(adapter, tmp_path, monkeypatch)
+    assert str(error.value.__cause__) == "refusing to replace table(s)"
+    assert calls == []
+
+
+def test_server_qualification_drops_its_marked_database_when_the_load_fails(monkeypatch, tmp_path):
+    calls = []
+    adapter = _server_scratch(calls, marked=lambda **config: True, open_database=_refused)
+    with pytest.raises(RuntimeError, match=r"^refusing to replace table\(s\)$"):
+        _qualify_scratch(adapter, tmp_path, monkeypatch)
+    assert calls == ["drop"]
+
+
+def test_server_qualification_drops_the_database_it_loaded_without_asking_for_a_marker(monkeypatch, tmp_path):
+    calls = []
+    adapter = _server_scratch(calls, marked=_unreadable, open_database=lambda benchmark, **config: object())
+    monkeypatch.setattr(qualification, "cursor_executor", lambda *args: None)
+    monkeypatch.setattr(qualification, "_qualify", lambda *args: {"status": "passed"})
+    assert _qualify_scratch(adapter, tmp_path, monkeypatch) == {"status": "passed"}
+    assert calls == ["close", "drop"]
+
+
+def test_server_qualification_keeps_a_loaded_database_whose_objects_cannot_be_listed(monkeypatch, tmp_path):
+    calls = []
+    adapter = _server_scratch(calls, marked=_unreadable, open_database=lambda benchmark, **config: object())
+    adapter.find_unrelated_objects = _unreadable
+    monkeypatch.setattr(qualification, "cursor_executor", lambda *args: None)
+    monkeypatch.setattr(qualification, "_qualify", lambda *args: {"status": "passed"})
+    with pytest.raises(RuntimeError, match=r"was not dropped.*could not be listed.*permission denied"):
+        _qualify_scratch(adapter, tmp_path, monkeypatch)
+    assert calls == ["close"]
+
+
+@pytest.mark.parametrize("loaded", [True, False])
+def test_server_qualification_keeps_a_database_that_holds_unrelated_objects(monkeypatch, tmp_path, loaded):
+    calls = []
+    open_database = (lambda benchmark, **config: object()) if loaded else _refused
+    adapter = _server_scratch(
+        calls, marked=lambda **config: True, open_database=open_database, foreign=("customer_ledger",)
+    )
+    monkeypatch.setattr(qualification, "cursor_executor", lambda *args: None)
+    monkeypatch.setattr(qualification, "_qualify", lambda *args: {"status": "passed"})
+    with pytest.raises(RuntimeError, match=r"was not dropped.*customer_ledger"):
+        _qualify_scratch(adapter, tmp_path, monkeypatch)
+    assert "drop" not in calls
+
+
+def _local_scratch(scratch, open_database):
+    return SimpleNamespace(
+        database_path=str(scratch),
+        get_database_path=lambda **config: str(scratch),
+        check_database_exists=lambda **config: False,
+        open_loaded_database=open_database,
+    )
+
+
+@pytest.mark.parametrize("kind", ["file", "directory"])
+def test_local_qualification_keeps_a_path_that_existed_before_the_call(monkeypatch, tmp_path, kind):
+    scratch = tmp_path / "run_qualification.store"
+    if kind == "file":
+        scratch.write_text("existing data", encoding="utf-8")
+    else:
+        scratch.mkdir()
+    with pytest.raises(RuntimeError, match="already exists"):
+        _qualify_scratch(_local_scratch(scratch, _refused), tmp_path, monkeypatch)
+    assert scratch.exists()
+
+
+def test_local_qualification_discards_its_partial_database_when_the_load_fails(monkeypatch, tmp_path):
+    scratch = tmp_path / "run_qualification.store"
+
+    def open_database(benchmark, **config):
+        scratch.write_text("partial", encoding="utf-8")
+        raise RuntimeError("load failed")
+
+    with pytest.raises(RuntimeError, match="load failed"):
+        _qualify_scratch(_local_scratch(scratch, open_database), tmp_path, monkeypatch)
+    assert not scratch.exists()
 
 
 @pytest.mark.parametrize("status", ["passed", "failed"])

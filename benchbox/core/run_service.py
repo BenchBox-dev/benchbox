@@ -107,7 +107,9 @@ def refuse_unsupported_run(
 _INEXACT_DECIMAL_DATAFRAMES = {"polars": "Polars", "pandas": "Pandas"}
 
 
-def refuse_organized_parquet(platform: object, benchmark: Any, data_paths: Iterable[object] = ()) -> None:
+def refuse_organized_parquet(
+    platform: object, benchmark: Any, data_paths: Iterable[object] = (), *, requested_format: str | None = None
+) -> None:
     from benchbox.core.benchmark_registry import get_benchmark_id_for_class_name
 
     label = _INEXACT_DECIMAL_DATAFRAMES.get(str(platform or "").lower().removesuffix("-df"))
@@ -116,6 +118,11 @@ def refuse_organized_parquet(platform: object, benchmark: Any, data_paths: Itera
     if get_benchmark_id_for_class_name(type(benchmark).__name__.removesuffix("Benchmark")) == "tpcdi":
         return
     organized = _organization_requested(benchmark)
+    if not organized and str(requested_format or "").lower() == "parquet" and _declares_decimals(benchmark):
+        raise RunRefusedError(
+            f"{label} DataFrame cannot run with --table-format parquet on this dataset: exact decimal arithmetic "
+            "is not supported yet on this platform. Omit --table-format parquet or use a SQL platform."
+        )
     plain_parquet = str(getattr(getattr(benchmark, "_impl", benchmark), "output_format", "")).lower() == "parquet"
     if (organized and _declares_decimals(benchmark)) or (
         (organized or not plain_parquet) and _holds_decimal_parquet(data_paths)
