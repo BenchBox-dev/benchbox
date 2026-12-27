@@ -133,6 +133,7 @@ pytestmark = [
         ".github/workflows/new-example.yml",
         "scripts/pr_arm.py",
         "scripts/pr_landing.py",
+        "scripts/pr_stale_base.py",
         "_project/scripts/batch_scope_paths.py",
         "_project/scripts/pyproject.toml",
         "_project/scripts/uv.lock",

@@ -58,6 +58,7 @@ class _Perf:
     current_time_ms: float
     perf_change_pct: float
     is_regression: bool
+    plan_changed: bool = True
 
 
 class _Summary:

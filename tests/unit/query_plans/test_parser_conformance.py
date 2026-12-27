@@ -38,9 +38,7 @@ UNVERIFIED_PARSERS = {
     "FabricWarehouseQueryPlanParser",
     "FireboltQueryPlanParser",
     "PolarsQueryPlanParser",
-    "PostgreSQLQueryPlanParser",
     "PrestoTrinoQueryPlanParser",
-    "QuestDBQueryPlanParser",
     "RedshiftQueryPlanParser",
     "SingleStoreQueryPlanParser",
     "SnowflakeQueryPlanParser",
@@ -159,7 +157,8 @@ def test_every_registered_parser_has_real_output_or_is_listed_unverified():
     }
     covered = {case["parser"] for case in CASES.values()}
 
-    assert registered - covered - UNVERIFIED_PARSERS == set()
+    assert covered.isdisjoint(UNVERIFIED_PARSERS)
+    assert registered == covered | UNVERIFIED_PARSERS
 
 
 @pytest.mark.parametrize("engine", sorted(CASES))

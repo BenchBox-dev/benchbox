@@ -706,8 +706,9 @@ def test_prepare_benchmark_data_refuses_a_repeated_file(tmp_path, second_table, 
 
 
 def test_convert_benchmark_tables_refuses_a_repeated_source_file(tmp_path):
-    (tmp_path / "customer.tbl").write_text("1|\n", encoding="utf-8")
-    entry = {"path": "customer.tbl", "size_bytes": 3, "row_count": 1}
+    for table in ("customer", "orders"):
+        (tmp_path / f"{table}.tbl").write_text("1|\n", encoding="utf-8")
+    customer, orders = ({"path": f"{table}.tbl", "size_bytes": 3, "row_count": 1} for table in ("customer", "orders"))
     manifest_path = tmp_path / MANIFEST_FILENAME
     manifest_path.write_text(
         json.dumps(
@@ -716,17 +717,22 @@ def test_convert_benchmark_tables_refuses_a_repeated_source_file(tmp_path):
                 "benchmark": "tpch",
                 "scale_factor": 0.01,
                 "format_preference": ["tbl"],
-                "tables": {"customer": {"formats": {"tbl": [entry, entry]}}},
+                "tables": {
+                    "customer": {"formats": {"tbl": [customer]}},
+                    "orders": {"formats": {"tbl": [orders, orders]}},
+                },
             }
         ),
         encoding="utf-8",
     )
-    schemas = {"customer": {"columns": [{"name": "id", "type": "INTEGER"}]}}
+    schemas = {table: {"columns": [{"name": "id", "type": "INTEGER"}]} for table in ("customer", "orders")}
+    before = manifest_path.read_bytes()
 
-    with pytest.raises(ValueError, match=r"'customer'.*customer\.tbl.*more than once"):
+    with pytest.raises(ValueError, match=r"'orders'.*orders\.tbl.*more than once"):
         FormatConversionOrchestrator().convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
 
     assert not list(tmp_path.rglob("*.parquet"))
+    assert manifest_path.read_bytes() == before
 
 
 def test_concatenating_without_an_implementation_is_refused() -> None:

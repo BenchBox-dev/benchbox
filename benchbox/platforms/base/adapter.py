@@ -738,6 +738,10 @@ class PlatformAdapter(
             paired = self._prepare_pairing(benchmark, run_config)
             data_generation_phase = self._create_enhanced_data_generation_phase(benchmark)
 
+            effective_tuning_config = self.get_effective_tuning_configuration()
+            if self.tuning_enabled and effective_tuning_config:
+                self._validate_tuning_for_run(effective_tuning_config, benchmark)
+
             quiet_console.print(f"Connecting to {self.platform_name}...")
             self.log_very_verbose(f"database_was_reused flag BEFORE connection: {self.database_was_reused}")
             self.benchmark = benchmark
@@ -745,10 +749,6 @@ class PlatformAdapter(
             connection = self.create_connection(**run_config.get("connection", {}))
             self.connection = connection
             self.log_very_verbose(f"database_was_reused flag AFTER connection: {self.database_was_reused}")
-
-            effective_tuning_config = self.get_effective_tuning_configuration()
-            if self.tuning_enabled and effective_tuning_config:
-                self._validate_tuning_for_run(effective_tuning_config, benchmark)
 
             self._start_applied_tuning_ledger()
             enter_run_phase("load")

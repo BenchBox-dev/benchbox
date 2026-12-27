@@ -131,12 +131,28 @@ def test_ci_mirror_refs_match_compose_default_digests(service: str, compose_path
         assert measurement["env"][image_variable] == expected
 
 
-def _clickhouse_plan_capture_step(workflow: dict[str, Any]) -> dict[str, Any]:
+PLAN_CAPTURE_CLASSES = {
+    "clickhouse": "TestLiveClickHouseQueryPlanCapture",
+    "trino": "TestLiveTrinoQueryPlanCapture",
+    "presto": "TestLivePrestoQueryPlanCapture",
+}
+
+
+def _plan_capture_step(workflow: dict[str, Any], service: str) -> dict[str, Any]:
     return next(
-        step
-        for step in workflow["jobs"]["clickhouse"]["steps"]
-        if "TestLiveClickHouseQueryPlanCapture" in str(step.get("run", ""))
+        step for step in workflow["jobs"][service]["steps"] if PLAN_CAPTURE_CLASSES[service] in str(step.get("run", ""))
     )
+
+
+@pytest.mark.parametrize("service", ["trino", "presto"])
+def test_presto_family_jobs_run_live_plan_capture_tests(service: str) -> None:
+    workflow = _load_workflow()
+    assert "benchbox/core/query_plans/parsers/presto_trino.py" in _triggers(workflow)["pull_request"]["paths"]
+    plan_step = _plan_capture_step(workflow, service)
+    compose = yaml.safe_load((REPO_ROOT / "docker" / service / "docker-compose.yml").read_text(encoding="utf-8"))
+    port = plan_step["env"][f"{service.upper()}_PORT"]
+    assert any(f":-{port}}}:8080" in mapping for mapping in compose["services"][service]["ports"])
+    assert "-n 0" in plan_step["run"]
 
 
 def test_clickhouse_job_runs_live_plan_capture_tests() -> None:
@@ -146,12 +162,13 @@ def test_clickhouse_job_runs_live_plan_capture_tests() -> None:
         "benchbox/core/query_plans/parsers/clickhouse.py",
         "tests/integration/test_plan_capture_synthetic_parsers_live.py",
     } <= set(triggers["pull_request"]["paths"])
-    plan_step = _clickhouse_plan_capture_step(workflow)
+    plan_step = _plan_capture_step(workflow, "clickhouse")
     assert plan_step["env"]["CLICKHOUSE_HOST"] == "localhost"
     assert plan_step["env"]["CLICKHOUSE_PORT"] == "9000"
     assert plan_step["env"]["CLICKHOUSE_PASSWORD"] == "benchbox"
 
 
+@pytest.mark.parametrize("service", sorted(PLAN_CAPTURE_CLASSES))
 @pytest.mark.parametrize(
     ("pytest_summary", "pytest_exit", "step_exit"),
     [
@@ -160,16 +177,18 @@ def test_clickhouse_job_runs_live_plan_capture_tests() -> None:
         ("1 failed, 7 passed in 3.10s", 1, 1),
     ],
 )
-def test_clickhouse_plan_capture_step_fails_unless_a_live_test_passes(
-    tmp_path: Path, pytest_summary: str, pytest_exit: int, step_exit: int
+def test_plan_capture_step_fails_unless_a_live_test_passes(
+    tmp_path: Path, service: str, pytest_summary: str, pytest_exit: int, step_exit: int
 ) -> None:
     skip_without_posix_shell()
     shim = tmp_path / "bin" / "uv"
     shim.parent.mkdir()
     shim.write_text(f"#!/bin/sh\necho '{pytest_summary}'\nexit {pytest_exit}\n", encoding="utf-8")
     shim.chmod(0o755)
-    step_script = _clickhouse_plan_capture_step(_load_workflow())["run"].replace(
-        "/tmp/ch_plan_capture_output.txt", str(tmp_path / "output.txt")
+    step_script = re.sub(
+        r"/tmp/\w+_plan_capture_output\.txt",
+        lambda _: str(tmp_path / "output.txt"),
+        _plan_capture_step(_load_workflow(), service)["run"],
     )
     script = f"set -e\n{step_script}"
 
