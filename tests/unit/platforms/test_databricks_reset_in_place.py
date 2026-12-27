@@ -63,6 +63,23 @@ def test_reset_truncates_only_this_benchmarks_tables_and_never_drops(adapter):
     connection.close.assert_called_once()
 
 
+def test_a_reset_that_fails_partway_keeps_the_tuning_records(adapter):
+    connection, executed = _connection([("sch", "benchbox_tuning_metadata", False), ("sch", "orders", False)])
+    run = connection.cursor.return_value.execute.side_effect
+
+    def fail_to_empty_the_table(statement, *args):
+        run(statement, *args)
+        if statement.startswith("TRUNCATE"):
+            raise RuntimeError("permission denied")
+
+    connection.cursor.return_value.execute.side_effect = fail_to_empty_the_table
+    with patch.object(adapter, "_create_admin_connection", return_value=connection):
+        with pytest.raises(RuntimeError, match="permission denied"):
+            adapter.reset_database_in_place(catalog="cat", schema="sch")
+
+    assert executed == ["SHOW TABLES IN cat.sch", "TRUNCATE TABLE cat.sch.`orders`"]
+
+
 def test_reset_clears_the_tuning_records_when_no_other_table_remains(adapter):
     connection, executed = _connection([("sch", "orders", False), ("sch", "benchbox_tuning_metadata", False)])
     with patch.object(adapter, "_create_admin_connection", return_value=connection):

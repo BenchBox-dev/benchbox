@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "TPC-Havoc query 1_v7 now aggregates by ship date and then rolls up, instead of collecting every row into arrays. It no longer relies on engine-specific array functions, so BenchBox no longer skips it on any platform. Comparisons separate its timings from results recorded with the earlier SQL."
+      "text": "TPC-Havoc query 1_v7 now aggregates by ship date and then rolls up, instead of collecting every row into arrays. It no longer relies on engine-specific array functions, so BenchBox no longer skips it on any platform, including BigQuery, where its averages are computed as FLOAT64. Comparisons separate its timings from results recorded with the earlier SQL."
     }
   ]
 }

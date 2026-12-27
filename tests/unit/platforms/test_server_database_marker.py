@@ -361,6 +361,30 @@ def test_two_benchmarks_in_one_schema_never_reuse_tables_tuned_another_way(tmp_p
     assert [_reused(storage, table, tuned=tuned) for table, tuned, _ in runs] == [reused for *_, reused in runs]
 
 
+@pytest.mark.parametrize("marks_run_first", [True, False])
+def test_loading_beside_an_older_tuned_benchmark_keeps_that_one_from_untuned_reuse(
+    tmp_path: Path, marks_run_first: bool
+) -> None:
+    storage = tmp_path / "server"
+    _sql(storage, "CREATE TABLE ledger (id INTEGER)")
+    assert _reused(storage, "orders", tuned=True, marked=False) is False
+    _sql(storage, "DELETE FROM benchbox_tuning_metadata WHERE tuning_type = 'tuned_table'")
+
+    adapter = _SharedSchemaAdapter(storage, tuning_enabled=True)
+    adapter.unified_tuning_configuration = UnifiedTuningConfiguration()
+    adapter.benchmark_instance = SimpleNamespace(name="web", scale_factor=1.0, get_schema=lambda: {"hits": {}})
+    with closing(sqlite3.connect(storage)) as connection:
+        connection.execute("CREATE TABLE hits (id INTEGER)")
+        if marks_run_first:
+            assert TuningMetadataManager(adapter, connection=connection).write_tuned_run_marker() is True
+        assert adapter.save_tuning_metadata(connection) is True
+        connection.commit()
+
+    assert _reused(storage, "hits", tuned=True) is True
+    with pytest.raises(RuntimeError, match="no BenchBox marker"):
+        _reused(storage, "orders", tuned=False)
+
+
 def test_a_benchmark_beside_a_users_table_can_change_from_tuned_to_untuned_and_back(tmp_path: Path) -> None:
     storage = tmp_path / "server"
     _sql(storage, "CREATE TABLE ledger (id INTEGER)")

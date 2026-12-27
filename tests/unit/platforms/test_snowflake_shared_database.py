@@ -82,7 +82,7 @@ def test_a_reset_drops_only_this_benchmarks_tables_and_keeps_the_database(adapte
     assert connection.closed
 
 
-def test_a_reset_keeps_the_tuned_run_flag_while_other_tables_remain(adapter):
+def test_a_reset_keeps_the_tuning_records_of_other_tables(adapter):
     connection = _Connection([("ORDERS",), ("HITS",), ("BENCHBOX_TUNING_METADATA",)])
     with _admin(adapter, connection):
         adapter.reset_database_in_place(database=DATABASE, schema="PUBLIC")

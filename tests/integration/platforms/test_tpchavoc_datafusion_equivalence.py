@@ -15,6 +15,7 @@ from benchbox.core.tpchavoc.equivalence import (
     _close_quietly,
     build_datafusion_with_tpch,
     find_datafusion_divergences,
+    unexplained_keys,
 )
 from benchbox.sql_compat.rules.execution_filter.datafusion_tpchavoc import DATAFUSION_TPCHAVOC_SKIPS
 
@@ -37,7 +38,7 @@ def datafusion_divergences(tmp_path_factory):
 
 
 def test_all_executable_variants_equivalent_on_datafusion(datafusion_divergences):
-    unexpected = {d.key for d in datafusion_divergences} - set(DATAFUSION_KNOWN_DIVERGENCES)
+    unexpected = unexplained_keys(datafusion_divergences, DATAFUSION_KNOWN_DIVERGENCES)
     assert not unexpected, "Variant(s) diverge from canonical TPC-H on DataFusion: " + ", ".join(
         f"{d.key} ({d.detail})" for d in datafusion_divergences if d.key in unexpected
     )

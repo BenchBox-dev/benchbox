@@ -1171,6 +1171,7 @@ class DatabricksAdapter(PlatformAdapter):
             cursor.execute(f"SHOW TABLES IN {catalog}.{schema}")
             existing = [row[1] for row in cursor.fetchall() if not (len(row) > 2 and row[2])]
             tables = [name for name in existing if name.lower() in resettable]
+            tables.sort(key=lambda name: name.lower() == "benchbox_tuning_metadata")
             for table in tables:
                 name = f"{catalog}.{schema}.`{table}`"
                 if table.lower() == "benchbox_tuning_metadata":
