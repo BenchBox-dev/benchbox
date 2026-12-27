@@ -502,7 +502,8 @@ is set, in place of Spark's single attempt. This works around a fault in Spark
 reproduced with Delta Lake. If any task attempt fails, BenchBox warns when the
 measured phases end and records the count in the result as
 `execution.failed_task_attempts`, or `not_captured` there when the count cannot be
-read. The time of every attempt is included in the measured times. Code that builds a Spark or PySpark adapter can pass `master` to choose another
+read. A count of zero is recorded too, and a result without the field did not
+record one. The time of every attempt is included in the measured times. Code that builds a Spark or PySpark adapter can pass `master` to choose another
 value; `benchbox run` has no option for it.
 
 <!-- benchbox-registry-counts:start -->

@@ -604,7 +604,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
     def begin_task_attempt_count(self, connection: Any) -> None:
         self._failed_task_baseline = failed_task_total(connection)
 
-    def failed_task_attempts(self, connection: Any) -> int | None:
+    def failed_task_attempts(self, connection: Any) -> int | str:
         return failed_task_attempts(connection, getattr(self, "_failed_task_baseline", None))
 
     def close_connection(self, connection: Any) -> None:

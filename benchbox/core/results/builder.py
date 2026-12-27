@@ -194,7 +194,7 @@ class ResultBuilder:
 
         self._validation_status: str = "PASSED"
         self._validation_details: dict[str, Any] | None = None
-        self._failed_task_attempts = 0
+        self._failed_task_attempts: int | str | None = None
         self._execution_metadata: dict[str, Any] = {}
         self._run_config: RunConfigInput | None = None
         self._query_generator_source: Callable[[], dict[str, Any] | None] | None = None
@@ -275,7 +275,7 @@ class ResultBuilder:
     def mark_started(self) -> None:
         self._start_time = datetime.now()
 
-    def set_failed_task_attempts(self, attempts: int | None) -> None:
+    def set_failed_task_attempts(self, attempts: int | str | None) -> None:
         self._failed_task_attempts = attempts
 
     def mark_completed(self) -> None:

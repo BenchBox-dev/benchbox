@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING, Any
 import yaml
 
 from benchbox.core.cost.models import normalized_cost_allows_direct_total
-from benchbox.core.execution_engine import NOT_CAPTURED
 from benchbox.core.execution_variant import VariantIdError, derive_variant_id, resolve_variant_platform_id
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.results import corpus_rule
@@ -986,8 +985,8 @@ def _add_execution_section(payload: dict[str, Any], result: BenchmarkResults, dr
 
     payload.setdefault("execution", {})["config_capture"] = CONFIG_CAPTURE_VERSION
     _record_derived_seed(payload["execution"], result)
-    if (attempts := getattr(result, "failed_task_attempts", 0)) != 0:
-        payload["execution"]["failed_task_attempts"] = NOT_CAPTURED if attempts is None else attempts
+    if (attempts := getattr(result, "failed_task_attempts", None)) is not None:
+        payload["execution"]["failed_task_attempts"] = attempts
     _inject_query_diagnostics(payload["execution"], result)
     details = getattr(result, "validation_details", None)
     details = details if isinstance(details, Mapping) else {}

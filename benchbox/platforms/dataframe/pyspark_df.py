@@ -176,8 +176,8 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
     def begin_task_attempt_count(self) -> None:
         self._failed_task_baseline = None if self._spark is None else failed_task_total(self._spark)
 
-    def failed_task_attempts(self) -> int | None:
-        return 0 if self._spark is None else failed_task_attempts(self._spark, self._failed_task_baseline)
+    def failed_task_attempts(self) -> int | str | None:
+        return None if self._spark is None else failed_task_attempts(self._spark, self._failed_task_baseline)
 
     def close(self) -> None:
         if self._staged is not None:

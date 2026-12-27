@@ -758,8 +758,8 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     def begin_task_attempt_count(self) -> None:
         pass
 
-    def failed_task_attempts(self) -> int | None:
-        return 0
+    def failed_task_attempts(self) -> int | str | None:
+        return None
 
     def _record_paired_diagnostics(
         self,

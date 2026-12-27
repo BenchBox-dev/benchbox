@@ -547,8 +547,8 @@ class PlatformAdapter(
     def begin_task_attempt_count(self, connection: Any) -> None:
         pass
 
-    def failed_task_attempts(self, connection: Any) -> int | None:
-        return 0
+    def failed_task_attempts(self, connection: Any) -> int | str | None:
+        return None
 
     def _adopt_run_connection(self, connection: Any) -> None:
         self.connection = connection

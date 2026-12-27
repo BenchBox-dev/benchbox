@@ -56,11 +56,11 @@ def test_a_task_that_fails_once_is_run_again_counted_and_logged(spark_runtime_en
     completed = subprocess.run([sys.executable, "-c", FAILS_ONCE], capture_output=True, text=True, timeout=240)
 
     printed = [line for line in completed.stdout.splitlines() if line.startswith(("COUNT", "TOTAL"))]
-    assert printed == ["COUNT 0", "TOTAL 45", "COUNT 1", "COUNT 0", "COUNT None"], completed.stderr[-4000:]
+    assert printed == ["COUNT 0", "TOTAL 45", "COUNT 1", "COUNT 0", "COUNT not_captured"], completed.stderr[-4000:]
     assert completed.stderr.count("Spark retried 1 failed task attempts; their time is included") == 1
 
 
-def exported(attempts: int | None) -> dict:
+def exported(attempts: int | str | None) -> dict:
     result = make_benchmark_results(
         platform="PySpark SQL", benchmark_id="tpch", scale_factor=1.0, validation_status="PASSED"
     )
@@ -72,10 +72,11 @@ def test_the_count_is_exported_and_reloaded_and_changes_nothing_else(tmp_path):
     retried, clean = exported(1), exported(0)
 
     assert retried["execution"].pop("failed_task_attempts") == 1
-    assert "failed_task_attempts" not in clean["execution"]
+    assert clean["execution"]["failed_task_attempts"] == 0
     assert retried["summary"]["validation"] == clean["summary"]["validation"] == "passed"
 
     retried["execution"]["failed_task_attempts"] = 1
+    assert exported_result(tmp_path, clean).failed_task_attempts == 0
     assert not list(jsonschema.Draft202012Validator(build_result_bundle_schema()).iter_errors(retried))
     path = tmp_path / "result.json"
     path.write_text(json.dumps(retried))
@@ -112,11 +113,23 @@ def test_a_tuned_thread_count_never_replaces_a_configured_master(configured, exp
         adapter.close()
 
 
-def test_an_unreadable_count_is_stored_as_not_captured_and_stays_unknown_on_reload(tmp_path):
-    payload = exported(None)
+def test_an_unreadable_count_is_stored_as_not_captured_and_stays_so_on_reload(tmp_path):
+    payload = exported("not_captured")
 
     assert payload["execution"]["failed_task_attempts"] == "not_captured"
     assert not list(jsonschema.Draft202012Validator(build_result_bundle_schema()).iter_errors(payload))
     path = tmp_path / "result.json"
     path.write_text(json.dumps(payload))
-    assert load_result_file(path)[0].failed_task_attempts is None
+    loaded = load_result_file(path)[0]
+    assert loaded.failed_task_attempts == "not_captured"
+    assert build_result_payload(loaded)["execution"]["failed_task_attempts"] == "not_captured"
+
+
+def test_a_result_that_recorded_no_count_reloads_and_exports_without_one(tmp_path):
+    payload = exported(None)
+
+    assert "failed_task_attempts" not in payload["execution"]
+    assert not list(jsonschema.Draft202012Validator(build_result_bundle_schema()).iter_errors(payload))
+    loaded = exported_result(tmp_path, payload)
+    assert loaded.failed_task_attempts is None
+    assert "failed_task_attempts" not in build_result_payload(loaded)["execution"]

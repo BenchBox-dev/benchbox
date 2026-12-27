@@ -68,9 +68,7 @@ def engine_version(engine: str) -> str:
 
 
 @contextmanager
-def _spark_reader(
-    paths: list[Path], threads: int, attempts: list[int | None]
-) -> Iterator[Callable[[str], list[tuple]]]:
+def _spark_reader(paths: list[Path], threads: int, attempts: list[int | str]) -> Iterator[Callable[[str], list[tuple]]]:
     spark = _load_spark()
     from pyspark.sql import SparkSession
     from pyspark.sql.types import VariantType
@@ -156,7 +154,7 @@ def read_external(
     rounds: int = 1,
     timings: MutableMapping[str, list[float]] | None = None,
     on_rows: Callable[[str, int, list[tuple]], None] | None = None,
-    attempts: list[int | None] | None = None,
+    attempts: list[int | str] | None = None,
 ) -> dict[str, list[tuple]]:
     if engine not in {"datafusion", "spark"}:
         raise ValueError(f"Unsupported external engine: {engine}")
