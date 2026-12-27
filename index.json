@@ -56769,10 +56769,15 @@
       "title": "Query Plan Documentation & Testing"
     },
     "query-plan-guide-regression-example-cannot-fail-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T07:18:55Z",
+        "generation": "64e9b862e0b940beafd37cfe2596e84f",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Query plan guide: regression example can never fail"
     },
     "query-plan-live-semantic-validation": {
