@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import textwrap
 from pathlib import Path
 
@@ -306,6 +307,10 @@ class _FakeBatch:
         return [7]
 
 
+def _locations(statements: str) -> list[str]:
+    return re.findall(r"LOCATION '([^']+)'", statements)
+
+
 class TestMultiFileCsvEmptyPrefixGuard:
     def test_empty_common_prefix_registers_per_shard_via_union(self, adapter, tmp_path):
         shard_dir = tmp_path / "csvshards"
@@ -327,11 +332,7 @@ class TestMultiFileCsvEmptyPrefixGuard:
         )
 
         joined = "\n".join(conn.statements)
-        assert f"{shard_dir}/*" not in joined
-        assert "/*'" not in joined
-        assert str(shard_a) in joined
-        assert str(shard_b) in joined
-        assert str(shard_c) in joined
+        assert _locations(joined) == [shard.as_uri() for shard in (shard_a, shard_b, shard_c)]
         assert "CREATE EXTERNAL TABLE tbl__shard_0" in joined
         assert "CREATE EXTERNAL TABLE tbl__shard_1" in joined
         assert "CREATE EXTERNAL TABLE tbl__shard_2" in joined
@@ -365,14 +366,9 @@ class TestMultiFileCsvEmptyPrefixGuard:
         )
 
         joined = "\n".join(conn.statements)
-        assert f"{shard_dir}/*" not in joined, (
-            "regression: _load_table_csv re-introduced a parent_dir/* glob for "
-            "empty-common-prefix shards. This is the exact bug w9 fixed."
-        )
+        assert _locations(joined) == [shard.as_uri() for shard in shards]
         assert "CREATE OR REPLACE VIEW tbl AS" in joined
         assert "UNION ALL" in joined
-        for shard in shards:
-            assert str(shard) in joined
 
     def test_load_table_csv_registers_each_shard_when_names_share_a_prefix(self, adapter, tmp_path):
         shard_dir = tmp_path / "csvshards_prefix"
@@ -401,7 +397,5 @@ class TestMultiFileCsvEmptyPrefixGuard:
         )
 
         joined = "\n".join(conn.statements)
-        assert "*'" not in joined
+        assert _locations(joined) == [shard.as_uri() for shard in shards]
         assert "CREATE OR REPLACE VIEW lineitem AS" in joined
-        for shard in shards:
-            assert str(shard) in joined

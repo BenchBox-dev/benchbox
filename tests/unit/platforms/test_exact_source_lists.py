@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -30,6 +31,15 @@ from benchbox.platforms.polars_platform import PolarsAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
+NOT_A_WINDOWS_NAME = pytest.mark.skipif(sys.platform == "win32", reason="Windows does not allow * or ? in file names")
+PATTERN_NAMES = pytest.mark.parametrize(
+    "name",
+    [
+        "orders[1]",
+        pytest.param("orders*", marks=NOT_A_WINDOWS_NAME),
+        pytest.param("orders?", marks=NOT_A_WINDOWS_NAME),
+    ],
+)
 REPEATED = r"'orders'.*orders\.parquet.*more than once"
 
 
@@ -282,7 +292,7 @@ def test_datafusion_reads_exactly_the_listed_files(tmp_path: Path, data_format: 
 
 @pytest.mark.parametrize("data_format", ["csv", "parquet"])
 @pytest.mark.parametrize("table_mode", ["native", "external"])
-@pytest.mark.parametrize("name", ["orders*", "orders[1]", "orders?"])
+@PATTERN_NAMES
 @pytest.mark.parametrize("write", [_csv, None], ids=["csv", "parquet"])
 def test_datafusion_does_not_read_a_file_name_as_a_pattern(
     tmp_path: Path, data_format: str, table_mode: str, name: str, write: Any
@@ -384,7 +394,7 @@ def test_dataframe_table_loads_refuse_a_repeated_path(tmp_path: Path, platform: 
 
 
 @DATAFRAMES
-@pytest.mark.parametrize("name", ["orders*", "orders[1]", "orders?"])
+@PATTERN_NAMES
 @pytest.mark.parametrize("extension", ["csv", "parquet"])
 def test_dataframe_runs_do_not_read_a_file_name_as_a_pattern(
     tmp_path: Path, platform: str, name: str, extension: str
@@ -403,6 +413,7 @@ def test_dataframe_runs_do_not_read_a_file_name_as_a_pattern(
     assert adapter.get_row_count(context.get_table("orders").native) == 3
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Local Spark on Windows requires Hadoop winutils.exe")
 def test_spark_dataframe_reads_escape_pattern_characters(tmp_path: Path) -> None:
     adapter = object.__new__(PySparkDataFrameAdapter)
     adapter._spark = MagicMock()
