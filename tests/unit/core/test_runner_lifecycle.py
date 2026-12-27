@@ -290,7 +290,9 @@ def test_load_only_mode_runs_statistics_phase_when_requested(tmp_path):
 
 @pytest.mark.unit
 def test_load_only_mode_uses_dataframe_adapter_path(tmp_path):
-    cfg = BenchmarkConfig(name="tpch", display_name="TPC-H", test_execution_type="standard")
+    cfg = BenchmarkConfig(
+        name="tpch", display_name="TPC-H", test_execution_type="standard", options={"ignore_memory_warnings": True}
+    )
     db = DatabaseConfig(type="datafusion", name="test")
     bench = MagicMock()
     bench.output_dir = tmp_path
@@ -951,17 +953,12 @@ def test_manifest_reuse_accepts_data_source_alias(tmp_path):
         **current_datagen_stamp("tpch"),
         "scale_factor": 0.1,
         "tables": {
-            "customer": {
+            table: {
                 "formats": {
-                    "tbl": [
-                        {
-                            "path": "customer.tbl",
-                            "size_bytes": customer_path.stat().st_size,
-                            "row_count": 1,
-                        }
-                    ]
+                    "tbl": [{"path": "customer.tbl", "size_bytes": customer_path.stat().st_size, "row_count": 1}]
                 }
             }
+            for table in ("region", "nation", "supplier", "customer", "part", "partsupp", "orders", "lineitem")
         },
     }
     (data_dir / "_datagen_manifest.json").write_text(json.dumps(manifest))
@@ -1020,17 +1017,10 @@ def test_no_regenerate_respects_alias_manifest(tmp_path):
         **current_datagen_stamp("tpch"),
         "scale_factor": 0.1,
         "tables": {
-            "orders": {
-                "formats": {
-                    "tbl": [
-                        {
-                            "path": "orders.tbl",
-                            "size_bytes": orders_path.stat().st_size,
-                            "row_count": 1,
-                        }
-                    ]
-                }
+            table: {
+                "formats": {"tbl": [{"path": "orders.tbl", "size_bytes": orders_path.stat().st_size, "row_count": 1}]}
             }
+            for table in ("region", "nation", "supplier", "customer", "part", "partsupp", "orders", "lineitem")
         },
     }
     (data_dir / "_datagen_manifest.json").write_text(json.dumps(manifest))
