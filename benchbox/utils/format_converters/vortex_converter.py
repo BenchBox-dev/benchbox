@@ -150,9 +150,6 @@ class VortexConverter(BaseFormatConverter):
         except ConversionError:
             raise
         except Exception as e:
-            if output_path.exists():
-                with contextlib.suppress(Exception):
-                    output_path.unlink()
             raise ConversionError(f"Failed to write Vortex file: {e}") from e
 
         source_size = self.calculate_file_size(source_files)
@@ -160,17 +157,11 @@ class VortexConverter(BaseFormatConverter):
         row_count = combined_table.num_rows
 
         if opts.validate_row_count:
-            try:
-                self._verify_inline_row_count(
-                    expected_rows=opts.expected_row_count if opts.expected_row_count is not None else source_rows[0],
-                    written_rows=row_count,
-                    table_name=table_name,
-                )
-            except ConversionError:
-                if output_path.exists():
-                    with contextlib.suppress(Exception):
-                        output_path.unlink()
-                raise
+            self._verify_inline_row_count(
+                expected_rows=opts.expected_row_count if opts.expected_row_count is not None else source_rows[0],
+                written_rows=row_count,
+                table_name=table_name,
+            )
 
         metadata = {
             "num_columns": len(column_names),

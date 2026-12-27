@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import contextlib
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, Callable
@@ -198,14 +197,8 @@ class ParquetConverter(BaseFormatConverter):
                         progress_callback("Writing Parquet file", 0.9)
                     writer.write_table(pa.Table.from_pylist([], schema=arrow_schema), row_group_size=row_group_target)
         except ConversionError:
-            if output_path.exists():
-                with contextlib.suppress(Exception):
-                    output_path.unlink()
             raise
         except Exception as e:
-            if output_path.exists():
-                with contextlib.suppress(Exception):
-                    output_path.unlink()
             raise ConversionError(f"Failed to write Parquet file: {e}") from e
         return rows_read
 
@@ -248,23 +241,17 @@ class ParquetConverter(BaseFormatConverter):
         parquet_meta = pq.read_metadata(output_path)
 
         if opts.validate_row_count:
-            try:
+            self._verify_inline_row_count(
+                expected_rows=expected_source_rows,
+                written_rows=parquet_meta.num_rows,
+                table_name=table_name,
+            )
+            if rows_read != expected_source_rows:
                 self._verify_inline_row_count(
                     expected_rows=expected_source_rows,
-                    written_rows=parquet_meta.num_rows,
+                    written_rows=rows_read,
                     table_name=table_name,
                 )
-                if rows_read != expected_source_rows:
-                    self._verify_inline_row_count(
-                        expected_rows=expected_source_rows,
-                        written_rows=rows_read,
-                        table_name=table_name,
-                    )
-            except ConversionError:
-                if output_path.exists():
-                    with contextlib.suppress(Exception):
-                        output_path.unlink()
-                raise
 
         metadata = {
             "row_groups": parquet_meta.num_row_groups,

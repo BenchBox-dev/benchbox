@@ -48,9 +48,12 @@ from benchbox.utils.organized_publication import (
     matches_digest,
     owned_table_paths,
     publish_staged_tables,
+    publishing_files,
+    refuse_unlisted_files,
     refuse_unowned_files,
     remove_replaced_files,
     retire_manifest,
+    retire_tables,
     staged_output,
 )
 from benchbox.utils.part_publication import require_writable_dataset
@@ -301,11 +304,6 @@ def write_native_tables(
     else:
         part_files = {table: tuple(sorted(entries, key=lambda entry: entry[0])) for table, entries in grouped.items()}
         files = {table: _combine_selected_parts(entries) for table, entries in part_files.items()}
-    if extension is not None:
-        for table, file in files.items():
-            _remove_stale_table_files(
-                output_dir, table, extension, {segment.path for segment in file.parts}, selected_parts
-            )
     return NativeGeneration(
         version=str(module.__version__), files=files, output_stamp=output_stamp, part_files=part_files
     )
@@ -349,17 +347,30 @@ def _combine_selected_parts(entries: tuple[tuple[int, NativeTableFile], ...]) ->
     )
 
 
-def _remove_stale_table_files(
-    output_dir: Path, table: str, extension: str, keep: set[Path], selected_parts: Collection[int] | None = None
-) -> None:
+def _delimited_files(output_dir: Path, table: str, extension: str) -> set[str]:
     compression = "|".join(re.escape(ext) for ext in COMPRESSION_EXTENSIONS)
-    pattern = re.compile(rf"^{re.escape(table)}{re.escape(extension)}(?:\.(\d+))?(?:{compression})?$")
-    for candidate in output_dir.iterdir():
-        matched = pattern.match(candidate.name)
-        if matched is None or candidate in keep:
-            continue
-        if selected_parts is None or int(matched.group(1) or 1) in selected_parts:
-            candidate.unlink()
+    pattern = re.compile(rf"{re.escape(table)}{re.escape(extension)}(?:\.\d+)?(?:{compression})?")
+    return {path.name for path in output_dir.glob(f"{table}.*") if pattern.fullmatch(path.name)}
+
+
+def publish_native_tables(
+    request: NativeLibraryRequest,
+    output_dir: Path,
+    owned: Mapping[str, Iterable[str]],
+    *,
+    tables: Sequence[str] | None,
+    parts: int = 1,
+    expected: Iterable[str] = (),
+) -> NativeGeneration:
+    require_writable_dataset(output_dir)
+    with publishing_files(output_dir, owned, expected) as work:
+        generation = write_native_tables(request, work, tables=tables, parts=parts)
+    return replace(generation, files={table: moved_file(file, output_dir) for table, file in generation.files.items()})
+
+
+def moved_file(file: NativeTableFile, output_dir: Path) -> NativeTableFile:
+    segments = tuple(moved_file(segment, output_dir) for segment in file.segments)
+    return replace(file, path=output_dir / file.path.name, segments=segments)
 
 
 @dataclass(frozen=True)
@@ -414,7 +425,7 @@ def read_parquet_writer(path: Path) -> str:
     return value.decode("utf-8")
 
 
-def _written_by_benchbox(path: Path) -> bool:
+def written_by_benchbox(path: Path) -> bool:
     if path.is_symlink() or not path.is_file():
         return False
     try:
@@ -816,9 +827,9 @@ def _write_plain_organization(
     owned: Mapping[str, set[str]],
     requested: Sequence[str],
 ) -> tuple[NativeGeneration, dict[str, Path | list[Path]]]:
-    retire_manifest(output_dir, owned)
-    generation = write_native_tables(request, output_dir, tables=tables, parts=parts)
-    _complete_native_tables(request, output_dir, owned, generation.files, requested)
+    kept = retire_tables(output_dir, owned, requested)
+    generation = publish_native_tables(request, output_dir, kept, tables=tables, parts=parts)
+    _complete_native_tables(request, output_dir, kept, generation.files, requested)
     return generation, {table: file.part_paths for table, file in generation.files.items()}
 
 
@@ -845,11 +856,13 @@ def write_native_organized_tables(
     if config is not None and config.output_format == "parquet":
         parquet_tables = [*parquet_tables, *library_layout]
     for table in parquet_tables:
-        if _written_by_benchbox(output_dir / f"{table}.parquet"):
+        if written_by_benchbox(output_dir / f"{table}.parquet"):
             owned.setdefault(table, set()).add(f"{table}.parquet")
     refuse_unowned_files(output_dir, target_tables, owned, parquet_tables=parquet_tables)
-    for table in parquet_tables:
-        owned.setdefault(table, set()).add(f"{table}.parquet")
+    if request.table_format != "parquet":
+        extension = DELIMITED_EXTENSIONS[request.benchmark.strip().lower()]
+        for table in plain_targets:
+            refuse_unlisted_files(output_dir, _delimited_files(output_dir, table, extension), owned.get(table, ()))
     if not library_layout:
         return _write_plain_organization(
             request, output_dir, tables=tables, parts=plain_parts, owned=owned, requested=target_tables
@@ -883,7 +896,9 @@ def write_native_organized_tables(
 
     combined_files = dict(organized.files)
     if plain_targets:
-        combined_files.update(write_native_tables(request, output_dir, tables=plain_targets, parts=plain_parts).files)
+        owned = retire_tables(output_dir, owned, plain_targets)
+        plain = publish_native_tables(request, output_dir, owned, tables=plain_targets, parts=plain_parts)
+        combined_files.update(plain.files)
     _complete_native_tables(request, output_dir, owned, combined_files, target_tables)
     ordered_files = {table: combined_files[table] for table in target_tables if table in combined_files}
     return (

@@ -19,7 +19,7 @@ from benchbox.core.manifest import (
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.datagen_contract import recorded_output_stamp
-from benchbox.utils.datagen_manifest import directory_file_states, file_sha256, layout_requested
+from benchbox.utils.datagen_manifest import file_sha256, layout_requested
 from benchbox.utils.datagen_version import native_source_staleness
 from benchbox.utils.format_converters import (
     ConversionOptions,
@@ -30,15 +30,18 @@ from benchbox.utils.format_converters import (
     ParquetConverter,
     VortexConverter,
 )
+from benchbox.utils.generation_marker import dataset_lock
 from benchbox.utils.native_datagen import (
     DELIMITED_EXTENSIONS,
     NATIVE_ORGANIZATION_VERSION,
     PARQUET_ROW_GROUP_ROWS,
     NativeLibraryRequest,
+    publish_native_tables,
     validate_native_parquet_request,
     vector_row_group_layout,
-    write_native_tables,
+    written_by_benchbox,
 )
+from benchbox.utils.organized_publication import owned_table_paths, publishing_files
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +119,17 @@ class FormatConversionOrchestrator:
         target_format: str,
         schemas: dict[str, dict[str, Any]],
         options: ConversionOptions | None = None,
+    ) -> dict[str, ConversionResult]:
+        with dataset_lock(output_dir):
+            return self._convert_tables(manifest_path, output_dir, target_format, schemas, options)
+
+    def _convert_tables(
+        self,
+        manifest_path: Path,
+        output_dir: Path,
+        target_format: str,
+        schemas: dict[str, dict[str, Any]],
+        options: ConversionOptions | None,
     ) -> dict[str, ConversionResult]:
         logger.info(f"Loading manifest: {manifest_path}")
         manifest = load_manifest(manifest_path)
@@ -272,16 +286,29 @@ class FormatConversionOrchestrator:
         position: str,
         directory: Path,
     ) -> ConversionResult:
-        staged = isinstance(converter, (DeltaConverter, IcebergConverter, DuckLakeConverter)) or (
+        writes_folder = isinstance(converter, (DeltaConverter, IcebergConverter, DuckLakeConverter)) or (
             isinstance(converter, ParquetConverter) and bool(options.partition_cols)
         )
-        before = {} if staged else directory_file_states(directory)
         if options.expected_row_count is None:
             source_row_count = self._get_source_row_count(manifest, table_name)
             if source_row_count is not None:
                 options = replace(options, expected_row_count=source_row_count)
         try:
-            result = converter.convert(source_files=source_files, table_name=table_name, schema=schema, options=options)
+            if writes_folder:
+                result = converter.convert(
+                    source_files=source_files, table_name=table_name, schema=schema, options=options
+                )
+            else:
+                target_dir = directory.parent
+                name = f"{table_name}.{'parquet' if isinstance(converter, ParquetConverter) else 'vortex'}"
+                with publishing_files(target_dir, _owned_files(manifest, target_dir, [name]), [name]) as work:
+                    result = converter.convert(
+                        source_files=source_files,
+                        table_name=table_name,
+                        schema=schema,
+                        options=replace(options, output_dir=work),
+                    )
+                result.output_files = [target_dir / path.name for path in result.output_files]
         except DatagenBackendError:
             raise
         except Exception as e:
@@ -289,13 +316,6 @@ class FormatConversionOrchestrator:
             raise RuntimeError(f"Conversion failed for table {table_name}") from e
         if physical_options is not None:
             result.conversion_options["physical_options"] = physical_options
-        if not staged:
-            recorded = _recorded_directory_files(manifest, table_name)
-            result.metadata["directory_files"] = sorted(
-                name
-                for name, state in directory_file_states(directory).items()
-                if name in recorded or before.get(name) != state
-            )
         compression_info = f"{result.compression_ratio:.2f}x" if result.compression_ratio > 0 else "N/A"
         logger.info(
             f"[{position}] ✓ Converted {table_name}: {result.row_count:,} rows, compression: {compression_info}"
@@ -396,7 +416,9 @@ class FormatConversionOrchestrator:
         output_dir: Path,
         options: ConversionOptions,
     ) -> dict[str, ConversionResult]:
-        generation = write_native_tables(
+        target_dir = options.output_dir or output_dir
+        names = [f"{table}.parquet" for table in manifest.tables]
+        generation = publish_native_tables(
             NativeLibraryRequest(
                 manifest.benchmark,
                 manifest.scale_factor,
@@ -405,8 +427,10 @@ class FormatConversionOrchestrator:
                 table_format="parquet",
                 compression=options.compression or "none",
             ),
-            options.output_dir or output_dir,
+            target_dir,
+            _owned_files(manifest, target_dir, names),
             tables=manifest.extra_fields.get("native_table_selection"),
+            expected=names,
         )
         results: dict[str, ConversionResult] = {}
         dimensions = (manifest.extra_fields.get("native_options") or {}).get("dimensions")
@@ -754,14 +778,14 @@ class FormatConversionOrchestrator:
             )
 
 
-def _recorded_directory_files(manifest: ManifestV2, table_name: str) -> set[str]:
-    return {
-        name
-        for entries in manifest.tables[table_name].formats.values()
-        for entry in entries
-        if entry.path == table_name
-        for name in entry.metadata.get("directory_files", ())
-    }
+def _owned_files(manifest: ManifestV2, target_dir: Path, names: list[str]) -> dict[str, set[str]]:
+    owned = owned_table_paths(target_dir, None)
+    for name, table in manifest.tables.items():
+        owned.setdefault(name, set()).update(entry.path for entries in table.formats.values() for entry in entries)
+    for name in names:
+        if written_by_benchbox(target_dir / name):
+            owned.setdefault(name.rpartition(".")[0], set()).add(name)
+    return owned
 
 
 def _expected_rows(options: ConversionOptions, entries: list[Any]) -> int | None:

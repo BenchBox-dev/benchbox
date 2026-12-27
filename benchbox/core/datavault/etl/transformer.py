@@ -15,7 +15,7 @@ from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 from benchbox.utils.datagen_manifest import PARQUET_SOURCE_FIELDS, read_source_manifest, select_source_provenance
 from benchbox.utils.file_format import detect_compression
 from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS
-from benchbox.utils.organized_publication import owned_table_paths, remove_replaced_files
+from benchbox.utils.organized_publication import owned_table_paths, publishing_files, remove_replaced_files
 
 logger = logging.getLogger(__name__)
 
@@ -210,37 +210,40 @@ class DataVaultETLTransformer(CompressionMixin):
         owned = owned_table_paths(output_dir, read_source_manifest(output_dir))
 
         conn = duckdb.connect(":memory:")
+        names = [f"{table}.{output_format.lower()}" for table in tables_to_generate]
 
         try:
             self._load_tpch_tables(conn, tpch_dir, tables=tables_to_generate)
 
             output_files = {}
-            for table_name in tables_to_generate:
-                if table_name not in TABLES_BY_NAME:
-                    logger.warning(f"Unknown table: {table_name}, skipping")
-                    continue
+            with publishing_files(output_dir, owned, names) as work:
+                for table_name in tables_to_generate:
+                    if table_name not in TABLES_BY_NAME:
+                        logger.warning(f"Unknown table: {table_name}, skipping")
+                        continue
 
-                output_path = self._generate_dv_table(
-                    conn,
-                    table_name,
-                    load_dts,
-                    output_dir=output_dir,
-                    output_format=output_format,
-                    parquet_codec=parquet_codec,
-                )
-                output_files[table_name] = output_path
-                count = conn.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()[0]
-                table_counts[table_name] = count
-                logger.debug(f"Generated {table_name}")
+                    output_path = self._generate_dv_table(
+                        conn,
+                        table_name,
+                        load_dts,
+                        output_dir=work,
+                        output_format=output_format,
+                        parquet_codec=parquet_codec,
+                    )
+                    output_files[table_name] = output_path
+                    count = conn.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()[0]
+                    table_counts[table_name] = count
+                    logger.debug(f"Generated {table_name}")
 
-            if not parquet and self.should_use_compression():
-                logger.info(f"Compressing output files with {self.compression_type}")
-                compressed_files: dict[str, Path] = {}
-                for table_name, file_path in output_files.items():
-                    compressed_path = self.compress_existing_file(file_path, remove_original=True)
-                    compressed_files[table_name] = compressed_path
-                    logger.debug(f"Compressed {file_path.name} -> {compressed_path.name}")
-                output_files = compressed_files
+                if not parquet and self.should_use_compression():
+                    logger.info(f"Compressing output files with {self.compression_type}")
+                    compressed_files: dict[str, Path] = {}
+                    for table_name, file_path in output_files.items():
+                        compressed_path = self.compress_existing_file(file_path, remove_original=True)
+                        compressed_files[table_name] = compressed_path
+                        logger.debug(f"Compressed {file_path.name} -> {compressed_path.name}")
+                    output_files = compressed_files
+            output_files = {table: output_dir / path.name for table, path in output_files.items()}
 
             for table_name, file_path in output_files.items():
                 remove_replaced_files(output_dir, table_name, owned.get(table_name, ()), [file_path])

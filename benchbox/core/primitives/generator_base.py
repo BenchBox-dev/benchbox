@@ -24,6 +24,7 @@ from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, recorded_output_stamp
 from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 from benchbox.utils.datagen_manifest import (
+    MANIFEST_FILENAME,
     PARQUET_SOURCE_FIELDS,
     DataGenerationManifest,
     ManifestTableEntry,
@@ -42,7 +43,12 @@ from benchbox.utils.native_datagen import (
     data_organization_in_effect,
     manifest_matches_plain_output,
 )
-from benchbox.utils.organized_publication import owned_table_paths, remove_replaced_files
+from benchbox.utils.organized_publication import (
+    owned_table_paths,
+    publishing_files,
+    record_replaceable_files,
+    remove_replaced_files,
+)
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
@@ -200,6 +206,10 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
     def _generate_locked(self) -> dict[str, Path]:
         self.log_verbose(f"Generating {self._display_name} data at scale factor {self.scale_factor}...")
 
+        if isinstance(self.output_dir, Path) and (self.output_dir / MANIFEST_FILENAME).is_file():
+            owned = owned_table_paths(self.output_dir, read_source_manifest(self.output_dir))
+            record_replaceable_files(self.output_dir, owned)
+
         self.tpch_generator.output_dir = self.source_dir
         tpch_tables = self.tpch_generator.generate()
         self.log_verbose(f"TPC-H base data available: {len(tpch_tables)} tables")
@@ -255,22 +265,23 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 self.log_verbose(f"No {source_table} data found, skipping {stage_filename} generation")
                 continue
             fmt, paths = resolved
-            if parquet:
-                self.log_verbose(f"Generating {stage_filename} from {source_table} {fmt} data...")
-                staging_files[stage_key] = self._write_parquet_staging_file(stage_key, source_table, fmt, paths)
-            elif fmt == "tbl":
-                self.log_verbose(f"Generating {stage_filename} from {source_table} data...")
-                staging_files[stage_key] = self._write_staging_file(
-                    stage_filename, f"{source_table}.tbl*", source_paths=paths
-                )
-            else:
-                self.log_verbose(f"Generating {stage_filename} from {source_table} {fmt} data...")
-                staging_files[stage_key] = self._write_staging_file_from_arrow_source(
-                    stage_filename, source_table, fmt, paths
-                )
+            self.log_verbose(f"Generating {stage_filename} from {source_table} {fmt} data...")
+            with (
+                publishing_files(self.output_dir, owned, [stage_filename]) if local else contextlib.nullcontext()
+            ) as work:
+                if parquet:
+                    written = self._write_parquet_staging_file(stage_key, source_table, fmt, paths, target_dir=work)
+                elif fmt == "tbl":
+                    written = self._write_staging_file(
+                        stage_filename, f"{source_table}.tbl*", source_paths=paths, target_dir=work
+                    )
+                else:
+                    written = self._write_staging_file_from_arrow_source(
+                        stage_filename, source_table, fmt, paths, target_dir=work
+                    )
+            staging_files[stage_key] = self.output_dir / written.name
             if local:
-                written = [staging_files[stage_key]]
-                remove_replaced_files(self.output_dir, stage_key, owned.get(stage_key, ()), written)
+                remove_replaced_files(self.output_dir, stage_key, owned.get(stage_key, ()), [staging_files[stage_key]])
 
         return staging_files
 
@@ -336,12 +347,19 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         yield self._iter_top_n(batches, order_keys, int(limit))
 
     def _write_parquet_staging_file(
-        self, stage_key: str, source_table: str, fmt: str, paths: list[Path], limit: int = 1_000_000
+        self,
+        stage_key: str,
+        source_table: str,
+        fmt: str,
+        paths: list[Path],
+        limit: int = 1_000_000,
+        *,
+        target_dir: Path | None = None,
     ) -> PathLike:
         import pyarrow as pa
         import pyarrow.parquet as pq
 
-        output_path = self.output_dir / f"{stage_key}.parquet"
+        output_path = (target_dir or self.output_dir) / f"{stage_key}.parquet"
         codec = self.tpch_generator.native_parquet_codec()
         written = 0
         row_groups = 0
@@ -381,9 +399,16 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         return output_path
 
     def _write_staging_file_from_arrow_source(
-        self, filename: str, source_table: str, fmt: str, paths: list[Path], limit: int = 1_000_000
+        self,
+        filename: str,
+        source_table: str,
+        fmt: str,
+        paths: list[Path],
+        limit: int = 1_000_000,
+        *,
+        target_dir: Path | None = None,
     ) -> PathLike:
-        output_path = self.output_dir / filename
+        output_path = (target_dir or self.output_dir) / filename
         written = 0
         with (
             self._ordered_arrow_source_batches(source_table, fmt, paths, limit) as batches,
@@ -441,8 +466,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         limit: int = 1_000_000,
         *,
         source_paths: list[Path] | None = None,
+        target_dir: Path | None = None,
     ) -> PathLike:
-        output_path = self.output_dir / filename
+        output_path = (target_dir or self.output_dir) / filename
         written = 0
         paths_to_read = source_paths if source_paths is not None else sorted(self.source_dir.glob(file_pattern))
 

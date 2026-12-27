@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import threading
 from collections.abc import Iterator
@@ -7,10 +8,13 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+logger = logging.getLogger(__name__)
+
 GENERATION_IN_PROGRESS_MARKER = ".benchbox-generation-in-progress"
 
 _lock = threading.Lock()
 _active: dict[Path, tuple[int, bool]] = {}
+_held = threading.local()
 
 
 def _local_directory(data_dir: Any) -> Path | None:
@@ -33,31 +37,49 @@ def generation_in_progress(data_dir: Any) -> bool:
 
 
 @contextmanager
+def dataset_lock(data_dir: Any) -> Iterator[None]:
+    from benchbox.utils.host_lock import lock_exclusive, try_lock, unlock
+
+    directory = _local_directory(data_dir)
+    held: set[Path] = _held.__dict__.setdefault("directories", set())
+    if directory is None or directory in held:
+        yield
+        return
+    path = directory.with_name(f".{directory.name}.generation.lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as lock:
+        if not try_lock(lock.fileno()):
+            logger.warning("Another BenchBox run is writing %s. Waiting for it to finish.", directory)
+            lock_exclusive(lock.fileno())
+        held.add(directory)
+        try:
+            yield
+        finally:
+            held.remove(directory)
+            unlock(lock.fileno())
+
+
+@contextmanager
 def track_generation(data_dir: Any) -> Iterator[None]:
     directory = _local_directory(data_dir)
     if directory is None:
         yield
         return
-    with _lock:
-        active = _active.get(directory)
-        if active is not None:
-            _active[directory] = (active[0] + 1, active[1])
-            outermost = False
-        else:
-            marker = directory / GENERATION_IN_PROGRESS_MARKER
-            _active[directory] = (1, marker.exists())
-            outermost = True
-    try:
-        if outermost:
-            directory.mkdir(parents=True, exist_ok=True)
-            (directory / GENERATION_IN_PROGRESS_MARKER).touch()
-        yield
-    except BaseException:
-        _leave(directory)
-        raise
-    finished = _leave(directory)
-    if finished:
-        (directory / GENERATION_IN_PROGRESS_MARKER).unlink(missing_ok=True)
+    marker = directory / GENERATION_IN_PROGRESS_MARKER
+    with dataset_lock(directory):
+        with _lock:
+            depth, stale = _active.get(directory, (0, False))
+            _active[directory] = (depth + 1, stale if depth else marker.exists())
+        try:
+            if not depth:
+                directory.mkdir(parents=True, exist_ok=True)
+                marker.touch()
+            yield
+        except BaseException:
+            _leave(directory)
+            raise
+        if _leave(directory):
+            marker.unlink(missing_ok=True)
 
 
 def _leave(directory: Path) -> bool:
