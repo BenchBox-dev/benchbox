@@ -10,7 +10,7 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment, required CI and hosted review, and the release session and the benchbox-site tracker have the exact new behavior and wording."
   ],
-  "context": "Found by the external adversarial review of the Vector Search work and checked by the implementing session on 2026-12-26.",
+  "context": "Found by the external adversarial review of the Vector Search work and checked by the implementing session on 2026-12-26.\n\n2026-12-27: in progress in PR #5448. Parquet gate: --table-format, --presort and --file-layout reach the failing loader and are refused. Parquet left by an earlier run does not, because the generator registers its CSV as tbl, which PostgreSQL prefers. First hosted run: at 2,001 Q5 was skipped with the limit as reason; at 2,000 the 621-row table was too small for PostgreSQL to choose the index, so the test now uses SF 0.1.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -24,7 +24,8 @@
   ],
   "description": "Problem 1: BenchBox accepts vector widths up to 65,536, but the pgvector vector type holds at most 16,000 dimensions and its HNSW index at most 2,000. No width check was found before the index build, so a run can load its data and then fail. Problem 2: the PostgreSQL Parquet loader writes batches through the Arrow CSV writer, which fails with 'ArrowInvalid: Unsupported Type' for list columns. The writer failure was confirmed with a probe; which CLI options reach it was not tested.",
   "links": [
-    "https://github.com/BenchBox-dev/BenchBox/pull/5317"
+    "https://github.com/BenchBox-dev/BenchBox/pull/5317",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5448"
   ],
   "sessions": [
     {
@@ -41,6 +42,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "2036f19572b141ef8449ae1615fc30a5",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T02:51:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ae71a793c26246f5848fb3ef73d1d3c9",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
