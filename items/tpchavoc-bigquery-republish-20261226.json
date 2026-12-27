@@ -3,6 +3,7 @@
     "Each scale has 219 passing variants and customer addresses that match the DuckDB generator.",
     "All three replacements are published through the normal corpus route with no defect flag removed by hand."
   ],
+  "blocked_reason": "Owner requested planning only for vendor disclosure policy. No documented notice or authorized policy change. Resolve publication route and timing review before any disclosure.",
   "context": "2026-12-26: now waits for recreate-protect-unrelated-tables-20261226 instead of recreate-succeeds-or-stops-20261226, because the forced-run part of the existence check moved into that PR. That PR waits for server-database-drop-needs-marker-20261226, which also changes BigQuery.\n\n2026-12-27: this item now also covers tpchavoc-bigquery-1v7-republish-20261225, dropped as a duplicate with the owner's agreement. Carried over: total cap USD 20 across all attempts, from bytes billed; before each scale continue only if spent so far plus 1.2 times that scale's last cost (0.20, 1.29, 12.77) stays under it. Spent so far is under USD 0.50: under 0.15 before 26 December, then 21.7 GB in the run cut off at 14:52 UTC. Before the first billed query, confirm canonical data and a plan of 219 variants. Settings as before: power phase, 3 iterations, same tuning and location. Validate each bundle with scripts/validate_submission.py (0 errors) and publish all three in one PR with hosted SHIP. The four queries BigQuery rejected are fixed by #5421.\n\n2026-12-27 SF 0.1 done on 07cd1c13fe: bundle tpchavoc_sf01_bigquery_sql_20261227_061318_a5b8a692.json in ~/.cache/benchbox-bq1v7/out/results. 219 variants pass, 0 address mismatches, row counts equal to the published run, total time -4.0%, USD 0.197. One variant above 25%: 18_v6, 1.2 s to 1.7 s. validate_submission.py reports only a private path, which the submit step must remove. SF 1 attempt 1 started. Scripts: bqrun.sh, gate.py, data.py in the same folder.\n\n2026-12-27 SF 1 done (attempt 1): tpchavoc_sf1_bigquery_sql_20261227_064604_80251edf.json. 219 variants pass, 0 address mismatches, same row counts, USD 1.30, total +11.1%. Query 10 variants are 27 to 78% slower, explained: they return 37,967 rows and the extra time is transfer to this Mac; BigQuery's own job history shows Q10 at 1.13 s against 1.26 s on 1 October. About USD 2 of 20 spent. SF 10 NOT started. Before it, and before any publication, the owner must decide: BenchBox refuses BigQuery results dated from 2026-11-18 without plan_tier, self_run and vendor_notice, and decision D2 says the owner sends the notice. The question was put on 2026-12-27 and cancelled unanswered.\n\n2026-12-27: owner replied 'Proceed' in chat after being told the exact spend (USD 1.76 from bytes billed since 20 December) and that SF 10 costs about USD 13. SF 10 attempt 1 started, with an automatic stop at USD 15.30 for that run. Still open for the owner: the Google notice and the plan tier, both needed before publishing.\n\n2026-12-27: SF 10 attempt 1 completed normally. All three scales: exact 219 IDs, only 2_v2 excluded, one warmup plus three successful measurements per ID, including 1_v7. Row counts match the 218 old IDs. Production anonymization removed private driver paths with measurements unchanged; standalone validator: 3 passes, 0 errors/warnings. This is not a submit pass. Query estimates from job metadata across attempts remain below USD 20. The invalid metadata probes are tracked in bigquery-reservation-metadata-invalid-columns-20261227. No reruns or deletion. Question: how should we publish under the general vendor policy and clear timing outliers? Owner requested a plan only. Keep all results private, including branches, PRs and artifacts. See vendor-publication-decisions-20261227 and vendor-publication-qualification-20261227. Do not invent notice evidence, self-submit as community, change policy or send email.",
   "decisions": [
     {
@@ -140,6 +141,14 @@
       "generation": "29a53e116f5e4b4aab36c233f8698277",
       "op": "release",
       "op_id": "4193d3448eee44ef82d7d9512c04fe13",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:21:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b2937a48d1c44af09999304c7d1c80e1",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
