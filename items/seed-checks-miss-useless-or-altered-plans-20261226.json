@@ -5,7 +5,9 @@
     "PR merged with hosted review SHIP; merge SHA recorded."
   ],
   "acceptance_met": [
-    "M10 checked live on one of the eight results."
+    "H6, H7, M8 and M9 cases tested both ways, refusing and accepting.",
+    "M10 checked live on one of the eight results.",
+    "PR merged with hosted review SHIP; merge SHA recorded."
   ],
   "closing_note": "Merged #5452 at d7ddfe21115349c0e3f34613d44baf4946423711, SHIP on be65c22ad6. 9,503 Linux preflight tests passed, including acceptance and refusal checks for plan contents, companion integrity, staging and producer policy. Live snapshot 449f2239d8a6 now has no redacted versions in either results table. https://benchbox.dev/results/r/tpcdi-clickhouse-local-sf3.0-20261224-f4b65456 shows Not recorded and remains ranked.",
   "context": "Adversarial review of 2026-12-26, each finding reproduced on develop. The owner relayed approval to file and start in the agent session on 2026-12-26. H8 (PySpark SQL identity) is handled by PR #5402, not here.\n\nPR #5452 open at be65c22ad6, hosted SHIP, CI green, threads resolved. NOT armed: 0.6.1 merge pause; the release session (V061) says when it ends. Before arming, bring in develop and check no seed run or seed PR is open. Expected-table check replayed on that head: all 10 published DuckDB TPC-H, TPC-DS and SSB plan files accepted; fresh DuckDB and DataFusion TPC-H (22) and SSB (13) plans accepted; withdrawn DataFusion 680c7bdb refused for all 8 tables. ClickHouse Local and CedarDB are covered by the rule but official cells for them do not capture plans; try real plans before enabling capture there. After merge: check one redacted result live.\n\nMerged #5452 into develop as d7ddfe21115349c0e3f34613d44baf4946423711, SHIP on be65c22ad6. Linux preflight passed 9,503 tests. Site deployment 52137293974 still serves v[REDACTED] on f4b65456 (snapshot 476481d2d3). Keep open until the page itself is corrected.\n\nLive snapshot 449f2239d8a6: f4b65456 shows Not recorded, title and citation omit the redaction marker. Both Explorer tables now have zero redacted platform versions, previously eight each.",
@@ -59,6 +61,14 @@
       "generation": "53975d59581e49f4a6e2024fc8937068",
       "op": "finish",
       "op_id": "3d46c41610584f3482288fe2c71ba922",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-27T17:17:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d75ab572b0cc4be6a7e1726b808c81fb",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
