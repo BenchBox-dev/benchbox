@@ -70278,15 +70278,10 @@
       "title": "Revisit TPC-DI standard scale factors, registry estimates and UAT settings now that one unit is 5,000 customers"
     },
     "tpcdi-starrocks-mixed-reader-state-20261227": {
-      "claim": {
-        "expires_at": "2026-12-28T17:50:53Z",
-        "generation": "62884632f5b3423cb3619dc83ed43100",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Diagnose a StarRocks TPC-DI read showing new row count and old batch ID"
     },
     "tpcdi-starrocks-reader-saw-missing-table-during-swap-20261225": {

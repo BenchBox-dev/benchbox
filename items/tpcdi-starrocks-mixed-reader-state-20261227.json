@@ -50,6 +50,15 @@
       "op": "update",
       "op_id": "f4e652ab08ad46d18e0950df983081f3",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-27T18:14:48Z",
+      "client": "omp-coding-agent",
+      "generation": "62884632f5b3423cb3619dc83ed43100",
+      "op": "release",
+      "op_id": "778d36d30dd74b6c908b299bcc95f5d5",
+      "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
     }
   ]
 }
