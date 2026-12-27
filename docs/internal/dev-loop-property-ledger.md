@@ -214,6 +214,7 @@ with maintainer and release-manager escalation as described in
 | `test_docker_integration_workflow.py` | product-safety | Container integration |
 | `test_nightly_t3_workflow.py` | product-safety | Nightly T3 domain coverage |
 | `test_omp_pin_bump_workflow.py` | tooling | The omp pin bump workflow splits a read-only build job from the write-token pull request job and checks out no credentials |
+| `test_omp_pin_bump_refresh.py` | tooling | An open omp pin candidate keeps its head through harmless `develop` changes and is refreshed when the omp pin gate or a merge would refuse it |
 | `test_omp_pin_watch_workflow.py` | tooling | The omp pin watch workflow splits a read-only evaluation job from the write-token revert job, checks out no credentials and opens a revert only for an anomalous state and never twice for one version |
 | `test_review_gate_workflow.py` | product-safety | Trusted triggers, develop-only checkout, single per-PR concurrency group, App-only posting and no other workflow posting the gate context |
 | `test_review_workflow.py` | product-safety | The notification-only shape of the reviewer-review workflow: edited and dismissed review triggers, empty permissions, one `review-event` job, no checkout, secrets or tools |
@@ -382,7 +383,7 @@ with maintainer and release-manager escalation as described in
 | `ruleset_drift_check.py` | product-safety | Ruleset drift (KEEP trap) |
 | `check_dependency_bounds.py` | product-safety | Dependency bounds |
 | `ci_failures.py` | tooling | Read-only excerpt of the failing lines of failed CI jobs for a PR head or a run |
-| `ci_wheel_budget_verdict.py` | tooling | Judges released-wheel budget cells strictly: memory against the harness budget and wall time against the hosted Linux table; missing results or cells and abnormal harness exits fail |
+| `ci_wheel_budget_verdict.py` | tooling | Judges released-wheel budget cells strictly against the approved hosted Linux wall and memory limits in `datagen_wheel_limits.py`; rows without an approved limit, missing results or cells and abnormal harness exits fail |
 | `corpus_compliance_snapshot.py` | product-safety | Fails when a code change alters the compliance class or ranking exclusion of a committed result bundle |
 | `generate_corpus_rule_data.py` | product-safety | Fails when the corpus-rule projection differs from the benchmark registry and TPC specification |
 | `changelog_fragments.py` | tooling | Changelog fragment validation, rendering, required-entry decision and Unreleased guard |

@@ -130,6 +130,10 @@ class _Builder:
     def getOrCreate(self):
         return self.server.get_or_create()
 
+    def create(self):
+        self.server.sessions.append(_Session(self.server))
+        return self.server.sessions[-1]
+
 
 def _forced(adapter):
     adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"lineitem": {}})

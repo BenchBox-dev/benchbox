@@ -38,6 +38,7 @@ from benchbox.utils.datagen_manifest import (
     DataGenerationManifest,
     compute_entry_size,
     file_sha256,
+    manifest_entry_path,
     recorded_sha256,
     verify_file_digests,
 )
@@ -371,41 +372,43 @@ def _stamps_digest(stamps: list[tuple[str, bytes]]) -> str:
     return digest.hexdigest()
 
 
-def require_verified_part_set(output_dir: Path) -> None:
+def require_verified_part_set(
+    output_dir: Path, *, manifest: dict[str, Any] | None = None, verify_digests: bool = False
+) -> bool:
     if pending_replacement(output_dir):
         raise PartSetError("Interrupted part replacement: run replace-part-set --recover first")
-    stamps = part_stamp_paths(output_dir)
     target = output_dir / MANIFEST_FILENAME
-    manifest = part_manifest(target)
-    if not stamps and not manifest and not next(output_dir.glob(".part-attempt-*"), None):
-        return
-    record = manifest.get("part_set") if manifest else None
-    if (
-        not stamps
-        or not isinstance(record, dict)
-        or target.is_symlink()
-        or any(p.is_symlink() for p in stamps)
-        or record.get("stamps_digest") != part_stamps_digest(output_dir)
-    ):
-        raise PartSetError(
-            f"{output_dir} holds datagen part stamps ({len(stamps)} files) but no verified full manifest for them; "
-            f"run `benchbox datagen --verify-parts {output_dir}` once every part is present"
-        )
+    if manifest is None:
+        manifest = part_manifest(target)
+    elif "part_set" not in manifest:
+        manifest = None
     problems: list[str] = []
     records, raw = _read_stamps(output_dir, problems)
-    if problems or not records or record["stamps_digest"] != _stamps_digest(raw):
-        raise PartSetError("Part stamps changed during load; run --verify-parts")
+    if not records and not problems and not manifest and not next(output_dir.glob(".part-attempt-*"), None):
+        return False
+    record = manifest.get("part_set") if manifest else None
+    if (
+        problems
+        or not records
+        or not isinstance(record, dict)
+        or target.is_symlink()
+        or record.get("stamps_digest") != _stamps_digest(raw)
+    ):
+        raise PartSetError(
+            f"{output_dir} holds datagen part stamps ({len(records) + len(problems)} files) "
+            "but no verified full manifest for them; "
+            f"run `benchbox datagen --verify-parts {output_dir}` once every part is present"
+        )
+    if damaged := _file_problems(output_dir, records, hash_contents=False):
+        raise PartSetError(
+            f"Part-set files changed: {'; '.join(damaged)}; retry the affected parts and run --verify-parts"
+        )
     expected = _manifest_document(output_dir, records, record["stamps_digest"])
     if manifest != {**expected, "created_at": manifest.get("created_at")}:
         raise PartSetError("The stored manifest no longer matches its stamps; run --verify-parts")
-    try:
-        if records[0][1].get("table_format"):
-            if damaged := _file_problems(output_dir, records):
-                raise ValueError("; ".join(damaged))
-        else:
-            verify_file_digests(manifest, output_dir)
-    except (ValueError, OSError) as exc:
-        raise PartSetError(f"Part-set files changed: {exc}; retry the affected parts and run --verify-parts") from exc
+    if verify_digests:
+        _verify_stamped_digests(output_dir, records)
+    return True
 
 
 def _check_stamp(path: Path, stamp: Any) -> None:
@@ -484,24 +487,32 @@ def _coverage_problems(stamps: list[tuple[Path, dict[str, Any]]], parts: int) ->
     return [] if len(stamps) == parts else ["Duplicate parts"]
 
 
-def _file_problems(output_dir: Path, stamps: list[tuple[Path, dict[str, Any]]]) -> list[str]:
+def _verify_stamped_digests(output_dir: Path, stamps: list[tuple[Path, dict[str, Any]]]) -> None:
+    entries = [{"path": entry["file"], "sha256": entry["sha256"]} for _, stamp in stamps for entry in stamp["files"]]
+    verify_file_digests({"tables": {"parts": entries}}, output_dir)
+
+
+def _file_problems(
+    output_dir: Path, stamps: list[tuple[Path, dict[str, Any]]], *, hash_contents: bool = True
+) -> list[str]:
     problems = []
-    entries = []
     for path, stamp in stamps:
         for entry in stamp["files"]:
-            target = output_dir / entry["file"]
-            if target.is_symlink() or not target.is_file():
+            try:
+                target = manifest_entry_path(output_dir, {"path": entry["file"]})
+                size = target.stat().st_size
+            except (ValueError, OSError):
                 problems.append(f"{entry['file']} listed by {path.name} is missing or unsafe")
-            elif target.stat().st_size != entry["bytes"]:
-                problems.append(
-                    f"{entry['file']} has {target.stat().st_size} bytes but {path.name} recorded {entry['bytes']}"
-                )
-            elif stamp.get("table_format") and not staged_file_is_healthy(output_dir, entry):
+                continue
+            if size != entry["bytes"]:
+                problems.append(f"{entry['file']} has {size} bytes but {path.name} recorded {entry['bytes']}")
+            elif stamp.get("table_format") and not staged_file_is_healthy(
+                output_dir, entry, hash_contents=hash_contents
+            ):
                 problems.append(f"content mismatch: {entry['file']} no longer matches its write receipt")
-            entries.append({"path": entry["file"], "sha256": entry["sha256"]})
-    if not problems and not any(stamp.get("table_format") for _, stamp in stamps):
+    if hash_contents and not problems and not any(stamp.get("table_format") for _, stamp in stamps):
         try:
-            verify_file_digests({"tables": {"parts": entries}}, output_dir)
+            _verify_stamped_digests(output_dir, stamps)
         except (OSError, ValueError) as exc:
             problems.append(f"content mismatch: {exc}")
     return problems
