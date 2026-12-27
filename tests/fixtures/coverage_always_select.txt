@@ -143,6 +143,7 @@ tests/unit/scripts/test_pr_open_changelog.py
 tests/unit/scripts/test_pr_preflight_base.py
 tests/unit/scripts/test_pr_ready_make.py
 tests/unit/scripts/test_pr_review_followups.py
+tests/unit/scripts/test_pr_stale_base.py
 tests/unit/scripts/test_preflight_receipt.py
 tests/unit/scripts/test_preflight_targets.py
 tests/unit/scripts/test_pytest_coverage_timeout.py
