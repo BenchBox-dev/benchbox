@@ -35,6 +35,7 @@ def test_the_share_counts_operators_and_leaves_out_wrappers_and_delta_log_reads(
 )
 def test_only_a_server_the_user_names_makes_velox_remote(options, deployment):
     pytest.importorskip("pyspark")
+    pytest.importorskip("grpc")
     from benchbox.platforms.velox import VeloxAdapter
 
     assert VeloxAdapter(**options).deployment == deployment
