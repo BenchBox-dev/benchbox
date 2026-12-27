@@ -31,7 +31,7 @@ def _pyspark_sql_payload() -> dict:
     )
     block["audit"].update(
         approved_modifications=list(profile.approved_modifications),
-        executed_sql_sha256=rule["tpcdi_audit"]["executed_sql_sha256_by_platform"][key][-1],
+        executed_sql_sha256=rule["tpcdi_audit"]["accepted_audit_receipts"][key][-1]["sql_sha256"],
     )
     return payload
 
