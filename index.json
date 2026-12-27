@@ -64536,10 +64536,15 @@
       "title": "Bring the 2026-12-01 sqlglot decision-record section up to the merged state"
     },
     "sqlglot-decorrelation-budget-changes-semantics-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T06:01:48Z",
+        "generation": "25e4bb42299d460aa8dd1e452eb6b37d",
+        "renewals": 0,
+        "worker": "sqlglot-fork-session"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Fork: the decorrelation size limit must not make a working query raise"
     },
     "sqlglot-decorrelation-empty-join-keys-20261227": {
