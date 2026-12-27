@@ -5,8 +5,13 @@
     "The original refusal still happens when the policy differs, and never counts as a pass (test).",
     "docs/agent/merge-authority.md states what an author should expect and when a manual dispatch is still needed."
   ],
-  "blocked_reason": "The fix belongs to Theseus: review-held-on-policy-change-20261224, released in 0.3.15. What is left here is the guide text and one live confirmation after adopt-theseus-0-3-15-20261226.",
-  "context": "2026-12-25, note from the native data session: the owner dropped the same request on 2026-12-23 (review-refuses-when-policy-changes-while-queued-20261223: 'one line in the merge guide is enough'). Show the later cases (#5323, #5271) and ask whether to reopen it before doing more than measuring.\n\n26 Dec 2026: the sweep does not cover this refusal (cli.py _stateless_retry needs a failed or cancelled run, and a held run ends as success). Two holds on PR 5255 were on different heads, so one retry per head would have covered both.",
+  "acceptance_met": [
+    "Recorded evidence of whether and when the sweep retries a head refused for a policy change.",
+    "The original refusal still happens when the policy differs, and never counts as a pass (test).",
+    "docs/agent/merge-authority.md states what an author should expect and when a manual dispatch is still needed."
+  ],
+  "blocked_reason": "Waiting for the first naturally queued BenchBox policy-change refusal on 0.3.15 or later. Record the held run, the sweep and exactly one same-head automatic replacement without a manual request. Do not manufacture a policy change.",
+  "context": "2026-12-25, note from the native data session: the owner dropped the same request on 2026-12-23 (review-refuses-when-policy-changes-while-queued-20261223: 'one line in the merge guide is enough'). Show the later cases (#5323, #5271) and ask whether to reopen it before doing more than measuring.\n\n26 Dec 2026: the sweep does not cover this refusal (cli.py _stateless_retry needs a failed or cancelled run, and a held run ends as success). Two holds on PR 5255 were on different heads, so one retry per head would have covered both.\n\n27 Dec: Theseus #214 shipped the one-replacement rule, refusal tests and same-head sweep tests (including sqlglot #282). BenchBox #5463 adopted it and updated docs/agent/merge-authority.md. A confirmed policy change leaves the gate pending and fails the job at Stop for a policy change; the next sweep retries once, unless a manual or active replacement already exists or the head changes. A second hold requires /review. No failed review-verdict runs since adoption at 16:00:38 UTC through 16:28 UTC, so no live proof yet.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5",
@@ -58,6 +63,14 @@
       "op": "update",
       "op_id": "9b1449b79fec4208a36e0c69149d0a6b",
       "session_id": "57636531cdeb4e5c9c9b222246c21cda"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c434f8e7a3b2af897656b5e5",
+      "at": "2026-12-27T16:28:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d31f94c775744a6992e108ec2038adac",
+      "session_id": "658755221ed6422bb49cbcb23584fa3b"
     }
   ]
 }
