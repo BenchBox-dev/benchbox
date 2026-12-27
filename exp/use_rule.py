@@ -35,7 +35,7 @@ def apply(engine, variant):
     null_safe = "" if engine in ("starrocks", "doris", "pyspark") else ', "partition_null_safe": False'
     rules = {
         "B": "",
-        "C": f'\n        ("calendar_range_extremes_to_month_blocks", {{"columns": {COLUMNS}{null_safe}}}),',
+        "C": f'\n        ("year_window_extremes_to_month_joins", {{"columns": {COLUMNS}{null_safe}}}),',
         "Y": f'\n        ("year_range_frames_to_numeric_key", {{"columns": {COLUMNS}}}),',
     }
     rules["BY"] = rules["Y"]
