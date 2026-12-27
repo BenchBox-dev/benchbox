@@ -45112,7 +45112,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "blocked",
       "title": "Make the gateway refresh wait for new grants before it checks them"
     },
     "gateway-restart-19-8-9-20261222": {
