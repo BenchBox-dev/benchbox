@@ -19,6 +19,7 @@ def audited_result(output_dir: str) -> tuple[dict, dict]:
     if data["platform"]["name"] == "Velox":
         engine = data["platform"]["execution_engine"]
         assert engine["observed_source"] == "runtime_state" and engine["observed"] != "standard", (path, engine)
+        assert engine["observed_native_share"].get("table_scans", 0) >= 0.9, (path, engine)
     return data, block
 
 

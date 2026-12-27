@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import asdict
 from pathlib import Path
@@ -150,12 +151,13 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             self._catalog_clear_cache_supported = True
 
         self.endpoint = config.get("endpoint") or "sc://localhost:50051"
-        self.spark_ui_url = f"http://{parse_spark_connect_endpoint(self.endpoint.partition('/;')[0])[0]}:4040"
+        ui_host = parse_spark_connect_endpoint(self.endpoint.partition("/;")[0])[0]
+        self.spark_ui_url = f"http://{ui_host}:{os.environ.get('SPARK_UI_PORT', '4040')}"
         self._tpcdi_hooks: Any = None
 
         self.gluten_jar_path = config.get("gluten_jar_path") or ""
 
-        self.gluten_version = config.get("gluten_version") or "1.8.0"
+        self.gluten_version = config.get("gluten_version") or "unknown"
 
         self.offheap_size = config.get("offheap_size") or "8g"
 
@@ -254,6 +256,15 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             )
         )
 
+    def _server_gluten_version(self, spark: Any) -> str | None:
+        try:
+            if self.deployment == "remote":
+                return spark.conf.get("spark.benchbox.gluten.version", None)
+            return str(spark.sparkContext._jvm.org.apache.gluten.GlutenBuildInfo.VERSION())
+        except Exception as e:
+            self.logger.debug(f"Could not read Gluten version: {e}")
+            return None
+
     def get_platform_info(self, connection: Any = None) -> dict[str, Any]:
         platform_info: dict[str, Any] = {
             "platform_type": "velox",
@@ -275,9 +286,6 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             platform_info["gluten_jar"] = jar_name
         else:
             platform_info["endpoint"] = self.endpoint
-            platform_info["gluten_version"] = (
-                connection.conf.get("spark.benchbox.gluten.version", "unknown") if connection else "unknown"
-            )
 
         if SparkSession:
             try:
@@ -296,6 +304,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             except Exception as e:
                 self.logger.debug(f"Could not read Spark version: {e}")
                 platform_info["platform_version"] = None
+            platform_info["gluten_version"] = self._server_gluten_version(spark) or self.gluten_version
 
         else:
             platform_info["platform_version"] = None

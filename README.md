@@ -333,8 +333,10 @@ result; not comparable to TPC Benchmark Results."
   rest. Each result records the share of operators Velox ran, for the ETL
   (everything the server ran up to the audit, including the visibility queries)
   and for the audit, in `platform.execution_engine.observed_native_share`. The share is
-  read from the server's Spark UI; when the UI cannot be read the result says so
-  and records no share. Run it against a Spark Connect server, for example the one
+  read from the server's Spark UI while the run proceeds, on port 4040 or the one
+  in `SPARK_UI_PORT`; when the UI cannot be read the result says so and records
+  no share. `table_scans` in the same record is the share of Parquet table scans
+  that Velox ran, and the run prints the operators Velox did not run. Run it against a Spark Connect server, for example the one
   in `docker/velox/` with `docker-compose.tpcdi.yml` over `docker-compose.yml`,
   with `--platform velox:remote --platform-option table_format=delta`.
 - **PySpark SQL settings.** Run it with `--platform pyspark --mode sql
