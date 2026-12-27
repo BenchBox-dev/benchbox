@@ -50055,12 +50055,10 @@
     },
     "native-no-digest-reuse-and-single-evaluator-20261226": {
       "claim": null,
-      "needs": [
-        "parquet-capability-missing-platforms-20261225"
-      ],
+      "needs": [],
       "priority": "high",
-      "status": "blocked",
-      "title": "Remove reuse SHA-256 hashing, unify dataset reuse evaluation, and resolve CLI options once"
+      "status": "open",
+      "title": "Reuse local datasets without hashing, and make --verify-digests work on every dataset"
     },
     "native-open-table-atomic-publication-20261226": {
       "claim": null,

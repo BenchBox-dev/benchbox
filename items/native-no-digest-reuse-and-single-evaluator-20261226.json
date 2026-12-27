@@ -1,21 +1,24 @@
 {
   "acceptance": [
-    "Instrumented reuse runs of plain TBL, plain Parquet, organized Parquet, organized Delta/Iceberg, DataFrame cache hit, and verified part-set load perform zero data-file content reads or file_sha256 calls (tests; fail on develop).",
-    "Copying a generated dataset to a new directory (changing mtime_ns) still reuses the dataset without regenerating; modifying a DataFrame cache source file invalidates the derived cache (tests).",
-    "Opt-in digest verification (--verify-digests or --verify-parts) still hashes files and detects same-size corruption; unverified part sets still require --verify-parts before loading (tests).",
-    "Invalid layout requests fail before writing the generation-in-progress marker so existing datasets remain reusable, and quick-restart restores saved codecs or emits one clear note for older saved runs (tests).",
-    "All seven premature option-resolution cases (CLI codec before tuning/layout/interactive, TPC-DI table_format mutation, runner pre-gen format check including load_only, plain decimal Parquet refusal before generation, DataFrame memory guard ordering, Delta/Iceberg manifest compression, dryrun codec) are resolved through one effective-options pass (tests).",
-    "Pull request merged with required CI and hosted review, with changelog fragments for user-visible changes."
+    "Reuse of plain, sorted, Delta, Iceberg and part-set data and a DataFrame cache hit read no data-file content (tests; fail on develop).",
+    "A copied dataset with new modification times is reused; a changed DataFrame cache source invalidates that cache (tests).",
+    "Opt-in verification hashes files and finds a same-size edit; unverified part sets still need --verify-parts (tests).",
+    "Invalid layout requests fail before the in-progress marker is written; quick restart restores saved codecs (tests).",
+    "All seven early option decisions go through one effective-options pass (tests).",
+    "An invalid table-format request exits with code 2, as on develop (test).",
+    "--verify-digests passes on plain, sorted, converted partitioned Parquet, Delta, Iceberg, DuckLake, TPC-DI and part-set datasets, and fails on a same-size edit in each (tests).",
+    "A dataset without a requested table is regenerated or refused before loading; an intentional table selection is reused (tests).",
+    "The manifest cache, unread plan fields, test-only parameter and method, and second result channel are gone.",
+    "Pull request #5456 merged with required CI, hosted review and new changelog text."
   ],
   "acceptance_met": [
-    "Instrumented reuse runs of plain TBL, plain Parquet, organized Parquet, organized Delta/Iceberg, DataFrame cache hit, and verified part-set load perform zero data-file content reads or file_sha256 calls (tests; fail on develop).",
-    "Copying a generated dataset to a new directory (changing mtime_ns) still reuses the dataset without regenerating; modifying a DataFrame cache source file invalidates the derived cache (tests).",
-    "Opt-in digest verification (--verify-digests or --verify-parts) still hashes files and detects same-size corruption; unverified part sets still require --verify-parts before loading (tests).",
-    "Invalid layout requests fail before writing the generation-in-progress marker so existing datasets remain reusable, and quick-restart restores saved codecs or emits one clear note for older saved runs (tests).",
-    "All seven premature option-resolution cases (CLI codec before tuning/layout/interactive, TPC-DI table_format mutation, runner pre-gen format check including load_only, plain decimal Parquet refusal before generation, DataFrame memory guard ordering, Delta/Iceberg manifest compression, dryrun codec) are resolved through one effective-options pass (tests)."
+    "Reuse of plain, sorted, Delta, Iceberg and part-set data and a DataFrame cache hit read no data-file content (tests; fail on develop).",
+    "A copied dataset with new modification times is reused; a changed DataFrame cache source invalidates that cache (tests).",
+    "Opt-in verification hashes files and finds a same-size edit; unverified part sets still need --verify-parts (tests).",
+    "Invalid layout requests fail before the in-progress marker is written; quick restart restores saved codecs (tests).",
+    "All seven early option decisions go through one effective-options pass (tests)."
   ],
-  "blocked_reason": "#5456 needs release clearance to push.",
-  "context": "Origin: 2026-12-26 native datagen adversarial review (D2, D10, S2) and Owner Decision A2. Measured on develop 2994c18387: organized reuse hashes single-threaded twice per run (~5.4-10.8s at SF 10), DataFrame _compute_source_hash hashes every source file on cache hits (~1.2-3.4s at SF 10), and a single reuse+load reads _datagen_manifest.json 12-16 times. Consolidates invalid-layout-request-discards-good-data-20261225 and quick-restart-keeps-codec-20261225. Coordinates guide wording update in native-site-guide-accuracy-20261226.\n\nPrerequisites #5396 and #5415 merged. Earlier review addressed same-size repair, read-only stamped table digests, compression outside organized tables, lazy source validation and saved TPC-DI inputs. The separate data-loss correction landed in #5449. The prior reuse branch cf1afc9f57 passed Linux preflight after 406 TPC-DI/CLI checks, but #5448 changed the lifecycle before PR opening. Original branch kept unchanged.\n\nIntegrated on fix/native-reuse-and-verification at 58b25e2ab0, parent c5ec8b9268. Preserved the pgvector guard before adapter configuration; 1610 focused tests and 300 final caller tests passed. Cloud preflight pending. Keep package PR unarmed through release clearance.\n\nHosted preflight receipt e1a2d1328ec354c6bea8395d7938c70f8b8e1569 and https://github.com/BenchBox-dev/BenchBox/pull/5456 opened on 58b25e2ab0, not armed. Advisory review notes a stale digest guarantee in adr-benchbox-datagen.md:537. Existing checks can finish, but no new push or cloud run during release #5439 and UAT.\n\n#5456 at 58b25e2ab0 passed preflight. Hosted review D1–D3 all accepted: the ADR and two pending notes promised data-file hashing during reuse. Corrected the current behavior and copied Iceberg exception locally at bcfdf6d576add3e9d890a4a6d7b1dfccddde52f5. make changelog-check docs-check passed. The published head still contains the old wording. Do not push or rerun hosted CI until release lead clearance. If 0.6.1 consumes the two earlier fragments, do not recreate them; preserve the accurate 0.6.1 history and carry the changed contract in feat-native-reuse-effective-options.json. Fresh hosted review and merge still required.\n\nRun 52059268698 completed on 58b25e2ab0; all tests, lint and native parity passed. Only review-gate and review-verdict failed (D1–D3, fixed in local bcfdf6d576). Release lead explicitly forbids pushing this head until UAT and #5439 release the hosted runners.",
+  "context": "Pull request #5456, branch fix/native-reuse-and-verification. Published head 58b25e2ab0 passed every hosted test; only the review failed, on wording fixed in local commit bcfdf6d576. That branch replaced feat/native-reuse-effective-options (kept) after #5448 changed the lifecycle, and keeps its pgvector guard. Release clearance was given on 2026-12-27 at 14:16 UTC and merges reopened at 16:03 UTC. Measured 2026-12-27: the manifest cache saves 0.05 to 0.17 ms per decision and skips cloud folders. #5427 also changes data_loader.py and datagen_manifest.py; the branches merge without text conflicts.",
   "decisions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
@@ -36,7 +39,10 @@
       "text": "To allow host admission for verification, remove only the inactive, ignored target/debug build artifacts in benchbox-datagen.wt-perf-0-4-12 after checking for active users. Preserve release binaries, data and other worktrees."
     }
   ],
-  "description": "Problem: despite Owner Decision 3 (2026-12-23: locally generated files are trusted; no digest checks on reuse), organized Parquet/Delta/Iceberg reuse runs single-threaded SHA-256 twice per run, DataFrame _compute_source_hash hashes every source file on cache hits, and verified part sets re-hash on load. Staleness/reuse logic is scattered across six modules reading the manifest 12-16 times per run, and seven CLI/runner options are validated or stamped before their effective values are known.\nOutcome: reuse checks trust local files via existence, size_bytes, and manifest metadata with zero data-file content reads; one evaluate_dataset_reuse helper passes the parsed manifest forward; one ResolvedRunOptions pass resolves effective benchmark, backend, format, layout, and codec before generation or marker writes.\nDecision gates: (1) Do not require mtime_ns to match on dataset reuse (copied/restored datasets must stay reusable); use mtime_ns only for derived DataFrame cache invalidation. (2) Keep write-time SHA-256 stamping and --verify-parts hashing intact; keep an explicit opt-in verification command/flag so users can check corruption on demand. (3) State clearly what changes (same-size silent corruption is no longer auto-detected on reuse) and update the site guide in native-site-guide-accuracy-20261226. (4) Wait for #5396 (parquet-capability-missing-platforms-20261225) to merge first to avoid runner/data_loader conflicts.\nGuardrails: preflighted worktree under ~/Developer/worktrees/ from current develop; human commit identity; failing test first; make comment-policy-check and make pr-preflight green; heavy work only under make heavy-run; no changes to #5384 evidence, published results, budgets, or tolerances; no live cloud spend; required CI and hosted review before merge.",
+  "description": "## Problem\n#5456 makes ordinary reuse trust file sizes and metadata, as the owner decided, but its review found faults. An invalid table format exits with code 1 instead of 2. `--verify-digests` fails on every healthy converted folder and on TPC-DI. A dataset that lacks a table is reused. The manifest cache saves at most 0.17 ms and shares one mutable dictionary.\n\n## Outcome\nReuse reads no data files, verification works on everything BenchBox can produce, and unneeded code is gone.\n\n## Change\n- Restore exit code 2. Verify converted folders with the receipts from #5449, and TPC-DI with its own staging check.\n- Compare the manifest with the tables requested, and allow an intentional selection.\n- Remove the manifest cache, the unread plan fields, the test-only parameter and method, and the second result channel.\n- Keep the refusal of decimal Parquet on Polars and pandas before generation until the exact-money items remove it.\n- Drop the edits to the two changelog fragments the release deleted. State the contract in a new fragment, and say that only the DataFrame cache uses modification times.\n\n## Decision gates\n- Dataset reuse never needs matching modification times.\n- Digests are still written at first publication and checked for repair, `--verify-parts` and `--verify-digests`.\n- Fewer checks on reuse never mean fewer checks before a file is replaced.\n\n## Verification rubric\nPass: each criterion has a test, and source lines fall overall. Fail: reuse opens a data file, or a healthy dataset fails verification.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5456"
+  ],
   "sessions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
@@ -335,6 +341,14 @@
       "op": "update",
       "op_id": "3be8f54a0443420081578ef3540582a6",
       "session_id": "80b83fb119bc4698ba83e0eeca645b10"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:34:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c5384e09ca7f47029a0dcb2e49af4b9e",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
