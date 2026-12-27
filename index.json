@@ -64613,15 +64613,10 @@
       "title": "Closed SQLGlot adoption PRs leave their branches on the BenchBox remote"
     },
     "sqlglot-adoption-cloud-sql-evidence-20261227": {
-      "claim": {
-        "expires_at": "2026-12-28T17:40:11Z",
-        "generation": "8b9fe5909ad143089d0553f0fc2dad51",
-        "renewals": 1,
-        "worker": "sqlglot-review-closeout"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Require execution evidence when a SQLGlot adoption changes cloud SQL"
     },
     "sqlglot-adoption-full-translation-diff-20261119": {
