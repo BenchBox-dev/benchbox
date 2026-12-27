@@ -52724,7 +52724,7 @@
       ],
       "priority": "medium",
       "status": "open",
-      "title": "Compare the DataFrame TPC-H Q15 revenue with a tolerance instead of exact float equality"
+      "title": "Make DataFrame TPC-H query 15 return its row by comparing exact decimals"
     },
     "parallel-test-run-lock": {
       "claim": null,
