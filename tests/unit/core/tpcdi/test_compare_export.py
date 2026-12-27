@@ -461,6 +461,7 @@ def test_broken_matrix_fails_when_target_does_not_fail(tmp_path, monkeypatch, ca
     proof = json.loads(report.read_text(encoding="utf-8"))
     assert result == 1
     assert not proof["disagreements"]
+    assert not proof["complete"]
     assert proof["missing_targets"] == {"unchanged": ["DimBroker IsCurrent / All rows have IsCurrent = 1"]}
     assert "MISSING TARGET unchanged" in capsys.readouterr().out
 

@@ -201,6 +201,8 @@
     "driver_package": "pyspark",
     "driver_resolved_version": "4.1.1",
     "driver_runtime_strategy": "current-process",
+    "engine_version": "0.6.2",
+    "engine_version_source": "inferred",
     "name": "LakeSail",
     "raw_config": {
       "adaptive_enabled": true,
@@ -221,7 +223,7 @@
       "source": "requested",
       "table_format": "parquet"
     },
-    "version": "4.1.1"
+    "version": "0.6.2"
   },
   "queries": [
     {
