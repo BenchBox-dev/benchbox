@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DataFrame runs on Polars, DataFusion, PySpark, LakeSail, pandas and Dask now keep money exact. Amounts load as decimals from text and from Parquet, and sums, differences and products stay decimals. Averages and ratios add exact totals and divide once, as DuckDB does. Before this change these engines turned amounts into floating-point numbers. A value that does not fit its declared decimal type now stops the load instead of being rounded. Results from before and after this change are not comparable."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Polars and pandas DataFrame runs now accept sorted, partitioned and native Parquet data. BenchBox rebuilds each cached DataFrame dataset once, because the earlier caches hold floating-point amounts."
+    }
+  ]
+}
