@@ -123,7 +123,7 @@ WHERE s < 1800 AND d < 730;""",
 
 if __name__ == "__main__":
     engine = sys.argv[1]
-    print(engine, "VERSION", must(engine, "SELECT @@version_comment, current_version()").strip(), flush=True)
+    print(engine, "VERSION", must(engine, "SELECT @@version_comment, version()").strip(), flush=True)
     setup(engine)
     queries, results = {}, {}
     for variant, title in FORMS.items():
