@@ -74931,7 +74931,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Decide which benchmark disclosures BenchBox requires and who may publish"
     },
     "vendor-terms-unread-sources-20261117": {

@@ -4,6 +4,7 @@
     "Decide D5 coverage and unreviewed managed routes, actual contract precedence, permission versus notice, account-holder vs hosted/community publication (especially Google third-party wording), and reproducibility requirements. A public Git push, PR or artifact is disclosure, not just website deployment.",
     "Separately decide any retrospective Snowflake action, narrow historical eligibility, public status compatibility and D6 review cadence. Missing records are not proof no notice was sent. No automatic mail, backfill, withdrawal, or invented dates. Record each unresolved case as held and keep its dependent work blocked."
   ],
+  "blocked_reason": "2026-12-27: owner requested the tracker plan only; policy decisions and implementation approval are outstanding.",
   "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: does the owner accept the verified vendor-specific approach and authorize implementation? On 2026-12-27 the owner selected “Prepare a detailed tracker plan and decision gates for the recommendation. No implementation yet.” Related: tpchavoc-bigquery-republish-20261226. D2 addresses Snowflake, not Google.",
   "description": "The 2026-11-17 mandatory-field rule treats three different contracts alike. Read D1–D6 and the current governing terms (including order form, purchase route and effective date); separate contractual obligations from project safeguards. No policy change is authorized by this task. Get a separate owner decision per tradeoff and cite the provision and owner source. Escalate conflicting or uncertain contract rights rather than treating silence as permission.",
   "links": [
@@ -21,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "9eed32cfaa0e40e4a6a1fa6fc1c3e58b",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:13:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7f689b84c9ce4c218ea7fd870d055c39",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
