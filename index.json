@@ -66441,9 +66441,9 @@
     },
     "synapse-external-ddl-and-credentials-20261226": {
       "claim": {
-        "expires_at": "2026-12-27T18:24:42Z",
-        "generation": "3de62e2ac828458380274ec48cbd7217",
-        "renewals": 0,
+        "expires_at": "2026-12-28T05:03:36Z",
+        "generation": "5355b493a8374b87b12412c680abe372",
+        "renewals": 1,
         "worker": "external-tables-synapse"
       },
       "needs": [],
