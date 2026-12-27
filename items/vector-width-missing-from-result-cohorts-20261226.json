@@ -10,6 +10,17 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment, required CI and hosted review, and the release session and the benchbox-site tracker have the exact new behavior and wording."
   ],
+  "acceptance_met": [
+    "Decision gate: build two otherwise identical results at widths 384 and 1,536 and show that they get the same workload key on develop. If the keys already differ, record that and close with no code change.",
+    "Widths 128, 384, 768 and 1,536 give four different workload keys in ranking, stored regression history and the Explorer pipeline.",
+    "Default-width results keep the key they have today. The PR states, with counts from the published corpus, whether any published result changes group.",
+    "Results with no reliable width are kept out of rankings, not guessed or migrated. This keeps the owner's earlier no-migration decision.",
+    "Workload tags in Explorer links are URL-encoded and decode to the original tag, including +.",
+    "Guardrails: no result schema bump. If the width cannot be read from existing result files, stop and ask the owner.",
+    "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
+    "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
+    "Close when the PR is merged with a changelog fragment, required CI and hosted review, and the release session and the benchbox-site tracker have the exact new behavior and wording."
+  ],
   "context": "Found by the external adversarial review of the Vector Search work and checked by the implementing session on 2026-12-26.\n\n2026-12-27: in progress in PR #5444. No published result changes group: a content search of results-data on published-results and develop found no Vector Search result. Rows stored without a width are left out of rankings, trends and regression checks.\n\n2026-12-27: PR #5444 merged as 36c66996c1. Not closed yet: the tracker worker shared by sessions on this Mac holds another claim.",
   "decisions": [
     {
@@ -67,6 +78,14 @@
       "generation": "d597a88adaca4819a14b8b68b259515f",
       "op": "take",
       "op_id": "c4b9c8fced0e47b4914936bfeb07795a",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T07:19:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d3358b6aa9bb42e7b4f8ec2cfff2fc33",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
