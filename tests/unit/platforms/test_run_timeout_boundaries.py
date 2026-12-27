@@ -59,6 +59,7 @@ def _benchmark() -> Mock:
     benchmark = Mock()
     benchmark.get_queries.return_value = dict(QUERIES)
     benchmark.get_platform_skip_queries.return_value = []
+    benchmark.get_platform_query_rewrites.return_value = {}
     return benchmark
 
 
