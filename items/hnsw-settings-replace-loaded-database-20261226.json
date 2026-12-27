@@ -11,7 +11,7 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment, required CI and hosted review, and the release session and the benchbox-site tracker have the exact new behavior and wording."
   ],
-  "context": "Found by the external adversarial review of the Vector Search work and checked by the implementing session on 2026-12-26.\n\n2026-12-27: in progress on branch fix/hnsw-settings-keep-database, commit 26883ad8b9, in cloud preflight. Not claimed because sessions on this Mac share one tracker worker, which holds another item. Both regression tests failed on the unfixed code (database file replaced) and pass with the fix; the VSS job's command passes locally with no skips (245 tests).\n\n2026-12-27: in progress in PR #5443. The refusal test also checks that no connection is made; it fails when validation is moved back after the connection. The PostgreSQL check of database reuse is still to be added to the hosted pgvector step in #5448.\n\n2026-12-27: PR #5443 merged as 0ea6980d1e. Also proven on PostgreSQL 18 with pgvector, changing only ef_search from 128 to 512. With the fix the database OID is unchanged and the database is reused (hosted run 52050030318). Without the fix BenchBox reports platform-optimization drift, drops the database and creates a new one, OID 35926 then 35961 (hosted run 52050032954). The permanent PostgreSQL test is committed on test/hnsw-database-reuse-postgresql and gets its own PR after #5448 merges. Not closed yet: the tracker worker shared by sessions on this Mac holds another claim.",
+  "context": "Found by the external adversarial review of the Vector Search work and checked by the implementing session on 2026-12-26.\n\n2026-12-27: in progress on branch fix/hnsw-settings-keep-database, commit 26883ad8b9, in cloud preflight. Not claimed because sessions on this Mac share one tracker worker, which holds another item. Both regression tests failed on the unfixed code (database file replaced) and pass with the fix; the VSS job's command passes locally with no skips (245 tests).\n\n2026-12-27: in progress in PR #5443. The refusal test also checks that no connection is made; it fails when validation is moved back after the connection. The PostgreSQL check of database reuse is still to be added to the hosted pgvector step in #5448.\n\n2026-12-27: PR #5443 merged as 0ea6980d1e. Also proven on PostgreSQL 18 with pgvector, changing only ef_search from 128 to 512. With the fix the database OID is unchanged and the database is reused (hosted run 52050030318). Without the fix BenchBox reports platform-optimization drift, drops the database and creates a new one, OID 35926 then 35961 (hosted run 52050032954). The permanent PostgreSQL test is committed on test/hnsw-database-reuse-postgresql and gets its own PR after #5448 merges. Not closed yet: the tracker worker shared by sessions on this Mac holds another claim.\n\n2026-12-27: the permanent PostgreSQL test is in PR #5455; it passed on hosted PostgreSQL 18 with pgvector (run 52054575576).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -67,6 +67,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "464d5bfbea044a8e972c37c2181c5979",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T04:15:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b9d01498aff9461891a4aa687bfee75d",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
