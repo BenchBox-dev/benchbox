@@ -43,6 +43,7 @@ on:
       - 'benchbox/platforms/clickhouse/**'
       - 'benchbox/platforms/clickhouse_cloud.py'
       - 'benchbox/core/query_plans/parsers/clickhouse.py'
+      - 'benchbox/core/query_plans/parsers/presto_trino.py'
       - 'benchbox/platforms/base/data_loading.py'
       - 'tests/integration/platforms/test_trino_live.py'
       - 'tests/integration/platforms/test_presto_live.py'
@@ -189,7 +190,8 @@ jobs:
                 benchbox/platforms/singlestore.py|benchbox/platforms/cedardb.py|benchbox/platforms/firebolt.py|\
                 benchbox/platforms/trino.py|benchbox/platforms/presto.py|benchbox/platforms/presto_trino_*.py|\
                 benchbox/platforms/clickhouse/*|benchbox/platforms/clickhouse_cloud.py|benchbox/platforms/base/data_loading.py|\
-                benchbox/core/query_plans/parsers/clickhouse.py|benchbox/core/tpcds/maintenance_*.py|\
+                benchbox/core/query_plans/parsers/clickhouse.py|benchbox/core/query_plans/parsers/presto_trino.py|\
+                benchbox/core/tpcds/maintenance_*.py|\
                 benchbox/core/write_primitives/catalog/operations.yaml|tests/integration/_tpcds_maintenance_compare.py|\
                 tests/integration/platforms/test_cedardb*live.py|tests/integration/platforms/test_singlestore*live.py|\
                 tests/integration/platforms/test_firebolt_core*live.py|tests/integration/platforms/test_trino_live.py|\
@@ -353,6 +355,19 @@ jobs:
             echo "::error::PostgreSQL Docker integration produced no passing tests."
             exit 1
           fi
+
+      - name: Restart PostgreSQL with pgvector
+        run: |
+          docker compose -f docker/postgresql/docker-compose.yml down -v
+          docker compose -f docker/postgresql/docker-compose.yml -f docker/postgresql/docker-compose.pgvector.yml up -d --wait
+
+      - name: Run pgvector tests without skips
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest tests/integration/platforms/test_pgvector_width_limits_live.py \
+            -m "live_postgresql" -rs --tb=short -v -p no:cacheprovider \
+            | tee /tmp/pgvector_output.txt
+          if ! grep -Eq '3 passed' /tmp/pgvector_output.txt; then exit 1; fi
 
       - name: Tear down compose stack
         if: always()
@@ -529,6 +544,21 @@ jobs:
             exit 1
           fi
 
+      - name: Run Trino live plan capture tests
+        env:
+          TRINO_HOST: localhost
+          TRINO_PORT: "18080"
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest \
+            tests/integration/test_plan_capture_synthetic_parsers_live.py::TestLiveTrinoQueryPlanCapture \
+            -n 0 --tb=short -v -p no:cacheprovider \
+            | tee /tmp/trino_plan_capture_output.txt
+          if ! grep -Eq '[0-9]+ passed' /tmp/trino_plan_capture_output.txt; then
+            echo "::error::Trino live plan capture produced no passing tests."
+            exit 1
+          fi
+
       - name: Tear down compose stack
         if: always()
         run: docker compose -f docker/trino/docker-compose.yml down -v
@@ -582,6 +612,21 @@ jobs:
             | tee /tmp/presto_docker_output.txt
           if ! grep -Eq '[0-9]+ passed' /tmp/presto_docker_output.txt; then
             echo "::error::Presto Docker integration produced no passing tests."
+            exit 1
+          fi
+
+      - name: Run Presto live plan capture tests
+        env:
+          PRESTO_HOST: localhost
+          PRESTO_PORT: "18081"
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest \
+            tests/integration/test_plan_capture_synthetic_parsers_live.py::TestLivePrestoQueryPlanCapture \
+            -n 0 --tb=short -v -p no:cacheprovider \
+            | tee /tmp/presto_plan_capture_output.txt
+          if ! grep -Eq '[0-9]+ passed' /tmp/presto_plan_capture_output.txt; then
+            echo "::error::Presto live plan capture produced no passing tests."
             exit 1
           fi
 

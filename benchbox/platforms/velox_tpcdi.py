@@ -27,11 +27,12 @@ class VeloxTPCDIHooks(PySparkTPCDIHooks):
 
     def prepare_session(self, connection: Any) -> None:
         super().prepare_session(connection)
-        if "end" in self._log.marks:
-            self._log.close()
-            self._reset()
-        if "etl" not in self._log.marks:
-            self._mark("etl", connection)
+        self.close()
+        self._reset()
+        self._mark("etl", connection)
+
+    def close(self) -> None:
+        self._log.close()
 
     def audit_starting(self, connection: Any) -> None:
         self._mark("audit", connection)

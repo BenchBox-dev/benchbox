@@ -38,9 +38,20 @@ the gateway. After `/healthz` responds, the `gateway` command requires
 HTTP 200 and a valid, matching authenticated `/v1/models` inventory for
 each client before configuring Tailscale forwarding. An empty inventory or
 an ungranted model fails the check; a nonempty subset of granted models is
-degraded. A rerun retries an interrupted installation or failed readiness
-check. These HTTP checks are not part of automatic launchd restarts and do
-not disable existing Tailscale forwarding.
+degraded.
+
+A change of grants alone leaves the gateway running: it re-reads
+`clients.json` every 10 seconds. `gateway` then waits, for about 20 seconds,
+until every client is served the newly granted models and no removed ones,
+and fails with `the running gateway did not serve the new grants` if that
+does not happen. A gateway that the run has just started is checked once,
+without waiting.
+
+A failed or interrupted run leaves
+`~/.omp/review-gateway/.gateway-install-pending`, and the next `gateway` run
+restarts the gateway, which fails reviews in flight. The monitor does not
+read this file. These HTTP checks are not part of automatic launchd restarts
+and do not disable existing Tailscale forwarding.
 
 ## Account-level setup
 
@@ -199,18 +210,56 @@ dry runs unless `APPLY=1` is given; any other non-empty `APPLY` value is
 refused, as is `APPLY=1` with `status`. `ONLY=<names>` limits a run to the
 named steps (`--only`).
 
+## Changing the shared models
+
+BenchBox, Theseus, benchbox-datagen and benchbox-sqlglot all read the models
+from BenchBox `develop`: `.github/review-omp-config.yml` and the `omp:` section
+of `.github/review.yml`. No other repository keeps a copy to update. Every
+gateway client is granted those models.
+
+### Add a model
+
+1. The author of the change opens one pull request to BenchBox `develop` that
+   edits `.github/review-omp-config.yml`. If the pinned omp does not know the
+   model, the same pull request bumps the `omp:` pin, which needs the owner's
+   candidate evidence.
+2. It is reviewed and merged as usual.
+3. Straight after the merge, the owner or an agent on the gateway Mac runs
+   `_project/scripts/review_gateway_host.sh gateway`. If the pin changed, run
+   `broker` first; both then restart their agents, which fails reviews in
+   flight.
+4. The same person runs `check` and reads every `degraded:` line.
+
+Between the merge and step 3 the gateway does not grant the new model: a
+request for it gets HTTP 404 `Unknown model: <provider>/<id>`. Theseus reads
+the served models before it starts a review, so a review in that gap uses the
+first model in its chain that is served, and its status says so. A review
+whose whole chain is new has no model to use and is not done. This gap is
+accepted. To recover such a review, finish step 3, then comment `/review` on
+the pull request.
+
+### Remove a model
+
+A running review keeps the models it started with. A response already
+streaming when the model is removed finishes, but the next request for that
+model gets HTTP 404 `Unknown model`.
+
+1. The author opens one pull request to BenchBox `develop` that removes the
+   model, and it is merged. New reviews stop using it.
+2. The owner or an agent on the gateway Mac waits until reviews that were
+   running at the merge have finished, in all four repositories
+   (`gh run list --workflow review-verdict.yml --repo <repository>`) and in
+   local sessions.
+3. That person runs `gateway`, then `check`.
+
+Until `gateway` runs, `check` reports as degraded that `clients.json` grants
+other models than `gateway` would write now. To recover a review that failed
+because its model was removed, comment `/review` on the pull request.
+
 ## Routine changes
 
-- **Reviewer models changed** in `.github/review-omp-config.yml`: after the
-  change merges, run `gateway` again so every client is allowed the new
-  models. Until you do, `check` reports as degraded that `clients.json`
-  grants other models than `gateway` would write now. Every client is granted
-  BenchBox develop's models, and the gateway can serve only models its pinned
-  omp knows, so add a model here first (after any omp pin bump it needs) and
-  run `gateway`; a removal can land in any repository first. Theseus,
-  benchbox-datagen and benchbox-sqlglot keep their own copy of this file:
-  update all four in the same session, and each repository's own omp pin must
-  list every model its copy names.
+- **Reviewer models changed:** see
+  [Changing the shared models](#changing-the-shared-models).
 - **Rotate the client token:** `rm ~/.omp/review-gateway/client.token`, then
   run `gateway` and `secrets`. The old token stops working within 10 seconds.
 - **Rotate the broker token:** `<pinned omp> auth-broker token --regenerate >/dev/null`,
@@ -479,7 +528,7 @@ rm ~/Library/LaunchAgents/dev.omp.auth-broker.plist
 | Attempts end absent with connection errors | The Mac is asleep, offline or logged out, or an agent is down. Run `check`. |
 | Attempts end absent with `exit code 1` after about two minutes while `check` passes | The tailnet policy does not let `tag:review-ci` reach the host on port 4000. Add the port to that tag's grant. While the review job is on the tailnet, `tailscale debug netmap \| jq -r '.PacketFilterRules[].DstPorts[] \| select(.Ports.Last < 65535) \| "\(.IP):\(.Ports.First)"'` on the host lists the ports open to it; with no tagged node online it prints nothing. |
 | Gateway answers 401 | `REVIEW_GATEWAY_TOKEN` does not match `client.token`. Run `secrets`. |
-| Gateway answers 403 for a model | The model is not in `clients.json`. Run `gateway`. |
+| Gateway answers 404 `Unknown model` | The model is not granted in `clients.json`, or the pinned omp does not know it. Run `gateway`. |
 | `check` exits 3 | The host is degraded: read the `degraded:` lines. See [Losing or removing a provider](#losing-or-removing-a-provider). |
 | `gateway` refuses with `disabled-providers must be a regular file you own` or `is mode …` | The denylist must be a regular file owned by you with no group or other access: `chmod 600 ~/.omp/review-gateway/disabled-providers`. |
 | `check` reports fewer models than `clients.json` | The gateway has not loaded the file. Run `gateway`. |

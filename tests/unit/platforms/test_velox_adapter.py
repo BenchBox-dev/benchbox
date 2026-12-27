@@ -114,6 +114,20 @@ class TestVeloxAdapterInit:
         with pytest.raises(ValueError, match="docker"):
             VeloxAdapter(_deployment_selector="docker")
 
+    def test_an_earlier_tpcdi_measurement_does_not_pass_the_next_run(self, mock_pyspark):
+        from benchbox.platforms.velox import VeloxAdapter
+
+        adapter = VeloxAdapter(_deployment_selector="remote", endpoint="sc://remote:50051")
+        earlier = MagicMock()
+        earlier.observed_engine.return_value = {"observed": "velox", "observed_source": "runtime_state"}
+        adapter._tpcdi_hooks = earlier
+
+        adapter._reset_run_scoped_state()
+        adapter._engine_observations = ["standard"]
+
+        assert adapter._determine_overall_validation_status(MagicMock(validation_details={})) == "FAILED"
+        earlier.close.assert_called_once_with()
+
     def test_supported_deployments_still_select_their_own_endpoints(self, mock_pyspark):
 
         from benchbox.platforms.velox import VeloxAdapter

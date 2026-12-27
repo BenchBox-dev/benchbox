@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "BenchBox could delete your own data on a database server. If the database you named held only tables that share names with the benchmark, such as orders and customer, a run without --force dropped the whole database and loaded benchmark data in its place. This affected every server platform that replaces a database by dropping it, including PostgreSQL and its extensions, StarRocks, Doris, SingleStore, Trino, Redshift, BigQuery, Synapse and Spark. On Databricks the run emptied every table in the schema, whatever its name, and on Snowflake and Velox it dropped the tables that share names with the benchmark. BenchBox now replaces a server database by itself only if it holds a table named benchbox_database_marker, which it creates when it starts loading a database that holds no other tables. Otherwise the run stops and changes nothing. The run also stops if BenchBox cannot list the tables, or finds unmarked benchmark tables just before loading. An incomplete database left by an interrupted load, or made by an earlier version, may need --force datagen once. Complete databases from earlier versions are still reused, except by tuned runs on Athena, which need --force datagen each time. Runs started from Python with adapter.run_benchmark() now follow the same rules, so they no longer accept an incomplete database as complete. Opening or testing a connection without a benchmark no longer replaces a database; before, adapter.test_connection() could delete one that a tuned run had made. This does not cover Fabric Warehouse, QuestDB and Snowpark Connect: every run that loads data there still replaces tables that share names with the benchmark. The check and the deletion now always use the same database, schema and server. On Snowflake, a marker in another schema of the same database no longer allows a reset. The Snowflake, Databricks, BigQuery and Redshift protection was tested with simulated connections only, not on the live services."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "If several benchmarks share one Snowflake or Databricks schema, replacing or tuning one of them no longer makes BenchBox forget that the others were tuned or refreshed. A refresh now affects only benchmarks that use the refreshed tables. A tuned benchmark loaded there by an earlier version, beside tables of another benchmark, needs --force datagen once before it can be reused."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "On BigQuery, a run that reused a dataset could delete empty tables in it, including your own. BenchBox no longer deletes tables when it connects."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "On ClickHouse server, a load-only run, or a connection opened from Python with a database name, failed with a TypeError. Both work again."
+    }
+  ]
+}

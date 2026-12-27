@@ -1337,8 +1337,8 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
             cursor.close()
             conn.close()
             return True
-        except Exception:
-            return False
+        except Exception as e:
+            return self._existence_check_failed(e)
 
     def get_database_path(self, **connection_config) -> str | None:
         return None
@@ -1357,15 +1357,12 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
             return False
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
+        cursor = connection.cursor()
         try:
-            cursor = connection.cursor()
             cursor.execute("SELECT table_name FROM tables()")
-            rows = cursor.fetchall()
+            return [row[0].lower() for row in cursor.fetchall()]
+        finally:
             cursor.close()
-            return [row[0].lower() for row in rows]
-        except Exception as e:
-            self.logger.debug(f"Failed to get existing tables: {e}")
-            return []
 
     def drop_table(self, connection: Any, table_name: str) -> None:
         if not self._validate_identifier(table_name):

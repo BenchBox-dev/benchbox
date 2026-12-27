@@ -21,6 +21,7 @@ file	scripts/pr_arm.py
 file	scripts/pr_combined_tree.py
 file	scripts/pr_landing.py
 file	scripts/pr_open_rest.py
+file	scripts/pr_stale_base.py
 file	scripts/check_pr_attribution.py
 file	_project/scripts/batch_scope_paths.py
 file	_project/scripts/pyproject.toml

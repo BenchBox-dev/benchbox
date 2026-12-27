@@ -95,9 +95,15 @@ class FakeGitHub:
             return self.page(self.filtered(params), params)
         if match := re.fullmatch(rf"repos/{CONSUMER}/pulls/(\d+)/files", path):
             head = self.pull(int(match[1]))["head"]["sha"]
-            return [{"filename": delivery.PIN}] if head in self.pin_changes else []
+            if head not in self.pin_changes:
+                return []
+            status = "removed" if self.pin_changes[head] is None else "modified"
+            return [{"filename": delivery.PIN, "status": status}]
         if re.fullmatch(rf"repos/[^/]+/[^/]+/contents/{delivery.PIN}", path):
-            data = json.dumps(self.pin_changes[params["ref"]]).encode()
+            pin = self.pin_changes[params["ref"]]
+            if pin is None:
+                raise DeliveryError(f"GET {path} failed: HTTP 404")
+            data = pin if isinstance(pin, bytes) else json.dumps(pin).encode()
             return {"content": base64.b64encode(data).decode()}
         if path == f"repos/{CONSUMER}/pulls" and method == "POST":
             return self.create(body or {})
@@ -1255,6 +1261,7 @@ def reconcile(world: World, dry_run: bool = False) -> list[dict[str, Any]]:
 @pytest.fixture
 def api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
     monkeypatch.setattr(delivery, "live_pin", lambda *args: {"version": OLD, "sha256": "1" * 64})
+    monkeypatch.setattr(delivery, "git", lambda *args, **kwargs: BASE_SHA)
     return FakeGitHub(tmp_path)
 
 
@@ -1293,6 +1300,71 @@ def test_reconcile_rechecks_ownership_and_protection_before_closing(api: FakeGit
     action = {"number": 41, "head": "1" * 40, "do": "close-pull-request"}
     assert not delivery.close_superseded(api, delivery.load_config(REAL_CONFIG), CONSUMER, APP, action, "Superseded")
     assert not api.mutations and api.pull(41)["state"] == "open"
+
+
+def obsolete_pull(api: FakeGitHub, protection: str, *, version: str = OLD) -> dict[str, Any]:
+    api.add_pull(41, f"chore/sqlglot-{version}", "1" * 40, digest="1" * 64, auto_merge=protection == "armed")
+    if protection == "green":
+        api.checks["1" * 40] = [{"status": "completed", "conclusion": "success"}]
+    return api.pull(41)
+
+
+@pytest.mark.parametrize("protection", ["armed", "green"])
+def test_reconcile_closes_a_green_or_armed_proposal_the_live_pin_covers(api: FakeGitHub, protection: str) -> None:
+    pull = obsolete_pull(api, protection)
+    actions = reconcile_pulls(api)
+    assert [(action["do"], action["number"]) for action in actions] == [("close-pull-request", 41)]
+    assert pull["state"] == "closed"
+
+
+@pytest.mark.parametrize("protection", ["armed", "green"])
+def test_reconcile_leaves_a_green_or_armed_proposal_that_can_still_land(api: FakeGitHub, protection: str) -> None:
+    pull = obsolete_pull(api, protection, version=NEWER)
+    assert not reconcile_pulls(api)
+    assert not api.mutations and pull["state"] == "open"
+
+
+@pytest.mark.parametrize("protection", ["armed", "green"])
+@pytest.mark.parametrize("change", ["held", "moved", "uncovered"])
+def test_reconcile_rechecks_an_obsolete_proposal_before_closing(
+    api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, protection: str, change: str
+) -> None:
+    pull = obsolete_pull(api, protection)
+    if change == "held":
+        api.on_read[41] = [lambda live: live["labels"].append({"name": delivery.HOLD_LABEL})]
+    elif change == "moved":
+        api.on_read[41] = [lambda live: api.forge_push(41)]
+    else:
+        pins = iter([{"version": OLD, "sha256": "1" * 64}, {"version": "30.23.0.1", "sha256": "1" * 64}])
+        monkeypatch.setattr(delivery, "live_pin", lambda *args: next(pins))
+    assert not reconcile_pulls(api)
+    assert not api.mutations and pull["state"] == "open"
+
+
+def test_the_open_pull_scan_skips_a_pull_request_that_removes_the_pin(api: FakeGitHub) -> None:
+    api.add_pull(41, "release/update", "1" * 40, author="human", title="Drop the pin", body="")
+    api.pin_changes["1" * 40] = None
+    assert obstacle(api) is None
+
+
+@pytest.mark.parametrize(
+    "pin",
+    [
+        b"not json",
+        b"\xff",
+        [],
+        {"version": NEW},
+        {"version": 30, "sha256": "2" * 64},
+        {"version": "latest", "sha256": "2" * 64},
+        {"version": NEW, "sha256": "short"},
+    ],
+)
+def test_the_open_pull_scan_names_a_malformed_pin(api: FakeGitHub, pin: object) -> None:
+    api.add_pull(41, "release/update", "1" * 40, author="human", title="Refresh", body="")
+    api.pin_changes["1" * 40] = pin
+    with pytest.raises(DeliveryError, match="pull request #41 is malformed"):
+        obstacle(api)
+    assert not api.mutations
 
 
 def test_reconciliation_refuses_a_different_hash_at_the_same_version(api: FakeGitHub) -> None:

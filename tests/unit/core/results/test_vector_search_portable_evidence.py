@@ -294,7 +294,7 @@ def test_the_run_summary_shows_recall_with_a_tuned_q5_latency() -> None:
     result = _result("DuckDB", DUCKDB_EVIDENCE, tunings_applied=TUNED)
     result.query_results[0]["execution_time_ms"] = 10.0
     chart = generate_post_run_summary(result, color=False).query_histogram
-    assert "Q5 recall@10: 90.0% (duckdb-hnsw-ef_search-512-m-32)" in chart
+    assert "Q5 recall@10: 90.0% over 100 probes (duckdb-hnsw-ef_search-512-m-32)" in chart
 
 
 @pytest.mark.parametrize("output_format", ["text", "markdown", "html", "json"])
@@ -316,8 +316,43 @@ def test_compare_shows_recall_with_tuned_q5_latency(output_format, tmp_path) -> 
     revision = "duckdb-hnsw-ef_search-512-m-32"
     if output_format == "json":
         assert json.loads(text)["vector_recall"] == {
-            "baseline": f"40.0% ({revision})",
-            "current": f"90.0% ({revision})",
+            "baseline": f"40.0% over 100 probes ({revision})",
+            "current": f"90.0% over 100 probes ({revision})",
         }
     else:
-        assert f"Q5 recall@10: baseline 40.0% ({revision}); current 90.0% ({revision})" in text
+        assert (
+            f"Q5 recall@10: baseline 40.0% over 100 probes ({revision}); current 90.0% over 100 probes ({revision})"
+        ) in text
+        assert "not comparable" not in text
+
+
+@pytest.mark.parametrize("older_schema", ["2.13", "2.14"])
+@pytest.mark.parametrize("newer_schema", ["2.15", "2.16"])
+@pytest.mark.parametrize("output_format", ["text", "markdown", "html", "json"])
+def test_compare_marks_recall_from_different_probe_counts(older_schema, newer_schema, output_format, tmp_path) -> None:
+    from click.testing import CliRunner
+
+    from benchbox.cli.app import cli
+
+    paths = []
+    for version, evidence in (
+        (older_schema, {**DUCKDB_EVIDENCE, "recall_at_10": 0.4}),
+        (newer_schema, DUCKDB_EVIDENCE),
+    ):
+        payload = build_result_payload(_result("DuckDB", evidence))
+        payload.update({key: version for key in ("version", "result_schema_version") if key in payload})
+        if version == older_schema:
+            for key in COHORT_KEYS:
+                del payload["benchmark"]["vector_search"][key]
+            payload["benchmark"]["vector_search"]["latency_ms"] = {"p50": 3.0, "p95": 4.0, "p99": 5.0}
+        path = tmp_path / f"{version}.json"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        paths.append(str(path))
+    report = tmp_path / "report"
+    result = CliRunner().invoke(cli, ["compare", *paths, "--format", output_format, "--output", str(report)])
+
+    assert result.exit_code == 0, result.output
+    text = report.read_text(encoding="utf-8")
+    assert "40.0% over 1 probe (duckdb-hnsw)" in text
+    assert "90.0% over 100 probes (duckdb-hnsw)" in text
+    assert "not comparable: recall was measured on different numbers of probes" in text

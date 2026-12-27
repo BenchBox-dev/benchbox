@@ -68,7 +68,7 @@ def test_cloud_probe_still_returns_false_on_connection_errors() -> None:
 
 
 def test_force_recreate_drops_existing_cloud_database_at_first_connection() -> None:
-    adapter = _make_adapter(database="benchdb", force_recreate=True)
+    adapter = _make_adapter(database="benchdb", force_recreate=True, drop_unrelated_tables=True)
     admin_client = _StubAdminClient(["default", "benchdb"])
 
     with patch.object(adapter, "_create_admin_client", return_value=admin_client):
@@ -81,7 +81,7 @@ def test_force_recreate_drops_existing_cloud_database_at_first_connection() -> N
 
 
 def test_second_connection_does_not_drop_again() -> None:
-    adapter = _make_adapter(database="benchdb", force_recreate=True)
+    adapter = _make_adapter(database="benchdb", force_recreate=True, drop_unrelated_tables=True)
     admin_client = _StubAdminClient(["default", "benchdb"])
 
     with patch.object(adapter, "_create_admin_client", return_value=admin_client):

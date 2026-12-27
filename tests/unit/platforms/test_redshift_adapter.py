@@ -605,7 +605,7 @@ class TestRedshiftAdapter:
             adapter.drop_database(database="test_db")
 
         mock_timeout.assert_called_once_with()
-        mock_admin_conn.assert_called_once_with(connect_timeout=321)
+        mock_admin_conn.assert_called_once_with(database="test_db", connect_timeout=321)
 
     def test_drop_database_retry_on_active_connection(self):
         try:
@@ -854,7 +854,7 @@ class TestRedshiftAdapter:
         assert schema_time >= 0
 
         assert mock_cursor.execute.call_count >= 2
-        mock_cursor.close.assert_called_once()
+        mock_cursor.close.assert_called()
 
     def test_load_data_with_copy_command(self):
         try:

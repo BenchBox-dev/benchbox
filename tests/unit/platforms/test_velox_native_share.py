@@ -1,3 +1,6 @@
+from itertools import count
+from types import SimpleNamespace
+
 import pytest
 
 from benchbox.core.results.execution_variant import read_requested_variant
@@ -108,6 +111,32 @@ def test_a_spark_ui_that_does_not_show_this_run_is_not_measured(settled):
 
     with pytest.raises(ValueError, match="another server"):
         log.confirm("mark-etl")
+
+
+def test_a_failed_runs_executions_are_not_counted_in_the_next_run(settled, monkeypatch):
+    pytest.importorskip("pyspark.sql.connect.session")
+    from benchbox.platforms.pyspark_tpcdi import PySparkTPCDIHooks
+    from benchbox.platforms.velox_tpcdi import VeloxTPCDIHooks
+
+    ui, numbers = SparkUI(), count(1)
+
+    def execute(hooks, connection, sql, parameters=None):
+        node = "Scan csv" if sql == "failed run" else "ProjectExecTransformer"
+        ui.add(execution(next(numbers), node, plan=sql))
+
+    monkeypatch.setattr(share, "http_fetch", lambda url: ui)
+    monkeypatch.setattr(PySparkTPCDIHooks, "prepare_session", lambda self, connection: None)
+    monkeypatch.setattr(VeloxTPCDIHooks, "execute", execute)
+    hooks = VeloxTPCDIHooks(SimpleNamespace(spark_ui_url="ui"))
+    hooks.prepare_session(None)
+    hooks.execute(None, "failed run")
+    hooks.prepare_session(None)
+    hooks.execute(None, "load")
+    hooks.audit_starting(None)
+    hooks.execute(None, "check")
+    hooks.audit_finished(None)
+
+    assert hooks.observed_engine({})["observed_native_share"] == {"etl": 1.0, "audit": 1.0}
 
 
 def test_two_results_that_differ_only_in_the_native_share_are_the_same_configuration():
