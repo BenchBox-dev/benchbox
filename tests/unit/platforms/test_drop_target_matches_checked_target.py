@@ -198,7 +198,12 @@ def test_an_override_ends_with_its_run_and_a_blank_one_is_ignored(monkeypatch: p
     adapter = _adapter(
         monkeypatch, "redshift", "RedshiftAdapter", {**SERVER, "database": "own", "force_recreate": True}
     )
+    checked: list[tuple[str, str]] = []
     dropped: list[tuple[str, str]] = []
+
+    def list_unrelated(_validator: DatabaseValidator) -> tuple[str, ...]:
+        checked.append((adapter.host, adapter.database))
+        return ()
 
     def drop(**_config: Any) -> None:
         dropped.append((adapter.host, adapter.database))
@@ -206,6 +211,7 @@ def test_an_override_ends_with_its_run_and_a_blank_one_is_ignored(monkeypatch: p
 
     monkeypatch.setattr(adapter, "check_server_database_exists", lambda **_config: True)
     monkeypatch.setattr(adapter, "drop_database", drop)
+    monkeypatch.setattr(DatabaseValidator, "find_unrelated_tables", list_unrelated)
 
     for override in ({"host": "their-host", "database": "theirs"}, {}, {"host": "", "database": ""}):
         adapter._reset_run_scoped_state()
@@ -213,6 +219,7 @@ def test_an_override_ends_with_its_run_and_a_blank_one_is_ignored(monkeypatch: p
             adapter.create_connection(**override)
 
     assert dropped == [("their-host", "theirs"), ("127.0.0.1", "own"), ("127.0.0.1", "own")]
+    assert checked == dropped
 
 
 def test_clickhouse_server_opens_the_database_it_is_given(monkeypatch: pytest.MonkeyPatch) -> None:
