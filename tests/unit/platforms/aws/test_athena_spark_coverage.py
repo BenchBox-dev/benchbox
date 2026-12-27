@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import io
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.aws import AthenaSparkAdapter
 
 pytestmark = [
@@ -306,78 +309,105 @@ def test_submit_calculation_python_code_type() -> None:
     assert "spark.sql" not in call_code
 
 
-def test_get_calculation_result_from_s3_uri() -> None:
+def test_get_calculation_result_uses_the_result_location_without_stdout() -> None:
     adapter = _adapter()
     client = MagicMock()
     client.get_calculation_execution.return_value = {"Result": {"ResultS3Uri": "s3://bucket/results/calc.json"}}
 
     with (
         patch.object(adapter, "_get_athena_client", return_value=client),
-        patch.object(adapter, "_fetch_results_from_s3", return_value=[{"x": 1}]) as mock_fetch,
+        patch.object(adapter, "_read_results_from_s3", return_value=[{"x": 1}]) as mock_read,
     ):
         results = adapter._get_calculation_result("calc-1")
 
     assert results == [{"x": 1}]
-    mock_fetch.assert_called_once_with("s3://bucket/results/calc.json")
+    mock_read.assert_called_once_with("s3://bucket/results/calc.json")
 
 
-def test_get_calculation_result_falls_back_to_stdout() -> None:
+@pytest.mark.parametrize("response", [{"Result": {}}, RuntimeError("boom")], ids=["no location", "status call fails"])
+def test_get_calculation_result_raises_when_it_cannot_be_read(response) -> None:
     adapter = _adapter()
     client = MagicMock()
-    client.get_calculation_execution.return_value = {"Result": {"StdOutS3Uri": "s3://bucket/stdout/calc.txt"}}
+    client.get_calculation_execution.side_effect = [response]
 
     with (
         patch.object(adapter, "_get_athena_client", return_value=client),
-        patch.object(adapter, "_fetch_results_from_s3", return_value=[{"output": "hello"}]) as mock_fetch,
+        pytest.raises(RuntimeError, match="Could not read the result of Athena Spark calculation calc-1"),
     ):
-        results = adapter._get_calculation_result("calc-1")
-
-    assert len(results) == 1
-    mock_fetch.assert_called_once_with("s3://bucket/stdout/calc.txt")
+        adapter._get_calculation_result("calc-1")
 
 
-def test_get_calculation_result_returns_empty_on_exception() -> None:
-    adapter = _adapter()
-    client = MagicMock()
-    client.get_calculation_execution.side_effect = RuntimeError("boom")
-
-    with patch.object(adapter, "_get_athena_client", return_value=client):
-        results = adapter._get_calculation_result("calc-1")
-
-    assert results == []
-
-
-def test_fetch_results_from_s3_parses_json_lines() -> None:
+def test_read_results_from_s3_parses_json_lines() -> None:
     adapter = _adapter()
     s3 = MagicMock()
     s3.get_object.return_value = {"Body": MagicMock(read=lambda: b'{"a": 1}\n{"b": 2}\n')}
 
     with patch.object(adapter, "_get_s3_client", return_value=s3):
-        results = adapter._fetch_results_from_s3("s3://bucket/key/data.json")
+        results = adapter._read_results_from_s3("s3://bucket/key/data.json")
 
     assert len(results) == 2
 
 
-def test_fetch_results_from_s3_handles_plain_text() -> None:
+def test_read_results_from_s3_handles_plain_text() -> None:
     adapter = _adapter()
     s3 = MagicMock()
     s3.get_object.return_value = {"Body": MagicMock(read=lambda: b"not json\n")}
 
     with patch.object(adapter, "_get_s3_client", return_value=s3):
-        results = adapter._fetch_results_from_s3("s3://bucket/key/data.txt")
+        results = adapter._read_results_from_s3("s3://bucket/key/data.txt")
 
     assert results[0]["output"] == "not json"
 
 
-def test_fetch_results_from_s3_returns_empty_on_error() -> None:
+@contextmanager
+def _calculation_with_both_locations(stdout: bytes | None):
     adapter = _adapter()
+    adapter._session_id = "sess-1"
+    client = MagicMock()
+    client.get_calculation_execution.return_value = {
+        "Result": {"ResultS3Uri": "s3://bucket/calc/results", "StdOutS3Uri": "s3://bucket/calc/stdout"}
+    }
+
+    def get_object(Bucket: str, Key: str) -> dict:
+        if Key != "calc/stdout" or stdout is None:
+            raise RuntimeError("NoSuchKey")
+        return {"Body": io.BytesIO(stdout)}
+
     s3 = MagicMock()
-    s3.get_object.side_effect = RuntimeError("no such key")
+    s3.get_object.side_effect = get_object
+    with (
+        patch.object(adapter, "_submit_calculation", return_value=("calc-1", "COMPLETED")),
+        patch.object(adapter, "_get_athena_client", return_value=client),
+        patch.object(adapter, "_get_s3_client", return_value=s3),
+    ):
+        yield adapter
 
-    with patch.object(adapter, "_get_s3_client", return_value=s3):
-        results = adapter._fetch_results_from_s3("s3://bucket/key/missing.json")
 
-    assert results == []
+def test_first_run_lookup_of_an_empty_database_reads_stdout() -> None:
+    border = b"+--------+---------+-----------+-----------+\n"
+    header = b"|database|tableName|isTemporary|information|\n"
+
+    with _calculation_with_both_locations(border + header + border + border) as adapter:
+        assert adapter._lookup_spark_tables(None, "benchbox", ["orders"]) == {}
+
+
+def test_query_reads_its_rows_from_stdout() -> None:
+    with _calculation_with_both_locations(b"|  x|\n| 42|\n") as adapter:
+        result = adapter.execute_query(None, "SELECT 42 AS x", "q1")
+
+    assert result["status"] == "SUCCESS"
+    assert result["results"] == [{"output": "|  x|"}, {"output": "| 42|"}]
+
+
+def test_unreadable_stdout_fails_the_query_and_stops_the_lookup() -> None:
+    with _calculation_with_both_locations(None) as adapter:
+        result = adapter.execute_query(None, "SELECT 42 AS x", "q1")
+        with pytest.raises(ConfigurationError, match="no table was changed.*Could not read the result"):
+            adapter._lookup_spark_tables(None, "benchbox", ["orders"])
+
+    assert result["status"] == "FAILED"
+    assert result["rows_returned"] == 0
+    assert "Could not read the result of Athena Spark calculation calc-1: NoSuchKey" in result["error"]
 
 
 def test_load_data_returns_zero_counts_and_uploaded_uris(tmp_path) -> None:
@@ -397,8 +427,6 @@ def test_load_data_returns_zero_counts_and_uploaded_uris(tmp_path) -> None:
 
 
 def test_load_data_raises_on_missing_dir() -> None:
-    from benchbox.core.exceptions import ConfigurationError
-
     adapter = _adapter()
     with pytest.raises(ConfigurationError, match="Source directory not found"):
         adapter.load_data(_benchmark("lineitem"), None, "/nonexistent/path")

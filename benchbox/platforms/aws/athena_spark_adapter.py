@@ -365,29 +365,14 @@ result.show(100, truncate=False)
 
     def _get_calculation_result(self, calculation_id: str) -> list[dict[str, Any]]:
         try:
-            result_s3_uri = self._calculation_result_uri(calculation_id)
-            return self._fetch_results_from_s3(result_s3_uri) if result_s3_uri else []
+            client = self._get_athena_client()
+            result = client.get_calculation_execution(CalculationExecutionId=calculation_id).get("Result", {})
+            result_s3_uri = result.get("StdOutS3Uri") or result.get("ResultS3Uri")
+            if not result_s3_uri:
+                raise RuntimeError("Athena reported no result location")
+            return self._read_results_from_s3(result_s3_uri)
         except Exception as e:
-            logger.warning(f"Could not get calculation results: {e}")
-            return []
-
-    def _read_calculation_result(self, calculation_id: str) -> list[dict[str, Any]]:
-        result_s3_uri = self._calculation_result_uri(calculation_id)
-        if not result_s3_uri:
-            raise RuntimeError(f"Athena Spark calculation {calculation_id} reported no result location")
-        return self._read_results_from_s3(result_s3_uri)
-
-    def _calculation_result_uri(self, calculation_id: str) -> str | None:
-        client = self._get_athena_client()
-        result = client.get_calculation_execution(CalculationExecutionId=calculation_id).get("Result", {})
-        return result.get("ResultS3Uri") or result.get("StdOutS3Uri")
-
-    def _fetch_results_from_s3(self, s3_uri: str) -> list[dict[str, Any]]:
-        try:
-            return self._read_results_from_s3(s3_uri)
-        except Exception as e:
-            logger.debug(f"Could not fetch results from {s3_uri}: {e}")
-            return []
+            raise RuntimeError(f"Could not read the result of Athena Spark calculation {calculation_id}: {e}") from e
 
     def _read_results_from_s3(self, s3_uri: str) -> list[dict[str, Any]]:
         s3_client = self._get_s3_client()
@@ -442,8 +427,7 @@ result.show(100, truncate=False)
                 self._query_count += 1
                 self._total_execution_time_seconds += elapsed
                 raise RuntimeError(f"Athena Spark calculation failed with state: {state}")
-            read = self._read_calculation_result if query_id == "spark-table-lookup" else self._get_calculation_result
-            results = read(calculation_id)
+            results = self._get_calculation_result(calculation_id)
             elapsed = elapsed_seconds(start_time)
             with outside_query_timer():
                 self._query_count += 1

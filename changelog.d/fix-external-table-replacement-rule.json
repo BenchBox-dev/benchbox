@@ -5,6 +5,11 @@
       "category": "fixed",
       "breaking": false,
       "text": "External mode now uses one rule for existing external tables. An identical table is kept, so a rerun no longer drops it. A different table is replaced only if its folder holds a readable BenchBox manifest of the same benchmark; a location or a table name is no longer enough. Otherwise the run stops, names the table and changes no table: use another database or schema, or drop the table yourself. Snowflake replaces only tables carrying the BenchBox mark for the same benchmark in their comment, so a different external table made by an earlier version must be dropped once, and every Snowflake Iceberg external table made by an earlier version must be dropped once, even if unchanged. AWS Glue also replaces a table marked benchbox_managed unless it records another benchmark. Trino, Presto, Starburst and Databricks cannot read a manifest, so they keep identical tables and refuse different ones. An existing view is refused before anything is created, a managed Spark run now stops when it cannot list the existing tables, and Redshift external text columns without a length are now VARCHAR(256). A ClickHouse view is re-issued with current credentials only when its folder holds this benchmark's manifest; otherwise it is left as it is, and if it cannot be read you are told to drop it. A Snowflake external table made before this change is compared by location, format, columns and types but not by column expressions, so if the column names in its files changed case, drop it once. Not verified against live services."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Athena Spark queries now read their output from the calculation's stdout location, and a query whose output cannot be read is reported as failed instead of returning no rows. Not verified against live services."
     }
   ]
 }
