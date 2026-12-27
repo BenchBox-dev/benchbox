@@ -2,14 +2,23 @@
   "schema": 1,
   "entries": [
     {
-      "category": "fixed",
+      "category": "before-you-upgrade",
       "breaking": true,
-      "text": "`--force datagen` and `--platform-option force_recreate=true` are no longer ignored by any platform. BigQuery, Trino, Presto and StarRocks now drop and reload the database. Firebolt, Athena for Apache Spark, Amazon EMR Serverless, AWS Glue, Google Dataproc, Google Dataproc Serverless, Fabric Lakehouse, Fabric Spark, Fabric Warehouse, Onehouse Quanton and Synapse Spark cannot drop it, so a forced run now stops there instead of reusing it."
+      "lead": "`--force datagen` no longer deletes other data",
+      "text": "If the target database holds tables that do not belong to the benchmark, or BenchBox cannot check or list it, a forced run stops, names the tables and changes nothing. Add `--platform-option drop_unrelated_tables=true` to delete everything. Databricks and Snowflake reset only the benchmark's tables, with or without the option.",
+      "details": [
+        "A local database file that cannot be inspected, because it is corrupt or locked, is rebuilt by `--force datagen` alone only inside the BenchBox output directory. Elsewhere the run stops and leaves it unchanged.",
+        "Tested on real Trino, Presto and StarRocks servers and on local SQLite, DuckDB and DuckLake files. Every other server and cloud platform, including Databricks, Snowflake, BigQuery, Redshift and Firebolt Cloud, was tested with simulated drivers only."
+      ]
     },
     {
-      "category": "changed",
+      "category": "before-you-upgrade",
       "breaking": true,
-      "text": "A forced run no longer deletes other data. If the target holds tables that do not belong to the benchmark, or BenchBox cannot check or list it, the run stops, names the tables and changes nothing. Add `--platform-option drop_unrelated_tables=true` to delete everything; Databricks and Snowflake still reset only the benchmark's tables. A local database file that cannot be inspected, because it is corrupt or locked, is rebuilt with `--force datagen` alone only inside the BenchBox output directory; elsewhere the run stops and leaves it unchanged. Tested on real Trino, Presto and StarRocks servers and on local SQLite, DuckDB and DuckLake files. Every other server and cloud platform, including Databricks, Snowflake, BigQuery, Redshift and Firebolt Cloud, was tested with simulated drivers only."
+      "lead": "A forced run now reloads the data or stops on every platform",
+      "text": "`--force datagen` and `--platform-option force_recreate=true` were ignored by several platforms, which reused the old database. BigQuery, Trino, Presto and StarRocks now drop and reload it.",
+      "details": [
+        "Firebolt, Athena for Apache Spark, Amazon EMR Serverless, AWS Glue, Google Dataproc, Google Dataproc Serverless, Fabric Lakehouse, Fabric Spark, Fabric Warehouse, Onehouse Quanton and Synapse Spark cannot drop it, so a forced run stops there. Remove the benchmark's tables yourself first."
+      ]
     }
   ]
 }
