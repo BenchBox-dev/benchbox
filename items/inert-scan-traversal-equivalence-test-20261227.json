@@ -3,7 +3,7 @@
     "The test fails when a node type the scan needs is left out of the traversal.",
     "It runs in under one second and changes no production code."
   ],
-  "context": "2026-12-27: committed locally on test/inert-scan-traversal (c419aeec1a), held until 0.6.1 is tagged.",
+  "context": "2026-12-27: committed locally on test/inert-scan-traversal (c419aeec1a), held until 0.6.1 is tagged.\n\n2026-12-27 update: the release coordinator cleared this test-only change for 0.6.1. The stale docs-reference-inventory preflight was on c74119831d, before the sample string fix at c419aeec1a. Queue after #5450 and the stale-skip correction.",
   "description": "#5356 replaced ast.walk in _project/scripts/inert_paths.py with a custom traversal that returns selected nodes only. Its scan output was compared once by hand; no test protects it. Add one test that compares it with a filtered ast.walk on small samples covering nested functions, comprehensions, decorators, match and try statements. No rename and no redesign. Guardrails: no skipped tests, loosened limits or bypassed checks; one focused PR; no change to recorded SQL without the owner's approval.",
   "sessions": [
     {
@@ -21,6 +21,14 @@
       "op": "update",
       "op_id": "59539bdd52074949bfe01d04db44afe0",
       "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:23:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "573c0e99cd2e42e489168df94df224af",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
 }
