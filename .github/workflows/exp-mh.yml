@@ -7,21 +7,11 @@ permissions:
   packages: read
 jobs:
   ab:
-    name: ${{ matrix.engine }} SF${{ matrix.scale }}
+    name: market history A/B
     runs-on: ubuntu-latest
     timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {engine: postgresql, scale: '3'}
-          - {engine: starrocks, scale: '3'}
-          - {engine: doris, scale: '3'}
-          - {engine: databend, scale: '3'}
-          - {engine: pyspark, scale: '3'}
-          - {engine: dask-df, scale: '3'}
-          - {engine: dask-df, scale: '5'}
     env:
+      ENGINE: postgresql
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
       BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
       EVIDENCE: ${{ github.workspace }}/evidence
@@ -35,20 +25,20 @@ jobs:
       - run: |
           set -euo pipefail
           uv sync
-          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras "${{ matrix.engine }}")"
+          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras "$ENGINE")"
           uv sync "${extras[@]}"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
           uv run --no-sync python scripts/generate_corpus_rule_data.py --accept
       - uses: ./.github/actions/tpcdi-engine
         with:
-          engine: ${{ matrix.engine }}
+          engine: ${{ env.ENGINE }}
           token: ${{ secrets.GITHUB_TOKEN }}
-      - run: bash exp/ab.sh "${{ matrix.engine }}" "${{ matrix.scale }}"
+      - run: bash exp/ab.sh "$ENGINE" 3
       - if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: exp-${{ matrix.engine }}-sf${{ matrix.scale }}
+          name: exp-${{ env.ENGINE }}-sf3
           path: |
             evidence/*/*/run.log
             evidence/*/*/results
