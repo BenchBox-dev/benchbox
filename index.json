@@ -48142,9 +48142,9 @@
     },
     "managed-spark-load-reports-zero-rows-20261226": {
       "claim": {
-        "expires_at": "2026-12-27T16:50:27Z",
-        "generation": "dc60dd64250a452fbbb60a236b790239",
-        "renewals": 0,
+        "expires_at": "2026-12-28T05:02:53Z",
+        "generation": "2659aec70a9f461987b1cad6bc9024a5",
+        "renewals": 1,
         "worker": "external-tables-completion"
       },
       "needs": [],
