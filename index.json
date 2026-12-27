@@ -73713,6 +73713,13 @@
       "status": "done",
       "title": "Validator rejects DuckDB and ClickHouse Local results for unanonymized tuning statements"
     },
+    "uat-volume-listing-failure-reads-as-empty-20261227": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Stop UAT container checks from treating a failed listing as no resources"
+    },
     "umbrella-agent-mcp-surface-20261113": {
       "claim": null,
       "needs": [],
