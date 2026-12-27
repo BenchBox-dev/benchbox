@@ -9,7 +9,7 @@
     "The inputs listed in the description are collected and summarised on this item, with issue links and fragment names.",
     "The owner's choice is recorded with record_decision, naming its source."
   ],
-  "context": "Scope complete: #5458 merged as 07cd1c13fef2ed909f9096e3b99cbeb7d36f972f. Entry UAT 52098976350 runs on it. Canary 52036389068 is green, valid until 2026-12-29 01:12 UTC.\n\nNext: merge #5460 (TPC-DI digest), start the merge pause, release-prep with the curated section, merge that PR, candidate UAT, then on that commit Hardcharger live tests, TPC-DI on ClickHouse server and Vector Search; then ask the owner for the tag.\n\nLive Databricks and Snowflake runs are deferred. Do not call organized output certified until native-organized-certified-evidence closes.",
+  "context": "Candidate: a68317fa393588162bcab655c0d6ac7c052fd5e2 (#5464, merged 2026-12-27 15:54 UTC; second preparation, because #5462 merged during the pause). Entry UAT 52098976350 green on 07cd1c13fe. On the candidate: canary 52133547265, Hardcharger 52133550462, TPC-DI on ClickHouse server (session 1324), Vector Search (subagent); candidate UAT follows the trunk run.\n\nThen ask the owner for the tag.\n\nLive Databricks and Snowflake runs are deferred. Do not call organized output certified until native-organized-certified-evidence closes.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -328,6 +328,14 @@
       "generation": "d002a441e229436e88f09f8372dabccc",
       "op": "take",
       "op_id": "3fcf3ac7f51e462f9b0c92e4dfec8e66",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T15:55:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3573e34b7e064a83ab6f1a72d2b6a272",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
