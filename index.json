@@ -74952,6 +74952,17 @@
       "status": "blocked",
       "title": "Restrict historical vendor exemptions to demonstrably published result identities"
     },
+    "vendor-publication-intake-20261227": {
+      "claim": null,
+      "needs": [
+        "vendor-publication-disclosure-20261227",
+        "vendor-publication-history-20261227",
+        "vendor-publication-replication-20261227"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Validate project and community results privately before the first public action"
+    },
     "vendor-publication-replication-20261227": {
       "claim": null,
       "needs": [
