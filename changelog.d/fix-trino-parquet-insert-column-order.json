@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "On Trino and Presto, loading a Parquet file with INSERT now matches its columns to the table by name, ignoring case. Files whose columns were in a different order than the table loaded values into the wrong columns.",
+      "details": [
+        "A Parquet file with missing, extra or ambiguous column names now stops the load."
+      ],
+      "platforms": ["trino", "presto"]
+    }
+  ]
+}

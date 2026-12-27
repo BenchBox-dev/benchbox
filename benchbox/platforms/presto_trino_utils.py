@@ -123,10 +123,6 @@ def fetch_columns(cursor: Any, qualified_table: str) -> list[tuple[str, str]]:
     return [(str(row[0]), str(row[1])) for row in cursor.fetchall()]
 
 
-def fetch_column_types(cursor: Any, qualified_table: str) -> list[str]:
-    return [type_name for _, type_name in fetch_columns(cursor, qualified_table)]
-
-
 def _run_insert(cursor: Any, sql: str) -> None:
     cursor.execute(sql)
     cursor.fetchall()
@@ -168,17 +164,16 @@ def _iter_delimited_rows(
             yield batch
 
 
-def _iter_parquet_rows(file_path: Path, column_count: int) -> Iterator[list[list[Any]]]:
+def _iter_parquet_rows(file_path: Path, names: Sequence[str]) -> Iterator[list[list[Any]]]:
     import pyarrow.parquet as pq
 
-    parquet_file = pq.ParquetFile(file_path)
-    if len(parquet_file.schema_arrow.names) != column_count:
-        raise ValueError(
-            f"{file_path.name} has {len(parquet_file.schema_arrow.names)} columns; target table has {column_count}"
-        )
-    for record_batch in parquet_file.iter_batches(batch_size=_PARQUET_READ_ROWS):
-        columns = [column.to_pylist() for column in record_batch.columns]
-        yield [list(row) for row in zip(*columns)]
+    with pq.ParquetFile(file_path) as parquet_file:
+        source = parquet_file.schema_arrow.names
+        if len(source) != len(names):
+            raise ValueError(f"{file_path.name} has {len(source)} columns; target table has {len(names)}")
+        indices = _column_indices(source, names, file_path.name)
+        for batch in parquet_file.iter_batches(batch_size=_PARQUET_READ_ROWS):
+            yield from _batch_rows(batch, indices)
 
 
 def default_dialect(file_path: Path) -> CsvDialect:
@@ -245,16 +240,30 @@ def _iceberg_batches_by_file(scan: Any) -> Iterator[Any]:
         yield from reader.to_record_batches([task])
 
 
+def _column_indices(source: Sequence[str], names: Sequence[str], label: str) -> list[int]:
+    by_lower: dict[str, int] = {}
+    for index, name in enumerate(source):
+        key = name.lower()
+        by_lower[key] = -1 if key in by_lower else index
+    ambiguous = [name for name in names if by_lower.get(name.lower()) == -1]
+    if ambiguous:
+        raise ValueError(f"{label} has ambiguous columns: {', '.join(ambiguous)}")
+    missing = [name for name in names if name.lower() not in by_lower]
+    if missing:
+        raise ValueError(f"{label} is missing columns: {', '.join(missing)}")
+    return [by_lower[name.lower()] for name in names]
+
+
+def _batch_rows(batch: Any, indices: Sequence[int]) -> Iterator[list[list[Any]]]:
+    for offset in range(0, batch.num_rows, _PARQUET_READ_ROWS):
+        chunk = batch.slice(offset, _PARQUET_READ_ROWS)
+        columns = [chunk.column(index).to_pylist() for index in indices]
+        yield [list(row) for row in zip(*columns)]
+
+
 def _rows_by_column_name(batches: Iterable[Any], names: Sequence[str], label: str) -> Iterator[list[list[Any]]]:
     for batch in batches:
-        by_lower = {name.lower(): index for index, name in enumerate(batch.schema.names)}
-        missing = [name for name in names if name.lower() not in by_lower]
-        if missing:
-            raise ValueError(f"{label} is missing columns: {', '.join(missing)}")
-        for offset in range(0, batch.num_rows, _PARQUET_READ_ROWS):
-            chunk = batch.slice(offset, _PARQUET_READ_ROWS)
-            columns = [chunk.column(by_lower[name.lower()]).to_pylist() for name in names]
-            yield [list(row) for row in zip(*columns)]
+        yield from _batch_rows(batch, _column_indices(batch.schema.names, names, label))
 
 
 def load_table_folder(
@@ -275,23 +284,23 @@ def load_file_batches(
     qualified_table: str,
     *,
     dialect: CsvDialect | None = None,
-    column_types: Sequence[str] | None = None,
+    columns: Sequence[tuple[str, str]] | None = None,
 ) -> int:
     from benchbox.utils.file_format import get_data_extension
 
-    if column_types is None:
-        column_types = fetch_column_types(cursor, qualified_table)
-    column_count = len(column_types)
+    if columns is None:
+        columns = fetch_columns(cursor, qualified_table)
+    column_types = [type_name for _, type_name in columns]
     batches: Iterator[Sequence[Sequence[Any]]]
 
     typed = get_data_extension(file_path) == ".parquet"
     if typed:
-        batches = _iter_parquet_rows(file_path, column_count)
+        batches = _iter_parquet_rows(file_path, [name for name, _ in columns])
         null_token: str | None = None
     else:
         if dialect is None:
             dialect = default_dialect(file_path)
-        batches = _iter_delimited_rows(file_path, column_count, dialect, dialect.delimiter)
+        batches = _iter_delimited_rows(file_path, len(columns), dialect, dialect.delimiter)
         null_token = dialect.null_marker
 
     return _insert_batches(cursor, qualified_table, column_types, batches, null_token, typed=typed)
