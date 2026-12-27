@@ -4,6 +4,11 @@
     "A single failed download is retried; repeated failure names the artifact and repository in the error.",
     "A Delta or Spark version change uses a new cache entry."
   ],
+  "acceptance_met": [
+    "With the cache present, the job starts Spark without contacting Maven Central.",
+    "A single failed download is retried; repeated failure names the artifact and repository in the error.",
+    "A Delta or Spark version change uses a new cache entry."
+  ],
   "description": "The tpcdi-pyspark-readers job in .github/workflows/ci.yml lets Spark download io.delta:delta-spark_4.2_2.13:4.5.0 from Maven Central at start-up on every run, with no cache and no retry. When that download fails, Spark never starts, all five tests fail with JAVA_GATEWAY_EXITED, and core fails behind them, so an unrelated PR is blocked until someone reruns the job.\nSeen on 2026-12-26 on PR 5421 (run 52006592681) and PR 5425 (run 52011710992), both in the publication part. The artifact exists on Maven Central (HTTP 200), and the job passed on PRs 5414 to 5423 the same day. The Ivy log does not show the HTTP status, so throttling is possible but not proven.\nOutcome: fetch the jars in one step before the tests, with a few retries, and cache them by exact version. Check first whether another job already caches Ivy or Maven files, and reuse that.\nGates: do not mark the job advisory, skip its tests or retry the tests themselves. If the cache restores a different Delta or Spark version than the pinned one, fail the job.",
   "sessions": [
     {
@@ -21,6 +26,14 @@
       "generation": "e5ffa82c643c4e0291568c9c3fcf5a4e",
       "op": "take",
       "op_id": "5133532afd894a6885edd214568909cf",
+      "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-27T21:43:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "52aac2326b774b55a8327512487290d0",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
     }
   ]
