@@ -166,6 +166,7 @@ class TestDuckLakeLiveConnection:
             metadata_path=str(metadata_path),
             data_path=str(data_path),
             force_recreate=True,
+            drop_unrelated_tables=True,
         )
         assert adapter2.force_recreate is True
 
@@ -193,6 +194,7 @@ class TestDuckLakeLiveConnection:
 
         adapter._reset_run_scoped_state()
         adapter.force_recreate = True
+        adapter.drop_unrelated_tables = True
         adapter.handle_existing_database()
 
         assert not metadata_path.exists()
