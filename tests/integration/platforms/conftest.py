@@ -135,7 +135,7 @@ def cleanup_test_schema(request):
         try:
             connection = adapter.create_connection()
             try:
-                adapter.execute_sql(connection, f"DROP SCHEMA IF EXISTS {schema_name} CASCADE")
+                connection.cursor().execute(f"DROP SCHEMA IF EXISTS {schema_name} CASCADE")
             except Exception as e:
                 print(f"Warning: Failed to cleanup schema {schema_name}: {e}")
             finally:
