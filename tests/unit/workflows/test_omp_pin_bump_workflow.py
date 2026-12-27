@@ -99,7 +99,8 @@ def write(path: Path, text: str) -> None:
 
 
 def policy_text(version: str, classifier: str, *, consumer: str = OVERLAY) -> str:
-    return f"consumer:\n  omp_config: {consumer}\nomp:\n  version: {version}\nclassifier:\n  mode: {classifier}\n"
+    omp = f"omp:\n  channel: stable\n  builds: {{}}\n  version: {version}\n"
+    return f"consumer:\n  omp_config: {consumer}\n{omp}classifier:\n  mode: {classifier}\n"
 
 
 def change_develop(lifecycle: tuple[Path, Path, dict[str, str]], files: dict[str, str]) -> None:
@@ -290,26 +291,27 @@ def test_new_candidate_closes_only_older_unheld_automation_prs_across_pages(life
     assert git(checkout, "diff", "--name-only", environment["PREPARED_BASE"], "HEAD") == ".github/review.yml"
     assert state["reviews"] == [f"head={git(checkout, 'rev-parse', 'HEAD')}"]
     assert state["body"].startswith("Validated candidate\n")
-    assert "**Approve and run**" in state["body"]
+    assert "**Approve workflows to run**" in state["body"]
     assert "not qualified or ready" in state["body"]
 
 
-@pytest.mark.parametrize(
-    "failure",
-    [
-        "held",
-        "closed",
-        "edited",
-        "edited-comment",
-        "extra-file",
-        "advanced-base",
-        "conflict",
-        "changed-head",
-    ],
-)
-def test_refused_candidates_do_not_push_close_other_prs_or_start_reviews(lifecycle, failure: str) -> None:
+EDITED = "Candidate differs from the validated pin-only change"
+REFUSAL_MESSAGES = {
+    "held": "Refusing to refresh a held or non-automation pull request.",
+    "closed": "A closed pull request",
+    "edited": EDITED,
+    "edited-comment": EDITED,
+    "omp-comment": EDITED,
+    "omp-duplicate": EDITED,
+    "extra-file": EDITED,
+    "advanced-base": "develop changed after candidate validation",
+    "conflict": EDITED,
+    "changed-head": "Candidate changed during refresh",
+}
+
+
+def assert_refused(lifecycle: tuple[Path, Path, dict[str, str]], failure: str) -> None:
     checkout, state_path, environment = lifecycle
-    change_develop(lifecycle, {OVERLAY: "modelRoles: current\n"})
     state = json.loads(state_path.read_text(encoding="utf-8"))
     candidate = state["pulls"][0]
     if failure == "held":
@@ -318,7 +320,8 @@ def test_refused_candidates_do_not_push_close_other_prs_or_start_reviews(lifecyc
         candidate["state"] = "closed"
     elif failure == "changed-head":
         candidate["head"]["sha"] = "0" * 40
-    elif failure in {"edited", "edited-comment", "conflict", "extra-file"}:
+    elif failure != "advanced-base":
+        omp_comment = policy_text("18.16.0", "previous").replace("  version:", "  # Hand note\n  version:")
         git(checkout, "checkout", BRANCH)
         if failure == "extra-file":
             write(checkout / "unexpected.txt", "Unrelated candidate edit\n")
@@ -328,7 +331,9 @@ def test_refused_candidates_do_not_push_close_other_prs_or_start_reviews(lifecyc
                 checkout / ".github" / "review.yml",
                 {
                     "edited": policy_text("18.16.1", "previous"),
-                    "edited-comment": policy_text("18.16.0", "previous") + "# Hand note\n",
+                    "edited-comment": omp_comment,
+                    "omp-comment": omp_comment,
+                    "omp-duplicate": policy_text("18.16.0", "previous") + "omp:\n  version: 18.16.0\n",
                     "conflict": "invalid policy\n",
                 }[failure],
             )
@@ -343,16 +348,26 @@ def test_refused_candidates_do_not_push_close_other_prs_or_start_reviews(lifecyc
     previous = remote_head(checkout)
     result = run_opener(lifecycle)
     assert result.returncode == (0 if failure == "closed" else 1), result.stderr
+    assert REFUSAL_MESSAGES[failure] in (result.stdout if failure == "closed" else result.stderr)
     assert remote_head(checkout) == previous
     state = json.loads(state_path.read_text(encoding="utf-8"))
     assert not state.get("closed") and not state.get("reviews") and not state.get("created")
+
+
+@pytest.mark.parametrize(
+    "failure",
+    ["held", "closed", "edited", "edited-comment", "extra-file", "advanced-base", "conflict", "changed-head"],
+)
+def test_refused_candidates_do_not_push_close_other_prs_or_start_reviews(lifecycle, failure: str) -> None:
+    change_develop(lifecycle, {OVERLAY: "modelRoles: current\n"})
+    assert_refused(lifecycle, failure)
 
 
 def test_ci_waiting_for_approval_is_never_reported_as_a_qualified_candidate(tracker, tmp_path: Path) -> None:
     track(tracker, "red")
     track(tracker, "ready")
     (comment,) = issues(tracker)[0]["comments"]
-    assert "not qualified" in comment and "'Approve and run'" in comment
+    assert "not qualified" in comment and "approved and has passed" in comment
     assert "ready" not in comment
     summary = tmp_path / "summary.md"
     result = run_posix_shell(

@@ -1711,7 +1711,7 @@ Preparation records the `develop` commit it validated. The opener refuses to
 publish if its checkout no longer matches that commit.
 
 GitHub holds CI on the opened pull request until a maintainer presses
-**Approve and run** on its page, and again after every new head. Press it before
+**Approve workflows to run** on its page, and again after every new head. Press it before
 judging the candidate: CI that is waiting for approval has not run, so the
 candidate is neither qualified nor ready to merge.
 

@@ -152,7 +152,7 @@ jobs:
 
           ## Start CI
 
-          GitHub holds CI on this pull request until a maintainer presses **Approve and run** on its page, and again after every new head. Until CI has run and passed, this candidate is not qualified or ready to merge.
+          GitHub holds CI on this pull request until a maintainer presses **Approve workflows to run** on its page, and again after every new head. Until CI has run and passed, this candidate is not qualified or ready to merge.
           EOF
             git checkout -b "$BRANCH"
             cp "$OUT_DIR/policy.yml" .github/review.yml
@@ -196,9 +196,7 @@ jobs:
 
 
           def at(rev):
-              text = subprocess.check_output(["git", "show", f"{rev}:.github/review.yml"], encoding="utf-8")
-              outside_pin = re.sub(r"(?m)^omp:\n(?:[ \t]+[^\n]*\n|\n(?=[ \t]))*", "", text)
-              return yaml.safe_load(text), outside_pin
+              return subprocess.check_output(["git", "show", f"{rev}:.github/review.yml"], encoding="utf-8")
 
 
           def reviewed_inputs(policy):
@@ -206,11 +204,13 @@ jobs:
               return policy.get("omp"), consumer.get("omp_source"), consumer.get("omp_config")
 
 
-          (merge_base, base_text), (head, head_text), (develop, _) = at(merge_base_rev), at("HEAD"), at(develop_rev)
-          with open(validated_path, "rb") as handle:
-              validated = yaml.safe_load(handle)
-          if head_text != base_text or head.get("omp") != validated["omp"]:
+          pin = re.compile(r"(?m)^omp:\n(?:[ \t]+[^\n]*\n|\n(?=[ \t]))*")
+          base_text = at(merge_base_rev)
+          with open(validated_path, encoding="utf-8") as handle:
+              validated_pin = pin.search(handle.read()).group()
+          if at("HEAD") != pin.sub(lambda _: validated_pin, base_text):
               sys.exit("Candidate differs from the validated pin-only change; leaving it unchanged.")
+          merge_base, develop = yaml.safe_load(base_text), yaml.safe_load(at(develop_rev))
           overlay = reviewed_inputs(develop)[2]
           if reviewed_inputs(develop) != reviewed_inputs(merge_base) or (
               overlay and subprocess.run(["git", "diff", "--quiet", merge_base_rev, develop_rev, "--", overlay]).returncode
@@ -283,7 +283,7 @@ jobs:
           if [ "$STATE" = ready ] || [ "$STATE" = current ]; then
             comment="The latest omp build is already pinned: ${RUN_URL}"
             if [ "$STATE" = ready ]; then
-              comment="The compatibility suite is no longer red. The candidate is not qualified: its CI waits until a maintainer presses 'Approve and run' on the pull request. ${RUN_URL}"
+              comment="The compatibility suite is no longer red. The candidate is not qualified until CI on its pull request has been approved and has passed. ${RUN_URL}"
             fi
             [ -z "$number" ] || gh issue close "$number" --repo "$GITHUB_REPOSITORY" \
               --comment "$comment"

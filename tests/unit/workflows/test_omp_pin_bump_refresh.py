@@ -31,7 +31,7 @@ def test_a_develop_change_the_gate_or_merge_would_refuse_refreshes_the_candidate
     current = opener.policy_text("18.13.3", "current")
     validated = opener.policy_text("18.16.0", "current")
     if change == "omp-settings":
-        files = {policy: current.replace("18.13.3\n", "18.13.3\n  channel: stable\n")}
+        files = {policy: current.replace("channel: stable", "channel: beta")}
     elif change == "overlay-setting":
         moved = ".github/other-omp-config.yml"
         files = {moved: "modelRoles: previous\n", policy: opener.policy_text("18.13.3", "current", consumer=moved)}
@@ -41,5 +41,11 @@ def test_a_develop_change_the_gate_or_merge_would_refuse_refreshes_the_candidate
         files = {policy: current.replace("omp:\n", f"{setting}omp:\n")}
         validated = validated.replace("omp:\n", f"{setting}omp:\n")
     else:
-        files = {policy: current.replace("18.13.3", "18.14.0")}
+        files = {policy: current.replace("classifier:", "classifier:  # moved")}
+        validated = validated.replace("classifier:", "classifier:  # moved")
     opener.assert_refreshed(lifecycle, files, validated)
+
+
+@pytest.mark.parametrize("failure", ["omp-comment", "omp-duplicate", "extra-file"])
+def test_a_hand_edit_is_refused_when_no_refresh_is_due(lifecycle, failure: str) -> None:
+    opener.assert_refused(lifecycle, failure)
