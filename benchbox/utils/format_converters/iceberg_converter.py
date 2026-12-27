@@ -15,13 +15,19 @@ from benchbox.utils.format_converters.base import (
     SchemaError,
     normalize_schema_columns,
 )
-from benchbox.utils.iceberg_layout import local_iceberg_location
-from benchbox.utils.organized_publication import removing_new_files_on_failure
+from benchbox.utils.iceberg_layout import local_iceberg_location, relocate_iceberg_table
+from benchbox.utils.organized_publication import converting_table
 
 
-def _publish_as_first_version(metadata_dir: Path, metadata_location: str) -> None:
-    (metadata_dir / "version-hint.text").write_text("1", encoding="utf-8")
-    os.replace(metadata_dir / metadata_location.rsplit("/", 1)[-1], metadata_dir / "v1.metadata.json")
+def _stage_first_version(source: Path, work: Path, destination: Path) -> None:
+    graph = relocate_iceberg_table(source, local_iceberg_location(destination), work)
+    for relative in graph.data_files:
+        target = work / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(source / relative, target)
+    metadata = work / "metadata"
+    (metadata / "version-hint.text").write_text("1", encoding="utf-8")
+    os.replace(metadata / graph.metadata_location.rsplit("/", 1)[-1], metadata / "v1.metadata.json")
 
 
 class IcebergConverter(BaseFormatConverter):
@@ -257,11 +263,10 @@ class IcebergConverter(BaseFormatConverter):
         column_names = [col["name"] for col in normalize_schema_columns(schema)]
         output_dir = self._resolve_output_dir(opts, source_files)
         iceberg_table_path = output_dir / table_name
-        with removing_new_files_on_failure(iceberg_table_path):
-            iceberg_table_path.mkdir(parents=True, exist_ok=True)
-
-            metadata_location = self._write_table_files(
-                table_name, arrow_schema, combined_table, output_dir, iceberg_table_path, opts, progress_callback
+        with converting_table(iceberg_table_path, "iceberg") as (work, written):
+            source = work.with_name(f"{work.name}.source")
+            self._write_table_files(
+                table_name, arrow_schema, combined_table, work.parent, source, opts, progress_callback
             )
 
             source_size = self.calculate_file_size(source_files)
@@ -274,10 +279,11 @@ class IcebergConverter(BaseFormatConverter):
                     table_name=table_name,
                 )
 
-            _publish_as_first_version(iceberg_table_path / "metadata", metadata_location)
+            _stage_first_version(source, work, iceberg_table_path)
 
         output_size = sum(f.stat().st_size for f in iceberg_table_path.rglob("*") if f.is_file())
         metadata = self._build_iceberg_metadata(opts, combined_table, column_names, iceberg_table_path)
+        metadata["directory_files"] = sorted(written)
 
         if progress_callback:
             progress_callback(f"Conversion complete: {row_count:,} rows", 1.0)
