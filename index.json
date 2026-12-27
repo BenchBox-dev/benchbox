@@ -40100,7 +40100,7 @@
     "direct-load-calls-replace-user-tables-20261226": {
       "claim": null,
       "needs": [],
-      "priority": "medium",
+      "priority": "critical",
       "status": "open",
       "title": "Protect a user's tables in direct create_schema and load_data calls"
     },
