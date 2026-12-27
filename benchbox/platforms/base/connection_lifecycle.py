@@ -345,6 +345,7 @@ class ConnectionLifecycleMixin:
                 self.logger.warning("Reset the existing tables in place; the database was kept for reload")
             elif self.resets_tables_in_place and not may_remove:
                 self._refuse_to_replace(self._existing_benchmark_tables(**connection_config), **connection_config)
+                self._forget_records_of_missing_tables(**connection_config)
                 self.log_verbose("The database holds none of this benchmark's tables, so nothing in it is reset")
             elif foreign_tables:
                 shown = ", ".join(foreign_tables[:10]) + (
@@ -504,6 +505,16 @@ class ConnectionLifecycleMixin:
 
     def _current_benchmark(self) -> Any:
         return getattr(self, "benchmark_instance", None) or getattr(self, "benchmark", None)
+
+    def _forget_records_of_missing_tables(self, **connection_config) -> None:
+        from benchbox.core.tuning.metadata import TuningMetadataManager
+
+        manager = TuningMetadataManager(self, connection_config=connection_config)
+        tuned = manager.load_tunings() is not None and manager.tuned_records_apply_to_this_benchmark()
+        if manager.last_load_error:
+            raise RuntimeError(f"Could not read the tuning records: {manager.last_load_error}")
+        if tuned or manager.has_refresh_marker():
+            self.reset_database_in_place(**connection_config)
 
     def _tables_to_reset(self) -> set[str]:
         names = created_table_names(self._current_benchmark())

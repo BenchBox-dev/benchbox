@@ -321,8 +321,16 @@ def test_an_older_tuned_schema_is_reused_only_if_no_other_table_shares_it(
     assert adapter._validate_database_tunings().is_valid is reused
 
 
-def _reused(storage: Path, table: str, *, tuned: bool, force: bool = False, marked: bool = True) -> bool:
-    adapter = _SharedSchemaAdapter(storage, tuning_enabled=tuned, force_recreate=force)
+def _reused(
+    storage: Path,
+    table: str,
+    *,
+    tuned: bool,
+    force: bool = False,
+    marked: bool = True,
+    adapter_class: type[_ServerAdapter] = _SharedSchemaAdapter,
+) -> bool:
+    adapter = adapter_class(storage, tuning_enabled=tuned, force_recreate=force)
     adapter.unified_tuning_configuration = UnifiedTuningConfiguration() if tuned else build_baseline_unified_config()
     adapter.benchmark_instance = SimpleNamespace(
         name=table, _name=table, scale_factor=1.0, get_schema=lambda: {table: {}}
@@ -383,6 +391,36 @@ def test_loading_beside_an_older_tuned_benchmark_keeps_that_one_from_untuned_reu
     assert _reused(storage, "hits", tuned=True) is True
     with pytest.raises(RuntimeError, match="no BenchBox marker"):
         _reused(storage, "orders", tuned=False)
+
+
+@pytest.mark.parametrize(
+    ("adapter_class", "other_tables", "marked"),
+    [
+        (_SharedSchemaAdapter, ("ledger",), False),
+        (_SharedSchemaAdapter, (), False),
+        (_SharedSchemaAdapter, (), True),
+        (_ServerAdapter, (), True),
+    ],
+)
+def test_records_of_tables_removed_by_hand_do_not_describe_their_replacements(
+    tmp_path: Path, adapter_class: type[_ServerAdapter], other_tables: tuple[str, ...], marked: bool
+) -> None:
+    storage = tmp_path / "server"
+    _sql(storage, *(f"CREATE TABLE {table} (id INTEGER)" for table in other_tables), "SELECT 1")
+
+    def reused(*, tuned: bool) -> bool:
+        return _reused(storage, "orders", tuned=tuned, marked=marked, adapter_class=adapter_class)
+
+    assert reused(tuned=True) is False
+    _sql(storage, "DROP TABLE orders")
+
+    assert reused(tuned=False) is False
+    assert reused(tuned=False) is True
+    if marked:
+        assert reused(tuned=True) is False
+    else:
+        with pytest.raises(RuntimeError, match="no BenchBox marker"):
+            reused(tuned=True)
 
 
 def test_a_benchmark_beside_a_users_table_can_change_from_tuned_to_untuned_and_back(tmp_path: Path) -> None:

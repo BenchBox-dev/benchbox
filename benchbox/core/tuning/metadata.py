@@ -60,6 +60,7 @@ _METADATA_DDL_TARGETS: dict[str, tuple[str, dict[str, Any]]] = {
             "drop_type_parameters": {"STRING"},
         },
     ),
+    "presto": ("presto", {"strip_not_null": True}),
     "synapse": ("tsql", {}),
     "fabric_dw": ("tsql", {}),
     "snowflake": ("snowflake", {"type_map": {"INT": "INTEGER", "TIMESTAMP": "TIMESTAMP_NTZ"}}),
