@@ -40113,10 +40113,15 @@
       "title": "Implement or refuse TPC-DS variant queries 14b, 23b and 39b on the DataFrame side"
     },
     "direct-load-calls-replace-user-tables-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T17:00:40Z",
+        "generation": "1871a6954793453ab150bdd7258b496c",
+        "renewals": 0,
+        "worker": "native-datagen-money"
+      },
       "needs": [],
       "priority": "critical",
-      "status": "open",
+      "status": "active",
       "title": "Protect a user's tables in direct create_schema and load_data calls"
     },
     "direct-unsorted-open-table-writes-20261227": {
