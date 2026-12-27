@@ -74399,7 +74399,7 @@
         "vector-search-hnsw-tuning-settings-20261223"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Measure whether HNSW build settings reach useful recall at one million vectors"
     },
     "vector-search-hnsw-settings-option-20261223": {
