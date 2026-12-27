@@ -314,6 +314,11 @@ class TestDuckLakeConversion:
         )
 
         assert result2.row_count == 2
+        catalog = result2.output_files[0] / "metadata.ducklake"
+        with duckdb.connect(":memory:") as conn:
+            conn.execute("LOAD ducklake")
+            conn.execute(f"ATTACH 'ducklake:{catalog}' AS lake")
+            assert conn.execute("SELECT id FROM lake.main.test ORDER BY id").fetchall() == [(2,), (3,)]
 
 
 class TestDuckLakeTableRead:
@@ -332,6 +337,39 @@ class TestDuckLakeTableRead:
                 {"name": "amount", "type": "DECIMAL(15,2)"},
             ]
         }
+
+    def test_relative_destination_loads_through_the_duckdb_handler(self, temp_dir, sample_schema, monkeypatch):
+        from benchbox.platforms.base.data_loading import DuckDBDuckLakeHandler
+
+        monkeypatch.chdir(temp_dir)
+        source = Path("test.tbl")
+        source.write_bytes(b"1|Alice|100.50|\n")
+        destination = Path("dataset")
+        converter = DuckLakeConverter()
+        options = ConversionOptions(output_dir=destination)
+        converter.convert([source], "test", sample_schema, options)
+        with duckdb.connect(":memory:") as connection:
+            connection.execute("CREATE TABLE test(id INTEGER, name VARCHAR, amount DECIMAL(15, 2))")
+            handler = DuckDBDuckLakeHandler(None)
+            assert handler.load_table("test", destination / "test", connection, None, None) == 1
+            assert connection.execute("SELECT id, name FROM test").fetchone() == (1, "Alice")
+        converter.convert([source], "test", sample_schema, options)
+
+    def test_live_wal_blocks_replacement(self, temp_dir, sample_schema):
+        from benchbox.utils.datagen_backend import DatagenBackendError
+
+        source = temp_dir / "test.tbl"
+        source.write_bytes(b"1|Alice|100.50|\n")
+        converter = DuckLakeConverter()
+        converter.convert([source], "test", sample_schema)
+        catalog = temp_dir / "test" / "metadata.ducklake"
+        original = catalog.read_bytes()
+        wal = catalog.with_suffix(".ducklake.wal")
+        wal.write_bytes(b"uncheckpointed")
+        with pytest.raises(DatagenBackendError, match="metadata.ducklake.wal"):
+            converter.convert([source], "test", sample_schema)
+        assert catalog.read_bytes() == original
+        assert wal.read_bytes() == b"uncheckpointed"
 
     def test_read_ducklake_table(self, temp_dir, sample_schema):
 

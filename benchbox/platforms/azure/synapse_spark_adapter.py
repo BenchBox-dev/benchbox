@@ -258,6 +258,11 @@ class SynapseSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegist
         return self._session_id
 
     def create_connection(self, **kwargs: Any) -> Any:
+        self.fail_closed_on_force_recreate(
+            platform_label="Synapse Spark",
+            database=self.database,
+            manual_hint="Remove the benchmark's tables yourself.",
+        )
         try:
             self._get_access_token()
 

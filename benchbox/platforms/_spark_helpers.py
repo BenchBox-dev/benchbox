@@ -170,10 +170,7 @@ def is_spark_connect_reachable(endpoint: str, *, timeout: float = 2.0) -> bool:
 
 
 def list_spark_tables(connection: Any) -> list[str]:
-    try:
-        return [t.name.lower() for t in connection.catalog.listTables()]
-    except Exception:
-        return []
+    return [t.name.lower() for t in connection.catalog.listTables() if getattr(t, "isTemporary", False) is not True]
 
 
 def analyze_spark_table(connection: Any, table_name: str, *, logger: logging.Logger) -> None:
@@ -287,6 +284,16 @@ def spark_rows_read(result_df: Any) -> int | None:
 class SparkLikeAdapterMixin:
     ledger_execute_verbs = ("sql",)
     handles_spark_session_config = True
+    _borrowed_session_count = 0
+
+    def _session_to_borrow(self) -> Any | None:
+        return self._spark_session if getattr(self, "_validating_database", False) else None
+
+    def _return_borrowed_session(self) -> bool:
+        if not self._borrowed_session_count:
+            return False
+        self._borrowed_session_count -= 1
+        return True
 
     def capture_effective_session_config(self, connection: Any, snapshot: str) -> None:
         from benchbox.platforms.spark_effective_config import (
@@ -537,12 +544,8 @@ def run_spark_schema_creation_loop(
     statements: list[str],
     *,
     logger: logging.Logger,
-    on_pre_loop: Callable[[Any], None] | None = None,
     on_location_collision: Callable[[Any, str], None] | None = None,
 ) -> None:
-    if on_pre_loop is not None:
-        on_pre_loop(spark)
-
     for statement in statements:
         statement = statement.strip() if statement else ""
         if not statement:

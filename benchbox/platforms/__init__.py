@@ -856,6 +856,7 @@ driver_auto_install|Automatically install the requested driver version using uv 
 plan_max_depth|Maximum query-plan tree depth persisted to the plans companion and used for the capture-time size estimate.|{'parser': 'int'}
 plan_capture_timeout_seconds|Timeout in seconds for EXPLAIN plan-capture queries.|{'parser': 'int'}
 force_recreate|Drop and recreate the benchmark database before loading, reusing the existing data files (true or false).|{'parser': 'parse_bool'}
+drop_unrelated_tables|Allow recreating a database to delete tables that do not belong to the benchmark, or that cannot be inspected (true or false).|{'parser': 'parse_bool'}
 """
 
     from benchbox.core.platform_manifest import PLATFORM_MANIFEST

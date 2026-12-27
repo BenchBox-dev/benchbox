@@ -616,7 +616,7 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
             "5_v4",
         ]
     ),
-    "postgres": frozenset(
+    "postgres-extensions": frozenset(
         [
             "10_v9",
             "11_v9",
@@ -638,7 +638,7 @@ def _tpchavoc_documented_skips(platform_name: Any) -> frozenset[str]:
     if platform in {"clickhouse-local", "clickhouse-server", "clickhouse-cloud"}:
         return TPCHAVOC_DOCUMENTED_SKIPS["clickhouse"]
     if platform in {"pg-duckdb", "pg-mooncake", "timescaledb"}:
-        return TPCHAVOC_DOCUMENTED_SKIPS["postgres"]
+        return TPCHAVOC_DOCUMENTED_SKIPS["postgres-extensions"]
     return TPCHAVOC_DOCUMENTED_SKIPS.get(platform, frozenset())
 
 
@@ -3999,6 +3999,34 @@ def _validate_manifest_hash(manifest_path: Path, bundle_dir: Path, vr: Validatio
 
     for comp_name, comp_expected in companion_hashes.items():
         _validate_manifest_companion(comp_name, comp_expected, bundle_dir, vr)
+
+
+def changed_companion_rejections(changed_paths: list[str]) -> list[str]:
+    bound_suffixes = (".plans.json", ".tuning.json", ".applied.json")
+    rejections: list[str] = []
+    for changed in changed_paths:
+        suffixes = (*COMPANION_SUFFIXES, SUBMISSION_MANIFEST_SUFFIX)
+        suffix = next((suffix for suffix in suffixes if changed.endswith(suffix)), None)
+        if suffix is None:
+            continue
+        path = Path(changed)
+        owner = path.with_name(f"{path.name[: -len(suffix)]}.json")
+        if not owner.is_file():
+            continue
+        manifest_path = _find_manifest_path(owner)
+        result = ValidationResult(str(owner))
+        if manifest_path is not None:
+            _validate_manifest_hash(manifest_path, owner.parent, result)
+        if not result.errors:
+            manifest = {} if manifest_path is None else json.loads(manifest_path.read_text(encoding="utf-8"))
+            recorded = manifest.get("companion_hashes") or {}
+            for bound in bound_suffixes:
+                companion = owner.with_name(f"{owner.stem}{bound}")
+                if suffix in (bound, SUBMISSION_MANIFEST_SUFFIX) and companion.is_file():
+                    if companion.name not in recorded:
+                        result.error(f"no manifest records the hash of {companion.name}")
+        rejections.extend(f"{changed}: {error}" for error in result.errors)
+    return rejections
 
 
 def _validate_manifest_companion(

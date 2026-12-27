@@ -38,6 +38,7 @@ from benchbox.core.results.query_workload_policy import (
     stored_query_revisions_key,
     stored_query_workload_tag,
     vector_search_count_tag,
+    vector_width_unknown,
 )
 from benchbox.core.results.regression_policy import is_regression
 from benchbox.core.results.result_outcome import (
@@ -253,6 +254,12 @@ def _workload_metadata(result: Any) -> dict[str, Any]:
     if count_tag:
         metadata[VECTOR_SEARCH_COUNT_METADATA_KEY] = count_tag
     return metadata
+
+
+def _workload_lanes(lanes: tuple[str, ...], workload_tag: str | None) -> tuple[str, ...]:
+    if vector_width_unknown(workload_tag):
+        return ()
+    return tuple(f"{lane}/{workload_tag}" for lane in lanes) if workload_tag else lanes
 
 
 class ResultDatabase:
@@ -780,9 +787,7 @@ class ResultDatabase:
                     lanes = (corpus_rule.LANE_POWER_ONLY,)
                 elif config.metric == "throughput_at_size" and corpus_rule.LANE_THROUGHPUT in lanes:
                     lanes = (corpus_rule.LANE_THROUGHPUT,)
-                workload_tag = stored_query_workload_tag(benchmark, metadata)
-                if workload_tag:
-                    lanes = tuple(f"{lane}/{workload_tag}" for lane in lanes)
+                lanes = _workload_lanes(lanes, stored_query_workload_tag(benchmark, metadata))
                 groups.extend((row["id"], lane, variant_id, version) for lane in lanes)
             conn.executemany("INSERT INTO ranking_groups VALUES (?, ?, ?, ?)", groups)
             admitted = [group[0] for group in groups]
@@ -980,6 +985,8 @@ class ResultDatabase:
         newest_method = stored_timing_method(parsed[0][2]) if parsed else None
         newest_sequence = power_sequence(parsed[0][2].get("power_sequence")) if parsed else None
         newest_revisions = stored_query_revisions_key(benchmark, parsed[0][2]) if parsed else None
+        if vector_width_unknown(newest_revisions):
+            return []
         return [
             (timestamp, value, _stored_variant(platform, metadata))
             for timestamp, value, metadata in parsed

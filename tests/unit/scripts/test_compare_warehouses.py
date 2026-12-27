@@ -9,7 +9,7 @@ import yaml
 
 from scripts.tpcdi import compare_warehouses as harness
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 CUSTOMERS = [
     (1, "2020-01-01", "Adams", "Gold"),

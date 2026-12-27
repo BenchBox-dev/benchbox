@@ -530,3 +530,12 @@ def test_no_spark_etl_rewrite_follows_the_one_that_writes_the_statement_out() ->
 def test_a_profile_naming_an_xml_reader_that_does_not_exist_is_refused():
     with pytest.raises(ValueError, match="XML reader 'webbed'"):
         foreign_profile(xml="webbed")
+
+
+@pytest.mark.parametrize("platform", ["citus", "timescaledb", "paradedb", "pg-mooncake"])
+def test_an_extension_that_only_repeats_postgresql_is_refused_with_the_reason(platform):
+    message = run_gate.tpcdi_refusal(platform=platform)
+
+    assert "only repeat plain PostgreSQL" in message
+    assert "PostgreSQL is the supported engine" in message
+    assert run_gate.tpcdi_refusal(platform="postgresql") is None

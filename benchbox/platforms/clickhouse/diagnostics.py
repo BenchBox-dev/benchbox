@@ -8,6 +8,8 @@ logger = logging.getLogger(__name__)
 
 
 class ClickHouseDiagnosticsMixin:
+    marks_server_database = True
+
     def _get_platform_metadata(self, connection: Any) -> dict[str, Any]:
         metadata = {
             "platform": self.platform_name,
@@ -77,8 +79,8 @@ class ClickHouseDiagnosticsMixin:
 
         except AttributeError:
             raise
-        except Exception:
-            return False
+        except Exception as e:
+            return self._existence_check_failed(e)
 
     def drop_database(self, **connection_config) -> None:
         if self.deployment_mode == "local":
