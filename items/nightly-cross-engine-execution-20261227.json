@@ -7,7 +7,7 @@
   "acceptance_met": [
     "Tests cover missing, skipped, xfailed, duplicate and wrong-class reports as well as a passing inventory."
   ],
-  "context": "27 December artifacts (52034866560) confirm 22 DataFusion passes and 22 expected failures each for Polars and chDB. No passes on either latter leg. Focused workflow verification passed (95 tests), including damaged, incomplete and duplicate inventories. The next hosted run must verify real results, not just the process exit code.",
+  "context": "27 December artifacts (52034866560) confirm 22 DataFusion passes and 22 expected failures each for Polars and chDB. No passes on either latter leg. Focused workflow verification passed (95 tests), including damaged, incomplete and duplicate inventories. The next hosted run must verify real results, not just the process exit code.\n\nReal SF0.01 run: DataFusion 22/22. chDB initially diverged on Q13 and Q17, then 22/22 with SQL NULL join and empty aggregate settings. Polars raised eight real scale-2 product mismatches on Q3,5,6,7,9,10,15,19; Q6 1193053.17 vs 1193053.2253. Production fix owned by dataframe-loads-native-parquet-decimal-20261212. Preserve full query coverage and decimal inputs. No widened tolerances.",
   "description": "Nightly 51877488633 accepted all-xfail Polars and chDB legs. Read actual result rows, fail on unexpected exceptions or missing inventory and preserve diagnostic artifacts. No blanket xfail, skip or wider tolerance; report a real engine difference rather than adjusting expected results.",
   "sessions": [
     {
@@ -33,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "26525c6852f0425b97d7d23ba5bb2d7e",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-27T17:49:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4966fd5a8f77402b80f247de3855bd03",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
