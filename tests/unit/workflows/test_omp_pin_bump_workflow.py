@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -147,6 +148,9 @@ def lifecycle(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
     write(artifacts / "policy.yml", policy_text("18.16.0", "current"))
     write(artifacts / "pr-body.md", "Validated candidate\n")
     bin_dir.mkdir()
+    python = bin_dir / "python3"
+    python.write_text(f'#!/bin/sh\nexec "{Path(sys.executable).as_posix()}" "$@"\n', encoding="utf-8", newline="\n")
+    python.chmod(0o755)
     gh = bin_dir / "gh"
     gh.write_text(
         "#!/usr/bin/env python3\n"
