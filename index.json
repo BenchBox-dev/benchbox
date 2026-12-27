@@ -70822,9 +70822,9 @@
     },
     "tpcds-qualification-summary-engine-result-gate-20261210": {
       "claim": {
-        "expires_at": "2026-12-28T16:33:19Z",
-        "generation": "5a2da16fa4ed495a8828cc98b4c7f952",
-        "renewals": 0,
+        "expires_at": "2026-12-28T16:33:42Z",
+        "generation": "90c2ce7660b34e3e856903bec0932699",
+        "renewals": 1,
         "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
       },
       "needs": [],
