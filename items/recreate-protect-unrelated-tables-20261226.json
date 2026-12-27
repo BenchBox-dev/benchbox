@@ -9,6 +9,7 @@
     "Forced recreation refuses and names unrelated tables on every adapter that can drop or truncate; the explicit option permits it.",
     "run-safety.md and the release note describe the new behaviour, marked breaking where it is."
   ],
+  "closing_note": "Unforced runs: BenchBox #5439 (dad9c96340). Forced runs: BenchBox #5458 (07cd1c13fe), hosted review SHIP on 11b9991422. A forced run now stops and names unrelated tables or objects, or stops when it cannot inspect the target; drop_unrelated_tables=true deletes everything; Databricks and Snowflake reset only the benchmark's tables. Objects BenchBox creates itself (PostgreSQL partitions, Athena staging tables, leftovers of interrupted runs) and extension-owned tables do not count. Real servers: PostgreSQL 16 and 17 (run 52093877160), Trino and Presto (52094432683), StarRocks (52094435959). Simulated only: every other server and cloud platform; the owner deferred live Databricks and Snowflake runs.",
   "context": "2026-12-26, agreed with the 0.6.1 release owner and session 4978: required for 0.6.1, no merge pause yet. Merges after server-database-drop-needs-marker-20261226, which covers every run without --force. This item covers forced runs only: list unrelated tables and stop; stop if they cannot be listed; --platform-option drop_unrelated_tables=true deletes everything; Firebolt Cloud refuses a drop it cannot undo; the changelog names the option and separates real-server from simulated platforms.\n\n2026-12-27: final commit ec337cba99, PR being opened. #5439 (merged) covers unforced runs. Two independent reviews: 11 blocking findings, all fixed. Real servers, 3 cases each on Trino, Presto and StarRocks: runs 52076474298 and 52076476606. Databricks, Snowflake, BigQuery, Redshift, Firebolt Cloud, LakeSail and PySpark sessions: simulated only; the owner deferred live Databricks and Snowflake runs.",
   "decisions": [
     {
@@ -87,6 +88,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "544305179fa84d91bfd938624c19aca6",
+      "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T10:51:48Z",
+      "client": "omp-coding-agent",
+      "generation": "8e0ef164dfdd4674874615d184fe58ff",
+      "op": "finish",
+      "op_id": "737442ef7e1c44d38b3ba740cc61904b",
       "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
     }
   ]
