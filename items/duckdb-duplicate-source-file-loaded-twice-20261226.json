@@ -4,7 +4,7 @@
     "A missing, empty or ignored listed file stops the load before any upload, table or view.",
     "Equal names in different folders and normal shards still load."
   ],
-  "context": "Found while reviewing the abandoned fix/verified-external-readers worktree.\n\n2026-12-26 trace on develop 0fdb0f5cdc. No BenchBox source produces a repeated path: none in 172 existing manifests (511 multi-file tables) or 33 generated ones, after resolving symlinks. A user can cause it with an edited manifest: the CLI accepted one repeated entry, Polars and pandas loaded 20 rows instead of 10 with no error, and DuckDB stopped on the primary key. Without a key DuckDB doubles the rows, native and external. Shared by every adapter that uses DataSourceResolver.resolve, by parquet_loader_files (MotherDuck, Snowpark Connect) and by the DataFrame loader. Fix if kept: one path-only check called from those three places, about 20 lines plus tests, after PR 5396 merges.\n\n2026-12-27: PR 5427 is ready at local commit bbd4db400c, not pushed. Review findings D8 and D9 (a listed path read as a pattern on DuckDB) are settled only when PR 5424 is merged. Order: merge 5424, merge develop into fix/exact-source-lists, push, review, arm. fix/native-missing-sources (d3acd0122f) follows.",
+  "context": "Found while reviewing the abandoned fix/verified-external-readers worktree.\n\n2026-12-26 trace on develop 0fdb0f5cdc. No BenchBox source produces a repeated path: none in 172 existing manifests (511 multi-file tables) or 33 generated ones, after resolving symlinks. A user can cause it with an edited manifest: the CLI accepted one repeated entry, Polars and pandas loaded 20 rows instead of 10 with no error, and DuckDB stopped on the primary key. Without a key DuckDB doubles the rows, native and external. Shared by every adapter that uses DataSourceResolver.resolve, by parquet_loader_files (MotherDuck, Snowpark Connect) and by the DataFrame loader. Fix if kept: one path-only check called from those three places, about 20 lines plus tests, after PR 5396 merges.\n\n2026-12-27: PR 5427 is ready at local commit bbd4db400c, not pushed. Review findings D8 and D9 (a listed path read as a pattern on DuckDB) are settled only when PR 5424 is merged. Order: merge 5424, merge develop into fix/exact-source-lists, push, review, arm. fix/native-missing-sources (d3acd0122f) follows.\n\nIntegrated #5424 and bbd4db400c in #5427, pushed 7f88176ea3, and resolved the last outstanding review thread. 1,380 focused tests, changelog and comment policy passed. Awaiting fresh hosted review and CI. Missing-file protection outside the exact list resolver follows separately on fix/native-missing-sources.",
   "decisions": [
     {
       "actor": "external-tables-completion",
@@ -122,6 +122,14 @@
       "op": "takeover",
       "op_id": "6949f459393847e99ea099bc2ab1260d",
       "reason": "Joe assigned #5424 and #5427 to PARQ on 27 December. The former external-table owner has no running tracker process or reachable session, so it cannot resume the held local commit. The lower PR and then the exact sources branch are being landed in order.",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-27T18:30:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "74d63f1681344d05b0362b4c789ed3c8",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
