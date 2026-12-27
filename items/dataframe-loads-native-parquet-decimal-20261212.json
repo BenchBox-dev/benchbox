@@ -2,6 +2,7 @@
   "acceptance": [
     "Every DECIMAL column of every benchmark arrives as a decimal on the four engines, from text and native Parquet (test over all schemas; fails on develop).",
     "TPC-H 22 of 22, TPC-DS 103 of 103 and SSB 13 of 13 match DuckDB on Polars and DataFusion for text, plain and sorted native Parquet. Money sums, differences and products are equal, not close (tests).",
+    "Every other cross-surface gate for a benchmark with decimals passes on Polars and DataFusion with equal money totals, including Data Vault, CoffeeShop, AMPLab, H2ODB, TPC-H Skew, TPC-Havoc and the Primitives (tests).",
     "PySpark and LakeSail pass the same check in CI or a local container, with the evidence recorded here; an engine that cannot be run is refused.",
     "The gate fails when a DataFrame returns a float for a DuckDB decimal (test with a deliberate fault).",
     "A filtered query on sorted Parquet skips the same row groups as on the source file (test).",
@@ -176,6 +177,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "93703c1347d947d993e010543444e250",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:36:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "44e89b77bed84673a960a7a505fda5c5",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
