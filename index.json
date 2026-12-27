@@ -50229,11 +50229,11 @@
     "native-shared-open-table-readers-and-resolver-20261226": {
       "claim": null,
       "needs": [
-        "native-open-table-atomic-publication-20261226"
+        "native-load-skips-missing-listed-files-20261226"
       ],
-      "priority": "medium-high",
+      "priority": "high",
       "status": "open",
-      "title": "Consolidate open-table readers, DataSourceResolver, streaming batches, and single native manifest builder"
+      "title": "Upload only the files a Delta or Iceberg table uses"
     },
     "native-site-guide-accuracy-20261226": {
       "claim": null,
