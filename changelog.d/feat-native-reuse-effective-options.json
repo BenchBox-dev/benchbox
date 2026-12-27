@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "BenchBox now checks local file sizes and manifest metadata when reusing generated data, without rereading each data file. A change in modification time alone does not prevent reuse. Copied Iceberg tables still need regeneration because their metadata points to the original files. To detect changes that preserve file size, run `benchbox datagen --verify-digests DIRECTORY` or use `--verify-parts` for a part set."
+      "text": "BenchBox now reuses local generated data after checking file sizes and manifest metadata, without reading each data file. Dataset reuse ignores modification times; only the DataFrame cache uses them. A dataset whose manifest lacks a table the benchmark needs is generated again, or refused when it cannot be. Copied Iceberg tables still need regeneration. To detect changes that keep a file's size, run `benchbox datagen --verify-digests DIRECTORY` on generated, converted or TPC-DI data."
     },
     {
       "category": "fixed",

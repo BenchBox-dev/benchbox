@@ -538,10 +538,14 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      recorded layout and each file's size. A missing or resized file triggers
      repair. Repair checks digests to identify which tables to regenerate.
    - **Content verification.** Routine reuse does not read data files to
-     detect changes that preserve their size. To compare their contents with
-     recorded SHA-256 digests without modifying the dataset, run
-     `benchbox datagen --verify-digests DIRECTORY`. Use `--verify-parts` to
-     check and finalize a part set before its first load.
+     detect changes that preserve their size. Dataset reuse also ignores
+     modification times; only the DataFrame cache uses them. A manifest that
+     lacks a table the benchmark needs is not reused. To compare file contents
+     without modifying the dataset, run
+     `benchbox datagen --verify-digests DIRECTORY`. It checks generated files
+     against their manifest digests, converted folders against their
+     conversion receipts and TPC-DI data against its staging manifest. Use
+     `--verify-parts` to check and finalize a part set before its first load.
    - **Organized Delta and Iceberg repair.** The manifest records the table
      version and each live file's size and SHA-256 as the writer computed them.
      Reuse checks live data file sizes and the digest of the Delta log or
