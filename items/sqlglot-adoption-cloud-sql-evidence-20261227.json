@@ -4,7 +4,7 @@
     "An adoption that changes no recorded SQL, or only SQL that CI executes, still arms on its own.",
     "docs/internal/release-guide.md describes the rule and who clears the hold."
   ],
-  "context": "2026-12-27: PR #5450 is a draft, held until 0.6.1 is tagged. The hold is per platform and benchmark, taken from the execution gate's own settings, and reuses no-auto-merge. The owner clears it with evidence in a comment.\n\n2026-12-27: Release coordinator cleared #5450 for 0.6.1. Ready for review at 442047f00a87; latest change fails closed on missing evidence and unavailable requested engines, and requires execution proof per changed query. Local checks: 639 tests passed; cloud preflight passed. Await exact-head CI, hosted SHIP and merge.",
+  "context": "2026-12-27: PR #5450 is a draft, held until 0.6.1 is tagged. The hold is per platform and benchmark, taken from the execution gate's own settings, and reuses no-auto-merge. The owner clears it with evidence in a comment.\n\n2026-12-27: Release coordinator cleared #5450 for 0.6.1. Ready for review at 442047f00a87; latest change fails closed on missing evidence and unavailable requested engines, and requires execution proof per changed query. Local checks: 639 tests passed; cloud preflight passed. Await exact-head CI, hosted SHIP and merge.\n\nAt a06f54a844 the automation also holds failures and removed translations, retries a failed disarm without lifting a hold, and always selects the medium tests that read the workflow. Five focused regression cases passed, including the coverage guard. Hosted SHIP 52143250661 and review gate passed. Full CI 52143252328 pending.",
   "description": "The adoption flow lets recorded SQL change without anyone running it. #4746 changed four BigQuery TPC-Havoc queries that BigQuery then rejected, and nothing flagged it. Outcome: an adoption that changes a recorded translation for a platform CI does not execute is held until its PR carries evidence, such as a BigQuery dry run or a live result. Decision gate: if a hosted dry run needs cloud credentials in CI, stop and ask the owner; until then accept evidence written in the PR. A dry run proves the SQL is accepted, not that its rows are right, so say which one was done. Guardrails: no skipped tests, loosened limits or bypassed checks; one focused PR; no change to recorded SQL without the owner's approval.",
   "sessions": [
     {
@@ -38,6 +38,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b6ad443afe854b6cb2115eb3edf5281a",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:24:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d002924029a24e9ab37a55ddff0fe243",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
