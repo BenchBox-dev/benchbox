@@ -40,6 +40,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Owner choice dialog, 2026-12-26, BenchBox 0.6.1 release session",
       "text": "Before 0.6.1, one live test of this fix is approved on Databricks and Snowflake only, at scale 0.01 or smaller, in a separate test schema on each, removed afterwards. No other live cloud spend."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T02:01:37Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2026-12-26 evening (2026-12-27 UTC), BenchBox 0.6.1 release session",
+      "text": "Asked about the live forced-run test on Databricks and Snowflake, the owner answered: \"Defer the live runs for now\". No live run on either service, including the one approved in decision 3, until he says so."
     }
   ],
   "description": "Problem: by code reading, a server database that holds only a user's own tables with benchmark names (for example orders and customer) counts as an incomplete BenchBox database, and the run drops the whole database without --force. The local-file case was fixed for 0.6.1; servers still use the old rule. Outcome: BenchBox drops a server database by itself only if it can show that it made it.\nDecision gates: reproduce first on PostgreSQL in a container; if it does not happen, record why and close. The owner's rule for local files (2026-12-25: delete only databases that carry a BenchBox marker) is the model. Before changing normal behaviour on servers, ask the owner whether an incomplete database without a marker should be refused there too, because reruns after an interrupted load would then need --force datagen once.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
@@ -141,6 +150,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "156ff548341445ff93df3c2cc3d3d40e",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T02:01:37Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4a83acd10dd44ed08d1c169f70bf40fd",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
