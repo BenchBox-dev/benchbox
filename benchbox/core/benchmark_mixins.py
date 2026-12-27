@@ -15,6 +15,7 @@ from typing import Any, Optional, Union
 
 from benchbox.core.connection import DatabaseConnection
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.duckdb_paths import duckdb_csv_source
 from benchbox.utils.file_format import get_data_extension
 from benchbox.utils.source_files import refuse_repeated_sources
 
@@ -44,10 +45,10 @@ def duckdb_insert_from_csv(
     read_columns = num_columns + 1 if trailing_delimiter else num_columns
     columns = ", ".join(f"'c{i}': 'VARCHAR'" for i in range(read_columns))
     select = ", ".join(f"NULLIF(c{i}, '')" if flags[i] else f"c{i}" for i in range(num_columns))
-    path = str(file_path).replace("'", "''")
+    source = duckdb_csv_source([file_path])
     delim = delimiter.replace("'", "''")
     sql = (
-        f"INSERT INTO {table_name} SELECT {select} FROM read_csv('{path}', delim='{delim}', "
+        f"INSERT INTO {table_name} SELECT {select} FROM read_csv({source}, delim='{delim}', "
         f"header={str(skip_header).lower()}, columns={{{columns}}}, auto_detect=false, "
         f"nullstr='{_NO_NULL_SENTINEL}', quote='\"', escape='\"', hive_partitioning=false, "
         f"null_padding={str(trailing_delimiter).lower()}, ignore_errors={str(skip_malformed).lower()})"
@@ -90,18 +91,18 @@ def _native_connection(connection: Any) -> Any:
     return connection.connection if isinstance(connection, DatabaseConnection) else connection
 
 
-def _is_duckdb(connection: Any) -> bool:
+def is_duckdb_connection(connection: Any) -> bool:
     try:
         import duckdb
     except ImportError:
         return False
-    return isinstance(connection, duckdb.DuckDBPyConnection)
+    return isinstance(_native_connection(connection), duckdb.DuckDBPyConnection)
 
 
 def plan_table_loads(
     connection: Any, sources: Mapping[str, Any], table_names: Iterable[str]
 ) -> dict[str, tuple[str, list[Path]]]:
-    accepted = {"delimited", "parquet"} if _is_duckdb(_native_connection(connection)) else {"delimited"}
+    accepted = {"delimited", "parquet"} if is_duckdb_connection(connection) else {"delimited"}
 
     plan: dict[str, tuple[str, list[Path]]] = {}
     for table_name in table_names:

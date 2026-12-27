@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
+from benchbox.core.dataframe.schema_utils import extract_schema_columns, get_benchmark_schema_columns
 from benchbox.platforms.base.data_loading import (
     DUCKDB_NO_NULL_CONVERSION_SENTINEL,
     NO_BENCHMARK,
@@ -12,6 +12,7 @@ from benchbox.platforms.base.data_loading import (
     escape_sql_string_literal,
     resolve_csv_dialect,
 )
+from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_list, duckdb_path_literal
 from benchbox.utils.hive_paths import hive_parquet_select, hive_partition_keys
 from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
 
@@ -60,11 +61,8 @@ def parquet_scan_expression(source_paths: list[Path]) -> str | None:
     if not parquet_paths:
         return None
 
-    escaped = [escape_sql_string_literal(str(p)) for p in parquet_paths]
-    if len(escaped) == 1:
-        return f"read_parquet('{escaped[0]}', hive_partitioning=false)"
-    path_array = "[" + ", ".join(f"'{p}'" for p in escaped) + "]"
-    return f"read_parquet({path_array}, hive_partitioning=false)"
+    source = duckdb_path_literal(parquet_paths[0]) if len(parquet_paths) == 1 else duckdb_path_list(parquet_paths)
+    return f"read_parquet({source}, hive_partitioning=false)"
 
 
 def text_scan(
@@ -176,11 +174,7 @@ def build_csv_scan_expression(
         benchmark if benchmark is not None else NO_BENCHMARK,
     )
     delimiter = dialect.delimiter
-    escaped_paths = [escape_sql_string_literal(str(p)) for p in text_paths]
-    if len(escaped_paths) == 1:
-        path_expr = f"'{escaped_paths[0]}'"
-    else:
-        path_expr = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
+    path_expr = duckdb_csv_source(text_paths)
 
     csv_params = [
         f"delim='{escape_sql_string_literal(delimiter)}'",
@@ -209,18 +203,10 @@ def build_csv_scan_expression(
 
 
 def get_benchmark_column_names(benchmark: Any, table_name: str) -> list[str] | None:
-    schema: dict | None = None
-    if hasattr(benchmark, "_impl") and hasattr(benchmark._impl, "get_schema"):
-        raw = benchmark._impl.get_schema()
-        if isinstance(raw, dict):
-            schema = raw
-    if schema is None and hasattr(benchmark, "get_schema"):
-        raw = benchmark.get_schema()
-        if isinstance(raw, dict):
-            schema = raw
-    if not schema:
-        return None
-    table_def = schema.get(table_name)
-    if not table_def or "columns" not in table_def:
-        return None
-    return [col["name"] for col in table_def["columns"]]
+    for source in (getattr(benchmark, "_impl", None), benchmark):
+        if hasattr(source, "get_schema"):
+            schema = extract_schema_columns(source.get_schema())
+            if schema:
+                columns = schema.get(table_name.lower())
+                return [column["name"] for column in columns] if columns else None
+    return None

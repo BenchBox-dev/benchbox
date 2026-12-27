@@ -32,6 +32,7 @@ from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, compute_entry_size, get_table_files
 from benchbox.utils.duckdb_extensions import fetch_duckdb_arrow_table, finish_unfinished_result
+from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_list, duckdb_path_literal
 from benchbox.utils.file_format import (
     get_column_names_with_trailing,
     get_data_extension,
@@ -1033,7 +1034,7 @@ class DuckDBNativeHandler(FileFormatHandler):
 
     def load_table(self, table_name: str, file_path: Path, connection: Any, benchmark: Any, logger: Any) -> int:
         validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_path = escape_sql_string_literal(str(file_path))
+        source = duckdb_csv_source([file_path])
 
         if self.delimiter_char == "|":
             result = connection.execute(
@@ -1048,7 +1049,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                 select_cols = ", ".join([f'"{col}"' for col in col_names])
                 insert_sql = f"""
                     INSERT INTO {validated_table}
-                    SELECT {select_cols} FROM read_csv('{escaped_path}',
+                    SELECT {select_cols} FROM read_csv({source},
                         delim='|',
                         {self._header_option()},
                         {self._pipe_nullstr_config()},
@@ -1061,7 +1062,7 @@ class DuckDBNativeHandler(FileFormatHandler):
             else:
                 insert_sql = f"""
                     INSERT INTO {validated_table}
-                    SELECT * FROM read_csv('{escaped_path}',
+                    SELECT * FROM read_csv({source},
                         delim='|',
                         {self._header_option()},
                         {self._pipe_nullstr_config()},
@@ -1074,7 +1075,7 @@ class DuckDBNativeHandler(FileFormatHandler):
             csv_config = self._get_csv_config(validated_table)
             insert_sql = f"""
                 INSERT INTO {validated_table}
-                SELECT * FROM read_csv('{escaped_path}',
+                SELECT * FROM read_csv({source},
                     {csv_config}, hive_partitioning=false
                 )
             """
@@ -1100,8 +1101,7 @@ class DuckDBNativeHandler(FileFormatHandler):
             return self.load_table(table_name, file_paths[0], connection, benchmark, logger)
 
         validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_paths = [escape_sql_string_literal(str(p)) for p in file_paths]
-        paths_array = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
+        source = duckdb_csv_source(file_paths)
 
         if self.delimiter_char == "|":
             result = connection.execute(
@@ -1116,7 +1116,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                 select_cols = ", ".join([f'"{col}"' for col in col_names])
                 insert_sql = f"""
                     INSERT INTO {validated_table}
-                    SELECT {select_cols} FROM read_csv({paths_array},
+                    SELECT {select_cols} FROM read_csv({source},
                         delim='|',
                         {self._header_option()},
                         {self._pipe_nullstr_config()},
@@ -1129,7 +1129,7 @@ class DuckDBNativeHandler(FileFormatHandler):
             else:
                 insert_sql = f"""
                     INSERT INTO {validated_table}
-                    SELECT * FROM read_csv({paths_array},
+                    SELECT * FROM read_csv({source},
                         delim='|',
                         {self._header_option()},
                         {self._pipe_nullstr_config()},
@@ -1142,7 +1142,7 @@ class DuckDBNativeHandler(FileFormatHandler):
             csv_config = self._get_csv_config(validated_table)
             insert_sql = f"""
                 INSERT INTO {validated_table}
-                SELECT * FROM read_csv({paths_array},
+                SELECT * FROM read_csv({source},
                     {csv_config}, hive_partitioning=false
                 )
             """
@@ -1209,13 +1209,12 @@ class DuckDBParquetHandler(FileFormatHandler):
 
     def load_table(self, table_name: str, file_path: Path, connection: Any, benchmark: Any, logger: Any) -> int:
         validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_path = escape_sql_string_literal(str(file_path))
 
         insert_sql = (
             self._hive_insert(validated_table, [file_path], connection)
             or f"""
             INSERT INTO {validated_table}
-            SELECT * FROM read_parquet('{escaped_path}', hive_partitioning=false)
+            SELECT * FROM read_parquet({duckdb_path_literal(file_path)}, hive_partitioning=false)
         """
         )
 
@@ -1240,8 +1239,7 @@ class DuckDBParquetHandler(FileFormatHandler):
             return self.load_table(table_name, file_paths[0], connection, benchmark, logger)
 
         validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_paths = [escape_sql_string_literal(str(p)) for p in file_paths]
-        paths_array = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
+        paths_array = duckdb_path_list(file_paths)
         insert_sql = (
             self._hive_insert(validated_table, file_paths, connection)
             or f"INSERT INTO {validated_table} SELECT * FROM read_parquet({paths_array}, hive_partitioning=false)"
@@ -1572,7 +1570,6 @@ class DuckDBVortexHandler(FileFormatHandler):
 
     def load_table(self, table_name: str, file_path: Path, connection: Any, benchmark: Any, logger: Any) -> int:
         validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_path = escape_sql_string_literal(str(file_path))
 
         try:
             connection.execute("INSTALL vortex")
@@ -1583,7 +1580,7 @@ class DuckDBVortexHandler(FileFormatHandler):
 
         insert_sql = f"""
             INSERT INTO {validated_table}
-            SELECT * FROM read_vortex('{escaped_path}')
+            SELECT * FROM read_vortex({duckdb_path_literal(file_path)})
         """
 
         if hasattr(self.adapter, "dry_run_mode") and self.adapter.dry_run_mode:

@@ -116,7 +116,8 @@ def test_extension_is_installed_when_load_fails(tmp_path: Path) -> None:
 
     server = Installing()
     adapter_with(server).create_external_tables(stub_benchmark({"nation": root}), Mock(), tmp_path)
-    assert server.sent[:3] == ["LOAD delta", "INSTALL delta", "LOAD delta"]
+    extension_statements = [sql for sql in server.sent if sql.startswith(("LOAD", "INSTALL"))]
+    assert extension_statements == ["LOAD delta", "INSTALL delta", "LOAD delta"]
 
 
 def test_missing_server_extension_is_an_explicit_error(tmp_path: Path) -> None:
