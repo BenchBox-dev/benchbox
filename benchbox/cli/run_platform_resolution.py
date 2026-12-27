@@ -550,11 +550,11 @@ def _sorts_led_by_partition_hints(
 def _resolve_input_layout(s: types.SimpleNamespace, compression_disabled: bool) -> dict[str, Any] | None:
     platform = resolve_platform_selector(s.platform_key) if s.platform_key else None
     tuning = _build_data_organization_from_tuning(s.loaded_unified_config, platform)
+    s.table_format_compression = _resolve_table_format_compression(s)
     if str(s.benchmark or "").lower() == "tpcdi":
         layout = resolve_tpcdi_input_layout(s, tuning, compression_disabled)
-        s.table_format_value = s.table_format_compression = None
+        s.table_format_compression = None
         return layout
-    s.table_format_compression = _resolve_table_format_compression(s)
     layout = _apply_file_layout(
         _resolve_data_organization_payload(s.benchmark, s.presort, tuning),
         getattr(s, "file_layout", None),
