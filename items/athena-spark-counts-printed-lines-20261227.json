@@ -5,7 +5,7 @@
     "The catalog lookup uses the same result reader.",
     "Tests go through the adapter's query entry point and fail on the old code."
   ],
-  "context": "Decision gate: stop and ask if AWS limits the size of the stdout file so that a normal benchmark result could be cut off; record the documented limit and its source. Guardrails: do not run the query twice to count rows; the extra work must not fall inside the measured query time without saying so; use the way the other managed Spark services return rows if it fits; no live cloud call. Verification: focused Athena Spark tests, then the normal PR checks. State that it is not verified live.",
+  "context": "Decision gate: stop and ask if AWS limits the size of the stdout file so that a normal benchmark result could be cut off; record the documented limit and its source. Guardrails: do not run the query twice to count rows; the extra work must not fall inside the measured query time without saying so; use the way the other managed Spark services return rows if it fits; no live cloud call. Verification: focused Athena Spark tests, then the normal PR checks. State that it is not verified live.\n\n2026-12-27: ready on local branch fix/athena-spark-result-rows (62dce104bb), stacked on fix/external-table-replacement-rule. Rows are emitted as JSON with a count and end marker. AWS documents no size limit for the stdout file; a cut-off result fails the query. Not verified live.",
   "description": "Athena Spark queries print their result with result.show(100), and the adapter treats each printed line as a row. The borders and header count as rows, so a one-row result counts as about five, and output stops at 100 rows. Until now real runs probably reported 0 rows, because the adapter read the wrong S3 location; the external-table replacement change corrects that location, which makes the wrong count visible. Found by reading the code and with fakes on 2026-12-27; not run on AWS.",
   "sessions": [
     {
@@ -23,6 +23,14 @@
       "generation": "1cccf45ce12d44b285920ff09a81c81f",
       "op": "take",
       "op_id": "d9681ab6235d47b8ab6483605a63f478",
+      "session_id": "223c1cf0c9c042699e98e232b3076584"
+    },
+    {
+      "actor": "external-tables-ci",
+      "at": "2026-12-27T04:46:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b19c6d6a2f7b4c40807974ef6d808c73",
       "session_id": "223c1cf0c9c042699e98e232b3076584"
     }
   ]
