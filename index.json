@@ -55341,6 +55341,16 @@
       "status": "open",
       "title": "Exit non-zero when CLI publish cannot load, resolve, or publish a bundle"
     },
+    "publish-duckdb-plans-in-current-format-20261226": {
+      "claim": null,
+      "needs": [
+        "plan-parsers-mislabel-operators-and-joins-20261226",
+        "plan-compare-and-load-wrong-timings-20261226"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Publish fresh DuckDB query plans in the current plan format"
+    },
     "publish-enforce-query-coverage-20261214": {
       "claim": null,
       "needs": [],
