@@ -4,6 +4,10 @@
     "All 22 queries really compare for each of DataFusion, Polars and chDB, or a named engine failure is reported and this task stays open.",
     "Green CI, hosted review and merge; confirm 22 passes per leg from the next nightly artifacts."
   ],
+  "acceptance_met": [
+    "Tests cover missing, skipped, xfailed, duplicate and wrong-class reports as well as a passing inventory."
+  ],
+  "context": "27 December artifacts (52034866560) confirm 22 DataFusion passes and 22 expected failures each for Polars and chDB. No passes on either latter leg. Focused workflow verification passed (95 tests), including damaged, incomplete and duplicate inventories. The next hosted run must verify real results, not just the process exit code.",
   "description": "Nightly 51877488633 accepted all-xfail Polars and chDB legs. Read actual result rows, fail on unexpected exceptions or missing inventory and preserve diagnostic artifacts. No blanket xfail, skip or wider tolerance; report a real engine difference rather than adjusting expected results.",
   "sessions": [
     {
@@ -21,6 +25,14 @@
       "generation": "a14570c73fe14268af0bdb7584542d8e",
       "op": "take",
       "op_id": "c4588b6fcd144ae5b3cbef52449aaa85",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-27T17:11:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "26525c6852f0425b97d7d23ba5bb2d7e",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
