@@ -17,6 +17,7 @@ from benchbox.cli.platform import (
 )
 from benchbox.cli.platform_hooks import PlatformHookRegistry, PlatformOptionError
 from benchbox.cli.shared import console, set_quiet_output
+from benchbox.cli.tpcdi_inputs import resolve_tpcdi_input_layout
 from benchbox.cli.verbose_logging import setup_verbose_logging
 from benchbox.core.benchmark_registry import (
     get_benchmark_default_scale,
@@ -544,6 +545,29 @@ def _sorts_led_by_partition_hints(
                 column for column in table_configs.get(table, []) if column["name"].casefold() not in hints
             ]
     return table_configs
+
+
+def _resolve_input_layout(s: types.SimpleNamespace, compression_disabled: bool) -> dict[str, Any] | None:
+    platform = resolve_platform_selector(s.platform_key) if s.platform_key else None
+    tuning = _build_data_organization_from_tuning(s.loaded_unified_config, platform)
+    if str(s.benchmark or "").lower() == "tpcdi":
+        layout = resolve_tpcdi_input_layout(s, tuning, compression_disabled)
+        s.table_format_value = s.table_format_compression = None
+        return layout
+    s.table_format_compression = _resolve_table_format_compression(s)
+    layout = _apply_file_layout(
+        _resolve_data_organization_payload(s.benchmark, s.presort, tuning),
+        getattr(s, "file_layout", None),
+        platform,
+        _requested_layout_output(s.table_format_value, s.table_format_compression, s.presort),
+    )
+    if layout is not None:
+        codec = _organized_codec(s.table_format, _requested_table_compression(s))
+        if codec is not None:
+            layout["compression"] = s.table_format_compression = codec
+    if s.table_format_value == "vortex" or (s.table_format_value is None and layout is None):
+        s.table_format_compression = None
+    return layout
 
 
 def _requested_layout_output(table_format: str | None, codec: str | None, presort: str | None) -> dict[str, Any]:

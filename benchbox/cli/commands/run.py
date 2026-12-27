@@ -46,10 +46,7 @@ from benchbox.cli.host_lock_optin import host_guarded
 from benchbox.cli.logo import rich_logo
 from benchbox.cli.orchestrator import BenchmarkOrchestrator
 from benchbox.cli.output import ResultExporter
-from benchbox.cli.platform import (
-    get_platform_manager,
-    resolve_platform_selector,
-)
+from benchbox.cli.platform import get_platform_manager
 from benchbox.cli.platform_hooks import PlatformOptionError
 from benchbox.cli.progress import BenchmarkProgress, should_show_progress
 from benchbox.cli.publication_guard import PUBLISH_LABEL_HELP, enforce_maintainer_label
@@ -58,20 +55,14 @@ from benchbox.cli.run_platform_resolution import (
     BENCHMARK_ALIASES as BENCHMARK_ALIASES,
     _apply_benchmark_default_scale,
     _apply_dataframe_suffix_mode as _apply_dataframe_suffix_mode,
-    _apply_file_layout,
-    _build_data_organization_from_tuning as _build_data_organization_from_tuning,
     _check_benchmark_platform_compatibility,
     _check_platforms_status,
-    _organized_codec,
     _parse_plat_bench_options,
     _platform_option_config_entries,
     _refuse_parquet_codec_for_delimited_files,
-    _requested_layout_output,
     _requested_table_codec,
-    _requested_table_compression,
-    _resolve_data_organization_payload,
+    _resolve_input_layout,
     _resolve_platform_mode,
-    _resolve_table_format_compression,
     _table_format_option_entries,
     normalize_benchmark_name,
 )
@@ -82,7 +73,7 @@ from benchbox.cli.run_resolution import (
 )
 from benchbox.cli.shared import console, silence_output
 from benchbox.cli.system import SystemProfiler
-from benchbox.cli.tpcdi_inputs import print_tpcdi_notes, resolve_tpcdi_input_layout
+from benchbox.cli.tpcdi_inputs import print_tpcdi_notes
 from benchbox.cli.tuning_resolver import (
     TuningMode,
     TuningResolution,
@@ -802,40 +793,20 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
             sorted_ingestion_method=s.sorted_ingestion_method,
             parsed_platform_options=s.parsed_platform_options,
         )
-        platform = resolve_platform_selector(s.platform_key) if s.platform_key else None
-        tuning_payload = _build_data_organization_from_tuning(s.loaded_unified_config, platform)
-        tpcdi = str(s.benchmark or "").lower() == "tpcdi"
-        s.table_format_compression = _resolve_table_format_compression(s)
-        if tpcdi:
-            data_organization_payload = resolve_tpcdi_input_layout(s, tuning_payload, _env_disables_compression())
-        else:
-            data_organization_payload = _apply_file_layout(
-                _resolve_data_organization_payload(s.benchmark, s.presort, tuning_payload),
-                getattr(s, "file_layout", None),
-                platform,
-                _requested_layout_output(s.table_format_value, s.table_format_compression, s.presort),
-            )
+        s.data_organization_payload = _resolve_input_layout(s, _env_disables_compression())
     except ValueError as exc:
         console.print(f"[red]❌ {exc}[/red]")
         ctx: click.Context = s.ctx
         ctx.exit(1)
-    if data_organization_payload is not None:
-        if not tpcdi and (codec := _organized_codec(s.table_format, _requested_table_compression(s))):
-            data_organization_payload["compression"] = s.table_format_compression = codec
+    if s.data_organization_payload is None:
+        os.environ.pop(DATA_ORGANIZATION_ENV, None)
+    else:
+        os.environ[DATA_ORGANIZATION_ENV] = json.dumps(s.data_organization_payload)
         if s.benchmark and normalize_benchmark_name(s.benchmark) == "datavault":
             console.print(
                 "[yellow]⚠️ datavault organizes only its TPC-H source files; "
                 "the Data Vault tables are not organized.[/yellow]"
             )
-    if tpcdi or s.table_format_value == "vortex" or (s.table_format_value, data_organization_payload) == (None, None):
-        s.table_format_compression = None
-    if tpcdi:
-        s.table_format_value = None
-    s.data_organization_payload = data_organization_payload
-    if data_organization_payload is None:
-        os.environ.pop(DATA_ORGANIZATION_ENV, None)
-    else:
-        os.environ[DATA_ORGANIZATION_ENV] = json.dumps(data_organization_payload)
 
     if not resolve_dataframe:
         return
