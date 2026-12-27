@@ -434,11 +434,10 @@ def test_no_rule_label_or_test_names_a_platform() -> None:
     if etl.get("canonical_dialect") == "duckdb":
         del etl["canonical_dialect"]
     modifications = data["tpcdi_audit"]["approved_modifications"]
-    digests = data["tpcdi_audit"].pop("executed_sql_sha256_by_platform")
-    sequences = data["tpcdi_audit"].pop("accepted_modification_sequences")
+    receipts = data["tpcdi_audit"].pop("accepted_audit_receipts")
     etl_digests = etl.pop("accepted_sql_sha256")
     labels = etl.pop("accepted_strategies")
-    assert modifications.keys() == digests.keys() == sequences.keys() == etl_digests.keys() == labels.keys()
+    assert modifications.keys() == receipts.keys() == etl_digests.keys() == labels.keys()
     data["tpcdi_audit"]["approved_modifications"] = list(modifications.values())
     text = MODULE_PATH.read_text(encoding="utf-8") + json.dumps(data)
 
