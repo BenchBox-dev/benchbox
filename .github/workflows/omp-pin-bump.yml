@@ -208,6 +208,7 @@ jobs:
           base_text = at(merge_base_rev)
           with open(validated_path, encoding="utf-8") as handle:
               validated_pin = pin.search(handle.read()).group()
+          # The bump rewrites the whole omp section from the pin, so an unedited candidate always holds the validated one.
           if at("HEAD") != pin.sub(lambda _: validated_pin, base_text):
               sys.exit("Candidate differs from the validated pin-only change; leaving it unchanged.")
           merge_base, develop = yaml.safe_load(base_text), yaml.safe_load(at(develop_rev))

@@ -99,7 +99,7 @@ def write(path: Path, text: str) -> None:
 
 
 def policy_text(version: str, classifier: str, *, consumer: str = OVERLAY) -> str:
-    omp = f"omp:\n  channel: stable\n  builds: {{}}\n  version: {version}\n"
+    omp = f"omp:\n  builds:\n    darwin-arm64: mac-build\n    linux-x64: linux-build\n  version: {version}\n"
     return f"consumer:\n  omp_config: {consumer}\n{omp}classifier:\n  mode: {classifier}\n"
 
 
