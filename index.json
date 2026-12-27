@@ -28389,12 +28389,17 @@
       "title": "Decide whether Athena and SingleStore should translate through native athena/singlestore dialects instead of trino/mysql"
     },
     "athena-spark-counts-printed-lines-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T02:56:04Z",
+        "generation": "1cccf45ce12d44b285920ff09a81c81f",
+        "renewals": 0,
+        "worker": "external-tables-ci"
+      },
       "needs": [
         "external-table-replacement-rule-20261226"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Count real result rows on Athena Spark instead of printed table lines"
     },
     "athena-spark-emr-serverless-gcp-dataproc-live-tests": {
