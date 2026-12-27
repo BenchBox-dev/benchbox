@@ -118,6 +118,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Owner choice dialog, 2026-12-27 UTC, BenchBox 0.6.1 release session",
       "text": "UAT run 52098976350 on 07cd1c13fe counts as the entry run, although #5460 merges after it. #5460 only adds one accepted TPC-DI ETL digest (pyspark, DataFrame mode) to corpus_rule_data.json. The candidate run tests the exact release commit."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 13,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T16:01:08Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner messages, 2026-12-27 UTC, release session",
+      "text": "Pause the release until the inflight native datagen fixes and improvements have fully landed in 0.6.1. Other sessions may land fixes and corrections that are safe for it."
     }
   ],
   "description": "Cut BenchBox 0.6.1 from develop (option (a), decision 3), following docs/internal/release-guide.md as written at execution time.\n\nFixes the false TPC-DS qualification failure for Q36, Q70 and Q86 in 0.6.0 (#5138), and ships Hardcharger (ship-hardcharger-in-0-6-1-20261218).\n\nGuardrails: the owner authorises the tag, the pypi approval and the site promotion, each in that turn. Evidence must be for the tagged commit. Live cloud spend only where a decision here or on a linked item approves it. Keep the v0.6.0 site pin until 0.6.1 is published.",
@@ -360,6 +369,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "02f527cdc0f2444fbbfda5181ce5a161",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:01:08Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "37d330d781324072a5d8e2c2a8e2032f",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
