@@ -21,6 +21,7 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment, required CI and hosted review, and the release session and the benchbox-site tracker have the exact new behavior and wording."
   ],
+  "closing_note": "Merged in PR #5444 (36c66996c1). Each width other than 128 has its own workload tag in rankings, trends, regression checks and the Explorer pipeline; width 128 keeps its key. Rows stored without a width are left out. Published corpus: 0 of 1,223 JSON files on published-results hold a Vector Search result, so no published group changes. Explorer links encode the tag, including +. No schema change. benchbox-site next has the matching text (#520).",
   "context": "Found by the external adversarial review of the Vector Search work and checked by the implementing session on 2026-12-26.\n\n2026-12-27: in progress in PR #5444. No published result changes group: a content search of results-data on published-results and develop found no Vector Search result. Rows stored without a width are left out of rankings, trends and regression checks.\n\n2026-12-27: PR #5444 merged as 36c66996c1. Not closed yet: the tracker worker shared by sessions on this Mac holds another claim.",
   "decisions": [
     {
@@ -86,6 +87,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d3358b6aa9bb42e7b4f8ec2cfff2fc33",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T07:20:02Z",
+      "client": "omp-coding-agent",
+      "generation": "d597a88adaca4819a14b8b68b259515f",
+      "op": "finish",
+      "op_id": "5314880b7364419ab9f0ac397fc29fb0",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
