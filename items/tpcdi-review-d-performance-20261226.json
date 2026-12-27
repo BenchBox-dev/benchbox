@@ -25,6 +25,15 @@
       "session": "6d1604c3732f4728acecf0307647b785",
       "source": "Owner, choice dialog in the TPC-DI lead session, 2026-12-27",
       "text": "Add reducing the per-step row counts to group D, as long as the reported row numbers stay exact. PySpark SQL spends 149 of 801 timed seconds on them at SF3 (run 52008554403)."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T14:52:44Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner, choice dialog in the TPC-DI lead session, 2026-12-27",
+      "text": "PostgreSQL runs its audit checks as separate statements (split_audit, as Trino does) with the faster joins; no engine setting. Replaces the earlier choice of one query. SF3, run 52073942588: 1853 s now, 363 and 346 s as one query with the faster joins, 16.4 and 15.8 s separately, same 258 rows."
     }
   ],
   "description": "Fix group D of the outside review, approved by the owner on 2026-12-26. SF3 baseline in seconds (run 52008554403, one sample): market history PostgreSQL 489, Dask 226, Databend 114, Doris 62, StarRocks 55; audit Databend 2963, PostgreSQL 1714; Databend dim_trade 144. PostgreSQL SF5 per-check audit times (run 51574481167) show no single slow check: the key checks between fact and dimension tables take about 1230 of 1466 s.",
@@ -92,6 +101,14 @@
       "op": "update",
       "op_id": "75af5b43cfd4e85d83808d8967d5122f",
       "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T14:52:44Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "8b3440c0ffbc4809a700cc8832fc1085",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
