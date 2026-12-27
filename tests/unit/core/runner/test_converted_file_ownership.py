@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -12,7 +13,7 @@ from benchbox.core.schemas import BenchmarkConfig
 from benchbox.utils import organized_publication
 from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, REPLACED_FILES_FILENAME
-from benchbox.utils.format_converters import DeltaConverter
+from benchbox.utils.format_converters import ConversionOptions, DeltaConverter, ParquetConverter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -35,6 +36,38 @@ def _convert(root: Path, schema: dict, target: str) -> None:
         root / MANIFEST_FILENAME, root, target, {"orders": schema}
     )
     assert result["orders"].row_count == 15000
+
+
+def test_interrupted_partition_replacement_is_recoverable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    source = tmp_path / "orders.tbl"
+    schema = {"columns": [{"name": "id", "type": "INTEGER"}, {"name": "region", "type": "VARCHAR"}]}
+    options = ConversionOptions(partition_cols=["region"], output_dir=tmp_path)
+    converter = ParquetConverter()
+    source.write_bytes(b"1|west|\n2|east|\n")
+    converter.convert([source], "orders", schema, options)
+    directory = tmp_path / "orders"
+    note = directory / "mine.txt"
+    note.write_bytes(b"keep")
+    source.write_bytes(b"3|west|\n")
+    replace = os.replace
+
+    def interrupt(src, dst):
+        if Path(dst).suffix == ".parquet":
+            raise KeyboardInterrupt
+        replace(src, dst)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            converter.convert([source], "orders", schema, options)
+    result = converter.convert([source], "orders", schema, options)
+    assert result.row_count == 1
+    assert [p.parent.name for p in directory.rglob("*.parquet")] == ["region=west"]
+    assert note.read_bytes() == b"keep"
+    member = next(directory.rglob("*.parquet"))
+    member.write_bytes(b"x" * member.stat().st_size)
+    with pytest.raises(DatagenBackendError, match=member.name):
+        converter.convert([source], "orders", schema, options)
 
 
 def test_regeneration_preserves_unlisted_file_in_legacy_folder(tmp_path: Path) -> None:

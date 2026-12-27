@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 STAGING_PREFIX = ".organized-"
 _STAGING_OWNER = ".owner"
-_CONVERSION_RECORDS = {"delta": ".benchbox-delta.json", "iceberg": ".benchbox-iceberg.json"}
+_CONVERSION_RECORDS = {fmt: f".benchbox-{fmt}.json" for fmt in ("delta", "iceberg", "parquet")}
 
 
 @contextmanager
@@ -71,9 +71,12 @@ def _conversion_files(directory: Path, table_format: str) -> dict[str, str]:
         return {}
     document = _read_json(record)
     files = document.get("files")
-    if document.get("table") != directory.name or not isinstance(files, dict) or not files:
+    if document.get("table") != directory.name or not isinstance(files, dict):
         raise _unowned_file_error(record)
     root = directory.resolve()
+    previous = document.get("previous", {})
+    if not isinstance(previous, dict) or (not files and table_format != "parquet"):
+        raise _unowned_file_error(record)
     verified = {}
     for name, digest in files.items():
         path = directory / name
@@ -84,7 +87,7 @@ def _conversion_files(directory: Path, table_format: str) -> dict[str, str]:
         if not path.is_file():
             raise _unowned_file_error(path)
         current = file_sha256(path)
-        if current != digest and not (name == "metadata/v1.metadata.json" and current == document.get("previous")):
+        if current != digest and current != previous.get(name):
             raise _unowned_file_error(path)
         verified[name] = current
     return verified
@@ -103,7 +106,11 @@ def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path,
                 name = path.relative_to(directory).as_posix()
                 if path.is_symlink():
                     raise _unowned_file_error(path)
-                if table_format == "delta" and name.startswith("_delta_log/") and path.is_file():
+                if not path.is_file():
+                    continue
+                if table_format == "parquet" and name.endswith(".parquet") and name not in files:
+                    raise _unowned_file_error(path)
+                if table_format == "delta" and name.startswith("_delta_log/"):
                     if name not in files:
                         raise _unowned_file_error(path)
                     (work / name).parent.mkdir(parents=True, exist_ok=True)
@@ -135,7 +142,7 @@ def _publish_conversion(
         written.update(incoming)
         written.add(record.name)
         return
-    previous = files.get(pointer)
+    previous = {name: files[name] for name in incoming.keys() & files.keys() if files[name] != incoming[name]}
     publish_json(record, {**document, "previous": previous} if previous else document)
     for name in sorted(outputs, key=lambda n: n == pointer or n.startswith("_delta_log/")):
         target = directory / name
@@ -148,9 +155,17 @@ def _publish_conversion(
             os.replace(outputs[name], target)
         else:
             os.link(outputs[name], target)
-    if previous:
-        publish_json(record, document)
-    written.update(files)
+    if table_format == "parquet":
+        for name in files.keys() - incoming.keys():
+            target = directory / name
+            if target.is_symlink() or not target.is_file() or file_sha256(target) != files[name]:
+                raise _unowned_file_error(target)
+            target.unlink()
+        publish_json(record, {"table": directory.name, "files": incoming})
+    else:
+        if previous:
+            publish_json(record, document)
+        written.update(files)
     written.update(incoming)
     written.add(record.name)
 

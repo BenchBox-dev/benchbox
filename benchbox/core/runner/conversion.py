@@ -272,8 +272,10 @@ class FormatConversionOrchestrator:
         position: str,
         directory: Path,
     ) -> ConversionResult:
-        open_table = isinstance(converter, (DeltaConverter, IcebergConverter))
-        before = {} if open_table else directory_file_states(directory)
+        staged = isinstance(converter, (DeltaConverter, IcebergConverter)) or (
+            isinstance(converter, ParquetConverter) and bool(options.partition_cols)
+        )
+        before = {} if staged else directory_file_states(directory)
         if options.expected_row_count is None:
             source_row_count = self._get_source_row_count(manifest, table_name)
             if source_row_count is not None:
@@ -287,7 +289,7 @@ class FormatConversionOrchestrator:
             raise RuntimeError(f"Conversion failed for table {table_name}") from e
         if physical_options is not None:
             result.conversion_options["physical_options"] = physical_options
-        if not open_table:
+        if not staged:
             recorded = _recorded_directory_files(manifest, table_name)
             result.metadata["directory_files"] = sorted(
                 name
