@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -76,6 +76,19 @@ class TPCDIRuntime:
     @property
     def dialect(self) -> str:
         return self.profile.dialect
+
+
+def clean_up_after(error: BaseException, steps: Mapping[str, Callable[[], None]]) -> None:
+    cancellation: BaseException | None = None
+    for action, step in steps.items():
+        try:
+            step()
+        except Exception as failure:
+            error.add_note(f"could not {action}: {failure}")
+        except BaseException as interrupt:
+            cancellation = cancellation or interrupt
+    if cancellation is not None:
+        raise cancellation from error
 
 
 def default_runtime() -> TPCDIRuntime:

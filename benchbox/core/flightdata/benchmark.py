@@ -179,6 +179,10 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
     def _synthetic_provenance(self) -> dict[str, Any]:
         return synthetic_provenance(self.scale_factor)
 
+    def _validate_source_layout(self) -> None:
+        if self._library_only or self.allow_synthetic_fallback:
+            self._synthetic_source().validate_native_organization()
+
     def _synthetic_source(self) -> LibrarySyntheticSource:
         return LibrarySyntheticSource.for_benchmark(self, "flightdata", "Flight Data", FLIGHT_SCHEMA)
 

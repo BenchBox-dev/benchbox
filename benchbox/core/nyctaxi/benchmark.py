@@ -194,6 +194,10 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
 
         return tables
 
+    def _validate_source_layout(self) -> None:
+        if self.allow_synthetic_fallback:
+            self._synthetic_source().validate_native_organization(tables=self._get_active_tables())
+
     def _synthetic_source(self) -> LibrarySyntheticSource:
         return LibrarySyntheticSource.for_benchmark(self, "nyctaxi", "NYC Taxi", NYC_TAXI_SCHEMA)
 
