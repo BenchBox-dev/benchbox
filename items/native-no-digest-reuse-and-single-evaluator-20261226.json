@@ -358,6 +358,15 @@
       "op": "take",
       "op_id": "93747632d17c47d7922f8419df194d4b",
       "session_id": "4683737ab0054d6da79d50ab8f7c7ab8"
+    },
+    {
+      "actor": "native-datagen-reuse",
+      "at": "2026-12-27T19:57:06Z",
+      "client": "omp-coding-agent",
+      "generation": "e5353e277c6a4e5fb0a7d0941699e521",
+      "op": "take",
+      "op_id": "1b5fa5b43e01806915840bc01b59f6f7",
+      "session_id": "4683737ab0054d6da79d50ab8f7c7ab8"
     }
   ]
 }

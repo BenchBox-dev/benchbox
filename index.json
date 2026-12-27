@@ -50072,9 +50072,9 @@
     },
     "native-no-digest-reuse-and-single-evaluator-20261226": {
       "claim": {
-        "expires_at": "2026-12-28T16:38:06Z",
-        "generation": "36b352b9e2ab49ad94376f60e84157c6",
-        "renewals": 0,
+        "expires_at": "2026-12-28T19:57:06Z",
+        "generation": "e5353e277c6a4e5fb0a7d0941699e521",
+        "renewals": 1,
         "worker": "native-datagen-reuse"
       },
       "needs": [],
