@@ -9,7 +9,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "The LakeSail Docker image defaults to Sail 0.8.0, and TPC-DI refuses an older Sail server."
+      "text": "Every LakeSail Docker run, in any benchmark, now defaults to Sail 0.8.0 (was 0.7.3). TPC-DI also refuses an older Sail server."
     }
   ]
 }
