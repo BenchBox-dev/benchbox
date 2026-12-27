@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -132,6 +133,21 @@ class TestLakeSailFromConfig:
         assert adapter.disable_cache is False
 
 
+class TestLakeSailDatabasePerTableFormat:
+    def test_a_delta_run_does_not_reuse_the_parquet_database(self, mock_pyspark):
+        from benchbox.platforms.lakesail import LakeSailAdapter
+
+        config = {"benchmark": "tpch", "scale_factor": 0.01}
+        default = LakeSailAdapter.from_config(dict(config)).database
+        parquet = LakeSailAdapter.from_config({**config, "table_format": "parquet"}).database
+        delta = LakeSailAdapter.from_config({**config, "table_format": "delta"}).database
+        named = LakeSailAdapter.from_config({**config, "table_format": "delta", "database": "mine"}).database
+
+        assert parquet == default
+        assert delta == f"{default}_delta"
+        assert named == "mine"
+
+
 class TestLakeSailGetPlatformInfo:
     def test_platform_info_records_the_sail_servers_version(self, mock_pyspark):
         from benchbox.platforms.lakesail import LakeSailAdapter
@@ -180,6 +196,34 @@ class TestLakeSailGetSparkConf:
         adapter = LakeSailAdapter(spark_config={"custom.key": "custom_val"})
         conf = adapter._get_spark_conf()
         assert conf["custom.key"] == "custom_val"
+
+    def test_a_remote_server_is_not_given_a_client_warehouse_path(self, mock_pyspark):
+        from benchbox.platforms.lakesail import LakeSailAdapter
+
+        remote = LakeSailAdapter(table_format="delta", endpoint="sc://sail.example.com:50051")
+
+        assert "spark.sql.warehouse.dir" not in remote._get_spark_conf()
+
+    def test_delta_tables_get_an_absolute_warehouse_directory(self, mock_pyspark):
+        from benchbox.platforms.lakesail import LakeSailAdapter
+
+        delta = LakeSailAdapter(table_format="delta")._get_spark_conf()
+        chosen = LakeSailAdapter(
+            table_format="delta", spark_config={"spark.sql.warehouse.dir": "/srv/wh"}
+        )._get_spark_conf()
+
+        assert Path(delta["spark.sql.warehouse.dir"]).is_absolute()
+        assert chosen["spark.sql.warehouse.dir"] == "/srv/wh"
+        assert "spark.sql.warehouse.dir" not in LakeSailAdapter()._get_spark_conf()
+
+
+class TestLakeSailTableFormatOption:
+    def test_table_format_delta_is_an_accepted_platform_option(self):
+        from benchbox.cli.platform_hooks import PlatformHookRegistry
+
+        parsed = PlatformHookRegistry.parse_options("lakesail", [("table_format", "delta")])
+
+        assert parsed["table_format"] == "delta"
 
 
 class TestLakeSailSessionOwnership:

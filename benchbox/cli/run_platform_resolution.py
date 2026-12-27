@@ -69,7 +69,7 @@ def _tuning_arg_is_tuning_bearing(tuning_arg: str | None) -> bool:
     return tuning_arg.strip().lower() != "notuning"
 
 
-SQL_ONLY_PLATFORM_OPTIONS = {"pyspark": frozenset({"table_format"})}
+SQL_ONLY_PLATFORM_OPTIONS = {"lakesail": frozenset({"table_format"}), "pyspark": frozenset({"table_format"})}
 
 
 def _apply_dataframe_suffix_mode(s: types.SimpleNamespace) -> None:

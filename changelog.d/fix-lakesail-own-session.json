@@ -9,12 +9,22 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "A LakeSail run no longer stops the Sail server it started when a database validation connection closes."
+      "text": "LakeSail accepts --platform-option table_format=delta and creates Delta tables, using an absolute spark-warehouse directory for a server on this host unless spark.sql.warehouse.dir is set; a remote server keeps its own warehouse setting. A server in a container reached through localhost needs that directory mounted at the same absolute path."
     },
     {
       "category": "fixed",
       "breaking": false,
-      "text": "PySpark DataFrame mode refuses --platform-option table_format instead of ignoring it."
+      "text": "LakeSail and PySpark DataFrame mode refuse --platform-option table_format instead of ignoring it."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A LakeSail run with a non-default --platform-option table_format uses its own database, so it no longer reuses another format's tables."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A LakeSail run no longer stops the Sail server it started when a database validation connection closes."
     }
   ]
 }
