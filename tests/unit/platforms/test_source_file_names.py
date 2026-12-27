@@ -157,6 +157,22 @@ def _rows(connection: Any) -> list[tuple[int, str]]:
     return sorted(tuple(row.values()) for row in connection.sql(query).to_pylist())
 
 
+@pytest.mark.parametrize("codec", ["gz", "zst"])
+@pytest.mark.parametrize("previous_rows", [False, True])
+def test_datafusion_header_only_shards_register_an_empty_table(tmp_path: Path, codec: str, previous_rows: bool) -> None:
+    source = tmp_path / f"orders.csv.{codec}"
+    source.write_bytes(CODECS[codec](b"id,label\n"))
+    benchmark = _Benchmark({"orders": [source]})
+    benchmark.csv_has_header = True
+    adapter, connection = _open("datafusion", benchmark, tmp_path)
+    if previous_rows:
+        _source(adapter.working_dir / "orders.parquet", "parquet", [1, 2])
+
+    _load(adapter, connection, benchmark, tmp_path)
+
+    assert _rows(connection) == []
+
+
 @pytest.mark.parametrize("engine", ["datafusion", "datafusion-csv"])
 def test_datafusion_streams_numbered_zstd_shards_without_a_system_decoder(
     tmp_path: Path, engine: str, monkeypatch: pytest.MonkeyPatch
