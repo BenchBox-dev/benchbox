@@ -89,7 +89,7 @@ def test_a_reset_keeps_the_tuned_run_flag_while_other_tables_remain(adapter):
 
     assert not any(statement.startswith("TRUNCATE") for statement in connection.statements)
     assert connection.statements[-1] == TuningMetadataManager(adapter).forget_tunings_sql(
-        f"{DATABASE}.PUBLIC.BENCHBOX_TUNING_METADATA"
+        f"{DATABASE}.PUBLIC.BENCHBOX_TUNING_METADATA", adapter._tables_to_reset()
     )
 
 

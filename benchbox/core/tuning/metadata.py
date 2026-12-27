@@ -218,6 +218,7 @@ class TuningMetadataManager:
     _REFRESH_STATE_TABLE = "__benchbox_refresh_state__"
     _TUNING_TYPE_REFRESH_STATE = "refresh_state"
     _REFRESHED_VALUE = "refreshed"
+    _ANY_TABLE_REFRESHED = "refresh_state"
 
     _METADATA_SCHEMA_VERSION = 3
 
@@ -437,28 +438,40 @@ class TuningMetadataManager:
     def write_refresh_marker(self) -> bool:
         if not self.create_metadata_table():
             return False
-        if self.has_refresh_marker():
+        refreshed = self._refreshed_tables()
+        if self._ANY_TABLE_REFRESHED in refreshed:
             return True
-        self._batch_insert_records(
-            [
-                TuningMetadata(
-                    table_name=self._REFRESH_STATE_TABLE,
-                    tuning_type=self._TUNING_TYPE_REFRESH_STATE,
-                    column_name="refresh_state",
-                    column_order=0,
-                    configuration_hash=self._REFRESHED_VALUE,
-                    created_at=datetime.now(),
-                    platform=self._platform_key(),
-                )
-            ]
-        )
+        created_at = datetime.now()
+        records = [
+            TuningMetadata(
+                table_name=self._REFRESH_STATE_TABLE,
+                tuning_type=self._TUNING_TYPE_REFRESH_STATE,
+                column_name=table,
+                column_order=0,
+                configuration_hash=self._REFRESHED_VALUE,
+                created_at=created_at,
+                platform=self._platform_key(),
+            )
+            for table in sorted((self._benchmark_tables() or {self._ANY_TABLE_REFRESHED}) - refreshed)
+        ]
+        if records:
+            self._batch_insert_records(records)
         self._table_exists = True
         return True
+
+    def _benchmark_tables(self) -> set[str]:
+        from benchbox.core.validation.expected_tables import created_table_names
+
+        current_benchmark = getattr(self.platform_adapter, "_current_benchmark", None)
+        return created_table_names(current_benchmark()) if callable(current_benchmark) else set()
 
     def clear_refresh_marker(self) -> bool:
         if not self._table_exists_check():
             return True
         delete_sql = f"DELETE FROM {self._metadata_table_name} WHERE table_name = '{self._REFRESH_STATE_TABLE}'"
+        if tables := self._benchmark_tables():
+            names = ", ".join(self._format_literal(table) for table in sorted({*tables, self._ANY_TABLE_REFRESHED}))
+            delete_sql += f" AND column_name IN ({names})"
         with self._managed_connection() as conn:
             self._execute_sql(conn, delete_sql)
             commit = getattr(conn, "commit", None)
@@ -466,27 +479,35 @@ class TuningMetadataManager:
                 commit()
         return True
 
-    def forget_tunings_sql(self, qualified_name: str) -> str:
+    def forget_tunings_sql(self, qualified_name: str, reset_tables: set[str]) -> str:
+        reset = ", ".join(self._format_literal(table) for table in sorted(reset_tables))
         return (
-            f"DELETE FROM {qualified_name} WHERE table_name <> '{self._REFRESH_STATE_TABLE}' "
+            f"DELETE FROM {qualified_name} WHERE "
+            f"NOT (table_name = '{self._REFRESH_STATE_TABLE}' AND column_name NOT IN ({reset})) "
             f"AND NOT (table_name = '{self._SECTION_MARKER_TABLE}' AND tuning_type = '{self._TUNING_TYPE_RUN_KIND}')"
         )
 
     def has_refresh_marker(self) -> bool:
+        refreshed = self._refreshed_tables()
+        if not refreshed or self._ANY_TABLE_REFRESHED in refreshed:
+            return bool(refreshed)
+        tables = self._benchmark_tables()
+        return not tables or not refreshed.isdisjoint(tables)
+
+    def _refreshed_tables(self) -> set[str]:
         self.last_load_error = None
         if not self._table_exists_check():
             if self.last_load_error:
                 raise RuntimeError(f"Could not read the refresh marker: {self.last_load_error}")
-            return False
-        query_sql = self._first_row_query(
-            "SELECT configuration_hash FROM "
-            f"{self._metadata_table_name} "
+            return set()
+        query_sql = (
+            f"SELECT column_name FROM {self._metadata_table_name} "
             f"WHERE table_name = '{self._REFRESH_STATE_TABLE}' "
-            f"AND tuning_type = '{self._TUNING_TYPE_REFRESH_STATE}'"
+            f"AND tuning_type = '{self._TUNING_TYPE_REFRESH_STATE}' "
+            f"AND configuration_hash = '{self._REFRESHED_VALUE}'"
         )
         with self._managed_connection() as conn:
-            row = self._fetch_one(conn, query_sql)
-        return row is not None and _first_column(row) == self._REFRESHED_VALUE
+            return {str(_first_column(row)).lower() for row in self._fetch_all(conn, query_sql)}
 
     def _load_section_markers(self) -> dict[str, str]:
         if not self._table_exists_check():
@@ -512,6 +533,9 @@ class TuningMetadataManager:
                 "version, or no tunings have been saved yet); unique/check constraint and "
                 "platform-optimization drift cannot be detected for this database."
             )
+            return
+        if existing_markers.keys() == {self._TUNING_TYPE_RUN_KIND}:
+            result.add_error("The settings of the tuned run that used this database are not recorded; reuse is unsafe")
             return
 
         try:

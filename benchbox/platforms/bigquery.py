@@ -719,7 +719,7 @@ class BigQueryAdapter(PlatformAdapter):
             client = self._create_admin_client(**connection_config)
             dataset_id = connection_config.get("dataset", self.dataset_id)
 
-            dataset_ref = client.dataset(dataset_id)
+            dataset_ref = client.dataset(dataset_id, project=connection_config.get("project_id", self.project_id))
 
             client.delete_dataset(dataset_ref, delete_contents=True, not_found_ok=True)
 
@@ -874,7 +874,7 @@ class BigQueryAdapter(PlatformAdapter):
             return 0
 
     def _create_database_container(self, connection: Any) -> None:
-        dataset_ref = connection.dataset(self.dataset_id)
+        dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
         try:
             connection.get_dataset(dataset_ref)
             self.logger.info(f"Dataset {self.dataset_id} already exists")
@@ -1070,7 +1070,7 @@ class BigQueryAdapter(PlatformAdapter):
 
     def _lookup_target_table(self, connection: Any, table_name: str) -> tuple[str, Any, Any]:
         table_name_upper = table_name.upper()
-        dataset_ref = connection.dataset(self.dataset_id)
+        dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
         try:
             table_obj = connection.get_table(dataset_ref.table(table_name_upper))
             return table_name_upper, dataset_ref.table(table_name_upper), table_obj
@@ -1936,7 +1936,7 @@ class BigQueryAdapter(PlatformAdapter):
         }
 
         try:
-            dataset_ref = connection.dataset(self.dataset_id)
+            dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
             dataset = connection.get_dataset(dataset_ref)
 
             metadata["dataset_info"] = {
@@ -2162,7 +2162,7 @@ class BigQueryAdapter(PlatformAdapter):
         try:
             from benchbox.core.tuning.interface import TuningType
 
-            dataset_ref = connection.dataset(self.dataset_id)
+            dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
             table_ref = dataset_ref.table(table_name)
 
             try:

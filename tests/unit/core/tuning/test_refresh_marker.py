@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -146,3 +148,43 @@ def test_writing_the_marker_never_probes_a_missing_metadata_table(tmp_path: Path
     first_select = next(i for i, sql in enumerate(connection.statements) if sql.upper().startswith("SELECT"))
     first_create = next(i for i, sql in enumerate(connection.statements) if sql.upper().startswith("CREATE TABLE"))
     assert first_create < first_select
+
+
+def _manager_for(connection: sqlite3.Connection, *tables: str) -> TuningMetadataManager:
+    adapter = SQLiteAdapter(database_path=":memory:")
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: dict.fromkeys(tables))
+    return TuningMetadataManager(adapter, connection=connection)
+
+
+def test_a_refresh_counts_only_for_benchmarks_that_use_the_refreshed_tables() -> None:
+    with closing(sqlite3.connect(":memory:")) as connection:
+        assert _manager_for(connection, "ORDERS", "LINEITEM").write_refresh_marker() is True
+
+        assert _manager_for(connection, "orders", "extra").has_refresh_marker() is True
+        assert _manager_for(connection, "store_sales").has_refresh_marker() is False
+
+
+@pytest.mark.parametrize("cleared_by", ["reset", "fresh load"])
+def test_rebuilding_one_benchmark_forgets_only_its_own_refresh(cleared_by: str) -> None:
+    with closing(sqlite3.connect(":memory:")) as connection:
+        rebuilt = _manager_for(connection, "orders", "lineitem")
+        other = _manager_for(connection, "store_sales")
+        rebuilt.write_refresh_marker()
+        other.write_refresh_marker()
+
+        if cleared_by == "reset":
+            connection.execute(rebuilt.forget_tunings_sql("benchbox_tuning_metadata", {"orders", "lineitem"}))
+        else:
+            rebuilt.clear_refresh_marker()
+
+        assert rebuilt.has_refresh_marker() is False
+        assert other.has_refresh_marker() is True
+
+
+def test_a_refresh_recorded_without_table_names_counts_for_every_benchmark(tmp_path: Path) -> None:
+    manager, connection = _manager(tmp_path / "a.sqlite")
+    with closing(connection):
+        manager.write_refresh_marker()
+        connection.execute(manager.forget_tunings_sql("benchbox_tuning_metadata", {"store_sales"}))
+
+        assert _manager_for(connection, "store_sales").has_refresh_marker() is True

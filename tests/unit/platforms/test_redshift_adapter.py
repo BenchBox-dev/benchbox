@@ -605,7 +605,7 @@ class TestRedshiftAdapter:
             adapter.drop_database(database="test_db")
 
         mock_timeout.assert_called_once_with()
-        mock_admin_conn.assert_called_once_with(connect_timeout=321)
+        mock_admin_conn.assert_called_once_with(database="test_db", connect_timeout=321)
 
     def test_drop_database_retry_on_active_connection(self):
         try:
