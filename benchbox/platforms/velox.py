@@ -310,7 +310,10 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         return platform_info
 
     def _determine_overall_validation_status(self, validation_phase) -> str:
-        if {observation for observation in getattr(self, "_engine_observations", []) if observation} == {"standard"}:
+        observations = {observation for observation in getattr(self, "_engine_observations", []) if observation}
+        if self._tpcdi_hooks is not None:
+            observations = {self._tpcdi_hooks.observed_engine({}).get("observed")}
+        if observations == {"standard"}:
             message = "Velox executed no query natively; every observed plan ran on vanilla Spark"
             self.logger.error(message)
             validation_phase.validation_details = {

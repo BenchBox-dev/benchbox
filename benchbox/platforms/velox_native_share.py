@@ -6,7 +6,7 @@ import urllib.request
 from collections.abc import Callable, Sequence
 from typing import Any
 
-_NATIVE = re.compile(r"Transformer\b")
+_NATIVE = re.compile(r"Transformer\b|^(VeloxColumnar|Columnar(Union|Coalesce|CollectLimit|PartialProject|WriteFiles))")
 _PASS_THROUGH = re.compile(r"InputIteratorTransformer|WholeStageCodegenTransformer")
 _SPARK = re.compile(
     r"^((Filter|Project|HashAggregate|ObjectHashAggregate|SortAggregate|Sort|SortMergeJoin|BroadcastHashJoin|"
@@ -27,7 +27,7 @@ def http_fetch(base_url: str) -> Fetch:
     return fetch
 
 
-def executions_after(fetch: Fetch, mark: int) -> list[dict[str, Any]]:
+def _executions(fetch: Fetch) -> list[dict[str, Any]]:
     applications = fetch("")
     if len(applications) != 1:
         raise ValueError(f"expected one Spark application, found {len(applications)}")
@@ -37,13 +37,21 @@ def executions_after(fetch: Fetch, mark: int) -> list[dict[str, Any]]:
     while batch := fetch(f"{path}&offset={offset}"):
         found.extend(batch)
         offset += len(batch)
+    return found
+
+
+def executions_after(fetch: Fetch, mark: int) -> list[dict[str, Any]]:
+    found = _executions(fetch)
     if found and min(execution["id"] for execution in found) > mark + 1:
         raise ValueError("Spark no longer retains every execution of this run")
     return [execution for execution in found if execution["id"] > mark]
 
 
-def last_execution_id(fetch: Fetch) -> int:
-    return max((execution["id"] for execution in executions_after(fetch, -1)), default=-1)
+def execution_holding(fetch: Fetch, token: str) -> int:
+    for execution in reversed(_executions(fetch)):
+        if token in execution.get("planDescription", ""):
+            return execution["id"]
+    raise ValueError("it does not list this run's statements, so it may belong to another server")
 
 
 def native_share(executions: Sequence[dict[str, Any]]) -> float | None:

@@ -67,3 +67,15 @@ def test_two_results_that_differ_only_in_the_native_share_are_the_same_configura
         return {"platform": {"name": "Velox", "execution_engine": receipt}, "config": {"mode": "sql"}}
 
     assert read_requested_variant(bundle(0.77)) == read_requested_variant(bundle(0.97))
+
+
+@pytest.mark.parametrize(("plan", "found"), [("Project [benchbox-mark]", 7), ("Project [other]", None)])
+def test_a_spark_ui_that_does_not_show_this_run_is_not_measured(plan, found):
+    def fetch(path):
+        return [{"id": "app"}] if not path else [execution(7, plan=plan)] if path.endswith("offset=0") else []
+
+    if found:
+        assert share.execution_holding(fetch, "benchbox-mark") == found
+    else:
+        with pytest.raises(ValueError, match="another server"):
+            share.execution_holding(fetch, "benchbox-mark")

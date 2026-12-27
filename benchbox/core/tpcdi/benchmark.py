@@ -199,8 +199,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         (initialization, phases, visibility), self._measured_phases = self._measured_phases, None
         first, last = phases[0], phases[-1]
         try:
-            visibility.run_audit_query()
             audit_runtime.hooks.audit_starting(connection)
+            visibility.run_audit_query()
             audit_started = mono_time()
             outcome = run_audit(connection, self.source_staging_dir, latest_batch=last.batch_id, runtime=audit_runtime)
             audit_runtime.hooks.audit_finished(connection)

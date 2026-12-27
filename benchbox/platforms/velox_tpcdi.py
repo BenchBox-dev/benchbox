@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
+from uuid import uuid4
 
 from pyspark.sql import SparkSession
 
@@ -23,13 +24,13 @@ class VeloxTPCDIHooks(PySparkTPCDIHooks):
     def prepare_session(self, connection: Any) -> None:
         super().prepare_session(connection)
         if "etl" not in self._marks:
-            self._mark("etl")
+            self._mark("etl", connection)
 
     def audit_starting(self, connection: Any) -> None:
-        self._mark("audit")
+        self._mark("audit", connection)
 
     def audit_finished(self, connection: Any) -> None:
-        self._mark("end")
+        self._mark("end", connection)
 
     def visibility_session(self, connection: Any) -> HookSession:
         session = SparkSession.builder.remote(self._adapter.endpoint).create()
@@ -45,8 +46,8 @@ class VeloxTPCDIHooks(PySparkTPCDIHooks):
             executions = share.executions_after(self._fetch, self._marks["etl"])
             audit, end = self._marks["audit"], self._marks["end"]
             shares = {
-                "etl": share.native_share([e for e in executions if e["id"] <= audit]),
-                "audit": share.native_share([e for e in executions if audit < e["id"] <= end]),
+                "etl": share.native_share([e for e in executions if e["id"] < audit]),
+                "audit": share.native_share([e for e in executions if audit < e["id"] < end]),
             }
             if None in shares.values():
                 raise ValueError("Spark reported no operators for a phase")
@@ -66,8 +67,10 @@ class VeloxTPCDIHooks(PySparkTPCDIHooks):
             "observed_native_share": shares,
         }
 
-    def _mark(self, phase: str) -> None:
+    def _mark(self, phase: str, connection: Any) -> None:
+        token = f"benchbox-{phase}-{uuid4().hex}"
+        self.execute(connection, f"SELECT '{token}'")
         try:
-            self._marks[phase] = share.last_execution_id(self._fetch)
+            self._marks[phase] = share.execution_holding(self._fetch, token)
         except (OSError, ValueError) as error:
             self._unreadable = str(error)

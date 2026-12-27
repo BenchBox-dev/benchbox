@@ -31,7 +31,9 @@ runs:
     - name: Install the Spark Connect client that matches the Velox server
       if: inputs.engine == 'velox'
       shell: bash
-      run: uv pip install "pyspark[connect]==4.0.2"
+      run: |
+        uv pip install "pyspark[connect]==4.0.2"
+        echo "UV_NO_SYNC=1" >> "$GITHUB_ENV"
     - name: Authenticate to GHCR and point the compose images at it
       shell: bash
       env:
