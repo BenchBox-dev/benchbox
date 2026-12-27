@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.duckdb_paths import duckdb_path
 
 if TYPE_CHECKING:
     from benchbox.core.semi_structured.benchmark import SemiStructuredBenchmark
@@ -15,7 +16,7 @@ def load_events(
     files = benchmark.verified_files()
     threads, version = connection.execute("SELECT current_setting('threads'), version()").fetchall()[0]
     start = mono_time()
-    source = connection.read_parquet([str(path) for path in files])
+    source = connection.read_parquet([duckdb_path(path) for path in files])
     if external:
         source.create_view("events", replace=False)
     else:

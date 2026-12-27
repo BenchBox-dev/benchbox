@@ -105,6 +105,7 @@ tests/unit/scripts/test_audit_skip_xfail.py
 tests/unit/scripts/test_batch_integration.py
 tests/unit/scripts/test_batch_member_pr_refusal.py
 tests/unit/scripts/test_branch_prune_merged.py
+tests/unit/scripts/test_changed_slow_selection.py
 tests/unit/scripts/test_check_added_test_usefulness.py
 tests/unit/scripts/test_check_project_references.py
 tests/unit/scripts/test_check_uv_lock_revision.py
