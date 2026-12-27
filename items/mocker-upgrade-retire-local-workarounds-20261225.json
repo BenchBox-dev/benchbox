@@ -12,7 +12,7 @@
   "acceptance_met": [
     "Decision gate 1: the owner approves the upgrade before anything is installed. It is host-wide and affects every session that uses containers. Upstream checked #106 on container 1.5.0, so container may need upgrading too."
   ],
-  "context": "Checked 2026-12-25: mocker --version 0.7.2, container 1.1.0, latest release v0.9.10 (2026-10-28). Nothing has been tested on a newer version. mocker-compose-up-wait-ignores-healthcheck-20261205 covers the healthcheck wait: test it here first, because the upgrade may make that code change unnecessary.\n\n2026-12-26: the owner approved the upgrade (decision above), so gate 1 is met and this item is ready. Still 0.7.2. Before installing, ask the running sessions whether they use containers, including the one preparing 0.6.1 (release-v0-6-1-decision-20261220), because the upgrade could change its UAT evidence midway. Take a new backup of mcp-local-state-96d1; do not rely on the 2026-12-24 copy. While no session uses containers, also do the one live check left on uat-bring-up-start-container-service-20261205.",
+  "context": "Checked 2026-12-25: mocker --version 0.7.2, container 1.1.0, latest release v0.9.10 (2026-10-28). Nothing has been tested on a newer version. mocker-compose-up-wait-ignores-healthcheck-20261205 covers the healthcheck wait: test it here first, because the upgrade may make that code change unnecessary.\n\n2026-12-26: the owner approved the upgrade (decision above), so gate 1 is met and this item is ready. Still 0.7.2. Before installing, ask the running sessions whether they use containers, including the one preparing 0.6.1 (release-v0-6-1-decision-20261220), because the upgrade could change its UAT evidence midway. Take a new backup of mcp-local-state-96d1; do not rely on the 2026-12-24 copy. While no session uses containers, also do the one live check left on uat-bring-up-start-container-service-20261205.\n\n2026-12-27: finding F18 of the external Vector Search review concerns the staged build copy in tests/uat/mocker_launch.py. It copies the whole checkout (18,072 files, 271 MiB when counted on 2026-12-26), and after a hard kill the copy is removed by age and not by checking its owner. Preferred result here: delete staging. If the build tests show that it is still needed, file an item to copy only what the Velox image needs; docker/velox/Dockerfile runs COPY . /opt/benchbox, so it must change too. Do not optimize staging before this upgrade.\nuat-volume-listing-failure-reads-as-empty-20261227 depends on how many volume stores remain: record that in the closing note.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -82,6 +82,14 @@
       "op": "update",
       "op_id": "0ab749a8e6f5421d8728cb269941f04d",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2fa596fbf18b3969b8e05d3e",
+      "at": "2026-12-27T14:25:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4d823d7f54e341d8b7298c08890ef70a",
+      "session_id": "e3502c05b00c403ead73cb12eb2a6600"
     }
   ]
 }
