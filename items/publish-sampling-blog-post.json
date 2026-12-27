@@ -53,6 +53,15 @@
       "session": "fde84fab0b2f40749fa575198c281dfc",
       "source": "Owner choice dialog, 2026-12-23, BenchBox agent session (merge question)",
       "text": "The agent may merge the post's own publication PR into site main once every check passes, after inspecting the preview. It must stop and ask if a check fails or the text needs a change of substance. This covers no other PR, no release step and no publication before the owner sets the date."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T01:33:13Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2026-12-26, BenchBox agent session on LIMIT, Top-K and sampling",
+      "text": "Question: \"After the 0.6.1 docs are live, when do the posts go out?\" Answer: \"Ask me after the release\". Question 2 stays open for the date."
     }
   ],
   "description": "## Problem and outcome\nPublish BenchBox in Action post 11, \"LIMIT Is Not Sampling\", at https://benchbox.dev/blog/YYYY-MM-DD-limit-is-not-sampling.html once 0.6.1, the first release with the sampling queries (BenchBox-dev/BenchBox#5152, c4f185a9), is live on the site. The draft is on benchbox-site next.\n\n## Decision gates, in order\n1. Release: release-v0-6-1-decision-20261220 is done and site main's release-pin/manifest.json names a package_version of 0.6.1 or later whose core commit contains c4f185a9. The owner alone starts the release. The site's Release docs workflow then opens two pull requests that only the owner merges: the pin into next, then 'Release documentation for v0.6.1' from next into main, which carries the guides and this draft to main. If the release that ships lacks #5152, stop and ask.\n2. Date: the owner answers question 2 with a date (YYYY-MM-DD). Ask with the choice dialog once gate 1 passes. Do not infer a date.\n3. Merge: decision 5 lets the agent merge this post's PR when every check passes and the preview has been inspected. Stop and ask if a check fails, the text needs a change of substance, or the PR has to include unrelated work.\n\n## Verification rubric\nPass only with evidence for each: pin and ancestry; date recorded; all listed checks at 0 findings; preview inspected for text, chart, tables and links; required ci green on the exact merged head; deploy receipt names the merged commit; live page, chart and linked guides return 200; next contains main.\n\n## Guardrails\n- Never edit release-pin/ by hand, tag, publish a package, or prepare a release from this item.\n- Nothing enters blog/ on main before gates 1 and 2 pass. Merge on the publication date, not earlier.\n- The PR holds only the post, its chart, its queue and plan records, and the release wording and script link in the two guides.\n- If the live page is wrong, open a revert PR and tell the owner; do not patch production another way.\n- Local measurements plus cited vendor docs only; no live cloud spend.\n- Follow drafts/PUBLISHING.md and benchbox-site AGENTS.md as written at the time.",
@@ -191,6 +200,14 @@
       "op": "update",
       "op_id": "7814b7141cd1482c8c17797ec66c0a81",
       "session_id": "fcf5142f8d21442f857ba361f213079d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T01:33:13Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "3c8e68118f8442628f9559fd0e33fb32",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
