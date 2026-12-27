@@ -4,6 +4,7 @@
     "Identical tables are left alone.",
     "A table whose folder has no matching manifest is refused by name."
   ],
+  "context": "2026-12-27: ready on local branch fix/external-table-replacement-rule (c7aca292bd), stacked on PRs 5408 and 5409. Three independent review rounds; no blocker left. When the parents merge: rebase onto develop, make _select_external_sources use table_source_files, add the Databricks reuse and planning test (needs PR 5414), take PR 5407's version of the managed Spark test stubs, then open the pull request. Nothing verified live.",
   "decisions": [
     {
       "actor": "external-tables-replacement",
@@ -65,6 +66,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "44c091031f554f268465517b43a316e3",
+      "session_id": "ff70609173dd461997b97eb879dcbb75"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-27T04:46:31Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f05fff57f9d4427cafc886941b9d428a",
       "session_id": "ff70609173dd461997b97eb879dcbb75"
     }
   ]
