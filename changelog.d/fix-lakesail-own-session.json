@@ -9,7 +9,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "LakeSail accepts --platform-option table_format=delta and creates Delta tables, using an absolute spark-warehouse directory for a server on this host unless spark.sql.warehouse.dir is set; a remote server keeps its own warehouse setting."
+      "text": "LakeSail accepts --platform-option table_format=delta and creates Delta tables, using an absolute spark-warehouse directory for a server on this host unless spark.sql.warehouse.dir is set; a remote server keeps its own warehouse setting. A server in a container reached through localhost needs that directory mounted at the same absolute path."
     },
     {
       "category": "fixed",
