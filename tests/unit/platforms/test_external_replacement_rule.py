@@ -17,7 +17,7 @@ from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
 from benchbox.platforms.base.dataset_upload import MARKER_FILENAME
 from tests.unit.platforms._object_store import ObjectStore
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 REFUSED = (RuntimeError, ValueError, ConfigurationError)
 FOREIGN = "finance/orders"

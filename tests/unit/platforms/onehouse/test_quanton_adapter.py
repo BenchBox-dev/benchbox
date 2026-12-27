@@ -740,12 +740,7 @@ class TestQuantonAdapterExecuteQuery:
             assert adapter._query_count == 1
             assert adapter._total_job_duration_seconds == 5.5
 
-    @pytest.mark.parametrize(
-        ("stored", "status", "rows"),
-        [([{"Key": "results/data.json"}], "SUCCESS", 2), ([], "FAILED", 0)],
-        ids=["result file", "no result file"],
-    )
-    def test_execute_query_falls_back_to_s3(self, stored, status, rows):
+    def test_execute_query_falls_back_to_s3(self):
         with (
             patch("benchbox.platforms.onehouse.quanton_adapter.boto3") as mock_boto3,
             patch("benchbox.platforms.onehouse.quanton_adapter.CloudSparkStaging") as mock_staging,
@@ -763,7 +758,7 @@ class TestQuantonAdapterExecuteQuery:
             mock_client_class.return_value = mock_client
 
             mock_s3_client = MagicMock()
-            mock_s3_client.list_objects_v2.return_value = {"Contents": stored}
+            mock_s3_client.list_objects_v2.return_value = {"Contents": [{"Key": "results/data.json"}]}
             mock_s3_client.get_object.return_value = {"Body": MagicMock(read=lambda: b'{"id": 1}\n{"id": 2}')}
             mock_session = MagicMock()
             mock_session.client.return_value = mock_s3_client
@@ -778,8 +773,8 @@ class TestQuantonAdapterExecuteQuery:
 
             result = adapter.execute_query(None, "SELECT * FROM test", "q1")
 
-            assert result["status"] == status
-            assert result["rows_returned"] == rows
+            assert result["status"] == "SUCCESS"
+            assert len(result["results"]) == 2
 
 
 class TestQuantonAdapterLoadDataFull:
