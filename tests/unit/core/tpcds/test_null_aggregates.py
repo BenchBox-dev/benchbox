@@ -29,7 +29,7 @@ def _check(monkeypatch, family, query_id, params, spec, sql, *, float_money=Fals
                 placeholders = ", ".join(["?"] * len(rows[0]))
                 connection.executemany(f"INSERT INTO {name} VALUES ({placeholders})", rows)
             arrow = connection.execute(f"SELECT * FROM {name}").to_arrow_table()
-            if float_money:
+            if float_money and family == "pandas":
                 import pyarrow as pa
 
                 arrow = arrow.cast(

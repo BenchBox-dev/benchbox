@@ -47,7 +47,6 @@ from benchbox.platforms.dataframe.shared_loading import (
     dialect_preserves_empty_strings,
     resolve_empty_string_restore_columns,
 )
-from benchbox.platforms.dataframe.unified_frame import datafusion_average
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
     detect_data_format,
@@ -68,29 +67,6 @@ else:
     DataFusionDF = Any
     DataFusionLazyDF = Any
     DataFusionExpr = Any
-
-
-def _decimals_as_float_where_mixed(dataframes: Sequence[DataFusionLazyDF]) -> Sequence[DataFusionLazyDF]:
-    schemas = [df.schema() for df in dataframes]
-    mixed = {
-        index
-        for index in range(len(schemas[0]))
-        if any(pa.types.is_decimal(schema.field(index).type) for schema in schemas)
-        and any(pa.types.is_floating(schema.field(index).type) for schema in schemas)
-    }
-    if not mixed:
-        return dataframes
-    return [
-        df.select(
-            *(
-                col(field.name).cast(pa.float64()).alias(field.name)
-                if index in mixed and pa.types.is_decimal(field.type)
-                else col(field.name)
-                for index, field in enumerate(schema)
-            )
-        )
-        for df, schema in zip(dataframes, schemas)
-    ]
 
 
 class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusionLazyDF, DataFusionExpr]):
@@ -308,7 +284,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         return f.sum(col(column))
 
     def mean(self, column: str) -> DataFusionExpr:
-        return datafusion_average(col(column))
+        return f.avg(col(column))
 
     def count(self, column: str | None = None) -> DataFusionExpr:
         if column:
@@ -580,7 +556,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
             partition_by=partition_exprs if partition_exprs else None,
             order_by=order_exprs,
         )
-        return datafusion_average(col(column)).over(window)
+        return f.avg(col(column)).over(window)
 
     def window_count(
         self,
@@ -759,7 +735,6 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         if len(dataframes) == 1:
             return dataframes[0]
 
-        dataframes = _decimals_as_float_where_mixed(dataframes)
         result = dataframes[0]
         for df in dataframes[1:]:
             result = result.union(df)

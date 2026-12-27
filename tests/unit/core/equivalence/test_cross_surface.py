@@ -392,7 +392,7 @@ _HIDDEN_BY_ALIAS = f"SELECT name, t.grp AS val FROM {_ALIASED} ORDER BY t.val LI
 _EXPRESSION_ON_ALIAS = f"SELECT name, val // 10 AS val FROM {_ALIASED} ORDER BY val + 0 LIMIT 2"
 _BARE_ALIAS = f"SELECT val AS shown, grp AS val FROM {_ALIASED} ORDER BY val LIMIT 1"
 _OFFSET = f"SELECT name, total, base FROM {_BOUNDARY_ROWS} ORDER BY total - base LIMIT 2 OFFSET 2"
-_NULL_KEY = "SELECT name, score FROM (VALUES ('a', 1.0), ('b', NULL), ('c', NULL)) AS t(name, score) ORDER BY 2 LIMIT 2"
+_NULL_KEY = "SELECT name, score FROM (VALUES ('a', 1e0), ('b', NULL), ('c', NULL)) AS t(name, score) ORDER BY 2 LIMIT 2"
 
 
 @pytest.mark.parametrize(

@@ -38,7 +38,7 @@ def _to_pandas(result: Any) -> pd.DataFrame:
     if isinstance(result, pl.LazyFrame):
         result = result.collect()
     if isinstance(result, pl.DataFrame):
-        return result.to_pandas()
+        return result.with_columns(pl.selectors.decimal().cast(pl.Float64)).to_pandas()
     if isinstance(result, pd.DataFrame):
         return result
     raise TypeError(f"Cannot convert {type(result)} to pandas DataFrame")
@@ -529,14 +529,18 @@ def _tpch_partsupp_pandas() -> pd.DataFrame:
 
 
 def _register_all_polars(ctx):
-    ctx.register_table("nation", _tpch_nation_polars())
-    ctx.register_table("region", _tpch_region_polars())
-    ctx.register_table("customer", _tpch_customer_polars())
-    ctx.register_table("orders", _tpch_orders_polars())
-    ctx.register_table("lineitem", _tpch_lineitem_polars())
-    ctx.register_table("part", _tpch_part_polars())
-    ctx.register_table("supplier", _tpch_supplier_polars())
-    ctx.register_table("partsupp", _tpch_partsupp_polars())
+    tables = {
+        "nation": _tpch_nation_polars(),
+        "region": _tpch_region_polars(),
+        "customer": _tpch_customer_polars(),
+        "orders": _tpch_orders_polars(),
+        "lineitem": _tpch_lineitem_polars(),
+        "part": _tpch_part_polars(),
+        "supplier": _tpch_supplier_polars(),
+        "partsupp": _tpch_partsupp_polars(),
+    }
+    for name, table in tables.items():
+        ctx.register_table(name, table.with_columns(pl.selectors.float().cast(pl.Decimal(38, 6))))
 
 
 def _register_all_pandas(ctx):

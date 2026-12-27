@@ -23,7 +23,7 @@ from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-ADAPTERS = {"polars-df": PolarsDataFrameAdapter, "pandas-df": PandasDataFrameAdapter}
+ADAPTERS = {"pandas-df": PandasDataFrameAdapter}
 REFUSAL = "exact decimal arithmetic is not supported yet"
 
 
@@ -174,18 +174,22 @@ def test_layout_request_without_declared_decimals_is_decided_by_the_files(tmp_pa
     file = tmp_path / "hits.parquet"
     duckdb.sql(f"SELECT 1::{column_type} AS amount").write_parquet(str(file))
 
-    refuse_organized_parquet("polars-df", benchmark)
+    refuse_organized_parquet("pandas-df", benchmark)
     if column_type == "DOUBLE":
-        refuse_organized_parquet("polars-df", benchmark, [file])
+        refuse_organized_parquet("pandas-df", benchmark, [file])
     else:
         with pytest.raises(RunRefusedError, match=REFUSAL):
-            refuse_organized_parquet("polars-df", benchmark, [file])
+            refuse_organized_parquet("pandas-df", benchmark, [file])
 
 
-def test_datafusion_dataframe_accepts_a_sorted_request(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("platform", "adapter"),
+    [("datafusion-df", DataFusionDataFrameAdapter), ("polars-df", PolarsDataFrameAdapter)],
+)
+def test_exact_decimal_platforms_accept_a_sorted_request(tmp_path: Path, platform: str, adapter: type) -> None:
     benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path / "data", data_organization=_organization())
 
-    result = _run("datafusion-df", benchmark, DataFusionDataFrameAdapter())
+    result = _run(platform, benchmark, adapter())
 
     assert {query["status"] for query in result.query_results} == {"SUCCESS"}
 
@@ -199,12 +203,12 @@ def test_only_platforms_without_exact_decimals_are_refused() -> None:
         except RunRefusedError:
             refused.add(platform)
 
-    assert refused == {"polars-df", "pandas-df"}
+    assert refused == {"pandas-df"}
 
 
 def test_tpcdi_source_file_requests_are_left_to_tpcdi(monkeypatch: pytest.MonkeyPatch) -> None:
     benchmark = TPCDI(scale_factor=3)
     monkeypatch.setenv(DATA_ORGANIZATION_ENV, '{"parts": 2, "output_format": "text"}')
 
-    assert refuse_organized_parquet("polars-df", benchmark) is None
-    assert refuse_organized_parquet("polars-df", benchmark._impl) is None
+    assert refuse_organized_parquet("pandas-df", benchmark) is None
+    assert refuse_organized_parquet("pandas-df", benchmark._impl) is None

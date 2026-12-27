@@ -9,7 +9,10 @@ import logging
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import pyarrow as pa
 
 try:
     import polars as pl
@@ -56,6 +59,24 @@ else:
     PolarsDF = Any
     PolarsLazyDF = Any
     PolarsExpr = Any
+
+
+_DECIMAL_DIGITS = 38
+_DIGITS_FOR_LARGE_SUMS = 12
+
+
+def exact_product_type(precision: int, scale: int) -> Any:
+    whole_digits = precision - scale + _DIGITS_FOR_LARGE_SUMS
+    return pl.Decimal(_DECIMAL_DIGITS, max(scale, min(3 * scale, _DECIMAL_DIGITS - whole_digits)))
+
+
+def widen_decimals(frame: PolarsLazyDF) -> PolarsLazyDF:
+    types = {
+        name: exact_product_type(dtype.precision, dtype.scale)
+        for name, dtype in frame.collect_schema().items()
+        if isinstance(dtype, pl.Decimal)
+    }
+    return frame.cast(types) if types else frame
 
 
 _STREAMING_PLAN_MARK = "streaming engine node"
@@ -294,7 +315,9 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
         null_marker: str | None = None,
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
+        decimal_columns: dict[str, pa.Decimal128Type] | None = None,
     ) -> PolarsLazyDF:
+        decimal_columns = decimal_columns or {}
         scan_kwargs: dict[str, Any] = {
             "separator": delimiter,
             "has_header": has_header,
@@ -309,15 +332,18 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
 
         if column_names:
             scan_kwargs["new_columns"] = column_names
-        if temporal_columns:
-            scan_kwargs["schema_overrides"] = {
-                name: pl.Date if normalized_type == "date32" else pl.Datetime("us")
-                for name, normalized_type in temporal_columns.items()
-            }
+        overrides: dict[str, Any] = dict.fromkeys(decimal_columns, pl.String)
+        for name, normalized_type in (temporal_columns or {}).items():
+            overrides[name] = pl.Date if normalized_type == "date32" else pl.Datetime("us")
+        if overrides:
+            scan_kwargs["schema_overrides"] = overrides
 
-        lf = pl.scan_csv(path, glob=False, **scan_kwargs)
-
-        return lf
+        frame = pl.scan_csv(path, glob=False, **scan_kwargs)
+        if not decimal_columns:
+            return frame
+        missing = dict.fromkeys(("", null_marker or ""))
+        types = {name: exact_product_type(kind.precision, kind.scale) for name, kind in decimal_columns.items()}
+        return frame.with_columns(pl.col(*types).replace(missing)).cast(types)
 
     def read_parquet(self, path: Path) -> PolarsLazyDF:
         scan_kwargs: dict[str, Any] = reader_rechunk_option("scan_parquet", self.rechunk)
@@ -332,13 +358,13 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
         if cat_cols:
             lf = lf.with_columns([pl.col(c).cast(pl.String) for c in cat_cols])
 
-        return lf
+        return widen_decimals(lf)
 
     def _load_hive_parquet_files(self, file_paths: list[Path], column_types: dict[str, str]) -> PolarsLazyDF:
         frame = scan_hive_parquet(file_paths, column_types, rechunk=self.rechunk, n_rows=self.n_rows)
         if frame is None:
             raise ValueError(f"No declared types for the partition columns of {file_paths[0]}")
-        return frame
+        return widen_decimals(frame)
 
     def collect(self, df: PolarsLazyDF) -> PolarsDF:
         if isinstance(df, pl.LazyFrame):
@@ -371,7 +397,7 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
     def _concat_dataframes(self, dfs: list[PolarsLazyDF]) -> PolarsLazyDF:
         if len(dfs) == 1:
             return dfs[0]
-        return pl.concat(dfs)
+        return pl.concat(dfs, how="vertical_relaxed")
 
     def _get_first_row(self, df: PolarsDF) -> tuple | None:
         if isinstance(df, pl.LazyFrame):
@@ -707,7 +733,7 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
             raise ValueError("At least one DataFrame required for union")
         if len(dataframes) == 1:
             return dataframes[0]
-        return pl.concat(list(dataframes))
+        return pl.concat(list(dataframes), how="vertical_relaxed")
 
     def rename_columns(self, df: PolarsLazyDF, mapping: dict[str, str]) -> PolarsLazyDF:
         return df.rename(mapping)

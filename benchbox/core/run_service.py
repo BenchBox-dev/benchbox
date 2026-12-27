@@ -57,7 +57,7 @@ def refuse_unsupported_run(
         raise RunRefusedError(message)
 
 
-_INEXACT_DECIMAL_DATAFRAMES = {"polars": "Polars", "pandas": "Pandas"}
+_INEXACT_DECIMAL_DATAFRAMES = {"pandas": "Pandas"}
 
 
 def refuse_organized_parquet(platform: object, benchmark: Any, data_paths: Iterable[object] = ()) -> None:

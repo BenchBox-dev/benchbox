@@ -258,7 +258,7 @@ def polars_ctx():
     adapter = PolarsDataFrameAdapter()
     ctx = adapter.create_context()
     for name, df in _create_tpch_test_data().items():
-        ctx.register_table(name, df)
+        ctx.register_table(name, df.with_columns(pl.selectors.float().cast(pl.Decimal(38, 6))))
     return ctx
 
 

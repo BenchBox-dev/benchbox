@@ -285,7 +285,7 @@ def test_native_datafusion_arrow_collection_uses_shared_scalar_and_column_order_
     context = SessionContext()
     actual = context.sql("SELECT 7::BIGINT AS z, NULL::VARCHAR AS a, 12.34::DECIMAL(8,2) AS amount")
     table = pa.Table.from_batches(actual.collect(), schema=actual.schema())
-    assert materialize_rows(table) == [(7, None, 12.34)]
+    assert materialize_rows(table) == [(7, None, Decimal("12.34"))]
     empty = context.sql("SELECT 7::BIGINT AS z WHERE false")
     assert materialize_rows(pa.Table.from_batches(empty.collect(), schema=empty.schema())) == []
 

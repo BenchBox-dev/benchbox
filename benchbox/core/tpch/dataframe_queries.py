@@ -151,6 +151,10 @@ def get_tpch_parameters(query_id: int) -> dict[str, Any]:
     return params
 
 
+def exact_share(total: Any, fraction: float) -> Decimal:
+    return Decimal(total) * Decimal(str(fraction))
+
+
 def q1_expression_impl(ctx: DataFrameContext) -> Any:
     lineitem = ctx.get_table("lineitem")
     col = ctx.col
@@ -673,7 +677,7 @@ def q11_expression_impl(ctx: DataFrameContext) -> Any:
     )
 
     total_value = ctx.scalar(nation_stock.select(col("value").sum().alias("total")))
-    threshold = float(total_value) * fraction
+    threshold = exact_share(total_value, fraction)
 
     return (
         nation_stock.group_by("ps_partkey")
@@ -701,13 +705,9 @@ def q15_expression_impl(ctx: DataFrameContext) -> Any:
 
     max_revenue = ctx.scalar(revenue.select(col("total_revenue").max().alias("max_rev")))
 
-    if isinstance(max_revenue, Decimal):
-        tolerance = 0
-    else:
-        tolerance = abs(max_revenue) * 1e-9 if max_revenue else 1e-9
     return (
         supplier.join(revenue, left_on="s_suppkey", right_on="supplier_no")
-        .filter((col("total_revenue") - lit(max_revenue)).abs() <= lit(tolerance))
+        .filter(col("total_revenue") == lit(max_revenue))
         .select("s_suppkey", "s_name", "s_address", "s_phone", "total_revenue")
         .sort("s_suppkey")
     )

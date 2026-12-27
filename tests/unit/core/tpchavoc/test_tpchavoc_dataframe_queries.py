@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
@@ -858,7 +859,7 @@ class TestQ14v8Regression:
         assert_frame_equal(v8, v1, check_exact=False, atol=1e-6)
 
 
-class TestQ15MaxRevenueTolerance:
+class TestQ15MaxRevenue:
     @pytest.fixture
     def q15_context(self):
         ctx = PolarsDataFrameAdapter().create_context()
@@ -878,8 +879,8 @@ class TestQ15MaxRevenueTolerance:
             pl.DataFrame(
                 {
                     "l_suppkey": [1, 2, 3],
-                    "l_extendedprice": [100.0, 400.0, 250.0],
-                    "l_discount": [0.0, 0.0, 0.0],
+                    "l_extendedprice": [Decimal("400.00"), Decimal("400.01"), Decimal("400.00")],
+                    "l_discount": [Decimal("0.00")] * 3,
                     "l_shipdate": [date(1996, 2, 1)] * 3,
                 }
             ).lazy(),
@@ -887,10 +888,9 @@ class TestQ15MaxRevenueTolerance:
         return ctx
 
     @pytest.mark.parametrize("variant_id", range(2, 11))
-    def test_expression_variants_keep_top_supplier_when_max_differs_by_rounding(self, q15_context, variant_id) -> None:
-        exact_scalar = q15_context.scalar
-        q15_context.scalar = lambda df, column=None: exact_scalar(df, column) * (1 + 5e-13)
-
+    def test_expression_variants_keep_only_the_supplier_with_exactly_the_top_revenue(
+        self, q15_context, variant_id
+    ) -> None:
         result = _collect_frame(get_query(f"Q15v{variant_id}").expression_impl(q15_context))
 
         assert result.height == 1

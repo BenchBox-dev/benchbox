@@ -141,53 +141,49 @@ def _unwrap_unified_expr(value: Any) -> Any:
     return value
 
 
-def _resolve_datafusion_value(value: Any, frame: Any) -> Any:
-    while (
-        frame is not None
-        and isinstance(value, _DataFusionDeferredOperations)
-        and value._datafusion_resolver is not None
-    ):
-        value = value._datafusion_resolver(frame)
+def _resolve_for_frame(value: Any, frame: Any) -> Any:
+    while frame is not None and isinstance(value, _DeferredOperations) and value._frame_resolver is not None:
+        value = value._frame_resolver(frame)
     if isinstance(value, tuple):
-        return tuple(_resolve_datafusion_value(item, frame) for item in value)
+        return tuple(_resolve_for_frame(item, frame) for item in value)
     if isinstance(value, list):
-        return [_resolve_datafusion_value(item, frame) for item in value]
+        return [_resolve_for_frame(item, frame) for item in value]
     if isinstance(value, dict):
-        return {key: _resolve_datafusion_value(item, frame) for key, item in value.items()}
+        return {key: _resolve_for_frame(item, frame) for key, item in value.items()}
     return value
 
 
-def _has_datafusion_resolver(value: Any) -> bool:
-    if isinstance(value, _DataFusionDeferredOperations):
-        return value._datafusion_resolver is not None
+def _has_frame_resolver(value: Any) -> bool:
+    if isinstance(value, _DeferredOperations):
+        return value._frame_resolver is not None
     if isinstance(value, (tuple, list)):
-        return any(_has_datafusion_resolver(item) for item in value)
+        return any(_has_frame_resolver(item) for item in value)
     if isinstance(value, dict):
-        return any(_has_datafusion_resolver(item) for item in value.values())
+        return any(_has_frame_resolver(item) for item in value.values())
     return False
 
 
-def _defer_datafusion_operation(operation: Callable[..., Any]) -> Callable[..., Any]:
+def _defer_operation(operation: Callable[..., Any]) -> Callable[..., Any]:
     @wraps(operation)
     def apply(*args: Any, **kwargs: Any) -> Any:
         result = operation(*args, **kwargs)
         if (
-            isinstance(result, _DataFusionDeferredOperations)
+            isinstance(result, _DeferredOperations)
             and all(result is not argument for argument in args)
-            and (_has_datafusion_resolver(args) or _has_datafusion_resolver(kwargs))
+            and (_has_frame_resolver(args) or _has_frame_resolver(kwargs))
         ):
-            captured_args = _resolve_datafusion_value(args, None)
-            captured_kwargs = _resolve_datafusion_value(kwargs, None)
-            result._datafusion_resolver = lambda frame: operation(
-                *_resolve_datafusion_value(captured_args, frame), **_resolve_datafusion_value(captured_kwargs, frame)
+            captured_args = _resolve_for_frame(args, None)
+            captured_kwargs = _resolve_for_frame(kwargs, None)
+            result._frame_resolver = lambda frame: operation(
+                *_resolve_for_frame(captured_args, frame), **_resolve_for_frame(captured_kwargs, frame)
             )
         return result
 
     return apply
 
 
-class _DataFusionDeferredOperations:
-    _datafusion_resolver: Callable[[Any], Any] | None = None
+class _DeferredOperations:
+    _frame_resolver: Callable[[Any], Any] | None = None
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -198,29 +194,45 @@ class _DataFusionDeferredOperations:
                 setattr(
                     cls,
                     name,
-                    property(_defer_datafusion_operation(member.fget), member.fset, member.fdel, member.__doc__),
+                    property(_defer_operation(member.fget), member.fset, member.fdel, member.__doc__),
                 )
             elif callable(member):
-                setattr(cls, name, _defer_datafusion_operation(member))
+                setattr(cls, name, _defer_operation(member))
 
 
-def _bind_datafusion_arguments(operation: Callable[..., Any]) -> Callable[..., Any]:
+def _bind_arguments(operation: Callable[..., Any]) -> Callable[..., Any]:
     @wraps(operation)
     def apply(self: Any, *args: Any, **kwargs: Any) -> Any:
         frame = self._source_df if isinstance(self, UnifiedGroupBy) else self._df
-        if _is_datafusion_df(frame):
-            args = _resolve_datafusion_value(args, frame)
-            kwargs = _resolve_datafusion_value(kwargs, frame)
-        return operation(self, *args, **kwargs)
+        return operation(self, *_resolve_for_frame(args, frame), **_resolve_for_frame(kwargs, frame))
 
     return apply
 
 
-def datafusion_average(expr: Any, **kwargs: Any) -> Any:
-    import pyarrow as pa
-    from datafusion import functions as df_f
+def _is_decimal(frame: Any, expr: Any) -> bool:
+    column = frame.select(expr.alias("__type__"))
+    if _is_polars_df(frame):
+        dtype = column.collect_schema().dtypes()[0]
+    elif _is_pyspark_df(frame):
+        dtype = column.schema[0].dataType
+    else:
+        dtype = column.schema()[0].type
+    return str(dtype).lower().startswith("decimal")
 
-    return df_f.avg(expr.cast(pa.float64()), **kwargs)
+
+def exact_average(value: Any, average: UnifiedExpr, total: UnifiedExpr, count: UnifiedExpr) -> UnifiedExpr:
+    def resolve(frame: Any) -> UnifiedExpr:
+        return _decimal_average(total, count) if _is_decimal(frame, value) else UnifiedExpr(average.native)
+
+    average._frame_resolver = resolve
+    return average
+
+
+def _decimal_average(total: UnifiedExpr, count: UnifiedExpr) -> UnifiedExpr:
+    quotient = total.cast_float64()._expr / count.cast_float64()._expr
+    average = UnifiedExpr(quotient.fill_nan(None) if _is_polars_expr(quotient) else quotient)
+    average._average_parts = (total, count)
+    return average
 
 
 def _datafusion_division(numerator: Any, denominator: Any) -> UnifiedExpr:
@@ -234,8 +246,8 @@ def _datafusion_division(numerator: Any, denominator: Any) -> UnifiedExpr:
         import pyarrow as pa
         from datafusion import functions as df_f
 
-        left = native(numerator if frame is None else _resolve_datafusion_value(numerator, frame))
-        right = native(denominator if frame is None else _resolve_datafusion_value(denominator, frame))
+        left = native(numerator if frame is None else _resolve_for_frame(numerator, frame))
+        right = native(denominator if frame is None else _resolve_for_frame(denominator, frame))
         divisor = df_f.nullif(right, df_f.cast_to_type(df_lit(0), right))
         quotient = left / divisor
         if frame is not None:
@@ -247,11 +259,11 @@ def _datafusion_division(numerator: Any, denominator: Any) -> UnifiedExpr:
         return UnifiedExpr(quotient)
 
     result = build()
-    result._datafusion_resolver = build
+    result._frame_resolver = build
     return result
 
 
-class UnifiedStrExpr(_DataFusionDeferredOperations):
+class UnifiedStrExpr(_DeferredOperations):
     def __init__(self, expr: Any, is_pyspark: bool, is_datafusion: bool = False) -> None:
         self._expr = expr
         self._is_pyspark = is_pyspark
@@ -421,7 +433,7 @@ class UnifiedStrExpr(_DataFusionDeferredOperations):
         return UnifiedExpr(self._expr.str.len_chars())
 
 
-class UnifiedListExpr(_DataFusionDeferredOperations):
+class UnifiedListExpr(_DeferredOperations):
     def __init__(
         self,
         expr: Any,
@@ -586,7 +598,7 @@ class UnifiedListExpr(_DataFusionDeferredOperations):
         return UnifiedExpr(self._expr.alias(name))
 
 
-class UnifiedMapExpr(_DataFusionDeferredOperations):
+class UnifiedMapExpr(_DeferredOperations):
     def __init__(self, expr: Any, is_pyspark: bool, is_datafusion: bool) -> None:
         self._expr = expr
         self._is_pyspark = is_pyspark
@@ -626,7 +638,7 @@ class UnifiedMapExpr(_DataFusionDeferredOperations):
         raise NotImplementedError("Map operations not supported on Polars (no native Map dtype)")
 
 
-class UnifiedDtExpr(_DataFusionDeferredOperations):
+class UnifiedDtExpr(_DeferredOperations):
     def __init__(self, expr: Any, is_pyspark: bool, is_datafusion: bool = False) -> None:
         self._expr = expr
         self._is_pyspark = is_pyspark
@@ -733,7 +745,7 @@ class UnifiedDtExpr(_DataFusionDeferredOperations):
             import pyarrow as pa
             from datafusion import functions as df_f, lit as df_lit
 
-            subject = self if frame is None else _resolve_datafusion_value(self, frame)
+            subject = self if frame is None else _resolve_for_frame(self, frame)
             expr = subject._expr
             if frame is not None and pa.types.is_integer(
                 frame.select(expr.alias("__total_days_type__")).schema()[0].type
@@ -742,11 +754,11 @@ class UnifiedDtExpr(_DataFusionDeferredOperations):
             return UnifiedExpr((df_f.extract("epoch", expr) / df_lit(86400)).cast(pa.int64()))
 
         result = build()
-        result._datafusion_resolver = build
+        result._frame_resolver = build
         return result
 
 
-class UnifiedStructExpr(_DataFusionDeferredOperations):
+class UnifiedStructExpr(_DeferredOperations):
     def __init__(self, expr: Any, is_pyspark: bool = False, is_datafusion: bool = False) -> None:
         self._expr = expr
         self._is_pyspark = is_pyspark
@@ -760,7 +772,9 @@ class UnifiedStructExpr(_DataFusionDeferredOperations):
         return UnifiedExpr(self._expr.struct.field(name))
 
 
-class UnifiedExpr(_DataFusionDeferredOperations):
+class UnifiedExpr(_DeferredOperations):
+    _average_parts: tuple[UnifiedExpr, UnifiedExpr] | None = None
+
     def __init__(
         self,
         expr: Any,
@@ -883,12 +897,13 @@ class UnifiedExpr(_DataFusionDeferredOperations):
     def __truediv__(self, other: Any) -> UnifiedExpr:
         if self._is_datafusion:
             return _datafusion_division(self, other)
-        return UnifiedExpr(self._expr / self._unwrap(other))
+        divisor = other.cast_float64() if isinstance(other, UnifiedExpr) else other
+        return UnifiedExpr(self.cast_float64()._expr / self._unwrap(divisor))
 
     def __rtruediv__(self, other: Any) -> UnifiedExpr:
         if self._is_datafusion:
             return _datafusion_division(other, self)
-        return UnifiedExpr(self._unwrap(other) / self._expr)
+        return UnifiedExpr(self._unwrap(other) / self.cast_float64()._expr)
 
     def floordiv(self, other: Any) -> UnifiedExpr:
         divisor = self._unwrap(other)
@@ -978,15 +993,14 @@ class UnifiedExpr(_DataFusionDeferredOperations):
         if self._is_datafusion:
             from datafusion import functions as df_f
 
-            aggregate = datafusion_average if datafusion_name == "avg" else getattr(df_f, datafusion_name)
-            return UnifiedExpr(aggregate(self._expr))
+            return UnifiedExpr(getattr(df_f, datafusion_name)(self._expr))
         return UnifiedExpr(getattr(self._expr, polars_name)())
 
     def sum(self) -> UnifiedExpr:
         return self._apply_aggregation("sum", "sum", "sum")
 
     def mean(self) -> UnifiedExpr:
-        return self._apply_aggregation("avg", "avg", "mean")
+        return exact_average(self._expr, self._apply_aggregation("avg", "avg", "mean"), self.sum(), self.count())
 
     def avg(self) -> UnifiedExpr:
         return self.mean()
@@ -1058,7 +1072,7 @@ class UnifiedExpr(_DataFusionDeferredOperations):
             from datafusion import functions as df_f, lit as df_lit
 
             return UnifiedExpr(df_f.round(self._expr, df_lit(decimals)))
-        return UnifiedExpr(self._expr.round(decimals))
+        return UnifiedExpr(self._expr.round(decimals, mode="half_away_from_zero"))
 
     def floor(self) -> UnifiedExpr:
         if self._is_pyspark:
@@ -1209,6 +1223,11 @@ class UnifiedExpr(_DataFusionDeferredOperations):
             fill_value = value._expr if isinstance(value, UnifiedExpr) else F.lit(value)
             return UnifiedExpr(F.coalesce(self._expr, fill_value))
         fill_value = value._expr if isinstance(value, UnifiedExpr) else value
+        if self._is_datafusion:
+            from datafusion import functions as df_f, lit as df_lit
+
+            fill_value = fill_value if _is_datafusion_expr(fill_value) else df_lit(fill_value)
+            return UnifiedExpr(df_f.coalesce(self._expr, fill_value))
         return UnifiedExpr(self._expr.fill_null(fill_value))
 
     def is_between(self, low: Any, high: Any) -> UnifiedExpr:
@@ -1239,6 +1258,9 @@ class UnifiedExpr(_DataFusionDeferredOperations):
         partition_by: str | list[str],
         order_by: str | None = None,
     ) -> UnifiedExpr:
+        if self._average_parts is not None:
+            total, count = self._average_parts
+            return _decimal_average(total.over(partition_by, order_by), count.over(partition_by, order_by))
         partition_cols = [partition_by] if isinstance(partition_by, str) else list(partition_by)
 
         if self._is_pyspark:
@@ -1284,7 +1306,7 @@ class UnifiedExpr(_DataFusionDeferredOperations):
             return UnifiedExpr(F.max(self._expr))
         if self._is_datafusion:
             return _DataFusionDeferredCumulative(self._expr, "max")
-        return UnifiedExpr(self._expr.cum_max())
+        return UnifiedExpr(self._expr.cum_max().forward_fill())
 
     def cum_min(self) -> UnifiedExpr:
         if self._is_pyspark:
@@ -1548,7 +1570,7 @@ class _DataFusionDeferredFilter(UnifiedExpr):
     def _apply_filtered_agg(self, name: str, *args: Any, **kwargs: Any) -> UnifiedExpr:
         from datafusion import functions as df_f
 
-        aggregate = datafusion_average if name == "avg" else getattr(df_f, name)
+        aggregate = getattr(df_f, name)
         return UnifiedExpr(aggregate(self._unfiltered_expr, *args, filter=self._filter_condition, **kwargs))
 
     def sum(self) -> UnifiedExpr:
@@ -1558,7 +1580,7 @@ class _DataFusionDeferredFilter(UnifiedExpr):
         return self._apply_filtered_agg("count")
 
     def mean(self) -> UnifiedExpr:
-        return self._apply_filtered_agg("avg")
+        return exact_average(self._unfiltered_expr, self._apply_filtered_agg("avg"), self.sum(), self.count())
 
     def avg(self) -> UnifiedExpr:
         return self.mean()
@@ -1630,7 +1652,7 @@ for _name, _member in tuple(vars(UnifiedExpr).items()):
         setattr(_DataFusionDeferredFilter, _name, _reject_unfiltered_operation(_name))
 
 
-class UnifiedWhenThen(_DataFusionDeferredOperations):
+class UnifiedWhenThen(_DeferredOperations):
     def __init__(self, when_builder: Any, platform: str, when_pairs: list | None = None) -> None:
         self._when_builder = when_builder
         self._platform = platform
@@ -1672,7 +1694,7 @@ class UnifiedWhenThen(_DataFusionDeferredOperations):
         return UnifiedExpr(self._when_builder.otherwise(val))
 
 
-class UnifiedWhen(_DataFusionDeferredOperations):
+class UnifiedWhen(_DeferredOperations):
     def __init__(
         self, when_builder: Any, platform: str, when_pairs: list | None = None, chain: Any | None = None
     ) -> None:
@@ -1749,7 +1771,7 @@ class UnifiedGroupBy(Generic[DF, Expr]):
         self._adapter = adapter
         self._source_df = source_df
 
-    @_bind_datafusion_arguments
+    @_bind_arguments
     def agg(self, *exprs: Expr) -> UnifiedLazyFrame:
         if len(exprs) == 1 and isinstance(exprs[0], list):
             exprs = tuple(exprs[0])
@@ -1958,7 +1980,7 @@ def _prepare_join_items(df, items: list, side: str) -> tuple[Any, list[str], lis
     join_cols: list[str] = []
     temp_cols: list[str] = []
     for i, item in enumerate(items):
-        item = _resolve_datafusion_value(item, df)
+        item = _resolve_for_frame(item, df)
         if isinstance(item, UnifiedExpr):
             temp_col = f"__{side}_join_key_{i}__"
             df = df.with_column(temp_col, item.native)
@@ -2437,7 +2459,7 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
             result, temp_cols_left, temp_cols_right, right_join_key_renames, is_outer_join, suffix
         )
 
-    @_bind_datafusion_arguments
+    @_bind_arguments
     def group_by(self, *columns: str | Expr | list) -> UnifiedGroupBy:
         if len(columns) == 1 and isinstance(columns[0], list):
             columns = tuple(columns[0])
@@ -2457,13 +2479,13 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
 
         return UnifiedGroupBy(grouped, col_list, self._adapter, self._df)
 
-    @_bind_datafusion_arguments
+    @_bind_arguments
     def filter(self, condition: Expr) -> UnifiedLazyFrame:
         native_condition = condition.native if isinstance(condition, UnifiedExpr) else condition
         result = self._df.filter(native_condition)
         return UnifiedLazyFrame(result, self._adapter)
 
-    @_bind_datafusion_arguments
+    @_bind_arguments
     def select(self, *columns: str | Expr | list) -> UnifiedLazyFrame:
         if len(columns) == 1 and isinstance(columns[0], list):
             columns = tuple(columns[0])
@@ -2486,7 +2508,7 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
 
         return any(_datafusion_expr_has_aggregate(expr) for expr in exprs)
 
-    @_bind_datafusion_arguments
+    @_bind_arguments
     def with_columns(self, *exprs: Expr | list) -> UnifiedLazyFrame:
         if len(exprs) == 1 and isinstance(exprs[0], list):
             exprs = tuple(exprs[0])
@@ -2534,20 +2556,12 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
 
     def mean(self) -> UnifiedLazyFrame:
         if _is_pyspark_df(self._df):
-            from pyspark.sql import functions as F
-
-            mean_exprs = [F.avg(F.col(c)).alias(c) for c in self._df.columns]
-            result = self._df.agg(*mean_exprs)
-        elif _is_polars_df(self._df):
-            result = self._df.mean()
+            from pyspark.sql.functions import col
         elif _is_datafusion_df(self._df):
-            schema_fields = [field.name for field in self._df.schema()]
-            mean_exprs = [datafusion_average(df_col(c)).alias(c) for c in schema_fields]
-            result = self._df.aggregate([], mean_exprs)
+            col = df_col
         else:
-            result = self._df.mean()
-
-        return UnifiedLazyFrame(result, self._adapter)
+            from polars import col
+        return self.select(*(UnifiedExpr(col(name)).mean().alias(name) for name in self.columns))
 
     def agg(self, *exprs: Expr | list) -> UnifiedLazyFrame:
         return self.select(*exprs)
@@ -2589,7 +2603,7 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
     def distinct(self) -> UnifiedLazyFrame:
         return self.unique()
 
-    @_bind_datafusion_arguments
+    @_bind_arguments
     def sort(
         self,
         by: str | list[str] | list[tuple[str, str]],
@@ -2694,26 +2708,15 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
                 value_name=value_name,
             )
         elif _is_pyspark_df(self._df):
-            from pyspark.sql import functions as F
-
-            stack_args = [F.lit(len(value_vars))]
-            for var in value_vars:
-                stack_args.extend([F.lit(var), F.col(var)])
-            stack_expr = F.expr(
-                f"stack({len(value_vars)}, "
-                + ", ".join(f"'{v}', `{v}`" for v in value_vars)
-                + f") as ({variable_name}, {value_name})"
-            )
-            result = self._df.select(*id_vars, stack_expr)
+            result = self._df.unpivot(id_vars, value_vars, variable_name, value_name)
         elif _is_datafusion_df(self._df):
-            import pyarrow as pa
             from datafusion import lit as df_lit
 
             frames = []
             for var in value_vars:
                 select_exprs = [df_col(c) for c in id_vars]
                 select_exprs.append(df_lit(var).alias(variable_name))
-                select_exprs.append(df_col(var).cast(pa.float64()).alias(value_name))
+                select_exprs.append(df_col(var).alias(value_name))
                 frames.append(self._df.select(*select_exprs))
             result = frames[0]
             for frame in frames[1:]:

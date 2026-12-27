@@ -13,6 +13,7 @@ from benchbox.core.dataframe.pandas_ops import where as pandas_where
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 from benchbox.core.datavault.dataframe_queries.parameters import get_parameters
 from benchbox.core.datavault.dataframe_queries.registry import register_query
+from benchbox.core.tpch.dataframe_queries import exact_share
 
 _AUDIT_COLUMNS = ("load_dts", "record_source", "load_end_dts", "hashdiff")
 
@@ -786,7 +787,7 @@ def q11_expression_impl(ctx: DataFrameContext) -> Any:
     df = df.with_columns((col("ps_supplycost") * col("ps_availqty")).alias("stock_value"))
 
     total = df.agg(col("stock_value").sum().alias("total_value"))
-    threshold = ctx.scalar(total, "total_value") * fraction
+    threshold = exact_share(ctx.scalar(total, "total_value"), fraction)
 
     by_part = df.group_by("p_partkey").agg(
         col("stock_value").sum().alias("value"),

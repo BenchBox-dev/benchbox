@@ -182,7 +182,7 @@ def test_rollup_ranks_match_generated_sql_on_nullable_sales(backend, query_id, e
         assert Counter(actual) == Counter(expected)
 
 
-@pytest.mark.parametrize("backend", ["polars", "pandas", "datafusion", "datafusion_decimal"])
+@pytest.mark.parametrize("backend", ["polars", "pandas", "datafusion"])
 @pytest.mark.parametrize("scenario", ["tie", "quantity", "empty"])
 def test_q67_ranks_decimal_sales_ties_before_display_conversion(backend, scenario, tpcds_benchmark):
     from decimal import Decimal
@@ -236,14 +236,13 @@ def test_q67_ranks_decimal_sales_ties_before_display_conversion(backend, scenari
         detail = [row for row in expected if row[7] is not None]
         assert len(detail) == 2
         assert {row[9] for row in detail} == {3}
-    if backend != "datafusion_decimal":
+    if backend == "pandas":
         sales = tables["store_sales"]
         tables["store_sales"] = sales.set_column(3, "ss_sales_price", sales.column("ss_sales_price").cast(pa.float64()))
-    execution_backend = "datafusion" if backend == "datafusion_decimal" else backend
-    ctx = _context(execution_backend, tables)
+    ctx = _context(backend, tables)
     family = "pandas" if backend == "pandas" else "expression"
     with parameter_overrides({67: ADAPTERS[67](logged)}):
-        actual = _rows(getattr(queries, f"q67_{family}_impl")(ctx), execution_backend)
+        actual = _rows(getattr(queries, f"q67_{family}_impl")(ctx), backend)
     assert [row[:8] + row[9:] for row in actual] == [row[:8] + row[9:] for row in expected]
     from benchbox.core.equivalence.cross_surface import get_gate
 

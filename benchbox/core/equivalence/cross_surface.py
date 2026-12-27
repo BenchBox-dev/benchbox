@@ -6,6 +6,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 from importlib import resources
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -672,6 +673,13 @@ def _validate_sample(query_id: str, reference: list[tuple], candidate: list[tupl
         raise ValidationError(f"Q{query_id}: {exc}") from exc
 
 
+def _float_for_decimal(reference: list[tuple], candidate: list[tuple]) -> str | None:
+    for index, (exact, returned) in enumerate(zip(zip(*reference), zip(*candidate))):
+        if any(isinstance(value, Decimal) for value in exact) and any(isinstance(value, float) for value in returned):
+            return f"column {index} returns a float where the reference returns a decimal"
+    return None
+
+
 def find_cross_surface_divergences(
     connection: Any,
     *,
@@ -753,6 +761,8 @@ def find_cross_surface_divergences(
                     return
                 _validate_limited_result(validator, connection, sql, reference, candidate, query_id, order_by)
                 violation = _plan_order_violation(plan, candidate) if plan is not None else None
+                if violation is None and _BACKEND_FAMILIES.get(backend, backend) == "expression":
+                    violation = _float_for_decimal(reference, candidate)
                 if violation is not None:
                     raise ValidationError(f"Q{query_id}: {violation}")
 
@@ -822,9 +832,7 @@ def _dtype_category(dtype: Any) -> str:
 
 
 def _dtype_categories_equivalent(reference: str, candidate: str) -> bool:
-    if reference == candidate:
-        return True
-    return reference == "decimal" and candidate == "float"
+    return reference == candidate
 
 
 def _frame_polars_categories(result: Any) -> list[str] | None:

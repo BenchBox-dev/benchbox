@@ -289,12 +289,6 @@ class TestContextStandaloneAggFunctions:
         expr = ctx.sum("amount")
         assert isinstance(expr, UnifiedExpr)
 
-    def test_mean(self):
-        adapter = CoverageExpressionAdapter()
-        ctx = adapter.create_context()
-        expr = ctx.mean("amount")
-        assert isinstance(expr, UnifiedExpr)
-
     def test_std(self):
         adapter = CoverageExpressionAdapter()
         ctx = adapter.create_context()

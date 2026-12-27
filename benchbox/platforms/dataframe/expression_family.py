@@ -43,8 +43,8 @@ from benchbox.platforms.dataframe.unified_frame import (
     UnifiedExpr,
     UnifiedLazyFrame,
     UnifiedWhen,
-    _defer_datafusion_operation,
-    datafusion_average,
+    _defer_operation,
+    exact_average,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.hive_paths import hive_partition_keys, require_hive_parquet_support
@@ -83,7 +83,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
     def greatest(self, *exprs: Any) -> UnifiedExpr:
         return self._horizontal_extreme("greatest", *exprs)
 
-    @_defer_datafusion_operation
+    @_defer_operation
     def _horizontal_extreme(self, operation: str, *exprs: Any) -> UnifiedExpr:
         columns = [self.lit(expr).native for expr in exprs]
         if len(columns) == 1:
@@ -155,7 +155,12 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
         partition_by: list[str] | None = None,
         order_by: list[tuple[str, bool]] | None = None,
     ) -> Expr:
-        return self._adapter.window_avg(column, partition_by, order_by)
+        return exact_average(
+            self._adapter.col(column),
+            UnifiedExpr(self._adapter.window_avg(column, partition_by, order_by)),
+            UnifiedExpr(self._adapter.window_sum(column, partition_by, order_by)),
+            UnifiedExpr(self._adapter.window_count(column, partition_by, order_by)),
+        )
 
     def window_count(
         self,
@@ -243,7 +248,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
     def rename_columns(self, df: LazyDF, mapping: dict[str, str]) -> LazyDF:
         return cast(LazyDF, self._adapter.rename_columns(df, mapping))
 
-    @_defer_datafusion_operation
+    @_defer_operation
     def when(self, condition: Any) -> UnifiedWhen:
         cond = condition._expr if isinstance(condition, UnifiedExpr) else condition
 
@@ -265,7 +270,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
         result = self._adapter.concat_dataframes(native_dfs)
         return UnifiedLazyFrame(result, self._adapter)
 
-    @_defer_datafusion_operation
+    @_defer_operation
     def struct(self, *columns: Any) -> UnifiedExpr:
         platform = self._adapter.platform_name
 
@@ -300,7 +305,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
 
         return UnifiedExpr(pl.struct(*native_cols))
 
-    @_defer_datafusion_operation
+    @_defer_operation
     def map_from_arrays(self, keys: Any, values: Any) -> UnifiedExpr:
         platform = self._adapter.platform_name
 
@@ -389,19 +394,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
         return UnifiedExpr(pl.sum(column))
 
     def mean(self, column: str) -> UnifiedExpr:
-        platform = self._adapter.platform_name
-
-        if platform == "PySpark":
-            from pyspark.sql import functions as F
-
-            return UnifiedExpr(F.avg(column))
-
-        if platform == "DataFusion":
-            return UnifiedExpr(datafusion_average(df_col(column)))
-
-        import polars as pl
-
-        return UnifiedExpr(pl.mean(column))
+        return UnifiedExpr(self._adapter.col(column)).mean()
 
     def std(self, column: str) -> UnifiedExpr:
         platform = self._adapter.platform_name
@@ -437,7 +430,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
 
         return UnifiedExpr(pl.max(column))
 
-    @_defer_datafusion_operation
+    @_defer_operation
     def coalesce(self, *exprs: Any) -> UnifiedExpr:
         platform = self._adapter.platform_name
 

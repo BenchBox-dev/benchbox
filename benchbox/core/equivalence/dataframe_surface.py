@@ -37,17 +37,20 @@ def build_dataframe_contexts_from_specs(
     import polars as pl
 
     from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
-    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter, widen_decimals
 
     expression_ctx = PolarsDataFrameAdapter().create_context()
     pandas_ctx = PandasDataFrameAdapter().create_context()
     for table_name, columns in table_specs:
+        columns = list(columns)
+        names = ", ".join(column for column, _ in columns)
+        exact = fetch_duckdb_arrow_table(connection, f"SELECT {names} FROM {table_name.lower()}")
+        expression_ctx.register_table(table_name, widen_decimals(pl.from_arrow(exact).lazy()))
         projections = [
             f"CAST({column} AS DOUBLE) AS {column}" if str(sql_type).upper().startswith("DECIMAL") else column
             for column, sql_type in columns
         ]
         arrow = fetch_duckdb_arrow_table(connection, f"SELECT {', '.join(projections)} FROM {table_name.lower()}")
-        expression_ctx.register_table(table_name, pl.from_arrow(arrow).lazy())
         pandas_ctx.register_table(table_name, arrow.to_pandas(types_mapper=pd.ArrowDtype))
     return {"expression": expression_ctx, "pandas": pandas_ctx}
 
@@ -121,13 +124,11 @@ def find_surface_divergences(
 def _normalize_value(value: Any) -> Any:
     if value is None:
         return None
-    if isinstance(value, Decimal):
-        return float(value)
     if isinstance(value, datetime):
         return value.date() if value.time() == _MIDNIGHT else value
     if isinstance(value, float):
         return value if math.isnan(value) else float(value)
-    if isinstance(value, (str, bytes, int, date)):
+    if isinstance(value, (str, bytes, int, date, Decimal)):
         return value
     if type(value).__name__ in ("NAType", "NaTType"):
         return None

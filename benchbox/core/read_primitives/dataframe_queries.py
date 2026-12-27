@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from csv import reader
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -17,6 +18,7 @@ from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory, QueryRe
 from benchbox.core.read_primitives.sampling_frames import (
     SAMPLING_FRAME_SKIPS,
     SAMPLING_NON_POLARS_EXPRESSION_SKIPS,
+    polars_average,
     sampling_queries,
 )
 
@@ -650,7 +652,7 @@ for _spec in (
     (
         "filter_decimal_in_list",
         "lineitem",
-        (("l_extendedprice", "in", [1000.00, 5000.00, 10000.00, 50000.00], False),),
+        (("l_extendedprice", "in", [1000, 5000, 10000, 50000], False),),
         (
             "l_orderkey",
             "l_partkey",
@@ -1689,8 +1691,10 @@ def statistical_correlation_expression_impl(ctx: DataFrameContext) -> Any:
 
     import polars as pl
 
-    lf = ctx.get_table("lineitem").native.filter(
-        (pl.col("l_shipdate") >= date(1995, 1, 1)) & (pl.col("l_shipdate") < date(1996, 1, 1))
+    lf = (
+        ctx.get_table("lineitem")
+        .native.filter((pl.col("l_shipdate") >= date(1995, 1, 1)) & (pl.col("l_shipdate") < date(1996, 1, 1)))
+        .select(pl.col("l_quantity", "l_extendedprice", "l_discount", "l_tax").cast(pl.Float64))
     )
     slope = pl.cov("l_quantity", "l_extendedprice", ddof=0) / pl.col("l_quantity").var(ddof=0)
     intercept = pl.col("l_extendedprice").mean() - slope * pl.col("l_quantity").mean()
@@ -1740,7 +1744,7 @@ def statistical_variance_expression_impl(ctx: DataFrameContext) -> Any:
         .group_by("o_orderpriority")
         .agg(
             pl.len().alias("order_count"),
-            pl.col("o_totalprice").mean().alias("avg_price"),
+            polars_average("o_totalprice").alias("avg_price"),
             pl.col("o_totalprice").var(ddof=1).alias("price_variance"),
             pl.col("o_totalprice").std(ddof=1).alias("price_stddev"),
             pl.col("o_totalprice").std(ddof=0).alias("price_stddev_pop"),
@@ -2063,11 +2067,11 @@ def window_moving_frame_expression_impl(ctx: DataFrameContext) -> Any:
         .native.filter((pl.col("o_orderdate") >= date(1995, 1, 1)) & (pl.col("o_orderdate") < date(1996, 1, 1)))
         .sort(["o_orderdate", "o_orderkey"])
     )
+    cents = (pl.col("o_totalprice") * 100).cast(pl.Int64)
+    running_cents = cents.rolling_sum_by("o_orderdate", window_size="30d", closed="both")
     return lf.with_columns(
-        pl.col("o_totalprice").rolling_mean(window_size=6, min_samples=1).alias("moving_avg_6_orders"),
-        pl.col("o_totalprice")
-        .rolling_sum_by("o_orderdate", window_size="30d", closed="both")
-        .alias("monthly_running_total"),
+        (cents.rolling_mean(window_size=6, min_samples=1) / 100).alias("moving_avg_6_orders"),
+        (running_cents * Decimal("0.01")).alias("monthly_running_total"),
     ).select("o_orderkey", "o_orderdate", "o_totalprice", "moving_avg_6_orders", "monthly_running_total")
 
 
@@ -2242,7 +2246,7 @@ def olap_cube_analysis_expression_impl(ctx: DataFrameContext) -> Any:
     measures = [
         pl.len().alias("order_count"),
         pl.col("o_totalprice").sum().alias("total_revenue"),
-        pl.col("o_totalprice").mean().alias("avg_order_value"),
+        polars_average("o_totalprice").alias("avg_order_value"),
     ]
     frames = []
     for k in range(len(dims), -1, -1):
@@ -2325,7 +2329,7 @@ def olap_rollup_analysis_expression_impl(ctx: DataFrameContext) -> Any:
         pl.col("o_custkey").drop_nulls().n_unique().alias("customer_count"),
         pl.len().alias("order_count"),
         pl.col("o_totalprice").sum().alias("total_revenue"),
-        pl.col("o_totalprice").mean().alias("avg_order_value"),
+        polars_average("o_totalprice").alias("avg_order_value"),
     ]
     frames = []
     for k in range(len(dims), -1, -1):
@@ -2423,7 +2427,7 @@ def unpivot_basic_expression_impl(ctx: DataFrameContext) -> Any:
 
     filtered = part.filter(col("p_partkey") <= lit(100)).select(
         "p_partkey",
-        col("p_size").cast(float).alias("p_size"),
+        (col("p_size") + lit(Decimal("0.00"))).alias("p_size"),
         col("p_retailprice").alias("p_retailprice"),
     )
 
@@ -2508,7 +2512,7 @@ def optimizer_common_subexpression_expression_impl(ctx: DataFrameContext) -> Any
             .then(pl.lit("Medium Value"))
             .otherwise(pl.lit("Low Value"))
             .alias("value_category"),
-            pl.col("revenue_with_tax").round(2).alias("rounded_revenue"),
+            pl.col("revenue_with_tax").round(2, mode="half_away_from_zero").alias("rounded_revenue"),
         )
         .select(
             "l_orderkey",
@@ -2729,9 +2733,9 @@ def optimizer_constant_folding_expression_impl(ctx: DataFrameContext) -> Any:
         "l_partkey",
         "l_suppkey",
         "l_linenumber",
-        (col("l_quantity") * (lit(1.0) + lit(0.0))).alias("simplified_qty"),
+        (col("l_quantity") * (lit(Decimal("1.0")) + lit(Decimal("0.0")))).alias("simplified_qty"),
         (col("l_extendedprice") * (lit(2) * lit(3) + lit(4))).alias("constant_folded"),
-        (col("l_discount") + lit(0.0) - lit(0.0)).alias("zero_folded"),
+        (col("l_discount") + lit(Decimal("0.0")) - lit(Decimal("0.0"))).alias("zero_folded"),
         col("l_tax").alias("condition_folded"),
         (col("l_quantity") / lit(1.0)).alias("division_folded"),
         (col("l_extendedprice") + (lit(5) - lit(5))).alias("addition_folded"),
@@ -3483,7 +3487,7 @@ def list_transform_expression_impl(ctx: DataFrameContext) -> Any:
 
     return (
         _expr_grouped_list(ctx, "part", "p_brand", "p_retailprice", "prices")
-        .with_columns(col("prices").list.eval(elem * lit(1.1)).alias("prices_with_tax"))
+        .with_columns(col("prices").list.eval(elem * lit(Decimal("1.1"))).alias("prices_with_tax"))
         .select("p_brand", "prices_with_tax")
         .sort("p_brand")
         .limit(50)
@@ -3619,19 +3623,24 @@ def timeseries_trend_analysis_expression_impl(ctx: DataFrameContext) -> Any:
         .agg(
             pl.len().alias("order_count"),
             pl.col("o_totalprice").sum().alias("monthly_revenue"),
-            pl.col("o_totalprice").mean().alias("avg_order_value"),
+            polars_average("o_totalprice").alias("avg_order_value"),
         )
         .sort("order_month")
         .with_columns((pl.col("order_month").cast(pl.Int64) * 86400).cast(pl.Float64).alias("month_epoch"))
     )
-    slope = pl.cov("month_epoch", "monthly_revenue", ddof=0) / pl.col("month_epoch").var(ddof=0)
+    revenue = pl.col("monthly_revenue").cast(pl.Float64)
+    slope = pl.cov("month_epoch", revenue, ddof=0) / pl.col("month_epoch").var(ddof=0)
     return (
         monthly.with_columns(slope.alias("revenue_trend_slope"))
         .with_columns(pl.col("monthly_revenue").shift(1).alias("prev_month_revenue"))
         .with_columns(
             pl.when(pl.col("prev_month_revenue") == 0)
             .then(None)
-            .otherwise((pl.col("monthly_revenue") - pl.col("prev_month_revenue")) / pl.col("prev_month_revenue") * 100)
+            .otherwise(
+                (pl.col("monthly_revenue") - pl.col("prev_month_revenue")).cast(pl.Float64)
+                / pl.col("prev_month_revenue").cast(pl.Float64)
+                * 100
+            )
             .alias("mom_growth_pct")
         )
         .select(

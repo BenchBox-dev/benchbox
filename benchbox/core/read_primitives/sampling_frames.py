@@ -53,13 +53,19 @@ def _ordered_expression(ctx: DataFrameContext) -> Any:
     return rows.sort(list(TOPN_KEYS)).limit(LIMIT_ROWS).select(*_aggregates(ctx))
 
 
+def polars_average(column: str) -> Any:
+    import polars as pl
+
+    return (pl.col(column).sum().cast(pl.Float64) / pl.count(column)).fill_nan(None)
+
+
 def _polars_summary(frame: Any) -> Any:
     import polars as pl
 
     counts = [(pl.col("l_returnflag") == flag).sum().cast(pl.Int64).alias(name) for name, flag in _FLAGS]
     return frame.select(
         pl.len().cast(pl.Int64).alias("sampled_rows"),
-        pl.col("l_extendedprice").mean().alias("avg_price"),
+        polars_average("l_extendedprice").alias("avg_price"),
         *counts,
     )
 

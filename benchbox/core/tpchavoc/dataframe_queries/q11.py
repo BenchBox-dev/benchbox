@@ -8,6 +8,7 @@ from typing import Any
 
 from benchbox.core.dataframe.context import DataFrameContext
 from benchbox.core.tpch.dataframe_queries import (
+    exact_share,
     get_tpch_parameters,
     q11_expression_impl as _q11_expr_base,
     q11_pandas_impl as _q11_pandas_base,
@@ -43,7 +44,7 @@ def q11_v2_expression_impl(ctx: DataFrameContext) -> Any:
     )
 
     total_value = ctx.scalar(nation_stock.select(col("value").sum().alias("total")))
-    threshold = total_value * fraction
+    threshold = exact_share(total_value, fraction)
 
     return (
         nation_stock.group_by("ps_partkey")
@@ -99,7 +100,7 @@ def q11_v3_expression_impl(ctx: DataFrameContext) -> Any:
     )
 
     total_value = ctx.scalar(nation_stock.select(col("value").sum().alias("total")))
-    threshold = total_value * fraction
+    threshold = exact_share(total_value, fraction)
 
     return (
         nation_stock.group_by("ps_partkey")
@@ -151,7 +152,7 @@ def q11_v4_expression_impl(ctx: DataFrameContext) -> Any:
     nation_only = with_nation.filter(col("n_name") == lit(nation_name))
     nation_stock = nation_only.with_columns((col("ps_supplycost") * col("ps_availqty")).alias("value"))
     total_value = ctx.scalar(nation_stock.select(col("value").sum().alias("total")))
-    threshold = total_value * fraction
+    threshold = exact_share(total_value, fraction)
     aggregated = nation_stock.group_by("ps_partkey").agg(col("value").sum().alias("value"))
     above_threshold = aggregated.filter(col("value") > lit(threshold))
     return above_threshold.sort("value", descending=True)
@@ -198,7 +199,7 @@ def q11_v5_expression_impl(ctx: DataFrameContext) -> Any:
     )
 
     total_value = ctx.scalar(nation_stock.select(col("value").sum().alias("total")))
-    threshold = total_value * fraction
+    threshold = exact_share(total_value, fraction)
 
     return (
         nation_stock.group_by("ps_partkey")
@@ -245,7 +246,7 @@ def q11_v6_expression_impl(ctx: DataFrameContext) -> Any:
         .with_columns((col("ps_supplycost") * col("ps_availqty")).alias("value"))
     )
     total_value = ctx.scalar(nation_stock.select(col("value").sum().alias("total")))
-    threshold = total_value * p["fraction"]
+    threshold = exact_share(total_value, p["fraction"])
     return (
         nation_stock.group_by("ps_partkey")
         .agg(col("value").sum().alias("value"))
@@ -278,7 +279,7 @@ def q11_v7_expression_impl(ctx: DataFrameContext) -> Any:
     )
 
     total_value = ctx.scalar(nation_stock.select(col("value").sum().alias("total")))
-    threshold = total_value * fraction
+    threshold = exact_share(total_value, fraction)
 
     return (
         nation_stock.group_by("ps_partkey")

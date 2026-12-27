@@ -143,6 +143,8 @@ class _DFSortExpr(_DFExpr):
 
 
 class _DField:
+    type = "int64"
+
     def __init__(self, name):
         self.name = name
 
@@ -360,7 +362,7 @@ class _DefaultNativeExpr:
     def cast(self, dtype):
         return _DefaultNativeExpr(("cast", self.value, str(dtype)))
 
-    def round(self, decimals):
+    def round(self, decimals, mode="half_to_even"):
         return _DefaultNativeExpr(("round", self.value, decimals))
 
     def floor(self):
@@ -404,6 +406,9 @@ class _DefaultNativeExpr:
 
     def cum_max(self):
         return _DefaultNativeExpr(("cum_max", self.value))
+
+    def forward_fill(self):
+        return _DefaultNativeExpr(("forward_fill", self.value))
 
     def cum_min(self):
         return _DefaultNativeExpr(("cum_min", self.value))

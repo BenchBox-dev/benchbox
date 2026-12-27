@@ -1220,7 +1220,7 @@ def _q58_balance_expression(ctx: DataFrameContext, result: Any) -> Any:
         for right in revenues:
             if left == right:
                 continue
-            clause = (col(left) >= col(right) * lit(0.9)) & (col(left) <= col(right) * lit(1.1))
+            clause = (col(left) >= col(right) * lit(Decimal("0.9"))) & (col(left) <= col(right) * lit(Decimal("1.1")))
             predicate = clause if predicate is None else predicate & clause
     return result.filter(predicate)
 
@@ -4067,18 +4067,9 @@ def q51_expression_impl(ctx: DataFrameContext) -> Any:
 
     joined = _q51_merge_channels(ctx, web_v1, store_v1).sort(["item_sk_final", "d_date_final"])
 
-    web_cumulative = (
-        col("web_sales").fill_null(float("-inf")).cum_max().over(["item_sk_final"], order_by="d_date_final")
-    )
-    store_cumulative = (
-        col("store_sales").fill_null(float("-inf")).cum_max().over(["item_sk_final"], order_by="d_date_final")
-    )
     result = joined.with_columns(
-        ctx.when(web_cumulative == lit(float("-inf"))).then(None).otherwise(web_cumulative).alias("web_cumulative"),
-        ctx.when(store_cumulative == lit(float("-inf")))
-        .then(None)
-        .otherwise(store_cumulative)
-        .alias("store_cumulative"),
+        col("web_sales").cum_max().over(["item_sk_final"], order_by="d_date_final").alias("web_cumulative"),
+        col("store_sales").cum_max().over(["item_sk_final"], order_by="d_date_final").alias("store_cumulative"),
     )
 
     return (
@@ -4413,11 +4404,7 @@ def q67_expression_impl(ctx: DataFrameContext) -> Any:
         .join(item, left_on="ss_item_sk", right_on="i_item_sk")
         .join(store, left_on="ss_store_sk", right_on="s_store_sk")
         .filter(col("d_month_seq").is_between(dms, dms + 11))
-        .with_columns(
-            ctx.coalesce((col("ss_sales_price") * lit(100)).round(0).cast_int64() * col("ss_quantity"), lit(0)).alias(
-                "sales_amount_cents"
-            )
-        )
+        .with_columns(ctx.coalesce(col("ss_sales_price") * col("ss_quantity"), lit(0)).alias("sales_amount"))
     )
 
     group_cols = [
@@ -4431,15 +4418,15 @@ def q67_expression_impl(ctx: DataFrameContext) -> Any:
         "s_store_id",
     ]
 
-    agg_exprs = [col("sales_amount_cents").sum().alias("sumsales_cents")]
+    agg_exprs = [col("sales_amount").sum().alias("sumsales")]
 
     rollup_result = expand_rollup_expression(
-        base, group_cols, agg_exprs, ctx, count_sources={"sumsales_cents": "sales_amount_cents"}
+        base, group_cols, agg_exprs, ctx, count_sources={"sumsales": "sales_amount"}
     )
 
     result = rollup_result.with_columns(
-        _sql_rank_expression(ctx, "sumsales_cents", ["i_category"], descending=True).alias("rk")
-    ).with_columns((col("sumsales_cents").cast_float64() / lit(100)).alias("sumsales"))
+        _sql_rank_expression(ctx, "sumsales", ["i_category"], descending=True).alias("rk")
+    )
 
     return (
         result.filter(col("rk") <= 100)
@@ -5521,10 +5508,7 @@ def q75_expression_impl(ctx: DataFrameContext) -> Any:
                     col("i_category_id"),
                     col("i_manufact_id"),
                     (col(quantity_col) - col(return_qty_col).fill_null(0)).alias("sales_cnt"),
-                    (
-                        (col(amount_col) * lit(100)).round(0).cast_int64()
-                        - (col(return_amount_col).fill_null(0.0) * lit(100)).round(0).cast_int64()
-                    ).alias("sales_amt_cents"),
+                    (col(amount_col) - col(return_amount_col).fill_null(0)).alias("sales_amt"),
                 ]
             )
         )
@@ -5575,7 +5559,7 @@ def q75_expression_impl(ctx: DataFrameContext) -> Any:
     all_sales = combined.group_by(["d_year", "i_brand_id", "i_class_id", "i_category_id", "i_manufact_id"]).agg(
         [
             _sum_or_null_expression(ctx, col("sales_cnt")).alias("sales_cnt"),
-            _sum_or_null_expression(ctx, col("sales_amt_cents")).alias("sales_amt_cents"),
+            _sum_or_null_expression(ctx, col("sales_amt")).alias("sales_amt"),
         ]
     )
 
@@ -5601,9 +5585,7 @@ def q75_expression_impl(ctx: DataFrameContext) -> Any:
                 col("sales_cnt_prev").alias("prev_yr_cnt"),
                 col("sales_cnt").alias("curr_yr_cnt"),
                 (col("sales_cnt") - col("sales_cnt_prev")).alias("sales_cnt_diff"),
-                ((col("sales_amt_cents") - col("sales_amt_cents_prev")).cast_float64() / lit(100)).alias(
-                    "sales_amt_diff"
-                ),
+                (col("sales_amt") - col("sales_amt_prev")).alias("sales_amt_diff"),
             ]
         ),
         ["sales_cnt_diff", "sales_amt_diff"],
@@ -6256,8 +6238,8 @@ def q5_expression_impl(ctx: DataFrameContext) -> Any:
                 col(sales_date_col).alias("date_sk"),
                 col(sales_price_col).alias("sales_price"),
                 col(sales_profit_col).alias("profit"),
-                lit(0.0).alias("return_amt"),
-                lit(0.0).alias("net_loss"),
+                lit(Decimal("0.00")).alias("return_amt"),
+                lit(Decimal("0.00")).alias("net_loss"),
             ]
         )
         returns = ctx.get_table(returns_table)
@@ -6270,8 +6252,8 @@ def q5_expression_impl(ctx: DataFrameContext) -> Any:
             [
                 col(returns_dim_col).alias("dim_sk"),
                 col(returns_date_col).alias("date_sk"),
-                lit(0.0).alias("sales_price"),
-                lit(0.0).alias("profit"),
+                lit(Decimal("0.00")).alias("sales_price"),
+                lit(Decimal("0.00")).alias("profit"),
                 col(returns_amt_col).alias("return_amt"),
                 col(returns_loss_col).alias("net_loss"),
             ]
@@ -8009,7 +7991,10 @@ def q54_expression_impl(ctx: DataFrameContext) -> Any:
         .agg(_sum_or_null_expression(ctx, col("ss_ext_sales_price")).alias("revenue"))
     )
 
-    segments = my_revenue.with_columns((col("revenue") / lit(50)).round(0).cast_int64().alias("segment"))
+    ratio = col("revenue") / lit(50)
+    half_to_even = (ratio / lit(2)).round(0) * lit(2)
+    rounded = ctx.when(ratio - ratio.floor() == lit(0.5)).then(half_to_even).otherwise(ratio.round(0))
+    segments = my_revenue.with_columns(rounded.cast_int64().alias("segment"))
 
     return _sort_null_largest_expression(
         ctx,
