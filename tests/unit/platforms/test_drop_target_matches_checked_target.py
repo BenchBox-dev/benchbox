@@ -97,13 +97,72 @@ def test_the_trino_family_checks_and_drops_on_the_host_it_connects_to(
     assert (dropped["host"], dropped["port"]) == ("their-host", 4321)
 
 
-def test_redshift_checks_and_drops_on_the_host_it_connects_to(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_redshift_checks_drops_and_retries_on_the_host_it_connects_to(monkeypatch: pytest.MonkeyPatch) -> None:
     adapter = _adapter(monkeypatch, "redshift", "RedshiftAdapter", {**SERVER, "database": "own"})
-    hosts = _hosts_used(monkeypatch, adapter, "_connect_with_driver")
+    hosts: list[str] = []
+    drops: list[str] = []
+
+    def execute(statement: str, *_args: Any) -> None:
+        if statement.startswith("DROP DATABASE"):
+            drops.append(statement)
+            if len(drops) == 1:
+                raise RuntimeError("database is being accessed by other users")
+
+    def connect(**connection_config: Any) -> MagicMock:
+        hosts.append(connection_config.get("host", adapter.host))
+        connection = MagicMock()
+        connection.cursor.return_value.execute.side_effect = execute
+        return connection
+
+    monkeypatch.setattr(adapter, "_connect_with_driver", connect)
 
     adapter.drop_database(host="their-host", connect_timeout=5)
 
-    assert hosts == ["their-host", "their-host"]
+    assert len(drops) == 2
+    assert hosts == ["their-host"] * 3
+
+
+@pytest.mark.parametrize(
+    ("module_name", "class_name", "config", "override"),
+    [
+        ("redshift", "RedshiftAdapter", {**SERVER, "database": "own"}, {"host": "h2", "port": 2, "database": "d2"}),
+        (
+            "trino",
+            "TrinoAdapter",
+            {**SERVER, "catalog": "own", "schema": "own"},
+            {"host": "h2", "port": 2, "catalog": "c2", "schema": "s2"},
+        ),
+        ("starrocks", "StarRocksAdapter", {**SERVER, "database": "own"}, {"host": "h2", "port": 2, "database": "d2"}),
+        (
+            "snowflake",
+            "SnowflakeAdapter",
+            {"account": "own", "username": "u", "password": "p", "database": "own", "schema": "own"},
+            {"account": "a2", "database": "d2", "schema": "s2"},
+        ),
+        (
+            "azure_synapse",
+            "AzureSynapseAdapter",
+            {"server": "own", "username": "u", "password": "p", "database": "own"},
+            {"server": "s2", "port": 2, "database": "d2"},
+        ),
+    ],
+)
+def test_an_override_the_connection_honours_becomes_the_target_of_every_step(
+    monkeypatch: pytest.MonkeyPatch, module_name: str, class_name: str, config: dict[str, Any], override: dict[str, Any]
+) -> None:
+    adapter = _adapter(monkeypatch, module_name, class_name, config)
+    seen: list[dict[str, Any]] = []
+
+    def check(**_config: Any) -> bool:
+        seen.append({key: getattr(adapter, key) for key in override})
+        raise RuntimeError("stopped at the check")
+
+    monkeypatch.setattr(adapter, "check_database_exists", check)
+
+    with pytest.raises(RuntimeError, match="stopped at the check"):
+        adapter.create_connection(**override)
+
+    assert seen == [override]
 
 
 def test_bigquery_checks_loads_and_drops_in_one_project_whatever_project_the_client_bills(

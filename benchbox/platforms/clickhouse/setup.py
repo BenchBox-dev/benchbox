@@ -17,6 +17,8 @@ _CLICKHOUSE_IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class ClickHouseSetupMixin:
+    connection_target_keys = ("host", "port", "database")
+
     def _setup_server_mode(self, config):
         self.host = config.get("host", "localhost")
         self.port = config.get("port", 9000)

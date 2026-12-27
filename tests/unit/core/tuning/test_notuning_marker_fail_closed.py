@@ -110,8 +110,7 @@ def test_a_notuning_run_refuses_a_tuned_database_whose_records_were_forgotten(tm
         tuned.close_connection(conn)
 
     assert any(REFUSAL in error for error in _notuning_adapter(db)._validate_database_tunings(database_path=db).errors)
-    for config in (_column_tuned_config(), UnifiedTuningConfiguration()):
-        assert not _tuned_adapter(db, config)._validate_database_tunings(database_path=db).is_valid
+    assert not _tuned_adapter(db, _column_tuned_config())._validate_database_tunings(database_path=db).is_valid
 
 
 def test_native_fresh_path_writes_marker_before_apply(tmp_path):

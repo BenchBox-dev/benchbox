@@ -30,6 +30,7 @@ class ConnectionLifecycleMixin:
     marks_server_database = False
     guards_unmarked_tables = False
     resets_tables_in_place = False
+    connection_target_keys: tuple[str, ...] = ()
     manual_drop_hint: str | None = None
 
     def test_connection(self, connection_config: ConnectionConfig | None = None) -> bool:
@@ -147,7 +148,13 @@ class ConnectionLifecycleMixin:
         finally:
             self._validating_database = prior
 
+    def _adopt_connection_target(self, connection_config: dict[str, Any]) -> None:
+        for key in self.connection_target_keys:
+            if connection_config.get(key) is not None:
+                setattr(self, key, connection_config[key])
+
     def handle_existing_database(self, **connection_config) -> None:
+        self._adopt_connection_target(connection_config)
         self.log_operation_start("Database validation", "Checking existing database compatibility")
 
         if self.dry_run or getattr(self, "dry_run_mode", False):

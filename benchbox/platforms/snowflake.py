@@ -146,6 +146,7 @@ _EXTERNAL_STAGE_PREFIX = "BENCHBOX_EXTERNAL_STAGE_"
 
 
 class SnowflakeAdapter(PlatformAdapter):
+    connection_target_keys = ("account", "database", "schema")
     marks_server_database = True
     resets_tables_in_place = True
     gateway_endpoint: GatewayEndpoint | None = None

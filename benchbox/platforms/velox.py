@@ -99,6 +99,7 @@ def _is_local_jar_path(jar: str) -> bool:
 
 
 class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutionMixin, PlatformAdapter):
+    connection_target_keys = ("database",)
     marks_server_database = True
     manual_drop_hint = (
         "Drop the database manually (for example `DROP DATABASE <name> CASCADE` "

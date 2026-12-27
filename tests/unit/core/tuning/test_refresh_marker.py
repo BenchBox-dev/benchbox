@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from benchbox.core.tuning.interface import UnifiedTuningConfiguration
 from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.sqlite import SQLiteAdapter
 
@@ -179,6 +180,16 @@ def test_rebuilding_one_benchmark_forgets_only_its_own_refresh(cleared_by: str) 
 
         assert rebuilt.has_refresh_marker() is False
         assert other.has_refresh_marker() is True
+
+
+def test_saving_one_benchmarks_settings_keeps_another_benchmarks_refresh() -> None:
+    with closing(sqlite3.connect(":memory:")) as connection:
+        refreshed = _manager_for(connection, "orders")
+        refreshed.write_refresh_marker()
+
+        assert _manager_for(connection, "store_sales").save_unified_tunings(UnifiedTuningConfiguration()) is True
+
+        assert refreshed.has_refresh_marker() is True
 
 
 def test_a_refresh_recorded_without_table_names_counts_for_every_benchmark(tmp_path: Path) -> None:

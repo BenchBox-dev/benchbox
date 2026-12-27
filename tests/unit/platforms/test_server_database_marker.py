@@ -329,6 +329,11 @@ def test_two_benchmarks_in_one_schema_never_reuse_tables_tuned_another_way(tmp_p
     assert reused("orders", tuned=False) is False
     assert reused("orders", tuned=True) is False
     assert reused("orders", tuned=True) is True
+    assert reused("store_sales", tuned=False) is False
+    assert reused("orders", tuned=False) is False
+    assert reused("store_sales", tuned=True) is False
+    assert reused("orders", tuned=True) is False
+    assert reused("orders", tuned=True) is True
 
 
 @pytest.mark.parametrize("other_tables", [(), ("ledger",)])
