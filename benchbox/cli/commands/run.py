@@ -1820,8 +1820,7 @@ def _data_or_load_handle_result(
         "remote platform the database is dropped (Snowflake and Databricks reset only this benchmark's tables); "
         "platforms that cannot drop a database refuse. A target holding tables of other work, or one that cannot "
         "be inspected, is left unchanged unless --platform-option drop_unrelated_tables=true is set. "
-        "upload: re-uploads data to remote storage even when a valid copy exists; deletes no database and no local "
-        "data. all: both."
+        "upload: re-uploads data even when a valid remote copy exists; deletes no database or local data. all: both."
     ),
 )
 @click.option("-v", "--verbose", count=True, help="Verbose output (-vv for debug)")
