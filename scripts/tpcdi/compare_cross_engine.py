@@ -46,8 +46,9 @@ def own_job_engines() -> list[str]:
     return [cell.run_platform for cell in admitted_ci_cells() if cell.needs_own_job]
 
 
-def compared_engines() -> list[str]:
-    return [cell.run_platform for cell in admitted_ci_cells() if cell.run_platform != REFERENCE_PLATFORM]
+def compared_engines(cells: list[CiCell] | None = None) -> list[str]:
+    cells = admitted_ci_cells() if cells is None else cells
+    return [cell.run_platform for cell in cells if cell.run_platform != REFERENCE_PLATFORM]
 
 
 def cell_lines(engine: str | None = None) -> list[str]:

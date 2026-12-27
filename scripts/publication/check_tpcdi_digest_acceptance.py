@@ -17,7 +17,16 @@ Accepted = Mapping[str, list[str]]
 
 
 def accepted_digests(text: str) -> Accepted:
-    return json.loads(text)["tpcdi_etl"]["accepted_sql_sha256"]
+    try:
+        accepted = json.loads(text)["tpcdi_etl"]["accepted_sql_sha256"]
+    except (json.JSONDecodeError, KeyError, TypeError) as error:
+        raise ValueError(f"{DATA_PATH} is malformed: {error!r}") from error
+    if not isinstance(accepted, dict) or not all(
+        isinstance(digests, list) and all(isinstance(digest, str) for digest in digests)
+        for digests in accepted.values()
+    ):
+        raise ValueError(f"{DATA_PATH} is malformed: accepted_sql_sha256 does not map each key to a list of digests")
+    return accepted
 
 
 def head_accepted(root: Path) -> Accepted:
