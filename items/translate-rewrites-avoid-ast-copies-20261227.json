@@ -4,7 +4,7 @@
     "A test shows a caller-supplied tree is not changed.",
     "Before and after timings on the same input are in the PR."
   ],
-  "context": "2026-12-27: PR #5451 is a draft, held until 0.6.1 is tagged. 22 TPC-H queries for Doris with nine rewrites: 89.7 ms to 30.8 ms. All recorded SQL is identical.",
+  "context": "2026-12-27: PR #5451 is a draft, held until 0.6.1 is tagged. 22 TPC-H queries for Doris with nine rewrites: 89.7 ms to 30.8 ms. All recorded SQL is identical.\n\n2026-12-27: #5451 is open, hosted SHIP on 87aaffda287f and CI passed. Not armed: release coordinator deferred performance changes until the 0.6.1 release commit is cut. Recheck the exact head before arming.",
   "description": "benchbox/utils/dialect_utils.py parses a query it owns, then each rewrite copies it. The external review measured 336 ms against 87 ms for 65 Doris statements and nine rewrites. Pass copy=False where the tree is owned and keep one original only where the unchanged-SQL comparison needs it. Decision gate: if a rewrite changes its input when copy=False and that changes any output, leave that rule copying. Measure before and after on a small input; drop the item if the gain is under 20%. Guardrails: no skipped tests, loosened limits or bypassed checks; one focused PR; no change to recorded SQL without the owner's approval.",
   "sessions": [
     {
@@ -22,6 +22,14 @@
       "op": "update",
       "op_id": "72f53bc198284474af2c6943d83aa64c",
       "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:23:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e83ee2566da348089d191a27dd3dd3f6",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
 }
