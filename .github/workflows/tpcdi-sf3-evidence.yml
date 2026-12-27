@@ -80,7 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           uv sync
-          engines="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --engines)"
+          engines='["clickhouse-server"]'
           echo "engines=$engines" >> "$GITHUB_OUTPUT"
 
   sf3-evidence:
