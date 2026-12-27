@@ -10,6 +10,7 @@ from benchbox.cli.app import cli
 from benchbox.core.analysis.comparison import PlatformComparison
 from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.tuning_compatibility import check_tuning_compatibility
+from scripts import compare_pg_duckdb
 from tests.fixtures.result_dict_fixtures import make_v2_result_dict
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -160,6 +161,20 @@ def test_platform_comparison_gives_the_same_tuning_warning_as_compare(
     report = PlatformComparison.from_files(paths).compare()
     reported = [entry.split(": ", 1)[1] for entry in report.warnings if "tuning" in entry]
     assert reported == ([warning] if warning else [])
+
+
+def test_pg_duckdb_report_prints_the_comparison_and_the_tuning_warning(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    paths = [_write(tmp_path / "pg.json", UNTUNED), _write(tmp_path / "duck.json", TUNED)]
+    for path, name in zip(paths, ("pg_duckdb", "DuckDB")):
+        bundle = json.loads(Path(path).read_text(encoding="utf-8"))
+        bundle["platform"]["name"] = name
+        Path(path).write_text(json.dumps(bundle), encoding="utf-8")
+    assert compare_pg_duckdb.main(["--pg-duckdb-results", paths[0], "--duckdb-results", paths[1]]) == 0
+    output = capsys.readouterr().out
+    assert "Geometric mean overhead: 1.000x" in output
+    assert "Results used different tuning (baseline: notuning; current: tuned" in output
 
 
 def test_saved_html_report_carries_the_tuning_warning(tmp_path: Path) -> None:
