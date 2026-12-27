@@ -23,6 +23,7 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment if users see the change, required CI and hosted review."
   ],
+  "closing_note": "Merged #5467 into develop as b86157249079de1f7709d55db1dc5026e2a84ef4 with changelog and one-time legacy reload disclosure. Five regressions failed before the fix. Afterward 2,471 checks passed locally with two unrelated skips, including chDB reuse with max_insert_threads. ClickHouse Server 26.8.46.6 at TPC-H SF 0.01 kept the database and lineitem UUIDs and three unrelated rows. Final head 9f738a48ab56f1f3b3e55362149bce40bb352402: fresh cloud preflight passed, local and hosted reviews SHIP, CI 52136783973 attempt 2 passed including fresh duration measurement after a slow first attempt. ClickHouse Cloud was not tested.",
   "context": "Found while checking finding F3 of the external Vector Search review (vector-search-adversarial-review-20261226). Read in the code on develop 07cd1c13fe on 2026-12-27; not run. The owner has not been asked whether it matters for 0.6.1.\n\n2026-12-27: decision gate 1 is met; the defect is reproduced. develop 43f890fb7d, TPC-H SF 0.01, ClickHouse server 26.8.46.6 in a local container, database UUID compared around each run.\n- Same tuning file twice: database kept.\n- Only clickhouse_query_settings changed (Q6 max_threads 2 to 4): dropped and recreated.\n- Only clickhouse_settings changed (max_threads 2 to 4): dropped and recreated.\n- A table BenchBox did not create was then added and a query setting changed: BenchBox refused with exit code 1; the database, the table and its rows were kept.\nEmbedded ClickHouse (chDB 4.5.0) also recreated the database in both changed cases and kept it in the controls.\nNot tested: v0.6.0, ClickHouse Cloud. Gate 2, on which clickhouse_settings entries can change how tables are written, is still open.\nNot for 0.6.1, according to the release session: the same check is in v0.6.0 and the cost is a reload of a database BenchBox made.\n\n2026-12-27, #5467: both maps take effect after loading and validation, including session max_threads and max_insert_threads. They remain in requested tuning evidence, not persistent layout identity. Older hashes containing these maps reload once. Without the fix 5 regressions failed. With it: 2,468 unit and 3 integration passes, including both chDB cases, persistent drift and old hashes; unrelated DuckDB VSS and Snowflake cases skipped. On ClickHouse Server 26.8.46.6, TPC-H SF 0.01 query and session changes preserved database and lineitem UUIDs, skipped loading and kept all 3 rows in the unrelated table. Project teardown removed its volume. Cloud service not tested. Waiting on final preflight, CI, review and merge.",
   "decisions": [
     {
@@ -84,6 +85,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "bdfd1c06e5774eb1ba70143aae5fff66",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-27T17:42:49Z",
+      "client": "omp-coding-agent",
+      "generation": "095ddc5bd04c46efbb3c8a7e9aac0305",
+      "op": "finish",
+      "op_id": "386160dda3d54320a555fc11d5c09d74",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
