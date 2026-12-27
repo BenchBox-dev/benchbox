@@ -187,7 +187,7 @@ def test_plan_capture_step_fails_unless_a_live_test_passes(
     shim.chmod(0o755)
     step_script = re.sub(
         r"/tmp/\w+_plan_capture_output\.txt",
-        str(tmp_path / "output.txt"),
+        lambda _: str(tmp_path / "output.txt"),
         _plan_capture_step(_load_workflow(), service)["run"],
     )
     script = f"set -e\n{step_script}"
