@@ -6,73 +6,71 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
-  tpch-delta:
-    name: TPC-H SF1 on Delta, before and after on one runner
+  scale5:
+    name: velox at SF5
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
+      ENGINE: velox
+      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+      BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
       EVIDENCE: ${{ github.workspace }}/evidence
+      BENCHBOX_DATA_DIR: ${{ github.workspace }}/evidence
     steps:
-      - name: Checkout after
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: feat/velox-gluten-1-8
-          path: after
-      - name: Checkout before
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: 9b7c489385f780b14a7aa1b187d98d070d07679a
-          path: before
+          ref: feat/tpcdi-admit-velox
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-      - name: Install the clients and build both images
+      - name: Install
         run: |
           set -euo pipefail
-          export BENCHBOX_DATA_DIR="$RUNNER_TEMP/bbdata"
-          mkdir -p "$EVIDENCE" "$BENCHBOX_DATA_DIR"
-          lscpu | grep -E 'Model name|^CPU\(s\)' | tee "$EVIDENCE/cpu.txt"
-          for side in before after; do
-            (
-              cd "$side"
-              uv sync --group dev --extra duckdb --extra velox
-              uv pip install "pyspark[connect]==4.0.2"
-              {
-                printf '%s\n' 'services:' '  velox-connect:' '    user: root' '    configs:' '      - source: spark_defaults' '        target: /opt/spark/conf/spark-defaults.conf'
-                printf '%s\n' 'configs:' '  spark_defaults:' '    content: |'
-                if [ "$side" = before ]; then printf '%s\n' '      spark.jars.packages io.delta:delta-spark_2.13:4.0.1' '      spark.jars.ivy /tmp/ivy'; fi
-                printf '%s\n' '      spark.sql.extensions io.delta.sql.DeltaSparkSessionExtension' '      spark.sql.catalog.spark_catalog org.apache.spark.sql.delta.catalog.DeltaCatalog'
-              } > "$RUNNER_TEMP/$side.yml"
-              VELOX_IMAGE_TAG="$side" COMPOSE_FILE="docker/velox/docker-compose.yml:$RUNNER_TEMP/$side.yml" docker compose build velox-connect
-            )
-          done
-      - name: Alternate TPC-H SF1 on Delta
-        run: |
-          set -euo pipefail
-          export BENCHBOX_DATA_DIR="$RUNNER_TEMP/bbdata" TMPDIR="$RUNNER_TEMP/bbdata"
-          export BENCHBOX_OUTPUT_DIR="$BENCHBOX_DATA_DIR/run"
-          mkdir -p "$BENCHBOX_OUTPUT_DIR"
-          for round in 1 2; do
-            for side in before after; do
-              (
-                cd "$side"
-                export VELOX_IMAGE_TAG="$side" COMPOSE_FILE="docker/velox/docker-compose.yml:$RUNNER_TEMP/$side.yml"
-                docker compose up -d --wait --wait-timeout 600 velox-connect
-                BENCHBOX_RESULTS_DIR="$EVIDENCE/$side-$round/results" uv run --no-sync benchbox run --platform velox:remote --benchmark tpch --scale 1 \
-                  --platform-option table_format=delta --phases generate,load,power --non-interactive --timeout 1500 > "$EVIDENCE/$side-$round.log" 2>&1
-                docker logs "$(docker ps -aqf name=velox-connect)" 2>&1 | { grep -acE 'Unsupported file format UnknownFormat' || true; } > "$EVIDENCE/$side-$round.unknownformat.txt"
-                docker compose down -v
-              )
-            done
-          done
-      - name: Upload
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+          uv sync
+          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras velox)"
+          uv sync "${extras[@]}"
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/engines.txt"
+          uv pip install -r "$RUNNER_TEMP/engines.txt"
+          uv run --no-sync python scripts/generate_corpus_rule_data.py --accept
+          mkdir -p "$EVIDENCE"
+      - name: Start the server
+        uses: ./.github/actions/tpcdi-engine
         with:
-          name: velox-tpch-alternating
-          path: evidence
+          engine: velox
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: SF5 against DuckDB
+        run: |
+          set -euo pipefail
+          nohup bash -c 'while true; do awk "/MemTotal/{t=\$2} /MemAvailable/{a=\$2} END{print t-a}" /proc/meminfo; sleep 2; done' > "$EVIDENCE/host-used-kib.txt" 2>/dev/null &
+          sampler=$!
+          cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells velox)"
+          exports=()
+          while read -r platform compose platform_options mode _; do
+            option=()
+            if [ "$platform_options" != - ]; then
+              IFS=, read -r -a pairs <<< "$platform_options"
+              for pair in "${pairs[@]}"; do option+=(--platform-option "$pair"); done
+            fi
+            BENCHBOX_RESULTS_DIR="$EVIDENCE/$platform/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$platform/export" \
+              uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale 5 \
+              --phases generate,load,power "${option[@]}" --non-interactive --timeout 6000 < /dev/null
+            exports+=("$EVIDENCE/$platform/export")
+          done <<< "$cells"
+          kill "$sampler"
+          sort -n "$EVIDENCE/host-used-kib.txt" | sed -n '1p;$p' | tee "$EVIDENCE/memory.txt"
+          docker exec "$(docker ps -aqf name=velox-connect)" cat /sys/fs/cgroup/memory.peak | tee -a "$EVIDENCE/memory.txt"
+          uv run --no-sync python scripts/tpcdi/check_sf3_evidence.py "$EVIDENCE" 5 velox | tee "$EVIDENCE/results.log"
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py "${exports[@]}" | tee "$EVIDENCE/comparison.log"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: velox-sf5
+          path: |
+            evidence/*.log
+            evidence/*.txt
+            evidence/*/results
           retention-days: 14
-          if-no-files-found: warn
