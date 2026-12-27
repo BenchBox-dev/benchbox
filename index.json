@@ -32619,10 +32619,15 @@
       "title": "Measure Data Vault Q5 on ClickHouse 25.8 to confirm the 26.8 join-order regression"
     },
     "clickhouse-query-settings-replace-loaded-database-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T15:47:53Z",
+        "generation": "095ddc5bd04c46efbb3c8a7e9aac0305",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Keep the loaded ClickHouse database when only query or session settings change"
     },
     "clickhouse-read-primitives-dialect-fixes": {
