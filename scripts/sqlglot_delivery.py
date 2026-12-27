@@ -21,6 +21,7 @@ from typing import Any, Protocol
 
 from scripts import gh_transient
 from scripts.sql_execution_gate import translation_report
+from scripts.sql_execution_gate.engines import ENGINE_CLASSES
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = Path(".github/sqlglot-delivery.json")
@@ -41,6 +42,8 @@ MAX_SECTION_CHARS = 30000
 MAX_NAME_CHARS = 200
 KILL_SWITCH = "SQLGLOT_DELIVERY_ENABLED"
 HOLD_LABEL = "no-auto-merge"
+EVIDENCE_HEADING = "## Execution evidence required"
+EXECUTED_PLATFORMS = frozenset({"postgres": "postgresql"}.get(engine.name, engine.name) for engine in ENGINE_CLASSES)
 BOT_NAME = "benchbox-bot"
 BOT_EMAIL = "bot@benchbox.dev"
 PLAN_FILE = "plan.json"
@@ -759,6 +762,27 @@ def corpus_changes(
     return changes
 
 
+def render_unexecuted_changes(changes: Sequence[TranslationChange]) -> str:
+    unexecuted = [change for change in changes if EXECUTED_PLATFORMS.isdisjoint(change["platform"].split(","))]
+    if not unexecuted:
+        return ""
+    listed = "".join(
+        f"\n- `{clip(change['platform'], MAX_NAME_CHARS)}` / `{change['benchmark']}` / `{change['query']}`"
+        for change in unexecuted[:MAX_LISTED_CASES]
+    )
+    if len(unexecuted) > MAX_LISTED_CASES:
+        listed += f"\n- {len(unexecuted) - MAX_LISTED_CASES} more, all listed in `{TRANSLATION_FILE}`"
+    return (
+        f"{EVIDENCE_HEADING}\n\n"
+        f"CI executes translated SQL only on {', '.join(sorted(EXECUTED_PLATFORMS))}. These changed translations run "
+        f"on none of them, so the automation applies the `{HOLD_LABEL}` hold instead of arming this pull request. "
+        "The owner clears it: comment here with the evidence for these queries, saying whether it is a dry run "
+        "(the SQL is accepted) or a live result (the rows were checked), then remove the label and run "
+        "`make pr-arm PR=<number>`. Do not edit this description."
+        f"\n{listed}\n\n"
+    )
+
+
 def pull_request_text(
     plan: Mapping[str, Any],
     previous: str,
@@ -785,6 +809,7 @@ def pull_request_text(
         "disables auto-merge or applies the `no-auto-merge` hold. To roll the adoption back, revert it and add "
         "its version and wheel hash to `suppressed` in `.github/sqlglot-delivery.json`.\n\n"
         f"{render_corpus_changes(corpus)}"
+        f"{render_unexecuted_changes(translations)}"
         f"{render_translation_changes(translations)}"
         f"{render_marker(marker_for(plan, head, base))}\n"
     )
@@ -1463,7 +1488,7 @@ def arm_refusal(api: Api, config: Config, repo: str, item: OpenAdoption) -> str 
         kind = event.get("event")
         actor = (event.get("actor") or {}).get("login")
         if kind in {"labeled", "unlabeled"} and (event.get("label") or {}).get("name") == HOLD_LABEL:
-            return "a hold was applied by a person; only a person lifts and re-arms it"
+            return "a hold was applied to this pull request; only a person lifts and re-arms it"
         if kind == "auto_merge_disabled" and actor not in config.disarm_actors:
             return f"auto-merge was disabled by {actor or 'an unknown actor'}; only the trunk-red disarm is re-armed"
     return None
@@ -1512,6 +1537,12 @@ def arm(
             continue
         if covers_delivery(live_pin(clone, remote, config.base, auth), item.version, item.marker["sha256"]):
             results.append({**entry, "outcome": "not-armed", "reason": "the base already covers this delivery"})
+            continue
+        if f"\n{EVIDENCE_HEADING}\n" in live["body"]:
+            if not dry_run:
+                api.request("POST", f"repos/{repo}/issues/{item.number}/labels", body={"labels": [HOLD_LABEL]})
+            reason = f"changed SQL that no CI job executes needs evidence; the {HOLD_LABEL} hold applies"
+            results.append({**entry, "outcome": "not-armed", "reason": reason})
             continue
         if dry_run:
             results.append({**entry, "outcome": "would-arm"})
