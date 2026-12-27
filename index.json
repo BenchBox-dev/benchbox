@@ -71453,12 +71453,17 @@
       "title": "Retire the Snowflake TPC-Havoc 1_v7 skip after a live proof of the adopted list-aggregate form"
     },
     "tpchavoc-stale-skip-check-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T17:40:19Z",
+        "generation": "3910267c483f41139208da6997ce88f3",
+        "renewals": 0,
+        "worker": "sqlglot-review-closeout"
+      },
       "needs": [
         "tpchavoc-1v7-two-stage-20261226"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Fail TPC-Havoc equivalence tests when a skipped variant now passes"
     },
     "tpchavoc-third-engine-equivalence-sampling": {
