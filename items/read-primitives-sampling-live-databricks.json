@@ -1,11 +1,12 @@
 {
   "acceptance": [
-    "Entry gate: the owner has reactivated the workspace, or supplied a new one, and its warehouse starts.",
-    "Every supported sampling query succeeds at scale 1 with the result cache off and three measured iterations. For one query, the report's rows read are checked privately against query history.",
-    "Any mismatch is fixed with a failing offline test first, or filed as its own item.",
-    "The schema and volume are deleted and checked. The live-tested platform list in the guide is updated without figures."
+    "Entry gates 1 to 3 pass, with the date and the tested core commit recorded.",
+    "All six supported sampling queries succeed at scale 1 with the result cache off and three measured iterations each. For sampling_full_scan, the report's rows read are checked privately against query history.",
+    "Any mismatch is reproduced first with a failing offline test and fixed in its own core PR into develop, or filed as its own item. Descriptions carry no figures.",
+    "The generated schema and the sampling_live volume are deleted and a listing confirms both are gone.",
+    "A benchbox-site PR into next moves Databricks to the platforms run live in the sentence under 'Platform support' in docs/benchmarks/sampling.md, with no figures, and is merged with ci green. No other page states live status today; search again before editing. If changelog.d/read-primitives-ordered-topn.json is still on develop, a core PR corrects its 'not verified live' sentence for this platform; if it is already compiled into a release, leave the published changelog alone."
   ],
-  "blocked_reason": "The Databricks free workspace is marked INACTIVE and will not start compute. Needs the owner to sign in and reactivate it, or supply a new workspace.",
+  "blocked_reason": "Waiting for the owner to sign in to the free Databricks workspace and start its warehouse. Checked 2026-12-26: start is still refused with denyReason INACTIVE.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -17,7 +18,7 @@
       "text": "Question: \"Databricks: how do we wake the free workspace? (0 USD)\" Answer: \"I will sign in and start its warehouse\". This item stays blocked until the warehouse starts. The live run was approved on 2026-12-23 at 0 USD."
     }
   ],
-  "description": "Databricks support is verified offline only. The owner approved a live run on the free plan on 2026-12-23, but the workspace refuses to start compute and gives the reason INACTIVE. Retrying does not help.\n\n## Guardrails\n- 0 USD: never upgrade, add billing or create compute. Use the configured warehouse.\n- Work only in a new session-named schema and volume.\n- No Databricks figure (rows, bytes, time, ratio) or comparison appears in a tracker item, commit, PR, doc or post. The account is on the free plan, whose terms forbid disclosing benchmark results without permission. Pass or fail and defect descriptions without figures are allowed.",
+  "description": "## Outcome\nThe six sampling queries Databricks supports have run on a live warehouse, and the guide says so. Today only their generated SQL is checked.\n\n## Decision gates, in order\n1. Access: the owner signs in to the free workspace and starts its warehouse (decision 1). Probe with POST /api/2.0/sql/warehouses/<id>/start. A 400 whose denyReason is INACTIVE means the gate is still closed: stop, tell the owner, do not retry in a loop. If signing in does not clear it, ask the owner about a new free workspace.\n2. Cost: the account is still on the free plan. If it is not, stop and ask.\n3. Clean target: the schema and volume named below do not exist yet. If either does, stop and ask.\n\n## Run\ncd <clean worktree at origin/develop> and record its commit, then:\nBENCHBOX_OUTPUT_DIR=~/Developer/benchmark_runs BENCHBOX_RESULTS_DIR=~/Developer/benchmark_runs/results/sampling-live-databricks-<date> make heavy-run CMD='uv run -- benchbox run --platform databricks --benchmark read_primitives --scale 1 --seed 42 --iterations 3 --phases generate,load,power --non-interactive --acknowledge-billable-platform --queries sampling_full_scan,sampling_limit,sampling_random_filter,sampling_random_topn,sampling_topn,sampling_bernoulli --platform-option uc_volume=sampling_live --platform-option staging_root=dbfs:/Volumes/workspace/benchbox/sampling_live'\nCheck make heavy-status first. The same command with --dry-run <dir> and without --acknowledge-billable-platform passed offline on 2026-12-26.\nBenchBox has no option for the schema. With the saved default it generates readprimitives_sf1_notuning_noconstraints; confirm the name in the run log. Create the sampling_live volume in workspace.benchbox before the run.\n\n## Verification rubric\nPass only with all of: 6 of 6 queries succeed; 3 measured iterations each; the bundle records the result cache as off; rows read for sampling_full_scan equal the platform's query history for that statement; schema and volume confirmed absent afterwards; guide merged.\n\n## Guardrails\n- 0 USD: never upgrade, add billing, accept terms or create compute. Use the configured warehouse.\n- Create and delete only that schema and that volume. Never touch workspace.benchbox itself or its data volume.\n- No Databricks figure (rows, bytes, partitions, time, ratio) or comparison appears in a tracker item, commit, PR, doc or post. The free plan's terms forbid disclosing benchmark results without permission. Pass or fail and defect descriptions without figures are allowed. Keep result files local.\n- Stop condition: stop after two failed runs with the same cause, or 60 minutes.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -41,6 +42,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "e125c82a30fa4caab3d4cb19936f2812",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T01:35:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a3f4aa26fbd44856acd402e4688c3963",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
