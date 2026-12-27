@@ -13,6 +13,15 @@
       "recorded_at": "2026-12-23T13:35:37Z",
       "session": "fde84fab0b2f40749fa575198c281dfc",
       "text": "Once post 11 is live, what publication date should post 12 have, and do you approve moving it into blog/ on main?"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T01:33:19Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2026-12-26, BenchBox agent session on LIMIT, Top-K and sampling",
+      "text": "Question: \"After the 0.6.1 docs are live, when do the posts go out?\" Answer: \"Ask me after the release\". Question 1 stays open for the date."
     }
   ],
   "description": "## Outcome\nThe Top-K draft is live on benchbox.dev after post 11.\n\n## Guardrails\n- Never move the post into blog/, open a PR to main or set a date without the owner's explicit approval for this post.\n- Never publish before a release containing #5241 is pinned on site main.\n- No Databricks figure (rows, bytes, time, ratio) or comparison appears in a tracker item, commit, PR, doc or post. The account is on the free plan, whose terms forbid disclosing benchmark results without permission. Pass or fail and defect descriptions without figures are allowed.\n- Follow drafts/PUBLISHING.md.",
@@ -32,6 +41,14 @@
       "op": "decide",
       "op_id": "582ad976b875498aa64455510cc87c20",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T01:33:19Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "631b35616ed0454f88df6b3e628ff3f0",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
