@@ -42225,6 +42225,19 @@
       "status": "open",
       "title": "Stop Fabric Warehouse, QuestDB and Snowpark Connect replacing a user's tables on every run"
     },
+    "exact-money-everywhere-20261227": {
+      "claim": null,
+      "needs": [
+        "dataframe-loads-native-parquet-decimal-20261212",
+        "exact-money-pandas-dask-modin-20261227",
+        "exact-money-questdb-sqlite-cudf-20261227",
+        "exact-money-nyctaxi-20261227",
+        "results-keep-table-format-and-codec-20261225"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Prove that no platform or benchmark stores or adds money as a float"
+    },
     "exact-money-nyctaxi-20261227": {
       "claim": null,
       "needs": [
