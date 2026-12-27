@@ -69748,18 +69748,13 @@
       "title": "Re-probe the Polars TPC-DI TOKIO_WORKER_THREADS harness setting on a quiet host and drop it if default runs pass"
     },
     "tpcdi-postgresql-family-20261223": {
-      "claim": {
-        "expires_at": "2026-12-28T16:11:20Z",
-        "generation": "393d2afe565048f58689b19595bb6cc8",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-21-platform-postgresql-20261120",
         "tpcdi-local-family-coverage-20261220"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: record that the PostgreSQL extension engines would only repeat PostgreSQL"
     },
     "tpcdi-provenance-record-and-copy-guard-20261121": {

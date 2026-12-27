@@ -9,6 +9,7 @@
     "The refusal message for these platforms says why, and names --platform postgresql only if a test or run shows that adapter works against that server.",
     "A test covers the refusal text. README does not list them as supported. Merged after PostgreSQL is supported."
   ],
+  "closing_note": "Closed by #5404 (a6c46e44c6). The scope table marks Citus, TimescaleDB, ParadeDB and pg_mooncake as out, because a run would only repeat PostgreSQL, and links run 51368928051. The refusal message gives that reason and names PostgreSQL as the supported engine; it does not suggest --platform postgresql, which was never tested against those servers. test_an_extension_that_only_repeats_postgresql_is_refused_with_the_reason covers all four. The README does not list them. pg_duckdb does real work in DuckDB (68 of 121 statements, run 51985155143), so it moved to tpcdi-platform-pg-duckdb-20261227, on hold.",
   "context": "2026-12-23, pg-duckdb: passed SF0.01 in round 1. Its adapter turns duckdb.force_execution on by default and one statement failed inside PGDuckDB/CreatePlan, so DuckDB does take part, but how much is not measured; the plan capture ran with the setting off. Measure it on the run's own connection before asking the owner. --platform postgresql was not tested against the four refused servers, so the refusal text must not suggest it yet.",
   "decisions": [
     {
@@ -70,6 +71,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "12c99258b1a84f74b6cb46f48e95ed00",
+      "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-27T16:11:31Z",
+      "client": "omp-coding-agent",
+      "generation": "393d2afe565048f58689b19595bb6cc8",
+      "op": "finish",
+      "op_id": "8adf6de451f94f32ac1bbf20bac58817",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
     }
   ]
