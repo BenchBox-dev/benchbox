@@ -23,6 +23,15 @@
       "session": "ae13e34a5a264bbf8c8ec93f83ac06ef",
       "source": "Owner choice dialog, 2026-12-26, external-table session",
       "text": "Fix: refuse a source file listed twice."
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T21:56:19Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "source": "Joe Harris, PARQ owner-choice dialog, 27 December 2026",
+      "text": "Remove only the abandoned pytest-339 data from the earlier exact-source test run, after confirming it is still inactive. Do not remove any other test directory."
     }
   ],
   "description": "## Problem\nSeveral adapters filter a table's file list without saying what they left out:\n1. A path listed twice loads its rows twice. BenchBox never writes such a list, but the CLI accepted an edited manifest, and Polars and pandas loaded 20 rows instead of 10.\n2. Redshift external mode drops a listed file that is missing or empty (reproduced); BigQuery uses the same filter.\n3. ClickHouse Cloud external mode ignores gs:// or s3:// files when a local Parquet file is also listed.\n4. Without a generation manifest, Spark can choose part.tbl and part_2.tbl and leave out part.tbl.1.\n5. Athena and Synapse filter for Parquet without reporting other files.\n\n## Change\nRefuse repeated paths once, where file lists are resolved (DataSourceResolver.resolve, parquet_loader_files and the DataFrame loader). In external mode, stop when a listed file is missing, empty or would be left out, using refuse_ignored_sources. Make the Spark fallback refuse an unclear mix of names.\n\n## Decision gates\n- Decided by the owner: fix the duplicate case.\n- Start after PR 5396 merges.\n- Compare absolute paths only: no hashing and no extra file scan at large scale. Say that symlinks are not detected.\n- First check whether any generator writes an empty file for an empty table. If so, keep accepting it.\n\n## Verification rubric\nPass: tests that fail on develop cover each of the five cases in native, external and DataFrame loading; normal numbered shards, equal names in different folders and manifest-backed loads still work.\nFail: a listed file is left out or read twice without an error, or a valid dataset is refused.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
@@ -138,6 +147,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4fc1197f30584dc4b5ac2c8621a5012f",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-27T21:56:19Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "20568c4c8f264f56b7be44943cca2228",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
