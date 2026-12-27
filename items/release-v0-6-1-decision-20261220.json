@@ -9,7 +9,7 @@
     "The inputs listed in the description are collected and summarised on this item, with issue links and fragment names.",
     "The owner's choice is recorded with record_decision, naming its source."
   ],
-  "context": "Paused 2026-12-27 15:58 UTC for the native data generation work (session 1421). a68317fa39 (#5464) is no longer the candidate. Then: entry UAT on the completing commit, pause, preparation, candidate UAT and live checks. Live Databricks and Snowflake runs are deferred.",
+  "context": "a68317fa39 (#5464) is no longer the candidate. After the native work: new entry UAT, pause, preparation, candidate UAT, live checks.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -352,6 +352,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f082805643c54773b81c607843561744",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:01:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "02f527cdc0f2444fbbfda5181ce5a161",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
