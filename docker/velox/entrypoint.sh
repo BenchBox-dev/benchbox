@@ -33,6 +33,7 @@ GLUTEN_CONF=(
     "--conf" "spark.sql.adaptive.enabled=true"
     "--conf" "spark.sql.ansi.enabled=false"
     "--conf" "spark.sql.ui.retainedExecutions=100000"
+    "--conf" "spark.benchbox.gluten.version=${GLUTEN_VERSION:-unknown}"
     "--conf" "spark.hadoop.io.compression.codecs=io.benchbox.codec.ZstdJniCodec"
     "--conf" "spark.sql.warehouse.dir=/var/lib/spark-warehouse"
 )

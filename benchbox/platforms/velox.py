@@ -275,6 +275,9 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             platform_info["gluten_jar"] = jar_name
         else:
             platform_info["endpoint"] = self.endpoint
+            platform_info["gluten_version"] = (
+                connection.conf.get("spark.benchbox.gluten.version", "unknown") if connection else "unknown"
+            )
 
         if SparkSession:
             try:

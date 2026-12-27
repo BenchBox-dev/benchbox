@@ -2,6 +2,7 @@ import pytest
 
 from benchbox.core.results.execution_variant import read_requested_variant
 from benchbox.platforms import velox_native_share as share
+from benchbox.validation.bundle import ValidationResult, _validate_tpcdi_evidence
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
@@ -81,3 +82,20 @@ def test_a_spark_ui_that_does_not_show_this_run_is_not_measured(plan, found):
     else:
         with pytest.raises(ValueError, match="another server"):
             share.execution_holding(fetch, "benchbox-mark")
+
+
+@pytest.mark.parametrize(
+    ("engine", "refused"),
+    [
+        ({"observed": "mixed", "observed_native_share": {"etl": 0.9, "audit": 0.9}}, False),
+        ({"observed": "not_captured"}, True),
+        ({"observed": "standard", "observed_native_share": {"etl": 0.0, "audit": 0.0}}, True),
+    ],
+)
+def test_a_velox_tpcdi_result_is_published_only_with_a_measured_share(engine, refused):
+    vr = ValidationResult("result.json")
+    data = {"benchmark": {"id": "tpcdi", "tpcdi": {}}, "platform": {"name": "Velox", "execution_engine": engine}}
+
+    _validate_tpcdi_evidence(data, vr)
+
+    assert any("share of operators" in error for error in vr.errors) is refused

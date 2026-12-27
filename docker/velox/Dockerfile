@@ -63,6 +63,7 @@ RUN set -eux; \
     echo "Built: /opt/spark/jars/benchbox-zstd-codec.jar"
 
 COPY --chown=spark:spark . /opt/benchbox
+ENV GLUTEN_VERSION="${GLUTEN_VERSION}"
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python
 ENV VIRTUAL_ENV=/opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
