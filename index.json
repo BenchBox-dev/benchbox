@@ -74532,6 +74532,13 @@
       "status": "done",
       "title": "Vector search translates queries to COSINE_SIMILARITY on platforms that have no such function instead of skipping them with a reason"
     },
+    "vector-search-remove-unused-shared-candidate-20261227": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Remove the unused shared-table option from the Vector Search Q5 query and explain build times"
+    },
     "vector-search-restore-platform-routes": {
       "claim": null,
       "needs": [],
