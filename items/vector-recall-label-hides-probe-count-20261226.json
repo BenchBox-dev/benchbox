@@ -10,6 +10,17 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment, required CI and hosted review, and the release session and the benchbox-site tracker have the exact new behavior and wording."
   ],
+  "acceptance_met": [
+    "Decision gate: list every place that prints or exports recall. If any place cannot tell the two measurements apart from the result file alone, stop and ask the owner before changing the format.",
+    "Every recall figure shown to a user names its probe count.",
+    "Comparing a 1-probe with a 100-probe result shows both figures labeled and gives no recall difference or better/worse claim.",
+    "Q5 latency is still compared in that case, because the timed query is the same.",
+    "Tests use real 2.13, 2.14, 2.15 and 2.16 fixtures and cover compare output in every format.",
+    "Guardrails: do not rewrite stored results, change recall scoring or bump the result schema. The PR states whether the display of published results changes.",
+    "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
+    "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
+    "Close when the PR is merged with a changelog fragment, required CI and hosted review, and the release session and the benchbox-site tracker have the exact new behavior and wording."
+  ],
   "context": "Found by the external adversarial review of the Vector Search work and checked by the implementing session on 2026-12-26.\n\n2026-12-27: in progress in PR #5444. The probe count is read from recall_probes, which 2.15 and later record; earlier files measured one probe. The schema does not change.\n\n2026-12-27: PR #5444 merged as 36c66996c1. Not closed yet: the tracker worker shared by sessions on this Mac holds another claim.",
   "decisions": [
     {
@@ -67,6 +78,14 @@
       "generation": "e0c8184d31324a848c1c4d2cbfb03eee",
       "op": "take",
       "op_id": "abf7f5425caa40149421b3fb98719410",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T07:20:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "999c403c89194fa8a594e58252cfd2db",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
