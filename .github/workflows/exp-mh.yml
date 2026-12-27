@@ -11,9 +11,9 @@ env:
   EVIDENCE: ${{ github.workspace }}/evidence
   BENCHBOX_DATA_DIR: ${{ github.workspace }}/evidence
 jobs:
-  sf3:
+  spark-edges:
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -23,50 +23,5 @@ jobs:
       - run: |
           set -euo pipefail
           uv sync
-          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras databend)"
-          uv sync "${extras[@]}"
-          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
-          uv pip install -r "$RUNNER_TEMP/di-engines.txt"
-          uv run --no-sync python scripts/generate_corpus_rule_data.py --accept
-      - uses: ./.github/actions/tpcdi-engine
-        with:
-          engine: databend
-          token: ${{ secrets.GITHUB_TOKEN }}
-      - name: A1
-        if: ${{ !cancelled() }}
-        run: bash exp/ab.sh databend A1 timing
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: databend-A1
-          path: |
-            evidence/A1/*.log
-            evidence/A1/results
-      - name: C1
-        if: ${{ !cancelled() }}
-        run: bash exp/ab.sh databend C1 timing
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: databend-C1
-          path: |
-            evidence/C1/*.log
-            evidence/C1/results
-      - name: C2
-        run: bash exp/ab.sh databend C2 timing
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: databend-C2
-          path: |
-            evidence/C2/*.log
-            evidence/C2/results
-      - name: A2
-        run: bash exp/ab.sh databend A2 timing
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: databend-A2
-          path: |
-            evidence/A2/*.log
-            evidence/A2/results
+          uv pip install pyspark==4.2.0
+          PYTHONPATH=. uv run --no-sync python exp/spark_edges.py
