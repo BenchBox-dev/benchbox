@@ -1,13 +1,20 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
+from itertools import takewhile
 from pathlib import Path
 from typing import Any
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.data_loading import is_table_format_dir, normalize_table_paths
 from benchbox.platforms.base.dataset_upload import refuse_ignored_sources, require_source_files
-from benchbox.utils.file_format import detect_data_format, get_data_extension
+from benchbox.utils.file_format import (
+    detect_compression,
+    detect_data_format,
+    get_data_extension,
+    is_compression_extension,
+    is_data_format_extension,
+)
 from benchbox.utils.hive_paths import require_hive_parquet_support
 from benchbox.utils.source_files import refuse_repeated_sources
 
@@ -33,6 +40,7 @@ def exact_local_sources(tables: Mapping[str, Any], *, platform: str, formats: Co
                 f"It reads: {', '.join(sorted(formats))}."
             )
         require_source_files(table, paths)
+        _refuse_unreadable_compression(table, paths)
     require_hive_parquet_support(platform, exact)
     return exact
 
@@ -46,6 +54,27 @@ def _folder_files(table: str, path: Path) -> list[Path]:
     unknown = [entry for entry in files if get_data_extension(entry) is None and not entry.is_dir()]
     refuse_ignored_sources(table, "data files", unknown)
     return files
+
+
+def _refuse_unreadable_compression(table: str, paths: list[Path]) -> None:
+    unreadable = [str(path) for path in paths if path.is_file() and not _has_readable_compression(path)]
+    if unreadable:
+        raise ConfigurationError(
+            f"Table '{table}' lists compressed files that cannot be read: {', '.join(unreadable[:5])}. "
+            "Use uncompressed files, or text files whose names end in .gz or .zst."
+        )
+
+
+def _has_readable_compression(path: Path) -> bool:
+    outer = list(takewhile(lambda suffix: not is_data_format_extension(suffix), reversed(path.suffixes)))
+    codecs = [suffix for suffix in outer if is_compression_extension(suffix)]
+    file_format = detect_data_format(path)
+    if not codecs:
+        return True
+    if file_format == "parquet":
+        with path.open("rb") as handle:
+            return handle.read(4) == b"PAR1"
+    return file_format != "vortex" and len(codecs) == 1 and detect_compression(path) in {"gzip", "zstd"}
 
 
 def _is_sidecar(path: Path) -> bool:

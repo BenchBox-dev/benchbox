@@ -48,6 +48,8 @@ from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
+    detect_compression,
+    detect_data_format,
     get_column_names_with_trailing,
     get_data_extension,
     has_trailing_delimiter,
@@ -776,7 +778,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                     dir_format
                     or (
                         "parquet"
-                        if all(self._is_parquet_file(path) for path in file_paths)
+                        if all(detect_data_format(path) == "parquet" for path in file_paths)
                         else table_csv_format or "csv"
                     )
                 )
@@ -785,7 +787,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 row_count = self._load_table_delta(connection, table_name_lower, file_paths[0])
             elif dir_format == "iceberg":
                 row_count = self._load_table_iceberg(connection, table_name_lower, file_paths[0])
-            elif self.data_format == "parquet" or self._is_parquet_file(file_paths[0]):
+            elif self.data_format == "parquet" or detect_data_format(file_paths[0]) == "parquet":
                 row_count = self._load_table_parquet(
                     connection,
                     table_name_lower,
@@ -877,10 +879,11 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         schema_info = self._table_schemas.get(table_name, {})
         columns = schema_info.get("columns", [])
 
-        if columns and has_trailing_delimiter(file_paths[0], delimiter, [col["name"] for col in columns]):
+        if any(detect_compression(path) for path in file_paths) or (
+            columns and has_trailing_delimiter(file_paths[0], delimiter, [col["name"] for col in columns])
+        ):
             self.log_verbose(
-                f"{table_name}: trailing-delimiter source detected; loading via Parquet conversion "
-                "(DataFusion CSV external tables cannot drop the extra trailing field)"
+                f"{table_name}: compressed or trailing-delimiter source detected; loading via Parquet conversion"
             )
             return self._load_table_parquet(
                 connection,
@@ -1039,7 +1042,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         import pyarrow as pa
         import pyarrow.parquet as pq
 
-        input_is_parquet = all(self._is_parquet_file(fp) for fp in file_paths)
+        input_is_parquet = all(detect_data_format(fp) == "parquet" for fp in file_paths)
 
         if input_is_parquet:
             return self._register_parquet_files(connection, table_name, file_paths)
@@ -1054,14 +1057,6 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             data_source=data_source,
             benchmark=benchmark,
         )
-
-    def _is_parquet_file(self, file_path: Path) -> bool:
-        name = file_path.name
-        for suffix in (".zst", ".gz", ".bz2", ".lz4", ".snappy"):
-            if name.endswith(suffix):
-                name = name[: -len(suffix)]
-                break
-        return name.endswith(".parquet")
 
     def _register_parquet_files(self, connection: Any, table_name: str, file_paths: list[Path]) -> int:
         import pyarrow.parquet as pq
@@ -1086,7 +1081,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 connection.register_parquet(table_name, self._file_location(norm_path))
                 return row_count
             row_count = pq.read_metadata(file_paths[0]).num_rows
-            connection.register_parquet(table_name, parquet_path)
+            connection.register_parquet(table_name, parquet_path, file_extension="")
             return row_count
 
         import pyarrow as pa
@@ -1211,34 +1206,38 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         csv_mod: Any,
         table_name: str,
     ) -> int:
+        import pyarrow as pa
+
         file_size = file_path.stat().st_size if file_path.exists() else 0
         try:
-            if file_size > _CSV_TO_PARQUET_STREAM_THRESHOLD:
-                self.log_verbose(
-                    f"Streaming {file_path.name} ({file_size / (1024**3):.1f} GB) to Parquet for {table_name}"
-                )
-                reader = csv_mod.open_csv(
-                    file_path, read_options=read_opts, parse_options=parse_opts, convert_options=conv_opts
-                )
-                rows = 0
-                for batch in reader:
-                    if writer_ref[0] is None:
-                        writer_ref[0] = pq.ParquetWriter(
-                            parquet_file, batch.schema, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE
-                        )
-                    writer_ref[0].write_batch(batch)
-                    rows += batch.num_rows
-                return rows
+            compression = {"gzip": "gzip", "zstd": "zstd"}.get(detect_compression(file_path) or "", "detect")
+            with pa.input_stream(str(file_path), compression=compression) as source:
+                if file_size > _CSV_TO_PARQUET_STREAM_THRESHOLD:
+                    self.log_verbose(
+                        f"Streaming {file_path.name} ({file_size / (1024**3):.1f} GB) to Parquet for {table_name}"
+                    )
+                    reader = csv_mod.open_csv(
+                        source, read_options=read_opts, parse_options=parse_opts, convert_options=conv_opts
+                    )
+                    rows = 0
+                    for batch in reader:
+                        if writer_ref[0] is None:
+                            writer_ref[0] = pq.ParquetWriter(
+                                parquet_file, batch.schema, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE
+                            )
+                        writer_ref[0].write_batch(batch)
+                        rows += batch.num_rows
+                    return rows
 
-            table = csv_mod.read_csv(
-                file_path, read_options=read_opts, parse_options=parse_opts, convert_options=conv_opts
-            )
-            if writer_ref[0] is None:
-                writer_ref[0] = pq.ParquetWriter(
-                    parquet_file, table.schema, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE
+                table = csv_mod.read_csv(
+                    source, read_options=read_opts, parse_options=parse_opts, convert_options=conv_opts
                 )
-            writer_ref[0].write_table(table)
-            return table.num_rows
+                if writer_ref[0] is None:
+                    writer_ref[0] = pq.ParquetWriter(
+                        parquet_file, table.schema, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE
+                    )
+                writer_ref[0].write_table(table)
+                return table.num_rows
         except Exception as e:
             self.log_verbose(f"Error processing CSV file {file_path}: {e}")
             raise RuntimeError(f"Failed to process CSV file {file_path}: {e}") from e

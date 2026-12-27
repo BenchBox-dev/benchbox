@@ -418,20 +418,6 @@ class TestDataFusionAdapter:
 
             assert mock_read_csv.call_args.kwargs["parse_options"].delimiter == ","
 
-    def test_is_parquet_file(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            with patch("benchbox.platforms.datafusion.SessionContext"):
-                adapter = DataFusionAdapter(working_dir=tmpdir)
-
-            assert adapter._is_parquet_file(Path("customer.parquet")) is True
-            assert adapter._is_parquet_file(Path("customer.parquet.zst")) is True
-            assert adapter._is_parquet_file(Path("customer.parquet.gz")) is True
-            assert adapter._is_parquet_file(Path("customer.parquet.lz4")) is True
-            assert adapter._is_parquet_file(Path("customer.parquet.snappy")) is True
-            assert adapter._is_parquet_file(Path("customer.csv")) is False
-            assert adapter._is_parquet_file(Path("customer.tbl")) is False
-            assert adapter._is_parquet_file(Path("customer.tbl.zst")) is False
-
     @patch("benchbox.platforms.datafusion.SessionContext")
     def test_load_table_parquet_with_parquet_input(self, mock_session_context):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -448,7 +434,9 @@ class TestDataFusionAdapter:
             row_count = adapter._load_table_parquet(mock_conn, "test_table", [parquet_file], Path(tmpdir))
 
             assert row_count == 3
-            mock_conn.register_parquet.assert_called_once_with("test_table", parquet_file.absolute().as_uri())
+            mock_conn.register_parquet.assert_called_once_with(
+                "test_table", parquet_file.absolute().as_uri(), file_extension=""
+            )
 
     @patch("benchbox.platforms.datafusion.SessionContext")
     def test_load_table_parquet_with_multiple_parquet_files(self, mock_session_context):

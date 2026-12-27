@@ -171,21 +171,6 @@ class TestDataFusionPureFunctions:
     def test_map_to_arrow_type_unknown_passthrough(self, adapter):
         assert adapter._map_to_arrow_type("GEOMETRY") == "GEOMETRY"
 
-    def test_is_parquet_file_true(self, adapter, tmp_path):
-        f = tmp_path / "orders.parquet"
-        f.touch()
-        assert adapter._is_parquet_file(f) is True
-
-    def test_is_parquet_file_with_zst_suffix(self, adapter, tmp_path):
-        f = tmp_path / "orders.parquet.zst"
-        f.touch()
-        assert adapter._is_parquet_file(f) is True
-
-    def test_is_parquet_file_false_for_csv(self, adapter, tmp_path):
-        f = tmp_path / "orders.csv"
-        f.touch()
-        assert adapter._is_parquet_file(f) is False
-
     def test_detect_directory_format_returns_none_for_files(self, adapter, tmp_path):
         f = tmp_path / "data.csv"
         f.touch()

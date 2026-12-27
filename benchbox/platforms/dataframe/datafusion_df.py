@@ -50,6 +50,7 @@ from benchbox.platforms.dataframe.shared_loading import (
 from benchbox.platforms.dataframe.unified_frame import datafusion_average
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
+    detect_compression,
     detect_data_format,
     has_trailing_delimiter,
     strip_compression_suffix,
@@ -358,6 +359,8 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
                 path_str,
                 has_header=has_header,
                 delimiter=delimiter,
+                file_extension="",
+                file_compression_type=detect_compression(path),
             )
         except TypeError:
             df = self.session_ctx.read_csv(path_str)
@@ -414,7 +417,6 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         import pyarrow.csv as pv
 
         from benchbox.utils.compression import CompressionError, CompressionManager
-        from benchbox.utils.file_format import detect_compression
 
         has_trailing = False
         if column_names:
@@ -469,7 +471,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         return df
 
     def read_parquet(self, path: Path) -> DataFusionLazyDF:
-        return self.session_ctx.read_parquet(path.absolute().as_uri())
+        return self.session_ctx.read_parquet(path.absolute().as_uri(), file_extension="")
 
     def collect(self, df: DataFusionLazyDF) -> DataFusionDF:
         batches = df.collect()

@@ -8,7 +8,9 @@
       "details": [
         "Local external mode (DataFusion, DuckDB, MotherDuck, Hardcharger, Polars) now refuses a zero-byte text file. Parquet files without rows still load.",
         "Local external mode now refuses a table that lists both `.tbl` and `.csv` files, because their delimiters differ.",
-        "A missing file in DuckDB, MotherDuck or Hardcharger external mode is now reported as a configuration error (`ConfigurationError`, previously `FileNotFoundError`)."
+        "A missing file in DuckDB, MotherDuck or Hardcharger external mode is now reported as a configuration error (`ConfigurationError`, previously `FileNotFoundError`).",
+        "Local external mode now refuses compressed files it cannot read, before it creates any table: bzip2, xz and lz4 text files, a shard number after the compression ending (`orders.tbl.gz.1`), and Parquet files compressed as a whole. DuckDB could load wrong rows from such a shard. DataFusion previously read some bzip2 and lz4 `.csv` files.",
+        "DataFusion now reads Parquet files with numbered or upper-case names (`orders.parquet.1`, `orders.PARQUET`) and gzip or zstd text files in its CSV mode. Its DataFrame adapter also reads numbered, upper-case and compressed `.csv` files."
       ]
     }
   ]

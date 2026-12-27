@@ -223,7 +223,7 @@ def test_local_external_mode_reads_parquet_with_brackets_in_its_name(tmp_path: P
     assert _load_locally(engine, "external", [source], tmp_path) == {"orders": 3}
 
 
-@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@LOCAL_READERS
 def test_external_parquet_shards_with_a_number_after_the_extension_load(tmp_path: Path, engine: str) -> None:
     shards = [_parquet(tmp_path / f"orders.parquet.{index}", index) for index in (1, 2)]
 
@@ -327,7 +327,7 @@ def test_datafusion_reads_its_converted_file_from_a_folder_named_like_a_pattern(
 
 
 def test_duckdb_external_view_reads_numbered_vortex_shards(tmp_path: Path) -> None:
-    shards = [_text(tmp_path / name) for name in ("orders.vortex", "orders.vortex.1")]
+    shards = [_text(tmp_path / name) for name in ("orders.vortex", "orders.VORTEX.1")]
     connection = MagicMock()
     connection.execute.return_value.fetchone.return_value = (2,)
 
