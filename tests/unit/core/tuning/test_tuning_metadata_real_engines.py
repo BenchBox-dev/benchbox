@@ -83,3 +83,23 @@ def test_tuning_records_survive_a_round_trip_on_a_real_connection(tuned_run: tup
     adapter.benchmark_instance = _benchmark("store_sales")
     assert manager.tuned_records_apply_to_this_benchmark() is False
     assert manager.validate_unified_tunings(settings).is_valid is False
+
+
+def test_a_managed_spark_connection_that_returns_no_rows_can_still_be_marked() -> None:
+    statements: list[str] = []
+
+    def execute_query(_connection: Any, sql: str, _query_id: str) -> dict[str, Any]:
+        statements.append(sql)
+        return {"status": "SUCCESS"}
+
+    adapter = SimpleNamespace(
+        platform_name="Fabric Spark",
+        execute_query=execute_query,
+        benchmark_instance=_benchmark("orders"),
+        _current_benchmark=lambda: _benchmark("orders"),
+    )
+    manager = TuningMetadataManager(adapter, connection={"session_id": "s"})
+
+    assert manager.write_tuned_run_marker() is True
+    assert manager.save_unified_tunings(UnifiedTuningConfiguration()) is True
+    assert sum("INSERT INTO" in statement and "'orders'" in statement for statement in statements) == 2

@@ -187,6 +187,15 @@ ALLOWANCES = (
         TUNING_METADATA_TRUNCATE,
         "StarRocks Duplicate Key tables reject unconditional DELETE, so save_tuning_metadata truncates the metadata table",
     ),
+    *(
+        Allowance(
+            adapter,
+            "save_tuning_metadata",
+            TUNING_METADATA_TRUNCATE,
+            "Spark cannot DELETE from a Parquet table, so save_tuning_metadata truncates the metadata table",
+        )
+        for adapter in ("spark", "pyspark", "lakesail", "velox")
+    ),
     Allowance(
         "snowflake",
         "load_data",
