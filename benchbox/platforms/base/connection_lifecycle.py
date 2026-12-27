@@ -296,10 +296,8 @@ class ConnectionLifecycleMixin:
     ) -> None:
         if self.drop_unrelated_tables or (self.resets_tables_in_place and not is_file_based):
             return
-        from benchbox.platforms.base.validation import DatabaseValidator
-
         try:
-            foreign = DatabaseValidator(self, connection_config).find_unrelated_tables()
+            foreign = self.find_unrelated_objects(**connection_config)
         except Exception as e:
             if is_file_based:
                 self._require_disposable_uninspectable_file(db_path, db_info, e)
