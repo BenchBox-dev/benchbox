@@ -1080,7 +1080,6 @@ class TestAthenaAdditionalCoverage:
         cur.fetchall.return_value = [("ORDERS",), ("lineitem",)]
         assert adapter._get_existing_tables(conn) == ["orders", "lineitem"]
         cur.execute.side_effect = RuntimeError("show tables failed")
-        assert adapter._get_existing_tables(conn) == []
         adapter.analyze_table(conn, "orders")
 
     def test_close_connection_warning_path(self):

@@ -361,6 +361,7 @@ def test_greybeam_query_only_missing_database_never_writes(snowflake_dependencie
 @pytest.mark.parametrize("reason", ["Missing tables: LINEITEM", "Row count mismatch", "Database empty"])
 def test_greybeam_incompatible_database_never_resets(reason, snowflake_dependencies) -> None:
     adapter = _adapter(gateway="greybeam", gateway_host="gw.example.com")
+    adapter.benchmark = Mock()
     validation = Mock(
         is_valid=False, can_reuse=False, warnings=[], issues=[reason], database_empty=True, foreign_tables=()
     )
@@ -409,6 +410,7 @@ def test_greybeam_mutation_entrypoints_fail_before_sql(operation) -> None:
 
 def test_greybeam_compatible_database_can_connect(snowflake_dependencies) -> None:
     adapter = _adapter(gateway="greybeam", gateway_host="gw.example.com")
+    adapter.benchmark = Mock()
     validation = Mock(is_valid=True, warnings=[], issues=[])
     with (
         patch.object(adapter, "check_database_exists", return_value=True),
@@ -504,8 +506,6 @@ def test_greybeam_query_only_real_validation_smoke(
                 raise RuntimeError("BENCHBOX_TUNING_METADATA does not exist")
             if normalized == "SHOW DATABASES":
                 rows = [(None, "DB")]
-            elif normalized == "SHOW TABLES":
-                rows = [(None, "ORDERS")]
             elif "FROM INFORMATION_SCHEMA.TABLES" in normalized:
                 rows = [("ORDERS", "BASE TABLE", "NO", None)]
             elif normalized == "SELECT CURRENT_VERSION()":
@@ -538,7 +538,7 @@ def test_greybeam_query_only_real_validation_smoke(
         reset.assert_not_called()
         drop.assert_not_called()
     assert validation_connections.count(True) == 2
-    assert "SHOW TABLES" in statements
+    assert any(statement.startswith("SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES") for statement in statements)
     assert "SELECT COUNT(*) FROM ORDERS" in statements
     assert not any(
         sql.startswith(("CREATE ", "DROP ", "TRUNCATE ", "INSERT ", "UPDATE ", "DELETE ")) for sql in statements

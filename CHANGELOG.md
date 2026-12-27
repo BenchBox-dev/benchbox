@@ -7,6 +7,71 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-27
+
+### Before you upgrade
+
+- **BREAKING: External-mode database names changed.** Names now end in `_external`; earlier ones are not reused. On Snowflake, move files staged under old names to `<staging_root>/<database>/<table>/`, because external mode does not upload them. Native and user-set names are unchanged.
+- **BREAKING: Redshift external runs now read existing tables.** They upload nothing and use `<schema>_external` unless you set `external_schema`. To upload, add `--platform-option external_table_action=create`. Earlier tables can be read, not changed. Not yet verified on a live Redshift endpoint.
+- **BREAKING: TPC-DI no longer ignores compression and table formats.** Parquet and Zstandard make results non-standard. Other codecs, levels and table formats are refused. Remove these options for a standard run; `--compression none` still works.
+- **BREAKING: Enable pgvector before running Vector Search on PostgreSQL.** BenchBox no longer creates the extension. Enable it in the target database, or in `template1` if BenchBox creates the database.
+- **BREAKING: Compressed output now defaults to Zstandard, not Snappy.** This includes Parquet, Delta, Iceberg, DuckLake and local Spark or Velox writes. Readers must support it. To keep Snappy, use `--table-format parquet:snappy` (or `delta:snappy`, `iceberg:snappy`), `--compression snappy`, or for DuckLake `--platform-option parquet_compression=snappy`. Some cached data regenerates.
+- **BREAKING: `--force datagen` no longer deletes other data.** On unrelated tables or objects, or an unverifiable target, it stops, changes nothing and reports why, for local files too; unreadable files inside BenchBox's output directory are still rebuilt. `--platform-option drop_unrelated_tables=true` deletes everything. Databricks and Snowflake reset only benchmark tables either way.
+- **BREAKING: Forced runs reload or stop.** BigQuery, Trino, Presto and StarRocks now drop and reload. Firebolt, TigerData, Athena for Spark, EMR Serverless, Glue, Dataproc, Fabric, Quanton and Synapse Spark cannot, so they stop; remove the benchmark's tables yourself first.
+- **Your own tables on a database server.** Earlier versions could delete whole server databases, Databricks schema contents or same-named Snowflake tables. Without `--force`, BenchBox now replaces only databases holding its marker; complete older ones are reused. Incomplete ones, and older tuned Snowflake or Databricks benchmarks in shared schemas, need `--force datagen` once. Tuned Athena runs always do.
+- **Limits of that protection.** Keep your tables out of marked databases; dropping one also removes unchecked objects, such as functions. Real servers: PostgreSQL, plus forced runs on Trino, Presto and StarRocks. Other servers, including Databricks, Snowflake, BigQuery and Redshift, were only simulated. After 0.6.1 resets a shared Snowflake or Databricks schema, running 0.6.0 there is unsafe.
+- **Tables still replaced without `--force`.** Fabric Warehouse, QuestDB and Snowpark Connect runs, and Python code calling `create_schema` or `load_data` directly, can replace same-named tables. Keep other tables elsewhere.
+- **One-time cleanup.** Drop external tables created by earlier versions once. Use `--force datagen` once for older local TPC-DS, Write Primitives or Metadata Primitives databases. On Athena, empty older Parquet tables' S3 folders before reloading. If BenchBox names a file in an older converted dataset, move those table folders aside and rerun.
+- **Check scripts and baselines.** Result files use schema 2.16, up from 2.14, and detailed CSV exports gain a last column, `run_type`. `compare` now uses the median of power runs, changing `--fail-on-regression` outcomes.
+
+### Added
+
+- **Hardcharger (beta).** TPC-H and TPC-DS on GizmoData's server, 2.15.0+ (tested: 2.15.1). `benchbox[hardcharger]` installs only the client. Parquet, Delta, Iceberg and DuckLake views and loads are single-node and need server-readable paths. GizmoSQL, in upstream maintenance mode, gets bug fixes only; use Hardcharger for new deployments.
+- **TPC-DI on more SQL platforms (beta).** Also on ClickHouse server, PostgreSQL, CedarDB, StarRocks, Doris, Databend, DuckLake, Hardcharger, GizmoSQL, Trino and PySpark. PySpark SQL can rarely fail with `Block ... does not exist`; rerun it.
+- **TPC-DI in DataFrame mode (beta).** Use Polars, pandas 3.0.5, Dask 2026.8.0, DataFusion 55.0.0 or PySpark 4.2.0. On Dask, tables must fit in client memory.
+- **TPC-DI requirements.** ClickHouse server needs 26.11+, Databend 1.2.925-patch-16+, and Trino needs Iceberg and Hive catalogs. On DuckLake, Hardcharger and GizmoSQL, DuckDB does the work; the last two are SQL mode, unofficial, up to scale factor 5. They and Trino must read the data directory.
+- **TPC-DI inputs and feedback.** DuckDB, DataFusion, ClickHouse Local, Polars and pandas accept Parquet, Zstandard, sorted, clustered or split inputs; these runs are not standard.
+- **Generate data across machines.** `benchbox datagen --datagen-part K/N` writes slices, even into one Delta or Iceberg dataset, with verification and repair.
+- **File layouts.** `--file-layout` splits files or writes Hive partitions. Only DuckDB, Polars and pandas load partitioned Parquet. Text partition columns cannot contain NULLs or empty strings.
+- **Parquet on more platforms.** `--table-format parquet` adds Dask, Doris, StarRocks, SingleStore, QuestDB (not ILP), GizmoSQL, MotherDuck, TimescaleDB, ParadeDB, Citus, ClickHouse, DuckLake, Starburst, Velox, pg_mooncake, PySpark and Snowpark Connect (tested offline only). Conversion accepts Parquet-only data; DuckDB accepts `iceberg`.
+- **Read Primitives sampling.** New sampling and top-N queries, with comparison reports. Redshift SQL is not verified live.
+- **Vector Search.** Native exact queries in pandas, Polars and PySpark; HNSW tuning on DuckDB and PostgreSQL; PostgreSQL recall; 100 Q5 probes.
+- **Scans, plans and uploads.** Redshift external runs report S3 scans, Polars plans can be compared, and `benchbox uploads` manages staged data. Cloud features are not yet verified live.
+
+### Changed
+
+- **Direct data writing.** `benchbox-datagen` writes Parquet, Delta and Iceberg itself; direct Delta or Iceberg cannot be converted. Results record actual codecs.
+- **Data generator.** Requires `benchbox-datagen` 0.4.9+. Version 0.4.11 writes wide tables, Delta and Iceberg faster, but plain Vector Search Parquet can use more memory. 0.6.0 skips TPC row checks with it.
+- **Changed timings.** DuckDB and ClickHouse Local TPC-DI load times are not comparable with earlier ones. TPC-Havoc `1_v7` has new SQL, compared separately; it and `7_v8`, `12_v8`, `13_v8`, `18_v4` run on BigQuery. Earlier Velox Spark 4 timings measured plain Spark. ANSI is off: invalid casts return NULL and integer overflow wraps.
+- **Bundled components.** SQLGlot 30.41.0.9 fixes translation hangs. Docker moves to CedarDB v2026-12-02, pysail 0.7.3 and QuestDB 10.4.0.
+
+### Fixed
+
+- **TPC-DS qualification.** Q36, Q70 and Q86 no longer falsely fail on PostgreSQL-style platforms. Wrong `LIMIT` values no longer pass as ties, ordering checks are stricter, and results are independently replayed.
+- **Wrong results.** Fixed PySpark/LakeSail date differences, StarRocks vector distances, DataFusion decimal failures, short Databend joins and empty Delta or Iceberg loads on Trino, Presto and Starburst. Polars and pandas refuse organized decimal data. SQLite and Trino-family loads keep spaces and empty columns.
+- **Data protection.** BenchBox keeps unrecognised local databases unless forced. It will not replace external tables it did not create or reuse external views natively. Unusable tuning files fail before the database opens. BigQuery no longer deletes empty tables on connect. DuckLake drops external mode. Not yet verified on live cloud services.
+- **Cloud staging.** Each dataset now has its own upload folder; delete old ones. Re-run earlier managed Spark results, which could be wrong. Fixed Synapse credentials, ClickHouse Cloud files and Fabric formats. Not yet verified on live services.
+- **Athena loads.** Native loads stop on unexpected S3 files or wrong row counts. Reloads delete only files Athena recorded; cleanup only this run's uploads. Not yet verified on live Athena.
+- **Glue and Snowflake.** Tables now have columns. Glue refuses formats it cannot query; convert `.tbl` data to Parquet. Managed Spark refuses Iceberg folders and Hive-partitioned Parquet. Not yet verified on live services.
+- **Redshift and Databricks.** Redshift external queries use the external schema, timings match your query, and `psycopg` connects, not yet verified live. Databricks waits for final query metrics. Cached results fail validation on both.
+- **Cost estimates.** Redshift costs are no longer estimated without node details, including all Serverless runs. Databricks Premium Jobs on AWS and Google Cloud uses $0.15 per DBU. BigQuery Asia multi-region prices are marked as guesses.
+- **Loading the right files.** Fixed extra, duplicate and missing files on ClickHouse, Doris, StarRocks, Polars, MotherDuck and Snowpark Connect. `convert --output` preserves the source. BigQuery and Redshift external mode refuse file-dropping mixes.
+- **Cached data.** Local organized data is checksummed before reuse. BenchBox no longer reuses wrong layouts or codecs, or accepts unchecked TPC tables. Data sizes are correct. Some data regenerates.
+- **Loading, conversion and generation.** Interrupted conversions recover. Fixed Iceberg and Spark Delta loading, organized layouts, TPC-DS parallel output and Data Vault hashes. Re-convert older Iceberg tables for Spark. Tuned Spark and Presto-memory runs now save tuning records.
+- **Comparing results.** `compare` flags tuning differences; native-versus-external needs `--allow-heterogeneous-comparison`. Fixed TPC-Havoc and sampling reports.
+- **Query plans.** More detail; fixed comparisons. Twelve wrong published Trino and DataFusion plans are withdrawn. Redshift, BigQuery, Snowflake, Firebolt, Fabric Warehouse and QuestDB fixes were tested on recorded or constructed plans, not live servers. Plans saved by 0.6.0 cannot be compared with new ones.
+- **TPC-DI.** `--platform clickhouse` works in local mode, repeat runs on one database work, and DataFusion and ClickHouse Local publication no longer hides tables or loses messages. Publishing on ClickHouse and DataFusion keeps column nullability.
+- **Vector Search limits.** CedarDB and DuckLake are refused early. PostgreSQL refuses Parquet, sorting and over 16,000 dimensions, skipping Q5 above 2,000. Widths rank separately. Recall is not comparable with 0.6.0's.
+- **Command line and exports.** Fixed Dask environment leaks, redacted engine versions, mixed Parquet/text loads and merged execution-mode results. Local Dask workers are no longer capped at 2 GB.
+
+### Security
+
+- **sqlparse.** The lock file moves to 0.6.1, fixing six advisories; pip installs of Firebolt can still follow its SDK's pin.
+
+### Documentation
+
+- **Examples.** Added `semi_structured` and `where_simplification.sh` examples.
+
 ## [0.6.0] - 2026-12-18
 
 ### Before you upgrade
@@ -1143,7 +1208,8 @@ benchbox run --platform polars-df --benchmark tpch --scale 0.01
 - **Discussions**: [Ask questions and request features](https://github.com/BenchBox-dev/BenchBox/discussions)
 - **PyPI**: [pypi.org/project/benchbox](https://pypi.org/project/benchbox/)
 
-[Unreleased]: https://github.com/BenchBox-dev/BenchBox/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/BenchBox-dev/BenchBox/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/BenchBox-dev/BenchBox/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/BenchBox-dev/BenchBox/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/BenchBox-dev/BenchBox/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/BenchBox-dev/BenchBox/compare/v0.4.2...v0.5.0

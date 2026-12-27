@@ -194,7 +194,7 @@ class TestBigQueryAdapter:
         with patch.object(adapter, "_load_credentials", return_value=Mock()):
             adapter.drop_database()
 
-        mock_client.dataset.assert_called_once_with("test_dataset")
+        mock_client.dataset.assert_called_once_with("test_dataset", project="test-project")
         mock_client.delete_dataset.assert_called_once_with(mock_dataset_ref, delete_contents=True, not_found_ok=True)
 
     @patch("benchbox.platforms.bigquery.bigquery")
@@ -3129,14 +3129,13 @@ class TestGetExistingTables:
         assert result == ["customer", "lineitem"]
 
     @patch("benchbox.platforms.bigquery.bigquery")
-    def test_returns_empty_on_error(self, mock_bigquery):
+    def test_a_failed_listing_is_not_an_empty_dataset(self, mock_bigquery):
         adapter = BigQueryAdapter(project_id="proj", dataset_id="ds")
         mock_conn = Mock()
-        mock_conn.list_tables.side_effect = Exception("dataset not found")
-        mock_conn.dataset.side_effect = Exception("dataset not found")
+        mock_conn.list_tables.side_effect = RuntimeError("backend error")
 
-        result = adapter._get_existing_tables(mock_conn)
-        assert result == []
+        with pytest.raises(RuntimeError, match="backend error"):
+            adapter._get_existing_tables(mock_conn)
 
 
 @pytest.mark.usefixtures("dependencies_available")
@@ -3343,75 +3342,6 @@ class TestConnectionParams:
         params = adapter._get_connection_params(project_id="other-proj", location="asia-northeast1")
         assert params["project_id"] == "other-proj"
         assert params["location"] == "asia-northeast1"
-
-
-@pytest.mark.usefixtures("dependencies_available")
-class TestCleanupEmptyTables:
-    @patch("benchbox.platforms.bigquery.bigquery")
-    def test_no_tables_does_nothing(self, mock_bigquery):
-        adapter = BigQueryAdapter(project_id="proj", dataset_id="ds")
-        mock_client = Mock()
-        mock_client.list_tables.return_value = []
-        adapter._cleanup_empty_tables_if_needed(mock_client)
-        mock_client.delete_table.assert_not_called()
-
-    @patch("benchbox.platforms.bigquery.bigquery")
-    def test_majority_empty_triggers_cleanup(self, mock_bigquery):
-        adapter = BigQueryAdapter(project_id="proj", dataset_id="ds")
-        adapter.database_was_reused = True
-
-        mock_client = Mock()
-        mock_dataset_ref = Mock()
-        mock_client.dataset.return_value = mock_dataset_ref
-
-        table_infos = []
-        table_objs = []
-        for i in range(4):
-            ti = Mock()
-            ti.reference = Mock()
-            ti.table_id = f"table{i}"
-            table_infos.append(ti)
-            to = Mock()
-            to.num_rows = 0 if i < 3 else 100
-            to.table_id = f"table{i}"
-            table_objs.append(to)
-
-        mock_client.list_tables.return_value = table_infos
-        mock_client.get_table.side_effect = table_objs
-
-        adapter._cleanup_empty_tables_if_needed(mock_client)
-
-        assert adapter.database_was_reused is False
-        assert mock_client.delete_table.call_count == 3
-
-    @patch("benchbox.platforms.bigquery.bigquery")
-    def test_minority_empty_does_not_cleanup(self, mock_bigquery):
-        adapter = BigQueryAdapter(project_id="proj", dataset_id="ds")
-        adapter.database_was_reused = True
-
-        mock_client = Mock()
-        mock_dataset_ref = Mock()
-        mock_client.dataset.return_value = mock_dataset_ref
-
-        table_infos = []
-        table_objs = []
-        for i in range(4):
-            ti = Mock()
-            ti.reference = Mock()
-            ti.table_id = f"table{i}"
-            table_infos.append(ti)
-            to = Mock()
-            to.num_rows = 0 if i == 0 else 100
-            to.table_id = f"table{i}"
-            table_objs.append(to)
-
-        mock_client.list_tables.return_value = table_infos
-        mock_client.get_table.side_effect = table_objs
-
-        adapter._cleanup_empty_tables_if_needed(mock_client)
-
-        assert adapter.database_was_reused is True
-        mock_client.delete_table.assert_not_called()
 
 
 @pytest.mark.usefixtures("dependencies_available")

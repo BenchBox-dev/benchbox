@@ -1367,17 +1367,17 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
         rows = connection.execute(
             "SELECT table_schema || '.' || table_name FROM information_schema.tables "
-            "WHERE table_catalog = current_database() AND table_schema <> current_schema()"
+            "WHERE table_catalog = current_database() AND table_schema <> current_schema() "
+            "UNION ALL SELECT 'macro ' || function_name FROM duckdb_functions() "
+            "WHERE database_name = current_database() AND NOT internal "
+            f"AND function_type IN ('macro', 'table_macro') AND function_name <> '{DATABASE_MARKER}' "
+            "UNION ALL SELECT 'sequence ' || sequence_name FROM duckdb_sequences() "
+            "WHERE database_name = current_database()"
         ).fetchall()
         return [row[0] for row in rows]
 
     def _get_existing_tables(self, connection) -> list[str]:
-        try:
-            result = connection.execute("SHOW TABLES").fetchall()
-            return [row[0].lower() for row in result]
-        except Exception as e:
-            self.logger.debug(f"Failed to get existing tables: {e}")
-            return []
+        return [row[0].lower() for row in connection.execute("SHOW TABLES").fetchall()]
 
     def validate_platform_capabilities(self, benchmark_type: str):
         errors = []

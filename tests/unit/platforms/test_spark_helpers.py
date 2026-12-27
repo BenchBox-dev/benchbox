@@ -318,23 +318,6 @@ class TestRunSparkSchemaCreationLoop:
         assert spark.sql.call_count == 2
         assert all("USING PARQUET" in str(call.args[0]).upper() for call in spark.sql.call_args_list)
 
-    def test_pre_loop_hook_runs_once_before_statements(self) -> None:
-        spark = MagicMock()
-        order: list[str] = []
-        spark.sql.side_effect = lambda q: (order.append("sql"), MagicMock())[1]
-
-        def pre_loop(_s) -> None:
-            order.append("pre_loop")
-
-        run_spark_schema_creation_loop(
-            spark,
-            ["CREATE TABLE t (id INT)"],
-            logger=logging.getLogger(__name__),
-            on_pre_loop=pre_loop,
-        )
-
-        assert order == ["pre_loop", "sql"]
-
     def test_already_exists_triggers_drop_then_retry(self) -> None:
         spark = MagicMock()
         calls: list[str] = []

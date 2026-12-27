@@ -131,6 +131,7 @@ def _created_ddl(benchmark: _Benchmark) -> str:
 
     mixin = ClickHouseWorkloadMixin()
     mixin.logger = Mock()
+    mixin._get_existing_tables = lambda connection: []
     mixin.tuning_enabled = False
     mixin.get_effective_tuning_configuration = lambda: None
     mixin._get_constraint_configuration = lambda: (True, False)
