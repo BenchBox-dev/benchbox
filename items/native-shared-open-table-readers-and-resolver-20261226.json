@@ -17,6 +17,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe Harris, native data generation session, 2026-12-27, chat message",
       "text": "\"proceed. tell PARQ to own and complete the subset\": the external-table (PARQ) session owns and delivers this item for 0.6.1."
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T18:08:23Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "source": "Joe Harris, PARQ owner-choice dialog, 27 December 2026",
+      "text": "Preserve the existing refusal of Delta in ClickHouse Cloud and Iceberg in managed Spark. Test no upload for both and live-file-only upload with local readback for every supported combination. Do not add new format support."
     }
   ],
   "description": "## Problem\nDataset upload, cloud Spark staging and ClickHouse Cloud send every file under a Delta or Iceberg folder. That includes unused data files, BenchBox markers, stray user files and the targets of links. It wastes transfer and can expose files.\n\n## Outcome\nAn upload contains exactly the data files the current table version uses, and the metadata an engine needs to read it.\n\n## Change\n- One helper lists live files from the Delta log or the Iceberg manifests, and all three paths use it.\n- One helper opens an Iceberg table from its metadata; remove the duplicate openers that build a temporary catalogue.\n- DataFusion gives a clear load error when Iceberg metadata is missing. Delta row counts come from the same helper.\n\n## Decision gates\n- Refuse a link that leaves the table folder. Never follow it.\n- Build on the missing-file and mixed-source checks of #5427. Do not add a second set.\n- Not included, because no fault was shown: one resolver for every reader, a shared manifest builder (about 15 lines repeat), and Delta checkpoint support (BenchBox turns checkpoints off).\n\n## Verification rubric\nPass: the uploaded copy reads back with equal rows and contains no other file. Fail: any path still lists a folder recursively.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
@@ -44,6 +53,14 @@
       "op": "decide",
       "op_id": "4fbe456f93334e0c86468037eddb84a2",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-27T18:08:23Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4fd0114454d344ac9e4112575314c1fa",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
 }
