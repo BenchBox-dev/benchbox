@@ -80,8 +80,9 @@ def complete_phase(
             f"The {name} phase must leave BatchID {batch_id} as the latest in DImessages before Appendix B runs; "
             f"the latest is {latest}"
         )
-    with step_timings.step("appendix_b"), step_timings.timed("execution"):
-        for statement in load_appendix_sql("validation", profile=runtime.profile).statements():
+    statements = load_appendix_sql("validation", profile=runtime.profile).statements()
+    with step_timings.step("appendix_b"), step_timings.timed("validation"):
+        for statement in statements:
             runtime.hooks.execute(connection, statement)
     completed_mono = mono_time()
     completed_at = execute_sql(connection, COMPLETION_RECORD_SQL, runtime, {"batch_id": batch_id}).fetchone()[0]
