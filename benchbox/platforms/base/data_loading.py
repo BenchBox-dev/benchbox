@@ -517,12 +517,13 @@ class ManifestFileSource:
             return {}
 
 
-_CHECKED_SOURCE: ContextVar[tuple[Any, Path, DataSource] | None] = ContextVar("benchbox_checked_source", default=None)
+CheckedSource = tuple[Any, Path, DataSource]
+_CHECKED_SOURCE: ContextVar[CheckedSource | None] = ContextVar("benchbox_checked_source", default=None)
 
 
 @contextmanager
-def loading_from(benchmark: Any, data_dir: Path, source: DataSource | None) -> Iterator[None]:
-    token = _CHECKED_SOURCE.set(None if source is None else (benchmark, data_dir, source))
+def loading_from(checked: CheckedSource | None) -> Iterator[None]:
+    token = _CHECKED_SOURCE.set(checked)
     try:
         yield
     finally:
@@ -631,8 +632,9 @@ class DataSourceResolver:
     def resolve(self, benchmark: Any, data_dir: Path) -> DataSource | None:
         checked = _CHECKED_SOURCE.get()
         if checked is not None and checked[0] is benchmark and checked[1] == Path(data_dir):
-            return checked[2]
-        source = self.locate(benchmark, data_dir)
+            source = checked[2]
+        else:
+            source = self.locate(benchmark, data_dir)
         platform = str(self._manifest_source._platform_name or "").strip().lower()
         if source is not None and self._manifest_source._table_mode != "external" and platform != "databricks":
             for table, paths in source.tables.items():

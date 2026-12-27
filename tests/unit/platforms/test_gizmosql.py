@@ -13,6 +13,7 @@ import pyarrow as pa
 import pytest
 
 import benchbox.platforms.gizmosql as gizmosql_module
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.platform_manifest import PLATFORM_MANIFEST, PLATFORM_MANIFEST_BY_KEY
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.query_plans.parsers.duckdb import extract_explain_json
@@ -782,12 +783,15 @@ class TestDatabaseReuse:
         assert adapter.database_was_reused is False
         assert any("cannot be verified" in record.message for record in caplog.records)
 
-    def test_unreadable_source_files_are_not_reused(self, server, driver, tmp_path):
+    def test_a_missing_source_file_is_refused_on_connect(self, server, driver, tmp_path):
         server.tables = {"alpha": 3, "beta": 4}
         benchmark = self.sourced(tmp_path, {"alpha": 3, "beta": 4})
         (tmp_path / "beta.tbl").unlink()
 
-        assert self.make(server, driver, benchmark).database_was_reused is False
+        with pytest.raises(ConfigurationError, match=r"'beta'.*beta\.tbl"):
+            self.make(server, driver, benchmark)
+
+        assert server.tables == {"alpha": 3, "beta": 4}
 
     def test_empty_table_means_partial_load(self, server, driver):
         server.tables = {"alpha": 3, "beta": 0}

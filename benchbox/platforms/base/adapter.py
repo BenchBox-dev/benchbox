@@ -1204,12 +1204,16 @@ class PlatformAdapter(
             reads_files = getattr(self, "attaches_external_tables", False) is not True
         else:
             reads_files = not is_data_loading_skipped(benchmark)
-        if self._load_source is not None or not reads_files or is_cloud_path(getattr(benchmark, "output_dir", "")):
+        if not reads_files or is_cloud_path(getattr(benchmark, "output_dir", "")):
             return
-        source = self._resolve_load_source(benchmark, self._load_directory(benchmark))
+        data_dir = self._load_directory(benchmark)
+        checked = self._load_source
+        if checked is not None and checked[0] is benchmark and checked[1] == data_dir:
+            return
+        source = self._resolve_load_source(benchmark, data_dir)
         if external and source is not None:
             self._select_external_sources(benchmark, source.tables)
-        self._load_source = source
+        self._load_source = None if source is None else (benchmark, data_dir, source)
 
     def _require_external_support(self) -> None:
         if not self.supports_external_tables:
@@ -1224,14 +1228,14 @@ class PlatformAdapter(
 
     def _setup_fresh_database_phases(self, benchmark, connection: Any, effective_tuning_config) -> tuple:
         self._check_load_source(benchmark)
-        load_source, self._load_source = self._load_source, None
+        checked_source, self._load_source = self._load_source, None
         benchmark_schema_loader = self._benchmark_schema_loader(benchmark)
         data_dir = self._load_directory(benchmark)
 
         self.write_database_marker(connection)
 
         if self.table_mode == "external":
-            with loading_from(benchmark, data_dir, load_source):
+            with loading_from(checked_source):
                 return self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)
 
         quiet_console.print("Creating database schema...")
@@ -1299,7 +1303,7 @@ class PlatformAdapter(
             return schema_time, schema_creation_phase, 0.0, schema_only_stats, data_loading_phase, tuning_metadata_saved
 
         quiet_console.print("Loading benchmark data...")
-        with loading_from(benchmark, data_dir, load_source):
+        with loading_from(checked_source):
             table_stats, loading_time, per_table_timings = self.load_data(benchmark, connection, data_dir)
         require_loaded_tables(benchmark, table_stats)
         loading_time, per_table_timings = self.exclude_post_load_maintenance(loading_time, per_table_timings)

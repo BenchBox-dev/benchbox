@@ -7,7 +7,7 @@
       "text": "Native and DataFrame loads now stop when a listed source file is missing or empty, naming the table and the file. Native and external runs stop before a database is created, dropped or changed, so a rebuild with a missing file no longer replaces a good database. Many platforms, including Athena, BigQuery, ClickHouse Cloud, Databricks, InfluxDB, Polars, Redshift, Snowflake and Synapse, skipped the file and reported a successful load with fewer rows.",
       "details": [
         "A zero-byte text file counts as empty and is refused. Parquet files without rows still load.",
-        "Databricks still loads files that are already staged when none of the listed files are on this machine.",
+        "Databricks still loads files that are already staged when none of the listed files are on this machine. If only some of them are, the run is refused even when the volume holds a complete copy: generate the data again, or move the remaining listed files away and keep the manifest.",
         "An external rebuild without its required storage settings also stops before the database is dropped.",
         "BigQuery without a storage bucket refuses listed cloud files before the dataset is created or dropped.",
         "Snowflake, Trino and Presto external mode read a staging folder, so the listed local files are not checked."

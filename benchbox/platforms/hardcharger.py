@@ -421,11 +421,13 @@ class HardchargerAdapter(PlatformAdapter):
                 "WHERE catalog_name = current_database() AND schema_name = ?",
                 parameters=(self.schema,),
             ):
+                self._check_pending_load()
                 self._rows(connection=connection, sql=f"CREATE SCHEMA IF NOT EXISTS {_quoted(name=self.schema)}")
         if not self._existing_db_decided:
             self._existing_db_decided = True
             self.handle_existing_database(**connection_config)
             if self.force_recreate:
+                self._check_pending_load()
                 self._drop_benchmark_tables()
         connection = self._connect(schema=self.schema)
         self.log_operation_complete(

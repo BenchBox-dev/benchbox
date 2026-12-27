@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -17,7 +18,7 @@ from benchbox.core.schemas import BenchmarkConfig
 from benchbox.platforms.athena import AthenaAdapter
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.base import PlatformAdapter
-from benchbox.platforms.base.data_loading import DataSourceResolver
+from benchbox.platforms.base.data_loading import DataSourceResolver, loading_from
 from benchbox.platforms.bigquery import BigQueryAdapter
 from benchbox.platforms.clickhouse_cloud import ClickHouseCloudAdapter
 from benchbox.platforms.databricks.adapter import DatabricksAdapter
@@ -49,6 +50,9 @@ class _Benchmark:
 
     def get_create_tables_sql(self, **_: Any) -> str:
         return ";".join(f"CREATE TABLE {name} (id INTEGER)" for name in self.tables)
+
+    def create_enhanced_benchmark_result(self, **_: Any) -> MagicMock:
+        return MagicMock()
 
 
 class _SkippedLoad(_Benchmark):
@@ -365,6 +369,139 @@ def test_refused_load_only_run_keeps_the_existing_database(tmp_path: Path) -> No
 
     with duckdb.connect(str(path)) as connection:
         assert connection.execute("SELECT id FROM orders").fetchall() == [(7,)]
+
+
+@pytest.mark.parametrize("managed", [True, False], ids=["managed-database", "database-without-tables"])
+def test_a_kept_database_is_checked_before_connecting_goes_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, managed: bool
+) -> None:
+    server = _Server()
+    adapter = _redshift(server)
+    adapter.skip_database_management = managed
+    adapter.benchmark_instance = _dataset(tmp_path)
+    kept = SimpleNamespace(is_valid=False, can_reuse=False, warnings=[], issues=[], holds_tables=False)
+    monkeypatch.setattr(adapter, "check_server_database_exists", lambda **_: True)
+    monkeypatch.setattr(adapter, "check_benchmark_tables_exist", lambda **_: False)
+    monkeypatch.setattr(adapter, "_validate_database_compatibility", lambda **_: kept)
+
+    _refused(adapter.create_connection)
+
+    assert server.statements == []
+
+
+def _rows_dataset(directory: Path, first: int, rows: int) -> _Benchmark:
+    benchmark = _dataset(directory, missing="")
+    benchmark.tables["orders"][0].write_text("".join(f"{first + n}|\n" for n in range(rows)), encoding="utf-8")
+    benchmark.tables["orders"][1].write_text(f"{first + rows}|\n", encoding="utf-8")
+    return benchmark
+
+
+def _load_only(adapter: PlatformAdapter, benchmark: _Benchmark) -> None:
+    adapter.benchmark_instance = benchmark
+    _execute_load_only_mode(
+        benchmark=benchmark,
+        benchmark_config=BenchmarkConfig(name="bench", display_name="bench", scale_factor=1),
+        adapter=adapter,
+        platform_config={},
+        validation_opts=ValidationOptions(),
+    )
+
+
+@pytest.mark.parametrize("scale_factors", [(1, 1), (1, 10)], ids=["two-benchmarks", "two-scale-factors"])
+def test_an_adapter_used_again_loads_the_files_of_the_new_run(tmp_path: Path, scale_factors: tuple[int, int]) -> None:
+    path = tmp_path / "run.duckdb"
+    adapter = DuckDBAdapter(database_path=str(path), force_recreate=True)
+    first, second = _rows_dataset(tmp_path / "a", 1, 1), _rows_dataset(tmp_path / "b", 100, 5)
+    first.scale_factor, second.scale_factor = scale_factors
+    adapter.close_connection(adapter.open_loaded_database(first))
+
+    _load_only(adapter, second)
+
+    with duckdb.connect(str(path)) as connection:
+        assert connection.execute("SELECT min(id), count(*) FROM orders").fetchone() == (100, 6)
+
+
+def test_an_adapter_used_again_checks_the_files_of_the_new_run(tmp_path: Path) -> None:
+    path = tmp_path / "run.duckdb"
+    adapter = DuckDBAdapter(database_path=str(path), force_recreate=True)
+    adapter.close_connection(adapter.open_loaded_database(_dataset(tmp_path / "a", missing="")))
+
+    _refused(lambda: _load_only(adapter, _dataset(tmp_path / "b")))
+
+    with duckdb.connect(str(path)) as connection:
+        assert connection.execute("SELECT count(*) FROM orders").fetchone() == (2,)
+
+
+def test_a_checked_source_is_not_used_for_another_benchmark_or_folder(tmp_path: Path) -> None:
+    first, second = (_dataset(tmp_path / name, missing="") for name in ("a", "b"))
+    resolver = DataSourceResolver(platform_name="duckdb")
+    checked = resolver.resolve(first, first.output_dir)
+
+    with loading_from((first, first.output_dir, checked)):
+        assert resolver.resolve(first, first.output_dir) is checked
+        assert resolver.resolve(second, second.output_dir).tables == second.tables
+        assert resolver.resolve(first, second.output_dir) is not checked
+
+
+def test_a_file_that_disappears_after_the_check_stops_the_load(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    server = _Server()
+    adapter = _redshift(server)
+    monkeypatch.setattr(adapter, "check_server_database_exists", lambda **_: True)
+    monkeypatch.setattr(adapter, "database_was_reused", False)
+    benchmark = _dataset(tmp_path, missing="")
+
+    def create_schema(*_: Any) -> float:
+        benchmark.tables["orders"][1].unlink()
+        return 0.0
+
+    monkeypatch.setattr(adapter, "create_schema", create_schema)
+
+    _refused(lambda: adapter._setup_fresh_database_phases(benchmark, server.connect(), None))
+
+    assert not [sql for sql in server.statements if "INSERT" in sql or "COPY" in sql]
+
+
+def test_a_first_ducklake_run_works_after_a_refused_one(tmp_path: Path) -> None:
+    metadata = tmp_path / "lake" / "catalog.ducklake"
+    benchmark = _dataset(tmp_path / "data")
+
+    def adapter() -> DuckLakeAdapter:
+        return DuckLakeAdapter(metadata_path=str(metadata), data_path=str(tmp_path / "files"), database_path=":memory:")
+
+    _refused(lambda: _run(adapter(), benchmark))
+
+    assert not metadata.exists()
+    assert not (tmp_path / "files").exists()
+
+    benchmark.tables["orders"][1].write_text("2|\n", encoding="utf-8")
+    second = adapter()
+    connection = second.open_loaded_database(benchmark)
+
+    assert connection.execute("SELECT count(*) FROM orders").fetchone() == (2,)
+
+
+@pytest.mark.parametrize("force", [True, False], ids=["force", "empty-catalog"])
+def test_refused_ducklake_run_on_postgres_names_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, force: bool
+) -> None:
+    adapter = DuckLakeAdapter(
+        metadata_path=str(tmp_path / "catalog.ducklake"),
+        data_path=str(tmp_path / "files"),
+        catalog="postgres",
+        pg_database="benchdb",
+        force_recreate=force,
+    )
+    statements: list[str] = []
+    connection = MagicMock()
+    connection.execute.side_effect = lambda sql, *_: statements.append(sql) or MagicMock(fetchall=list)
+    monkeypatch.setattr(
+        DuckDBAdapter, "create_connection", lambda self, **_: self.handle_existing_database() or connection
+    )
+
+    _refused(lambda: _run(adapter, _dataset(tmp_path / "data")))
+
+    assert bool([sql for sql in statements if sql.startswith("ATTACH")]) is not force
+    assert not [sql for sql in statements if sql.startswith(("CREATE", "DROP"))]
 
 
 def test_refused_ducklake_rebuild_keeps_the_catalog(tmp_path: Path) -> None:

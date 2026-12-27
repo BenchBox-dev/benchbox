@@ -152,6 +152,7 @@ class ConnectionLifecycleMixin:
             tables_exist = self.check_benchmark_tables_exist(**connection_config)
             if tables_exist is False:
                 self.log_verbose("Managed database cannot be safely reused - treating as fresh database")
+                self._check_pending_load()
                 self._clear_stale_refresh_marker(**connection_config)
                 self.database_was_reused = False
                 return
@@ -253,6 +254,7 @@ class ConnectionLifecycleMixin:
             return True
         else:
             reason = "it holds no tables to replace"
+        self._check_pending_load()
         self.database_was_reused = False
         self.log_verbose(f"Loading into existing database {db_info}: {reason}")
         self.log_operation_complete("Database validation", details="Existing database kept for loading")

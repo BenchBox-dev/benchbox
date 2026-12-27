@@ -1378,7 +1378,7 @@ class TestLoadDataMultiChunk:
 class TestHandleExistingDatabase:
     def _make_adapter_with_benchmark(self, questdb_stubs, table_names: list[str]) -> QuestDBAdapter:
         adapter = QuestDBAdapter()
-        mock_benchmark = Mock()
+        mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.tables = {name: Mock() for name in table_names}
         adapter.benchmark = mock_benchmark
         return adapter

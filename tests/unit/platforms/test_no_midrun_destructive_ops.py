@@ -6,6 +6,7 @@ import importlib
 import importlib.abc
 import importlib.machinery
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -23,6 +24,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.tuning.applied_ledger import AppliedTuningLedger
 from benchbox.core.tuning.interface import UnifiedTuningConfiguration
@@ -1473,6 +1475,95 @@ def test_force_recreate_still_acts_at_the_first_connection(case, world, ledger):
         assert not acted, f"exemption is stale, the adapter now acts: {describe(acted)}"
     else:
         assert acted, "force_recreate did not remove anything at the first connection"
+
+
+WRITING_SQL = re.compile(r"\s*(?:CREATE|ATTACH|COPY|INSERT|PUT|ALTER)\b", re.IGNORECASE)
+READS_A_STAGING_FOLDER = "external mode reads a remote staging folder, so the listed local files are not its sources"
+NOT_REFUSED_FOR_LOCAL_FILES: dict[tuple[str, str], str] = {
+    (platform, "external"): READS_A_STAGING_FOLDER for platform in ("presto", "snowflake", "starburst", "trino")
+}
+
+CHECKS_NO_LISTED_FILES: dict[tuple[str, str], str] = {
+    (platform, "external"): "managed Spark checks the dataset manifest itself when it stages the files"
+    for platform in ("athena-spark", "dataproc-serverless", "emr-serverless", "glue")
+} | {("redshift", "external"): "the default external_table_action attaches tables that already exist"}
+EARLIER_REFUSALS = (
+    "does not support --force-recreate",
+    "cannot be used for an external run",
+    "DuckLake reused an existing database",
+    "no BenchBox run identity",
+)
+
+
+def refusal_params() -> list[Any]:
+    params = []
+    for case in CASES:
+        modes = ["native"]
+        if PlatformRegistry.get_adapter_class(case.key).supports_external_tables:
+            modes.append("external")
+        params += [
+            pytest.param(case, mode, id=f"{case.id}-{mode}")
+            for mode in modes
+            if (case.key, mode) not in NOT_REFUSED_FOR_LOCAL_FILES
+        ]
+    return params
+
+
+def list_a_missing_file(case: Case, world: Path) -> Any:
+    benchmark = make_benchmark(world, case.spec.region_schema)
+    present, missing = (world / "data" / f"region_{part}.parquet" for part in (1, 2))
+    pq.write_table(pa.table({"r_regionkey": pa.array([0], pa.int32())}), present)
+    benchmark.tables = {"region": [present, missing]}
+    listed = [{"path": path.name, "size_bytes": 1, "row_count": 1} for path in (present, missing)]
+    manifest = {"version": 2, "format_preference": ["parquet"], "tables": {"region": {"formats": {"parquet": listed}}}}
+    (world / "data" / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return benchmark
+
+
+@pytest.mark.parametrize("key", ["gizmosql", "hardcharger"])
+def test_a_missing_source_file_is_refused_before_a_new_schema_is_created(key, world, ledger):
+    case = next(case for case in CASES if case.id == key)
+    adapter = make_adapter(case, world, ledger, force_recreate=False)
+    ledger.scripted.insert(0, (re.compile("information_schema.schemata"), []))
+
+    with pytest.raises(ConfigurationError, match="missing or empty"):
+        adapter.open_loaded_database(list_a_missing_file(case, world))
+
+    assert not [event for event in ledger.events if "CREATE SCHEMA" in event.target]
+
+
+@pytest.mark.parametrize("force_recreate", [True, False], ids=["force", "default"])
+@pytest.mark.parametrize(("case", "table_mode"), refusal_params())
+def test_a_missing_source_file_changes_nothing(case, table_mode, force_recreate, world, ledger):
+    adapter = make_adapter(case, world, ledger, force_recreate=force_recreate)
+    adapter.table_mode = table_mode
+    adapter.validate_external_table_requirements = lambda: None
+    benchmark = list_a_missing_file(case, world)
+    adapter.benchmark_instance = benchmark
+    files = set(world.rglob("*"))
+    inspecting: list[Event] = []
+    inspect_existing = adapter._validate_database_compatibility
+
+    def validate(**connection_config: Any) -> Any:
+        start = len(ledger.events)
+        try:
+            return inspect_existing(**connection_config)
+        finally:
+            inspecting.extend(ledger.events[start:])
+
+    adapter._validate_database_compatibility = validate
+
+    with pytest.raises((ConfigurationError, RuntimeError, ValueError)) as refusal:
+        adapter.open_loaded_database(benchmark)
+
+    destroyed = [event for event in ledger.events if event.destructive and event.target.strip().upper() != "DELETE"]
+    assert not destroyed, f"{refusal.value}\n{describe(destroyed)}"
+    refused_earlier = any(reason in str(refusal.value) for reason in EARLIER_REFUSALS)
+    if not refused_earlier and (case.key, table_mode) not in CHECKS_NO_LISTED_FILES:
+        assert "missing or empty" in str(refusal.value)
+        written = [event for event in ledger.events if WRITING_SQL.match(event.target) and event not in inspecting]
+        assert not written, describe(written)
+        assert set(world.rglob("*")) == files
 
 
 def test_pyspark_force_recreate_drops_existing_database_only_once(world, ledger):
