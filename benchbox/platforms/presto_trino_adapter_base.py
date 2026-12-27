@@ -34,6 +34,7 @@ _RUNTIME_QUERIES_POLL_SECONDS = 0.25
 
 
 class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTableMixin, PlatformAdapter):
+    connection_target_keys = ("host", "port", "catalog", "schema")
     platform_key = ""
     platform_log_name = ""
     local_start_hint = ""
@@ -305,6 +306,10 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
             self._catalog_was_auto_selected = True
         return validated_catalog
 
+    @staticmethod
+    def _server_overrides(connection_config: dict[str, Any]) -> dict[str, Any]:
+        return {key: connection_config[key] for key in ("host", "port") if key in connection_config}
+
     def check_server_database_exists(self, **connection_config) -> bool:
         try:
             catalog = connection_config.get("catalog", self.catalog)
@@ -319,7 +324,7 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
                 self.logger.warning(f"Invalid catalog or schema identifier: {catalog}.{schema}")
                 return False
 
-            params = self._bootstrap_connection_params()
+            params = self._bootstrap_connection_params() | self._server_overrides(connection_config)
             params["catalog"] = catalog
             params["schema"] = "information_schema"
 
@@ -430,7 +435,7 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
         target_catalog = params.get("catalog", self.catalog)
 
         if not self.database_was_reused and not self.check_server_database_exists(
-            schema=target_schema, catalog=target_catalog
+            **{**connection_config, "schema": target_schema, "catalog": target_catalog}
         ):
             if target_catalog is None and self.catalog:
                 target_catalog = self.catalog

@@ -57,6 +57,8 @@ except ImportError:
 
 
 class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutionMixin, PlatformAdapter):
+    connection_target_keys = ("database",)
+    marks_server_database = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
     default_service_port = 50051
@@ -417,19 +419,22 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
             self.logger.error(f"Failed to connect to LakeSail Sail: {e}")
             raise
 
+    def _create_database_container(self, connection: Any) -> None:
+        purge_orphaned_warehouse_directory(connection, logger=self.logger)
+
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
 
         spark = connection
 
         try:
+            self._create_database_container(spark)
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect="spark")
             statements = spark_schema_statements(schema_sql, table_format=self.table_format, strip_constraints=True)
             run_spark_schema_creation_loop(
                 spark,
                 statements,
                 logger=self.logger,
-                on_pre_loop=lambda s: purge_orphaned_warehouse_directory(s, logger=self.logger),
             )
             self.logger.info("Schema created")
 

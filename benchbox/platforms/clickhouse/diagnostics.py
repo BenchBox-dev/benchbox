@@ -8,6 +8,8 @@ logger = logging.getLogger(__name__)
 
 
 class ClickHouseDiagnosticsMixin:
+    marks_server_database = True
+
     def _get_platform_metadata(self, connection: Any) -> dict[str, Any]:
         metadata = {
             "platform": self.platform_name,

@@ -784,9 +784,9 @@ class DuckLakeAdapter(DuckDBAdapter):
         return _DuckLakeCursorConnection(conn)
 
     def _refuse_reused_views(self, setup_conn: Any) -> None:
-        from benchbox.platforms.base.validation import SchemaValidator
+        from benchbox.core.validation.expected_tables import created_table_names
 
-        names = SchemaValidator(self, {})._schema_table_names()
+        names = created_table_names(getattr(self, "benchmark_instance", None))
         if not names:
             return
         rows = setup_conn.execute(

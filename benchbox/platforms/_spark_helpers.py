@@ -170,10 +170,7 @@ def is_spark_connect_reachable(endpoint: str, *, timeout: float = 2.0) -> bool:
 
 
 def list_spark_tables(connection: Any) -> list[str]:
-    try:
-        return [t.name.lower() for t in connection.catalog.listTables()]
-    except Exception:
-        return []
+    return [t.name.lower() for t in connection.catalog.listTables()]
 
 
 def analyze_spark_table(connection: Any, table_name: str, *, logger: logging.Logger) -> None:
@@ -537,12 +534,8 @@ def run_spark_schema_creation_loop(
     statements: list[str],
     *,
     logger: logging.Logger,
-    on_pre_loop: Callable[[Any], None] | None = None,
     on_location_collision: Callable[[Any, str], None] | None = None,
 ) -> None:
-    if on_pre_loop is not None:
-        on_pre_loop(spark)
-
     for statement in statements:
         statement = statement.strip() if statement else ""
         if not statement:

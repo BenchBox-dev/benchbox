@@ -744,7 +744,7 @@ class PlatformAdapter(
 
             quiet_console.print(f"Connecting to {self.platform_name}...")
             self.log_very_verbose(f"database_was_reused flag BEFORE connection: {self.database_was_reused}")
-            self.benchmark = benchmark
+            self.benchmark = self.benchmark_instance = benchmark
             self._drift_validation_result = None
             connection = self.create_connection(**run_config.get("connection", {}))
             self.connection = connection
@@ -1238,7 +1238,9 @@ class PlatformAdapter(
             quiet_console.print("Saving tuning metadata...")
             tuning_metadata_saved = self.save_tuning_metadata(connection)
             if not tuning_metadata_saved and self.tuning_metadata_unsupported_reason() is not None:
-                quiet_console.print("⚠️ Tuning metadata is not stored on this platform; databases cannot be reused")
+                quiet_console.print(
+                    "⚠️ Tuning metadata is not stored on this platform; tuned runs cannot reuse databases"
+                )
             elif not tuning_metadata_saved:
                 quiet_console.print("⚠️ Failed to save tuning metadata")
             elif self._tuning_marker_save_failed:
@@ -1278,7 +1280,7 @@ class PlatformAdapter(
     def open_loaded_database(self, benchmark, **connection_config) -> Any:
         self._check_benchmark_support(benchmark)
         self._reset_run_scoped_state()
-        self.benchmark = benchmark
+        self.benchmark = self.benchmark_instance = benchmark
         connection = self.create_connection(**connection_config)
         self.connection = connection
         try:

@@ -117,6 +117,7 @@ class MySqlWireConnectionWrapper:
 
 
 class MySqlWireLifecycleMixin:
+    marks_server_database = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     database_identifier_max_length = 128
     connection_operation_name = "MySQL-wire connection"
@@ -233,7 +234,7 @@ class MySqlWireLifecycleMixin:
     def create_connection(self, **connection_config: Any) -> Any:
         self.log_operation_start(self.connection_operation_name)
         try:
-            self.handle_existing_database(**connection_config)
+            self.handle_existing_database()
             if not self.check_server_database_exists():
                 self._create_database()
 
@@ -467,15 +468,12 @@ class MySqlWireLifecycleMixin:
             return False
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
+        cursor = connection.cursor()
         try:
-            cursor = connection.cursor()
             cursor.execute("SHOW TABLES")
-            rows = cursor.fetchall()
+            return [row[0].lower() for row in cursor.fetchall()]
+        finally:
             cursor.close()
-            return [row[0].lower() for row in rows]
-        except Exception as exc:
-            self.logger.debug(f"Failed to get existing tables: {exc}")
-            return []
 
     def _populate_connection_health_details(
         self, cursor: Any, warnings: list[str], connection_info: dict[str, Any]

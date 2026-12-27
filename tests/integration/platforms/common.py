@@ -233,7 +233,7 @@ class _BigQueryClient:
     def state(self) -> BigQueryStubState:
         return self._state
 
-    def dataset(self, dataset_id: str) -> DatasetReference:
+    def dataset(self, dataset_id: str, project: str | None = None) -> DatasetReference:
         return DatasetReference(self._state.project_id, dataset_id)
 
     def get_dataset(self, dataset_id: str) -> dict[str, Any]:
@@ -2191,7 +2191,7 @@ class LakeSailStubState:
     endpoint: str = "sc://localhost:50051"
     database: str = "benchbox_test"
     statements: list[str] = field(default_factory=list)
-    databases: list[str] = field(default_factory=lambda: ["default", "benchbox_test"])
+    databases: list[str] = field(default_factory=lambda: ["default"])
     tables: list[str] = field(default_factory=list)
     row_counts: dict[str, int] = field(default_factory=lambda: {"LINEITEM": 2, "ORDERS": 2})
 

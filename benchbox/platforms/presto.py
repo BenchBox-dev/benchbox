@@ -24,6 +24,7 @@ PRESTO_DIALECT = "presto"
 
 
 class PrestoAdapter(PrestoTrinoAdapterBase):
+    marks_server_database = True
     plan_capture_phase_eligible = True
 
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
@@ -121,12 +122,12 @@ class PrestoAdapter(PrestoTrinoAdapterBase):
         if not self._validate_identifier(catalog) or not self._validate_identifier(schema):
             raise ValueError(f"Invalid catalog or schema identifier: {catalog}.{schema}")
 
-        if not self.check_server_database_exists(schema=schema, catalog=catalog):
+        if not self.check_server_database_exists(**{**connection_config, "schema": schema, "catalog": catalog}):
             self.log_verbose(f"Schema {catalog}.{schema} does not exist - nothing to drop")
             return
 
         try:
-            params = self._get_connection_params()
+            params = self._get_connection_params() | self._server_overrides(connection_config)
             params["catalog"] = catalog
             params["schema"] = schema
 

@@ -62,6 +62,9 @@ class _StarRocksConnectionWrapper(MySqlWireConnectionWrapper):
 
 
 class StarRocksSetupMixin:
+    connection_target_keys = ("host", "port", "database")
+    marks_server_database = True
+
     def _setup_connection_config(self, config: dict[str, Any]) -> None:
         self.host = config.get("host") or os.environ.get("STARROCKS_HOST", "localhost")
         self.port = int(config.get("port") or os.environ.get("STARROCKS_PORT", 9030))

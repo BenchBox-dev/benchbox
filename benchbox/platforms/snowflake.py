@@ -7,6 +7,7 @@ import re
 import time
 import uuid
 from collections.abc import Iterator, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -145,6 +146,9 @@ _EXTERNAL_STAGE_PREFIX = "BENCHBOX_EXTERNAL_STAGE_"
 
 
 class SnowflakeAdapter(PlatformAdapter):
+    connection_target_keys = ("account", "database", "schema")
+    marks_server_database = True
+    resets_tables_in_place = True
     gateway_endpoint: GatewayEndpoint | None = None
     plan_capture_phase_eligible = True
     supports_refresh_functions = True
@@ -829,14 +833,7 @@ class SnowflakeAdapter(PlatformAdapter):
         return str(value)
 
     def _tables_owned_by_this_benchmark(self) -> list[str]:
-        benchmark = getattr(self, "benchmark_instance", None)
-        schema = benchmark.get_schema() if benchmark is not None and hasattr(benchmark, "get_schema") else None
-        if not isinstance(schema, dict) or not schema:
-            raise RuntimeError(
-                "cannot tell which tables belong to this benchmark, so none are removed from a database "
-                "that other benchmarks may share"
-            )
-        return sorted({self._database_object_name(str(name), "table").upper() for name in schema})
+        return sorted({self._database_object_name(name, "table").upper() for name in self._tables_to_reset()})
 
     def _drop_table_of_any_kind(self, cursor: Any, qualified_name: str) -> None:
         try:
@@ -858,16 +855,21 @@ class SnowflakeAdapter(PlatformAdapter):
         try:
             connection = self._create_admin_connection(**connection_config)
             cursor = connection.cursor()
+            cursor.execute(self._schema_tables_sql(f"{database}.information_schema", f"'{schema.upper()}'"))
+            existing = {row[0].lower() for row in cursor.fetchall()}
             for table in tables:
                 self._drop_table_of_any_kind(cursor, f"{database}.{schema}.{table}")
-            cursor.execute(f"DROP TABLE IF EXISTS {database}.{schema}.{metadata_table}")
+            if metadata_table.lower() in existing:
+                records = f"{database}.{schema}.{metadata_table}"
+                for statement in self._clear_tuning_records_statements(records, existing):
+                    cursor.execute(statement)
         except Exception as e:
             raise RuntimeError(f"Failed to reset Snowflake database {database}: {e}") from e
         finally:
             if connection is not None:
                 connection.close()
         self.log_verbose(
-            f"Dropped {len(tables)} table(s) of this benchmark and the tuning metadata from {database}.{schema}; "
+            f"Dropped {len(tables)} table(s) of this benchmark and its tuning records in {database}.{schema}; "
             "kept the database"
         )
         return True
@@ -996,6 +998,20 @@ class SnowflakeAdapter(PlatformAdapter):
             self.log_very_verbose(f"Schema check failed: {e} - proceeding with creation")
             return False
 
+    def _create_database_container(self, connection: Any) -> None:
+        self._guard_greybeam_database_write()
+        cursor = connection.cursor()
+        try:
+            self.log_verbose(f"Creating/using database: {self.database}")
+            cursor.execute(f"CREATE DATABASE IF NOT EXISTS {self.database}")
+            cursor.execute(f"USE DATABASE {self.database}")
+
+            self.log_verbose(f"Creating/using schema: {self.schema}")
+            cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {self.schema}")
+            cursor.execute(f"USE SCHEMA {self.schema}")
+        finally:
+            cursor.close()
+
     def create_schema(self, benchmark, connection: Any) -> float:
         self._guard_greybeam_database_write()
         self.log_operation_start("Snowflake schema creation")
@@ -1007,13 +1023,7 @@ class SnowflakeAdapter(PlatformAdapter):
         cursor = connection.cursor()
 
         try:
-            self.log_verbose(f"Creating/using database: {self.database}")
-            cursor.execute(f"CREATE DATABASE IF NOT EXISTS {self.database}")
-            cursor.execute(f"USE DATABASE {self.database}")
-
-            self.log_verbose(f"Creating/using schema: {self.schema}")
-            cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {self.schema}")
-            cursor.execute(f"USE SCHEMA {self.schema}")
+            self._create_database_container(connection)
 
             if self._should_skip_schema_creation(benchmark, connection):
                 elapsed_time = elapsed_seconds(start_time)
@@ -1835,14 +1845,20 @@ class SnowflakeAdapter(PlatformAdapter):
                 kinds[name.lower()] = kind
         return kinds
 
+    @staticmethod
+    def _schema_tables_sql(information_schema: str, schema: str) -> str:
+        return (
+            f"SELECT table_name FROM {information_schema}.tables "
+            f"WHERE table_schema = {schema} AND table_type NOT LIKE '%VIEW'"
+        )
+
     def _get_existing_tables(self, connection: Any) -> list[str]:
+        cursor = connection.cursor()
         try:
-            cursor = connection.cursor()
-            cursor.execute("SHOW TABLES")
-            tables = [row[1].lower() for row in cursor.fetchall()]
-            return tables
-        except Exception:
-            return []
+            cursor.execute(self._schema_tables_sql("information_schema", "CURRENT_SCHEMA()"))
+            return [row[0].lower() for row in cursor.fetchall()]
+        finally:
+            cursor.close()
 
     def _validate_data_integrity(
         self, benchmark, connection: Any, table_stats: dict[str, int]
@@ -1853,7 +1869,9 @@ class SnowflakeAdapter(PlatformAdapter):
             accessible_tables = []
             inaccessible_tables = []
 
-            actual_names = {name.lower(): name for name in self._get_existing_tables(connection)}
+            actual_names: dict[str, str] = {}
+            with suppress(Exception):
+                actual_names = {name.lower(): name for name in self._get_existing_tables(connection)}
 
             cursor = connection.cursor()
             for table_name in table_stats:

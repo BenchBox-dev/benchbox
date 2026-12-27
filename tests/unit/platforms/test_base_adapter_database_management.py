@@ -25,6 +25,7 @@ class _TrackingAdapter(PlatformAdapter):
         self._database_path = config.get("database_path")
         self.server_exists = config.get("server_exists", False)
         self.drop_calls: list[dict[str, Any]] = []
+        self.benchmark = SimpleNamespace()
 
     @staticmethod
     def add_cli_arguments(parser) -> None:
@@ -72,6 +73,9 @@ class _TrackingAdapter(PlatformAdapter):
 
     def check_server_database_exists(self, **connection_config) -> bool:
         return connection_config.get("server_exists", self.server_exists)
+
+    def _get_existing_tables(self, connection) -> list[str]:
+        return ["benchbox_database_marker"]
 
     def drop_database(self, **connection_config) -> None:
         self.drop_calls.append(connection_config)
@@ -634,6 +638,9 @@ class TestAdapterValidationGaps:
 
             def load_unified_tunings(self):
                 return {"some": "tuning"}
+
+            def tuned_records_apply_to_this_benchmark(self):
+                return True
 
             def validate_unified_tunings(self, config):
                 return Mock()

@@ -5,6 +5,8 @@ import os
 import re
 from typing import Any
 
+from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES
+
 from ._dependencies import ClickHouseClient
 from .client import ClickHouseCloudClient, ClickHouseLocalClient, ClickHouseServerConnection
 from .http_insert import HttpEndpoint
@@ -15,6 +17,8 @@ _CLICKHOUSE_IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class ClickHouseSetupMixin:
+    connection_target_keys = ("host", "port", "database")
+
     def _setup_server_mode(self, config):
         self.host = config.get("host", "localhost")
         self.port = config.get("port", 9000)
@@ -165,8 +169,8 @@ class ClickHouseSetupMixin:
         self._quote_database_identifier(database)
         admin_client = self._create_admin_client(**connection_config)
         try:
-            rows = admin_client.execute(f"SELECT count() FROM system.tables WHERE database = '{database}'")
-            return int(rows[0][0]) if rows else 0
+            rows = admin_client.execute(f"SELECT name FROM system.tables WHERE database = '{database}'")
+            return len({row[0].lower() for row in rows} - BOOKKEEPING_TABLES)
         finally:
             admin_client.disconnect()
 
@@ -226,7 +230,7 @@ class ClickHouseSetupMixin:
         try:
             admin_kwargs = {key: value for key, value in connection_config.items() if key != "database"}
             self._ensure_server_database_exists(database, **admin_kwargs)
-            connection = self.open_server_session(database, **connection_config)
+            connection = self.open_server_session(database, **admin_kwargs)
             self.logger.info(f"Connected to ClickHouse server at {params['host']}:{params['port']}")
             return connection
 

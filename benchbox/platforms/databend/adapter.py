@@ -54,6 +54,7 @@ _QUOTED_INTERVAL = re.compile(r"\bINTERVAL\s+'\s*(-?\d+)\s+([A-Za-z]+)\s*'", re.
 
 
 class DatabendAdapter(PlatformAdapter):
+    marks_server_database = True
     physical_identifier_case = "lower"
     timing_method = TIMING_METHOD_QUERY_ONLY
 
@@ -240,7 +241,7 @@ class DatabendAdapter(PlatformAdapter):
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("Databend connection")
 
-        self.handle_existing_database(**connection_config)
+        self.handle_existing_database()
 
         dsn = self._build_dsn(self.admin_database)
         self.log_very_verbose(f"Databend connection: host={self.host}, database={self.database}")
@@ -644,13 +645,9 @@ class DatabendAdapter(PlatformAdapter):
         return [self._row_tuple(row) for row in connection.query_iter(sql)]
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
-        try:
-            database = self.database.replace("'", "''")
-            rows = self.fetch_rows(connection, f"SELECT name FROM system.tables WHERE database = '{database}'")
-            return [str(row[0]).lower() for row in rows]
-        except Exception as e:
-            self.logger.debug(f"Failed to list Databend tables: {e}")
-            return []
+        database = self.database.replace("'", "''")
+        rows = self.fetch_rows(connection, f"SELECT name FROM system.tables WHERE database = '{database}'")
+        return [str(row[0]).lower() for row in rows]
 
     def get_table_row_count(self, connection: Any, table: str) -> int:
         try:

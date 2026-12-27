@@ -293,6 +293,7 @@ def _benchmark_date_years(benchmark: Any) -> tuple[int, int] | None:
 
 
 class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, PlatformAdapter):
+    marks_server_database = True
     explain_analyze_options: tuple[str, ...] = ("ANALYZE", "BUFFERS")
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     plan_capture_phase_eligible = True
@@ -491,7 +492,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("PostgreSQL connection")
 
-        self.handle_existing_database(**connection_config)
+        self.handle_existing_database()
 
         if not self.check_server_database_exists():
             self._create_database()

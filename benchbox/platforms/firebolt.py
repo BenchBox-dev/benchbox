@@ -136,6 +136,8 @@ def _validate_firebolt_mode_config(adapter: FireboltAdapter) -> None:
 
 
 class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
+    connection_target_keys = ("database",)
+    marks_server_database = True
     plan_capture_phase_eligible = True
     timing_method = TIMING_METHOD_QUERY_ONLY
 
@@ -195,6 +197,15 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         self.disable_result_cache = self._coerce_bool(config.get("disable_result_cache"), True)
         self.core_native_load = self._coerce_bool(config.get("core_native_load"), True)
         self.strict_validation = self._coerce_bool(config.get("strict_validation"), False)
+
+    @property
+    def manual_drop_hint(self) -> str | None:
+        if self.deployment_mode != "core":
+            return None
+        return (
+            "Core creates databases implicitly and offers no DROP DATABASE: drop the "
+            "benchmark tables manually, or remove the Core data directory and restart Core"
+        )
 
     @property
     def platform_name(self) -> str:
@@ -636,10 +647,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             self.fail_closed_on_force_recreate(
                 platform_label="Firebolt (Core)",
                 database=database,
-                manual_hint=(
-                    "Core creates databases implicitly and offers no DROP DATABASE: drop the "
-                    "benchmark tables manually, or remove the Core data directory and restart Core"
-                ),
+                manual_hint=self.manual_drop_hint,
             )
             self.log_verbose(f"Firebolt Core: database {database} will be recreated implicitly")
             return

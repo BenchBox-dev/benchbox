@@ -58,14 +58,46 @@ the wrong one.
 | `all` or `datagen,upload` | As `datagen` | As `datagen`, plus the re-upload |
 
 Deleting the target database means: a local database file or directory is deleted; on a remote platform the database
-is dropped, except Snowflake (drops this benchmark's tables and tuning metadata, keeps the database) and Databricks
-(truncates every table in the schema). Platforms that cannot drop a database refuse the run instead.
+is dropped, except Snowflake (drops this benchmark's tables, clears its tuning records, keeps the database) and Databricks
+(empties this benchmark's tables, clears its tuning records, keeps the schema). If other tables remain there, both keep the
+note of which of them were tuned or refreshed, so later runs do not trust those tables. Platforms that cannot drop a database refuse the run instead.
 
 Without `--force`, a local DuckDB, SQLite or ClickHouse database that cannot be reused is deleted and rebuilt only if it
 holds a BenchBox marker (written when BenchBox starts loading an empty database) or is empty. Otherwise the run stops
 and names the file. Incomplete or incompatible databases made by earlier versions have no marker, so they need
 `--force datagen` once. So do TPC-DS, Write Primitives and Metadata
 Primitives databases from earlier versions, even complete ones.
+
+The same rule protects a database on a server. Without `--force`, BenchBox drops and rebuilds a server database only if
+it holds the marker, which there is a table named `benchbox_database_marker`. BenchBox creates that table only when it
+starts loading a database that holds no other tables. A table named `benchbox_tuning_metadata`, which tuned runs write,
+does not count as the marker. Without the marker the run stops, names the database and changes nothing. This matters when
+the database holds your own tables under names the benchmark also uses, such as `orders`.
+
+A complete database without a marker is still reused. On Snowflake and Databricks, a tuned one that an earlier version
+loaded into a schema shared with other tables needs `--force datagen` once. Athena is the exception for tuned and external runs, because
+BenchBox cannot store there how a database was tuned: a tuned run needs `--force datagen` each time, and an untuned run
+reuses a complete database with a warning.
+
+If BenchBox cannot write the marker, it warns, and replacing an incomplete database there needs `--force datagen`. That
+is always so on Athena, and on Azure Synapse with a schema other than `dbo`. Velox and Firebolt Core cannot drop a
+database, so there the message tells you how to remove it yourself.
+
+ClickHouse server is stricter: an untuned run never replaces a database that holds tables, marked or not, without
+`--force datagen`.
+
+Databricks and Snowflake keep the database or schema and reset only this benchmark's tables in it, under the same rule.
+If it holds other tables but none with this benchmark's names, the run loads into it and leaves the other tables alone.
+It is not marked then, so replacing that load needs `--force datagen`.
+
+Do not keep your own tables in a database or schema that holds the marker. BenchBox treats a marked database as its own,
+so a table you add later under a name a benchmark uses can be replaced or dropped without `--force`.
+
+If BenchBox cannot list the tables in an existing database, the run stops and changes nothing.
+
+This rule does not cover Fabric Warehouse, QuestDB and Snowpark Connect. On those platforms every run that loads data
+replaces the tables that share a name with the benchmark's tables, with or without `--force`. Use a database that holds
+none of your own tables.
 
 ## Generation time estimate
 

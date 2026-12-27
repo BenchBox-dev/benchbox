@@ -45,6 +45,8 @@ def _name_hash(*parts: str) -> str:
 
 
 class AzureSynapseAdapter(PlatformAdapter):
+    connection_target_keys = ("server", "port", "database")
+    guards_unmarked_tables = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
 
@@ -336,6 +338,10 @@ class AzureSynapseAdapter(PlatformAdapter):
             ]
         finally:
             cursor.close()
+
+    @property
+    def marks_server_database(self) -> bool:
+        return self.schema.lower() == "dbo"
 
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)

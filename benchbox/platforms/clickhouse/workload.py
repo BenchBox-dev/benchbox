@@ -620,21 +620,20 @@ class ClickHouseWorkloadMixin:
             emit(f"  Background merges settled after {result.waited_seconds:.1f}s ({result.active_parts} active parts)")
 
     def _get_existing_tables(self, connection) -> list[str]:
+        if self.deployment_mode != "local":
+            result = connection.execute("SELECT name FROM system.tables WHERE database = currentDatabase()")
+            return [row[0].lower() for row in result] if result else []
         try:
-            if self.deployment_mode == "local":
-                result = connection.execute("SHOW TABLES")
-                if result:
-                    tables = []
-                    for row in result:
-                        if isinstance(row, (list, tuple)):
-                            tables.append(str(row[0]).lower())
-                        else:
-                            tables.append(str(row).lower())
-                    return [table for table in tables if table != DATABASE_MARKER]
-                return []
-            else:
-                result = connection.execute("SELECT name FROM system.tables WHERE database = currentDatabase()")
-                return [row[0].lower() for row in result] if result else []
+            result = connection.execute("SHOW TABLES")
+            if result:
+                tables = []
+                for row in result:
+                    if isinstance(row, (list, tuple)):
+                        tables.append(str(row[0]).lower())
+                    else:
+                        tables.append(str(row).lower())
+                return [table for table in tables if table != DATABASE_MARKER]
+            return []
         except Exception as e:
             self.logger.debug(f"Failed to get existing tables: {e}")
             return []

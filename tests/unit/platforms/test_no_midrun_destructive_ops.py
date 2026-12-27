@@ -26,6 +26,7 @@ import pytest
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.tuning.applied_ledger import AppliedTuningLedger
 from benchbox.core.tuning.interface import UnifiedTuningConfiguration
+from benchbox.platforms.base import PlatformAdapter
 
 pytestmark = [
     pytest.mark.unit,
@@ -161,7 +162,10 @@ class Allowance:
 TUNING_METADATA_TABLE = (
     r"[`\"]?(?:(?:" + "|".join(map(re.escape, sorted(RUN_NAMESPACES))) + r")\.){0,2}benchbox_tuning_metadata[`\"]?"
 )
-TUNING_METADATA_DELETE = re.compile(r"DELETE FROM " + TUNING_METADATA_TABLE + r"(?: WHERE TRUE)?", re.IGNORECASE)
+TUNING_METADATA_DELETE = re.compile(
+    r"DELETE FROM " + TUNING_METADATA_TABLE + r" WHERE \(?table_name <> '__benchbox_refresh_state__'[^;]*",
+    re.IGNORECASE,
+)
 TUNING_METADATA_REPLACE = re.compile(r"CREATE OR REPLACE TABLE " + TUNING_METADATA_TABLE + r" \(.*\)", re.IGNORECASE)
 TUNING_METADATA_TRUNCATE = re.compile(r"TRUNCATE TABLE " + TUNING_METADATA_TABLE, re.IGNORECASE)
 ALLOWANCES = (
@@ -182,6 +186,15 @@ ALLOWANCES = (
         "save_tuning_metadata",
         TUNING_METADATA_TRUNCATE,
         "StarRocks Duplicate Key tables reject unconditional DELETE, so save_tuning_metadata truncates the metadata table",
+    ),
+    *(
+        Allowance(
+            adapter,
+            "save_tuning_metadata",
+            TUNING_METADATA_TRUNCATE,
+            "Spark cannot DELETE from a Parquet table, so save_tuning_metadata truncates the metadata table",
+        )
+        for adapter in ("spark", "pyspark", "lakesail", "velox")
     ),
     Allowance(
         "snowflake",
@@ -1436,7 +1449,8 @@ def test_no_destructive_ops_after_first_connection_decision(case, world, ledger)
 
 
 @pytest.mark.parametrize("case", CASE_PARAMS)
-def test_no_destructive_ops_in_default_reuse_mode(case, world, ledger):
+def test_no_destructive_ops_in_default_reuse_mode(case, world, ledger, monkeypatch):
+    monkeypatch.setattr(PlatformAdapter, "_may_delete_database", lambda self, **connection_config: True)
     refusal = DEFAULT_MODE_REFUSALS.get(case.id)
     if refusal is not None:
         with pytest.raises(RuntimeError, match=re.escape(refusal)):
@@ -1648,7 +1662,10 @@ UNSAFE_SEQUENCES = {
         "",
         [("save_tuning_metadata", ["DELETE FROM benchbox_tuning_metadata WHERE table_name = 'region'"])],
     ),
-    "metadata-delete-in-load": ("", [("load_data", ["DELETE FROM benchbox_tuning_metadata WHERE TRUE"])]),
+    "metadata-delete-in-load": (
+        "",
+        [("load_data", ["DELETE FROM benchbox_tuning_metadata WHERE table_name <> '__benchbox_refresh_state__'"])],
+    ),
     "metadata-delete-in-other-schema": ("", [("save_tuning_metadata", ["DELETE FROM prod.benchbox_tuning_metadata"])]),
     "metadata-truncate-for-other-adapter": (
         "postgresql",
@@ -1693,14 +1710,29 @@ SAFE_SEQUENCES = {
         "",
         [("create_schema", ["/* reset */ DROP TABLE region;", "-- rebuild\nCREATE TABLE region (r INTEGER)"])],
     ),
-    "metadata-delete-in-save": ("", [("save_tuning_metadata", ["DELETE FROM benchbox_tuning_metadata WHERE TRUE"])]),
+    "metadata-delete-in-save": (
+        "",
+        [
+            (
+                "save_tuning_metadata",
+                ["DELETE FROM benchbox_tuning_metadata WHERE table_name <> '__benchbox_refresh_state__'"],
+            )
+        ],
+    ),
     "starrocks-metadata-truncate-in-save": (
         "starrocks",
         [("save_tuning_metadata", ["TRUNCATE TABLE benchbox_tuning_metadata"])],
     ),
     "metadata-delete-with-quoted-qualifier": (
         "",
-        [("save_tuning_metadata", ["DELETE FROM `bench-project.benchdb.BENCHBOX_TUNING_METADATA` WHERE TRUE"])],
+        [
+            (
+                "save_tuning_metadata",
+                [
+                    "DELETE FROM `bench-project.benchdb.BENCHBOX_TUNING_METADATA` WHERE table_name <> '__benchbox_refresh_state__'"
+                ],
+            )
+        ],
     ),
     "snowflake-truncates-the-table-it-created": (
         "snowflake",

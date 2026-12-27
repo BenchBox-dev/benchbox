@@ -234,17 +234,12 @@ class StarRocksWorkloadMixin:
             cursor.close()
 
     def _get_existing_tables(self, connection) -> list[str]:
+        cursor = connection.cursor()
         try:
-            cursor = connection.cursor()
-            try:
-                cursor.execute("SHOW TABLES")
-                tables = [row[0].lower() for row in cursor.fetchall()]
-                return tables
-            finally:
-                cursor.close()
-        except Exception as e:
-            self.logger.debug(f"Failed to get existing tables: {e}")
-            return []
+            cursor.execute("SHOW TABLES")
+            return [row[0].lower() for row in cursor.fetchall()]
+        finally:
+            cursor.close()
 
     def execute_query(
         self,

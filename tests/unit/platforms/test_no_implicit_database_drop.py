@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import sqlite3
+from contextlib import closing
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
+from benchbox.platforms.base.drop_scope import unlisted_postgres_relations
 from benchbox.platforms.redshift import RedshiftAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -41,11 +44,11 @@ class _Server:
 
     def fetchall(self):
         sql = self.statements[-1]
-        if "information_schema.tables" in sql:
-            return [(name,) for name in self.public]
         if "FROM pg_class" in sql:
             assert self.params == ("public",)
             return [tuple(name.split(".")) for name in self.other]
+        if "information_schema.tables" in sql:
+            return [(name,) for name in self.public]
         if "svv_external_schemas" in sql:
             return [(name,) for name in self.external_schemas if name != self.params[0]]
         return []
@@ -121,8 +124,15 @@ def test_database_whose_tables_cannot_be_listed_is_not_dropped(redshift, monkeyp
     assert server.dropped == []
 
 
+def test_incomplete_database_without_a_marker_is_refused(redshift):
+    server = _Server(public=["orders"])
+    with pytest.raises(RuntimeError, match="database 'analytics'.*no BenchBox marker"):
+        redshift(server).create_connection()
+    assert server.dropped == []
+
+
 def test_incomplete_benchbox_database_is_still_recreated(redshift):
-    server = _Server(public=["orders"], external_schemas=["public_external"])
+    server = _Server(public=["orders", "benchbox_database_marker"], external_schemas=["public_external"])
     redshift(server).create_connection()
     assert server.dropped == ['DROP DATABASE "analytics"']
 
@@ -144,6 +154,36 @@ def test_postgresql_ignores_extension_objects_and_cedardb_does_not_ask(monkeypat
         adapter.schema = "public"
         assert adapter.unlisted_objects_in_database(server) == ["sales.invoices"]
         assert ("pg_depend" in server.statements[-1]) is asks
+
+
+def test_a_table_the_role_cannot_access_is_reported_in_the_runs_own_schema():
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.create_function("left", 2, lambda text, length: text[:length])
+        db.executescript(
+            """
+            ATTACH ':memory:' AS information_schema;
+            CREATE TABLE information_schema.tables (table_schema, table_name);
+            INSERT INTO information_schema.tables VALUES ('public', 'orders');
+            CREATE TABLE pg_namespace (oid, nspname);
+            INSERT INTO pg_namespace VALUES (1, 'public'), (2, 'sales');
+            CREATE TABLE pg_class (oid, relname, relnamespace, relkind);
+            INSERT INTO pg_class VALUES
+                (10, 'orders', 1, 'r'), (11, 'payroll', 1, 'r'), (12, 'orders_key', 1, 'i'), (13, 'invoices', 2, 'r');
+            """
+        )
+        cursor = db.cursor()
+        connection = SimpleNamespace(
+            cursor=lambda: SimpleNamespace(
+                execute=lambda sql, params: cursor.execute(sql.replace("%s", "?"), params),
+                fetchall=cursor.fetchall,
+                close=cursor.close,
+            )
+        )
+
+        assert sorted(unlisted_postgres_relations(connection, "public", extensions=False)) == [
+            "public.payroll",
+            "sales.invoices",
+        ]
 
 
 def test_synapse_lists_everything_the_configured_schema_check_does_not_cover():
