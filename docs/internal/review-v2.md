@@ -1703,18 +1703,29 @@ and the `--help` difference from the previous build. A red candidate opens
 no pull request: the old pin stands, the run fails with the suite output in its
 summary, and a separate job opens one `omp pin bump candidate red` issue (label
 `omp-pin-bump-red`) naming the candidate, the run and the failing check lines.
-Later red runs refresh that issue; a `ready` or `current` run closes it. The workflow's preparation step is `theseus omp-bump prepare`, run
+Later red runs refresh that issue; a `ready` or `current` run closes it. `ready`
+means only that the suite passed, not that the candidate is qualified. The
+workflow's preparation step is `theseus omp-bump prepare`, run
 through the verified Theseus install that `scripts/theseus_cli.py` resolves;
 running that step's command locally repeats the preparation.
 
 Preparation records the `develop` commit it validated. The opener refuses to
-publish if its checkout no longer matches that commit. For an existing open
-automation candidate, it merges that base into the candidate branch without
-rewriting history, then requires the resulting policy to match the validated
-artifact exactly and all other tracked files to match that base before pushing.
-Conflicts, candidate edits, changed pins, concurrent head changes, and the
-`no-auto-merge` label stop the refresh. Refreshing the head invalidates any
-previous owner evidence.
+publish if its checkout no longer matches that commit.
+
+GitHub holds CI on the opened pull request until a maintainer presses
+**Approve workflows to run** on its page, and again after every new head. Press it before
+judging the candidate: CI that is waiting for approval has not run, so the
+candidate is neither qualified nor ready to merge.
+
+A new head discards the owner's evidence, so an open automation candidate is
+left behind `develop` unless, since their merge base, `develop` changed the
+`omp:` section, `consumer.omp_config`, `consumer.omp_source` or the overlay file,
+or the two no longer merge cleanly. Either way the candidate must differ from the
+merge base only in its `omp:` section, which must equal the validated pin. To
+refresh it, the opener merges the validated base without rewriting history,
+takes the validated policy, and requires all other tracked files to match that
+base before pushing. Candidate edits, changed pins, concurrent head changes and
+the `no-auto-merge` label stop the refresh, and a closed proposal stays closed.
 
 Once the candidate is published or refreshed, the opener closes older stable
 `chore/omp-pin-<version>` pull requests opened by GitHub Actions in this
