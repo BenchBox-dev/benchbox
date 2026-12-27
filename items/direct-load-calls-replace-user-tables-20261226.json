@@ -6,6 +6,17 @@
     "Databend is tested for case 1"
   ],
   "context": "Decision gate: if a call cannot tell who made a table, it must stop, not replace. If protecting case 1 needs a new public option, ask the owner first. Guardrails: reuse the marker and created_table_names from the server database fix; add no second ownership rule; do not change published results. Reviewer scripts were in /tmp and may be gone.\n\n2026-12-27, approved approach. Primitives: use their staging manifest as proof of ownership and create it before the first staging table, so an interrupted setup still rebuilds; without proof, stop unless setup(force=True) is used. TPC-Havoc PostgreSQL check: use its own schema, and prove that two runs in a row leave a user orders table intact. Adapters: guard only the branch that drops an existing table. The qualification clean-up fault is handled by the release session.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T16:35:11Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe Harris, native data generation session, 2026-12-27, choice dialog",
+      "text": "Database-table faults: \"I fix both now, after file safety\" (this session)."
+    }
+  ],
   "description": "Python code can call the loading steps by hand, without run_benchmark. Those calls do not pass the check that protects a user's tables in a server or local database. Reproduced with fakes and real DuckDB on 2026-12-26; develop behaves the same.\n\n1. adapter.create_connection() then adapter.create_schema(benchmark, connection) replaces an unmarked user table such as orders on Trino, Redshift and Firebolt Core. PostgreSQL and StarRocks stop with an error. Databend was not settled.\n2. load_data(connection) on Transaction Primitives and Write Primitives replaces a user's txn_orders or update_ops_orders on real DuckDB.\n3. The PostgreSQL helper in benchbox/core/tpchavoc/equivalence.py drops the eight TPC-H tables in the configured database on purpose.\n\nThe command line, the MCP server, run_benchmark and open_loaded_database are protected.\n\n## Verification rubric\nPass: each call stops and names the table, and interrupted BenchBox setups rebuild. Fail: ownership is guessed from a table name.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
   "sessions": [
     {
@@ -30,6 +41,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c3a06be804c24c7499d18359a8fd3f56",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:35:11Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a818a6a38dd44daa8586953597a05059",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
