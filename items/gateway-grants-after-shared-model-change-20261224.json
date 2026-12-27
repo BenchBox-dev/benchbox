@@ -6,6 +6,13 @@
     "Verify: the guide gives the steps in order, says who does each, and says how to recover a review that failed in the gap. The instruction to update four copies is gone.",
     "Guardrail: grants come only from protected develop, never from a pull request, and never exceed the owner's denylist. The live gateway is not used for the rehearsal, and is not restarted while a review is running."
   ],
+  "acceptance_met": [
+    "Decided 26 December 2026: one pull request changes the model settings, and the gateway is refreshed straight after it merges. The owner accepts a short gap in which reviews may use a backup model or fail.",
+    "Verify: a rehearsal on a separate test gateway adds a model that is not yet granted and records what a review does in the gap: uses a backup, waits or fails. The guide states that result.",
+    "Verify: on the test gateway, removing a model does not break a review that is already using it, or the guide says to wait for running reviews to finish first.",
+    "Verify: the guide gives the steps in order, says who does each, and says how to recover a review that failed in the gap. The instruction to update four copies is gone.",
+    "Guardrail: grants come only from protected develop, never from a pull request, and never exceed the owner's denylist. The live gateway is not used for the rehearsal, and is not restarted while a review is running."
+  ],
   "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.",
   "decisions": [
     {
@@ -54,6 +61,14 @@
       "generation": "01e84c464eeb413da550bcb446c0e29d",
       "op": "take",
       "op_id": "736fe6edea9a406bbe0219099c2ca204",
+      "session_id": "57636531cdeb4e5c9c9b222246c21cda"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5",
+      "at": "2026-12-27T03:41:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "114a7ddd8f2d4c6198d86a508392984e",
       "session_id": "57636531cdeb4e5c9c9b222246c21cda"
     }
   ]
