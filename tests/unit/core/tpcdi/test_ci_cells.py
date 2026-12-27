@@ -201,6 +201,8 @@ def _parity_path_pattern() -> re.Pattern[str]:
 @pytest.mark.parametrize(
     "path",
     [
+        ".github/actions/tpcdi-engine/action.yml",
+        ".github/actions/tpcdi-engine/delta_jars.py",
         "benchbox/sql_compat/rules/query_adapter/polars_tpcdi_rewrites.py",
         "benchbox/core/tpcdi/hooks.py",
         "benchbox/core/tpcdi/dataframe/export_session.py",
