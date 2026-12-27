@@ -34713,9 +34713,9 @@
     },
     "compare-tuning-status-gaps-20261227": {
       "claim": {
-        "expires_at": "2026-12-28T17:05:30Z",
-        "generation": "db24d9c96f584c8683f5a6aa8ae77381",
-        "renewals": 0,
+        "expires_at": "2026-12-28T17:17:30Z",
+        "generation": "bdf4f975c01145c381d00a388baed04a",
+        "renewals": 1,
         "worker": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3"
       },
       "needs": [],
