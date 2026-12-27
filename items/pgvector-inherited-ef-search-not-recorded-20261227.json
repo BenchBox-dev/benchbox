@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "Decision gate 1: on a live PostgreSQL with pgvector, run ALTER ROLE or ALTER DATABASE ... SET hnsw.ef_search = 200, then an untuned Vector Search run. If Q5 does not use 200, record that and close with no change.",
+    "Decision gate 2: choose between setting pgvector's documented default explicitly before Q5, and recording the inherited value in the revision. Prefer the first: it keeps the default revision true and adds no format change. If neither works without a schema bump, stop and ask the owner.",
+    "Pass: with an inherited value of 200, an untuned run and a build-only tuned run either use the documented default or carry the inherited value in the Q5 revision. The value is read back from the engine, not assumed.",
+    "Pass: a caller's connection has its earlier hnsw.ef_search value after the run, including after a failed Q5.",
+    "Pass: an ordinary untuned run keeps the revision postgresql-pgvector-hnsw, so existing results stay comparable.",
+    "Fail: a mismatch is only logged, or the default is hard-coded without a check against the installed pgvector version.",
+    "Guardrails: no result schema bump and no new tuning setting. Check whether DuckDB can inherit hnsw_ef_search in the same way; record the answer and fix it here only if it can.",
+    "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
+    "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
+    "Close when the PR is merged with a changelog fragment if users see the change, required CI and hosted review."
+  ],
+  "context": "Finding F5 of the external Vector Search review (vector-search-adversarial-review-20261226), checked by the implementing session. Found by reading the code; not reproduced on a live server. The code was still the same on develop 07cd1c13fe on 2026-12-27. It is not one of the fixes the owner is holding 0.6.1 for.",
+  "description": "Problem: a PostgreSQL administrator can set hnsw.ef_search for a server, database or role. When the tuning file does not set ef_search, Q5 inherits that value, but the result still carries the default revision postgresql-pgvector-hnsw. A file that sets only m or ef_construction has the same gap. Two results with different search effort can then be compared or ranked as equal.\n\nCause: verify_pgvector_settings in benchbox/core/vector_search/pgvector.py returns at once when no settings were requested, and otherwise checks only the requested ones.\n\nSecond, smaller point: after the run the setting is reset to the configured default, not to the value the session had before. The CLI opens its own connection, so this affects only callers who pass one in.\n\nOutcome: the Q5 revision always describes the search effort that was used.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2fa596fbf18b3969b8e05d3e",
+      "at": "2026-12-27T14:23:56Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3c5e374a559241d99fc520cac49f210d",
+      "session_id": "e3502c05b00c403ead73cb12eb2a6600"
+    }
+  ]
+}
