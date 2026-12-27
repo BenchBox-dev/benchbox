@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import tempfile
@@ -21,7 +22,6 @@ from benchbox.core.dataframe.data_loader import (
     FormatConverter,
     LoadedTable,
     SchemaMapper,
-    _compute_source_hash,
     get_tpch_column_names,
 )
 from benchbox.core.dataframe.tuning.write_config import (
@@ -759,6 +759,9 @@ class TestDataCache:
                 },
             }
 
+            (cache_path / "customer.parquet").touch()
+            (cache_path / "orders.parquet").touch()
+
             with open(cache_path / "_manifest.json", "w", encoding="utf-8") as f:
                 json.dump(manifest, f)
 
@@ -1001,7 +1004,6 @@ class TestDataFrameDataLoader:
             _write_source_manifest(tmpdir, {"customer": [tmpdir / "customer.tbl"]})
 
             with (
-                patch.object(loader.cache, "has_cached_data", return_value=True),
                 patch.object(
                     loader.cache,
                     "get_cached_files",
@@ -1079,49 +1081,118 @@ def _write_source_manifest(root: Path, tables: dict[str, list[Path]], digests: b
     manifest = {"tables": {}}
     for name, paths in tables.items():
         manifest["tables"][name] = [
-            {"path": path.relative_to(root).as_posix(), **({"sha256": file_sha256(path)} if digests else {})}
+            {
+                "path": path.relative_to(root).as_posix(),
+                "size_bytes": path.stat().st_size,
+                **({"sha256": file_sha256(path)} if digests else {}),
+            }
             for path in paths
         ]
     (root / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
 
 
-class TestSourceHash:
-    def test_source_hash_verifies_bytes_against_recorded_digest(self, tmp_path):
-        source = tmp_path / "a.tbl"
-        source.write_text("data")
-        _write_source_manifest(tmp_path, {"a": [source]})
-        first = _compute_source_hash(tmp_path, {"a": [source]})
-        assert first == _compute_source_hash(tmp_path, {"a": [source]})
+class TestPreparedCacheReuse:
+    @staticmethod
+    def _benchmark(tables):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(name="tpch", tables=tables)
+
+    @staticmethod
+    def _sources(root):
+        source = root / "region.tbl"
+        source.write_text("1|AFRICA|c|\n", encoding="utf-8")
+        return source, {"region": [source]}
+
+    def _prepare(self, loader, tables, data_dir):
+        return loader.prepare_benchmark_data(self._benchmark(tables), 1.0, data_dir=data_dir)
+
+    def _regenerated(self, loader, tables, data_dir):
+        with patch.object(loader, "_convert_data", wraps=loader._convert_data) as convert:
+            self._prepare(loader, tables, data_dir)
+        return convert.called
+
+    @pytest.mark.parametrize("digests", [True, False])
+    def test_unchanged_hit_reads_no_data_and_each_manifest_once(self, tmp_path, digests):
+        source, tables = self._sources(tmp_path)
+        _write_source_manifest(tmp_path, tables, digests=digests)
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+        first = self._prepare(loader, tables, tmp_path)
+
+        opened: list[Path] = []
+        real_open = io.open
+
+        def tracking_open(file, *args, **kwargs):
+            if isinstance(file, (str, os.PathLike)):
+                opened.append(Path(file))
+            return real_open(file, *args, **kwargs)
+
+        with (
+            patch("builtins.open", tracking_open),
+            patch("io.open", tracking_open),
+            patch("hashlib.file_digest", side_effect=AssertionError("hashed")),
+            patch.object(loader, "_convert_data") as convert,
+            patch.object(loader, "_resolve_table_dialects", wraps=loader._resolve_table_dialects) as dialects,
+        ):
+            second = self._prepare(loader, tables, tmp_path)
+
+        convert.assert_not_called()
+        assert second == first
+        assert source not in opened
+        assert not set(first.values()) & set(opened)
+        assert opened.count(tmp_path / "_datagen_manifest.json") == 1
+        assert [path.name for path in opened].count("_manifest.json") == 1
+        dialects.assert_called_once()
+
+    def test_miss_resolves_dialects_once(self, tmp_path):
+        _, tables = self._sources(tmp_path)
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+        with patch.object(loader, "_resolve_table_dialects", wraps=loader._resolve_table_dialects) as dialects:
+            self._prepare(loader, tables, tmp_path)
+        dialects.assert_called_once()
+
+    @pytest.mark.parametrize("change", ["size", "mtime"])
+    def test_undigested_source_change_regenerates(self, tmp_path, change):
+        source, tables = self._sources(tmp_path)
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+        self._prepare(loader, tables, tmp_path)
+        assert not self._regenerated(loader, tables, tmp_path)
 
         stat = source.stat()
-        source.write_text("DATA")
-        os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-        with pytest.raises(ValueError, match="changed since generation"):
-            _compute_source_hash(tmp_path, {"a": [source]})
-        _write_source_manifest(tmp_path, {"a": [source]})
-        assert _compute_source_hash(tmp_path, {"a": [source]}) != first
+        if change == "size":
+            source.write_text("1|ASIA|c|\n", encoding="utf-8")
+            os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        else:
+            os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+        assert self._regenerated(loader, tables, tmp_path)
 
-    def test_source_hash_stable_order(self, tmp_path):
-        for name in "xyz":
-            (tmp_path / f"{name}.tbl").write_text(name)
-        tables = {name: [tmp_path / f"{name}.tbl"] for name in "xyz"}
+    def test_recorded_digest_changes_regenerate(self, tmp_path):
+        _, tables = self._sources(tmp_path)
+        _write_source_manifest(tmp_path, tables, digests=False)
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+        self._prepare(loader, tables, tmp_path)
+
         _write_source_manifest(tmp_path, tables)
-        reordered = {name: tables[name] for name in "zxy"}
-        assert _compute_source_hash(tmp_path, tables) == _compute_source_hash(tmp_path, reordered)
+        assert self._regenerated(loader, tables, tmp_path)
+        _write_source_manifest(tmp_path, tables, digests=False)
+        assert self._regenerated(loader, tables, tmp_path)
 
-    def test_source_hash_none_without_recorded_digests(self, tmp_path):
-        source = tmp_path / "a.tbl"
-        source.write_text("data")
-        assert _compute_source_hash(tmp_path, {"a": [source]}) is None
-        _write_source_manifest(tmp_path, {"a": [source]}, digests=False)
-        assert _compute_source_hash(tmp_path, {"a": [source]}) is None
+    def test_added_shard_regenerates(self, tmp_path):
+        source, tables = self._sources(tmp_path)
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+        self._prepare(loader, tables, tmp_path)
 
-    def test_source_hash_none_when_recorded_file_is_missing(self, tmp_path):
-        source = tmp_path / "a.tbl"
-        source.write_text("data")
-        _write_source_manifest(tmp_path, {"a": [source]})
-        source.unlink()
-        assert _compute_source_hash(tmp_path, {"a": [source]}) is None
+        shard = tmp_path / "region.tbl.2"
+        shard.write_text("2|ASIA|c|\n", encoding="utf-8")
+        assert self._regenerated(loader, {"region": [source, shard]}, tmp_path)
+
+    def test_size_differing_from_recorded_size_is_refused(self, tmp_path):
+        source, tables = self._sources(tmp_path)
+        _write_source_manifest(tmp_path, tables)
+        source.write_text("1|AFRICA|changed|\n", encoding="utf-8")
+        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
+        with pytest.raises(ValueError, match="changed since generation"):
+            self._prepare(loader, tables, tmp_path)
 
 
 class TestPreparedCacheSourceDigests:
@@ -1272,17 +1343,6 @@ class TestPreparedCacheSourceDigests:
         mixed = self._load_orders_and_region(platform, tmp_path / "mixed", order, parquet_region=True)
 
         assert mixed == expected
-
-    def test_manifest_without_digests_never_reuses_cache(self, tmp_path):
-        source = tmp_path / "region.tbl"
-        source.write_text("1|AFRICA|c|\n", encoding="utf-8")
-        tables = {"region": [source]}
-        _write_source_manifest(tmp_path, tables, digests=False)
-        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache")
-        loader.prepare_benchmark_data(self._benchmark(tables), 1.0, data_dir=tmp_path)
-        with patch.object(loader, "_convert_data", wraps=loader._convert_data) as convert:
-            loader.prepare_benchmark_data(self._benchmark(tables), 1.0, data_dir=tmp_path)
-        convert.assert_called_once()
 
     def test_same_named_shards_from_different_tables_do_not_collide(self, tmp_path):
         import pyarrow.parquet as pq
@@ -1635,7 +1695,6 @@ class TestDataFrameDataLoaderWithWriteConfig:
 
             write_config = DataFrameWriteConfiguration(compression="snappy", row_group_size=250_000)
             with (
-                patch.object(loader.cache, "has_cached_data", return_value=True),
                 patch.object(
                     loader.cache,
                     "get_cached_files",
@@ -1657,7 +1716,6 @@ class TestDataFrameDataLoaderWithWriteConfig:
             _write_source_manifest(tmpdir, {"customer": [tmpdir / "customer.tbl"]})
 
             with (
-                patch.object(loader.cache, "has_cached_data", return_value=True),
                 patch.object(
                     loader.cache,
                     "get_cached_files",

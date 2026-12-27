@@ -290,7 +290,9 @@ def test_load_only_mode_runs_statistics_phase_when_requested(tmp_path):
 
 @pytest.mark.unit
 def test_load_only_mode_uses_dataframe_adapter_path(tmp_path):
-    cfg = BenchmarkConfig(name="tpch", display_name="TPC-H", test_execution_type="standard")
+    cfg = BenchmarkConfig(
+        name="tpch", display_name="TPC-H", test_execution_type="standard", options={"ignore_memory_warnings": True}
+    )
     db = DatabaseConfig(type="datafusion", name="test")
     bench = MagicMock()
     bench.output_dir = tmp_path

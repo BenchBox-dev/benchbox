@@ -12,9 +12,10 @@ from benchbox.cli.datagen_parts import refuse_unsupported_options
 from benchbox.cli.exit_codes import ExitCode
 from benchbox.cli.host_lock_optin import host_guarded
 from benchbox.cli.shared import console
-from benchbox.core.native_parts import verify_part_set
+from benchbox.core.native_parts import require_verified_part_set, verify_part_set
 from benchbox.core.run_service import resolve_lifecycle_phases
 from benchbox.utils.datagen_backend import DatagenBackendError
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest, verify_file_digests
 from benchbox.utils.native_datagen import OPEN_TABLE_FORMATS
 
 
@@ -56,7 +57,11 @@ from benchbox.utils.native_datagen import OPEN_TABLE_FORMATS
         "\n"
         "\b\n"
         "    # After every part is in the directory, verify the set and write its manifest\n"
-        "    benchbox datagen --verify-parts ./data/tpch_sf001"
+        "    benchbox datagen --verify-parts ./data/tpch_sf001\n"
+        "\n"
+        "\b\n"
+        "    # Re-hash every file that the directory's manifest records\n"
+        "    benchbox datagen --verify-digests ./data/tpch_sf001"
     ),
 )
 @click.option(
@@ -142,6 +147,14 @@ from benchbox.utils.native_datagen import OPEN_TABLE_FORMATS
     metavar="DIR",
     help="Check that DIR holds every part of one consistent dataset and write the manifest the load path reads.",
 )
+@click.option(
+    "--verify-digests",
+    "verify_digests",
+    type=click.Path(file_okay=False),
+    default=None,
+    metavar="DIR",
+    help="Hash every file that DIR's manifest records and fail if any is missing, unstamped or changed.",
+)
 @click.pass_context
 @host_guarded("datagen")
 def datagen(
@@ -157,7 +170,11 @@ def datagen(
     timeout,
     datagen_part,
     verify_parts,
+    verify_digests,
 ):
+    if verify_digests is not None:
+        _verify_digests(ctx, Path(verify_digests))
+        return
     if verify_parts is not None:
         _verify_parts(ctx, Path(verify_parts), datagen_part)
         return
@@ -267,6 +284,24 @@ def _verify_parts(ctx: click.Context, directory: Path, datagen_part: str | None)
         console.print(f"[red]❌ {escape(str(exc))}[/red]")
         sys.exit(ExitCode.ERROR)
     console.print(f"Part set verified; wrote {manifest}")
+
+
+def _verify_digests(ctx: click.Context, directory: Path) -> None:
+    for param in ctx.command.params:
+        if param.name in ("verify_digests", "verbose"):
+            continue
+        if ctx.get_parameter_source(param.name) == click.core.ParameterSource.COMMANDLINE:
+            raise click.UsageError(f"--verify-digests cannot be combined with {param.opts[0]}.")
+    try:
+        manifest = load_manifest(directory / MANIFEST_FILENAME)
+        if not isinstance(manifest, dict) or not isinstance(manifest.get("tables"), dict):
+            raise ValueError(f"{directory / MANIFEST_FILENAME} is not a datagen manifest")
+        if not require_verified_part_set(directory, manifest=manifest, verify_digests=True):
+            verify_file_digests(manifest, directory)
+    except (DatagenBackendError, OSError, ValueError, TypeError) as exc:
+        console.print(f"[red]❌ {escape(str(exc))}[/red]")
+        sys.exit(ExitCode.ERROR)
+    console.print("Digests verified")
 
 
 def _parse_run_args(args: list[str]) -> dict:

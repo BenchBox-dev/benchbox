@@ -13,7 +13,7 @@ from benchbox.core.manifest.models import (
     PlanMetadata,
     TableFormats,
 )
-from benchbox.utils.datagen_manifest import forget_replaced_files, recorded_sha256
+from benchbox.utils.datagen_manifest import forget_replaced_files, load_manifest as read_manifest, recorded_sha256
 from benchbox.utils.file_format import is_csv_format, is_parquet_format, is_tpc_format
 
 
@@ -33,8 +33,7 @@ def detect_version(manifest_dict: dict[str, Any]) -> int:
 
 
 def load_manifest(manifest_path: Path) -> ManifestV1 | ManifestV2:
-    with open(manifest_path, encoding="utf-8") as f:
-        data = json.load(f)
+    data = read_manifest(manifest_path)
 
     version = detect_version(data)
 
