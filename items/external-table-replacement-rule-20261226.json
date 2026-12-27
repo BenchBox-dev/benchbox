@@ -21,6 +21,15 @@
       "op": "update",
       "op_id": "c0afcdc4e3914700bb4867267c36b74c",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-27T01:28:56Z",
+      "client": "omp-coding-agent",
+      "generation": "127e899cd35a453d97879c102313ed4e",
+      "op": "take",
+      "op_id": "bb1ec7099ac54573a4f1aa3ae0745d75",
+      "session_id": "ff70609173dd461997b97eb879dcbb75"
     }
   ]
 }
