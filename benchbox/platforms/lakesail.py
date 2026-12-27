@@ -171,23 +171,25 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
     def from_config(cls, config: dict[str, Any]):
         from benchbox.platforms.base.config_utils import build_adapter_config
 
-        return cls(
-            **build_adapter_config(
-                config,
-                platform="lakesail",
-                fields=[
-                    "endpoint",
-                    "app_name",
-                    "driver_memory",
-                    "sail_workers",
-                    "shuffle_partitions",
-                    "adaptive_enabled",
-                    "table_format",
-                    "spark_config",
-                    "disable_cache",
-                ],
-            )
+        adapter_config = build_adapter_config(
+            config,
+            platform="lakesail",
+            fields=[
+                "endpoint",
+                "app_name",
+                "driver_memory",
+                "sail_workers",
+                "shuffle_partitions",
+                "adaptive_enabled",
+                "table_format",
+                "spark_config",
+                "disable_cache",
+            ],
         )
+        table_format = adapter_config.get("table_format")
+        if table_format not in (None, "parquet") and not config.get("database"):
+            adapter_config["database"] = f"{adapter_config['database']}_{table_format}"
+        return cls(**adapter_config)
 
     def get_platform_info(self, connection: Any = None) -> dict[str, Any]:
         platform_info = {

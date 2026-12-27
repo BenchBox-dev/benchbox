@@ -28,7 +28,12 @@ def _dry_run(tmp_path, *platform_args: str):
 
 @pytest.mark.parametrize(
     "platform_args",
-    [("--platform", "lakesail-df"), ("--platform", "pyspark-df"), ("--platform", "lakesail", "--mode", "dataframe")],
+    [
+        ("--platform", "lakesail-df"),
+        ("--platform", "pyspark-df"),
+        ("--platform", "pyspark"),
+        ("--platform", "lakesail", "--mode", "dataframe"),
+    ],
 )
 def test_dataframe_mode_refuses_table_format_instead_of_ignoring_it(tmp_path, platform_args):
     result = _dry_run(tmp_path, *platform_args)

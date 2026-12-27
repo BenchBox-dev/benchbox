@@ -15,6 +15,11 @@
       "category": "fixed",
       "breaking": false,
       "text": "LakeSail and PySpark DataFrame mode refuse --platform-option table_format instead of ignoring it."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A LakeSail run with a non-default --platform-option table_format uses its own database, so it no longer reuses another format's tables."
     }
   ]
 }

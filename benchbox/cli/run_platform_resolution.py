@@ -131,7 +131,7 @@ def _apply_gateway_option(s: types.SimpleNamespace) -> None:
 
 def _refuse_sql_only_options_in_dataframe_mode(s: types.SimpleNamespace) -> None:
     unused = SQL_ONLY_PLATFORM_OPTIONS.get(s.platform_key or "", frozenset()) & s.explicit_platform_option_keys
-    if s.mode != "dataframe" or not unused:
+    if s.resolved_mode != "dataframe" or not unused:
         return
     message = (
         f"--platform-option {', '.join(sorted(unused))} applies to SQL mode only; "
@@ -179,7 +179,6 @@ def _parse_plat_bench_options(s: types.SimpleNamespace) -> None:
             if s.logger:
                 s.logger.error(f"Platform option error: {exc}")
             s.ctx.exit(1)
-    _refuse_sql_only_options_in_dataframe_mode(s)
     _apply_deployment_selector_option(s)
     _apply_gateway_option(s)
 

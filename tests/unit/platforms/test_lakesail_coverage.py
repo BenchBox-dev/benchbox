@@ -131,6 +131,21 @@ class TestLakeSailFromConfig:
         assert adapter.disable_cache is False
 
 
+class TestLakeSailDatabasePerTableFormat:
+    def test_a_delta_run_does_not_reuse_the_parquet_database(self, mock_pyspark):
+        from benchbox.platforms.lakesail import LakeSailAdapter
+
+        config = {"benchmark": "tpch", "scale_factor": 0.01}
+        default = LakeSailAdapter.from_config(dict(config)).database
+        parquet = LakeSailAdapter.from_config({**config, "table_format": "parquet"}).database
+        delta = LakeSailAdapter.from_config({**config, "table_format": "delta"}).database
+        named = LakeSailAdapter.from_config({**config, "table_format": "delta", "database": "mine"}).database
+
+        assert parquet == default
+        assert delta == f"{default}_delta"
+        assert named == "mine"
+
+
 class TestLakeSailGetPlatformInfo:
     def test_platform_info_records_the_sail_servers_version(self, mock_pyspark):
         from benchbox.platforms.lakesail import LakeSailAdapter

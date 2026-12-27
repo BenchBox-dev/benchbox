@@ -66,6 +66,7 @@ from benchbox.cli.run_platform_resolution import (
     _parse_plat_bench_options,
     _platform_option_config_entries,
     _refuse_parquet_codec_for_delimited_files,
+    _refuse_sql_only_options_in_dataframe_mode,
     _requested_layout_output,
     _resolve_data_organization_payload,
     _resolve_platform_mode,
@@ -966,6 +967,7 @@ def _resolve_run_request(
     s.platform_manager = get_platform_manager()
     _check_platforms_status(s)
     _resolve_platform_mode(s)
+    _refuse_sql_only_options_in_dataframe_mode(s)
     _check_benchmark_platform_compatibility(s)
     _resolve_tuning(s, non_interactive_override=tuning_non_interactive)
     _resolve_data_organization(s)
