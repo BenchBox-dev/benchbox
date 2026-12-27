@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Either the external view casts the embeddings to the declared width and the queries return the same rows as native mode, or the run is refused before it starts with a message that names native mode.",
+    "A local DuckDB test covers CSV and Parquet.",
+    "MotherDuck, which shares the view code, is covered by the same decision."
+  ],
+  "context": "Decision gate: if a cast changes what the benchmark measures, for example by converting every row in every query, prefer the refusal and record why. Guardrails: no change to native mode or to other benchmarks' views.",
+  "description": "Vector Search in external mode on DuckDB is accepted, but its queries fail: DuckDB reads the embeddings from CSV as text and from Parquet as variable-length lists, not as fixed-width vectors. Reproduced locally on 2026-12-27 at SF 0.01 with the default CSV files and with Parquet. The failure is an error, not a wrong result.",
+  "sessions": [
+    {
+      "actor": "external-tables-native",
+      "at": "2026-12-27T04:07:15Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6c1ca3dbe1c94c7fb30f3f60d4d2481d",
+      "session_id": "b9b7663ea4a1471fba36357ca4c3b704"
+    }
+  ]
+}
