@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Explain the mixed state using same-image evidence, distinguishing aggregate read consistency, writer visibility and a harness error.",
+    "Target the demonstrated cause, with a regression case; unchanged assertion passes against the pinned real engine across repeated concurrent publications, or affected results are explicitly disqualified pending owner decision.",
+    "Record disposition, tests, release impact and merged correction if needed."
+  ],
+  "context": "CI run 52143693894, job 161241448010 on PR #5472, head 552968593f7b9976b45049f0028c54ea026f3b68, checkout 84c9fdee6825cc5b6da5ecd1622c55b001ada7e7. StarRocks ghcr.io/benchbox-dev/starrocks:4.1.8@sha256:9e529a11d3cfa878cf95b025376bb7cce06db56a9e3854537a33a52c7af568a4. SQL: SELECT count(*), max(batchid) FROM factmarkethistory. Before (8784, 1), after (8796, 2), observed (8796, 1). The seven other table fingerprints were already at their after state. tests/integration/core/test_tpcdi_concurrent_reader_visibility.py:133, test_mysql_wire_reader_sees_each_step_only_before_or_after_a_table_exchange[starrocks]. The PR changes TPC-DS reference ranking, not TPC-DI. TPC-DI session agreed to investigate.",
+  "description": "The concurrent reader saw a state for one table that matches neither endpoint. Determine whether the count and max were read against different versions, or partial publication was visible. Establish the actual cause before changing SQL, adapter or contract. Preserve the old-or-new invariant, including during publication. Do not weaken the test or change accepted digests to hide the discrepancy.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/52143693894/job/161241448010"
+  ],
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-27T17:50:16Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9bb03202701f42dca894e57f75a729ab",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    }
+  ]
+}
