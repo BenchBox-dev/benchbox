@@ -141,7 +141,7 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
     def _own_files_of_the_failed_download(
         self, output_dir: Path, tables: Collection[str], user_files: Collection[str]
     ) -> None:
-        owned = owned_table_paths(output_dir, None)
+        owned = owned_table_paths(output_dir, read_source_manifest(output_dir))
         downloaded = {table: {self.get_compressed_filename(f"{table}.csv")}.difference(user_files) for table in tables}
         record_replaceable_files(output_dir, {**owned, **{t: owned.get(t, set()) | downloaded[t] for t in downloaded}})
 

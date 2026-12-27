@@ -39,15 +39,14 @@ def generation_in_progress(data_dir: Any) -> bool:
 @contextmanager
 def dataset_lock(data_dir: Any) -> Iterator[None]:
     from benchbox.utils.host_lock import lock_exclusive, try_lock, unlock
+    from benchbox.utils.part_publication import open_lock_file
 
     directory = _local_directory(data_dir)
     held: set[Path] = _held.__dict__.setdefault("directories", set())
     if directory is None or directory in held:
         yield
         return
-    path = directory.with_name(f".{directory.name}.generation.lock")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a+b") as lock:
+    with open_lock_file(directory, "generation") as lock:
         if not try_lock(lock.fileno()):
             logger.warning("Another BenchBox run is writing %s. Waiting for it to finish.", directory)
             lock_exclusive(lock.fileno())

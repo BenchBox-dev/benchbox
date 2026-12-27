@@ -6,7 +6,7 @@ import os
 import re
 import shutil
 from collections.abc import Collection, Iterable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -32,12 +32,16 @@ _STAGING_MOVES = ".moves.json"
 _CONVERSION_RECORDS = {fmt: f".benchbox-{fmt}.json" for fmt in ("delta", "iceberg", "parquet", "ducklake")}
 
 
+def _publication(output_dir: Path) -> AbstractContextManager[None]:
+    return publication_lock(output_dir.resolve(), wait=True)
+
+
 @contextmanager
 def staged_output(output_dir: Path) -> Iterator[Path]:
     from benchbox.utils.host_lock import try_lock, unlock
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    with publication_lock(output_dir, wait=True):
+    with _publication(output_dir):
         _remove_abandoned_staging(output_dir)
         work = TemporaryDirectory(dir=output_dir, prefix=STAGING_PREFIX)
         owner = (Path(work.name) / _STAGING_OWNER).open("a+b")
@@ -45,7 +49,7 @@ def staged_output(output_dir: Path) -> Iterator[Path]:
     try:
         yield Path(work.name)
     finally:
-        with publication_lock(output_dir, wait=True):
+        with _publication(output_dir):
             unlock(owner.fileno())
             owner.close()
             work.cleanup()
@@ -75,7 +79,6 @@ def publishing_files(
     *,
     companions: Collection[str] = (),
 ) -> Iterator[Path]:
-    output_dir = output_dir.resolve()
     listed = {name for names in owned.values() for name in names}
     refuse_unlisted_files(output_dir, (*expected, *companions), listed)
     with staged_output(output_dir) as staging:
@@ -83,7 +86,7 @@ def publishing_files(
         work.mkdir()
         yield work
         moves = {path.relative_to(work).as_posix(): path for path in work.rglob("*") if path.is_file()}
-        with publication_lock(output_dir, wait=True):
+        with _publication(output_dir):
             _place_files(staging, output_dir, moves, listed, companions)
 
 
@@ -165,7 +168,7 @@ def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path,
     with staged_output(directory.parent.resolve()) as staging:
         work = staging / "output"
         work.mkdir()
-        with publication_lock(directory.parent.resolve(), wait=True):
+        with _publication(directory.parent):
             record = directory / _CONVERSION_RECORDS[table_format]
             files = _conversion_files(directory, table_format)
             receipt = file_sha256(record) if record.exists() else None
@@ -428,7 +431,7 @@ def publish_staged_tables(
         }
         for table, parts in tables.items()
     }
-    with publication_lock(output_dir, wait=True):
+    with _publication(output_dir):
         for table, targets in plan.items():
             if any("/" in name for name in targets):
                 _check_table_directory(output_dir, table, targets, owned.get(table, set()))
@@ -466,7 +469,7 @@ def record_superseded_tables(output_dir: Path) -> None:
                         "files": [file["path"] for file in files],
                     }
         if replaced:
-            with publication_lock(output_dir, wait=True):
+            with _publication(output_dir):
                 publish_json(record_path, {**_read_json(record_path), **replaced})
     except (DatagenBackendError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         logger.warning("Not recording the replaced tables of %s: %s", output_dir, exc)
@@ -478,7 +481,7 @@ def remove_superseded_tables(output_dir: Path) -> None:
     if not manifest or not (record_path.is_file() or record_path.is_symlink()):
         return
     try:
-        with publication_lock(output_dir, wait=True):
+        with _publication(output_dir):
             try:
                 if record_path.is_symlink():
                     raise ValueError("the record is a symlink")

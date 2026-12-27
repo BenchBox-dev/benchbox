@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -197,6 +198,24 @@ def test_a_dataset_folder_may_be_a_symlink(writer: str, tmp_path: Path) -> None:
 
     assert (folder / name).is_file()
     assert _broken(folder) == []
+
+
+@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="needs a folder this user cannot write to")
+@pytest.mark.parametrize("writer", ["parquet conversion", "native text", "native parquet"])
+def test_the_folder_above_the_dataset_may_be_read_only(writer: str, tmp_path: Path) -> None:
+    write, name = WRITERS[writer]
+    root = tmp_path / "mount" / "data"
+    root.mkdir(parents=True)
+    root.parent.chmod(0o555)
+    try:
+        write(root)
+        write(root)
+        assert [path.name for path in root.parent.iterdir()] == ["data"]
+    finally:
+        root.parent.chmod(0o755)
+
+    assert (root / name).is_file()
+    assert _broken(root) == []
 
 
 @pytest.mark.parametrize("placed", [0, 1, 3])

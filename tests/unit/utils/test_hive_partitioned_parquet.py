@@ -78,6 +78,17 @@ OUTPUTS = {
 }
 
 
+@pytest.mark.parametrize("output", OUTPUTS)
+def test_every_layout_can_be_written_twice_through_a_symlinked_folder(tmp_path: Path, output: str) -> None:
+    (tmp_path / "volume").mkdir()
+    (tmp_path / "tpch").symlink_to(tmp_path / "volume", target_is_directory=True)
+
+    for _ in range(2):
+        _, paths = OUTPUTS[output](tmp_path / "tpch")
+
+    assert all(path.is_file() for table in ROWS for path in as_list(paths[table]))
+
+
 @pytest.mark.parametrize("through_symlink", [False, True])
 @pytest.mark.parametrize("after", OUTPUTS)
 @pytest.mark.parametrize("before", OUTPUTS)

@@ -117,6 +117,16 @@ def test_fallback_output_is_not_reused_so_a_reachable_source_is_retried(tmp_path
     assert os.stat(flights).st_mtime_ns != stamp
 
 
+def test_a_retried_fallback_removes_its_earlier_output_in_another_codec(tmp_path, bts_unreachable):
+    options = {"scale_factor": 0.1, "output_dir": tmp_path, "allow_synthetic_fallback": True}
+    FlightDataBenchmark(**options, compress_data=True, compression_type="gzip").generate_data()
+    (tmp_path / "flights-notes.csv.gz").write_bytes(b"written by the user")
+
+    FlightDataBenchmark(**options).generate_data()
+
+    assert sorted(path.name for path in tmp_path.glob("flights*")) == ["flights-notes.csv.gz", "flights.csv"]
+
+
 def test_fallback_is_refused_above_the_verified_scale_so_the_download_error_surfaces(tmp_path, bts_unreachable):
     benchmark = FlightDataBenchmark(scale_factor=20.0, output_dir=tmp_path, allow_synthetic_fallback=True)
 

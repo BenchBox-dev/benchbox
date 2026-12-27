@@ -1,13 +1,14 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from tempfile import NamedTemporaryFile
-from typing import Any
+from tempfile import NamedTemporaryFile, gettempdir
+from typing import IO, Any
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import DatagenBackendError
@@ -55,14 +56,27 @@ def pending_replacement(directory: Path) -> bool:
     return False
 
 
+def open_lock_file(directory: Path, kind: str) -> IO[bytes]:
+    path = directory.with_name(f".{directory.name}.{kind}.lock")
+    if path.is_symlink():
+        raise DatagenBackendError(f"Refusing a symlinked lock: {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        return path.open("a+b")
+    except OSError:
+        if os.access(path.parent, os.W_OK):
+            raise
+        digest = hashlib.sha256(os.fsencode(directory.resolve())).hexdigest()[:16]
+        return (Path(gettempdir()) / f"benchbox-{digest}.{kind}.lock").open("a+b")
+
+
 @contextmanager
 def publication_lock(directory: Path, *, wait: bool = False) -> Iterator[None]:
     from benchbox.utils.host_lock import try_lock, unlock
 
-    path = directory.with_name(f".{directory.name}.parts.lock")
-    if directory.is_symlink() or path.is_symlink():
-        raise DatagenBackendError(f"Refusing a symlinked part directory or lock: {directory}")
-    with path.open("a+b") as lock:
+    if directory.is_symlink():
+        raise DatagenBackendError(f"Refusing a symlinked part directory: {directory}")
+    with open_lock_file(directory, "parts") as lock:
         start = mono_time()
         while not try_lock(lock.fileno()):
             if not wait or elapsed_seconds(start) >= 60:
