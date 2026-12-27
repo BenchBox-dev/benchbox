@@ -17,6 +17,15 @@
       "session": "abac2d77962c40b58a282a12769926a1",
       "source": "Owner choice dialog, 2026-12-26 (native datagen adversarial review, Decision 2)",
       "text": "Remove SHA-256 checks on reuse everywhere (organized Parquet/Delta/Iceberg, DataFrame _compute_source_hash, verified part-set loads). Trust local files via existence, size_bytes, and manifest metadata (no mtime_ns requirement on dataset reuse so copied/restored datasets stay reusable; mtime_ns only for derived DataFrame cache invalidation). Keep write-time SHA-256 stamping, --verify-parts hashing, and opt-in verification."
+    },
+    {
+      "actor": "native-generation-takeover-75d0c3eb",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T01:32:43Z",
+      "session": "80b83fb119bc4698ba83e0eeca645b10",
+      "source": "Owner answer to the scoped debug-artifact cleanup question, 2026-12-27 UTC.",
+      "text": "To allow host admission for verification, remove only the inactive, ignored target/debug build artifacts in benchbox-datagen.wt-perf-0-4-12 after checking for active users. Preserve release binaries, data and other worktrees."
     }
   ],
   "description": "Problem: despite Owner Decision 3 (2026-12-23: locally generated files are trusted; no digest checks on reuse), organized Parquet/Delta/Iceberg reuse runs single-threaded SHA-256 twice per run, DataFrame _compute_source_hash hashes every source file on cache hits, and verified part sets re-hash on load. Staleness/reuse logic is scattered across six modules reading the manifest 12-16 times per run, and seven CLI/runner options are validated or stamped before their effective values are known.\nOutcome: reuse checks trust local files via existence, size_bytes, and manifest metadata with zero data-file content reads; one evaluate_dataset_reuse helper passes the parsed manifest forward; one ResolvedRunOptions pass resolves effective benchmark, backend, format, layout, and codec before generation or marker writes.\nDecision gates: (1) Do not require mtime_ns to match on dataset reuse (copied/restored datasets must stay reusable); use mtime_ns only for derived DataFrame cache invalidation. (2) Keep write-time SHA-256 stamping and --verify-parts hashing intact; keep an explicit opt-in verification command/flag so users can check corruption on demand. (3) State clearly what changes (same-size silent corruption is no longer auto-detected on reuse) and update the site guide in native-site-guide-accuracy-20261226. (4) Wait for #5396 (parquet-capability-missing-platforms-20261225) to merge first to avoid runner/data_loader conflicts.\nGuardrails: preflighted worktree under ~/Developer/worktrees/ from current develop; human commit identity; failing test first; make comment-policy-check and make pr-preflight green; heavy work only under make heavy-run; no changes to #5384 evidence, published results, budgets, or tolerances; no live cloud spend; required CI and hosted review before merge.",
@@ -60,6 +69,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "21f6625e33d84af3bb96ac5fb38d49e4",
+      "session_id": "80b83fb119bc4698ba83e0eeca645b10"
+    },
+    {
+      "actor": "native-generation-takeover-75d0c3eb",
+      "at": "2026-12-27T01:32:43Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "9654f83dce3b4e609ec68a44c987a9e8",
       "session_id": "80b83fb119bc4698ba83e0eeca645b10"
     }
   ]
