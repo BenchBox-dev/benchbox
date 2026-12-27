@@ -25,6 +25,17 @@ from benchbox.sql_compat.local_exemptions import compat_local
 from benchbox.utils.dialect_utils import translate_sql_query
 
 SCRIPT_SOURCE_DIALECT = "duckdb"
+_MISSING_TABLE_PHRASES = (
+    "does not exist",
+    "doesn't exist",
+    "no such table",
+    "unknown table",
+    "unknown_table",
+    "not found",
+    "cannot be found",
+    "table_or_view_not_found",
+    "invalid object name",
+)
 ResultT = TypeVar("ResultT")
 _SQL_ROLLBACK_AFTER_ERROR_DIALECTS = frozenset({"databricks"})
 _STARROCKS_BETWEEN_RE = re.compile(r"(?P<column>\w+)\s+BETWEEN\s+(?P<lo>\S+)\s+AND\s+(?P<hi>\S+)", re.IGNORECASE)
@@ -251,12 +262,60 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
     def _table_exists(self, connection: DatabaseConnection, table_name: str) -> bool:
         return table_exists(connection, table_name, self.log_verbose, getattr(self, "_setup_dialect", None))
 
+    def _staging_table_present(self, connection: DatabaseConnection, table_name: str) -> bool:
+        quoted_table = self._quote_identifier(table_name)
+        by_catalog = (getattr(self, "_setup_dialect", None) or "").lower() in ("postgres", "postgresql")
+        probe = (
+            f"SELECT to_regclass('{quoted_table}') IS NOT NULL"
+            if by_catalog
+            else f"SELECT 1 FROM {quoted_table} LIMIT 0"
+        )
+        try:
+            cursor = connection.execute(probe)
+            if (error := failed_platform_error(cursor)) is not None:
+                raise RuntimeError(error)
+            if not by_catalog:
+                return True
+            row = cursor.fetchone()
+            return bool(row and row[0])
+        except Exception as e:
+            message = str(e).partition(" | Query:")[0].lower()
+            if table_name.lower() in message and any(phrase in message for phrase in _MISSING_TABLE_PHRASES):
+                return False
+            raise RuntimeError(
+                f"refusing to replace table {table_name}: BenchBox could not check whether it exists ({e}). "
+                "Nothing was changed. Fix the problem and run again."
+            ) from e
+
+    def _legacy_manifest_rows(self, connection: DatabaseConnection, manifest: str) -> tuple[int, int]:
+        if not self._table_exists(connection, manifest):
+            return 0, 0
+        benchmark_id, _scale, _spec = self._staging_provenance_key()
+        quoted_table = self._quote_identifier(manifest)
+        try:
+            own = fetch_count_probe(
+                connection, f"SELECT COUNT(*) FROM {quoted_table} WHERE benchmark = '{_sql_escape(benchmark_id)}'"
+            )
+            total = fetch_count_probe(connection, f"SELECT COUNT(*) FROM {quoted_table}")
+        except Exception as e:
+            self.log_verbose(f"Staging manifest {manifest} not readable ({e})")
+            return 0, 0
+        return own, total
+
     def _drop_legacy_staging_manifests(self, connection: DatabaseConnection) -> None:
         for legacy in self._LEGACY_STAGING_MANIFEST_TABLES:
+            own, total = self._legacy_manifest_rows(connection, legacy)
+            if not own:
+                continue
+            quoted_table = self._quote_identifier(legacy)
             try:
-                connection.execute(f"DROP TABLE IF EXISTS {self._quote_identifier(legacy)}")
-            except Exception:
-                pass
+                if own == total:
+                    connection.execute(f"DROP TABLE IF EXISTS {quoted_table}")
+                elif (getattr(self, "_setup_dialect", None) or "").lower() != "questdb":
+                    benchmark_id, _scale, _spec = self._staging_provenance_key()
+                    connection.execute(f"DELETE FROM {quoted_table} WHERE benchmark = '{_sql_escape(benchmark_id)}'")
+            except Exception as e:
+                self.log_verbose(f"Staging manifest {legacy} not cleared ({e})")
 
     def _staging_provenance_key(self) -> tuple[str, str, str]:
         benchmark_id = getattr(self, "_benchmark_label", self.__class__.__name__)
@@ -316,7 +375,7 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         return connection.execute(f"DELETE FROM {quoted_table} WHERE benchmark = '{_sql_escape(benchmark_id)}'")
 
     def _staging_ownership_recorded(self, connection: DatabaseConnection) -> bool:
-        if any(self._table_exists(connection, legacy) for legacy in self._LEGACY_STAGING_MANIFEST_TABLES):
+        if any(self._legacy_manifest_rows(connection, legacy)[0] for legacy in self._LEGACY_STAGING_MANIFEST_TABLES):
             return True
         if not self._table_exists(connection, self._STAGING_MANIFEST_TABLE):
             return False
@@ -340,7 +399,7 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
     ) -> bool:
         found = False
         for table_name, definition in staging_tables.items():
-            if not self._table_exists(connection, table_name):
+            if not self._staging_table_present(connection, table_name):
                 continue
             found = True
             quoted_table = self._quote_identifier(table_name)
@@ -373,7 +432,15 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         if self._require_adoptable_staging_tables(connection, staging_tables):
             self._record_staging_manifest(connection, "unfinished")
 
-    def _release_staging_ownership(self, connection: DatabaseConnection) -> None:
+    def _release_staging_ownership(
+        self, connection: DatabaseConnection, staging_tables: Mapping[str, Mapping[str, Any]]
+    ) -> None:
+        try:
+            if any(self._staging_table_present(connection, table_name) for table_name in staging_tables):
+                return
+        except RuntimeError as e:
+            self.log_verbose(f"Keeping the staging manifest entry: {e}")
+            return
         self._drop_legacy_staging_manifests(connection)
         if self._table_exists(connection, self._STAGING_MANIFEST_TABLE):
             self._invalidate_staging_manifest(connection)

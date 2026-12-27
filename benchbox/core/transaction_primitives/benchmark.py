@@ -365,17 +365,14 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
         if not self._staging_ownership_recorded(connection):
             self._require_adoptable_staging_tables(connection, STAGING_TABLES)
 
-        dropped_all = True
         for table_name in STAGING_TABLES:
             try:
                 connection.execute(f"DROP TABLE IF EXISTS {table_name}")
                 self.log_verbose(f"Dropped {table_name}")
             except Exception as e:
-                dropped_all = False
                 self.log_verbose(f"Warning: Could not drop {table_name}: {e}")
 
-        if dropped_all:
-            self._release_staging_ownership(connection)
+        self._release_staging_ownership(connection, STAGING_TABLES)
 
         self.log_verbose("Teardown complete")
 
