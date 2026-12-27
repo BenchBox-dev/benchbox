@@ -1,3 +1,4 @@
+import os
 import sys
 
 from benchbox.cli.app import main
@@ -20,7 +21,8 @@ def skip_audit(self, connection, **_):
 
 
 if __name__ == "__main__":
-    TPCDIBenchmark.finish_power_test = skip_audit
+    if os.environ.get("SKIP_AUDIT"):
+        TPCDIBenchmark.finish_power_test = skip_audit
     phases.SLOWEST_STEPS_LOGGED = 100
     phases.logger.info = info
     sys.argv = ["benchbox", *sys.argv[1:]]

@@ -11,9 +11,9 @@ env:
   EVIDENCE: ${{ github.workspace }}/evidence
   BENCHBOX_DATA_DIR: ${{ github.workspace }}/evidence
 jobs:
-  timing:
+  sf3:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -23,72 +23,62 @@ jobs:
       - run: |
           set -euo pipefail
           uv sync
-          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras postgresql)"
+          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras starrocks)"
           uv sync "${extras[@]}"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
           uv run --no-sync python scripts/generate_corpus_rule_data.py --accept
       - uses: ./.github/actions/tpcdi-engine
         with:
-          engine: postgresql
+          engine: starrocks
           token: ${{ secrets.GITHUB_TOKEN }}
-      - name: A1
+      - name: reference
         if: ${{ !cancelled() }}
-        run: bash exp/ab.sh A1
+        run: bash exp/ab.sh starrocks reference verify
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: A1
+          name: starrocks-reference
+          path: |
+            evidence/reference/*.log
+            evidence/reference/results
+      - name: A1
+        if: ${{ !cancelled() }}
+        run: bash exp/ab.sh starrocks A1 timing
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: starrocks-A1
           path: |
             evidence/A1/*.log
             evidence/A1/results
-      - name: B1
-        if: ${{ !cancelled() }}
-        run: bash exp/ab.sh B1
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: B1
-          path: |
-            evidence/B1/*.log
-            evidence/B1/results
       - name: C1
         if: ${{ !cancelled() }}
-        run: bash exp/ab.sh C1
+        run: bash exp/ab.sh starrocks C1 verify
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: C1
+          name: starrocks-C1
           path: |
             evidence/C1/*.log
             evidence/C1/results
       - name: A2
         if: ${{ !cancelled() }}
-        run: bash exp/ab.sh A2
+        run: bash exp/ab.sh starrocks A2 timing
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: A2
+          name: starrocks-A2
           path: |
             evidence/A2/*.log
             evidence/A2/results
-      - name: B2
-        if: ${{ !cancelled() }}
-        run: bash exp/ab.sh B2
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: B2
-          path: |
-            evidence/B2/*.log
-            evidence/B2/results
       - name: C2
         if: ${{ !cancelled() }}
-        run: bash exp/ab.sh C2
+        run: bash exp/ab.sh starrocks C2 timing
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: C2
+          name: starrocks-C2
           path: |
             evidence/C2/*.log
             evidence/C2/results
