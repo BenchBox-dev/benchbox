@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_valid
 
 from benchbox.core.cost.models import NormalizedCost
 from benchbox.core.cost.pricing import PRICING_VERSION
-from benchbox.core.execution_variant import table_mode_label
+from benchbox.core.execution_variant import platform_name_without_sql_mode, table_mode_label
 from benchbox.core.results.corpus_rule import normalize_benchmark_id
 from benchbox.core.results.execution_variant import MODE_VARIANT_SUFFIXES
 from benchbox.core.results.status import validation_status_is_non_clean

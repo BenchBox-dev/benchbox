@@ -87,6 +87,16 @@ def test_external_tables_have_their_own_id_and_label(
     assert variant_label("DuckDB", variant_id=variant_id) == expected_label
 
 
+def test_sql_and_external_table_qualifiers_are_both_preserved() -> None:
+    bundle = {
+        "platform": {"name": "PySpark SQL"},
+        "config": {"mode": "sql", "table_mode": "external", "external_format": "parquet"},
+    }
+    variant_id = published_variant_id(bundle, "pyspark")
+    assert variant_id == "pyspark-sql!external-parquet"
+    assert variant_label("PySpark", variant_id=variant_id) == "PySpark (SQL, external Parquet)"
+
+
 @pytest.mark.parametrize(("baseline", "current", "difference"), INCOMPARABLE_PAIRS)
 def test_cli_compare_refuses_bundles_of_different_variants(
     bundles: dict[str, Path], baseline: str, current: str, difference: str
