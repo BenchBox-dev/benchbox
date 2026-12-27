@@ -478,7 +478,7 @@ class BenchmarkResults:
     applied_tuning_ledger: dict[str, Any] | None = None
     applied_ledger_hash: str | None = None
     effective_session_config: dict[str, Any] | None = None
-    failed_task_attempts: int = 0
+    failed_task_attempts: int | None = 0
     tuning_source_file: str | None = None
     tuning_source: str | None = None
     tuning_legacy_source: str | None = None

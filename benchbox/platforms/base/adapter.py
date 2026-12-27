@@ -541,8 +541,15 @@ class PlatformAdapter(
 
         pass
 
-    def failed_task_attempts(self, connection: Any) -> int:
+    def begin_task_attempt_count(self, connection: Any) -> None:
+        pass
+
+    def failed_task_attempts(self, connection: Any) -> int | None:
         return 0
+
+    def _adopt_run_connection(self, connection: Any) -> None:
+        self.connection = connection
+        self.begin_task_attempt_count(connection)
 
     def _record_session_facts(self, result: Any, connection: Any) -> None:
         result.effective_session_config = self.effective_session_config_payload()
@@ -750,7 +757,7 @@ class PlatformAdapter(
             self.benchmark = benchmark
             self._drift_validation_result = None
             connection = self.create_connection(**run_config.get("connection", {}))
-            self.connection = connection
+            self._adopt_run_connection(connection)
             self.log_very_verbose(f"database_was_reused flag AFTER connection: {self.database_was_reused}")
 
             effective_tuning_config = self.get_effective_tuning_configuration()

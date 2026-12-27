@@ -15,7 +15,7 @@ from benchbox.core.execution_engine import (
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.spark_local import failed_task_attempts, local_master
+from benchbox.utils.spark_local import failed_task_attempts, failed_task_total, local_master
 
 from ..utils.dependencies import (
     check_platform_dependencies,
@@ -455,8 +455,11 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             self.logger.error(f"Failed to create Velox SparkSession: {e}")
             raise
 
-    def failed_task_attempts(self, connection: Any) -> int:
-        return failed_task_attempts(connection)
+    def begin_task_attempt_count(self, connection: Any) -> None:
+        self._failed_task_baseline = failed_task_total(connection)
+
+    def failed_task_attempts(self, connection: Any) -> int | None:
+        return failed_task_attempts(connection, getattr(self, "_failed_task_baseline", None))
 
     def close_connection(self, connection: Any) -> None:
         try:

@@ -41,9 +41,13 @@ def fail_first_attempt(values):
     return values
 
 
+adapter.begin_task_attempt_count(spark)
 print("COUNT", adapter.failed_task_attempts(spark))
 print("TOTAL", spark.sparkContext.parallelize(range(10), 2).mapPartitions(fail_first_attempt).sum())
 print("COUNT", adapter.failed_task_attempts(spark))
+adapter.begin_task_attempt_count(spark)
+print("COUNT", adapter.failed_task_attempts(spark))
+print("COUNT", adapter.failed_task_attempts(object()))
 spark.stop()
 """
 
@@ -52,11 +56,11 @@ def test_a_task_that_fails_once_is_run_again_counted_and_logged(spark_runtime_en
     completed = subprocess.run([sys.executable, "-c", FAILS_ONCE], capture_output=True, text=True, timeout=240)
 
     printed = [line for line in completed.stdout.splitlines() if line.startswith(("COUNT", "TOTAL"))]
-    assert printed == ["COUNT 0", "TOTAL 45", "COUNT 1"], completed.stderr[-4000:]
+    assert printed == ["COUNT 0", "TOTAL 45", "COUNT 1", "COUNT 0", "COUNT None"], completed.stderr[-4000:]
     assert completed.stderr.count("Spark retried 1 failed task attempts; their time is included") == 1
 
 
-def exported(attempts: int) -> dict:
+def exported(attempts: int | None) -> dict:
     result = make_benchmark_results(
         platform="PySpark SQL", benchmark_id="tpch", scale_factor=1.0, validation_status="PASSED"
     )
@@ -106,3 +110,13 @@ def test_a_tuned_thread_count_never_replaces_a_configured_master(configured, exp
         assert adapter.get_tuning_summary()["master"] == expected
     finally:
         adapter.close()
+
+
+def test_an_unreadable_count_is_stored_as_not_captured_and_stays_unknown_on_reload(tmp_path):
+    payload = exported(None)
+
+    assert payload["execution"]["failed_task_attempts"] == "not_captured"
+    assert not list(jsonschema.Draft202012Validator(build_result_bundle_schema()).iter_errors(payload))
+    path = tmp_path / "result.json"
+    path.write_text(json.dumps(payload))
+    assert load_result_file(path)[0].failed_task_attempts is None

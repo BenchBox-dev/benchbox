@@ -284,6 +284,13 @@ def _run_postload_validation(
                 pass
 
 
+def _open_run_connection(adapter: Any, lifecycle: Any, platform_config: dict[str, Any] | None) -> Any:
+    connection = lifecycle.create_connection(**(platform_config or {}))
+    if begin := getattr(adapter, "begin_task_attempt_count", None):
+        begin(connection)
+    return connection
+
+
 def _with_session_facts(adapter: Any, connection: Any, result: BenchmarkResults) -> BenchmarkResults:
     if count := getattr(adapter, "failed_task_attempts", None):
         result.failed_task_attempts = count(connection)
@@ -1097,7 +1104,7 @@ def _execute_load_only_mode(
     if full_lifecycle:
         adapter._start_applied_tuning_ledger()
     try:
-        connection = connection_lifecycle.create_connection(**(platform_config or {}))
+        connection = _open_run_connection(adapter, connection_lifecycle, platform_config)
 
         if table_mode == "external":
             if not getattr(adapter, "supports_external_tables", False):

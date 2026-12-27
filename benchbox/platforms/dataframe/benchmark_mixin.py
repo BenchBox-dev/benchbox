@@ -565,7 +565,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             platform=platform_info,
         )
         builder.mark_started()
-        host_load_start = ResultCaptureMixin._collect_resource_utilization()
+        host_load_start = self._start_run_facts()
         builder.set_timing_contract(self.timing_method)
         builder.set_validation_status("NOT_RUN")
         builder.set_system_profile(_client_host_profile(system_profile))
@@ -751,7 +751,14 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         builder.mark_completed()
         self._finalize_engine_observation(platform_info)
 
-    def failed_task_attempts(self) -> int:
+    def _start_run_facts(self) -> dict[str, Any]:
+        self.begin_task_attempt_count()
+        return ResultCaptureMixin._collect_resource_utilization()
+
+    def begin_task_attempt_count(self) -> None:
+        pass
+
+    def failed_task_attempts(self) -> int | None:
         return 0
 
     def _record_paired_diagnostics(

@@ -227,7 +227,7 @@ class SemiStructuredBenchmark(BaseBenchmark):
                 entry["result_digest"] = compute_result_digest(rows)
             evidence[round_index, query_id] = entry
 
-        attempts: list[int] = []
+        attempts: list[int | None] = []
         read_external(
             engine,
             files,
@@ -274,7 +274,7 @@ class SemiStructuredBenchmark(BaseBenchmark):
             table_statistics={"events": self.spec.rows},
             validation_status="PASSED",
         )
-        result.failed_task_attempts = sum(attempts)
+        result.failed_task_attempts = None if None in attempts else sum(filter(None, attempts))
         result.timing_method = effective_timing_method(TIMING_METHOD_QUERY_ONLY, result.query_results)
         return result
 

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.errors import PlanParseError
+from benchbox.core.execution_engine import NOT_CAPTURED
 from benchbox.core.execution_variant import resolve_variant_platform_id
 from benchbox.core.query_plans.parsers.polars import PolarsQueryPlanParser
 from benchbox.core.results.corpus_rule import (
@@ -297,6 +298,11 @@ def _execution_receipt(
     return metadata, context, status, facts
 
 
+def _failed_task_attempts(execution_section: dict[str, Any]) -> int | None:
+    recorded = execution_section.get("failed_task_attempts") or 0
+    return None if recorded == NOT_CAPTURED else int(recorded)
+
+
 def reconstruct_benchmark_results(
     data: dict[str, Any],
     plans_data: dict[str, Any] | None = None,
@@ -393,7 +399,7 @@ def reconstruct_benchmark_results(
         applied_tuning_ledger=_extract_applied_ledger(platform_section, applied_data),
         applied_ledger_hash=_extract_applied_ledger_hash(platform_section, applied_data),
         effective_session_config=platform_section.get("effective_session_config"),
-        failed_task_attempts=int(execution_section.get("failed_task_attempts") or 0),
+        failed_task_attempts=_failed_task_attempts(execution_section),
         query_plans_captured=plans_captured,
         plan_capture_failures=plan_failures,
         cost_summary=cost_summary,

@@ -275,7 +275,7 @@ class ResultBuilder:
     def mark_started(self) -> None:
         self._start_time = datetime.now()
 
-    def set_failed_task_attempts(self, attempts: int) -> None:
+    def set_failed_task_attempts(self, attempts: int | None) -> None:
         self._failed_task_attempts = attempts
 
     def mark_completed(self) -> None:

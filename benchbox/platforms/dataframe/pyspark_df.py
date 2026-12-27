@@ -46,7 +46,7 @@ from benchbox.platforms.dataframe.expression_family import (
 )
 from benchbox.platforms.dataframe.shared_loading import resolve_empty_string_restore_columns
 from benchbox.utils.file_format import TRAILING_DUMMY_COLUMN, has_trailing_delimiter
-from benchbox.utils.spark_local import failed_task_attempts, local_master
+from benchbox.utils.spark_local import failed_task_attempts, failed_task_total, local_master
 
 if TYPE_CHECKING:
     from pyspark.sql.window import WindowSpec
@@ -161,6 +161,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
                 verbose=self.verbose,
             )
             self._session_claimed = True
+            self._failed_task_baseline = failed_task_total(self._spark)
 
             if self.verbose and self._spark is not None:
                 master = self._spark.sparkContext.master
@@ -172,8 +173,11 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
     def spark(self) -> SparkSession:
         return self._get_or_create_session()
 
-    def failed_task_attempts(self) -> int:
-        return 0 if self._spark is None else failed_task_attempts(self._spark)
+    def begin_task_attempt_count(self) -> None:
+        self._failed_task_baseline = None if self._spark is None else failed_task_total(self._spark)
+
+    def failed_task_attempts(self) -> int | None:
+        return 0 if self._spark is None else failed_task_attempts(self._spark, self._failed_task_baseline)
 
     def close(self) -> None:
         if self._staged is not None:
