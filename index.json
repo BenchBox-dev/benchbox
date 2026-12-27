@@ -69963,10 +69963,15 @@
       "title": "TPC-DI performance: PostgreSQL, Databend, Dask and audit time, ordered by measured timings"
     },
     "tpcdi-scale-evidence-and-limits-20261223": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T03:08:25Z",
+        "generation": "e74e84b995e8477b9d0b22855cfb38c1",
+        "renewals": 0,
+        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI: run SF5 and SF10 on the four engines supported today and state the real limits"
     },
     "tpcdi-scale-limit-warning-20261223": {
