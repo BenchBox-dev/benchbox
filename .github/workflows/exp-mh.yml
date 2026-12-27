@@ -11,17 +11,72 @@ env:
   EVIDENCE: ${{ github.workspace }}/evidence
   BENCHBOX_DATA_DIR: ${{ github.workspace }}/evidence
 jobs:
-  spark-edges:
+  dask-pairs:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 355
+    defaults:
+      run:
+        working-directory: baseline
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 9c32bed2ce7329d0306870061027c75852f634b3
+          path: baseline
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
       - run: |
           set -euo pipefail
+          cp -R ../exp .
           uv sync
-          uv pip install pyspark==4.2.0
-          PYTHONPATH=. uv run --no-sync python exp/spark_edges.py
+          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras dask-df)"
+          uv sync "${extras[@]}"
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
+          uv pip install -r "$RUNNER_TEMP/di-engines.txt"
+      - name: DuckDB reference
+        run: bash exp/dask_pair.sh reference
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: dask-reference
+          path: |
+            evidence/reference/*.log
+            evidence/reference/results
+      - name: A1
+        run: bash exp/dask_pair.sh A1
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: dask-A1
+          path: |
+            evidence/A1/*.log
+            evidence/A1/results
+      - name: B1
+        run: bash exp/dask_pair.sh B1
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: dask-B1
+          path: |
+            evidence/B1/*.log
+            evidence/B1/results
+      - name: B2
+        run: bash exp/dask_pair.sh B2
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: dask-B2
+          path: |
+            evidence/B2/*.log
+            evidence/B2/results
+      - name: A2
+        run: bash exp/dask_pair.sh A2
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: dask-A2
+          path: |
+            evidence/A2/*.log
+            evidence/A2/results

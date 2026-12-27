@@ -10,8 +10,8 @@ read -r _ compose platform_options mode _ <<< "$(uv run --no-sync python scripts
 out="$EVIDENCE/$label"
 mkdir -p "$out"
 
-git checkout -q -- benchbox/core/tpcdi/etl benchbox/sql_compat benchbox/core/results
-uv run --no-sync python exp/use_rule.py "$engine" "$variant" || exit 1
+runner=exp/run.py
+if [ "$platform" = dask-df ]; then runner=exp/dask_measure.py; fi
 uv run --no-sync python scripts/generate_corpus_rule_data.py --accept > /dev/null || exit 1
 
 option=()
@@ -26,12 +26,13 @@ if [ "$compose" != - ]; then
 fi
 if [ "$mode_kind" = verify ]; then export BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$out/export"; else export SKIP_AUDIT=1; fi
 
-BENCHBOX_RESULTS_DIR="$out/results" uv run --no-sync python exp/run.py run --platform "$platform" --benchmark tpcdi \
+BENCHBOX_RESULTS_DIR="$out/results" uv run --no-sync python "$runner" run --platform "$platform" --benchmark tpcdi \
   --scale 3 --phases generate,load,power "${option[@]}" --verbose --non-interactive --timeout 9000 < /dev/null > "$out/run.log" 2>&1
 status=$?
 
 {
   grep '^STEPLINE' "$out/run.log" | sed -E "s/.*TPC-DI ([a-z_0-9]+) slowest.*fact_market_history \([A-Za-z]+\) ([0-9.]+s).*/STEPS $label \1 market_history \2/"
+  grep -E '^(TASKS|MATERIALIZE|PEAK_TREE)' "$out/run.log"
   uv run --no-sync python exp/phases.py "$label" "$out/results"
   if [ "$status" != 0 ]; then
     echo "RUN FAILED $label exit $status"
