@@ -65441,7 +65441,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Fork: fix Presto casts, CTE merging, quoted names, parenthesised filters and decorrelation growth"
     },
     "sqlglot-fork-tpcdi-batch2-rewrites-20261216": {
