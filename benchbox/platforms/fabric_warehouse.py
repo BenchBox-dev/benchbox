@@ -43,6 +43,8 @@ class FabricWarehouseAdapter(PlatformAdapter):
 
     driver_isolation_capability = DriverIsolationCapability.NOT_FEASIBLE
 
+    marks_server_database = True
+
     SUPPORTED_ITEM_TYPE = "Warehouse"
     UNSUPPORTED_ITEM_TYPES = ["Lakehouse", "KQL Database", "Mirrored Database"]
 
@@ -256,12 +258,15 @@ class FabricWarehouseAdapter(PlatformAdapter):
         token_bytes = token.encode("UTF-16-LE")
         return struct.pack(f"<I{len(token_bytes)}s", len(token_bytes), token_bytes)
 
-    def create_connection(self, **connection_config) -> Any:
+    def _refuse_force_recreate(self) -> None:
         self.fail_closed_on_force_recreate(
             platform_label="Fabric Warehouse",
             database=self.database,
             manual_hint="Remove the benchmark's tables yourself.",
         )
+
+    def create_connection(self, **connection_config) -> Any:
+        self._refuse_force_recreate()
         db = connection_config.get("database", self.database)
 
         try:
@@ -385,22 +390,16 @@ class FabricWarehouseAdapter(PlatformAdapter):
         return info
 
     def create_schema(self, benchmark: Any, connection: Any) -> float:
+        self._refuse_force_recreate()
         self.log_operation_start("Fabric Warehouse schema creation")
         start_time = mono_time()
 
         cursor = connection.cursor()
 
         try:
-            if self.schema and self.schema.lower() != "dbo":
-                self.log_verbose(f"Creating schema: {self.schema}")
-                cursor.execute(
-                    f"""
-                    IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = '{self.schema}')
-                    BEGIN
-                        EXEC('CREATE SCHEMA [{self.schema}]')
-                    END
-                """
-                )
+            self._create_database_container(connection)
+            self.benchmark = self.benchmark_instance = benchmark
+            self.write_database_marker(connection)
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
@@ -507,6 +506,32 @@ class FabricWarehouseAdapter(PlatformAdapter):
         self._merge_plan_capture_into_result(result_dict, connection, query, query_id)
 
         return result_dict
+
+    def _create_database_container(self, connection: Any) -> None:
+        if not self.schema or self.schema.lower() == "dbo":
+            return
+        self.log_verbose(f"Creating schema: {self.schema}")
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                f"""
+                IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = '{self.schema}')
+                BEGIN
+                    EXEC('CREATE SCHEMA [{self.schema}]')
+                END
+            """
+            )
+        finally:
+            cursor.close()
+
+    def _marker_table_schema(self) -> str | None:
+        return self.schema
+
+    def _replacement_advice(self, action: str) -> str:
+        return " or an empty schema. --force datagen is refused on Fabric Warehouse, so it cannot replace them."
+
+    def _get_existing_tables(self, connection: Any) -> list[str]:
+        return self.get_existing_tables(connection)
 
     def get_existing_tables(self, connection: Any) -> list[str]:
         cursor = connection.cursor()

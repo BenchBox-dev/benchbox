@@ -1,0 +1,220 @@
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+
+import benchbox.platforms.fabric_warehouse as fabric_module
+import benchbox.platforms.snowpark_connect as snowpark_module
+from benchbox import TPCH
+from benchbox.core.tuning.metadata import TuningMetadataManager
+from benchbox.platforms.fabric_warehouse import FabricWarehouseAdapter
+from benchbox.platforms.snowpark_connect import SnowparkConnectAdapter
+
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
+
+MARKER = "benchbox_database_marker"
+
+
+class _FabricCursor:
+    def __init__(self, database: _FabricDatabase) -> None:
+        self.database = database
+        self.rows: list[tuple] = []
+
+    def execute(self, sql: str, params: Any = None) -> None:
+        tables = self.database.tables
+        self.database.statements.append(sql)
+        self.rows = []
+        if "SELECT TABLE_NAME" in sql:
+            self.rows = [(name,) for schema, name in tables if schema == params[0]]
+        elif "EXEC('CREATE TABLE" in sql:
+            schema, name = re.search(r"CREATE TABLE (\w+)\.(\w+)", sql).groups()
+            tables.setdefault((schema, name), [])
+        elif match := re.match(r"DROP TABLE IF EXISTS \[(\w+)\]\.\[(\w+)\]", sql):
+            tables.pop(match.groups(), None)
+        elif match := re.match(r"\s*CREATE TABLE \[?(\w+)\]?\.\[?(\w+)", sql):
+            tables[match.groups()] = []
+
+    def fetchall(self) -> list[tuple]:
+        return self.rows
+
+    def close(self) -> None:
+        pass
+
+
+class _FabricDatabase:
+    def __init__(self, tables: dict[tuple[str, str], list[int]] | None = None) -> None:
+        self.tables = dict(tables or {})
+        self.statements: list[str] = []
+
+    def cursor(self) -> _FabricCursor:
+        return _FabricCursor(self)
+
+
+class _SnowparkQuery:
+    def __init__(self, rows: list[tuple]) -> None:
+        self.rows = rows
+
+    def collect(self) -> list[tuple]:
+        return self.rows
+
+
+class _SnowparkSession:
+    def __init__(self, tables: dict[str, list[int]] | None = None) -> None:
+        self.tables = dict(tables or {})
+        self.statements: list[str] = []
+
+    def sql(self, statement: str) -> _SnowparkQuery:
+        self.statements.append(statement)
+        if "INFORMATION_SCHEMA.TABLES" in statement:
+            return _SnowparkQuery([(name.upper(),) for name in self.tables])
+        if match := re.search(r"CREATE TABLE IF NOT EXISTS (\w+)", statement):
+            self.tables.setdefault(match[1], [])
+        elif match := re.match(r"TRUNCATE TABLE (\w+)", statement):
+            self.tables.pop(match[1], None)
+        elif match := re.match(r"COPY INTO (\w+)", statement):
+            self.tables[match[1]] = [1]
+        elif "COUNT(*)" in statement:
+            return _SnowparkQuery([(1,)])
+        return _SnowparkQuery([])
+
+
+@pytest.fixture(autouse=True)
+def _drivers(monkeypatch: pytest.MonkeyPatch) -> None:
+    class DriverError(Exception):
+        pass
+
+    monkeypatch.setattr(fabric_module, "pyodbc", type("pyodbc", (), {"Error": DriverError}))
+    monkeypatch.setattr(fabric_module, "check_platform_dependencies", lambda *a, **k: (True, []))
+    monkeypatch.setattr(snowpark_module, "SNOWPARK_AVAILABLE", True)
+
+
+def _benchmark(tmp_path: Path) -> TPCH:
+    data = tmp_path / "data"
+    data.mkdir(exist_ok=True)
+    for table in ("customer", "orders"):
+        (data / f"{table}.tbl").write_text("1|\n")
+    return TPCH(scale_factor=0.01, output_dir=data)
+
+
+def _fabric(tmp_path: Path, schema: str) -> FabricWarehouseAdapter:
+    adapter = FabricWarehouseAdapter(workspace="ws", database="wh", schema=schema)
+    adapter.benchmark_instance = _benchmark(tmp_path)
+    return adapter
+
+
+def _snowpark(tmp_path: Path) -> SnowparkConnectAdapter:
+    adapter = SnowparkConnectAdapter(account="a", user="u", password="p", database="shop", schema="public")
+    adapter.benchmark_instance = _benchmark(tmp_path)
+    return adapter
+
+
+@pytest.mark.parametrize("schema", ["dbo", "bench"])
+def test_fabric_keeps_a_users_unmarked_tables(tmp_path: Path, schema: str) -> None:
+    database = _FabricDatabase({(schema, "orders"): [7], (schema, "customer"): [8]})
+    adapter = _fabric(tmp_path, schema)
+
+    with pytest.raises(RuntimeError, match="refusing to replace table.*customer, orders.*--force datagen is refused"):
+        adapter._setup_fresh_database_phases(adapter.benchmark_instance, database, None)
+
+    assert database.tables == {(schema, "orders"): [7], (schema, "customer"): [8]}
+
+
+def test_snowpark_keeps_a_users_unmarked_tables(tmp_path: Path) -> None:
+    session = _SnowparkSession({"orders": [7], "customer": [8]})
+    adapter = _snowpark(tmp_path)
+
+    with pytest.raises(RuntimeError, match="refusing to replace table.*customer, orders.*--force datagen is refused"):
+        adapter._setup_fresh_database_phases(adapter.benchmark_instance, session, None)
+
+    assert session.tables == {"orders": [7], "customer": [8]}
+    assert not [s for s in session.statements if s.startswith(("TRUNCATE", "COPY", "REMOVE", "PUT"))]
+
+
+@pytest.mark.parametrize("schema", ["dbo", "bench"])
+def test_fabric_direct_schema_creation_keeps_a_users_unmarked_tables(tmp_path: Path, schema: str) -> None:
+    database = _FabricDatabase({(schema, "orders"): [7], (schema, "customer"): [8]})
+    adapter = FabricWarehouseAdapter(workspace="ws", database="wh", schema=schema)
+
+    with pytest.raises(RuntimeError, match="refusing to replace table.*customer, orders"):
+        adapter.create_schema(_benchmark(tmp_path), database)
+
+    assert database.tables == {(schema, "orders"): [7], (schema, "customer"): [8]}
+
+
+def test_snowpark_direct_load_keeps_a_users_unmarked_tables(tmp_path: Path) -> None:
+    session = _SnowparkSession({"orders": [7], "customer": [8]})
+    adapter = SnowparkConnectAdapter(account="a", user="u", password="p", database="shop", schema="public")
+    benchmark = _benchmark(tmp_path)
+
+    with pytest.raises(RuntimeError, match="refusing to replace table.*customer, orders"):
+        adapter.load_data(benchmark, session, benchmark.output_dir)
+
+    assert session.tables == {"orders": [7], "customer": [8]}
+
+
+@pytest.mark.parametrize("schema", ["dbo", "bench"])
+def test_fabric_direct_fresh_schema_is_marked_and_reloadable(tmp_path: Path, schema: str) -> None:
+    database = _FabricDatabase()
+    adapter = FabricWarehouseAdapter(workspace="ws", database="wh", schema=schema)
+    benchmark = _benchmark(tmp_path)
+
+    for _ in range(2):
+        adapter.create_schema(benchmark, database)
+
+    assert {(schema, MARKER), (schema, "orders")} <= set(database.tables)
+
+
+def test_snowpark_reloads_a_database_it_marked(tmp_path: Path) -> None:
+    session = _SnowparkSession()
+    adapter = _snowpark(tmp_path)
+
+    for _ in range(2):
+        adapter.write_database_marker(session)
+        adapter.load_data(adapter.benchmark_instance, session, adapter.benchmark_instance.output_dir)
+
+    assert {MARKER, "orders"} <= set(session.tables)
+
+
+def test_questdb_marker_columns_carry_no_length() -> None:
+    adapter = SimpleNamespace(platform_name="QuestDB", canonical_platform_type="questdb")
+    connection = MagicMock()
+
+    TuningMetadataManager(adapter, connection=connection).create_marker_table(MARKER)
+
+    executed = connection.cursor.return_value.execute.call_args[0][0]
+    assert "table_name VARCHAR, tuning_type VARCHAR)" in executed
+
+
+def test_fabric_refuses_forced_runs_before_connecting(tmp_path: Path) -> None:
+    adapter = FabricWarehouseAdapter(workspace="ws", database="wh", force_recreate=True)
+
+    with pytest.raises(RuntimeError, match="does not support --force datagen"):
+        adapter.create_connection()
+
+
+def test_snowpark_refuses_forced_runs_before_connecting(tmp_path: Path) -> None:
+    adapter = SnowparkConnectAdapter(account="a", user="u", password="p", database="shop", force_recreate=True)
+
+    with pytest.raises(RuntimeError, match="does not support --force datagen"):
+        adapter.create_connection()
+
+
+def test_forced_direct_calls_change_nothing(tmp_path: Path) -> None:
+    benchmark = _benchmark(tmp_path)
+    database = _FabricDatabase({("dbo", "orders"): [7]})
+    session = _SnowparkSession({"orders": [7]})
+    fabric = FabricWarehouseAdapter(workspace="ws", database="wh", force_recreate=True)
+    snowpark = SnowparkConnectAdapter(account="a", user="u", password="p", database="shop", force_recreate=True)
+
+    with pytest.raises(RuntimeError, match="does not support --force datagen"):
+        fabric.create_schema(benchmark, database)
+    with pytest.raises(RuntimeError, match="does not support --force datagen"):
+        snowpark.load_data(benchmark, session, benchmark.output_dir)
+
+    assert database.statements == []
+    assert session.statements == []

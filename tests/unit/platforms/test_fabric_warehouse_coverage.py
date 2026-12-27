@@ -329,7 +329,7 @@ class TestCreateSchemaDdl:
         ):
             adapter.create_schema(MagicMock(), mock_conn)
 
-        mock_cursor.execute.assert_not_called()
+        assert not [c for c in mock_cursor.execute.call_args_list if "CREATE INDEX" in c.args[0]]
 
 
 class TestFromConfig:

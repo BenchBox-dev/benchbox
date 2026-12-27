@@ -479,7 +479,9 @@ class ConnectionLifecycleMixin:
                 and not self._unrelated_tables(existing)
                 and not self.unlisted_objects_in_database(connection)
             ):
-                TuningMetadataManager(self, connection=connection).create_marker_table(DATABASE_MARKER)
+                TuningMetadataManager(self, connection=connection).create_marker_table(
+                    DATABASE_MARKER, schema=self._marker_table_schema()
+                )
                 self._commit_if_supported(connection)
                 marked = True
         except Exception as e:
@@ -563,6 +565,9 @@ class ConnectionLifecycleMixin:
         return False
 
     def _create_database_container(self, connection: Any) -> None:
+        return None
+
+    def _marker_table_schema(self) -> str | None:
         return None
 
     def _current_benchmark(self) -> Any:

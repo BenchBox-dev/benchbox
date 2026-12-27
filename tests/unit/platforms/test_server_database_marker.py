@@ -43,7 +43,7 @@ NEVER_REPLACES_NATIVE_TABLES = {
     "SynapseSparkAdapter",
 }
 REPLACES_ONLY_WITH_FORCE = {"DuckLakeAdapter", "GizmoSQLAdapter", "HardchargerAdapter"}
-REPLACES_ON_EVERY_LOAD = {"FabricWarehouseAdapter", "QuestDBAdapter", "SnowparkConnectAdapter"}
+REPLACES_ON_EVERY_LOAD = {"QuestDBAdapter"}
 
 
 class _ServerAdapter(_TrackingAdapter):
@@ -581,7 +581,7 @@ def test_the_refusal_names_the_schema_on_a_platform_without_databases() -> None:
 def _marks(adapter: _ServerAdapter, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     steps: list[str] = []
     monkeypatch.setattr(adapter, "_create_database_container", lambda connection: steps.append("container"))
-    monkeypatch.setattr(TuningMetadataManager, "create_marker_table", lambda self, name: steps.append("marker"))
+    monkeypatch.setattr(TuningMetadataManager, "create_marker_table", lambda self, name, schema: steps.append("marker"))
     with closing(sqlite3.connect(adapter.storage)) as connection:
         adapter.write_database_marker(connection)
     return steps
