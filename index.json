@@ -53520,11 +53520,11 @@
     "platform-format-profiles-and-slow-test-ci-20261226": {
       "claim": null,
       "needs": [
-        "parquet-capability-missing-platforms-20261225"
+        "native-load-skips-missing-listed-files-20261226"
       ],
       "priority": "medium",
-      "status": "blocked",
-      "title": "Retire unused FormatSelector, unify platform format profiles, and run changed slow tests in PR CI"
+      "status": "open",
+      "title": "Keep one table of proven platform formats, and read delimited files correctly"
     },
     "platform-live-integration-tests": {
       "claim": null,
