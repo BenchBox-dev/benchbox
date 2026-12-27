@@ -194,7 +194,7 @@ class TestBigQueryAdapter:
         with patch.object(adapter, "_load_credentials", return_value=Mock()):
             adapter.drop_database()
 
-        mock_client.dataset.assert_called_once_with("test_dataset")
+        mock_client.dataset.assert_called_once_with("test_dataset", project="test-project")
         mock_client.delete_dataset.assert_called_once_with(mock_dataset_ref, delete_contents=True, not_found_ok=True)
 
     @patch("benchbox.platforms.bigquery.bigquery")

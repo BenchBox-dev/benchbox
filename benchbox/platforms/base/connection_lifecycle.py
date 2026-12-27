@@ -487,8 +487,9 @@ class ConnectionLifecycleMixin:
     def _clear_tuning_records_sql(self, qualified_name: str, existing: set[str]) -> str:
         from benchbox.core.tuning.metadata import TuningMetadataManager
 
-        if existing - BOOKKEEPING_TABLES - self._tables_to_reset():
-            return TuningMetadataManager(self).forget_tunings_sql(qualified_name)
+        reset_tables = self._tables_to_reset()
+        if existing - BOOKKEEPING_TABLES - reset_tables:
+            return TuningMetadataManager(self).forget_tunings_sql(qualified_name, reset_tables)
         return f"TRUNCATE TABLE {qualified_name}"
 
     def _unrelated_tables(self, existing: set[str]) -> set[str]:

@@ -295,9 +295,40 @@ class _SharedSchemaAdapter(_ServerAdapter):
     resets_tables_in_place = True
 
     def reset_database_in_place(self, **connection_config: Any) -> bool:
-        for table in _tables(self.storage) & self._tables_to_reset():
+        existing = _tables(self.storage)
+        for table in existing & self._tables_to_reset():
             _sql(self.storage, f"DELETE FROM {table}")
+        if "benchbox_tuning_metadata" in existing:
+            clear = self._clear_tuning_records_sql("benchbox_tuning_metadata", existing)
+            _sql(self.storage, clear.replace("TRUNCATE TABLE", "DELETE FROM"))
         return True
+
+
+def test_two_benchmarks_in_one_schema_never_reuse_tables_tuned_another_way(tmp_path: Path) -> None:
+    def reused(table: str, tuned: bool) -> bool:
+        adapter = _SharedSchemaAdapter(tmp_path / "server", tuning_enabled=tuned)
+        adapter.unified_tuning_configuration = (
+            UnifiedTuningConfiguration() if tuned else build_baseline_unified_config()
+        )
+        adapter.benchmark_instance = SimpleNamespace(
+            name=table, _name=table, scale_factor=1.0, get_schema=lambda: {table: {}}
+        )
+        with closing(adapter.create_connection()) as connection:
+            if not adapter.database_was_reused:
+                adapter.write_database_marker(connection)
+                connection.execute(f"CREATE TABLE IF NOT EXISTS {table} (id INTEGER)")
+                connection.execute(f"INSERT INTO {table} VALUES (1)")
+                connection.commit()
+                if tuned:
+                    assert adapter.save_tuning_metadata(connection) is True
+        return adapter.database_was_reused
+
+    assert reused("orders", tuned=True) is False
+    assert reused("orders", tuned=True) is True
+    assert reused("store_sales", tuned=False) is False
+    assert reused("orders", tuned=False) is False
+    assert reused("orders", tuned=True) is False
+    assert reused("orders", tuned=True) is True
 
 
 @pytest.mark.parametrize("other_tables", [(), ("ledger",)])

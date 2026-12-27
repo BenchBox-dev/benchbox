@@ -60,7 +60,7 @@ the wrong one.
 Deleting the target database means: a local database file or directory is deleted; on a remote platform the database
 is dropped, except Snowflake (drops this benchmark's tables, clears its tuning records, keeps the database) and Databricks
 (empties this benchmark's tables, clears its tuning records, keeps the schema). If other tables remain there, both keep the
-note that a tuned or refreshed run used the schema, so later runs do not trust those tables. Platforms that cannot drop a database refuse the run instead.
+note that a tuned run used the schema, and which of the other tables were refreshed, so later runs do not trust those tables. Platforms that cannot drop a database refuse the run instead.
 
 A forced run checks the target before it drops anything. If the database holds tables, views or other objects that do
 not belong to this benchmark, the run stops, names them and changes nothing. It also stops, changing nothing, if

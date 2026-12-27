@@ -1176,8 +1176,8 @@ class TestGetExistingTables:
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
         mock_cursor.fetchall.return_value = [
-            (None, "LINEITEM", None),
-            (None, "ORDERS", None),
+            ("LINEITEM",),
+            ("ORDERS",),
         ]
 
         result = adapter._get_existing_tables(mock_conn)

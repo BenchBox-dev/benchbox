@@ -56,7 +56,9 @@ def test_reset_truncates_only_this_benchmarks_tables_and_never_drops(adapter):
         "SHOW TABLES IN cat.sch",
         "TRUNCATE TABLE cat.sch.`orders`",
         "TRUNCATE TABLE cat.sch.`lineitem`",
-        TuningMetadataManager(adapter).forget_tunings_sql("cat.sch.`benchbox_tuning_metadata`"),
+        TuningMetadataManager(adapter).forget_tunings_sql(
+            "cat.sch.`benchbox_tuning_metadata`", adapter._tables_to_reset()
+        ),
     ]
     connection.close.assert_called_once()
 
@@ -161,7 +163,9 @@ def test_only_a_marked_schema_is_reset_and_other_tables_are_kept(adapter, marker
                 adapter._remove_database(False, "", catalog="cat", schema="sch")
 
     emptied = [sql for sql in executed if not sql.startswith("SHOW")]
-    records = TuningMetadataManager(adapter).forget_tunings_sql("cat.sch.`benchbox_tuning_metadata`")
+    records = TuningMetadataManager(adapter).forget_tunings_sql(
+        "cat.sch.`benchbox_tuning_metadata`", adapter._tables_to_reset()
+    )
     assert emptied == (["TRUNCATE TABLE cat.sch.`orders`", records] if marker else [])
 
 

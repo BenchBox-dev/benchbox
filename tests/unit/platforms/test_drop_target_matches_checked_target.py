@@ -111,3 +111,25 @@ def test_redshift_checks_and_drops_on_the_host_it_connects_to(monkeypatch: pytes
     adapter.drop_database(host="their-host", connect_timeout=5)
 
     assert hosts == ["their-host", "their-host"]
+
+
+def test_bigquery_checks_loads_and_drops_in_one_project_whatever_project_the_client_bills(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter = _adapter(monkeypatch, "bigquery", "BigQueryAdapter", {"project_id": "own-project", "dataset_id": "own"})
+    projects: list[str] = []
+    client = MagicMock()
+
+    def dataset(dataset_id: str, project: str = "their-project") -> MagicMock:
+        projects.append(project)
+        return MagicMock()
+
+    client.dataset = dataset
+    monkeypatch.setattr(adapter, "_create_admin_client", lambda **_config: client)
+
+    adapter._get_existing_tables(client)
+    adapter._create_database_container(client)
+    adapter._lookup_target_table(client, "orders")
+    adapter.drop_database()
+
+    assert projects == ["own-project"] * 4
