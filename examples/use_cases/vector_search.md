@@ -19,7 +19,7 @@ they use different indexes.
 
 BenchBox never installs or enables an extension. On PostgreSQL, run
 `CREATE EXTENSION vector` in an empty target database first. If BenchBox creates
-the database, or replaces it with `--force-recreate`, run the command in
+the database, or replaces it with `--force datagen`, run the command in
 `template1` instead, because new databases copy their extensions from there.
 
 ## 1. Can I run the workload locally?

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import importlib
 import io
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import ModuleType, SimpleNamespace
 from typing import Any
 from unittest.mock import create_autospec
 
@@ -79,16 +82,93 @@ def _gcs(store: Store) -> Any:
     return client
 
 
+class StorageStreamDownloader:
+    def readall(self): ...
+
+
+class BlobClient:
+    def upload_blob(self, data, blob_type="BlockBlob", length=None, metadata=None, **kwargs): ...
+
+    def download_blob(self, offset=None, length=None, *, encoding=None, **kwargs): ...
+
+
+class ContainerClient:
+    def list_blobs(self, name_starts_with=None, include=None, **kwargs): ...
+
+    def get_blob_client(self, blob, snapshot=None, *, version_id=None): ...
+
+    def delete_blob(self, blob, delete_snapshots=None, **kwargs): ...
+
+
+class BlobProperties:
+    def __init__(self, **kwargs):
+        self.name = kwargs.get("name")
+        self.size = kwargs.get("Content-Length")
+        self.etag = kwargs.get("ETag")
+
+
+class DataLakeFileClient:
+    def upload_data(self, data, length=None, overwrite=False, **kwargs): ...
+
+    def download_file(self, offset=None, length=None, **kwargs): ...
+
+    def delete_file(self, **kwargs): ...
+
+
+class FileSystemClient:
+    def get_paths(self, path=None, recursive=True, max_results=None, **kwargs): ...
+
+    def get_file_client(self, file_path): ...
+
+
+AZURE_STAND_INS = {
+    "azure.storage.blob": SimpleNamespace(
+        BlobClient=BlobClient,
+        BlobProperties=BlobProperties,
+        ContainerClient=ContainerClient,
+        StorageStreamDownloader=StorageStreamDownloader,
+    ),
+    "azure.storage.filedatalake": SimpleNamespace(
+        DataLakeFileClient=DataLakeFileClient,
+        FileSystemClient=FileSystemClient,
+        PathProperties=SimpleNamespace,
+        StorageErrorCode=SimpleNamespace(PATH_NOT_FOUND="PathNotFound"),
+        StorageStreamDownloader=StorageStreamDownloader,
+    ),
+}
+
+
+def _azure_sdk(module: str) -> Any:
+    try:
+        return importlib.import_module(module)
+    except ImportError:
+        return AZURE_STAND_INS[module]
+
+
+@pytest.fixture(autouse=True)
+def azure_errors(monkeypatch):
+    try:
+        importlib.import_module("azure.core.exceptions")
+    except ImportError:
+        module = ModuleType("azure.core.exceptions")
+        module.ResourceNotFoundError = type("ResourceNotFoundError", (Exception,), {})
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+
+
+def _azure_download(azure: Any, data: bytes) -> Any:
+    download = create_autospec(azure.StorageStreamDownloader, instance=True)
+    download.readall.return_value = data
+    return download
+
+
 def _azure_blob(store: Store) -> Any:
-    azure = pytest.importorskip("azure.storage.blob")
+    azure = _azure_sdk("azure.storage.blob")
     client = create_autospec(azure.ContainerClient, instance=True)
 
     def handle(key: str) -> Any:
         blob = create_autospec(azure.BlobClient, instance=True)
         blob.upload_blob.side_effect = lambda data, overwrite: store.put(key, data.read())
-        blob.download_blob.side_effect = lambda: create_autospec(
-            azure.StorageStreamDownloader, instance=True, **{"readall.return_value": store.files[key]}
-        )
+        blob.download_blob.side_effect = lambda: _azure_download(azure, store.files[key])
         return blob
 
     client.list_blobs.side_effect = lambda name_starts_with: [
@@ -101,7 +181,7 @@ def _azure_blob(store: Store) -> Any:
 
 
 def _azure_adls(store: Store) -> Any:
-    azure = pytest.importorskip("azure.storage.filedatalake")
+    azure = _azure_sdk("azure.storage.filedatalake")
     from azure.core.exceptions import ResourceNotFoundError
 
     client = create_autospec(azure.FileSystemClient, instance=True)
@@ -120,9 +200,7 @@ def _azure_adls(store: Store) -> Any:
     def handle(key: str) -> Any:
         file = create_autospec(azure.DataLakeFileClient, instance=True)
         file.upload_data.side_effect = lambda data, overwrite: store.put(key, data.read())
-        file.download_file.side_effect = lambda: create_autospec(
-            azure.StorageStreamDownloader, instance=True, **{"readall.return_value": store.files[key]}
-        )
+        file.download_file.side_effect = lambda: _azure_download(azure, store.files[key])
         file.delete_file.side_effect = lambda: store.files.pop(key)
         return file
 

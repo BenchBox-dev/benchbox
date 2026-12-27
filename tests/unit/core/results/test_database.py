@@ -1545,3 +1545,28 @@ class TestUnavailableBenchmarkRows:
         assert bool(regressions) is stored
         assert bool(trends) is stored
         assert bool(rankings) is stored
+
+
+@pytest.mark.parametrize(("stored", "used"), [("vector-count-scaled", False), ("vector-count-scaled-1536", True)])
+def test_vector_rows_without_a_width_are_left_out_of_rankings_and_trends(tmp_path, stored, used):
+    db = ResultDatabase(tmp_path / "results.db")
+    now = datetime.now(timezone.utc)
+    for age, milliseconds in ((35, 10.0), (5, 30.0)):
+        db.store_result(
+            create_test_result(
+                execution_id=f"run-{age}",
+                benchmark="vector_search",
+                scale_factor=0.01,
+                geometric_mean_ms=milliseconds,
+                timestamp=now - timedelta(days=age),
+            ),
+            _facts("vector_search", 0.01, "power"),
+        )
+    with sqlite3.connect(db.db_path) as conn:
+        conn.execute(
+            "UPDATE results SET metadata_json = json_set(metadata_json, '$.vector_count_revision', ?)", (stored,)
+        )
+
+    assert bool(db.calculate_rankings("vector_search", 0.01, include_unofficial=True)) is used
+    assert bool(db.get_performance_trends("DuckDB", "vector_search", 0.01)) is used
+    assert bool(db.detect_regressions(threshold_pct=10.0, lookback_days=30)) is used
