@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import json
 import os
 import subprocess
@@ -7,6 +8,7 @@ import sys
 import threading
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -200,22 +202,44 @@ def test_a_dataset_folder_may_be_a_symlink(writer: str, tmp_path: Path) -> None:
     assert _broken(folder) == []
 
 
-@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="needs a folder this user cannot write to")
+def _deny_files_in(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    allowed = Path.open
+
+    def denied(path: Path, *args: Any, **kwargs: Any) -> Any:
+        if path.parent == folder:
+            raise PermissionError(errno.EACCES, "Permission denied", str(path))
+        return allowed(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", denied)
+
+
 @pytest.mark.parametrize("writer", ["parquet conversion", "native text", "native parquet"])
-def test_the_folder_above_the_dataset_may_be_read_only(writer: str, tmp_path: Path) -> None:
+def test_the_folder_above_the_dataset_may_be_read_only(
+    writer: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     write, name = WRITERS[writer]
     root = tmp_path / "mount" / "data"
     root.mkdir(parents=True)
-    root.parent.chmod(0o555)
-    try:
-        write(root)
-        write(root)
-        assert [path.name for path in root.parent.iterdir()] == ["data"]
-    finally:
-        root.parent.chmod(0o755)
+    _deny_files_in(root.parent, monkeypatch)
 
+    write(root)
+    write(root)
+
+    assert [path.name for path in root.parent.iterdir()] == ["data"]
     assert (root / name).is_file()
     assert _broken(root) == []
+
+
+def test_a_lock_this_user_cannot_open_is_not_replaced_by_another(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "data"
+    root.mkdir()
+    (tmp_path / ".data.generation.lock").touch()
+    _deny_files_in(tmp_path, monkeypatch)
+
+    with pytest.raises(PermissionError), generation_marker.dataset_lock(root):
+        pass
 
 
 @pytest.mark.parametrize("placed", [0, 1, 3])

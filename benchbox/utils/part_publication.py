@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -56,6 +57,9 @@ def pending_replacement(directory: Path) -> bool:
     return False
 
 
+_NOT_WRITABLE = (errno.EACCES, errno.EPERM, errno.EROFS)
+
+
 def open_lock_file(directory: Path, kind: str) -> IO[bytes]:
     path = directory.with_name(f".{directory.name}.{kind}.lock")
     if path.is_symlink():
@@ -63,8 +67,8 @@ def open_lock_file(directory: Path, kind: str) -> IO[bytes]:
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         return path.open("a+b")
-    except OSError:
-        if os.access(path.parent, os.W_OK):
+    except OSError as exc:
+        if path.exists() or exc.errno not in _NOT_WRITABLE:
             raise
         digest = hashlib.sha256(os.fsencode(directory.resolve())).hexdigest()[:16]
         return (Path(gettempdir()) / f"benchbox-{digest}.{kind}.lock").open("a+b")
