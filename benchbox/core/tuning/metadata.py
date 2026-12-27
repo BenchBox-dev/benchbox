@@ -523,10 +523,10 @@ class TuningMetadataManager:
             f"INSERT INTO {qualified_name} "
             f"SELECT '{self._SECTION_MARKER_TABLE}', '{self._TUNING_TYPE_TUNED_TABLE}', kept.name, 0, "
             f"'{self._TUNED_RUN_VALUE}', state.created_at, state.platform FROM ("
-            f"SELECT MIN(created_at) AS created_at, MIN(platform) AS platform FROM {qualified_name} "
+            f"SELECT MIN(created_at) AS created_at, MIN(platform) AS platform, "
+            f"SUM(CASE WHEN tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' THEN 1 ELSE 0 END) AS tuned_rows FROM {qualified_name} "
             f"WHERE table_name <> '{self._REFRESH_STATE_TABLE}' "
-            f"HAVING SUM(CASE WHEN tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' THEN 1 ELSE 0 END) = 0"
-            f") state CROSS JOIN ({kept}) kept"
+            f") state CROSS JOIN ({kept}) kept WHERE state.tuned_rows = 0"
         )
 
     def _name_tables_tuned_by_an_earlier_version(self) -> None:
