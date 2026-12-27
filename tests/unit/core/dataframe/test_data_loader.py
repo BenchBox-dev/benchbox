@@ -651,14 +651,14 @@ class TestDataCache:
                     f,
                 )
 
-            assert cache.has_cached_data("tpch", 1.0, DataFormat.PARQUET) is False
+            assert cache.get_cached_files("tpch", 1.0, DataFormat.PARQUET) is None
 
     def test_has_cached_data_empty(self):
 
         with tempfile.TemporaryDirectory() as tmpdir:
             cache = DataCache(Path(tmpdir))
 
-            assert cache.has_cached_data("tpch", 1.0, DataFormat.PARQUET) is False
+            assert cache.get_cached_files("tpch", 1.0, DataFormat.PARQUET) is None
 
     def test_has_cached_data_valid(self):
 
@@ -686,7 +686,7 @@ class TestDataCache:
             with open(cache_path / "_manifest.json", "w", encoding="utf-8") as f:
                 json.dump(manifest, f)
 
-            assert cache.has_cached_data("tpch", 1.0, DataFormat.PARQUET) is True
+            assert cache.get_cached_files("tpch", 1.0, DataFormat.PARQUET) is not None
 
     def test_has_cached_data_missing_file(self):
 
@@ -713,7 +713,7 @@ class TestDataCache:
             with open(cache_path / "_manifest.json", "w", encoding="utf-8") as f:
                 json.dump(manifest, f)
 
-            assert cache.has_cached_data("tpch", 1.0, DataFormat.PARQUET) is False
+            assert cache.get_cached_files("tpch", 1.0, DataFormat.PARQUET) is None
 
     def test_has_cached_data_hash_mismatch(self):
 
@@ -737,7 +737,7 @@ class TestDataCache:
             with open(cache_path / "_manifest.json", "w", encoding="utf-8") as f:
                 json.dump(manifest, f)
 
-            assert cache.has_cached_data("tpch", 1.0, DataFormat.PARQUET, source_hash="new_hash") is False
+            assert cache.get_cached_files("tpch", 1.0, DataFormat.PARQUET, source_hash="new_hash") is None
 
     def test_get_cached_files(self):
 

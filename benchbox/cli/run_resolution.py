@@ -68,8 +68,6 @@ class ResolvedRunPlan:
     seed: int | None
     non_replayable_options: tuple[str, ...]
     datagen_backend: DatagenBackendSelection | None
-    table_format: str | None
-    table_codec: str | None
     requested_table_codec: str | None
 
 
@@ -214,8 +212,6 @@ def capture_resolved_run_plan(
         seed=state.seed,
         non_replayable_options=request.non_replayable_options,
         datagen_backend=getattr(state, "resolved_datagen_backend", None),
-        table_format=getattr(state, "table_format_value", None),
-        table_codec=getattr(state, "table_format_compression", None),
         requested_table_codec=requested_table_codec,
     )
 

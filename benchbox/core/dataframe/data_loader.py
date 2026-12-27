@@ -32,7 +32,7 @@ from benchbox.core.dataframe.tuning.write_config import (
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY
 from benchbox.core.results import normalize_benchmark_id
 from benchbox.utils.compression import CompressionError, CompressionManager
-from benchbox.utils.datagen_manifest import manifest_read_scope, read_source_manifest, recorded_sha256
+from benchbox.utils.datagen_manifest import read_source_manifest, recorded_sha256
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
     detect_compression,
@@ -584,15 +584,6 @@ class DataCache:
         cache_path = self.get_cache_path(benchmark, scale_factor, format)
         return cache_path / "_manifest.json"
 
-    def has_cached_data(
-        self,
-        benchmark: str,
-        scale_factor: float,
-        format: DataFormat,
-        source_hash: str | None = None,
-    ) -> bool:
-        return self.get_cached_files(benchmark, scale_factor, format, source_hash) is not None
-
     def get_cached_files(
         self,
         benchmark: str,
@@ -708,8 +699,10 @@ def _recorded_entries(manifest: dict[str, Any]) -> dict[str, tuple[str, int | No
     return recorded
 
 
-def _compute_source_fingerprint(source_dir: Path, tables: dict[str, Path | list[Path]]) -> str | None:
-    recorded = _recorded_entries(read_source_manifest(source_dir))
+def _compute_source_fingerprint(
+    source_dir: Path, tables: dict[str, Path | list[Path]], manifest: dict[str, Any] | None = None
+) -> str | None:
+    recorded = _recorded_entries(read_source_manifest(source_dir) if manifest is None else manifest)
     root = source_dir.resolve()
     fingerprint = hashlib.sha256()
     changed: list[str] = []
@@ -817,7 +810,6 @@ class DataFrameDataLoader:
             return DataFormat.PARQUET
         return DataFormat.CSV
 
-    @manifest_read_scope()
     def prepare_benchmark_data(
         self,
         benchmark: Any,
@@ -853,11 +845,10 @@ class DataFrameDataLoader:
 
         first_entry = next(iter(source_files.values()))
         first_path = first_entry[0] if isinstance(first_entry, list) else first_entry
-        source_fingerprint = _compute_source_fingerprint(
-            data_dir or Path(first_path).parent,
-            source_files,
-        )
-        table_metadata_hints = self._read_manifest_dialect_hints(data_dir, list(source_files))
+        source_dir = data_dir or Path(first_path).parent
+        recorded = read_source_manifest(source_dir)
+        source_fingerprint = _compute_source_fingerprint(source_dir, source_files, recorded)
+        table_metadata_hints = self._read_manifest_dialect_hints(data_dir, list(source_files), recorded or None)
         dialects = self._resolve_table_dialects(benchmark, source_files, table_metadata_hints)
         dialect_key = "|".join(
             f"{table}:{dialects[table].delimiter}:{dialects[table].has_header}:"
@@ -1220,13 +1211,15 @@ class DataFrameDataLoader:
         )
 
     @staticmethod
-    def _read_manifest_dialect_hints(data_dir: Path | None, table_names: list[str]) -> dict[str, dict[str, Any]]:
+    def _read_manifest_dialect_hints(
+        data_dir: Path | None, table_names: list[str], manifest: dict[str, Any] | None = None
+    ) -> dict[str, dict[str, Any]]:
         if data_dir is None or not table_names:
             return {}
         from benchbox.platforms.base.data_loading import ManifestFileSource
 
         manifest_path = Path(data_dir) / "_datagen_manifest.json"
-        return ManifestFileSource().read_table_metadata_hints(manifest_path, table_names)
+        return ManifestFileSource().read_table_metadata_hints(manifest_path, table_names, manifest)
 
     def _resolve_table_dialects(
         self,

@@ -204,7 +204,7 @@ class TestDataCacheShardedManifest:
         with open(cache_path / "_manifest.json", "w", encoding="utf-8") as fh:
             json.dump(manifest, fh)
 
-        assert cache.has_cached_data("tpch", 1.0, DataFormat.PARQUET) is True
+        assert cache.get_cached_files("tpch", 1.0, DataFormat.PARQUET) is not None
 
     def test_has_cached_data_with_missing_shard(self, tmp_path):
         cache = DataCache(tmp_path)
@@ -229,7 +229,7 @@ class TestDataCacheShardedManifest:
         with open(cache_path / "_manifest.json", "w", encoding="utf-8") as fh:
             json.dump(manifest, fh)
 
-        assert cache.has_cached_data("tpch", 1.0, DataFormat.PARQUET) is False
+        assert cache.get_cached_files("tpch", 1.0, DataFormat.PARQUET) is None
 
     def test_get_cached_files_sharded(self, tmp_path):
         cache = DataCache(tmp_path)
@@ -284,7 +284,7 @@ class TestDataCacheShardedManifest:
         manifest_path = cache_path / "_manifest.json"
         manifest_path.write_text("not valid json")
 
-        assert cache.has_cached_data("tpch", 1.0, DataFormat.PARQUET) is False
+        assert cache.get_cached_files("tpch", 1.0, DataFormat.PARQUET) is None
 
 
 class TestDataCacheClearBranches:

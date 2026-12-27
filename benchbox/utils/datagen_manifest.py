@@ -7,8 +7,6 @@ import logging
 import re
 from collections.abc import Iterable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
-from contextvars import ContextVar
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -488,39 +486,9 @@ def summarise_manifest(manifest: dict[str, Any]) -> tuple[int, int]:
     return table_count, file_count
 
 
-_ManifestKey = tuple[int, int, int, int, int]
-_manifest_reads: ContextVar[dict[Path, tuple[_ManifestKey, dict[str, Any]]] | None] = ContextVar(
-    "manifest_reads", default=None
-)
-
-
-@contextmanager
-def manifest_read_scope() -> Iterator[None]:
-    if _manifest_reads.get() is not None:
-        yield
-        return
-    token = _manifest_reads.set({})
-    try:
-        yield
-    finally:
-        _manifest_reads.reset(token)
-
-
 def load_manifest(manifest_path: Path | CloudPath) -> dict[str, Any]:
-    reads = _manifest_reads.get()
-    if reads is None or not isinstance(manifest_path, Path) or manifest_path.name != MANIFEST_FILENAME:
-        with open(manifest_path, encoding="utf-8") as f:
-            return json.load(f)
-    path = manifest_path.absolute()
-    stat = path.stat()
-    key = stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
-    cached = reads.get(path)
-    if cached is not None and cached[0] == key:
-        return cached[1]
-    with path.open(encoding="utf-8") as f:
-        manifest = json.load(f)
-    reads[path] = key, manifest
-    return manifest
+    with open(manifest_path, encoding="utf-8") as f:
+        return json.load(f)
 
 
 def select_source_provenance(source: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
