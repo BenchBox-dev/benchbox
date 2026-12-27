@@ -33,7 +33,7 @@ class SparkSQLTPCDIHooks(ShadowPublicationHooks):
 
     def run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Rows:
         if parameters:
-            sql = bind_named_parameters(sql, parameters, sql_literal)
+            sql = bind_named_parameters(sql, parameters, sql_literal, backslash_escapes=True)
         return Rows(raw.sql(sql).collect())
 
     load_arrow = ShadowPublicationHooks.insert_arrow

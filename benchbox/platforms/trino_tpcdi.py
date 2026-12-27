@@ -86,7 +86,9 @@ class TrinoTPCDIHooks(ShadowPublicationHooks):
 
     def execute(self, connection: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Rows:
         cursor = unwrap(connection).cursor()
-        cursor.execute(bind_named_parameters(sql, parameters, sql_literal) if parameters else sql)
+        cursor.execute(
+            bind_named_parameters(sql, parameters, sql_literal, backslash_escapes=False) if parameters else sql
+        )
         return Rows(cursor.fetchall())
 
     def _require_load_settings(self, connection: Any) -> None:

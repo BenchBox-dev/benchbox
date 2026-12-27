@@ -104,7 +104,7 @@ def bind_named_parameters(
     parameters: Mapping[str, Any],
     literal: Callable[[Any], str] = sql_literal,
     *,
-    backslash_escapes: bool = False,
+    backslash_escapes: bool,
 ) -> str:
     token = _BACKSLASH_TOKEN if backslash_escapes else _TOKEN
     return token.sub(lambda match: literal(parameters[match[1]]) if match[1] else match[0], sql)
