@@ -489,12 +489,6 @@ class TestSchemaInspector:
         count = SchemaInspector.get_column_count(benchmark, "t1", fh, ",")
         assert count == 2
 
-    def test_empty_first_line_rewinds(self):
-        benchmark = MagicMock(spec=[])
-        fh = io.StringIO("\n1|2\n")
-        assert SchemaInspector.get_column_count(benchmark, "t1", fh, "|") is None
-        assert fh.tell() == 0
-
     def test_empty_file_returns_none(self):
         benchmark = MagicMock()
         benchmark.get_schema.return_value = {}

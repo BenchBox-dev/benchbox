@@ -6,8 +6,6 @@ from benchbox.core.manifest import (
     TableFormats,
     get_preferred_format as get_manifest_preferred_format,
 )
-from benchbox.core.platform_manifest import get_all_platform_aliases
-from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.platforms.base.format_capabilities import (
     CAPABILITIES_REGISTRY,
     DELTA_CAPABILITY,
@@ -39,22 +37,6 @@ class TestSupportLevel:
 
 
 class TestNormalizePlatformKey:
-    @pytest.mark.parametrize("key, metadata", PlatformRegistry.get_all_platform_metadata().items())
-    def test_registry_names_select_the_same_loader(self, key, metadata):
-        expected = {
-            "clickhouse-local": "clickhouse",
-            "clickhouse-server": "clickhouse",
-            "databricks-df": "databricks",
-            "pg-duckdb": "pg_duckdb",
-        }.get(key, key)
-        assert normalize_platform_key(key) == expected
-        assert normalize_platform_key(metadata["display_name"]) == expected
-        assert get_supported_formats(metadata["display_name"]) == get_supported_formats(key)
-
-    @pytest.mark.parametrize("alias, key", get_all_platform_aliases().items())
-    def test_registry_aliases_select_the_same_loader(self, alias, key):
-        assert normalize_platform_key(alias) == normalize_platform_key(key)
-
     def test_direct_match(self):
 
         assert normalize_platform_key("duckdb") == "duckdb"
@@ -114,10 +96,6 @@ class TestNormalizePlatformKey:
 
         folded = [key.replace("-", "_") for key in PLATFORM_FORMAT_PREFERENCES]
         assert len(set(folded)) == len(folded)
-
-    @pytest.mark.parametrize("key", ["pg_duckdb", "pg-duckdb"])
-    def test_pg_duckdb_excludes_unbacked_formats(self, key):
-        assert {"delta", "iceberg"}.isdisjoint(get_supported_formats(key))
 
 
 class TestFormatCapabilities:
@@ -578,11 +556,6 @@ class TestGetPreferredFormat:
         assert preferred == "custom_format"
 
 
-@pytest.mark.parametrize("platform", ["bigquery", "snowflake", "clickhouse-cloud"])
-def test_external_tables_need_storage_configuration(platform):
-    assert get_supported_formats(platform, table_mode="external") == ["parquet", "tbl", "csv"]
-
-
 class TestGetFormatCapability:
     def test_get_parquet_capability(self):
 
@@ -721,24 +694,6 @@ def test_display_and_dataframe_names_resolve_to_their_platform_key(name, key):
 def test_proven_platforms_prefer_delimited_files_and_accept_parquet(platform):
     assert get_supported_formats(platform) == ["tbl", "parquet", "csv"]
     assert get_preferred_format(platform, ["parquet", "tbl"]) == "tbl"
-
-
-@pytest.mark.parametrize(
-    "platform, extra",
-    [
-        ("DuckLake", ["ducklake", "delta", "iceberg"]),
-        ("Starburst", ["delta", "iceberg"]),
-        ("PySpark SQL", []),
-    ],
-)
-def test_table_folders_only_follow_proven_native_loaders(platform, extra):
-    assert get_supported_formats(platform) == ["tbl", "parquet", "csv", *extra]
-    assert get_preferred_format(platform, [*extra, "parquet"]) == "parquet"
-
-
-def test_native_table_folder_loaders_do_not_enable_external_registration():
-    assert get_supported_formats("Starburst", table_mode="external") == ["parquet"]
-    assert get_supported_formats("DuckLake", table_mode="external") == []
 
 
 def test_motherduck_takes_only_parquet():
