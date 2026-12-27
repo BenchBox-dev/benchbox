@@ -10,7 +10,17 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment if users see the change, required CI and hosted review."
   ],
-  "context": "Finding F13 and part of F14 of the external Vector Search review (vector-search-adversarial-review-20261226), checked by the implementing session. Gap 1 was confirmed with a probe, gap 2 by reading the code. The encoding half of F14 was fixed with the vector width change (PR #5444). The code was still the same on develop 07cd1c13fe on 2026-12-27. It is not one of the fixes the owner is holding 0.6.1 for.",
+  "acceptance_met": [
+    "Decision gate 1: run the current check over the retained untuned results. If the stricter rule would warn on two ordinary untuned runs that record no statements, keep 'same' for them and limit the change to a pair in which one side has recorded statements.",
+    "Decision gate 2: list the callers of PlatformComparison. If none shows or ranks results for a user, record that and drop gap 2.",
+    "Pass: recorded statements against a reused, failed or unrecorded run gives 'unknown', in either order.",
+    "Pass: PlatformComparison warns in the cases where benchbox compare warns, through the same function.",
+    "Fail: two ordinary untuned runs start to warn, or a warning changes an exit code or a regression verdict.",
+    "Guardrails: keep the owner's decision to warn and not refuse. Add no second set of rules and do not rewrite the decision function.",
+    "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
+    "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off."
+  ],
+  "context": "Finding F13 and part of F14 of the external Vector Search review (vector-search-adversarial-review-20261226), checked by the implementing session. Gap 1 was confirmed with a probe, gap 2 by reading the code. The encoding half of F14 was fixed with the vector width change (PR #5444). The code was still the same on develop 07cd1c13fe on 2026-12-27. It is not one of the fixes the owner is holding 0.6.1 for.\n\nPR #5469 at 2049454930. Checked 678 retained untuned results (2,271 same benchmark/scale/platform pairs; none retroactively warn). The pg_duckdb script presents PlatformComparison rankings and now prints its warnings. A query needs timings on both platforms to enter those metrics. 271 targeted tests passed, including either missing side and no shared timings. Await hosted verdict, CI and merge.",
   "description": "Gap 1: check_tuning_compatibility returns 'same' when both runs are in notuning mode and one of them has no usable record of its applied statements, for example because it reused a database or failed. A probe with recorded statements on one side and a reused run on the other gave 'same'. 'Unknown' would be accurate.\n\nGap 2: PlatformComparison in benchbox/core/analysis/comparison.py separates queries whose workload changed, but has no tuning check. Code that uses it directly gets no warning that benchbox compare would give.\n\nCode: benchbox/core/results/tuning_compatibility.py, benchbox/core/analysis/comparison.py.\n\nOutcome: both routes give the same tuning verdict, and missing evidence is never reported as equal.",
   "sessions": [
     {
@@ -20,6 +30,14 @@
       "op": "create",
       "op_id": "1171d28ebf8647a7a32151e6ecd861ba",
       "session_id": "e3502c05b00c403ead73cb12eb2a6600"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:35:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e9555cac561e4dee9ad8c732fe438677",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
