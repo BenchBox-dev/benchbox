@@ -10,7 +10,7 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment, required CI and hosted review, and the release session and the benchbox-site tracker have the exact new behavior and wording."
   ],
-  "context": "Found by the external adversarial review of the Vector Search work and checked by the implementing session on 2026-12-26.",
+  "context": "Found by the external adversarial review of the Vector Search work and checked by the implementing session on 2026-12-26.\n\n2026-12-27: in progress in PR #5444. No published result changes group: a content search of results-data on published-results and develop found no Vector Search result. Rows stored without a width are left out of rankings, trends and regression checks.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -24,7 +24,8 @@
   ],
   "description": "Problem: vector_search_count_tag in benchbox/core/results/query_workload_policy.py returns the same tag for every verified non-default width, so runs at width 384 and 1,536 can share a ranking, regression or Explorer group although they do different work. Confirmed by reading the code, not by a run. Related: _project/scripts/explorer_pipeline/pipeline.py puts workload tags into a URL without encoding them, and a literal + decodes to a space.",
   "links": [
-    "https://github.com/BenchBox-dev/BenchBox/pull/5317"
+    "https://github.com/BenchBox-dev/BenchBox/pull/5317",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5444"
   ],
   "sessions": [
     {
@@ -41,6 +42,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "3f7dfd6ae8734510b3de778e7e7592fa",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T02:51:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4a8c3309cfb748d699c0b1399dfada62",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
