@@ -296,8 +296,8 @@ def _verify_digests(ctx: click.Context, directory: Path) -> None:
         manifest = load_manifest(directory / MANIFEST_FILENAME)
         if not isinstance(manifest, dict) or not isinstance(manifest.get("tables"), dict):
             raise ValueError(f"{directory / MANIFEST_FILENAME} is not a datagen manifest")
-        require_verified_part_set(directory, manifest=manifest)
-        verify_file_digests(manifest, directory)
+        if not require_verified_part_set(directory, manifest=manifest, verify_digests=True):
+            verify_file_digests(manifest, directory)
     except (DatagenBackendError, OSError, ValueError, TypeError) as exc:
         console.print(f"[red]❌ {escape(str(exc))}[/red]")
         sys.exit(ExitCode.ERROR)

@@ -372,7 +372,9 @@ def _stamps_digest(stamps: list[tuple[str, bytes]]) -> str:
     return digest.hexdigest()
 
 
-def require_verified_part_set(output_dir: Path, *, manifest: dict[str, Any] | None = None) -> bool:
+def require_verified_part_set(
+    output_dir: Path, *, manifest: dict[str, Any] | None = None, verify_digests: bool = False
+) -> bool:
     if pending_replacement(output_dir):
         raise PartSetError("Interrupted part replacement: run replace-part-set --recover first")
     target = output_dir / MANIFEST_FILENAME
@@ -404,6 +406,8 @@ def require_verified_part_set(output_dir: Path, *, manifest: dict[str, Any] | No
     expected = _manifest_document(output_dir, records, record["stamps_digest"])
     if manifest != {**expected, "created_at": manifest.get("created_at")}:
         raise PartSetError("The stored manifest no longer matches its stamps; run --verify-parts")
+    if verify_digests:
+        _verify_stamped_digests(output_dir, records)
     return True
 
 
@@ -483,11 +487,15 @@ def _coverage_problems(stamps: list[tuple[Path, dict[str, Any]]], parts: int) ->
     return [] if len(stamps) == parts else ["Duplicate parts"]
 
 
+def _verify_stamped_digests(output_dir: Path, stamps: list[tuple[Path, dict[str, Any]]]) -> None:
+    entries = [{"path": entry["file"], "sha256": entry["sha256"]} for _, stamp in stamps for entry in stamp["files"]]
+    verify_file_digests({"tables": {"parts": entries}}, output_dir)
+
+
 def _file_problems(
     output_dir: Path, stamps: list[tuple[Path, dict[str, Any]]], *, hash_contents: bool = True
 ) -> list[str]:
     problems = []
-    entries = []
     for path, stamp in stamps:
         for entry in stamp["files"]:
             try:
@@ -502,11 +510,9 @@ def _file_problems(
                 output_dir, entry, hash_contents=hash_contents
             ):
                 problems.append(f"content mismatch: {entry['file']} no longer matches its write receipt")
-            if hash_contents and not stamp.get("table_format"):
-                entries.append({"path": entry["file"], "sha256": entry["sha256"]})
-    if entries and not problems and not any(stamp.get("table_format") for _, stamp in stamps):
+    if hash_contents and not problems and not any(stamp.get("table_format") for _, stamp in stamps):
         try:
-            verify_file_digests({"tables": {"parts": entries}}, output_dir)
+            _verify_stamped_digests(output_dir, stamps)
         except (OSError, ValueError) as exc:
             problems.append(f"content mismatch: {exc}")
     return problems
