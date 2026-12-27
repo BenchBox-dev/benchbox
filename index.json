@@ -71452,9 +71452,9 @@
     },
     "tpchavoc-stale-skip-check-20261226": {
       "claim": {
-        "expires_at": "2026-12-28T17:40:19Z",
-        "generation": "3910267c483f41139208da6997ce88f3",
-        "renewals": 0,
+        "expires_at": "2026-12-28T19:09:23Z",
+        "generation": "63fc7b3513c048e09b62f368181abd27",
+        "renewals": 1,
         "worker": "sqlglot-review-closeout"
       },
       "needs": [
