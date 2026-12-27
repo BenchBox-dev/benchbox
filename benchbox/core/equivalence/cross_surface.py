@@ -761,7 +761,7 @@ def find_cross_surface_divergences(
                     return
                 _validate_limited_result(validator, connection, sql, reference, candidate, query_id, order_by)
                 violation = _plan_order_violation(plan, candidate) if plan is not None else None
-                if violation is None and _BACKEND_FAMILIES.get(backend, backend) == "expression":
+                if violation is None:
                     violation = _float_for_decimal(reference, candidate)
                 if violation is not None:
                     raise ValidationError(f"Q{query_id}: {violation}")
