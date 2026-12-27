@@ -23,7 +23,7 @@ from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
 from benchbox.core.tpc_spec import min_streams_for_scale
 from benchbox.core.tpcdi.appendix import load_appendix_sql, receipt_sha256
 from benchbox.core.tpcdi.audit import audit_inventory, audit_statements
-from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, admitted_keys, profile_for, tpcdi_profiles
+from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, admitted_keys, profile_for
 from benchbox.core.tpcdi.reference_counts import DOWNSAMPLE_REFERENCES, NATIVE_SOURCE_DATA_SHA256, REFERENCE_SOURCES
 from benchbox.core.tpcdi.result_block import _etl_evidence
 from benchbox.core.tpcdi.sources.downsample import DOWNSAMPLER_VERSION, SOURCE_SCALE, TARGET_SCALES
@@ -135,27 +135,19 @@ def build_data(previous_path: Path = DATA_PATH, *, accept: bool = False) -> dict
             "clauses": {str(batch): clauses for batch, clauses in CLAUSES.items()},
         },
         "tpcdi_audit": {
-            "accepted_modification_sequences": {
+            "accepted_audit_receipts": {
                 tpcdi_evidence_key(*key): _accepted(
-                    previous_audit.get("accepted_modification_sequences"),
+                    previous_audit.get("accepted_audit_receipts"),
                     tpcdi_evidence_key(*key),
-                    list(profile.approved_modifications),
-                )
-                for key, profile in tpcdi_profiles().items()
-                if profile.admitted
-            },
-            "approved_modifications": {
-                tpcdi_evidence_key(*key): list(profile.approved_modifications)
-                for key, profile in tpcdi_profiles().items()
-                if profile.admitted
-            },
-            "executed_sql_sha256_by_platform": {
-                tpcdi_evidence_key(*key): _accepted(
-                    previous_audit.get("executed_sql_sha256_by_platform"),
-                    tpcdi_evidence_key(*key),
-                    receipt_sha256(_audit_statements(*key), profile_for(*key)),
+                    {
+                        "sql_sha256": receipt_sha256(_audit_statements(*key), profile_for(*key)),
+                        "modifications": list(profile_for(*key).approved_modifications),
+                    },
                 )
                 for key in admitted_keys()
+            },
+            "approved_modifications": {
+                tpcdi_evidence_key(*key): list(profile_for(*key).approved_modifications) for key in admitted_keys()
             },
             "roles_by_mode": {"sql": TPCDI_AUDIT_ROLE_SUT, "dataframe": TPCDI_AUDIT_ROLE_EXPORT},
             "sql_sha256": audit_appendix.stored_sha256,
