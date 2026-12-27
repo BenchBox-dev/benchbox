@@ -186,6 +186,15 @@
       "op": "update",
       "op_id": "44e89b77bed84673a960a7a505fda5c5",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "native-datagen-reuse",
+      "at": "2026-12-27T19:57:19Z",
+      "client": "omp-coding-agent",
+      "generation": "75b9f64d54d64d778593845a0045beea",
+      "op": "take",
+      "op_id": "f3a4487d5fd1396b7752df66e9bb2c07",
+      "session_id": "4683737ab0054d6da79d50ab8f7c7ab8"
     }
   ]
 }
