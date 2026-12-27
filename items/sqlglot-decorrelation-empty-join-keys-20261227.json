@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "The query above returns the same rows as the original on DuckDB with the optimizer on and off; the test fails before the fix.",
+    "Existing tests in test_benchbox_tpcdi_engines.py and test_benchbox_subqueries*.py pass on DuckDB, DataFusion and chDB.",
+    "BenchBox recorded translations and TPC-DI SQL are unchanged."
+  ],
+  "description": "Past its growth limits, decorrelate_aggregate_scalar_subqueries leaves an inner join out of a key query when its ON reads a subquery. If the joined table is empty, the original compares no keys, but the rewrite compares the keys of every outer row, and an implicit cast can raise. Proven on DuckDB with the optimizer on and off: o JOIN p ON p.v = (SELECT MAX(t.v) FROM t WHERE t.k = o.k), five sibling filters, p empty, text key abc against an integer. It raises on fork bd7ed7b5fc and after PR 299. No BenchBox statement reaches the limits. Options: filter the key query with an uncorrelated EXISTS (SELECT 1 FROM p), which is cheap but untested; or CROSS JOIN p, which works on DuckDB but costs outer rows times p rows. Gate: any change to shipped BenchBox SQL goes to the owner. Guardrails: limits unchanged, no new can-this-raise classifier, no skipped or loosened tests.",
+  "sessions": [
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T05:20:37Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "cde59add78fb4014bfeef36c1fefa00d",
+      "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
+    }
+  ]
+}
