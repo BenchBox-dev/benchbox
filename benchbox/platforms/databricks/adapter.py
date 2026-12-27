@@ -2672,7 +2672,7 @@ class DatabricksAdapter(PlatformAdapter):
                 filter_by=QueryFilter(statement_ids=wanted), include_metrics=True, max_results=len(wanted)
             )
             for info in response.res or []:
-                if getattr(info, "query_id", None) and ready(info):
+                if getattr(info, "query_id", None) and info.is_final and ready(info):
                     found[info.query_id] = info
             if all(statement_id in found for statement_id in wanted) or mono_time() + delay > deadline:
                 return found

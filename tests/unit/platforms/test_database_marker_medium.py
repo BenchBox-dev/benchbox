@@ -122,7 +122,7 @@ def test_duckdb_file_without_tables_but_with_user_objects_is_kept(tmp_path: Path
     path = tmp_path / "run.duckdb"
     _sql("duckdb", path, statement)
 
-    assert _adapter("duckdb", path)._may_delete_database(database_path=str(path)) is False
+    assert _adapter("duckdb", path).may_delete_database(database_path=str(path)) is False
 
 
 @pytest.mark.parametrize(
@@ -140,7 +140,7 @@ def test_chdb_folder_with_user_objects_outside_the_current_database_is_kept(
     path = _database_path("chdb", tmp_path)
     _sql("chdb", path, *statements)
 
-    assert _adapter("chdb", path)._may_delete_database(database_path=str(path)) is False
+    assert _adapter("chdb", path).may_delete_database(database_path=str(path)) is False
 
 
 def test_sqlite_marker_adds_nothing_to_the_catalog(tmp_path: Path) -> None:
@@ -151,7 +151,7 @@ def test_sqlite_marker_adds_nothing_to_the_catalog(tmp_path: Path) -> None:
 
     assert _sql("sqlite", path, "SELECT name FROM sqlite_master") == []
     _sql("sqlite", path, "CREATE TABLE orders (id INTEGER)")
-    assert _adapter("sqlite", path)._may_delete_database(database_path=str(path)) is True
+    assert _adapter("sqlite", path).may_delete_database(database_path=str(path)) is True
 
 
 @pytest.mark.parametrize("engine", ENGINES)
