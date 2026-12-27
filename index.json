@@ -64614,9 +64614,9 @@
     },
     "sqlglot-adoption-cloud-sql-evidence-20261227": {
       "claim": {
-        "expires_at": "2026-12-28T16:30:08Z",
-        "generation": "094e776cfe8d4379afa6114b2363cf66",
-        "renewals": 0,
+        "expires_at": "2026-12-28T17:40:11Z",
+        "generation": "8b9fe5909ad143089d0553f0fc2dad51",
+        "renewals": 1,
         "worker": "sqlglot-review-closeout"
       },
       "needs": [],
