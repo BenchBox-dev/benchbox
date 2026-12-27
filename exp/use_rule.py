@@ -11,7 +11,7 @@ def decoded(match):
     aggregate = "max" if function == "arg_max" else "min"
     extreme = f"{aggregate}({key}) OVER fifty_two_weeks"
     sign = "-" if function == "arg_max" else ""
-    return f"DATE '1800-01-01' + CAST((({sign}{extreme}) % 100000000 + 100000000) % 100000000 AS INTEGER)"
+    return f"DATE '1800-01-01' + CAST(MOD(MOD({sign}{extreme}, 100000000) + 100000000, 100000000) AS INTEGER)"
 
 
 def native_form(sql):
