@@ -4,6 +4,7 @@
     "A missing, empty or ignored listed file stops the load before any upload, table or view.",
     "Equal names in different folders and normal shards still load."
   ],
+  "closing_note": "#5427 merged as 7fb449760c42a13e27c2f15d3f8d63f4361e8c82 with approved head 58fc88fa60, CI and cloud preflight. Duplicate paths are refused before native, external or DataFrame loading; single sources, valid numbered and compressed shards, and disjoint multi-file sets load. Covered 1,365 focused tests including 20 with no system decoder and 750 more on the integrated PySpark and exact-path code.",
   "context": "Found while reviewing the abandoned fix/verified-external-readers worktree.\n\n2026-12-26 trace on develop 0fdb0f5cdc. No BenchBox source produces a repeated path: none in 172 existing manifests (511 multi-file tables) or 33 generated ones, after resolving symlinks. A user can cause it with an edited manifest: the CLI accepted one repeated entry, Polars and pandas loaded 20 rows instead of 10 with no error, and DuckDB stopped on the primary key. Without a key DuckDB doubles the rows, native and external. Shared by every adapter that uses DataSourceResolver.resolve, by parquet_loader_files (MotherDuck, Snowpark Connect) and by the DataFrame loader. Fix if kept: one path-only check called from those three places, about 20 lines plus tests, after PR 5396 merges.\n\n2026-12-27: PR 5427 is ready at local commit bbd4db400c, not pushed. Review findings D8 and D9 (a listed path read as a pattern on DuckDB) are settled only when PR 5424 is merged. Order: merge 5424, merge develop into fix/exact-source-lists, push, review, arm. fix/native-missing-sources (d3acd0122f) follows.\n\nIntegrated #5424 and bbd4db400c in #5427, pushed 7f88176ea3, and resolved the last outstanding review thread. 1,380 focused tests, changelog and comment policy passed. Awaiting fresh hosted review and CI. Missing-file protection outside the exact list resolver follows separately on fix/native-missing-sources.\n\nAfter integrating #5456, #5427 had approval and passed hosted checks on 08c026087a, but its own ten new DataFusion external load cases failed on both cloud preflight and the Linux VM without zstd. 07b0ff8b4c streams the gzip and zstd cases through Arrow. Checks: 1,361 focused passed, plus 16 DataFusion cases passed with PATH empty. Fresh cloud preflight and CI requested.",
   "decisions": [
     {
@@ -172,6 +173,15 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "5ba2ebcb286845d4a5ff38b0cda5d5e2",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-27T23:04:21Z",
+      "client": "omp-coding-agent",
+      "generation": "18aedba4dac347f7b1a089746e54b878",
+      "op": "finish",
+      "op_id": "f4ea2a85502746c281ba55529f983fc0",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
