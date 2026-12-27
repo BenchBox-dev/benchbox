@@ -190,6 +190,15 @@
       "op": "release",
       "op_id": "e1bf7b7706264c0ba3c86639b40e5617",
       "session_id": "520ffe6f33234bcc822a11a06f1d2376"
+    },
+    {
+      "actor": "native-datagen-adopt",
+      "at": "2026-12-27T22:00:59Z",
+      "client": "omp-coding-agent",
+      "generation": "c2f86faa5b2143359b7cfb9651c5bacf",
+      "op": "take",
+      "op_id": "d3d834791c928c73795c4a1b07ef6742",
+      "session_id": "7c5eeb503ee9464794e7fca2ab65e4ee"
     }
   ]
 }
