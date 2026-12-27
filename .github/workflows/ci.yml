@@ -1106,6 +1106,11 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve the tested base commit
+        id: merge-base
+        uses: ./.github/actions/tested-base
 
       - name: Set up Python 3.14
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -1180,6 +1185,12 @@ jobs:
             echo "Lowest available memory during the fast tests: ${min_mib} MiB of ${total_mib} MiB" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           exit "$status"
+
+      - name: Run local slow tests in changed files
+        timeout-minutes: 10
+        env:
+          TESTED_BASE: ${{ steps.merge-base.outputs.sha }}
+        run: uv run --frozen -- python -m scripts.changed_slow_tests "$TESTED_BASE"
 
       - name: Check fast-tier junit parses
         if: always()
