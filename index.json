@@ -74240,10 +74240,15 @@
       "title": "Label Q5 recall with the number of probes it was measured on"
     },
     "vector-search-adversarial-review-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T14:26:51Z",
+        "generation": "bc1b2532d0544fd599626a772963d850",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2fa596fbf18b3969b8e05d3e"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Review the merged Vector Search and follow-up work as a whole, and plan the fixes"
     },
     "vector-search-ann-failure-and-comparison-coverage": {
