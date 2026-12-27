@@ -40,6 +40,15 @@
       "op": "update",
       "op_id": "d129ec5474a74e2dbb4602b381a597b4",
       "session_id": "fbdd2ede24ef4291927b017f84cefe58"
+    },
+    {
+      "actor": "external-tables-native-sources",
+      "at": "2026-12-27T05:03:23Z",
+      "client": "omp-coding-agent",
+      "generation": "3605673cd92943cdabc6b882541cdda0",
+      "op": "take",
+      "op_id": "0626bf637bba45669935b07b73ffb845",
+      "session_id": "fbdd2ede24ef4291927b017f84cefe58"
     }
   ]
 }

@@ -49921,9 +49921,9 @@
     },
     "native-load-skips-missing-listed-files-20261226": {
       "claim": {
-        "expires_at": "2026-12-28T01:25:15Z",
-        "generation": "533e9b59e7ca45af962a3da5b05db933",
-        "renewals": 0,
+        "expires_at": "2026-12-28T05:03:23Z",
+        "generation": "3605673cd92943cdabc6b882541cdda0",
+        "renewals": 1,
         "worker": "external-tables-native-sources"
       },
       "needs": [
