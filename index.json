@@ -74243,7 +74243,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Review the merged Vector Search and follow-up work as a whole, and plan the fixes"
     },
     "vector-search-ann-failure-and-comparison-coverage": {
