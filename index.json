@@ -70848,15 +70848,10 @@
       "title": "Make the weekly TPC-DS SF1 qualification report flag only new printed-answer mismatches"
     },
     "tpcds-qualification-independent-replay-20261222": {
-      "claim": {
-        "expires_at": "2026-12-28T18:02:40Z",
-        "generation": "0687d19041b34803b4212c672939f5bb",
-        "renewals": 0,
-        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Verify TPC-DS qualification passes by independent replay"
     },
     "tpcds-qualification-q17-malformed-answer": {

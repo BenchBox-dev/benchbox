@@ -8,6 +8,7 @@
   "acceptance_met": [
     "The first natural Sunday qualification after merge is recorded: Polars and DataFusion pass on all statements and pandas stays not_qualified by the memory guard."
   ],
+  "closing_note": "Merged #5233 (bf431ddc89). Natural Sunday run 52148454315 at b86157249079 included this change. Artifact 17991936212: exactly 103/103 distinct expected query IDs and passes each for Polars and DataFusion, same input hash map, one matching engine result each, pandas guarded at zero of 103 with measured 9684066304 bytes above 9663676416. Summary with private replay and row cleanup both successful before upload. No private row artifact.",
   "context": "Owner decision 2026-12-22: evidence=two_prs; this is the second PR. Earlier owner decision 3: verify producer evidence; keep result rows private to the runner and delete them after verification.\n\n2026-12-22 review: no dependency on the Trunk UAT port; they change different files and can merge in either order. If both touch a shared file, the second to merge rebases.\n\n2026-12-22: PR #5233. The first version was rejected by independent review because it reused the worker's tie rule and tables; the second passed (about 3,450 corruptions, one accepted, which looks like a legitimate tie). SF 1 local: 206 of 206 executions pass, about 10 s and 1.7 GiB. Printed-answer classification stays with the worker; verifier-limit-tie-rule-20261222 covers its tie rule.\n\nPR #5233 merged 2026-12-23 as bf431ddc89. Remaining: record the first scheduled Sunday run (2026-12-27 12:00 UTC).",
   "decisions": [
     {
@@ -78,6 +79,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7d40051000674f70a64a047e6772dd37",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-27T18:02:52Z",
+      "client": "omp-coding-agent",
+      "generation": "0687d19041b34803b4212c672939f5bb",
+      "op": "finish",
+      "op_id": "e45bc004b1f047a786aa520dba7a00af",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
