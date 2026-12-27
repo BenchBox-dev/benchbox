@@ -492,7 +492,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("PostgreSQL connection")
 
-        self.handle_existing_database(**connection_config)
+        self.handle_existing_database()
 
         if not self.check_server_database_exists():
             self._create_database()

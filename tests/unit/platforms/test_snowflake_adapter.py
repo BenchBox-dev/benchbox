@@ -1801,15 +1801,15 @@ class TestSnowflakeGetExistingTables:
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchall.return_value = [
-            ("2024-01-01", "LINEITEM", "DB", "PUBLIC", "TABLE"),
-            ("2024-01-01", "ORDERS", "DB", "PUBLIC", "TABLE"),
-            ("2024-01-01", "CUSTOMER", "DB", "PUBLIC", "TABLE"),
+            ("LINEITEM",),
+            ("ORDERS",),
+            ("CUSTOMER",),
         ]
 
         result = adapter._get_existing_tables(mock_connection)
 
         assert result == ["lineitem", "orders", "customer"]
-        mock_cursor.execute.assert_called_once_with("SHOW TABLES")
+        assert "table_schema = CURRENT_SCHEMA()" in mock_cursor.execute.call_args.args[0]
 
     @patch("benchbox.platforms.snowflake.snowflake")
     def test_a_failed_listing_is_not_an_empty_schema(self, mock_snowflake):
@@ -1831,8 +1831,8 @@ class TestSnowflakeValidateDataIntegrity:
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchall.return_value = [
-            ("2024-01-01", "LINEITEM", "DB", "PUBLIC"),
-            ("2024-01-01", "ORDERS", "DB", "PUBLIC"),
+            ("LINEITEM",),
+            ("ORDERS",),
         ]
         mock_cursor.fetchone.return_value = (1,)
 
@@ -1854,7 +1854,7 @@ class TestSnowflakeValidateDataIntegrity:
         mock_connection = Mock()
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
-        mock_cursor.fetchall.return_value = [("2024-01-01", "call_center", "DB", "PUBLIC")]
+        mock_cursor.fetchall.return_value = [("call_center",)]
         mock_cursor.fetchone.return_value = (1,)
 
         status, details = adapter._validate_data_integrity(Mock(), mock_connection, {"CALL_CENTER": 100})

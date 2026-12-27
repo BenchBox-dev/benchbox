@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.databricks import DatabricksAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -55,9 +56,17 @@ def test_reset_truncates_only_this_benchmarks_tables_and_never_drops(adapter):
         "SHOW TABLES IN cat.sch",
         "TRUNCATE TABLE cat.sch.`orders`",
         "TRUNCATE TABLE cat.sch.`lineitem`",
-        "TRUNCATE TABLE cat.sch.`benchbox_tuning_metadata`",
+        TuningMetadataManager(adapter).forget_tunings_sql("cat.sch.`benchbox_tuning_metadata`"),
     ]
     connection.close.assert_called_once()
+
+
+def test_reset_clears_the_tuning_records_when_no_other_table_remains(adapter):
+    connection, executed = _connection([("sch", "orders", False), ("sch", "benchbox_tuning_metadata", False)])
+    with patch.object(adapter, "_create_admin_connection", return_value=connection):
+        adapter.reset_database_in_place(catalog="cat", schema="sch")
+
+    assert executed[-1] == "TRUNCATE TABLE cat.sch.`benchbox_tuning_metadata`"
 
 
 def test_reset_raises_when_a_table_cannot_be_truncated(adapter):
@@ -152,8 +161,8 @@ def test_only_a_marked_schema_is_reset_and_other_tables_are_kept(adapter, marker
                 adapter._remove_database(False, "", catalog="cat", schema="sch")
 
     emptied = [sql for sql in executed if not sql.startswith("SHOW")]
-    expected = ["TRUNCATE TABLE cat.sch.`orders`", "TRUNCATE TABLE cat.sch.`benchbox_tuning_metadata`"]
-    assert emptied == (expected if marker else [])
+    records = TuningMetadataManager(adapter).forget_tunings_sql("cat.sch.`benchbox_tuning_metadata`")
+    assert emptied == (["TRUNCATE TABLE cat.sch.`orders`", records] if marker else [])
 
 
 def test_a_new_catalog_is_created_and_selected_before_the_marker(adapter):

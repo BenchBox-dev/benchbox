@@ -993,7 +993,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
     def check_server_database_exists(self, **connection_config) -> bool:
         try:
-            connection = self._create_admin_connection()
+            connection = self._create_admin_connection(**connection_config)
             cursor = connection.cursor()
 
             database = connection_config.get("database", self.database)
@@ -1024,12 +1024,14 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)
 
-        if not self.check_server_database_exists(database=database):
+        if not self.check_server_database_exists(**{**connection_config, "database": database}):
             self.log_verbose(f"Database {database} does not exist - nothing to drop")
             return
 
         try:
-            connection = self._create_admin_connection(connect_timeout=self._long_running_timeout())
+            connection = self._create_admin_connection(
+                **{**connection_config, "connect_timeout": self._long_running_timeout()}
+            )
             connection.autocommit = True
 
             cursor = connection.cursor()
@@ -1104,13 +1106,13 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         target_database = params.get("database")
 
         if self.table_mode != "external" and not self.database_was_reused:
-            database_exists = self.check_server_database_exists(database=target_database)
+            database_exists = self.check_server_database_exists(**{**connection_config, "database": target_database})
 
             if not database_exists:
                 self.log_verbose(f"Creating database: {target_database}")
 
                 try:
-                    admin_conn = self._create_admin_connection()
+                    admin_conn = self._create_admin_connection(**connection_config)
                     admin_conn.autocommit = True
                     admin_cursor = admin_conn.cursor()
 

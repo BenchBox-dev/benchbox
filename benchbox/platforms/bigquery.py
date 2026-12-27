@@ -779,7 +779,9 @@ class BigQueryAdapter(PlatformAdapter):
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("BigQuery connection")
 
-        self.handle_existing_database(**connection_config)
+        self.handle_existing_database(
+            **{key: value for key, value in connection_config.items() if key not in ("dataset", "project_id")}
+        )
 
         params = self._get_connection_params(**connection_config)
         self.log_very_verbose(
