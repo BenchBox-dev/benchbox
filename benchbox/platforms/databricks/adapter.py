@@ -36,6 +36,7 @@ from benchbox.core.gateway import UNKNOWN_GATEWAY_ENGINE
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.upload_validation import UploadValidationEngine
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
+from benchbox.platforms.base.dataset_upload import require_source_files
 from benchbox.platforms.base.remote_work import StartedRemoteWork, cancel_cursor_query
 from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata, with_canonical_compute
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
@@ -1949,6 +1950,13 @@ class DatabricksAdapter(PlatformAdapter):
             return len(parts) >= 5
 
         if data_is_local and stage_root.startswith("dbfs:/Volumes/") and _is_complete_uc_volume_path(stage_root):
+            local_files = {
+                table: [Path(p) for p in self._normalize_table_file_inputs(listed) if not self._is_cloud_uri(str(p))]
+                for table, listed in data_files.items()
+            }
+            if any(path.exists() for paths in local_files.values() for path in paths):
+                for table, paths in local_files.items():
+                    require_source_files(table, paths)
             self.log_verbose(f"Uploading local data to UC Volume: {stage_root}")
             self._ensure_uc_volume_exists(stage_root, connection)
             force_upload = getattr(self, "force_upload", False)

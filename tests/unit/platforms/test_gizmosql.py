@@ -1236,15 +1236,6 @@ class TestLoading:
         with pytest.raises(GizmoSQLLoadError, match="alpha"):
             adapter.load_data(StubBenchmark(tables={"alpha": [bad]}), connection, tmp_path)
 
-    def test_missing_data_files_are_skipped_with_zero_rows(self, server, driver, tmp_path):
-        adapter = make_adapter()
-        connection = adapter.create_connection()
-
-        stats, _, _ = adapter.load_data(StubBenchmark(tables={"alpha": [tmp_path / "gone.tbl"]}), connection, tmp_path)
-
-        assert stats == {"alpha": 0}
-        assert server.ingested == {}
-
     def test_dry_run_load_captures_without_ingesting(self, server, tmp_path):
         adapter = make_adapter(dry_run=True)
         adapter.enable_dry_run()

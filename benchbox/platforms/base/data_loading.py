@@ -25,8 +25,10 @@ from typing import Any, Protocol
 
 from benchbox.core.loaded_tables import is_data_loading_skipped
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata, partition_files_by_header
+from benchbox.platforms.base.dataset_upload import require_source_files
 from benchbox.platforms.base.format_capabilities import normalize_platform_key
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, compute_entry_size, get_table_files
 from benchbox.utils.duckdb_extensions import fetch_duckdb_arrow_table, finish_unfinished_result
 from benchbox.utils.file_format import (
@@ -614,6 +616,17 @@ class DataSourceResolver:
         return DataSource(source_type="parquet_loader", tables=tables) if tables else None
 
     def resolve(self, benchmark: Any, data_dir: Path) -> DataSource | None:
+        source = self.locate(benchmark, data_dir)
+        platform = str(self._manifest_source._platform_name or "").strip().lower()
+        if source is not None and self._manifest_source._table_mode != "external" and platform != "databricks":
+            for table, paths in source.tables.items():
+                listed = self._normalize_paths(paths)
+                if platform == "bigquery":
+                    listed = [path for path in listed if not is_cloud_path(path)]
+                require_source_files(table, listed)
+        return source
+
+    def locate(self, benchmark: Any, data_dir: Path) -> DataSource | None:
         source = self._parquet_loader_source(benchmark, data_dir)
         for provider in self.providers:
             if source:

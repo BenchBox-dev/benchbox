@@ -45,7 +45,12 @@ from benchbox.utils.printing import emit
 from ..utils.dependencies import check_platform_dependencies, get_dependency_error_message
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.data_loading import NO_BENCHMARK, DataSource, resolve_adapter_data_source, resolve_csv_dialect
-from .base.dataset_upload import refuse_ignored_sources, table_source_files, upload_benchmark_tables
+from .base.dataset_upload import (
+    refuse_ignored_sources,
+    require_source_files,
+    table_source_files,
+    upload_benchmark_tables,
+)
 from .base.runtime_metadata import build_default_normalized_result_metadata
 
 try:
@@ -1398,6 +1403,9 @@ class BigQueryAdapter(PlatformAdapter):
 
         if not isinstance(data_source, DataSource):
             data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
+
+        for table_name, file_paths in data_source.tables.items():
+            require_source_files(table_name, [Path(path) for path in self._ensure_file_list(file_paths)])
 
         for table_name, file_paths in data_source.tables.items():
             valid_files_any = self._filter_valid_files(file_paths, allow_cloud=False)

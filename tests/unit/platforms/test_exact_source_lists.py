@@ -437,12 +437,6 @@ def test_a_manifest_source_list_with_a_repeated_path_is_refused(tmp_path: Path) 
         benchmark._resolve_aggregate_source_path("orders", MagicMock(platform_name="pandas"), tmp_path, None)
 
 
-def test_native_mode_reads_an_empty_text_shard(tmp_path: Path) -> None:
-    paths = [_text(tmp_path / "orders.tbl.1", "1\n2\n"), _text(tmp_path / "orders.tbl.2", "")]
-
-    assert _load_locally("duckdb", "native", paths, tmp_path) == {"orders": 2}
-
-
 def test_a_folder_file_matching_two_patterns_is_read_once(tmp_path: Path) -> None:
     folder = tmp_path / "orders"
     folder.mkdir()

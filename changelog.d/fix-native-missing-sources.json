@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Native and DataFrame loads now stop when a listed source file is missing or empty, naming the table and the file, before anything is uploaded or loaded. Many platforms, including Athena, BigQuery, ClickHouse Cloud, Databricks, InfluxDB, Polars, Redshift, Snowflake and Synapse, skipped the file and reported a successful load with fewer rows.",
+      "details": [
+        "A zero-byte text file counts as empty and is refused. Parquet files without rows still load.",
+        "Databricks still loads files that are already staged when none of the listed files are on this machine."
+      ]
+    }
+  ]
+}

@@ -763,32 +763,6 @@ class TestDuckDBAdapter:
                     file_path.unlink()
 
     @patch("benchbox.platforms.duckdb.duckdb")
-    def test_load_data_empty_files(self, mock_duckdb):
-        mock_connection = Mock()
-        mock_connection.execute.return_value.fetchall.return_value = [("id",)]
-        mock_connection.execute.return_value.fetchone.return_value = [0]
-        mock_duckdb.connect.return_value = mock_connection
-
-        mock_benchmark = Mock()
-
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".tbl", delete=False, encoding="utf-8") as f:
-            pass
-        temp_path = Path(f.name)
-
-        try:
-            mock_benchmark.tables = {"empty_table": str(temp_path)}
-            mock_benchmark.get_table_loading_order.return_value = ["empty_table"]
-
-            adapter = DuckDBAdapter()
-
-            table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_connection, Path("/tmp"))
-
-            assert table_stats["empty_table"] == 0
-
-        finally:
-            temp_path.unlink()
-
-    @patch("benchbox.platforms.duckdb.duckdb")
     def test_load_data_with_sharded_zstd_files(self, mock_duckdb):
         mock_connection = Mock()
         pragma_r = Mock()

@@ -567,28 +567,6 @@ class TestLoadDataInsertBranches:
         assert table_stats["big_table"] == 600
         assert mock_cursor.executemany.call_count >= 2
 
-    def test_empty_file_is_skipped(self):
-        adapter = _make_core_adapter()
-
-        mock_conn = Mock()
-        mock_cursor = Mock()
-        mock_conn.cursor.return_value = mock_cursor
-
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".csv", delete=False, encoding="utf-8") as f:
-            f.write("")
-            tmp_path = Path(f.name)
-
-        try:
-            mock_benchmark = Mock()
-            mock_benchmark.tables = {"empty_table": str(tmp_path)}
-
-            table_stats, _, _ = adapter._load_data_via_insert(mock_benchmark, mock_conn, Path("/tmp"))
-        finally:
-            tmp_path.unlink()
-
-        assert table_stats["empty_table"] == 0
-        mock_cursor.executemany.assert_not_called()
-
     def test_column_count_mismatch_raises(self):
         adapter = _make_core_adapter()
 

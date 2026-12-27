@@ -1071,8 +1071,8 @@ class SnowflakeAdapter(PlatformAdapter):
             self.log_very_verbose(f"Setting query tag: {self.query_tag}_data_loading")
             cursor.execute(f"ALTER SESSION SET QUERY_TAG = '{self.query_tag}_data_loading'")
 
-            self._create_load_file_formats(cursor)
             data_source = self._resolve_data_files(benchmark, data_dir)
+            self._create_load_file_formats(cursor)
 
             def load_one(table_name: str, valid_files: list[Path]) -> int:
                 return self._load_table_from_stage(

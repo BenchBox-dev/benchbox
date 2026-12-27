@@ -622,7 +622,7 @@ def _resolve_loader_source(
             platform_config=platform_config,
             requested_format=config_options.get("table_format"),
         )
-        return resolver.resolve(benchmark, data_dir)
+        return resolver.locate(benchmark, data_dir)
     except Exception as exc:
         logger.debug("could not resolve the files the platform loads: %s", exc)
         return None
