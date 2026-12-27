@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from benchbox.core.benchmark_registry import list_benchmark_ids
 from scripts import sqlglot_delivery as delivery
 from scripts.sqlglot_delivery import DeliveryError
 from scripts.sync_sqlglot_runtime import adopt_wheel
@@ -1750,10 +1751,14 @@ def adoption_translating(world: World, *changes: delivery.TranslationChange) -> 
 
 def test_a_changed_translation_ci_never_executes_is_held_and_named_until_the_owner_clears_it(world: World) -> None:
     pull = adoption_translating(
-        world, translation_change("bigquery", "tpchavoc", "18_v10"), translation_change("duckdb", "tpch", "1")
+        world,
+        translation_change("bigquery", "tpchavoc", "18_v10"),
+        translation_change("duckdb", "clickbench", "2"),
+        translation_change("duckdb", "tpch", "1"),
     )
     section = pull["body"].split(delivery.EVIDENCE_HEADING)[1].split(delivery.TRANSLATION_HEADING)[0]
-    assert "- `bigquery` / `tpchavoc` / `18_v10`" in section and "`duckdb` / `tpch` / `1`" not in section
+    assert "- `bigquery` / `tpchavoc` / `18_v10`" in section and "- `duckdb` / `clickbench` / `2`" in section
+    assert "`duckdb` / `tpch` / `1`" not in section
     world.api.mutations.clear()
     runner = FakeRunner()
     assert arm(world, runner, dry_run=True)[0]["outcome"] == "not-armed" and not world.api.mutations
@@ -1781,6 +1786,10 @@ def test_an_adoption_changing_only_sql_ci_executes_still_arms(world: World, plat
     assert delivery.EVIDENCE_HEADING not in pull["body"]
     assert arm(world, FakeRunner())[0]["outcome"] == "armed"
     assert not world.api.mutations
+
+
+def test_every_benchmark_the_execution_gate_runs_is_named_as_the_translation_report_names_it() -> None:
+    assert set(delivery.DEFAULT_BENCHMARKS) <= set(list_benchmark_ids())
 
 
 def test_the_hold_label_blocks_arming(published: World) -> None:

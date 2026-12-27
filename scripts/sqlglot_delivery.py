@@ -22,6 +22,7 @@ from typing import Any, Protocol
 from scripts import gh_transient
 from scripts.sql_execution_gate import translation_report
 from scripts.sql_execution_gate.engines import ENGINE_CLASSES
+from scripts.sql_execution_gate.gate import DEFAULT_BENCHMARKS
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = Path(".github/sqlglot-delivery.json")
@@ -763,7 +764,11 @@ def corpus_changes(
 
 
 def render_unexecuted_changes(changes: Sequence[TranslationChange]) -> str:
-    unexecuted = [change for change in changes if EXECUTED_PLATFORMS.isdisjoint(change["platform"].split(","))]
+    unexecuted = [
+        change
+        for change in changes
+        if change["benchmark"] not in DEFAULT_BENCHMARKS or EXECUTED_PLATFORMS.isdisjoint(change["platform"].split(","))
+    ]
     if not unexecuted:
         return ""
     listed = "".join(
@@ -774,8 +779,9 @@ def render_unexecuted_changes(changes: Sequence[TranslationChange]) -> str:
         listed += f"\n- {len(unexecuted) - MAX_LISTED_CASES} more, all listed in `{TRANSLATION_FILE}`"
     return (
         f"{EVIDENCE_HEADING}\n\n"
-        f"CI executes translated SQL only on {', '.join(sorted(EXECUTED_PLATFORMS))}. These changed translations run "
-        f"on none of them, so the automation applies the `{HOLD_LABEL}` hold instead of arming this pull request. "
+        f"CI executes translated SQL on this pull request only for {', '.join(DEFAULT_BENCHMARKS)} on "
+        f"{', '.join(sorted(EXECUTED_PLATFORMS))}. It does not execute these changed translations, so the automation "
+        f"applies the `{HOLD_LABEL}` hold instead of arming. "
         "The owner clears it: comment here with the evidence for these queries, saying whether it is a dry run "
         "(the SQL is accepted) or a live result (the rows were checked), then remove the label and run "
         "`make pr-arm PR=<number>`. Do not edit this description."
@@ -1541,7 +1547,7 @@ def arm(
         if f"\n{EVIDENCE_HEADING}\n" in live["body"]:
             if not dry_run:
                 api.request("POST", f"repos/{repo}/issues/{item.number}/labels", body={"labels": [HOLD_LABEL]})
-            reason = f"changed SQL that no CI job executes needs evidence; the {HOLD_LABEL} hold applies"
+            reason = f"changed SQL that CI does not execute needs evidence; the {HOLD_LABEL} hold applies"
             results.append({**entry, "outcome": "not-armed", "reason": reason})
             continue
         if dry_run:

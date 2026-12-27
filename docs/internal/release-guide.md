@@ -1452,17 +1452,20 @@ state `current` in about a minute.
   dispatches the workflow with `retry`, which uses a fresh
   `chore/sqlglot-<version>-retryN` branch. A pair whose adoption merged and was
   reverted is never proposed again.
-- **Execution evidence hold.** A changed, added or removed translation for a
-  platform whose SQL CI does not execute on the adoption pull request keeps
-  that pull request from arming. The executed platforms are the engines of the
-  SQL execution evidence gate (`ENGINE_CLASSES` in
-  `scripts/sql_execution_gate/engines.py`: DataFusion, DuckDB, PostgreSQL and
-  SQLite). The live jobs in `docker-integration.yml` do not count: an adoption
-  does not trigger them before merge, and their scheduled runs cover only part
-  of the translated queries. Platforms that share one translation path count as
-  executed when any of them is. The rule is per platform, not per benchmark.
-  The pull request body lists the queries under "Execution evidence required",
-  and arm applies `no-auto-merge`.
+- **Execution evidence hold.** A changed, added or removed translation that CI
+  does not execute on the adoption pull request keeps that pull request from
+  arming. A translation counts as executed only when the SQL execution evidence
+  gate runs both its benchmark (`DEFAULT_BENCHMARKS` in
+  `scripts/sql_execution_gate/gate.py`: TPC-H, TPC-DS and TPC-Havoc) and its
+  platform (`ENGINE_CLASSES` in `scripts/sql_execution_gate/engines.py`:
+  DataFusion, DuckDB, PostgreSQL and SQLite). The gate skips no query by
+  engine, so the rule stops at benchmark level: a query that
+  `expected_differences.json` records as failing on an engine still counts as
+  executed. The nightly TPC-DS OBT gate and the live jobs in
+  `docker-integration.yml` do not count, because an adoption does not trigger
+  them before merge. Platforms that share one translation path count as
+  executed when any of them is. The pull request body lists the queries under
+  "Execution evidence required", and arm applies `no-auto-merge`.
   The owner clears the hold: post the evidence as a pull request comment (do
   not edit the body, which disowns the pull request), saying whether it is a
   dry run, which shows only that the SQL is accepted, or a live result with
