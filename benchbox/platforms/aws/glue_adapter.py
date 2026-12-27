@@ -25,6 +25,7 @@ if TYPE_CHECKING:
         UnifiedTuningConfiguration,
     )
 
+from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.cloud_spark import (
@@ -70,6 +71,20 @@ _HIVE_TYPES = {
     "large_string": "string",
     "binary": "binary",
 }
+
+
+def _refuse_missing_columns(benchmark: Any, table: str, files: list[Path]) -> None:
+    import pyarrow.parquet as pq
+
+    declared = get_benchmark_schema_columns(benchmark).get(table.lower(), [])
+    for path in files:
+        stored = {name.lower() for name in pq.read_schema(path).names}
+        missing = [column["name"] for column in declared if column["name"].lower() not in stored]
+        if missing:
+            raise ConfigurationError(
+                f"Table {table}: Parquet file {path.name} lacks benchmark column(s) {', '.join(missing)}, "
+                "so queries on them would fail."
+            )
 
 
 def _parquet_catalog_columns(path: Path) -> list[dict[str, str]]:
@@ -317,9 +332,10 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
 
     @staticmethod
     def _source_columns(benchmark: Any, table: str, file_format: str, files: list[Path]) -> list[dict[str, str]]:
-        parquet = next((path for path in files if path.suffix == ".parquet"), None)
-        if parquet is not None:
-            return _parquet_catalog_columns(parquet)
+        parquet_files = [path for path in files if path.suffix == ".parquet"]
+        if parquet_files:
+            _refuse_missing_columns(benchmark, table, parquet_files)
+            return _parquet_catalog_columns(parquet_files[0])
         if file_format.lower() != "csv":
             raise ConfigurationError(
                 f"No Parquet file for table {table} (found {files[0].name}), so AWS Glue could not query it. "
