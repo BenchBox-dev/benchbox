@@ -6,6 +6,7 @@
     "Every changed engine passes SF3 with 258 of 258 and all 20 tables equal to DuckDB, and its published result is replaced.",
     "No engine setting only for TPC-DI is added without the owner approving it."
   ],
+  "context": "SF1 experiments, one sample unless stated. Audit joins made hashable (run 52030033993): PostgreSQL 942 to 180 s, Databend 683 to 17 s, same rows; the cause is IS NOT DISTINCT FROM in decorrelate_aggregate_scalar_subqueries. Market history on PostgreSQL, three rounds (branch exp/tpcdi-market-history): 213 to 6.6 s with a frame split by month, diff 0. Next: fork rules, then SF3 proof.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -41,6 +42,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0fad64b1b0ea51b4753e6c343f77a4d0",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-27T02:33:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "29ad0335cafa4d439401325a69492836",
       "session_id": "6d1604c3732f4728acecf0307647b785"
     }
   ]
