@@ -5,19 +5,15 @@ on:
 permissions:
   contents: read
   packages: read
+env:
+  BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+  BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
+  EVIDENCE: ${{ github.workspace }}/evidence
+  BENCHBOX_DATA_DIR: ${{ github.workspace }}/evidence
 jobs:
-  ab:
-    name: market history A/B
+  postgresql:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
-    env:
-      MODE: ab
-      ENGINE: postgresql
-      LABELS: C1 B1 A1 C2 B2 A2
-      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
-      BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
-      EVIDENCE: ${{ github.workspace }}/evidence
-      BENCHBOX_DATA_DIR: ${{ github.workspace }}/evidence
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -27,29 +23,145 @@ jobs:
       - run: |
           set -euo pipefail
           uv sync
-          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras "$ENGINE")"
+          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras postgresql)"
           uv sync "${extras[@]}"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
           uv run --no-sync python scripts/generate_corpus_rule_data.py --accept
       - uses: ./.github/actions/tpcdi-engine
         with:
-          engine: ${{ env.ENGINE }}
+          engine: postgresql
           token: ${{ secrets.GITHUB_TOKEN }}
-      - run: |
-          set -euo pipefail
-          if [ "$MODE" = probe ]; then
-            uv run --no-sync python exp/probe.py starrocks
-            docker compose -f docker/starrocks/docker-compose.yml down -v
-            docker compose -f docker/doris/docker-compose.yml up -d --wait --wait-timeout 600
-            uv run --no-sync python exp/probe.py doris
-          else
-            bash exp/ab.sh "$ENGINE" 3
-          fi
-      - if: always()
+      - name: sf0.01-reference
+        run: bash exp/ab.sh postgresql 0.01 reference
+      - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: exp-${{ env.ENGINE }}-sf3
+          name: sf0.01-reference
           path: |
-            evidence/*/*/run.log
-            evidence/*/*/results
+            evidence/sf0.01/reference/*/*.log
+            evidence/sf0.01/reference/*/results
+      - name: sf0.01-C0
+        run: bash exp/ab.sh postgresql 0.01 C0
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sf0.01-C0
+          path: |
+            evidence/sf0.01/C0/*/*.log
+            evidence/sf0.01/C0/*/results
+      - name: sf0.01-B0
+        id: gate_b
+        if: ${{ !cancelled() }}
+        run: bash exp/ab.sh postgresql 0.01 B0
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sf0.01-B0
+          path: |
+            evidence/sf0.01/B0/*/*.log
+            evidence/sf0.01/B0/*/results
+      - name: sf3-reference
+        if: ${{ !cancelled() }}
+        run: bash exp/ab.sh postgresql 3 reference
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sf3-reference
+          path: |
+            evidence/sf3/reference/*/*.log
+            evidence/sf3/reference/*/results
+      - name: sf3-C1
+        if: ${{ !cancelled() && steps.gate_c.outcome == 'success' }}
+        run: bash exp/ab.sh postgresql 3 C1
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sf3-C1
+          path: |
+            evidence/sf3/C1/*/*.log
+            evidence/sf3/C1/*/results
+      - name: sf3-B1
+        if: ${{ !cancelled() && steps.gate_b.outcome == 'success' }}
+        run: bash exp/ab.sh postgresql 3 B1
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sf3-B1
+          path: |
+            evidence/sf3/B1/*/*.log
+            evidence/sf3/B1/*/results
+      - name: sf3-C2
+        if: ${{ !cancelled() && steps.gate_c.outcome == 'success' }}
+        run: bash exp/ab.sh postgresql 3 C2
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sf3-C2
+          path: |
+            evidence/sf3/C2/*/*.log
+            evidence/sf3/C2/*/results
+      - name: sf3-B2
+        if: ${{ !cancelled() && steps.gate_b.outcome == 'success' }}
+        run: bash exp/ab.sh postgresql 3 B2
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sf3-B2
+          path: |
+            evidence/sf3/B2/*/*.log
+            evidence/sf3/B2/*/results
+      - name: sf3-A1
+        if: ${{ !cancelled() }}
+        run: bash exp/ab.sh postgresql 3 A1
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sf3-A1
+          path: |
+            evidence/sf3/A1/*/*.log
+            evidence/sf3/A1/*/results
+  probe:
+    needs: postgresql
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - run: |
+          set -euo pipefail
+          uv sync
+          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras starrocks)"
+          uv sync "${extras[@]}"
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
+          uv pip install -r "$RUNNER_TEMP/di-engines.txt"
+          uv run --no-sync python scripts/generate_corpus_rule_data.py --accept
+      - uses: ./.github/actions/tpcdi-engine
+        with:
+          engine: starrocks
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: starrocks
+        run: uv run --no-sync python exp/probe.py starrocks | tee probe-starrocks.log
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: probe-starrocks
+          path: |
+            probe-starrocks.log
+      - name: doris
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          docker compose -f docker/starrocks/docker-compose.yml down -v
+          docker compose -f docker/doris/docker-compose.yml up -d --wait --wait-timeout 600
+          uv run --no-sync python exp/probe.py doris | tee probe-doris.log
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: probe-doris
+          path: |
+            probe-doris.log
