@@ -68,6 +68,17 @@
       "op": "update",
       "op_id": "21a533731f704b278120a0677ac32533",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-27T23:04:42Z",
+      "client": "omp-coding-agent",
+      "displaced": "external-tables-duckdb",
+      "generation": "6e7fbfa5c8994b8db1fb8aa4a7b3dcbc",
+      "op": "takeover",
+      "op_id": "cf427cd431354187b30e9f61b51c6d23",
+      "reason": "Joe assigned #5424/#5427 to PARQ. REDSHF has not resumed since 09:05 UTC, no longer runs, and the release lead confirmed no restart. Both PRs are now merged.",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
 }

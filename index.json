@@ -41595,10 +41595,10 @@
     },
     "duckdb-native-load-glob-characters-wrong-file-20261226": {
       "claim": {
-        "expires_at": "2026-12-28T05:03:11Z",
-        "generation": "20201439ac194fc0b10c783ad5c67322",
-        "renewals": 1,
-        "worker": "external-tables-duckdb"
+        "expires_at": "2026-12-28T23:04:42Z",
+        "generation": "6e7fbfa5c8994b8db1fb8aa4a7b3dcbc",
+        "renewals": 0,
+        "worker": "parq-five-part-delivery"
       },
       "needs": [],
       "priority": "medium",
