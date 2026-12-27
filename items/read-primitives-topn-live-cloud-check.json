@@ -1,12 +1,13 @@
 {
   "acceptance": [
     "Entry gate: the owner approves creating a temporary workgroup and names a spending limit. Without both, keep this blocked.",
-    "Before creating anything, record the current RPU price, base capacity, estimated cost and deletion steps.",
-    "Run only the sampling category at the smallest scale with several blocks, result cache off, three measured iterations. Every supported query succeeds, and the report's scan figures match SYS_QUERY_DETAIL for one query.",
-    "Compare ordered top-N on a table sorted by the order column and on an unsorted one. File a defect for any mismatch.",
-    "Everything created is deleted and checked. The guide says Redshift was run live, with figures only if the terms allow them."
+    "Before creating anything, the current RPU price, base capacity, estimated cost and deletion steps are recorded.",
+    "Only the sampling queries run (sampling_full_scan, sampling_limit, sampling_random_filter, sampling_random_topn, sampling_topn), at the smallest scale with several blocks, result cache off, three measured iterations. All five succeed, and the report's scan figures match SYS_QUERY_DETAIL for one query, checked privately.",
+    "Ordered top-N is compared on a table sorted by the order column and on an unsorted one. A defect is filed for any mismatch, without figures.",
+    "Everything created is deleted and a listing confirms it is gone.",
+    "A benchbox-site PR into next moves Redshift to the platforms run live in the sentence under 'Platform support' in docs/benchmarks/sampling.md, with no figures, and is merged with ci green. No other page states live status today; search again before editing. If changelog.d/read-primitives-ordered-topn.json is still on develop, a core PR corrects its 'not verified live' sentence for this platform; if it is already compiled into a release, leave the published changelog alone."
   ],
-  "blocked_reason": "Owner chose on 2026-12-23 not to create a Redshift workgroup now. Needs approval to create one and a spending limit.",
+  "blocked_reason": "Owner answered \"Not now\" on 2026-12-26 to creating a temporary Redshift workgroup, as on 2026-12-23. Starts only when the owner approves one and names a spending limit.",
   "context": "Owner chose offline checks first and a separate live item. Never infer approval from another task.\n\n2026-12-25: redshift-live-cache-scan-check-20261225 also needs a Redshift endpoint. If the owner approves a temporary Serverless workgroup, one could serve both, which saves setup and cleanup. Each item still needs its own approval, and the workgroup must stay until both are done or be deleted between them.",
   "decisions": [
     {
@@ -46,7 +47,7 @@
       "text": "Question: \"What may the guide say about Redshift and Snowflake?\" Answer: \"Only that the queries ran live and passed\". No figure is published, so no vendor notice or terms decision is needed."
     }
   ],
-  "description": "Redshift support is verified offline only. Confirm that the SQL runs, the scan and cache figures are real, and the documented top-K block skipping appears. The saved endpoint no longer exists, and the configured region has no cluster or workgroup, so this needs a temporary Redshift Serverless workgroup.\n\n## Guardrails\n- Create nothing in AWS until the owner approves a spending limit for this item.\n- Restrict network access to the machine running the test. Never make the workgroup open to all addresses.\n- Delete the workgroup, namespace, any role created and staged files, then check that they are gone.\n- Publishing a Redshift result needs that vendor's terms settled first (docs/internal/results-vendor-publication-terms.md).",
+  "description": "## Outcome\nThe five sampling queries Redshift supports have run on a live workgroup, the scan and cache evidence is confirmed, and the documented top-K block skipping is checked. Today only the generated SQL is checked. The saved endpoint no longer exists and the configured region (us-east-2) has no cluster or workgroup, so this needs a temporary Redshift Serverless workgroup.\n\n## Decision gates, in order\n1. Approval: the owner said \"Not now\" on 2026-12-23 and again on 2026-12-26 (decision 3). Do not ask again unless the owner raises it. Work starts only when the owner approves a workgroup and names a spending limit for this item.\n2. Estimate: record the live RPU price, base capacity, estimated cost and deletion steps. On 2026-12-26 the us-east-2 price was 0.36 USD per RPU-hour. If the estimate is above half the limit, stop and ask.\n3. Limit: a usage limit that turns user queries off is set on the workgroup before any data is loaded.\n\n## Verification rubric\nPass only with all of: 5 of 5 queries succeed; 3 measured iterations each; the bundle records the result cache as off; scan figures for one query equal SYS_QUERY_DETAIL; sorted and unsorted top-N compared privately; workgroup, namespace, snapshots, role, security group and staged files confirmed gone; guide merged.\n\n## Guardrails\n- Create nothing in AWS before gate 1 passes. Never infer approval from another task.\n- Allow network access only from the machine running the test, never from all addresses.\n- No Redshift figure (rows, bytes, partitions, time, ratio) or comparison appears in a tracker item, commit, PR, doc or post. The owner chose pass or fail only (decision 4), and the AWS terms are not settled in docs/internal/results-vendor-publication-terms.md. Pass or fail and defect descriptions without figures are allowed. Keep result files local.\n- Stop condition: stop at 80 percent of the limit or after two failed runs with the same cause, then delete everything.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -110,6 +111,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "16964181c5514534a94532ab9e917e67",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T01:35:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ee7ee615ac48474e95972f805ec25a17",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
