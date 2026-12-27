@@ -7,6 +7,7 @@
     "Both examples run as written; exit codes recorded.",
     "Site PR merged; live page checked."
   ],
+  "closing_note": "benchbox-site PR #514 merged as 596a129a and live on benchbox.dev (page and Markdown copy checked 2026-12-27). Both examples run as written on v0.6.0: timing gate exits 0 on a passing published pair and 3 on a failing one; a missing or failed query also exits 3; the plan report exits 0 with changed plans. The main-to-next sync still conflicts in two blog planning files from another PR; the guide change merges cleanly there.",
   "context": "Adversarial review of 2026-12-26, each finding reproduced on develop. The owner relayed approval to file and start in the agent session on 2026-12-26. This was noted on correct-query-plans-post-and-polars-docs-20261224, which was closed without fixing it.",
   "description": "## Problem\nM11: the Regression Testing example in docs/features/query-plan-analysis.md (benchbox-site) checks the exit code of compare but never passes --fail-on-regression, so it cannot fail.\n\n## Change\nGive one example for a timing gate and one for inspecting plan changes.\n\n## Decision gates\n1. The owner merges changes to published pages.\n\n## Verification rubric\n- Run the timing example on two real results: exit code differs with and without a regression.\n\n## Guardrails\nDescribe the released version. Do not change the versioned blog post.",
   "sessions": [
@@ -33,6 +34,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4ddf984d17bf4c87b7906ea0486486b1",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T07:19:03Z",
+      "client": "omp-coding-agent",
+      "generation": "64e9b862e0b940beafd37cfe2596e84f",
+      "op": "finish",
+      "op_id": "48ee2b286e1a4cde8ddae9497cfdce9f",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
