@@ -74952,6 +74952,15 @@
       "status": "blocked",
       "title": "Restrict historical vendor exemptions to demonstrably published result identities"
     },
+    "vendor-publication-replication-20261227": {
+      "claim": null,
+      "needs": [
+        "vendor-publication-decisions-20261227"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Prove managed benchmark results can be reproduced from public inputs"
+    },
     "vendor-publication-scope-20261227": {
       "claim": null,
       "needs": [
