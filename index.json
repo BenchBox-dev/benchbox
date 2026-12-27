@@ -44246,10 +44246,15 @@
       "title": "Owner decision: what a measured query interval contains for result receipt, and how fetch modes are kept apart"
     },
     "file-safety-plain-writes-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T16:38:01Z",
+        "generation": "5124dd4c7a53434987eb32c433a26f1e",
+        "renewals": 0,
+        "worker": "native-datagen-files"
+      },
       "needs": [],
       "priority": "critical",
-      "status": "open",
+      "status": "active",
       "title": "Never overwrite or delete a file BenchBox did not write"
     },
     "finalize-monitoring-module-scope": {
