@@ -9,6 +9,7 @@ import click
 from rich.markup import escape
 
 from benchbox.cli.benchmark_hooks import BenchmarkHookRegistry, BenchmarkOptionError
+from benchbox.cli.composite_params import CompressionConfig
 from benchbox.cli.platform import (
     get_platform_alias_mode,
     normalize_platform_name,
@@ -647,9 +648,32 @@ def _refuse_parquet_codec_for_delimited_files(s: types.SimpleNamespace) -> None:
         )
 
 
+def _requested_table_compression(s: types.SimpleNamespace) -> Any:
+    requested = getattr(s, "requested_compression", None)
+    if requested is not None:
+        return requested
+    saved = getattr(s, "saved_table_codec", None)
+    if saved is None or (s.table_format is not None and s.table_format.compression_explicit):
+        return None
+    return CompressionConfig(type=saved, enabled=saved != "none")
+
+
+def _requested_table_codec(s: types.SimpleNamespace) -> str | None:
+    requested = _requested_table_compression(s)
+    if requested is not None:
+        return requested.type if requested.type in PARQUET_CODECS else None
+    table_format = getattr(s, "table_format", None)
+    return table_format.compression if table_format is not None and table_format.compression_explicit else None
+
+
+def _table_format_option_entries(s: types.SimpleNamespace) -> dict[str, Any]:
+    entries = {"table_format": s.table_format_value, "table_format_compression": s.table_format_compression}
+    return {key: value for key, value in entries.items() if value is not None}
+
+
 def _resolve_table_format_compression(s: types.SimpleNamespace) -> str:
     table_format = s.table_format
-    compression = s.compression
+    compression = _requested_table_compression(s)
     direct = _writes_tables_directly(s)
     if not direct and (table_format is None or table_format.format != "parquet"):
         return table_format.compression if table_format else DEFAULT_OUTPUT_COMPRESSION_TYPE

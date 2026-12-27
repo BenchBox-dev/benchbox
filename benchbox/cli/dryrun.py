@@ -17,7 +17,6 @@ from benchbox.core.dryrun import DryRunError, DryRunExecutor as CoreDryRunExecut
 from benchbox.core.generation_estimate import DATA_GENERATION, QUERY_GENERATION, generation_estimate_messages
 from benchbox.core.run_service import resolve_lifecycle_phases
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig, DryRunResult, SystemProfile
-from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.printing import quiet_console
 
 if TYPE_CHECKING:
@@ -260,8 +259,9 @@ def display_interactive_preview(
         num_queries = getattr(benchmark_config, "options", {}).get("num_queries", "all")
         table.add_row("Queries:", str(num_queries) if num_queries != "all" else "All")
 
-    options = {"table_format_compression": DEFAULT_OUTPUT_COMPRESSION_TYPE, **getattr(benchmark_config, "options", {})}
+    options = getattr(benchmark_config, "options", {})
     table_fmt = options.get("table_format")
+    table_codec = options.get("table_format_compression")
     optional_rows: list[tuple[str, str | None]] = [
         ("Tuning:", tuning),
         ("Seed:", str(seed) if seed is not None else None),
@@ -278,7 +278,9 @@ def display_interactive_preview(
         ),
         (
             "Table Format:",
-            f"{table_fmt.capitalize()} ({options['table_format_compression']})" if table_fmt else None,
+            (f"{table_fmt.capitalize()} ({table_codec})" if table_codec else table_fmt.capitalize())
+            if table_fmt
+            else None,
         ),
         ("Pre-sort:", presort),
         ("File layout:", options.get("file_layout")),

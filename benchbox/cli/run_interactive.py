@@ -15,11 +15,14 @@ from benchbox.cli.commands.run import (
     _build_benchmark_config,
     _build_execution_context_from_plan,
     _capture_resolved_run_plan,
+    _datagen_backend_option_entries,
     _derive_execution_type,
     _emit_load_failure_marker,
     _force_recreate_requested,
     _resolve_data_organization,
+    _resolve_run_datagen_backend,
     _resolve_run_request,
+    _table_format_option_entries,
     _tuning_override_entries,
     _warn_unofficial_subscale,
 )
@@ -260,13 +263,13 @@ def _interactive_normal_flow(s: types.SimpleNamespace, system_profile: Any) -> N
 
 def _interactive_resolve_data_organization(s: types.SimpleNamespace) -> None:
     _resolve_data_organization(s, resolve_dataframe=False)
-    if s.table_format_value is None:
-        s.benchmark_config.options.pop("table_format", None)
+    _resolve_run_datagen_backend(s)
+    for option in ("table_format", "table_format_compression", "data_organization"):
+        s.benchmark_config.options.pop(option, None)
+    s.benchmark_config.options.update(_table_format_option_entries(s))
+    s.benchmark_config.options.update(_datagen_backend_option_entries(s, s.resolved_datagen_backend))
     if s.data_organization_payload is not None:
         s.benchmark_config.options["data_organization"] = s.data_organization_payload
-        s.benchmark_config.options["table_format_compression"] = s.table_format_compression
-    else:
-        s.benchmark_config.options.pop("data_organization", None)
 
 
 def _run_stages_through_cloud_storage(s: types.SimpleNamespace) -> bool:
@@ -568,11 +571,6 @@ def _interactive_tuning_step(s: types.SimpleNamespace, system_profile: Any) -> N
     else:
         s.benchmark_config.options.pop("df_tuning_config", None)
 
-    if s.table_format_value is not None:
-        s.benchmark_config.options["table_format"] = s.table_format_value
-    if s.table_format_compression is not None:
-        s.benchmark_config.options["table_format_compression"] = s.table_format_compression
-
 
 def _finalize_normal_interactive_plan(s: types.SimpleNamespace) -> None:
     assert s.database_config is not None
@@ -847,6 +845,7 @@ def _interactive_handle_result(s: types.SimpleNamespace, result: Any, orchestrat
             mode=getattr(s, "resolved_mode", None),
             seed=s.seed,
             iterations=s.resolved_run_plan.iterations,
+            table_codec=s.resolved_run_plan.requested_table_codec,
             non_replayable_options=list(s.resolved_run_plan.non_replayable_options),
             output=s.output,
             additional_options={"table_mode": s.table_mode},
