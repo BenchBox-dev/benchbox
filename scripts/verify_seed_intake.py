@@ -27,7 +27,7 @@ from benchbox.core.results.corpus_rule import row_run
 from benchbox.core.results.loader import (
     _attach_plan,
     _index_plan_entries,
-    _lookup_plan_entry,
+    plan_entry_for_execution,
     reconstruct_benchmark_results,
 )
 from benchbox.core.results.plans_companion import (
@@ -661,10 +661,9 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], 
         group = (qid, str(stream), str(test_type or ""), row_run(row))
         if eligible:
             expected.add(group)
-        entry = _lookup_plan_entry(indexed, execution.query_id, stream, test_type, row.get("run"))
+        entry = plan_entry_for_execution(indexed, row)
         result: dict[str, Any] = {}
-        if entry is not None:
-            _attach_plan(result, entry, iteration=row.get("iter"), run_type=row.get("run_type"))
+        _attach_plan(result, entry)
         if entry is None or not result:
             if execution.plan_capture_error is not None and not eligible:
                 raise Refusal("capture diagnostic cannot be bound to an eligible primary result query execution")
