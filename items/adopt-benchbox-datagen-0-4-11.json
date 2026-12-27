@@ -42,6 +42,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe Harris, native data generation session, 2026-12-27, choice dialog",
       "text": "Vector Search text at scale 10: \"Record the miss and close the item, keeping the 95 s limit\". Later versions must still meet it."
+    },
+    {
+      "actor": "native-datagen-adopt",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T22:43:34Z",
+      "session": "7c5eeb503ee9464794e7fca2ab65e4ee",
+      "source": "Joe Harris, native data generation session, 2026-12-27, chat reply",
+      "text": "Asked \"Can 0.4.11 be accepted with a miss on H2ODB?\" (hosted run 52177950052: H2ODB SF 10 text 53.1 s against 50 s), the owner answered \"YES\". The miss is accepted for 0.4.11. The 50 s limit stays, and the code gets no exception."
     }
   ],
   "description": "## Problem\nVersion 0.4.11 is adopted (#5415), but the hosted check cannot pass. `ci_wheel_budget_verdict.py` knows hosted limits only for TPC-H and TPC-DS and uses the library's own limits for the rest. Four of the five failures in run 51922894131 are false. It also allows ClickBench SF 1 Parquet 768 MiB where 512 is approved.\n\n## Outcome\nThree scripts share one table of the limits in adr-benchbox-datagen.md, and the adoption closes on a full hosted run.\n\n## Decision gates\n- The table copies approved numbers. Change none of them, including AMPLab.\n- Organized limits stay as they are: Vector Search SF 1 is based on 512 MiB there, although plain output may use 768 MiB until the library limits that memory.\n- A row missing from the table fails. Never fall back to the measured tool's limit.\n- Vector Search SF 10 text is an accepted miss, by owner decision. Keep the 95 s limit and add no exception to the code.\n- Dispatch the full hosted run once. Do not repeat it to find a faster machine.\n\n## Verification rubric\nPass: a replay of run 51922894131 fails only Vector Search SF 10 text. Fail: a limit changes, or an unknown row passes.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
@@ -207,6 +216,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fef7606d3c8a7f48492fdb3b1521c359",
+      "session_id": "7c5eeb503ee9464794e7fca2ab65e4ee"
+    },
+    {
+      "actor": "native-datagen-adopt",
+      "at": "2026-12-27T22:43:34Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f96693e95e37d1aaef12da136ec2a77f",
       "session_id": "7c5eeb503ee9464794e7fca2ab65e4ee"
     }
   ]
