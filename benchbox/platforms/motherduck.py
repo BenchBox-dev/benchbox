@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import time
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -25,7 +26,7 @@ duckdb: Any = None
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_platform_config_builder
 from .base.data_loading import parquet_loader_files
-from .duckdb import _build_duckdb_ctas_sort_sql, _create_duckdb_external_views
+from .duckdb import _build_duckdb_ctas_sort_sql, _create_duckdb_external_views, _duckdb_external_sources
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import TuningColumn
@@ -361,6 +362,9 @@ class MotherDuckAdapter(PlatformAdapter):
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         return duckdb_relation_kinds(connection, names)
+
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[Path]]:
+        return _duckdb_external_sources(tables)
 
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path

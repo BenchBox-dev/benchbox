@@ -9,7 +9,7 @@ import os
 import re
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -752,9 +752,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             return table_stats, 0.0, None
 
         if self.table_mode == "external":
-            data_source.tables = exact_local_sources(
-                data_source.tables, platform="datafusion", formats=FILE_FORMATS | TABLE_FOLDER_FORMATS
-            )
+            data_source.tables = self._select_external_sources(benchmark, data_source.tables)
 
         table_stats = {}
         per_table_timings = {}
@@ -830,6 +828,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         )
 
         return table_stats, total_duration, per_table_timings
+
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[Path]]:
+        return exact_local_sources(tables, platform="datafusion", formats=FILE_FORMATS | TABLE_FOLDER_FORMATS)
 
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path

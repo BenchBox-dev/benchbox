@@ -14,8 +14,12 @@ import pytest
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.runner.runner import ValidationOptions, _execute_load_only_mode
 from benchbox.core.schemas import BenchmarkConfig
+from benchbox.platforms.athena import AthenaAdapter
+from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.base import PlatformAdapter
 from benchbox.platforms.base.data_loading import DataSourceResolver
+from benchbox.platforms.bigquery import BigQueryAdapter
+from benchbox.platforms.clickhouse_cloud import ClickHouseCloudAdapter
 from benchbox.platforms.databricks.adapter import DatabricksAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.ducklake import DuckLakeAdapter
@@ -173,6 +177,172 @@ def test_refused_duckdb_run_creates_no_database(tmp_path: Path) -> None:
     _refused(lambda: _run(DuckDBAdapter(database_path=str(path)), _dataset(tmp_path / "data")))
 
     assert not path.exists()
+
+
+def _external(platform: str, **options: Any) -> PlatformAdapter:
+    if platform == "athena":
+        adapter: PlatformAdapter = AthenaAdapter(
+            s3_bucket="bench-data", s3_prefix="p", database="d", table_mode="external"
+        )
+    elif platform == "synapse":
+        adapter = AzureSynapseAdapter(
+            server="s",
+            database="d",
+            username="u",
+            password="p",
+            storage_account="a",
+            container="c",
+            storage_sas_token="t",
+        )
+    elif platform == "bigquery":
+        adapter = BigQueryAdapter(project_id="p", dataset_id="d", **({"storage_bucket": "b"} | options))
+    elif platform == "databricks":
+        adapter = DatabricksAdapter(
+            server_hostname="h", http_path="p", access_token="t", uc_catalog="c", uc_schema="s", uc_volume="v"
+        )
+    elif platform == "clickhouse-cloud":
+        adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://b/p/")
+    else:
+        adapter = SnowflakeAdapter(
+            account="a", username="u", password="p", compute_resource="w", database="d", staging_root="s3://b/p"
+        )
+    adapter.table_mode = "external"
+    adapter.force_recreate = True
+    return adapter
+
+
+def _record_drops(adapter: PlatformAdapter, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    drops: list[str] = []
+
+    def reset(**_: Any) -> bool:
+        drops.append("reset")
+        raise RuntimeError("database reset")
+
+    monkeypatch.setattr(adapter, "check_server_database_exists", lambda **_: True)
+    monkeypatch.setattr(adapter, "reset_database_in_place", reset)
+    return drops
+
+
+@pytest.mark.parametrize("platform", ["athena", "synapse", "bigquery", "clickhouse-cloud", "databricks"])
+def test_refused_external_cloud_rebuild_keeps_the_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str
+) -> None:
+    for driver in (
+        "athena.boto3",
+        "athena.athena_connect",
+        "azure_synapse.pyodbc",
+        "databricks.adapter.databricks_sql",
+    ):
+        monkeypatch.setattr(f"benchbox.platforms.{driver}", MagicMock())
+    monkeypatch.setattr("benchbox.platforms.azure_synapse.check_platform_dependencies", lambda *_: (True, []))
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "id")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "secret")
+    adapter = _external(platform)
+    drops = _record_drops(adapter, monkeypatch)
+
+    _refused(lambda: _run(adapter, _dataset(tmp_path, "parquet")))
+
+    assert drops == []
+
+
+def test_external_rebuild_without_a_staging_bucket_keeps_the_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter = _external("bigquery", storage_bucket=None)
+    drops = _record_drops(adapter, monkeypatch)
+
+    with pytest.raises(ValueError, match="requires a GCS bucket"):
+        _run(adapter, _dataset(tmp_path, "parquet", missing=""))
+
+    assert drops == []
+
+
+@pytest.mark.parametrize("existing", [True, False], ids=["rebuild", "new-database"])
+def test_refused_external_duckdb_run_changes_nothing(tmp_path: Path, existing: bool) -> None:
+    path = tmp_path / "run.duckdb"
+    if existing:
+        with duckdb.connect(str(path)) as connection:
+            connection.execute("CREATE TABLE orders AS SELECT 7 AS id")
+    adapter = DuckDBAdapter(database_path=str(path), force_recreate=existing)
+    adapter.table_mode = "external"
+
+    _refused(lambda: _run(adapter, _dataset(tmp_path / "data", "parquet")))
+
+    assert path.exists() == existing
+    if existing:
+        with duckdb.connect(str(path)) as connection:
+            assert connection.execute("SELECT id FROM orders").fetchall() == [(7,)]
+
+
+@pytest.mark.parametrize("source", ["cloud-files", "cloud-folder", "staging-folder"])
+def test_external_data_that_is_not_on_this_machine_is_not_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    monkeypatch.setattr("benchbox.platforms.snowflake.snowflake", MagicMock())
+    adapter = _external("snowflake" if source == "staging-folder" else "bigquery")
+    benchmark = _dataset(tmp_path, "parquet")
+    if source == "cloud-files":
+        benchmark.tables = {"orders": ["gs://b/data/orders_1.parquet", "gs://b/data/orders_2.parquet"]}
+    elif source == "cloud-folder":
+        benchmark.output_dir = "gs://b/data"
+    adapter.benchmark_instance = benchmark
+    drops = _record_drops(adapter, monkeypatch)
+
+    with pytest.raises(RuntimeError, match="database reset"):
+        adapter.handle_existing_database()
+
+    assert drops == ["reset"]
+
+
+def test_attached_external_tables_need_no_local_files(tmp_path: Path) -> None:
+    adapter = RedshiftAdapter(
+        host="h",
+        database="d",
+        username="u",
+        password="p",
+        table_mode="external",
+        external_schema="lake",
+        external_table_action="attach",
+    )
+
+    adapter._check_load_source(_dataset(tmp_path, "parquet"))
+
+    assert adapter._load_source is None
+
+
+def test_a_reused_external_database_is_not_checked_on_connect(tmp_path: Path) -> None:
+    benchmark = _dataset(tmp_path / "data", "parquet", missing="")
+    path = str(tmp_path / "run.duckdb")
+    adapters = [DuckDBAdapter(database_path=path) for _ in range(2)]
+    for adapter in adapters:
+        adapter.table_mode = "external"
+        adapter.benchmark_instance = benchmark
+    adapters[0].close_connection(adapters[0].open_loaded_database(benchmark))
+    benchmark.tables["orders"][1].unlink()
+
+    adapters[1].create_connection()
+
+    assert adapters[1].database_was_reused
+
+
+@pytest.mark.parametrize("existing", [True, False], ids=["rebuild", "new-database"])
+def test_bigquery_without_a_bucket_refuses_cloud_files_before_the_dataset_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing: bool
+) -> None:
+    driver = MagicMock()
+    monkeypatch.setattr("benchbox.platforms.bigquery.bigquery", driver)
+    adapter = BigQueryAdapter(project_id="p", dataset_id="d")
+    adapter.force_recreate = existing
+    drops = _record_drops(adapter, monkeypatch)
+    monkeypatch.setattr(adapter, "check_server_database_exists", lambda **_: existing)
+    monkeypatch.setattr(adapter, "_load_credentials", lambda *_: None)
+    benchmark = _dataset(tmp_path)
+    benchmark.tables = {"orders": ["gs://b/data/orders_2.tbl"]}
+
+    _refused(lambda: _run(adapter, benchmark))
+
+    assert drops == []
+    assert driver.mock_calls == []
 
 
 def test_refused_load_only_run_keeps_the_existing_database(tmp_path: Path) -> None:

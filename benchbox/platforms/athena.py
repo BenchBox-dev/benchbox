@@ -840,11 +840,9 @@ class AthenaAdapter(PlatformAdapter):
     def _external_upload_root(self) -> str:
         return posixpath.join(f"s3://{self.s3_bucket}", self.s3_prefix.strip("/"), "datasets")
 
-    def _upload_external_tables(self, benchmark: Any, data_files: dict[str, Any], data_dir: Path) -> dict[str, str]:
-        from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
-
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[tuple[Path, str]]]:
         files: dict[str, list[tuple[Path, str]]] = {}
-        for table_name, file_paths in data_files.items():
+        for table_name, file_paths in tables.items():
             table = table_name.lower()
             file_format, files[table], _ = table_source_files(table, normalize_table_paths(file_paths))
             if file_format != "parquet" or not files[table]:
@@ -852,7 +850,12 @@ class AthenaAdapter(PlatformAdapter):
                     f"Athena external mode requires Parquet source files for table '{table}'. "
                     "Generate or convert data to Parquet before using --table-mode external."
                 )
+        return files
 
+    def _upload_external_tables(self, benchmark: Any, data_files: dict[str, Any], data_dir: Path) -> dict[str, str]:
+        from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
+
+        files = self._select_external_sources(benchmark, data_files)
         root = self._external_upload_root()
         staging = CloudSparkStaging.from_uri(root)
         staging._client = self._get_s3_client()

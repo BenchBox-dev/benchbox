@@ -1167,12 +1167,6 @@ class PlatformAdapter(
     def _setup_fresh_external_phases(
         self, benchmark, connection: Any, effective_tuning_config, data_dir: Path
     ) -> tuple:
-        if not self.supports_external_tables:
-            raise RuntimeError(f"Platform '{self.platform_name}' does not support --table-mode external")
-        validate_fn = getattr(self, "validate_external_table_requirements", None)
-        if callable(validate_fn):
-            validate_fn()
-
         if self.tuning_enabled and effective_tuning_config and not self.ensure_tuned_run_marker(connection):
             raise RuntimeError(
                 "Failed to write the tuned-run marker; refusing to proceed with a tuned run "
@@ -1200,11 +1194,29 @@ class PlatformAdapter(
             requested_format=self.requested_table_format,
         ).resolve(benchmark, data_dir)
 
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> Any:
+        return None
+
     def _check_load_source(self, benchmark: Any) -> None:
-        if self._load_source is not None or self.table_mode == "external" or is_data_loading_skipped(benchmark):
+        external = self.table_mode == "external"
+        if external:
+            self._require_external_support()
+            reads_files = getattr(self, "attaches_external_tables", False) is not True
+        else:
+            reads_files = not is_data_loading_skipped(benchmark)
+        if self._load_source is not None or not reads_files or is_cloud_path(getattr(benchmark, "output_dir", "")):
             return
-        if not is_cloud_path(getattr(benchmark, "output_dir", "")):
-            self._load_source = self._resolve_load_source(benchmark, self._load_directory(benchmark))
+        source = self._resolve_load_source(benchmark, self._load_directory(benchmark))
+        if external and source is not None:
+            self._select_external_sources(benchmark, source.tables)
+        self._load_source = source
+
+    def _require_external_support(self) -> None:
+        if not self.supports_external_tables:
+            raise RuntimeError(f"Platform '{self.platform_name}' does not support --table-mode external")
+        validate_fn = getattr(self, "validate_external_table_requirements", None)
+        if callable(validate_fn):
+            validate_fn()
 
     @staticmethod
     def _load_directory(benchmark: Any) -> Path:
@@ -1219,7 +1231,8 @@ class PlatformAdapter(
         self.write_database_marker(connection)
 
         if self.table_mode == "external":
-            return self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)
+            with loading_from(benchmark, data_dir, load_source):
+                return self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)
 
         quiet_console.print("Creating database schema...")
         benchmark_schema_stats = None

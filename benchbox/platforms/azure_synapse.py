@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import posixpath
 import re
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -824,6 +825,18 @@ class AzureSynapseAdapter(PlatformAdapter):
 
         return data_source_name, file_format_name
 
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[tuple[Path, str]]]:
+        files: dict[str, list[tuple[Path, str]]] = {}
+        for table_name, file_paths in tables.items():
+            table = table_name.lower()
+            file_format, files[table], _ = table_source_files(table, normalize_table_paths(file_paths))
+            if file_format != "parquet" or not files[table]:
+                raise ValueError(
+                    f"Azure Synapse external mode requires Parquet files for table '{table}'. "
+                    "No Parquet sources were found."
+                )
+        return files
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -837,17 +850,7 @@ class AzureSynapseAdapter(PlatformAdapter):
             data_source = self._resolve_data_files(benchmark, data_dir)
             self.refuse_to_replace_real_tables(connection, data_source.tables)
             self._refuse_foreign_external_sources(cursor, {name.lower() for name in data_source.tables})
-            files: dict[str, list[tuple[Path, str]]] = {}
-            for table_name, file_paths in data_source.tables.items():
-                table_name_lower = table_name.lower()
-                file_format, files[table_name_lower], _ = table_source_files(
-                    table_name_lower, normalize_table_paths(file_paths)
-                )
-                if file_format != "parquet" or not files[table_name_lower]:
-                    raise ValueError(
-                        f"Azure Synapse external mode requires Parquet files for table '{table_name_lower}'. "
-                        "No Parquet sources were found."
-                    )
+            files = self._select_external_sources(benchmark, data_source.tables)
 
             self.record_external_format("parquet")
             data_source_name, file_format_name = self._setup_external_table_primitives(cursor)
