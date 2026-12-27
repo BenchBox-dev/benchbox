@@ -777,7 +777,9 @@ def unexecuted_changes(changes: Sequence[TranslationChange]) -> list[Translation
     return [
         change
         for change in changes
-        if change["benchmark"] not in DEFAULT_BENCHMARKS
+        if change["query"] == "*"
+        or change["after"] is None
+        or change["benchmark"] not in DEFAULT_BENCHMARKS
         or not any(
             platform in EXECUTED_PLATFORMS
             and (change["benchmark"], change["query"], EXECUTED_PLATFORMS[platform]) not in failing
@@ -1516,6 +1518,8 @@ def arm_refusal(api: Api, config: Config, repo: str, item: OpenAdoption) -> str 
     if config.suppression(item.version, str(item.marker.get("sha256"))):
         return "this version and wheel hash are suppressed after a rollback"
     if HOLD_LABEL in labels_of(pull):
+        if pull.get("auto_merge") and item.marker.get(UNEXECUTED_KEY) != 0:
+            return EVIDENCE_REFUSAL
         return f"the {HOLD_LABEL} hold is present"
     timeline = paged(api, f"repos/{repo}/issues/{item.number}/timeline")
     if any(
@@ -1594,7 +1598,8 @@ def arm(
 
 
 def hold(api: Api, clone: Path, repo: str, item: OpenAdoption, token: str, runner: Runner) -> None:
-    api.request("POST", f"repos/{repo}/issues/{item.number}/labels", body={"labels": [HOLD_LABEL]})
+    if HOLD_LABEL not in labels_of(item.pull):
+        api.request("POST", f"repos/{repo}/issues/{item.number}/labels", body={"labels": [HOLD_LABEL]})
     if not item.pull.get("auto_merge"):
         return
     disarmed = runner(

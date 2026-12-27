@@ -249,6 +249,18 @@ def test_a_change_only_on_an_engine_expected_to_fail_the_query_is_held(world: Wo
     assert pull["labels"] == [{"name": delivery.HOLD_LABEL}]
 
 
+def test_failed_and_removed_translations_are_held_even_on_an_executed_engine(world: World) -> None:
+    failed = translation_change("duckdb", "tpch", "*")
+    failed["after"] = "<RuntimeError: bulk translation failed>"
+    removed = translation_change("duckdb", "tpch", "1")
+    removed["after"] = None
+    pull = adoption_translating(world, failed, removed)
+    section = evidence_section(pull["body"])
+    assert "`*`" in section and "`1`" in section
+    assert arm(world, FakeRunner())[0]["outcome"] == "not-armed"
+    assert pull["labels"] == [{"name": delivery.HOLD_LABEL}]
+
+
 def test_every_unexecuted_query_is_listed_in_the_evidence_section(world: World) -> None:
     queries = [str(number) for number in range(1, 61)]
     pull = adoption_translating(
@@ -272,8 +284,10 @@ def test_an_adoption_with_too_many_unexecuted_queries_to_list_is_not_opened(worl
     assert not world.api.mutations
 
 
-@pytest.mark.parametrize("armed", [False, True])
-def test_an_adoption_without_a_coverage_record_is_held_and_disarmed(published: World, armed: bool) -> None:
+@pytest.mark.parametrize(("armed", "disarm_fails_once"), [(False, False), (True, False), (True, True)])
+def test_an_adoption_without_a_coverage_record_is_held_and_disarmed(
+    published: World, armed: bool, disarm_fails_once: bool
+) -> None:
     pull = published.api.pulls[0]
     pull["body"] = pull["body"].replace(',"unexecuted":0', "")
     pull["auto_merge"] = {"merge_method": "squash"} if armed else None
@@ -281,12 +295,17 @@ def test_an_adoption_without_a_coverage_record_is_held_and_disarmed(published: W
 
     def runner(args: list[str], cwd: object = None, env: object = None) -> subprocess.CompletedProcess[str]:
         calls.append(list(args))
-        return subprocess.CompletedProcess(args, 0, "", "")
+        return subprocess.CompletedProcess(args, int(disarm_fails_once and len(calls) == 1), "", "unavailable")
 
     published.api.mutations.clear()
     assert arm(published, runner, dry_run=True)[0]["outcome"] == "not-armed"
     assert not published.api.mutations and not calls
+    if disarm_fails_once:
+        with pytest.raises(DeliveryError, match="auto-merge could not be disabled"):
+            arm(published, runner)
+        assert pull["labels"] == [{"name": delivery.HOLD_LABEL}]
     assert arm(published, runner)[0]["outcome"] == "not-armed"
     assert pull["labels"] == [{"name": delivery.HOLD_LABEL}]
+    assert len(published.api.mutations) == 1
     disarm = ["gh", "pr", "merge", "--repo", support.CONSUMER, "--disable-auto", str(pull["number"])]
-    assert calls == ([disarm] if armed else [])
+    assert calls == [disarm] * (int(armed) + int(disarm_fails_once))
