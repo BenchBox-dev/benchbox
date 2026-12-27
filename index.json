@@ -69964,9 +69964,9 @@
     },
     "tpcdi-scale-evidence-and-limits-20261223": {
       "claim": {
-        "expires_at": "2026-12-28T03:08:39Z",
-        "generation": "47fc479e81274f66ad3bb0cb761a6a40",
-        "renewals": 1,
+        "expires_at": "2026-12-28T03:08:52Z",
+        "generation": "e496f2a80bc3415c94dc624e39821cd9",
+        "renewals": 2,
         "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
       },
       "needs": [],
