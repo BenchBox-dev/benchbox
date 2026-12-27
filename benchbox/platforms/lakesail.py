@@ -218,8 +218,10 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
 
         if connection:
             try:
+                from pyspark.sql import functions
+
                 spark = connection
-                platform_info["platform_version"] = spark.version
+                platform_info["platform_version"] = spark.range(1).select(functions.version()).first()[0]
             except Exception as e:
                 self.logger.debug(f"Error collecting LakeSail platform info: {e}")
                 platform_info["platform_version"] = None

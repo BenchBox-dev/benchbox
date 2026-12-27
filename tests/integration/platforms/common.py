@@ -2353,6 +2353,14 @@ class _LakeSailStubConf:
         return self._conf.get(key, default)
 
 
+class _LakeSailStubServerVersion:
+    def select(self, column: str) -> _LakeSailStubServerVersion:
+        return self
+
+    def first(self) -> tuple[str]:
+        return ("0.8.0",)
+
+
 class _LakeSailStubSession:
     def __init__(self, state: LakeSailStubState) -> None:
         self._state = state
@@ -2363,6 +2371,9 @@ class _LakeSailStubSession:
     @property
     def version(self) -> str:
         return "3.5.0-sail"
+
+    def range(self, end: int) -> _LakeSailStubServerVersion:
+        return _LakeSailStubServerVersion()
 
     def table(self, table_name: str) -> _LakeSailStubDataFrame:
         return _LakeSailStubDataFrame([{"col1": "value1"}])
@@ -2434,6 +2445,8 @@ def install_lakesail_stub(
         builder = _LakeSailStubBuilder(state)
 
     pyspark_sql_module.SparkSession = StubSparkSession
+    pyspark_sql_module.functions = types.ModuleType("pyspark.sql.functions")
+    pyspark_sql_module.functions.version = lambda: "version()"
 
     pyspark_types_module = types.ModuleType("pyspark.sql.types")
     for type_name in [
