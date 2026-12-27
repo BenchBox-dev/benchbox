@@ -9,7 +9,7 @@
     {
       "category": "changed",
       "breaking": true,
-      "text": "A forced run no longer deletes other data. If the target holds tables that do not belong to the benchmark, or BenchBox cannot check or list it, the run stops, names the tables and changes nothing. Add `--platform-option drop_unrelated_tables=true` to delete everything; Databricks and Snowflake still reset only the benchmark's tables. A local database file that cannot be inspected, because it is corrupt or locked, is rebuilt with `--force datagen` alone only inside the BenchBox output directory; elsewhere the run stops and leaves it unchanged. Tested against real local SQLite and DuckDB files (including DuckLake's local catalog) only; every server and cloud platform was tested with simulated drivers, not live services."
+      "text": "A forced run no longer deletes other data. If the target holds tables that do not belong to the benchmark, or BenchBox cannot check or list it, the run stops, names the tables and changes nothing. Add `--platform-option drop_unrelated_tables=true` to delete everything; Databricks and Snowflake still reset only the benchmark's tables. A local database file that cannot be inspected, because it is corrupt or locked, is rebuilt with `--force datagen` alone only inside the BenchBox output directory; elsewhere the run stops and leaves it unchanged. Tested on real Trino, Presto and StarRocks servers and on local SQLite, DuckDB and DuckLake files. Every other server and cloud platform, including Databricks, Snowflake, BigQuery, Redshift and Firebolt Cloud, was tested with simulated drivers only."
     }
   ]
 }
