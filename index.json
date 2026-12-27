@@ -75019,10 +75019,15 @@
       "title": "Verification rung commands that cannot express their stated intent (grep -A1, output expectations)"
     },
     "verifier-limit-tie-rule-20261222": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T18:02:57Z",
+        "generation": "e3051c6c99ac41efa33d5d0f4c09be8a",
+        "renewals": 0,
+        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Accept a swapped row at a LIMIT boundary only when it ties on the real ORDER BY"
     },
     "verifier-order-alias-ambiguity-20261222": {
