@@ -1,9 +1,9 @@
 {
   "acceptance": [
-    "_project/analysis/organized-datagen-certification-0.4.10/ (#5384) is completely untouched (zero diff).",
-    "measure_datagen_organized.py reuses build_library_layout and shared subprocess/wheel helpers, fixes _check_footer for vector byte-capped row groups and _observe for psutil.NoSuchProcess, and writes a compact summary report format for future runs without repeating evidence/command/cpu_scope/3x sha256 per sample (tests).",
-    "BenchBox budget scripts (ci_wheel_budget_verdict.py, measure_datagen_wheel_options.py, organized_datagen_cases.py) read from one shared budget definition with zero drift against the library budgets and ADR (test).",
-    "The 75-line fake benchbox_datagen.write_tables in test_native_tpc_organization.py is deleted, duplicate _measurement_iterations in benchbox/platforms/dataframe/benchmark_mixin.py is removed, and overlapping native-datagen/harness unit tests are consolidated with net LOC reduction while preserving behavioral coverage.",
+    "The harness reuses build_library_layout and shared subprocess helpers, and future reports store each repeated value once (tests).",
+    "The fake write_tables in test_native_tpc_organization.py and the second _measurement_iterations in benchmark_mixin.py are gone.",
+    "_project/analysis/organized-datagen-certification-0.4.10/ has no changes.",
+    "Time, peak memory and output hashes for sorted wide Parquet on 0.4.11 and on the library main branch, with more than four cores, are recorded here.",
     "Pull request merged with required CI and hosted review."
   ],
   "context": "Origin: 2026-12-26 native datagen adversarial review (D14, S4, S5), Owner Decision A5, and agent://18680 review (move duplicate _measurement_iterations removal here after dropping Step 4b). Keep #5384 frozen per owner constraint.",
@@ -18,7 +18,7 @@
       "text": "Keep #5384 (44-case 0.4.10 certification evidence) frozen untouched. Compact future harness output format and deduplicate harness/test code and budget tables across BenchBox and benchbox-datagen."
     }
   ],
-  "description": "Problem: _project/scripts/measure_datagen_organized.py (1,424 L) and its 1,008 L mock-heavy test duplicate build_library_layout, budget tables (7 definitions with 5 active drifts), and subprocess/wheel helpers, emit ~66% redundant per-sample JSON boilerplate, and have two latent bugs (_check_footer ignores vector byte-cap; _observe lacks NoSuchProcess handling). Four native-datagen unit test files (2,606 L) overlap heavily, including a 75-line fake write_tables despite the real wheel being installed, and _measurement_iterations is defined twice in benchmark_mixin.py.\nOutcome: keep #5384 frozen, shrink and harden the harness for future runs, unify BenchBox budget scripts onto one shared budget table, delete duplicate test fakes and dead helper definitions with net negative LOC.\nDecision gates: (1) Never edit _project/analysis/organized-datagen-certification-0.4.10/ or change any approved budget limit just to make a check pass. (2) Keep behavioral coverage intact when consolidating unit tests; measure fast-tier test duration before/after. (3) Align budget table reading with benchbox-datagen's unified budgets.json once landed on main.\nGuardrails: preflighted worktree under ~/Developer/worktrees/ from current develop; human commit identity; make comment-policy-check and make pr-preflight green; heavy work only under make heavy-run; no changes to #5384 evidence, published results, budgets, or tolerances; required CI and hosted review before merge.",
+  "description": "## Problem\nThe organized datagen harness and its tests repeat helpers and a fake writer, and store redundant data in each report. Separately, sorted wide Parquet now uses at most 4 encoder threads instead of 16, and nobody has measured the cost on larger machines.\n\n## Decision gates\n- #5384 stays untouched. The two suspected harness faults cannot occur in today's configuration; do not fix them.\n- Remove code only where a test still covers the behaviour, and only if source and test lines fall overall.\n- Change the thread limit only if a machine with more than four cores shows a slowdown and memory stays within limits. That change belongs in the library, in its own pull request.\n\n## Verification rubric\nPass: fewer lines, the same behaviour covered, and measured numbers recorded. Fail: evidence is lost from future reports.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
   "sessions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
@@ -35,6 +35,14 @@
       "op": "decide",
       "op_id": "2026122600000000000000000000000b",
       "session_id": "abac2d77962c40b58a282a12769926a1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:33:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7f0322b59f094afe97056a3aa026acc7",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
