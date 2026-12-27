@@ -296,10 +296,8 @@ class ConnectionLifecycleMixin:
     ) -> None:
         if self.drop_unrelated_tables or (self.resets_tables_in_place and not is_file_based):
             return
-        from benchbox.platforms.base.validation import DatabaseValidator
-
         try:
-            foreign = DatabaseValidator(self, connection_config).find_unrelated_tables()
+            foreign = self.find_unrelated_objects(**connection_config)
         except Exception as e:
             if is_file_based:
                 self._require_disposable_uninspectable_file(db_path, db_info, e)
@@ -402,7 +400,7 @@ class ConnectionLifecycleMixin:
         self, is_file_based: bool, db_path: str, *, foreign_tables: tuple[str, ...] = (), **connection_config
     ) -> None:
         try:
-            may_remove = self.force_recreate or self._may_delete_database(**connection_config)
+            may_remove = self.force_recreate or self.may_delete_database(**connection_config)
             if may_remove and not is_file_based and self.reset_database_in_place(**connection_config):
                 self._database_removed = True
                 self.logger.warning("Reset the existing tables in place; the database was kept for reload")
@@ -544,7 +542,7 @@ class ConnectionLifecycleMixin:
         rows = result if isinstance(result, list) else result.fetchall()
         return bool(rows[0][0])
 
-    def _may_delete_database(self, **connection_config) -> bool:
+    def may_delete_database(self, **connection_config) -> bool:
         from benchbox.platforms.base.validation import ConnectionValidator
 
         signs = BOOKKEEPING_TABLES if self.database_marker_replaceable_sql else {DATABASE_MARKER}
@@ -552,6 +550,11 @@ class ConnectionLifecycleMixin:
             if signs.intersection(name.lower() for name in self._get_existing_tables(connection)):
                 return True
             return self._is_marked_or_empty(connection)
+
+    def find_unrelated_objects(self, **connection_config) -> tuple[str, ...]:
+        from benchbox.platforms.base.validation import DatabaseValidator
+
+        return DatabaseValidator(self, connection_config).find_unrelated_tables()
 
     def _server_database_name(self, **connection_config) -> str:
         for key in ("database", "schema", "dataset_id"):

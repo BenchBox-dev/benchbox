@@ -169,6 +169,45 @@ def _ssb(data: Path) -> SSB:
     return benchmark
 
 
+@pytest.mark.parametrize(
+    ("name", "table"),
+    [("ai_primitives", "lineitem"), ("nyctaxi", "trips"), ("flightdata", "flights"), ("datavault", "lineitem")],
+)
+def test_rejected_lazy_source_layout_leaves_no_marker(tmp_path, name, table):
+    from benchbox.core.benchmark_loader import get_core_benchmark_class
+    from benchbox.core.data_organization.config import parse_file_layout
+
+    with pytest.raises(ValueError, match="(?i)nope"):
+        get_core_benchmark_class(name)(
+            scale_factor=0.01,
+            output_dir=tmp_path,
+            data_organization=parse_file_layout(f"partition={table}.nope"),
+            **({"allow_synthetic_fallback": True} if name == "nyctaxi" else {}),
+        ).generate_data()
+    assert not generation_in_progress(tmp_path)
+
+
+def test_rejected_layout_does_not_invalidate_existing_data(tmp_path):
+    from benchbox.core.data_organization.config import parse_file_layout
+    from benchbox.tpch import TPCH
+
+    data = tmp_path / "data"
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01)
+    assert _ensure_data_generated(TPCH(scale_factor=0.01, output_dir=data), config) == (True, False)
+    original = (data / "_datagen_manifest.json").read_bytes()
+    with pytest.raises(ValueError, match="(?i)nope"):
+        TPCH(
+            scale_factor=0.01,
+            output_dir=data,
+            data_organization=parse_file_layout("partition=lineitem.nope"),
+        ).generate_data()
+    assert not generation_in_progress(data)
+    assert (data / "_datagen_manifest.json").read_bytes() == original
+    restored = TPCH(scale_factor=0.01, output_dir=data)
+    assert _ensure_data_generated(restored, config) == (False, True)
+    assert "lineitem" in restored.tables
+
+
 def test_a_non_tpc_benchmark_leaves_no_marker_and_is_reused(tmp_path):
     data = tmp_path / "data"
 

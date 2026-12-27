@@ -31,6 +31,8 @@ from benchbox.validation.bundle import (
 RESULTS_DATA = Path(__file__).resolve().parents[1] / "results-data"
 sys.path.insert(0, str(RESULTS_DATA))
 admission_reason = importlib.import_module("validate_corpus").admission_reason
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+verifier = importlib.import_module("verify_seed_intake")
 
 PLANS_SUFFIX = ".plans.json"
 TUNING_SUFFIX = ".tuning.json"
@@ -41,6 +43,17 @@ DEFAULT_PRODUCER = "manual"
 
 class StagingError(Exception):
     pass
+
+
+class PlanRefusal(StagingError):
+    pass
+
+
+def _check_staged_plans(primary: str, plans: str, name: str) -> None:
+    try:
+        verifier.check_plans(json.loads(primary), json.loads(plans))
+    except (verifier.Refusal, KeyError, TypeError, AttributeError, ValueError, RecursionError) as exc:
+        raise PlanRefusal(f"{name}: {exc}") from exc
 
 
 def _write_output(eligible: bool) -> None:
@@ -134,10 +147,14 @@ def stage_seed_bundle(result_file: Path, destination: Path, *, producer: str = D
         if companion.is_file():
             staged[companion.name] = _anonymized_companion(companion, manager)
 
+    texts = {name: canonical_companion_text(name, content) for name, content in staged.items()}
+    plans_name = f"{stem.name}{PLANS_SUFFIX}"
+    if producer == verifier.CI_PRODUCER and plans_name in texts:
+        _check_staged_plans(texts[result_file.name], texts[plans_name], plans_name)
+
     destination.mkdir(parents=True, exist_ok=True)
     written = {}
-    for name, content in staged.items():
-        text = canonical_companion_text(name, content)
+    for name, text in texts.items():
         (destination / name).write_text(text, encoding="utf-8")
         written[name] = hashlib.sha256(text.encode("utf-8")).hexdigest()
     manifest: dict[str, Any] = {
@@ -177,7 +194,8 @@ def main(arguments: list[str] | None = None) -> int:
     try:
         stage_seed_bundle(Path(positional[0]), Path(positional[1]), producer=producer)
     except (StagingError, OSError, ValueError) as exc:
-        _write_status(f"staging_failed: {exc}".replace("\t", " ").replace("\n", " "))
+        status = "plans_refused" if isinstance(exc, PlanRefusal) else "staging_failed"
+        _write_status(f"{status}: {exc}".replace("\t", " ").replace("\n", " "))
         _write_output(False)
         print(f"ERROR cannot stage {positional[0]}: {exc}", file=sys.stderr)
         return 1
