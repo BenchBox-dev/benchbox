@@ -70041,7 +70041,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "TPC-DI: publish a DuckDB SF3 result from the Apple M4 to balance the existing M4 results"
     },
     "tpcdi-reference-counts-sf10-sf100-20261204": {
