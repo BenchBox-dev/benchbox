@@ -909,6 +909,20 @@ def test_spark_stops_when_it_cannot_list_the_existing_tables(tmp_path) -> None:
     assert platform.store.uploads == []
 
 
+@pytest.mark.parametrize("make", [Athena, Synapse], ids=["athena", "synapse"])
+def test_a_run_without_its_source_files_asks_the_catalog_nothing(make, tmp_path) -> None:
+    platform = make(ObjectStore(), tmp_path)
+    queries: list[str] = []
+    platform.execute = lambda sql, *_: queries.append(sql)
+    paths = platform.files("first")
+    paths["orders"][0].unlink()
+
+    with pytest.raises(Exception, match="requires Parquet"):
+        platform.run(_benchmark(paths, 1.0))
+
+    assert queries == []
+
+
 def test_synapse_format_code_is_accepted_and_a_rotated_key_replaces_the_table(tmp_path) -> None:
     platform = Synapse(ObjectStore(), tmp_path)
     platform.load("first")

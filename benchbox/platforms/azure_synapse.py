@@ -977,6 +977,22 @@ class AzureSynapseAdapter(PlatformAdapter):
 
         return data_source_name, file_format_name
 
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[tuple[Path, str]]]:
+        files: dict[str, list[tuple[Path, str]]] = {}
+        for table_name, file_paths in tables.items():
+            table = table_name.lower()
+            files[table] = [
+                (path, path.name)
+                for path in self._normalize_existing_files(file_paths)
+                if path.suffix.lower() == ".parquet"
+            ]
+            if not files[table]:
+                raise ValueError(
+                    f"Azure Synapse external mode requires Parquet files for table '{table}'. "
+                    "No Parquet sources were found."
+                )
+        return files
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -988,6 +1004,7 @@ class AzureSynapseAdapter(PlatformAdapter):
 
         try:
             data_source = self._resolve_data_files(benchmark, data_dir)
+            files = self._select_external_sources(benchmark, data_source.tables)
             self.refuse_to_replace_tables_or_views(connection, data_source.tables)
             existing = self._existing_external_tables(cursor, {name.lower() for name in data_source.tables})
             actions: dict[str, str] = {}
@@ -995,20 +1012,6 @@ class AzureSynapseAdapter(PlatformAdapter):
             def plan_before_upload(uris: dict[str, str], _: dict[str, str]) -> None:
                 relative = {table: uri.removeprefix(f"wasbs://{self.container}") for table, uri in uris.items()}
                 actions.update(self._plan_synapse_tables(benchmark, existing, relative))
-
-            files: dict[str, list[tuple[Path, str]]] = {}
-            for table_name, file_paths in data_source.tables.items():
-                table_name_lower = table_name.lower()
-                files[table_name_lower] = [
-                    (path, path.name)
-                    for path in self._normalize_existing_files(file_paths)
-                    if path.suffix.lower() == ".parquet"
-                ]
-                if not files[table_name_lower]:
-                    raise ValueError(
-                        f"Azure Synapse external mode requires Parquet files for table '{table_name_lower}'. "
-                        "No Parquet sources were found."
-                    )
 
             self.record_external_format("parquet")
             locations = self._upload_external_tables(benchmark, files, data_dir, plan_before_upload)

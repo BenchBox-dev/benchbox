@@ -792,6 +792,7 @@ class AthenaAdapter(PlatformAdapter):
         cursor = connection.cursor()
         try:
             data_files = self._resolve_data_files(benchmark, data_dir)
+            self._select_external_sources(benchmark, data_files)
             self.record_external_format("parquet")
             existing = self._existing_athena_externals(cursor, {name.lower() for name in data_files})
             actions: dict[str, str] = {}
@@ -901,15 +902,9 @@ class AthenaAdapter(PlatformAdapter):
         staging._client = self._get_s3_client()
         return staging
 
-    def _upload_external_tables(
-        self,
-        benchmark: Any,
-        data_files: dict[str, Any],
-        data_dir: Path,
-        before_upload: Callable[[dict[str, str], dict[str, str]], None] | None = None,
-    ) -> dict[str, str]:
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[tuple[Path, str]]]:
         files: dict[str, list[tuple[Path, str]]] = {}
-        for table_name, file_paths in data_files.items():
+        for table_name, file_paths in tables.items():
             table = table_name.lower()
             files[table] = [(path, path.name) for path in self._normalize_parquet_files(file_paths)]
             if not files[table]:
@@ -917,7 +912,16 @@ class AthenaAdapter(PlatformAdapter):
                     f"Athena external mode requires Parquet source files for table '{table}'. "
                     "Generate or convert data to Parquet before using --table-mode external."
                 )
+        return files
 
+    def _upload_external_tables(
+        self,
+        benchmark: Any,
+        data_files: dict[str, Any],
+        data_dir: Path,
+        before_upload: Callable[[dict[str, str], dict[str, str]], None] | None = None,
+    ) -> dict[str, str]:
+        files = self._select_external_sources(benchmark, data_files)
         locations, _, _ = upload_benchmark_tables(
             self._external_staging(),
             benchmark,

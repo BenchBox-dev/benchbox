@@ -295,7 +295,15 @@ class TestFabricSparkAdapterConnection:
 
 
 class TestFabricSparkAdapterDataLoading:
-    def test_load_data_propagates_table_creation_failure(self, tmp_path):
+    @pytest.mark.parametrize(
+        ("lookup", "error", "message"),
+        [
+            ({"return_value": []}, RuntimeError, "table create failed"),
+            ({"side_effect": RuntimeError("throttled")}, ConfigurationError, "no table was changed.*throttled"),
+        ],
+        ids=["create fails", "lookup fails"],
+    )
+    def test_load_data_propagates_table_failures(self, tmp_path, lookup, error, message):
         with (
             patch("benchbox.platforms.azure.fabric_spark_adapter.AZURE_IDENTITY_AVAILABLE", True),
             patch("benchbox.platforms.azure.fabric_spark_adapter.DefaultAzureCredential", MagicMock()),
@@ -309,10 +317,11 @@ class TestFabricSparkAdapterDataLoading:
             from benchbox.platforms.azure import FabricSparkAdapter
 
             adapter = FabricSparkAdapter(workspace_id="workspace", lakehouse_id="lakehouse")
+            adapter._query_table_details = MagicMock(**lookup)
             adapter._execute_statement = MagicMock(side_effect=RuntimeError("table create failed"))
             benchmark = MagicMock(tables={"orders": None})
 
-            with pytest.raises(RuntimeError, match="table create failed"):
+            with pytest.raises(error, match=message):
                 adapter.load_data(benchmark, None, tmp_path)
 
     @pytest.mark.parametrize(
