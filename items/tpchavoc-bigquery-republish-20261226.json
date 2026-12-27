@@ -13,6 +13,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "owner, choice dialog, 2026-12-26",
       "text": "One more SF 0.1 attempt is allowed after the fixes; SF 1 and SF 10 keep two each."
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T16:29:29Z",
+      "session": "6fe0a120caa549a79fd95a337149a005",
+      "source": "Owner response in the 2026-12-27 publication choice dialog",
+      "text": "Paid account and self-run confirmed, including the replication and reciprocity conditions. No notice sent or publication authorized yet. Identify official notice channels across platforms before deciding how to send."
     }
   ],
   "description": "The three published results omit 1_v7 and carry defective address data. Expected: 219 passing variants per scale, only 2_v2 skipped. Gates: one more SF 0.1 attempt, two each for SF 1 and SF 10; keep a 20% reserve of the campaign cost cap; stop on any failed query, unexpected coverage or an unexplained timing change over 25%. Publish all three together. Keep the _bak20261226 datasets until the new results are accepted. Guardrails: no skipped tests, loosened limits or bypassed checks; no live drops outside BenchBox-owned test databases.",
@@ -80,6 +89,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d844594849744efdb6a7042b47df2da2",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T16:29:29Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5d4cc82e72ff490f8d7922caab69d5bf",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
