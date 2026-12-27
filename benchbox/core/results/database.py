@@ -38,6 +38,7 @@ from benchbox.core.results.query_workload_policy import (
     stored_query_revisions_key,
     stored_query_workload_tag,
     vector_search_count_tag,
+    vector_width_unknown,
 )
 from benchbox.core.results.regression_policy import is_regression
 from benchbox.core.results.result_outcome import (
@@ -781,6 +782,8 @@ class ResultDatabase:
                 elif config.metric == "throughput_at_size" and corpus_rule.LANE_THROUGHPUT in lanes:
                     lanes = (corpus_rule.LANE_THROUGHPUT,)
                 workload_tag = stored_query_workload_tag(benchmark, metadata)
+                if vector_width_unknown(workload_tag):
+                    continue
                 if workload_tag:
                     lanes = tuple(f"{lane}/{workload_tag}" for lane in lanes)
                 groups.extend((row["id"], lane, variant_id, version) for lane in lanes)

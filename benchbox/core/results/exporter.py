@@ -41,7 +41,7 @@ from benchbox.core.results.normalizer import (
 )
 from benchbox.core.results.plans_companion import plans_companion_text
 from benchbox.core.results.platform_options import REDACTED_VALUE, _is_username_key
-from benchbox.core.results.query_workload_policy import bundle_vector_recall
+from benchbox.core.results.query_workload_policy import vector_recall_comparison
 from benchbox.core.results.result_outcome import outcome_for_result, outcome_words
 from benchbox.core.results.schema import (
     SchemaV2ValidationError,
@@ -97,9 +97,8 @@ def vector_recall_line(comparison: dict[str, Any]) -> str | None:
     recall = comparison.get("vector_recall")
     if not recall:
         return None
-    return "Q5 recall@10: " + "; ".join(
-        f"{side} {recall.get(side) or 'not recorded'}" for side in ("baseline", "current")
-    )
+    sides = [f"{side} {recall.get(side) or 'not recorded'}" for side in ("baseline", "current")]
+    return "Q5 recall@10: " + "; ".join([*sides, *filter(None, [recall.get("note")])])
 
 
 def _comparison_notices_html(comparison: dict[str, Any]) -> str:
@@ -996,9 +995,8 @@ class ResultExporter:
             "query_comparisons": [],
         }
 
-        recall = [bundle_vector_recall(data) for data in (baseline_data, current_data)]
-        if any(recall):
-            comparison["vector_recall"] = dict(zip(("baseline", "current"), recall, strict=True))
+        if recall := vector_recall_comparison(baseline_data, current_data):
+            comparison["vector_recall"] = recall
 
         baseline_queries = self._extract_query_map(baseline_data)
         current_queries = self._extract_query_map(current_data)
