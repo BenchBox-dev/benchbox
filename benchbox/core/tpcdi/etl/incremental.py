@@ -68,5 +68,7 @@ def load_incremental(
     *,
     runtime: TPCDIRuntime | None = None,
     steps: Sequence[TransformStep] = INCREMENTAL_STEPS,
+    row_counts: dict[str, int] | None = None,
 ) -> list[StepResult]:
-    return [run_step(connection, step, runtime, {"batch_id": batch_id}, table_exists=True) for step in steps]
+    parameters = {"batch_id": batch_id}
+    return [run_step(connection, step, runtime, parameters, table_exists=True, row_counts=row_counts) for step in steps]

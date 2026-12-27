@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "TPC-DI counts each table once per ETL step instead of before and after it, reusing the previous step's count or the known empty state after initialization. Reported row numbers are unchanged, and timed phases are shorter on engines where counting is slow.",
+      "benchmarks": ["tpcdi"]
+    }
+  ]
+}

@@ -220,22 +220,42 @@ def run_step(
     parameters: Mapping[str, Any],
     *,
     table_exists: bool,
+    row_counts: dict[str, int] | None = None,
 ) -> StepResult:
     runtime = runtime or default_runtime()
-    before = _count(connection, step.table) if table_exists else 0
+    known = {} if row_counts is None else row_counts
+    table = step.table.lower()
+    before = known.get(table) if table_exists else 0
+    if before is None:
+        before = _count(connection, step.table)
     sql = step.path.read_text(encoding="utf-8")
     prepared = prepare_step(step, runtime, sql, parameters)
+    for written in (table, *apply.written_tables(sql)):
+        known.pop(written.lower(), None)
     seconds = run_prepared(
         connection, prepared, runtime, parameters, sql=sql, atomic=bool(getattr(step, "atomic", False))
     )
-    return StepResult(step, _count(connection, step.table) - before, seconds)
+    known[table] = _count(connection, step.table)
+    return StepResult(step, known[table] - before, seconds)
 
 
 def _run_ingest_step(
-    connection: Any, source_dir: str | Path, step: IngestStep, batch_id: int, runtime: TPCDIRuntime
+    connection: Any,
+    source_dir: str | Path,
+    step: IngestStep,
+    batch_id: int,
+    runtime: TPCDIRuntime,
+    row_counts: dict[str, int] | None,
 ) -> StepResult:
     parameters = step_parameters(source_dir, step, batch_id)
-    return run_step(connection, step, runtime, parameters, table_exists=step.loads_into_existing_table)
+    return run_step(
+        connection,
+        step,
+        runtime,
+        parameters,
+        table_exists=step.loads_into_existing_table,
+        row_counts=row_counts,
+    )
 
 
 def load_batch(
@@ -245,6 +265,7 @@ def load_batch(
     *,
     steps: Sequence[IngestStep],
     runtime: TPCDIRuntime | None = None,
+    row_counts: dict[str, int] | None = None,
 ) -> list[StepResult]:
     runtime = runtime or default_runtime()
-    return [_run_ingest_step(connection, source_dir, step, batch_id, runtime) for step in steps]
+    return [_run_ingest_step(connection, source_dir, step, batch_id, runtime, row_counts) for step in steps]

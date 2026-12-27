@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.tpcdi.appendix import load_appendix_sql
-from benchbox.core.tpcdi.etl.historical import TransformStep, load_historical
+from benchbox.core.tpcdi.etl.historical import HISTORICAL_STEPS, TransformStep, load_historical
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS, INCREMENTAL_STEPS, load_incremental
 from benchbox.core.tpcdi.etl.render import execute_sql
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, IngestStep, StepResult, load_batch
@@ -124,11 +124,17 @@ def run_initialization(connection: Any, *, runtime: TPCDIRuntime | None = None) 
     return complete_phase(connection, INITIALIZATION_PHASE, INITIALIZATION_BATCH, runtime)
 
 
+def empty_row_counts() -> dict[str, int]:
+    loaded = (step for step in INGEST_STEPS if step.loads_into_existing_table)
+    return {step.table.lower(): 0 for step in (*loaded, *HISTORICAL_STEPS)}
+
+
 def run_historical_load(
     connection: Any,
     staging_dir: Path | str,
     *,
     runtime: TPCDIRuntime | None = None,
+    row_counts: dict[str, int] | None = None,
 ) -> PhaseRecord:
     runtime = runtime or default_runtime()
     enter_run_phase(HISTORICAL_PHASE)
@@ -139,8 +145,9 @@ def run_historical_load(
             HISTORICAL_BATCH,
             steps=INGEST_STEPS,
             runtime=runtime,
+            row_counts=row_counts,
         ),
-        *load_historical(connection, runtime=runtime),
+        *load_historical(connection, runtime=runtime, row_counts=row_counts),
     )
     return complete_phase(connection, HISTORICAL_PHASE, HISTORICAL_BATCH, runtime, steps)
 
@@ -153,6 +160,7 @@ def run_incremental_update(
     runtime: TPCDIRuntime | None = None,
     ingest_steps: Sequence[IngestStep] = INCREMENTAL_INGEST_STEPS,
     steps: Sequence[TransformStep] = INCREMENTAL_STEPS,
+    row_counts: dict[str, int] | None = None,
 ) -> PhaseRecord:
     runtime = runtime or default_runtime()
     name = INCREMENTAL_PHASES[batch_id]
@@ -170,7 +178,8 @@ def run_incremental_update(
             batch_id,
             steps=ingest_steps,
             runtime=runtime,
+            row_counts=row_counts,
         ),
-        *load_incremental(connection, batch_id, runtime=runtime, steps=steps),
+        *load_incremental(connection, batch_id, runtime=runtime, steps=steps, row_counts=row_counts),
     )
     return complete_phase(connection, name, batch_id, runtime, results)

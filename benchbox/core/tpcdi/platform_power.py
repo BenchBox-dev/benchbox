@@ -9,6 +9,7 @@ from benchbox.core.tpcdi.phases import (
     POWER_WITHOUT_INITIALIZATION_MESSAGE,
     PhaseOrderError,
     PhaseRecord,
+    empty_row_counts,
     run_historical_load,
     run_incremental_update,
 )
@@ -48,6 +49,7 @@ def execute_tpcdi_power_test(
     hooks = runtime.hooks
     staging_dir = benchmark.etl_source_dir
     concurrent = replace(runtime, visibility_active=True)
+    row_counts = empty_row_counts()
     console.print(f"[green]Running the TPC-DI historical load from {staging_dir}[/green]")
     try:
         return run_timed_phases(
@@ -59,9 +61,14 @@ def execute_tpcdi_power_test(
                 hooks.writer_session(connection),
                 staging_dir,
                 runtime=runtime,
+                row_counts=row_counts,
             ),
             incremental=lambda batch_id: run_incremental_update(
-                hooks.writer_session(connection), staging_dir, batch_id, runtime=concurrent
+                hooks.writer_session(connection),
+                staging_dir,
+                batch_id,
+                runtime=concurrent,
+                row_counts=row_counts,
             ),
             visibility=lambda: VisibilityRunner(hooks.visibility_session(connection), runtime),
         )

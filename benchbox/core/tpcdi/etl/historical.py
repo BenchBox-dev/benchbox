@@ -43,5 +43,6 @@ def load_historical(
     *,
     runtime: TPCDIRuntime | None = None,
     steps: Sequence[TransformStep] = HISTORICAL_STEPS,
+    row_counts: dict[str, int] | None = None,
 ) -> list[StepResult]:
-    return [run_step(connection, step, runtime, {}, table_exists=True) for step in steps]
+    return [run_step(connection, step, runtime, {}, table_exists=True, row_counts=row_counts) for step in steps]
