@@ -51,4 +51,5 @@ jobs:
           path: |
             evidence/*/*/probe.json
             evidence/*/*/run.log
+            evidence/*/*/time.txt
             evidence/*/*/results
