@@ -46584,6 +46584,13 @@
       "status": "done",
       "title": "Preserve CI coverage when parsing explicit data declarations"
     },
+    "inert-scan-traversal-equivalence-test-20261227": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Test that the fast repository scan finds what a plain AST walk finds"
+    },
     "influxdb-default-port-8086-vs-compose-8181-20261106": {
       "claim": null,
       "needs": [],

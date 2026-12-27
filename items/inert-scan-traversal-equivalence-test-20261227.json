@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "The test fails when a node type the scan needs is left out of the traversal.",
+    "It runs in under one second and changes no production code."
+  ],
+  "description": "#5356 replaced ast.walk in _project/scripts/inert_paths.py with a custom traversal that returns selected nodes only. Its scan output was compared once by hand; no test protects it. Add one test that compares it with a filtered ast.walk on small samples covering nested functions, comprehensions, decorators, match and try statements. No rename and no redesign. Guardrails: no skipped tests, loosened limits or bypassed checks; one focused PR; no change to recorded SQL without the owner's approval.",
+  "sessions": [
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T02:14:40Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5ce27595b33644a4963aac6ff3816ffe",
+      "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
+    }
+  ]
+}
