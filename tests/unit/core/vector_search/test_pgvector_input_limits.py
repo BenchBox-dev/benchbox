@@ -68,8 +68,10 @@ def test_other_platforms_keep_their_own_limits() -> None:
     from benchbox.core.run_service import refuse_unsupported_pgvector_input
 
     benchmark = type("VectorSearchBenchmark", (), {"dimensions": 16_001})()
-    refuse_unsupported_pgvector_input("duckdb", benchmark, {"table_format": "parquet"}, ["Q5"])
-    refuse_unsupported_pgvector_input(None, benchmark, {}, None)
+    for platform in ("duckdb", None):
+        assert refuse_unsupported_pgvector_input(platform, benchmark, {"table_format": "parquet"}, ["Q5"]) is None
+    with pytest.raises(RunRefusedError):
+        refuse_unsupported_pgvector_input("postgresql", benchmark, {}, None)
 
 
 @pytest.mark.parametrize(
@@ -79,7 +81,7 @@ def test_supported_input_is_not_refused(dimensions, queries) -> None:
     from benchbox.core.run_service import refuse_unsupported_pgvector_input
 
     benchmark = type("VectorSearchBenchmark", (), {"dimensions": dimensions})()
-    refuse_unsupported_pgvector_input("postgresql", benchmark, {}, queries)
+    assert refuse_unsupported_pgvector_input("postgresql", benchmark, {}, queries) is None
 
 
 @pytest.mark.parametrize("dimensions", [None, 128, 2_000])

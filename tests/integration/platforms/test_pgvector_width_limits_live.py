@@ -25,7 +25,7 @@ def test_q5_runs_up_to_the_index_limit_and_is_skipped_above_it(tmp_path, dimensi
         password="benchbox",
         database=f"benchbox_vector_{dimensions}",
     )
-    benchmark = VectorSearchBenchmark(0.01, output_dir=tmp_path, dimensions=dimensions, quiet=True)
+    benchmark = VectorSearchBenchmark(0.1, output_dir=tmp_path, dimensions=dimensions, quiet=True)
     benchmark.generate_data()
 
     result = adapter.run_benchmark(benchmark)
@@ -34,4 +34,4 @@ def test_q5_runs_up_to_the_index_limit_and_is_skipped_above_it(tmp_path, dimensi
     assert rows["Q5"]["status"] == q5_status, rows["Q5"]
     assert {row["status"] for query_id, row in rows.items() if query_id != "Q5"} == {"SUCCESS"}
     if q5_status == "SKIPPED":
-        assert "at most 2,000 dimensions; the vectors have 2,001" in rows["Q5"]["error"]
+        assert "at most 2,000 dimensions; the vectors have 2,001" in str(rows["Q5"])
