@@ -64706,15 +64706,10 @@
       "title": "Fork: the decorrelation size limit must not make a working query raise"
     },
     "sqlglot-decorrelation-empty-join-keys-20261227": {
-      "claim": {
-        "expires_at": "2026-12-28T18:11:50Z",
-        "generation": "831c7721bc034f6d9e58e7499147d7db",
-        "renewals": 1,
-        "worker": "sqlglot-fork-empty-join"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Fork: past the rewrite limits, an omitted join on an empty table must not make a query raise"
     },
     "sqlglot-decorrelation-nontermination-20261224": {
