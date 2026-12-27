@@ -7,7 +7,6 @@ from __future__ import annotations
 import argparse
 import importlib
 import subprocess
-from pathlib import Path
 from typing import Any
 
 from benchbox.core.deployment import deployment_class, select_adapter_deployment
@@ -55,9 +54,6 @@ except ImportError:
     IntegerType = None
     LongType = None
     DoubleType = None
-
-
-LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
 class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutionMixin, PlatformAdapter):
@@ -177,25 +173,23 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
     def from_config(cls, config: dict[str, Any]):
         from benchbox.platforms.base.config_utils import build_adapter_config
 
-        adapter_config = build_adapter_config(
-            config,
-            platform="lakesail",
-            fields=[
-                "endpoint",
-                "app_name",
-                "driver_memory",
-                "sail_workers",
-                "shuffle_partitions",
-                "adaptive_enabled",
-                "table_format",
-                "spark_config",
-                "disable_cache",
-            ],
+        return cls(
+            **build_adapter_config(
+                config,
+                platform="lakesail",
+                fields=[
+                    "endpoint",
+                    "app_name",
+                    "driver_memory",
+                    "sail_workers",
+                    "shuffle_partitions",
+                    "adaptive_enabled",
+                    "table_format",
+                    "spark_config",
+                    "disable_cache",
+                ],
+            )
         )
-        table_format = adapter_config.get("table_format")
-        if table_format not in (None, "parquet") and not config.get("database"):
-            adapter_config["database"] = f"{adapter_config['database']}_{table_format}"
-        return cls(**adapter_config)
 
     def get_platform_info(self, connection: Any = None) -> dict[str, Any]:
         platform_info = {
@@ -253,9 +247,6 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
 
         if self.disable_cache:
             conf["spark.sql.inMemoryColumnarStorage.enabled"] = "false"
-
-        if self.table_format == "delta" and parse_spark_connect_endpoint(self.endpoint)[0] in LOOPBACK_HOSTS:
-            conf["spark.sql.warehouse.dir"] = str(Path("spark-warehouse").resolve())
 
         conf.update(self.spark_config)
 
