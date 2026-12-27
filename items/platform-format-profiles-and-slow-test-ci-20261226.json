@@ -17,6 +17,17 @@
     "An empty first line does not break column counting, and DataFusion applies the null marker and string columns (tests)."
   ],
   "context": "Branch fix/format-profiles-and-dialects, local head 046993a9e8 (base 2e06976dcc), no pull request yet. 562 tests passed there. Proven and listed: Delta and Iceberg on Starburst (offline test, not a live server); Delta, Iceberg and DuckLake on DuckLake. PySpark SQL is excluded because no catalog-backed load was proven. The slow-test part moved to changed-slow-tests-on-pull-requests-20261227.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T17:14:17Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe Harris, native data generation session, 2026-12-27, chat message",
+      "text": "\"proceed. tell PARQ to own and complete the subset\": the external-table (PARQ) session owns and delivers this item for 0.6.1."
+    }
+  ],
   "description": "## Problem\nFive format tables disagree. The prepared branch `fix/format-profiles-and-dialects` merges them, but it breaks `platform_manifest.py --check` and lint-imports. Trino and Presto list external formats that their loader registers as Parquet. CSV reads lose leading zeros and null markers. DataFusion loads text tables into memory: 281 MB for a 98 MB file, against 41 MB with a lazy read.\n\n## Outcome\nOne ordered table supplies every format decision and lists only proven loaders, and delimited files keep their values.\n\n## Decision gates\n- Update the two checks that import deleted names. Do not restore aliases.\n- Remove support levels and capability objects only where nothing reads them. Keep exported protocols such as NativeTableLoader.\n- List a format only with a loader-level test. PySpark SQL stays excluded.\n- Rebase after #5427; both change data_loading.py and datafusion_df.py.\n\n## Verification rubric\nPass: every registered platform resolves, and source lines fall overall. Fail: a format is listed by inheritance alone.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
   "sessions": [
     {
@@ -245,6 +256,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e63929d2879048a9a2489a454eb7dc55",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T17:14:17Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "07b0b533b88d4e268128383b5781b2fd",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
