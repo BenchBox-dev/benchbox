@@ -50061,11 +50061,11 @@
     "native-open-table-atomic-publication-20261226": {
       "claim": null,
       "needs": [
-        "native-no-digest-reuse-and-single-evaluator-20261226"
+        "file-safety-plain-writes-20261227"
       ],
-      "priority": "high",
+      "priority": "medium-high",
       "status": "open",
-      "title": "Make multi-file/open-table publication atomic with lock-checked cleanup and direct unsorted Delta/Iceberg"
+      "title": "Remove unused Delta and Iceberg table folders safely"
     },
     "native-option-explicit-errors": {
       "claim": null,
