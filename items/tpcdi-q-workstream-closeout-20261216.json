@@ -7,7 +7,7 @@
     "No unmerged TPC-DI branch, draft PR or worktree remains without a tracker item that explains it.",
     "tpcdi-qualification-plan-20261216 and tpcdi-coverage-plan-v2-20261220 are finished, with the owner decisions they hold still readable."
   ],
-  "context": "Presto (tpcdi-26) is not a need: the owner deferred it on 2026-12-17. Out of scope: cloud engines (tpcdi-28 to 30) and the site pages items.\nAt closeout: delete tpcdi-container-engines.yml if Doris and StarRocks have cells or are blocked; delete docs/internal/tpcdi-engine-survey.md once no open item uses it.\nKnown exception to raise with the owner at closeout if still open: tpcdi-polars-tokio-thread-setting-probe-20261220, a setting only TPC-DI uses on Polars.\n\nLakeSail is blocked with its failing statement, run link and next options on tpcdi-27-platform-lakesail-20261120, which the first criterion allows. Removed from the hard dependencies; check its status by hand at closeout.",
+  "context": "Presto (tpcdi-26) is not a need: the owner deferred it on 2026-12-17. Out of scope: cloud engines (tpcdi-28 to 30) and the site pages items.\nAt closeout: delete tpcdi-container-engines.yml if Doris and StarRocks have cells or are blocked; delete docs/internal/tpcdi-engine-survey.md once no open item uses it.\nKnown exception to raise with the owner at closeout if still open: tpcdi-polars-tokio-thread-setting-probe-20261220, a setting only TPC-DI uses on Polars.\n\nLakeSail is blocked with its failing statement, run link and next options on tpcdi-27-platform-lakesail-20261120, which the first criterion allows. Removed from the hard dependencies; check its status by hand at closeout.\n\nScope table, to do after #5404, #5411 and #5446 merge (they edit neighbouring rows): in benchbox/core/tpcdi/scope_dispositions.json set these SQL rows from planned to blocked, each with its reason and item, then regenerate quality/tpcdi-scope-table.md: lakesail (Sail 0.8.0, lakehq/sail#3443; tpcdi-27-platform-lakesail-20261120), presto (wrong rows, prestodb/presto#28917; tpcdi-26-platform-presto-20261120), singlestore (licence; tpcdi-platform-singlestore-20261223), sqlite (tpcdi-platform-sqlite-20261223). Presto is no longer deferred by the owner.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
@@ -257,6 +257,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7d39f17f830708309f06c7a2de644572",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-27T03:10:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2d048efc2087b7eda0d586ece9828523",
       "session_id": "6d1604c3732f4728acecf0307647b785"
     }
   ]
