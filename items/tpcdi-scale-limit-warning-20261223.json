@@ -11,6 +11,7 @@
     "Merged with a changelog fragment, required CI and hosted review.",
     "The README names, per supported engine and mode, the tested engine version from the profile and the largest scale that passed, and says that DataFusion and Polars keep the warehouse in memory so durability (clause 3.4.6) is not claimed for them. A test fails when the README version differs from the profile."
   ],
+  "closing_note": "Merged as #5286 (8a03ce4cf9) with a changelog fragment. Checked on develop: tests/unit/core/tpcdi/test_scale_limits.py passes (17 tests). It covers a recorded scale and matching README row for every supported mode, silence at or below the limit, a warning above it, the default scale, CLI dry run, MCP and interactive setup.",
   "context": "2026-12-24: PR #5286 (warn above the largest scale factor that passed) merged at 11:36Z. Not checked here against the acceptance criteria. Whoever owns the TPC-DI work: check each criterion on develop, then finish this item or record what is missing.",
   "decisions": [
     {
@@ -80,6 +81,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "dc8ca3a129be9f3d0be1d9fec0da6bf3",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-27T03:09:15Z",
+      "client": "omp-coding-agent",
+      "generation": "98d88f66599747fab79f1a5435261a5e",
+      "op": "finish",
+      "op_id": "73817076f74fdd191c1c6921f6501fd3",
       "session_id": "6d1604c3732f4728acecf0307647b785"
     }
   ]

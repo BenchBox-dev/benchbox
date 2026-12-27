@@ -69970,17 +69970,12 @@
       "title": "TPC-DI: run SF5 and SF10 on the four engines supported today and state the real limits"
     },
     "tpcdi-scale-limit-warning-20261223": {
-      "claim": {
-        "expires_at": "2026-12-28T03:09:07Z",
-        "generation": "98d88f66599747fab79f1a5435261a5e",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-scale-evidence-and-limits-20261223"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: warn before a run above the largest scale that passed on that engine"
     },
     "tpcdi-scale5-qualification-with-tpc-comparison-tool-20261121": {
