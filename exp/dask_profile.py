@@ -13,6 +13,11 @@ original_from_arrow = etl.PandasEtlContext.from_arrow
 original_commit = runner.FamilyRun._commit
 
 
+def report(line):
+    with open("prof.log", "a", encoding="utf-8") as handle:
+        handle.write(f"{line}\n")
+
+
 def to_arrow(self, frame):
     start = time.monotonic()
     with get_task_stream() as stream:
@@ -24,9 +29,9 @@ def to_arrow(self, frame):
             for step in record["startstops"]:
                 tasks[key_split(record["key"]), step["action"]] += step["stop"] - step["start"]
         top = sorted(tasks.items(), key=lambda item: -item[1])[:8]
-        print(f"PROF to_arrow {spent:.1f}s rows={table.num_rows} {table.column_names[:3]} tasks={len(stream.data)}")
+        report(f"PROF to_arrow {spent:.1f}s rows={table.num_rows} {table.column_names[:3]} tasks={len(stream.data)}")
         for (prefix, action), seconds in top:
-            print(f"PROF    {prefix} {action} {seconds:.1f}")
+            report(f"PROF    {prefix} {action} {seconds:.1f}")
     return table
 
 
@@ -34,17 +39,18 @@ def from_arrow(self, table):
     start = time.monotonic()
     result = original_from_arrow(self, table)
     if time.monotonic() - start > 1:
-        print(f"PROF from_arrow {time.monotonic() - start:.1f}s rows={table.num_rows} {table.column_names[:3]}")
+        report(f"PROF from_arrow {time.monotonic() - start:.1f}s rows={table.num_rows} {table.column_names[:3]}")
     return result
 
 
 def commit(self, staged, inputs):
     start = time.monotonic()
     original_commit(self, staged, inputs)
-    print(f"PROF commit {time.monotonic() - start:.1f}s {[change.table for change in staged]}")
+    report(f"PROF commit {time.monotonic() - start:.1f}s {[change.table for change in staged]}")
 
 
 if __name__ == "__main__":
+    report("PROF installed")
     etl.PandasEtlContext.to_arrow = to_arrow
     etl.PandasEtlContext.from_arrow = from_arrow
     runner.FamilyRun._commit = commit

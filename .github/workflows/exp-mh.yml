@@ -58,3 +58,4 @@ jobs:
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
           uv run --no-sync python scripts/generate_corpus_rule_data.py --accept
           PYTHONUNBUFFERED=1 uv run --no-sync python exp/dask_profile.py run --platform dask-df --benchmark tpcdi --scale 1 --phases generate,load,power --non-interactive --timeout 9000
+          cat prof.log
