@@ -52651,9 +52651,9 @@
     },
     "parquet-columns-checked-before-register-20261226": {
       "claim": {
-        "expires_at": "2026-12-27T18:34:12Z",
-        "generation": "cc82bfeb20dd49df97c4bcca4ef43338",
-        "renewals": 0,
+        "expires_at": "2026-12-28T05:03:27Z",
+        "generation": "3479a5ea17824925b38c90f7e98fcd14",
+        "renewals": 1,
         "worker": "external-tables-columns"
       },
       "needs": [],

@@ -22,6 +22,15 @@
       "op": "take",
       "op_id": "c9dfd277c2c84c3493ac39b80a061092",
       "session_id": "f82377839e7549c9aff72464d57586df"
+    },
+    {
+      "actor": "external-tables-columns",
+      "at": "2026-12-27T05:03:27Z",
+      "client": "omp-coding-agent",
+      "generation": "3479a5ea17824925b38c90f7e98fcd14",
+      "op": "take",
+      "op_id": "64e3910ce5a042519242c0ab6d2d58c2",
+      "session_id": "f82377839e7549c9aff72464d57586df"
     }
   ]
 }
