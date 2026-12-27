@@ -1,11 +1,13 @@
 {
   "acceptance": [
-    "Entry gate: the owner reactivates the account and names a spending limit. Without both, keep this blocked.",
-    "Every supported sampling query succeeds with the result cache off and three measured iterations. Bytes scanned match the query history for one query.",
-    "Partitions scanned are compared for ordered top-N, random top-N and LIMIT. File a defect for any mismatch.",
-    "Everything created is deleted, cost is recorded, and the guide's live-tested list is updated."
+    "Entry gates 1 to 3 pass, with the date, the tested core commit and the resource monitor recorded.",
+    "All six supported sampling queries succeed at scale 1 with the result cache off and three measured iterations each. Bytes scanned match the query history for sampling_full_scan, checked privately.",
+    "Partitions scanned are compared privately for ordered top-N, random top-N and LIMIT, and the item records only whether they behave as the guide describes.",
+    "Any mismatch is reproduced first with a failing offline test and fixed in its own core PR into develop, or filed as its own item. Descriptions carry no figures.",
+    "This run's database, stage files and resource monitor are deleted and confirmed gone. Credits used are recorded and are at or below 5.",
+    "A benchbox-site PR into next moves Snowflake to the platforms run live in the sentence under 'Platform support' in docs/benchmarks/sampling.md, with no figures, and is merged with ci green. No other page states live status today; search again before editing. It also adds nothing to the changelog, whose sampling entries do not claim a live Snowflake run."
   ],
-  "blocked_reason": "Snowflake free trial has ended. Needs the owner to reactivate the account and name a spending limit.",
+  "blocked_reason": "Waiting for the owner to open a new Snowflake trial and update the saved credentials (limit 5 credits). Checked 2026-12-26: login is still refused because the old trial has ended.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -35,7 +37,7 @@
       "text": "Question: \"What may the guide say about Redshift and Snowflake?\" Answer: \"Only that the queries ran live and passed\". No figure is published, so no vendor notice or terms decision is needed."
     }
   ],
-  "description": "Snowflake support is verified offline only. The account's free trial has ended and its warehouses are suspended.\n\n## Guardrails\n- Never add billing or reactivate the account; only the owner can.\n- Use one X-Small warehouse with auto-suspend at 60 seconds and a session-named schema.\n- Publish figures only if docs/internal/results-vendor-publication-terms.md allows it.",
+  "description": "## Outcome\nThe six sampling queries Snowflake supports have run on a live warehouse, and the guide says so. Today only their generated SQL is checked.\n\n## Decision gates, in order\n1. Access: the owner has opened a new free trial and updated the saved credentials (decision 2). A login that fails with 390913 is still the old, ended trial: stop and tell the owner.\n2. Limit: 5 credits in total (decision 2). Before loading, create a resource monitor with a 5-credit quota that suspends immediately at 100 percent and attach it to the warehouse. If it cannot be created, stop and ask.\n3. Clean target: list databases. BenchBox loads into the database saved in the credentials and has no option to change it. If that database already exists, stop and ask.\n\n## Run\ncd <clean worktree at origin/develop> and record its commit, then:\nBENCHBOX_OUTPUT_DIR=~/Developer/benchmark_runs BENCHBOX_RESULTS_DIR=~/Developer/benchmark_runs/results/sampling-live-snowflake-<date> make heavy-run CMD='uv run -- benchbox run --platform snowflake --benchmark read_primitives --scale 1 --seed 42 --iterations 3 --phases generate,load,power --non-interactive --acknowledge-billable-platform --queries sampling_full_scan,sampling_limit,sampling_system,sampling_bernoulli,sampling_random_topn,sampling_topn --platform-option compute_resource=COMPUTE_WH'\nCheck make heavy-status first. The same command with --dry-run <dir> and without --acknowledge-billable-platform passed offline on 2026-12-26.\nBefore the run, confirm COMPUTE_WH is X-Small and set its auto-suspend to 60 seconds.\n\n## Verification rubric\nPass only with all of: 6 of 6 queries succeed; 3 measured iterations each; the bundle records the result cache as off; bytes scanned for sampling_full_scan equal QUERY_HISTORY for that query ID; partitions scanned compared privately for sampling_topn, sampling_random_topn and sampling_limit; credits used at or below 5; everything created confirmed gone; guide merged.\n\n## Guardrails\n- Never add billing or a card, accept terms, or reactivate the old account; only the owner can.\n- One X-Small warehouse, no multi-cluster, no Preview features.\n- Create and delete only this run's database, stage files and resource monitor.\n- No Snowflake figure (rows, bytes, partitions, time, ratio) or comparison appears in a tracker item, commit, PR, doc or post. The owner chose pass or fail only (decision 3); Snowflake asks to see results before they are published. Pass or fail and defect descriptions without figures are allowed. Keep result files local.\n- Stop condition: stop at 4 credits used, after two failed runs with the same cause, or after 60 minutes.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -75,6 +77,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b30cbb68c7224228a5acfc128a8f571c",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T01:35:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "58575047d9c34b7ca5abc9b2ea4197d7",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
