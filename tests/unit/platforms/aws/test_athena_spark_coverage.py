@@ -289,7 +289,7 @@ def test_submit_calculation_escapes_quote_bearing_sql() -> None:
 
     code = client.start_calculation_execution.call_args.kwargs["CodeBlock"]
     ast.parse(code)
-    assert json.dumps(query) in code
+    assert repr(query) in code
 
 
 def test_submit_calculation_python_code_type() -> None:

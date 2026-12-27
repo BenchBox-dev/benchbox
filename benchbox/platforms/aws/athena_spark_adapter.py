@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 import time
@@ -51,8 +52,16 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
-_ROWS_BEGIN = "BENCHBOX_ROWS_BEGIN "
-_ROWS_END = "BENCHBOX_ROWS_END"
+_ROWS_MARKER = "BENCHBOX_ROWS"
+_CODE_BLOCK_LIMIT = 68_000
+
+
+def _emit_result_rows(spark, statement: str, marker: str) -> None:
+    rows = spark.sql(statement).toJSON().collect()
+    print(f"{marker}_BEGIN {len(rows)}")
+    for row in rows:
+        print(row)
+    print(f"{marker}_END")
 
 
 class AthenaSparkSessionState:
@@ -327,17 +336,19 @@ class AthenaSparkAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExternalT
         client = self._get_athena_client()
 
         if code_type == "SQL":
-            code_literal = json.dumps(code)
-            execution_code = f"""
-spark.sql("USE {self.database}")
-rows = spark.sql({code_literal}).toJSON().collect()
-print("{_ROWS_BEGIN}" + str(len(rows)))
-for row in rows:
-    print(row)
-print("{_ROWS_END}")
-"""
+            execution_code = (
+                f"{inspect.getsource(_emit_result_rows)}\n"
+                f"spark.sql({f'USE {self.database}'!r})\n"
+                f"_emit_result_rows(spark, {code!r}, {_ROWS_MARKER!r})\n"
+            )
         else:
             execution_code = code
+
+        if len(execution_code) > _CODE_BLOCK_LIMIT:
+            raise ConfigurationError(
+                f"Athena Spark accepts at most {_CODE_BLOCK_LIMIT:,} characters in one calculation, "
+                f"and this one has {len(execution_code):,}. It was not submitted."
+            )
 
         response = client.start_calculation_execution(
             SessionId=self._session_id,
@@ -395,12 +406,12 @@ print("{_ROWS_END}")
         response = s3_client.get_object(Bucket=bucket, Key=key)
         content = response["Body"].read().decode("utf-8")
         lines = content.split("\n")
-        begin = next((index for index, line in enumerate(lines) if line.startswith(_ROWS_BEGIN)), None)
+        begin = next((index for index, line in enumerate(lines) if line.startswith(f"{_ROWS_MARKER}_BEGIN ")), None)
         if begin is None:
             raise RuntimeError("the output has no start of the result rows")
-        count = int(lines[begin].removeprefix(_ROWS_BEGIN))
+        count = int(lines[begin].removeprefix(f"{_ROWS_MARKER}_BEGIN "))
         end = begin + 1 + count
-        if lines[end : end + 1] != [_ROWS_END]:
+        if lines[end : end + 1] != [f"{_ROWS_MARKER}_END"]:
             raise RuntimeError(f"the output does not end after its {count:,} rows, so it may be cut off")
         return [json.loads(line) for line in lines[begin + 1 : end]]
 
