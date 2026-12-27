@@ -41,9 +41,13 @@ def test_q5_runs_up_to_the_index_limit_and_is_skipped_above_it(tmp_path, dimensi
 def test_changing_only_ef_search_keeps_the_loaded_database(tmp_path):
     import psycopg
 
+    skip_unless_docker_service("localhost", 5432, platform="PostgreSQL")
     database = "benchbox_vector_reuse"
+    server = {"host": "localhost", "port": 5432, "user": "benchbox", "password": "benchbox", "dbname": "postgres"}
     benchmark = VectorSearchBenchmark(0.01, output_dir=tmp_path, quiet=True)
     benchmark.generate_data()
+    with psycopg.connect(**server, autocommit=True) as connection:
+        connection.execute(f"DROP DATABASE IF EXISTS {database} WITH (FORCE)")
     runs = []
     for ef_search in (128, 512):
         tuning = UnifiedTuningConfiguration(
@@ -54,9 +58,7 @@ def test_changing_only_ef_search_keeps_the_loaded_database(tmp_path):
         result = adapter.run_benchmark(benchmark)
         [q5] = {row["status"] for row in result.query_results if row["query_id"] == "Q5"}
         statements = [entry.statement for entry in adapter._applied_tuning_ledger.tuning_statements]
-        with psycopg.connect(
-            host="localhost", port=5432, user="benchbox", password="benchbox", dbname="postgres"
-        ) as connection:
+        with psycopg.connect(**server) as connection:
             [(oid,)] = connection.execute("SELECT oid FROM pg_database WHERE datname = %s", (database,)).fetchall()
         runs.append((q5, f"SET hnsw.ef_search = {ef_search}" in statements, adapter.database_was_reused, oid))
 
