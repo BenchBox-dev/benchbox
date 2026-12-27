@@ -123,6 +123,17 @@ def test_similar_plan_regression_survives_the_display_threshold(tmp_path: Path, 
         assert "plan similarity" in filtered.stdout
 
 
+@pytest.mark.parametrize("output_format", ["text", "markdown", "html"])
+def test_plan_report_gives_no_all_clear_without_timing(tmp_path: Path, output_format: str) -> None:
+    baseline = _save(tmp_path / "a", [_row(0.0, 1, _plan("lineitem"))])
+    current = _save(tmp_path / "b", [_row(30.0, 1, _plan("orders"))])
+
+    run = CliRunner().invoke(compare, [str(baseline), str(current), "--include-plans", "--format", output_format])
+
+    assert "timing unavailable: 1" in run.stdout
+    assert "No plan-correlated regressions" not in run.stdout
+
+
 @pytest.mark.parametrize("threshold", ["10%", "900%"])
 def test_json_stdout_is_one_document_with_the_regression_gate(tmp_path: Path, threshold: str) -> None:
     baseline, current = _regressed_pair(tmp_path)

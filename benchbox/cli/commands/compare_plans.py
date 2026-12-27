@@ -239,7 +239,7 @@ def _output_summary_text(summary, return_string: bool = False) -> str | None:
         lines.append(ENGINES_DIFFER_WARNING)
     if summary.plans_not_comparable or not summary.engines_differ:
         regressions = [corr for corr in summary.performance_correlations if corr.is_regression]
-        lines.extend(_summary_regression_lines(regressions, summary.plans_not_comparable))
+        lines.extend(_summary_regression_lines(regressions, summary.plans_not_comparable, _untimed_note(summary)))
     if note := _untimed_note(summary):
         lines.append(note)
     text = "\n".join(lines)
@@ -258,13 +258,17 @@ def _not_checked_note(count: int) -> str:
 
 
 def _untimed_note(summary) -> str | None:
-    untimed = [corr.query_id for corr in summary.performance_correlations if corr.perf_change_pct is None]
-    return f"Timing unavailable, not checked for regression: {', '.join(untimed)}" if untimed else None
+    untimed = [
+        corr.query_id for corr in summary.performance_correlations if corr.plan_changed and corr.perf_change_pct is None
+    ]
+    return f"Plan regressions not checked, timing unavailable: {', '.join(untimed)}" if untimed else None
 
 
-def _summary_regression_lines(regressions: list, not_comparable: int) -> list[str]:
+def _summary_regression_lines(regressions: list, not_comparable: int, untimed: str | None = None) -> list[str]:
     if not regressions:
-        return [_not_checked_note(not_comparable) if not_comparable else "No regressions detected"]
+        if not_comparable:
+            return [_not_checked_note(not_comparable)]
+        return [] if untimed else ["No regressions detected"]
     return [f"REGRESSIONS DETECTED: {len(regressions)}"] + [
         f"  {reg.query_id}: {reg.baseline_time_ms:.2f}ms -> {reg.current_time_ms:.2f}ms (+{reg.perf_change_pct:.1f}%)"
         for reg in regressions

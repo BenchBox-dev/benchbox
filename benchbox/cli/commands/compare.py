@@ -1499,6 +1499,7 @@ def _compare_plans(
     ]
 
     regressions = [p for p in plan_comparisons if p["is_regression"]]
+    untimed = [p["query_id"] for p in plan_comparisons if not p["plans_identical"] and p["perf_change_pct"] is None]
     if plan_threshold > 0:
         plan_comparisons = [p for p in plan_comparisons if p["similarity"] < plan_threshold]
 
@@ -1513,6 +1514,7 @@ def _compare_plans(
         "warning": ENGINES_DIFFER_WARNING if summary.engines_differ else None,
         "query_plans": plan_comparisons,
         "regressions": regressions,
+        **({"timing_unavailable_queries": untimed} if untimed else {}),
     }
 
 
@@ -1755,6 +1757,8 @@ def _append_markdown_plan_section(lines: list[str], plan_comparison: dict[str, A
         lines.extend([f"**Note:** {_markdown_cell(plan_comparison['warning'])}", ""])
     if plans_not_comparable:
         lines.extend([f"> {_plans_not_checked_note(plans_not_comparable)}", ""])
+    if untimed := plan_comparison.get("timing_unavailable_queries"):
+        lines.extend([f"> {_markdown_cell(_untimed_plans_note(untimed))}", ""])
     query_plans = plan_comparison.get("query_plans", [])
     if query_plans:
         lines.extend(
@@ -2072,9 +2076,15 @@ def _format_plan_analysis_section(lines: list[str], comparison: dict[str, Any]) 
     elif plans_not_comparable:
         lines.append(_plans_not_checked_note(plans_not_comparable))
         lines.append("")
-    elif not plan_comparison.get("warning"):
+    elif not plan_comparison.get("warning") and not plan_comparison.get("timing_unavailable_queries"):
         lines.append("✓ No plan-correlated regressions detected")
         lines.append("")
+    if untimed := plan_comparison.get("timing_unavailable_queries"):
+        lines.extend([_untimed_plans_note(untimed), ""])
+
+
+def _untimed_plans_note(query_ids: list[str]) -> str:
+    return f"Plan regressions not checked, timing unavailable: {', '.join(str(query_id) for query_id in query_ids)}"
 
 
 def _plans_not_checked_note(count: int) -> str:
@@ -2330,6 +2340,14 @@ def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> No
         html.append(f"<strong>{_escape_html(_plans_not_checked_note(plans_not_comparable))}</strong>")
         html.append("</div>")
 
+    untimed = plan_comparison.get("timing_unavailable_queries")
+    if untimed:
+        html.append(
+            "<div style='background: #fff3cd; color: #664d03; padding: 15px; border-radius: 8px; margin-top: 20px;'>"
+        )
+        html.append(f"<strong>{_escape_html(_untimed_plans_note(untimed))}</strong>")
+        html.append("</div>")
+
     regressions = plan_comparison.get("regressions", [])
     if regressions:
         html.append(
@@ -2344,7 +2362,7 @@ def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> No
             )
         html.append("</ul>")
         html.append("</div>")
-    elif not plans_not_comparable and not plan_comparison.get("warning"):
+    elif not plans_not_comparable and not plan_comparison.get("warning") and not untimed:
         html.append(
             "<div style='background: #d4edda; color: #155724; padding: 15px; border-radius: 8px; margin-top: 20px;'>"
         )
