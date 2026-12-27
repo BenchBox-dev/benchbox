@@ -1219,12 +1219,12 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                     reader = csv_mod.open_csv(
                         source, read_options=read_opts, parse_options=parse_opts, convert_options=conv_opts
                     )
+                    if writer_ref[0] is None:
+                        writer_ref[0] = pq.ParquetWriter(
+                            parquet_file, reader.schema, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE
+                        )
                     rows = 0
                     for batch in reader:
-                        if writer_ref[0] is None:
-                            writer_ref[0] = pq.ParquetWriter(
-                                parquet_file, batch.schema, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE
-                            )
                         writer_ref[0].write_batch(batch)
                         rows += batch.num_rows
                     return rows
