@@ -964,9 +964,14 @@ jobs:
           TEST_CLASS: ${{ matrix.test-class }}
           REPORT: validation-report-${{ matrix.comparison }}.json
         run: |
-          uv run -- python -m pytest tests/integration/validation/test_cross_platform.py \
-            -v -m "live_integration" -k "${TEST_CLASS}" --tb=short \
+          uv run -- python -m pytest "tests/integration/validation/test_cross_platform.py::${TEST_CLASS}" \
+            -v -n 0 -m "live_integration" --tb=short \
             --json-report --json-report-file="${REPORT}"
+          jq -e --arg suite "${TEST_CLASS}" '
+            (.tests | all(.outcome == "passed")) and
+            ([.tests[].nodeid | split("::") | .[-2:]] | sort) ==
+            ([range(1; 23) | [$suite, "test_query_results_match[Q\(.)]"]] | sort)
+          ' "${REPORT}" || { echo "::error::Expected 22 passing comparisons, Q1 through Q22."; exit 1; }
 
       - name: Write structured diff artifact
         if: steps.compare.outcome == 'failure'
@@ -997,7 +1002,7 @@ jobs:
       - name: Fail when the engines diverge
         if: steps.compare.outcome == 'failure'
         run: |
-          echo "::error::DuckDB and ${{ matrix.comparison }} diverged on TPC-H SF=0.01; see diff-artifact-${{ matrix.comparison }}.json and docs/internal/result-validation-triage.md"
+          echo "::error::TPC-H comparison failed or incomplete for ${{ matrix.comparison }}; see validation-report-${{ matrix.comparison }}.json and docs/internal/result-validation-triage.md"
           exit 1
 
   integration-smoke:
