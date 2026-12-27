@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "A failed TPC-DI incremental step no longer leaves a partly built shadow table behind, and reports the original error when a cleanup also fails."
+      "text": "A failed TPC-DI incremental step no longer leaves a partly built shadow table or saved table copy behind, and reports the original error when a cleanup also fails."
     }
   ]
 }

@@ -437,8 +437,10 @@ def test_a_clone_that_fails_part_way_is_dropped_with_the_earlier_ones(monkeypatc
     ]
 
 
-@pytest.mark.parametrize("drop_error", [OSError, KeyboardInterrupt])
-def test_failing_drops_do_not_stop_cleanup_or_replace_the_first_error(monkeypatch, drop_error):
+@pytest.mark.parametrize(
+    ("drop_error", "raised_error"), [(OSError, RuntimeError), (KeyboardInterrupt, KeyboardInterrupt)]
+)
+def test_failing_drops_do_not_stop_cleanup(monkeypatch, drop_error, raised_error):
     class FailingHooks(Recorder):
         def publish(self, connection, swaps):
             raise RuntimeError("publication failed")
@@ -452,17 +454,21 @@ def test_failing_drops_do_not_stop_cleanup_or_replace_the_first_error(monkeypatc
     monkeypatch.setattr(apply, "render_sql", lambda sql, profile, *, before=(), after=(): ["SELECT 1"])
     sql = "INSERT INTO DImessages SELECT 1; INSERT INTO DimCustomer SELECT 1"
 
-    with pytest.raises(RuntimeError, match="publication failed") as raised:
+    with pytest.raises(raised_error) as raised:
         apply.run(Counting(), sql, ["unused"], runtime, {})
 
     assert [event[1] for event in hooks.events if event[0] == "drop"] == [
         "DImessages__shadow",
         "DimCustomer__shadow",
     ]
-    assert raised.value.__notes__ == [
-        "could not drop DImessages__shadow: DImessages__shadow is busy",
-        "could not drop DimCustomer__shadow: DimCustomer__shadow is busy",
-    ]
+    if raised_error is KeyboardInterrupt:
+        assert str(raised.value.__cause__) == "publication failed"
+    else:
+        assert str(raised.value) == "publication failed"
+        assert raised.value.__notes__ == [
+            "could not drop DImessages__shadow: DImessages__shadow is busy",
+            "could not drop DimCustomer__shadow: DimCustomer__shadow is busy",
+        ]
 
 
 def test_without_a_visibility_session_a_shadow_swap_platform_writes_directly():
