@@ -53199,15 +53199,10 @@
       "title": "Capture and store query plans consistently on every platform"
     },
     "plan-parsers-drop-or-mislabel-published-plan-content-20261224": {
-      "claim": {
-        "expires_at": "2026-12-28T07:17:58Z",
-        "generation": "9eb46d58287a4c509a4a7551fc5ab64f",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Plan parsers drop or mislabel content, so different plans look identical"
     },
     "plan-parsers-mislabel-operators-and-joins-20261226": {
