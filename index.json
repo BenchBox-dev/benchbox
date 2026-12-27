@@ -50071,15 +50071,10 @@
       "title": "Build native manifests in one place for generators and part-set verification"
     },
     "native-no-digest-reuse-and-single-evaluator-20261226": {
-      "claim": {
-        "expires_at": "2026-12-28T19:57:06Z",
-        "generation": "e5353e277c6a4e5fb0a7d0941699e521",
-        "renewals": 1,
-        "worker": "native-datagen-reuse"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Reuse local datasets without hashing, and make --verify-digests work on every dataset"
     },
     "native-open-table-atomic-publication-20261226": {

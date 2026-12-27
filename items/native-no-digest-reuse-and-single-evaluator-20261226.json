@@ -23,6 +23,7 @@
     "The manifest cache, unread plan fields, test-only parameter and method, and second result channel are gone.",
     "Pull request #5456 merged with required CI, hosted review and new changelog text."
   ],
+  "closing_note": "Merged as #5456 (c78de83579) on 2026-12-27 with required CI and hosted review (SHIP) on head 1369c334c4. Full preflight on that tree: 15,438 passed, 35 skipped. Ordinary reuse reads metadata and file sizes only; --verify-digests checks contents. Tests: test_datagen_verify_digests.py and test_datagen_verify_digests_datasets_medium.py cover plain, sorted, partitioned, Delta, Iceberg, DuckLake, part-set and TPC-DI data, each with a same-size edit; test_runner_reuse_missing_table_medium.py covers a dataset that lacks a requested table; test_run_command_branches.py covers exit code 2 for an invalid table-format request. The manifest cache is gone. NYC Taxi, TPC-DI and two download benchmarks regenerate or refuse exactly as they did on develop before this change.",
   "context": "Pull request #5456, branch fix/native-reuse-and-verification. Published head 58b25e2ab0 passed every hosted test; only the review failed, on wording fixed in local commit bcfdf6d576. That branch replaced feat/native-reuse-effective-options (kept) after #5448 changed the lifecycle, and keeps its pgvector guard. Release clearance was given on 2026-12-27 at 14:16 UTC and merges reopened at 16:03 UTC. Measured 2026-12-27: the manifest cache saves 0.05 to 0.17 ms per decision and skips cloud folders. #5427 also changes data_loader.py and datagen_manifest.py; the branches merge without text conflicts.",
   "decisions": [
     {
@@ -379,6 +380,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e6a487e51326a8430ed8358bdb9d2646",
+      "session_id": "4683737ab0054d6da79d50ab8f7c7ab8"
+    },
+    {
+      "actor": "native-datagen-reuse",
+      "at": "2026-12-27T19:57:15Z",
+      "client": "omp-coding-agent",
+      "generation": "e5353e277c6a4e5fb0a7d0941699e521",
+      "op": "finish",
+      "op_id": "eebd576fdfab84d82b741a31274868e6",
       "session_id": "4683737ab0054d6da79d50ab8f7c7ab8"
     }
   ]
