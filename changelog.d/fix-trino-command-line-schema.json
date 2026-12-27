@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A Trino or Presto run started from the command line failed with MISSING_SCHEMA_NAME unless a schema was set in the saved credentials. Settings you do not give, such as the schema, database, host or port, no longer replace the names BenchBox generates. This applies to every platform."
+    }
+  ]
+}

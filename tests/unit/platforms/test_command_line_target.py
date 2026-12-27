@@ -1,0 +1,66 @@
+from __future__ import annotations
+
+import importlib
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+
+from benchbox.core.platform_config import get_platform_config
+from benchbox.platforms import PlatformHookRegistry
+
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
+
+
+def _command_line_config(platform: str, options: dict[str, Any]) -> dict[str, Any]:
+    database_config = PlatformHookRegistry.build_database_config(platform, options, {})
+    return get_platform_config(database_config, None, "tpch", 0.01)
+
+
+@pytest.mark.parametrize("platform", ["trino", "presto", "snowflake", "databricks", "synapse", "starrocks", "firebolt"])
+def test_a_setting_the_user_did_not_give_is_not_passed_on(platform: str, tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    config = _command_line_config(platform, {})
+
+    assert [name for name, value in config.items() if value is None] == []
+
+
+@pytest.mark.parametrize(
+    ("platform", "class_name", "driver"), [("trino", "TrinoAdapter", "trino"), ("presto", "PrestoAdapter", "prestodb")]
+)
+@pytest.mark.parametrize(
+    ("override", "expected"),
+    [
+        ({}, "tpch_sf001_notuning_noconstraints"),
+        ({"schema": None}, "tpch_sf001_notuning_noconstraints"),
+        ({"schema": "mine"}, "mine"),
+    ],
+)
+def test_a_command_line_run_opens_the_generated_schema_unless_one_is_given(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+    platform: str,
+    class_name: str,
+    driver: str,
+    override: dict[str, Any],
+    expected: str,
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    module = importlib.import_module(f"benchbox.platforms.{platform}")
+    monkeypatch.setattr(module, driver, MagicMock())
+    config = _command_line_config(platform, {"catalog": "iceberg", "port": 8080})
+    adapter = getattr(module, class_name).from_config(config)
+    opened: list[str | None] = []
+
+    def connect(params: dict[str, Any]) -> MagicMock:
+        opened.append(params.get("schema"))
+        return MagicMock()
+
+    monkeypatch.setattr(adapter, "_connect_with_params", connect)
+    monkeypatch.setattr(adapter, "_validate_catalog_exists", lambda catalog: catalog)
+    monkeypatch.setattr(adapter, "check_database_exists", lambda **_config: False)
+
+    adapter.create_connection(**{**config, **override})
+
+    assert opened[-1] == expected

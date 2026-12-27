@@ -136,8 +136,8 @@ class TrinoAdapter(PrestoTrinoAdapterBase):
         return params
 
     def drop_database(self, **connection_config) -> None:
-        schema = connection_config.get("schema", self.schema)
-        catalog = connection_config.get("catalog", self.catalog)
+        schema = connection_config.get("schema") or self.schema
+        catalog = connection_config.get("catalog") or self.catalog
 
         if not self._validate_identifier(catalog) or not self._validate_identifier(schema):
             raise ValueError(f"Invalid catalog or schema identifier: {catalog}.{schema}")
