@@ -256,6 +256,12 @@ def _workload_metadata(result: Any) -> dict[str, Any]:
     return metadata
 
 
+def _workload_lanes(lanes: tuple[str, ...], workload_tag: str | None) -> tuple[str, ...]:
+    if vector_width_unknown(workload_tag):
+        return ()
+    return tuple(f"{lane}/{workload_tag}" for lane in lanes) if workload_tag else lanes
+
+
 class ResultDatabase:
     def __init__(self, db_path: Path | str | None = None):
         self.db_path = Path(db_path) if db_path else DEFAULT_DB_PATH
@@ -781,11 +787,7 @@ class ResultDatabase:
                     lanes = (corpus_rule.LANE_POWER_ONLY,)
                 elif config.metric == "throughput_at_size" and corpus_rule.LANE_THROUGHPUT in lanes:
                     lanes = (corpus_rule.LANE_THROUGHPUT,)
-                workload_tag = stored_query_workload_tag(benchmark, metadata)
-                if vector_width_unknown(workload_tag):
-                    continue
-                if workload_tag:
-                    lanes = tuple(f"{lane}/{workload_tag}" for lane in lanes)
+                lanes = _workload_lanes(lanes, stored_query_workload_tag(benchmark, metadata))
                 groups.extend((row["id"], lane, variant_id, version) for lane in lanes)
             conn.executemany("INSERT INTO ranking_groups VALUES (?, ?, ?, ?)", groups)
             admitted = [group[0] for group in groups]
