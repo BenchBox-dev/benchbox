@@ -14,11 +14,14 @@ import pytest
 
 import benchbox.platforms
 from benchbox import TPCH, TransactionPrimitives
+from benchbox.cli.tuning_runtime import build_baseline_unified_config
 from benchbox.clickbench import ClickBench
+from benchbox.core.tuning.interface import UnifiedTuningConfiguration
 from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.joinorder import JoinOrder
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.base import PlatformAdapter
+from benchbox.platforms.duckdb import DuckDBAdapter
 from tests.unit.platforms.test_base_adapter_database_management import _TrackingAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -236,6 +239,36 @@ def test_a_python_run_keeps_a_users_table_in_a_marked_database(
 
     assert adapter.drop_calls == []
     assert _sql(storage, "SELECT id FROM mine") == [(7,)]
+
+
+@pytest.mark.parametrize("adapter_class", [DuckDBAdapter, _ServerAdapter])
+def test_an_untuned_run_never_reuses_a_tuned_database(tmp_path: Path, adapter_class: type) -> None:
+    storage = tmp_path / "bench.db"
+    benchmark = SimpleNamespace(name="tiny", scale_factor=1.0, get_schema=lambda: {"orders": {}})
+
+    def open_for_run(tuned: bool) -> tuple[Any, Any]:
+        if adapter_class is _ServerAdapter:
+            adapter = _ServerAdapter(storage, tuning_enabled=tuned)
+        else:
+            adapter = adapter_class(database_path=str(storage), tuning_enabled=tuned)
+        adapter.unified_tuning_configuration = (
+            UnifiedTuningConfiguration() if tuned else build_baseline_unified_config()
+        )
+        adapter.benchmark_instance = benchmark
+        return adapter, adapter.create_connection()
+
+    tuned_adapter, connection = open_for_run(tuned=True)
+    tuned_adapter.write_database_marker(connection)
+    connection.execute("CREATE TABLE orders (id INTEGER)")
+    connection.commit()
+    assert tuned_adapter.save_tuning_metadata(connection) is True
+    connection.close()
+
+    untuned_adapter, connection = open_for_run(tuned=False)
+    with closing(connection):
+        assert untuned_adapter.database_was_reused is False
+        assert any("notuning" in error for error in untuned_adapter._drift_validation_result.errors)
+        assert untuned_adapter._get_existing_tables(connection) == []
 
 
 @pytest.mark.parametrize("open_database", ["create_connection", "test_connection"])
