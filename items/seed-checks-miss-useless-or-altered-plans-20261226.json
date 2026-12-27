@@ -4,7 +4,11 @@
     "M10 checked live on one of the eight results.",
     "PR merged with hosted review SHIP; merge SHA recorded."
   ],
-  "context": "Adversarial review of 2026-12-26, each finding reproduced on develop. The owner relayed approval to file and start in the agent session on 2026-12-26. H8 (PySpark SQL identity) is handled by PR #5402, not here.\n\nPR #5452 open at be65c22ad6, hosted SHIP, CI green, threads resolved. NOT armed: 0.6.1 merge pause; the release session (V061) says when it ends. Before arming, bring in develop and check no seed run or seed PR is open. Expected-table check replayed on that head: all 10 published DuckDB TPC-H, TPC-DS and SSB plan files accepted; fresh DuckDB and DataFusion TPC-H (22) and SSB (13) plans accepted; withdrawn DataFusion 680c7bdb refused for all 8 tables. ClickHouse Local and CedarDB are covered by the rule but official cells for them do not capture plans; try real plans before enabling capture there. After merge: check one redacted result live.",
+  "acceptance_met": [
+    "H6, H7, M8 and M9 cases tested both ways, refusing and accepting.",
+    "PR merged with hosted review SHIP; merge SHA recorded."
+  ],
+  "context": "Adversarial review of 2026-12-26, each finding reproduced on develop. The owner relayed approval to file and start in the agent session on 2026-12-26. H8 (PySpark SQL identity) is handled by PR #5402, not here.\n\nPR #5452 open at be65c22ad6, hosted SHIP, CI green, threads resolved. NOT armed: 0.6.1 merge pause; the release session (V061) says when it ends. Before arming, bring in develop and check no seed run or seed PR is open. Expected-table check replayed on that head: all 10 published DuckDB TPC-H, TPC-DS and SSB plan files accepted; fresh DuckDB and DataFusion TPC-H (22) and SSB (13) plans accepted; withdrawn DataFusion 680c7bdb refused for all 8 tables. ClickHouse Local and CedarDB are covered by the rule but official cells for them do not capture plans; try real plans before enabling capture there. After merge: check one redacted result live.\n\nMerged #5452 into develop as d7ddfe21115349c0e3f34613d44baf4946423711, SHIP on be65c22ad6. Linux preflight passed 9,503 tests. Site deployment 52137293974 still serves v[REDACTED] on f4b65456 (snapshot 476481d2d3). Keep open until the page itself is corrected.",
   "description": "## Problem\n- H6: withdrawn DataFusion file 680c7bdb passed intake with 87 scans, none with a table name.\n- H7: editing a published .plans.json without its manifest passes the seed addition guard, path permits, corpus validation and inventory check. scripts/validate_submission.py on the bundle catches it.\n- M8: staged cells are not checked before upload, so bad plans are found only at intake.\n- M9: intake compares the whole seed workflow file, so an unrelated edit refuses a seed.\n- M10: eight published ClickHouse Local results show v[REDACTED].\n\n## Decision gates\n1. The owner decided the CI producer is trusted. Do not add checks that assume a hostile producer.\n2. Stop if a change would accept a different platform or drop a failed cell silently.\n\n## Verification rubric\n- H6: replaying the withdrawn file is refused. The table check covers TPC-H, TPC-DS and SSB only.\n- H7: a companion-only edit fails in results-data; an authorized plan withdrawal still passes.\n- M9: a comment-only workflow edit passes; a changed capture policy is refused.\n- M10: those results show the version as unavailable. No version is invented.\n\n## Guardrails\nReuse the existing bundle validation. No second manifest system and no limit on unnamed scans in general.",
   "sessions": [
     {
@@ -21,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5d5088fe88e344679decf777487bf480",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:35:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e98a74bcd5dc44d0a7f1f90dc1b7a777",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
