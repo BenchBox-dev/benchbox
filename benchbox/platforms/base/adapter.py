@@ -120,6 +120,8 @@ def _rejecting_removed_keywords(from_config: Callable[..., Any]) -> Callable[...
         adapter = from_config(cls, config, *args, **kwargs)
         if isinstance(config, Mapping) and config.get("force_recreate"):
             adapter.force_recreate = True
+        if isinstance(config, Mapping) and config.get("drop_unrelated_tables"):
+            adapter.drop_unrelated_tables = True
         return adapter
 
     checked.rejects_removed_keywords = True
@@ -182,6 +184,7 @@ class PlatformAdapter(
         self.logger = logging.getLogger(f"{self.__class__.__name__}")
         self._dialect = self.get_target_dialect()
         self.force_recreate = config.get("force_recreate", False)
+        self.drop_unrelated_tables = bool(config.get("drop_unrelated_tables", False))
         self.force_upload = bool(config.get("force_upload", False))
         self.show_query_plans = config.get("show_query_plans", False)
         self.capture_plans = config.get("capture_plans", False)
@@ -738,17 +741,17 @@ class PlatformAdapter(
             paired = self._prepare_pairing(benchmark, run_config)
             data_generation_phase = self._create_enhanced_data_generation_phase(benchmark)
 
+            effective_tuning_config = self.get_effective_tuning_configuration()
+            if self.tuning_enabled and effective_tuning_config:
+                self._validate_tuning_for_run(effective_tuning_config, benchmark)
+
             quiet_console.print(f"Connecting to {self.platform_name}...")
             self.log_very_verbose(f"database_was_reused flag BEFORE connection: {self.database_was_reused}")
-            self.benchmark = benchmark
+            self.benchmark = self.benchmark_instance = benchmark
             self._drift_validation_result = None
             connection = self.create_connection(**run_config.get("connection", {}))
             self.connection = connection
             self.log_very_verbose(f"database_was_reused flag AFTER connection: {self.database_was_reused}")
-
-            effective_tuning_config = self.get_effective_tuning_configuration()
-            if self.tuning_enabled and effective_tuning_config:
-                self._validate_tuning_for_run(effective_tuning_config, benchmark)
 
             self._start_applied_tuning_ledger()
             enter_run_phase("load")
@@ -1238,7 +1241,9 @@ class PlatformAdapter(
             quiet_console.print("Saving tuning metadata...")
             tuning_metadata_saved = self.save_tuning_metadata(connection)
             if not tuning_metadata_saved and self.tuning_metadata_unsupported_reason() is not None:
-                quiet_console.print("⚠️ Tuning metadata is not stored on this platform; databases cannot be reused")
+                quiet_console.print(
+                    "⚠️ Tuning metadata is not stored on this platform; tuned runs cannot reuse databases"
+                )
             elif not tuning_metadata_saved:
                 quiet_console.print("⚠️ Failed to save tuning metadata")
             elif self._tuning_marker_save_failed:
@@ -1278,7 +1283,7 @@ class PlatformAdapter(
     def open_loaded_database(self, benchmark, **connection_config) -> Any:
         self._check_benchmark_support(benchmark)
         self._reset_run_scoped_state()
-        self.benchmark = benchmark
+        self.benchmark = self.benchmark_instance = benchmark
         connection = self.create_connection(**connection_config)
         self.connection = connection
         try:

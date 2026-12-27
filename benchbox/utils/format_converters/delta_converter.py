@@ -12,7 +12,26 @@ from benchbox.utils.format_converters.base import (
     SchemaError,
     normalize_schema_columns,
 )
-from benchbox.utils.organized_publication import removing_new_files_on_failure
+from benchbox.utils.organized_publication import converting_table
+
+
+def _write_delta(
+    write_deltalake: Callable[..., None], work: Path, table: Any, table_name: str, opts: ConversionOptions
+) -> None:
+    from deltalake.transaction import PostCommitHookProperties
+    from deltalake.writer import WriterProperties
+
+    codec = opts.compression or DEFAULT_OUTPUT_COMPRESSION_TYPE
+    write_deltalake(
+        str(work),
+        table,
+        mode="overwrite",
+        partition_by=opts.partition_cols or None,
+        name=table_name,
+        description=f"TPC benchmark table: {table_name}",
+        writer_properties=WriterProperties(compression="UNCOMPRESSED" if codec == "none" else codec.upper()),
+        post_commithook_properties=PostCommitHookProperties(create_checkpoint=False, cleanup_expired_logs=False),
+    )
 
 
 class DeltaConverter(BaseFormatConverter):
@@ -69,38 +88,11 @@ class DeltaConverter(BaseFormatConverter):
         source_dir = source_files[0].parent
         output_dir = opts.output_dir if opts.output_dir else source_dir
         delta_table_path = output_dir / table_name
-        with removing_new_files_on_failure(delta_table_path):
-            delta_table_path.mkdir(parents=True, exist_ok=True)
-
+        with converting_table(delta_table_path, "delta") as (work, written):
             try:
-                from deltalake.writer import WriterProperties
-
                 if progress_callback:
                     progress_callback("Writing Delta Lake table", 0.9)
-
-                partition_by = opts.partition_cols if opts.partition_cols else None
-
-                compression_map = {
-                    "snappy": "SNAPPY",
-                    "gzip": "GZIP",
-                    "zstd": "ZSTD",
-                    "none": "UNCOMPRESSED",
-                    None: DEFAULT_OUTPUT_COMPRESSION_TYPE.upper(),
-                }
-                compression_codec = compression_map[opts.compression]
-
-                writer_properties = WriterProperties(compression=compression_codec)
-
-                write_deltalake(
-                    str(delta_table_path),
-                    combined_table,
-                    mode="overwrite",
-                    partition_by=partition_by,
-                    name=table_name,
-                    description=f"TPC benchmark table: {table_name}",
-                    writer_properties=writer_properties,
-                )
-
+                _write_delta(write_deltalake, work, combined_table, table_name, opts)
             except Exception as e:
                 raise ConversionError(f"Failed to write Delta Lake table: {e}") from e
 
@@ -118,6 +110,7 @@ class DeltaConverter(BaseFormatConverter):
 
         metadata = {
             "format": "delta",
+            "directory_files": sorted(written),
             "partition_cols": opts.partition_cols if opts.partition_cols else [],
             "num_columns": len(column_names),
             "table_path": str(delta_table_path),

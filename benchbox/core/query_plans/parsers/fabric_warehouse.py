@@ -146,15 +146,14 @@ class FabricWarehouseQueryPlanParser(QueryPlanParser):
 
     @staticmethod
     def _classify_join_type(args: str) -> JoinType:
-        lowered = args.lower()
-        if "semi" in lowered:
-            return JoinType.SEMI
-        if "anti" in lowered:
-            return JoinType.ANTI
-        if "left" in lowered:
-            return JoinType.LEFT
-        if "right" in lowered:
-            return JoinType.RIGHT
-        if "full" in lowered:
-            return JoinType.FULL
+        declared = args.split(",", 1)[0].lower()
+        for keyword, join_type in (
+            ("anti", JoinType.ANTI),
+            ("semi", JoinType.SEMI),
+            ("left", JoinType.LEFT),
+            ("right", JoinType.RIGHT),
+            ("full", JoinType.FULL),
+        ):
+            if keyword in declared:
+                return join_type
         return JoinType.INNER

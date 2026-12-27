@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from benchbox.core.tuning.interface import UnifiedTuningConfiguration
 from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.sqlite import SQLiteAdapter
 
