@@ -69665,6 +69665,13 @@
       "status": "done",
       "title": "TPC-DI: support HardCharger in SQL mode"
     },
+    "tpcdi-platform-pg-duckdb-20261227": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "TPC-DI on pg_duckdb: decide whether to support it as its own engine"
+    },
     "tpcdi-platform-publication-after-first-20261201": {
       "claim": null,
       "needs": [
