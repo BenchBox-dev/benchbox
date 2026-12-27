@@ -1222,23 +1222,30 @@ _TSQL_SIZED_TEXT = {
 }
 
 
-def _size_tsql_text_columns(ddl: str, read: str) -> str:
-    from benchbox._vendor import sqlglot
+@cache
+def _text_sizing_parser(parser_class: type) -> type:
     from benchbox._vendor.sqlglot import exp
 
-    statements = [statement for statement in sqlglot.parse(ddl, read=read) if statement is not None]
-    declared = (column.args.get("kind") for statement in statements for column in statement.find_all(exp.ColumnDef))
-    unsized = [
-        data_type
-        for data_type in declared
-        if isinstance(data_type, exp.DataType) and data_type.this.name in _TSQL_SIZED_TEXT and not data_type.expressions
-    ]
-    if not unsized:
-        return ddl
-    for data_type in unsized:
-        name, length = _TSQL_SIZED_TEXT[data_type.this.name]
-        data_type.replace(exp.DataType.build(f"{name}({length})", dialect="tsql"))
-    return ";\n".join(statement.sql(dialect=read) for statement in statements)
+    class TextSizingParser(parser_class):
+        def parse(self, raw_tokens, sql=None):
+            statements = super().parse(raw_tokens, sql)
+            for statement in statements:
+                for column in statement.find_all(exp.ColumnDef) if statement is not None else ():
+                    kind = column.args.get("kind")
+                    if isinstance(kind, exp.DataType) and kind.this.name in _TSQL_SIZED_TEXT and not kind.expressions:
+                        name, length = _TSQL_SIZED_TEXT[kind.this.name]
+                        kind.replace(exp.DataType.build(f"{name}({length})", dialect="tsql"))
+            return statements
+
+    return TextSizingParser
+
+
+def _tsql_source_dialect(read: str):
+    from benchbox._vendor.sqlglot.dialects.dialect import Dialect
+
+    dialect = Dialect.get_or_raise(read)
+    dialect.parser_class = _text_sizing_parser(dialect.parser_class)
+    return dialect
 
 
 def translate_ddl(
@@ -1304,8 +1311,8 @@ def translate_ddl(
 
     try:
         statements = ddl_module.transpile_ddl(
-            _size_tsql_text_columns(ddl, read) if write == "tsql" else ddl,
-            read=read,
+            ddl,
+            read=_tsql_source_dialect(read) if write == "tsql" else read,
             write=target,
             options=ddl_module.DdlOptions(**options),
             identify=identify and write not in NO_IDENTIFY_DIALECTS,
