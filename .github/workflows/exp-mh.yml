@@ -23,62 +23,62 @@ jobs:
       - run: |
           set -euo pipefail
           uv sync
-          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras starrocks)"
+          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras doris)"
           uv sync "${extras[@]}"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
           uv run --no-sync python scripts/generate_corpus_rule_data.py --accept
       - uses: ./.github/actions/tpcdi-engine
         with:
-          engine: starrocks
+          engine: doris
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: reference
         if: ${{ !cancelled() }}
-        run: bash exp/ab.sh starrocks reference verify
+        run: bash exp/ab.sh doris reference verify
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: starrocks-reference
+          name: doris-reference
           path: |
             evidence/reference/*.log
             evidence/reference/results
       - name: A1
         if: ${{ !cancelled() }}
-        run: bash exp/ab.sh starrocks A1 timing
+        run: bash exp/ab.sh doris A1 timing
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: starrocks-A1
+          name: doris-A1
           path: |
             evidence/A1/*.log
             evidence/A1/results
       - name: C1
         if: ${{ !cancelled() }}
-        run: bash exp/ab.sh starrocks C1 verify
+        run: bash exp/ab.sh doris C1 verify
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: starrocks-C1
+          name: doris-C1
           path: |
             evidence/C1/*.log
             evidence/C1/results
       - name: A2
         if: ${{ !cancelled() }}
-        run: bash exp/ab.sh starrocks A2 timing
+        run: bash exp/ab.sh doris A2 timing
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: starrocks-A2
+          name: doris-A2
           path: |
             evidence/A2/*.log
             evidence/A2/results
       - name: C2
         if: ${{ !cancelled() }}
-        run: bash exp/ab.sh starrocks C2 timing
+        run: bash exp/ab.sh doris C2 timing
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: starrocks-C2
+          name: doris-C2
           path: |
             evidence/C2/*.log
             evidence/C2/results
