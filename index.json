@@ -71113,13 +71113,18 @@
       "title": "Decide whether to rerun the three published BigQuery TPC-Havoc results that lack query 1_v7"
     },
     "tpchavoc-bigquery-republish-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T10:52:45Z",
+        "generation": "03ef18a3cff346ec881891590052c4a1",
+        "renewals": 0,
+        "worker": "sqlglot-fork-session"
+      },
       "needs": [
         "recreate-protect-unrelated-tables-20261226",
         "tpchavoc-bigquery-row-source-order-20261226"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Rerun and republish BigQuery TPC-Havoc at SF 0.1, 1 and 10"
     },
     "tpchavoc-bigquery-row-source-order-20261226": {
