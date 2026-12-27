@@ -5,7 +5,13 @@
     "A valid Parquet file with zero rows still loads. The rule for zero-byte text files is stated and tested.",
     "Tests go through each platform's load entry point and fail on the old code."
   ],
-  "context": "Decision gate: stop and ask the owner if a supported generator or manifest is found to list files that are legitimately absent. Guardrails: reuse require_source_files from the external-mode fix instead of adding a second check; do not delete or rewrite user files; do not hash or scan file contents; no live cloud runs. Verification: the focused loader tests for each changed platform, then the normal PR checks.\n\nAlso cover native DataFusion in CSV mode. Reported while fixing external mode: it reads only the first file when the listed files are in several folders, and it matches on a shared name prefix, so it can also read an unlisted file. The external path is fixed by exact_local_sources in benchbox/platforms/base/local_sources.py (fix/exact-source-lists); reuse it.\n\n2026-12-27: ready on local branch fix/native-missing-sources, stacked on PR 5427. The check runs once in the adapter lifecycle, before anything is dropped, created or uploaded, for native and external mode. A test drives every registered adapter through a refused run. Independent review: ready to open. External mode on Snowflake, Trino and Presto is tracked in forced-external-rebuild-checks-staging-first-20261227.",
+  "acceptance_met": [
+    "Each named platform is reproduced or ruled out offline with one listed file removed, and the result is recorded here, including whether a later row-count check already catches it.",
+    "Every reproduced native path stops before it uploads or creates anything, and the error names the table and the missing file.",
+    "A valid Parquet file with zero rows still loads. The rule for zero-byte text files is stated and tested.",
+    "Tests go through each platform's load entry point and fail on the old code."
+  ],
+  "context": "Decision gate: stop and ask the owner if a supported generator or manifest is found to list files that are legitimately absent. Guardrails: reuse require_source_files from the external-mode fix instead of adding a second check; do not delete or rewrite user files; do not hash or scan file contents; no live cloud runs. Verification: the focused loader tests for each changed platform, then the normal PR checks.\n\nAlso cover native DataFusion in CSV mode. Reported while fixing external mode: it reads only the first file when the listed files are in several folders, and it matches on a shared name prefix, so it can also read an unlisted file. The external path is fixed by exact_local_sources in benchbox/platforms/base/local_sources.py (fix/exact-source-lists); reuse it.\n\n2026-12-27: ready on local branch fix/native-missing-sources, stacked on PR 5427. The check runs once in the adapter lifecycle, before anything is dropped, created or uploaded, for native and external mode. A test drives every registered adapter through a refused run. Independent review: ready to open. External mode on Snowflake, Trino and Presto is tracked in forced-external-rebuild-checks-staging-first-20261227.\n\nOffline checks on the integrated branch: Redshift, Snowflake, Athena, BigQuery, Databricks, DataFusion, pandas and Polars refuse a missing member of a multi-file source before issuing DDL or uploading. A nonzero partial load escapes the old total-row check; it does not establish completeness. Zero-byte text is rejected; zero-row Parquet with a valid schema is accepted. Exercised actual DataFrame load phases with and without Parquet preparation. Local focused integration passed 2,959 cases (two missing-Snowflake-SDK skips); 737 passed after pairing the runner resolver with the new reuse evaluator, then 1,242 after DataFusion integration. Hosted gates pending.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -78,6 +84,14 @@
       "op": "takeover",
       "op_id": "6dbc85258acc4959b6c92af9ae9e173e",
       "reason": "Joe approved taking over the local branch of the unavailable external-tables-native-sources worker. The old REDSHF session cannot resume, has been offline since 09:05 UTC and will not be restarted. #5427 is now merged.",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-27T23:05:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3d6ee6c280114d2bbb6206f4a94460ee",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
