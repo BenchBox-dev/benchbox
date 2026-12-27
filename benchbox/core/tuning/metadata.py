@@ -38,7 +38,7 @@ _PLATFORM_KEY_ALIASES = {
 }
 
 _TSQL_PLATFORMS = frozenset({"synapse", "fabric_dw"})
-_TRUNCATE_ONLY_PLATFORMS = frozenset({"starrocks", "spark", "pyspark_sql", "lakesail", "velox"})
+_TRUNCATE_ONLY_PLATFORMS = frozenset({"starrocks", "spark", "pyspark", "pyspark_sql", "lakesail", "velox"})
 
 _CLICKHOUSE_METADATA_OPTIONS: dict[str, Any] = {
     "type_map": {"VARCHAR": "VARCHAR", "INT": "INTEGER", "TIMESTAMP": "TIMESTAMP"},
@@ -531,6 +531,8 @@ class TuningMetadataManager:
         )
 
     def _name_tables_tuned_by_an_earlier_version(self) -> None:
+        if getattr(self.platform_adapter, "resets_tables_in_place", False) is not True:
+            return
         if not self._benchmark_tables() or self._tuned_tables():
             return
         if self.load_tunings() is None:
