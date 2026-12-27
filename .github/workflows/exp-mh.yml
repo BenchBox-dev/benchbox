@@ -11,7 +11,7 @@ env:
   EVIDENCE: ${{ github.workspace }}/evidence
   BENCHBOX_DATA_DIR: ${{ github.workspace }}/evidence
 jobs:
-  probe:
+  timing:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -23,20 +23,72 @@ jobs:
       - run: |
           set -euo pipefail
           uv sync
-          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras doris)"
+          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras postgresql)"
           uv sync "${extras[@]}"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
           uv run --no-sync python scripts/generate_corpus_rule_data.py --accept
       - uses: ./.github/actions/tpcdi-engine
         with:
-          engine: doris
+          engine: postgresql
           token: ${{ secrets.GITHUB_TOKEN }}
-      - name: doris
-        run: set -o pipefail; uv run --no-sync python exp/probe.py doris | tee probe-doris.log
+      - name: A1
+        if: ${{ !cancelled() }}
+        run: bash exp/ab.sh A1
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: probe-doris
+          name: A1
           path: |
-            probe-doris.log
+            evidence/A1/*.log
+            evidence/A1/results
+      - name: B1
+        if: ${{ !cancelled() }}
+        run: bash exp/ab.sh B1
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: B1
+          path: |
+            evidence/B1/*.log
+            evidence/B1/results
+      - name: C1
+        if: ${{ !cancelled() }}
+        run: bash exp/ab.sh C1
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: C1
+          path: |
+            evidence/C1/*.log
+            evidence/C1/results
+      - name: A2
+        if: ${{ !cancelled() }}
+        run: bash exp/ab.sh A2
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: A2
+          path: |
+            evidence/A2/*.log
+            evidence/A2/results
+      - name: B2
+        if: ${{ !cancelled() }}
+        run: bash exp/ab.sh B2
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: B2
+          path: |
+            evidence/B2/*.log
+            evidence/B2/results
+      - name: C2
+        if: ${{ !cancelled() }}
+        run: bash exp/ab.sh C2
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: C2
+          path: |
+            evidence/C2/*.log
+            evidence/C2/results
