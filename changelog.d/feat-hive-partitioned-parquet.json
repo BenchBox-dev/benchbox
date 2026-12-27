@@ -14,7 +14,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Reusing organized Parquet data now verifies each file's SHA-256 digest. Only tables with a missing or changed file are generated again, unchanged files keep their timestamps, and files that BenchBox did not write are never replaced."
+      "text": "Before reusing organized Parquet data, BenchBox checks the recorded layout and file sizes. A missing or resized file triggers repair of the affected tables. Unchanged files keep their timestamps, and BenchBox does not replace files it did not write. To detect same-size changes, run `benchbox datagen --verify-digests DIRECTORY`."
     },
     {
       "category": "fixed",

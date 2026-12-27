@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "BenchBox now checks local file sizes and manifest metadata when reusing generated data, without rereading each data file. Copied datasets remain reusable. To detect changes that preserve file size, run `benchbox datagen --verify-digests DIRECTORY` or use `--verify-parts` for a part set."
+      "text": "BenchBox now checks local file sizes and manifest metadata when reusing generated data, without rereading each data file. A change in modification time alone does not prevent reuse. Copied Iceberg tables still need regeneration because their metadata points to the original files. To detect changes that preserve file size, run `benchbox datagen --verify-digests DIRECTORY` or use `--verify-parts` for a part set."
     },
     {
       "category": "fixed",

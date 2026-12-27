@@ -9,7 +9,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Reusing organized Delta Lake or Iceberg data now verifies each data file's SHA-256 digest. A missing or changed file is regenerated as a new version of the same table and the other files are kept. A copied or moved Iceberg dataset is generated again instead of reading files from its old location."
+      "text": "Before reusing organized Delta Lake or Iceberg data, BenchBox checks table metadata and data file sizes. A missing or resized file triggers repair in a new table version, keeping healthy files. A copied or moved Iceberg dataset is generated again to avoid reading from its old location. To detect same-size changes, run `benchbox datagen --verify-digests DIRECTORY`."
     },
     {
       "category": "fixed",
