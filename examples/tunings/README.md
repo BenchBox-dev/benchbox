@@ -40,7 +40,8 @@ a matching `<benchmark>_notuning.yaml`):
   only to tuned runs and are recorded as executed tuning. The maps accept only a known list of
   performance settings (`CLICKHOUSE_PERFORMANCE_SETTINGS` in `benchbox/core/tuning/interface.py`),
   so a tuning file cannot change query results, the cache controls or the run budget
-  (`max_memory_usage`, `max_execution_time`, set with `--platform-option`). Benchmark keys must name
+  (`max_memory_usage`, `max_execution_time`, set with `--platform-option`). They apply after the data
+  is loaded, so changing them keeps a loaded database. Benchmark keys must name
   a BenchBox benchmark. Other platforms record both maps as dropped
 - `platform_optimizations.hnsw_settings` has no template. See
   [Tune the Q5 index](../use_cases/vector_search.md#6-tune-the-q5-index)

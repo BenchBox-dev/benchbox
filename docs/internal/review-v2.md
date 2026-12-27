@@ -512,16 +512,18 @@ sweep and health jobs. Steps:
    except OMP's built-in defaults, so the checkout's `AGENTS.md`,
    `.omp/AGENTS.md`, `CLAUDE.md`, editor rule files and plugins do not load. OMP
    reads any file named by an `@` mention in the prompt before a tool call
-   (relative paths from the working directory), so in the change data and file
-   priority the brief puts a zero-width space before every `@` followed by a
-   character other than whitespace or another `@`; an `@` after that character
-   starts no mention. The reviewer can report that inserted character as a defect
-   in the file. `consumer.verify_invisible_claims` is on, so Theseus withholds two
-   forms of that claim and names them in the summary: at any severity, one that
-   says only that the character makes a Python file invalid, when the file is
-   printable ASCII that Python parses; and at Medium or Low, a narrower set
-   listed in the Theseus consumer policy. The same claim in other words still
-   blocks and needs a dispute. A dispute may contain `@`: Theseus drops the
+   (relative paths from the working directory), so in the change data, file
+   priority and reviewer guidance the brief puts a zero-width space before an `@`
+   that could name a file outside OMP's empty working directory; an `@` after
+   that character starts no mention. A plain dotted name, such as `@cache` or
+   `@pytest.mark.parametrize(`, is left as it is. The reviewer can report the
+   inserted character as a defect in the file. `consumer.verify_invisible_claims`
+   is on, so Theseus withholds one form of that claim, at any severity, and names
+   it in the summary: a finding that says only that the character before a
+   decorator makes a Python file invalid, when the file has that decorator and is
+   printable ASCII of at most 256 KiB that Python parses. The same
+   claim in other words still blocks and needs a dispute, because such a finding
+   can also report a real defect. A dispute may contain `@`: Theseus drops the
    inserted character before it compares the reviewer's restatement. None of this
    confines the file tools (see Accepted risk).
    PR code never runs.
@@ -1701,18 +1703,29 @@ and the `--help` difference from the previous build. A red candidate opens
 no pull request: the old pin stands, the run fails with the suite output in its
 summary, and a separate job opens one `omp pin bump candidate red` issue (label
 `omp-pin-bump-red`) naming the candidate, the run and the failing check lines.
-Later red runs refresh that issue; a `ready` or `current` run closes it. The workflow's preparation step is `theseus omp-bump prepare`, run
+Later red runs refresh that issue; a `ready` or `current` run closes it. `ready`
+means only that the suite passed, not that the candidate is qualified. The
+workflow's preparation step is `theseus omp-bump prepare`, run
 through the verified Theseus install that `scripts/theseus_cli.py` resolves;
 running that step's command locally repeats the preparation.
 
 Preparation records the `develop` commit it validated. The opener refuses to
-publish if its checkout no longer matches that commit. For an existing open
-automation candidate, it merges that base into the candidate branch without
-rewriting history, then requires the resulting policy to match the validated
-artifact exactly and all other tracked files to match that base before pushing.
-Conflicts, candidate edits, changed pins, concurrent head changes, and the
-`no-auto-merge` label stop the refresh. Refreshing the head invalidates any
-previous owner evidence.
+publish if its checkout no longer matches that commit.
+
+GitHub holds CI on the opened pull request until a maintainer presses
+**Approve workflows to run** on its page, and again after every new head. Press it before
+judging the candidate: CI that is waiting for approval has not run, so the
+candidate is neither qualified nor ready to merge.
+
+A new head discards the owner's evidence, so an open automation candidate is
+left behind `develop` unless, since their merge base, `develop` changed the
+`omp:` section, `consumer.omp_config`, `consumer.omp_source` or the overlay file,
+or the two no longer merge cleanly. Either way the candidate must differ from the
+merge base only in its `omp:` section, which must equal the validated pin. To
+refresh it, the opener merges the validated base without rewriting history,
+takes the validated policy, and requires all other tracked files to match that
+base before pushing. Candidate edits, changed pins, concurrent head changes and
+the `no-auto-merge` label stop the refresh, and a closed proposal stays closed.
 
 Once the candidate is published or refreshed, the opener closes older stable
 `chore/omp-pin-<version>` pull requests opened by GitHub Actions in this
@@ -1747,13 +1760,18 @@ head commit. The check prints the line (ending `result=releasable`: the suite
 passed on that host and every other platform's build hashed to the pin, though
 the report itself stays `partial`) only from a clean worktree, naming `HEAD`,
 so a later push invalidates the evidence and the owner reruns the check on the
-new head. They also refuse one that
+new head. The line must say `contract=3`; one printed by a Theseus release
+before 0.3.15 is refused. They also refuse one that
 changes anything besides the pin section and the captured `*.jsonl` fixture
 streams. The same decision is enforced server-side: the required `review-gate`
 (run from `develop`'s copy, so the bump cannot weaken it) holds a pull request
 that changes the `omp:` section, reading the base and head policy through the
 contents API, until that evidence is present, so enabling auto-merge by hand
-cannot bypass it. A pull request whose file list the API returns incomplete is
+cannot bypass it. The merge base decides what the pull request changed, and the
+current `develop` tip supplies the settings it is checked against. If `develop`
+changed the pin, its source or the overlay after the branch left it, the branch
+must be updated first. For the pin and its source, that applies to any pull
+request that changes `.github/review.yml`. A pull request whose file list the API returns incomplete is
 held whenever the pin changes, evidence or not. The helpers keep the early refusal for fast feedback; both
 share `oracle_reviewers/omp_bump_gate.py`. A comment carrying the
 `Omp candidate check: ` prefix retriggers the gate like a stand-in attestation.

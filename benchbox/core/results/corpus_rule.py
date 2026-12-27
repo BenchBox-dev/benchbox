@@ -21,11 +21,11 @@ RETAINED_OBT_NO_REFERENCE_DIGESTS = frozenset(
         "01ebc97013cce9f0afae4b2d2b7ec6889abfba5a4634e59f85ba477d7909d9f5",
         "efc25e03e05fd863d01ea49938fbaaac3eda59e7ba98a91d3cdce39d9cf2ff2d",
         "a960b2c762b1c41d0a18981e1bd5902c0030e3ed684c6272badc2a3498a01363",
-        "4b24b7fd71d1448c0198e3d7e9e28f05c0b90a5948888e30113a174d4e7a746f",
+        "efe0035ece7ff5f1877b19f8f97795f2566185f19fb85fe00e58f2ab1a5b9327",
         "a7bcedee34bd4bfb9745a3b28ddf8499431a035839f53176f8c660590a0af4fb",
         "8b8ab94a8a4b34450806828aede51f8a64899318bc285ca488836d8308b80b73",
         "64df371e9406ef847e277129a977d1c9001a6a8515d93e78d2edfa663508d27b",
-        "edcbc6734101293d84ddf6bae5eb0ca97cbf0d76d2dba3eea7f9e2903be89644",
+        "ee9edcdb513d4ff5fe3a3d2cdf6c74bbe40f2d25b80bec1592227ce8973f5574",
         "2290648c3f47bd71e35f7347b1a93cf61e344a1a17e4ab57f36929d48a0d51f3",
         "58777e124eb8ef8fe8a75516166a6678665ee9bfecd617095ef695fe74849932",
         "cca2d114f97a54e6a1d5c59c8aeafd9b334096f857ecd380812d02d5496d7b72",
@@ -40,8 +40,8 @@ RETAINED_LEGACY_OBT_DIGESTS = frozenset(
         "245990ab6592fe7237477a28929f3532f7cbb24073bb499cb532e9797b6df989",
         "3596a78e818b1af79e282dfdf944b3318cf0eff3ace68401fe9dbbfdd9f00ddb",
         "7769420b13db05ce09210c3a98266dc24bd2ec84134ac724023fe764f4cae68f",
-        "7b1893b0b84eb90b84ca91949c9208571a57a5a5d24c42b69c8958ec07628418",
-        "8f740b378b932505d27c651189bfb800ed4413858e3c0fb7d47e57c99345e4e6",
+        "e3c5abd8d65b53b6979639fe957246c70373fd6c60e4ab225df68e36294aff5b",
+        "8cad51b88f970a7f5eb9d45b08470362ea768da2086929bef0ad7843328547ff",
         "97cb3ba70e3ada1aa81eff6cd46d7e1f54e0bb6f5fd68661a2e5a9707e7d295b",
         "9ee395192edf85a69b6d4e5c2351944a56076c6af59029cb469b36fce5036abe",
         "a02a05172e0c3c49ba6c78cb52c889153883009f857dc31d5353bb89b1afc80f",
@@ -666,11 +666,19 @@ def _tpcdi_audit_receipt_problems(
     ):
         problems.append("The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.")
     if not _predates_audit_receipt(inventory, platform, mode, version):
-        accepted = _accepted_for(inventory.get("executed_sql_sha256_by_platform"), platform, mode)
+        accepted = _accepted_for(inventory.get("accepted_audit_receipts"), platform, mode)
+        modifications = audit.get("approved_modifications")
+        paired = [
+            receipt["modifications"]
+            for receipt in accepted
+            if receipt["sql_sha256"] == audit.get("executed_sql_sha256")
+        ]
         if not accepted:
             problems.append("The platform's executed audit SQL digest is missing from the rule data.")
-        elif audit.get("executed_sql_sha256") not in accepted:
+        elif not paired:
             problems.append("The executed audit SQL receipt is missing or does not match the shipped TPC-DI profile.")
+        elif modifications not in paired and modifications in [receipt["modifications"] for receipt in accepted]:
+            problems.append("The audit modifications do not belong to the executed audit SQL receipt.")
     return problems
 
 
@@ -712,8 +720,10 @@ def _tpcdi_audit_detail_problems(audit: Mapping[str, Any], inventory: Mapping[st
 def _tpcdi_approved_modification_problems(
     audit: Mapping[str, Any], inventory: Mapping[str, Any], platform: str, mode: str | None
 ) -> list[str]:
-    sequences = _accepted_for(inventory.get("accepted_modification_sequences"), platform, mode)
-    if not sequences or not all(isinstance(sequence, list) for sequence in sequences):
+    receipts = _accepted_for(inventory.get("accepted_audit_receipts"), platform, mode)
+    recorded = [_mapping(receipt).get("modifications") for receipt in receipts]
+    sequences = [sequence for sequence in recorded if isinstance(sequence, list)]
+    if not sequences or len(sequences) != len(recorded):
         return ["The approved audit modifications registry is missing from the rule data."]
     registry = [item for sequence in sequences for item in sequence]
     modifications = audit.get("approved_modifications")

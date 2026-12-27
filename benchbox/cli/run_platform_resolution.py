@@ -69,6 +69,9 @@ def _tuning_arg_is_tuning_bearing(tuning_arg: str | None) -> bool:
     return tuning_arg.strip().lower() != "notuning"
 
 
+SQL_ONLY_PLATFORM_OPTIONS = {"pyspark": frozenset({"table_format"})}
+
+
 def _apply_dataframe_suffix_mode(s: types.SimpleNamespace) -> None:
     if s.mode is None and s.platform:
         s.mode = get_platform_alias_mode(s.platform.partition(":")[0])
@@ -124,6 +127,22 @@ def _apply_gateway_option(s: types.SimpleNamespace) -> None:
         if s.logger:
             s.logger.error(f"Gateway option error: {exc}")
         s.ctx.exit(1)
+
+
+def _refuse_sql_only_options_in_dataframe_mode(s: types.SimpleNamespace) -> None:
+    unused = SQL_ONLY_PLATFORM_OPTIONS.get(s.platform_key or "", frozenset()).intersection(
+        getattr(s, "explicit_platform_option_keys", ())
+    )
+    if s.resolved_mode != "dataframe" or not unused:
+        return
+    message = (
+        f"--platform-option {', '.join(sorted(unused))} applies to SQL mode only; "
+        f"{s.platform_key} DataFrame mode does not use it. Remove it, or run with --mode sql."
+    )
+    console.print(f"[red]❌ {message}[/red]")
+    if s.logger:
+        s.logger.error(message)
+    s.ctx.exit(1)
 
 
 def _parse_plat_bench_options(s: types.SimpleNamespace) -> None:
@@ -366,6 +385,7 @@ def _resolve_platform_mode(s: types.SimpleNamespace) -> None:
     if s.logger and s.resolved_mode:
         s.logger.debug(f"Resolved execution mode for {platform_key}: {s.resolved_mode}")
     _resolve_execution_engine(s, platform_key)
+    _refuse_sql_only_options_in_dataframe_mode(s)
 
 
 def _vector_search_refusal(s: types.SimpleNamespace, platform: str) -> str | None:

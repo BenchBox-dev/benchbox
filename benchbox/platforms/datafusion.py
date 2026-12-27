@@ -511,8 +511,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         return DataFusionConnectionCompat(ctx, config, runtime)
 
     def _get_working_dir_lock_file(self, **connection_config) -> Path:
-        working_dir = Path(connection_config.get("working_dir", self.working_dir))
-        return working_dir.parent / f".{working_dir.name}.db_manage.lock"
+        return self.working_dir.parent / f".{self.working_dir.name}.db_manage.lock"
 
     def _is_pid_running(self, pid: int) -> bool:
         if pid <= 0:
@@ -1484,8 +1483,13 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 "error_type": type(e).__name__,
             }
 
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        from benchbox.platforms.base.validation import unrelated_storage_entries
+
+        return unrelated_storage_entries(self, self.working_dir)
+
     def check_database_exists(self, **connection_config) -> bool:
-        working_dir = Path(connection_config.get("working_dir", self.working_dir))
+        working_dir = self.working_dir
 
         if not working_dir.exists():
             return False
@@ -1498,7 +1502,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     def drop_database(self, **connection_config) -> None:
         import shutil
 
-        working_dir = Path(connection_config.get("working_dir", self.working_dir))
+        working_dir = self.working_dir
 
         if working_dir.exists():
             self.logger.warning(f"Removing DataFusion working directory: {working_dir}")

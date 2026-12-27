@@ -19,7 +19,7 @@ class TestLakeSailAdapter:
         mock_builder = MagicMock()
         mock_builder.remote.return_value = mock_builder
         mock_builder.config.return_value = mock_builder
-        mock_builder.getOrCreate.return_value = mock_spark_session
+        mock_builder.create.return_value = mock_spark_session
 
         mock_spark_session.version = "3.5.0"
         mock_spark_session.catalog.listDatabases.return_value = []
@@ -336,7 +336,7 @@ class TestLakeSailAdapterExecution:
         mock_builder = MagicMock()
         mock_builder.remote.return_value = mock_builder
         mock_builder.config.return_value = mock_builder
-        mock_builder.getOrCreate.return_value = mock_spark_session
+        mock_builder.create.return_value = mock_spark_session
 
         mock_spark_session.version = "3.5.0"
         mock_spark_session.catalog.listDatabases.return_value = []
@@ -628,7 +628,7 @@ class TestLakeSailIdentifierValidation:
         mock_builder = MagicMock()
         mock_builder.remote.return_value = mock_builder
         mock_builder.config.return_value = mock_builder
-        mock_builder.getOrCreate.return_value = mock_spark_session
+        mock_builder.create.return_value = mock_spark_session
 
         mock_spark_session.version = "3.5.0"
         mock_spark_session.catalog.listDatabases.return_value = []
@@ -691,7 +691,7 @@ class TestLakeSailServerLifecycle:
         mock_builder = MagicMock()
         mock_builder.remote.return_value = mock_builder
         mock_builder.config.return_value = mock_builder
-        mock_builder.getOrCreate.return_value = mock_spark_session
+        mock_builder.create.return_value = mock_spark_session
 
         mock_spark_session.version = "3.5.0"
         mock_spark_session.catalog.listDatabases.return_value = []

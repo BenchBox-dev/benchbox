@@ -7,6 +7,7 @@ from pathlib import Path
 
 import duckdb
 import pytest
+import yaml
 
 from tests.integration._cli_e2e_utils import run_cli_command
 
@@ -32,14 +33,14 @@ def _home(tmp_path: Path) -> Path:
     return home
 
 
-def _run(tmp_path: Path, benchmark: str, tuning: str):
+def _run(tmp_path: Path, benchmark: str, tuning: str, platform: str = "duckdb"):
     output = tmp_path / "out"
     earlier = set(output.rglob("*.json"))
     completed = run_cli_command(
         [
             "run",
             "--platform",
-            "duckdb",
+            platform,
             "--mode",
             "sql",
             "--benchmark",
@@ -118,3 +119,41 @@ def test_hnsw_settings_on_another_benchmark_are_refused_before_the_database_is_o
     assert (database.stat().st_ino, hashlib.sha256(database.read_bytes()).hexdigest()) == before
     with duckdb.connect(str(database), read_only=True) as connection:
         assert connection.execute("SELECT count(*) FROM lineitem").fetchone()[0] > 0
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (
+            "{clickhouse_query_settings: {tpch: {'6': {max_threads: 2}}}}",
+            "{clickhouse_query_settings: {tpch: {'6': {max_threads: 4}}}}",
+        ),
+        (
+            "{clickhouse_settings: {max_threads: 2, max_insert_threads: 1}}",
+            "{clickhouse_settings: {max_threads: 4, max_insert_threads: 2}}",
+        ),
+    ],
+)
+def test_changing_only_clickhouse_settings_keeps_the_loaded_database(tmp_path, before, after):
+    pytest.importorskip("chdb")
+    first, _ = _run(
+        tmp_path,
+        "tpch",
+        _tuning_file(tmp_path, "before", f"platform_optimizations: {before}\n"),
+        platform="clickhouse-local",
+    )
+    assert first.returncode == 0, first.stdout + first.stderr
+
+    second, results = _run(
+        tmp_path,
+        "tpch",
+        _tuning_file(tmp_path, "after", f"platform_optimizations: {after}\n"),
+        platform="clickhouse-local",
+    )
+
+    assert second.returncode == 0, second.stdout + second.stderr
+    [result] = results
+    assert result["phases"]["data_loading"]["database_reused"] is True
+    requested = result["platform"]["tuning"]["requested"]["platform_optimizations"]
+    expected = yaml.safe_load(after)
+    assert {key: requested[key] for key in expected} == expected

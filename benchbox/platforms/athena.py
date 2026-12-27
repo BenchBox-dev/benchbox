@@ -79,6 +79,9 @@ ATHENA_STATISTICS_FIELDS = (
 
 
 class AthenaAdapter(PlatformAdapter):
+    connection_target_keys = ("database",)
+    load_staging_suffix = "_staging"
+    guards_unmarked_tables = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     platform_timing_source = "athena.get_query_execution"
     platform_timing_definition = "server_complete"
@@ -476,7 +479,7 @@ class AthenaAdapter(PlatformAdapter):
 
         except Exception as e:
             self.logger.debug(f"Error checking database existence: {e}")
-            return False
+            return self._existence_check_failed(e)
 
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)
