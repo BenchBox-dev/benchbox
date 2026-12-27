@@ -209,6 +209,24 @@ def test_refused_ducklake_rebuild_keeps_the_catalog(tmp_path: Path) -> None:
     assert metadata.read_bytes() == b"catalog"
 
 
+def test_refused_ducklake_rebuild_keeps_a_shared_postgres_catalog(tmp_path: Path) -> None:
+    adapter = DuckLakeAdapter(
+        metadata_path=str(tmp_path / "catalog.ducklake"),
+        data_path=str(tmp_path / "files"),
+        catalog="postgres",
+        pg_database="benchdb",
+        force_recreate=True,
+    )
+    adapter.benchmark_instance = _dataset(tmp_path / "data")
+    with duckdb.connect() as connection:
+        connection.execute("ATTACH ':memory:' AS lake")
+        connection.execute("CREATE TABLE lake.orders AS SELECT 7 AS id")
+
+        _refused(lambda: adapter._resolve_postgres_catalog_reuse(connection))
+
+        assert connection.execute("SELECT id FROM lake.orders").fetchall() == [(7,)]
+
+
 def test_refused_motherduck_run_creates_no_tables(tmp_path: Path) -> None:
     adapter = MotherDuckAdapter(token="t", database="d")
     with duckdb.connect() as connection:

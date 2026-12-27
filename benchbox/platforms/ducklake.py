@@ -649,6 +649,7 @@ class DuckLakeAdapter(DuckDBAdapter):
             self._verify_run_identity(setup_conn)
 
         if self.force_recreate:
+            self._check_pending_load()
             self.log_verbose(
                 f"Force recreate enabled - dropping {len(existing)} table(s) from the DuckLake "
                 f"postgres catalog: {', '.join(f'{schema}.{table}' for schema, table in existing)}"
