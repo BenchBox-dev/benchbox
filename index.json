@@ -52709,7 +52709,9 @@
     },
     "pandas-tpch-q15-exact-float-equality": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "exact-money-pandas-dask-modin-20261227"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Compare the DataFrame TPC-H Q15 revenue with a tolerance instead of exact float equality"
