@@ -53933,15 +53933,10 @@
       "title": "Let make pr-arm land a PR that is already mergeable instead of refusing"
     },
     "pr-arm-reopen-repeats-full-ci-20261225": {
-      "claim": {
-        "expires_at": "2026-12-28T02:10:26Z",
-        "generation": "7922102b8dce4d9297dac7c5f1ac6783",
-        "renewals": 1,
-        "worker": "external-tables-ci"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Avoid a second full CI run when the arming tool reopens a PR to test it against develop"
     },
     "pr-arm-rerun-contradictory-guidance-20261027": {
