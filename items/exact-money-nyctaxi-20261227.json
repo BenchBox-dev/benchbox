@@ -6,7 +6,7 @@
     "A dataset made before this change is regenerated or refused, never mixed (test).",
     "Pull request merged with required CI, hosted review and a changelog fragment."
   ],
-  "context": "trip_distance and passenger_count are not money and stay as they are. ADR: adr-benchbox-datagen.md describes the source download.",
+  "context": "trip_distance and passenger_count are not money and stay as they are. ADR: adr-benchbox-datagen.md describes the source download.\n\nCorrection 2026-12-27: 26 columns hold money, not nine. trips: the nine listed. green_trips: fare_amount, extra, mta_tax, tip_amount, tolls_amount, ehail_fee, improvement_surcharge, congestion_surcharge, total_amount. hvfhv_trips: base_passenger_fare, tolls, bcf, sales_tax, congestion_surcharge, airport_fee, tips, driver_pay. All become DECIMAL(10,2). Criterion 0 covers all 26. Range: local yellow data (9.39M rows) -1472.8 to 36090.3; a sample of public green and hvfhv files -130.39 to 2017.3; none held a fraction of a cent, so rounding changed no value. Missing amounts were already written as 0 and still are. Work is committed locally on fix/exact-money-nyctaxi (536853d0db), stacked on fix/exact-money-dataframes; the DataFrame loader must first stop mapping decimals to floats.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -35,6 +35,14 @@
       "op": "decide",
       "op_id": "fc67fee2e0bc460aa31c389e18c40f28",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-27T19:50:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0c1f62a1d0665e9cf47ab3d88f05e299",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
 }
