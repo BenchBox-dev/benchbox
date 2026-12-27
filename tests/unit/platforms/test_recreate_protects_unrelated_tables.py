@@ -10,6 +10,7 @@ import pytest
 from benchbox.core.platform_config import get_platform_config
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.platforms.base.models import DatabaseValidationResult
+from benchbox.platforms.base.validation import SchemaValidator, unrelated_unlisted_objects
 
 pytestmark = [pytest.mark.medium, pytest.mark.unit]
 
@@ -277,6 +278,51 @@ def runs_dir(tmp_path, monkeypatch):
     path.mkdir()
     monkeypatch.setattr("benchbox.utils.path_utils.resolve_benchmark_runs_dir", lambda: path)
     return path
+
+
+def _validator(family="tpch", tables=("lineitem", "orders"), **adapter):
+    benchmark = SimpleNamespace(
+        get_schema=lambda: {name: {} for name in tables}, get_data_source_benchmark=lambda: family
+    )
+    return SchemaValidator(SimpleNamespace(benchmark_instance=benchmark, **adapter), {})
+
+
+@pytest.mark.parametrize(
+    ("validator", "own"),
+    [
+        (_validator(load_staging_suffix="_staging"), {"lineitem_staging", "orders_staging"}),
+        (
+            _validator("tpcdi", ("dimtrade",)),
+            {
+                "tpcdi_src_trade",
+                "dimtrade__shadow",
+                "dimtrade__shadow__declared",
+                "dimtrade__shadow__typed",
+                "dimtrade__previous",
+            },
+        ),
+        (
+            _validator("metadata_primitives"),
+            {"benchbox_wide_200", "benchbox_catalog_0001", "benchbox_view_d3", "benchbox_acl_test_0002"},
+        ),
+    ],
+    ids=["athena-staging", "tpcdi-working", "metadata-generated"],
+)
+def test_leftovers_of_an_interrupted_load_are_not_unrelated(validator, own):
+    theirs = {"payroll", "payroll_staging", "payroll__shadow", "benchbox_catalog_notes"}
+    assert validator.unrelated_tables(own | theirs) == theirs
+
+
+def test_athena_declares_the_suffix_of_its_staging_tables():
+    assert _validator(load_staging_suffix="").unrelated_tables({"lineitem_staging"}) == {"lineitem_staging"}
+    adapter = PlatformRegistry.get_adapter_class("athena")
+    assert _validator(load_staging_suffix=adapter.load_staging_suffix).unrelated_tables({"lineitem_staging"}) == set()
+
+
+def test_only_leftover_benchbox_views_in_the_configured_schema_are_accepted():
+    listed = ["public.orders_view", "hr.orders_view", "public.payroll_view", "public.lineitem"]
+    adapter = _validator(schema="public", unlisted_objects_in_database=lambda _connection: listed).adapter
+    assert unrelated_unlisted_objects(adapter, None) == {"hr.orders_view", "public.payroll_view", "public.lineitem"}
 
 
 def _sqlite_adapter(path, **options):

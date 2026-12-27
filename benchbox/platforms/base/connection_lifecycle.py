@@ -37,6 +37,7 @@ class ConnectionLifecycleMixin:
     guards_unmarked_tables = False
     resets_tables_in_place = False
     drop_unrelated_tables = False
+    load_staging_suffix = ""
     _database_removed = False
     connection_target_keys: tuple[str, ...] = ()
     manual_drop_hint: str | None = None

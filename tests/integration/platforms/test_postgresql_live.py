@@ -258,6 +258,19 @@ def _run_tpch(database: str, output: Path, *extra: str, username: str = "benchbo
     return subprocess.run(command, capture_output=True, text=True, timeout=600, env=environment)
 
 
+_PARTITIONED_TUNING = """
+primary_keys: {enabled: false}
+foreign_keys: {enabled: false}
+table_tunings:
+  lineitem:
+    table_name: lineitem
+    partitioning: [{name: l_shipdate, type: DATE, order: 1}]
+  orders:
+    table_name: orders
+    partitioning: [{name: o_orderdate, type: DATE, order: 1}]
+"""
+
+
 def _create_user_tables(database: str) -> None:
     with _connect(database) as connection:
         connection.execute("CREATE TABLE orders (id integer, note text)")
@@ -317,6 +330,35 @@ class TestLivePostgreSQLExistingDatabase:
 
         assert run.returncode == 0, (run.stdout + run.stderr)[-6000:]
         assert _row_counts(user_database)["orders"] == 15000
+
+    def test_forced_rerun_accepts_partitions_and_extension_tables_and_refuses_an_unrelated_partitioned_table(
+        self, user_database, tmp_path
+    ):
+        tuning = tmp_path / "partitioned.yaml"
+        tuning.write_text(_PARTITIONED_TUNING, encoding="utf-8")
+        options = ("--tuning", str(tuning), "--force", "datagen")
+        first = _run_tpch(user_database, tmp_path, *options)
+        assert first.returncode == 0, (first.stdout + first.stderr)[-6000:]
+        with _connect(user_database) as connection:
+            connection.execute("CREATE TABLE spatial_ref_sys (srid integer)")
+            connection.execute("ALTER EXTENSION plpgsql ADD TABLE spatial_ref_sys")
+        second = _run_tpch(user_database, tmp_path, *options)
+        assert second.returncode == 0, (second.stdout + second.stderr)[-6000:]
+        loaded = _row_counts(user_database)
+        assert "spatial_ref_sys" not in loaded
+        with _connect(user_database) as connection:
+            assert connection.execute(
+                "SELECT count(*) > 1 FROM pg_inherits WHERE inhparent = 'lineitem'::regclass"
+            ).fetchone()[0]
+            connection.execute("CREATE TABLE payroll (id integer) PARTITION BY RANGE (id)")
+            connection.execute("CREATE TABLE payroll_1 PARTITION OF payroll FOR VALUES FROM (1) TO (9)")
+            connection.execute("INSERT INTO payroll VALUES (1), (2)")
+
+        refused = _run_tpch(user_database, tmp_path, *options)
+
+        assert refused.returncode != 0
+        assert "belong to this benchmark (payroll)" in " ".join((refused.stdout + refused.stderr).split())
+        assert _row_counts(user_database) == {**loaded, "payroll": 2, "payroll_1": 2}
 
     def test_incomplete_benchbox_database_is_rebuilt_without_force(self, user_database, tmp_path):
         first = _run_tpch(user_database, tmp_path)

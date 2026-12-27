@@ -30,6 +30,13 @@ _CREATED_OBJECT = re.compile(
 )
 
 
+_TPCDI_SOURCE_PREFIX = "tpcdi_src_"
+_TPCDI_WORKING_SUFFIX = re.compile(r"__(?:shadow(?:__declared|__typed)?|previous)$")
+_GENERATED_METADATA_OBJECT = re.compile(
+    r"benchbox_(?:wide_\d+|catalog_\d+|view_d\d+|acl_test_\d+|complex_(?:basic|nested)|fk_(?:parent|child_\d+))"
+)
+
+
 def _tpch_tables() -> set[str]:
     from benchbox.core.tpch.schema import TABLES_BY_NAME
 
@@ -139,7 +146,15 @@ def tables_owned_by_benchmark_family(family: str) -> frozenset[str]:
 
 def is_benchbox_staging_table(table_name: str) -> bool:
     name = table_name.lower()
-    return name.startswith(MOONCAKE_STAGING_PREFIX) or name in STAGING_MANIFEST_TABLES
+    return (
+        name.startswith((MOONCAKE_STAGING_PREFIX, _TPCDI_SOURCE_PREFIX))
+        or name in STAGING_MANIFEST_TABLES
+        or _GENERATED_METADATA_OBJECT.fullmatch(name) is not None
+    )
+
+
+def without_working_suffix(table_name: str) -> str:
+    return _TPCDI_WORKING_SUFFIX.sub("", table_name)
 
 
 def benchmark_family_of(benchmark: object) -> str | None:

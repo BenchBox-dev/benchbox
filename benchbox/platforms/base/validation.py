@@ -169,6 +169,7 @@ class SchemaValidator(BaseValidator):
             benchmark_family_of,
             is_benchbox_staging_table,
             tables_owned_by_benchmark_family,
+            without_working_suffix,
         )
 
         benchmark = self._benchmark()
@@ -178,7 +179,10 @@ class SchemaValidator(BaseValidator):
         staging = self._tpcdi_staging_names()
         if (created - staging) - existing:
             owned -= staging
-        return {t for t in tables if t not in owned and not is_benchbox_staging_table(t)}
+        suffix = getattr(self.adapter, "load_staging_suffix", "")
+        if suffix:
+            owned = owned | {f"{name}{suffix}" for name in owned}
+        return {t for t in tables if without_working_suffix(t) not in owned and not is_benchbox_staging_table(t)}
 
     def _benchmark(self) -> Any:
         return getattr(self.adapter, "benchmark_instance", None) or getattr(self.adapter, "benchmark", None)
@@ -188,6 +192,20 @@ class SchemaValidator(BaseValidator):
 
     def _filter_system_tables(self, tables: set[str]) -> set[str]:
         return tables - BOOKKEEPING_TABLES - {"sqlite_sequence"}
+
+
+def unrelated_unlisted_objects(adapter: Any, connection: Any) -> set[str]:
+    objects = set(adapter.unlisted_objects_in_database(connection))
+    prefix = f"{getattr(adapter, 'schema', '')}."
+    names = {o: o.removeprefix(prefix).lower() for o in objects if o.startswith(prefix)}
+    if not names:
+        return objects
+    validator = SchemaValidator(adapter, {})
+    leftovers: set[str] = set()
+    with suppress(Exception):
+        candidates = set(names.values()) - created_table_names(validator._benchmark())
+        leftovers = candidates - validator._without_benchbox_owned(candidates, candidates)
+    return {o for o in objects if names.get(o) not in leftovers}
 
 
 def unrelated_storage_entries(adapter: Any, directory: Path) -> list[str]:
@@ -394,7 +412,7 @@ class DatabaseValidator:
         with self.connection_validator.create_temporary_connection() as connection:
             existing = self.schema_validator._get_existing_tables(connection)
             foreign = self.schema_validator.unrelated_tables(existing)
-            foreign.update(self.adapter.unlisted_objects_in_database(connection))
+            foreign.update(unrelated_unlisted_objects(self.adapter, connection))
         return tuple(sorted(foreign))
 
     def validate(self) -> DatabaseValidationResult:
@@ -449,7 +467,7 @@ class DatabaseValidator:
                         issues.append(refresh_issue)
 
                 if issues:
-                    foreign_tables = foreign_tables | set(self.adapter.unlisted_objects_in_database(connection))
+                    foreign_tables = foreign_tables | unrelated_unlisted_objects(self.adapter, connection)
 
         except Exception as e:
             issues.append(f"Database validation failed: {str(e)}")
