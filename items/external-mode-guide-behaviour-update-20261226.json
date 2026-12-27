@@ -3,6 +3,7 @@
     "Every rule changed by the listed items is described correctly.",
     "The site checks pass."
   ],
+  "context": "2026-12-27: a draft is ready on local branch docs/external-tables-behaviour in benchbox-site (a995f316cc), checked against the code of each branch. Publish only after the described changes merge, and check it again against merged develop.",
   "description": "## Problem\ndocs/guides/external-tables.md on benchbox-site `next` describes behaviour that the planned fixes change: view replacement, table replacement, upload reuse, cleanup, Synapse credentials and how external results are ranked.\n\n## Change\nUpdate the page once those fixes are merged. Describe only merged behaviour.\n\n## Decision gates\n- Follow benchbox-site's AGENTS.md; target `next` while the behaviour is unreleased.\n- Keep every cloud platform marked not verified live.\n\n## Verification rubric\nPass: each changed statement matches a merged PR, and the site's documentation checks pass against the newest core bundle.\nFail: the page describes unmerged behaviour or claims a live check.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "op": "create",
       "op_id": "42bac08abe9540369e31c817b58265be",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "external-tables-native",
+      "at": "2026-12-27T04:46:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "48e00e4b59ad450f939697486330107b",
+      "session_id": "b9b7663ea4a1471fba36357ca4c3b704"
     }
   ]
 }
