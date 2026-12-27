@@ -41555,9 +41555,9 @@
     },
     "duckdb-native-load-glob-characters-wrong-file-20261226": {
       "claim": {
-        "expires_at": "2026-12-27T18:24:34Z",
-        "generation": "4a053037d8d645b3a68ff01f87e23d88",
-        "renewals": 0,
+        "expires_at": "2026-12-28T05:03:11Z",
+        "generation": "20201439ac194fc0b10c783ad5c67322",
+        "renewals": 1,
         "worker": "external-tables-duckdb"
       },
       "needs": [],

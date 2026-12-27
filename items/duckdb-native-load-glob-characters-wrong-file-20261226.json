@@ -51,6 +51,15 @@
       "op": "take",
       "op_id": "47b421af1e344305814cec1c702f86cf",
       "session_id": "9b7e452f086d4b4fb6b8e844db376d71"
+    },
+    {
+      "actor": "external-tables-duckdb",
+      "at": "2026-12-27T05:03:11Z",
+      "client": "omp-coding-agent",
+      "generation": "20201439ac194fc0b10c783ad5c67322",
+      "op": "take",
+      "op_id": "dfa8ba10d91e4d07b364c2137283a442",
+      "session_id": "9b7e452f086d4b4fb6b8e844db376d71"
     }
   ]
 }
