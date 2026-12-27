@@ -36,22 +36,17 @@ def build_dataframe_contexts_from_specs(
     import pandas as pd
     import polars as pl
 
+    from benchbox.core.dataframe.pandas_ops import widen_decimals
     from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
-    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter, widen_decimals
+    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter, widen_decimals as widen_polars_decimals
 
     expression_ctx = PolarsDataFrameAdapter().create_context()
     pandas_ctx = PandasDataFrameAdapter().create_context()
     for table_name, columns in table_specs:
-        columns = list(columns)
         names = ", ".join(column for column, _ in columns)
         exact = fetch_duckdb_arrow_table(connection, f"SELECT {names} FROM {table_name.lower()}")
-        expression_ctx.register_table(table_name, widen_decimals(pl.from_arrow(exact).lazy()))
-        projections = [
-            f"CAST({column} AS DOUBLE) AS {column}" if str(sql_type).upper().startswith("DECIMAL") else column
-            for column, sql_type in columns
-        ]
-        arrow = fetch_duckdb_arrow_table(connection, f"SELECT {', '.join(projections)} FROM {table_name.lower()}")
-        pandas_ctx.register_table(table_name, arrow.to_pandas(types_mapper=pd.ArrowDtype))
+        expression_ctx.register_table(table_name, widen_polars_decimals(pl.from_arrow(exact).lazy()))
+        pandas_ctx.register_table(table_name, widen_decimals(exact).to_pandas(types_mapper=pd.ArrowDtype))
     return {"expression": expression_ctx, "pandas": pandas_ctx}
 
 

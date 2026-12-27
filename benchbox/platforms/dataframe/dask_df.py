@@ -37,6 +37,7 @@ except ImportError:
     pa = None
     PANDAS_AVAILABLE = False
 
+from benchbox.core.dataframe.pandas_ops import aggregate_with_exact_means
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.execution_engine import (
     ExecutionEngineReceipt,
@@ -643,7 +644,18 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         **kwargs: Any,
     ) -> DaskDF:
         by_list = [by] if isinstance(by, str) else list(by)
+        return aggregate_with_exact_means(
+            df, agg_spec, lambda spec: self._groupby_agg_native(df, by_list, spec, as_index, **kwargs)
+        )
 
+    def _groupby_agg_native(
+        self,
+        df: DaskDF,
+        by_list: list[str],
+        agg_spec: dict[str, Any],
+        as_index: bool,
+        **kwargs: Any,
+    ) -> DaskDF:
         nunique_aggs = {}
         regular_aggs = {}
 
@@ -660,6 +672,14 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
                 df, by_list, regular_aggs, nunique_aggs, list(agg_spec), as_index, **kwargs
             )
 
+        result = self._agg_distinct(df, by_list, regular_aggs, **kwargs)
+
+        if not as_index:
+            result = result.reset_index()
+
+        return result
+
+    def _agg_distinct(self, df: DaskDF, by_list: list[str], regular_aggs: dict[str, Any], **kwargs: Any) -> DaskDF:
         is_named_agg = any(isinstance(v, tuple) for v in regular_aggs.values())
 
         if is_named_agg:
@@ -677,9 +697,6 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         else:
             result = df.groupby(by_list, **kwargs).agg(regular_aggs)
 
-        if not as_index:
-            result = result.reset_index()
-
         return result
 
     def _groupby_agg_with_nunique(
@@ -693,7 +710,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         **kwargs: Any,
     ) -> DaskDF:
         if regular_aggs:
-            result = df.groupby(by, **kwargs).agg(**regular_aggs).reset_index()
+            result = self._agg_distinct(df, by, regular_aggs, **kwargs).reset_index()
         else:
             size_result = df.groupby(by, **kwargs).size().reset_index()
             size_cols = [c for c in size_result.columns if c not in by]

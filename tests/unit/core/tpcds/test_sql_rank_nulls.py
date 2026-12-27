@@ -236,9 +236,6 @@ def test_q67_ranks_decimal_sales_ties_before_display_conversion(backend, scenari
         detail = [row for row in expected if row[7] is not None]
         assert len(detail) == 2
         assert {row[9] for row in detail} == {3}
-    if backend == "pandas":
-        sales = tables["store_sales"]
-        tables["store_sales"] = sales.set_column(3, "ss_sales_price", sales.column("ss_sales_price").cast(pa.float64()))
     ctx = _context(backend, tables)
     family = "pandas" if backend == "pandas" else "expression"
     with parameter_overrides({67: ADAPTERS[67](logged)}):

@@ -71,7 +71,7 @@ def q11_v2_pandas_impl(ctx: DataFrameContext) -> Any:
 
     total_value = joined["value"].sum()
     total_value = total_value.compute() if hasattr(total_value, "compute") else total_value
-    threshold = total_value * fraction
+    threshold = exact_share(total_value, fraction)
 
     aggregated = joined.groupby("ps_partkey", as_index=False).agg(value=("value", "sum"))
     return aggregated[aggregated["value"] > threshold].sort_values("value", ascending=False)
@@ -130,7 +130,7 @@ def q11_v3_pandas_impl(ctx: DataFrameContext) -> Any:
 
     total_value = joined["value"].sum()
     total_value = total_value.compute() if hasattr(total_value, "compute") else total_value
-    threshold = total_value * fraction
+    threshold = exact_share(total_value, fraction)
 
     aggregated = joined.groupby("ps_partkey", as_index=False).agg(value=("value", "sum"))
     return aggregated[aggregated["value"] > threshold].sort_values("value", ascending=False)
@@ -174,7 +174,7 @@ def q11_v4_pandas_impl(ctx: DataFrameContext) -> Any:
 
     total_value = nation_only["value"].sum()
     total_value = total_value.compute() if hasattr(total_value, "compute") else total_value
-    threshold = total_value * fraction
+    threshold = exact_share(total_value, fraction)
 
     aggregated = nation_only.groupby("ps_partkey", as_index=False).agg(value=("value", "sum"))
     return aggregated[aggregated["value"] > threshold].sort_values("value", ascending=False)
@@ -227,7 +227,7 @@ def q11_v5_pandas_impl(ctx: DataFrameContext) -> Any:
 
     total_value = joined["value"].sum()
     total_value = total_value.compute() if hasattr(total_value, "compute") else total_value
-    threshold = total_value * fraction
+    threshold = exact_share(total_value, fraction)
 
     aggregated = joined.groupby("ps_partkey", as_index=False).agg(value=("value", "sum"))
     return aggregated[aggregated["value"] > threshold].sort_values("value", ascending=False)
@@ -313,7 +313,7 @@ def q11_v8_pandas_impl(ctx: DataFrameContext) -> Any:
 
     total_value = joined["value"].sum()
     total_value = total_value.compute() if hasattr(total_value, "compute") else total_value
-    threshold = total_value * fraction
+    threshold = exact_share(total_value, fraction)
 
     aggregated = joined.groupby("ps_partkey", as_index=False).agg(value=("value", "sum"))
     return aggregated[aggregated["value"] > threshold].sort_values("value", ascending=False)

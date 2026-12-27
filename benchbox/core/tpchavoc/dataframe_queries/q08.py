@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 from benchbox.core.dataframe.context import DataFrameContext
+from benchbox.core.dataframe.pandas_ops import ratio
 from benchbox.core.tpch.dataframe_queries import (
     get_tpch_parameters,
     q8_expression_impl as _q8_expr_base,
@@ -110,7 +111,7 @@ def q8_v2_pandas_impl(ctx: DataFrameContext) -> Any:
     )
     result = yearly.merge(brazil_volume, on="o_year", how="left")
     result["nation_volume"] = result["nation_volume"].fillna(0)
-    result["mkt_share"] = result["nation_volume"] / result["total_volume"]
+    result["mkt_share"] = ratio(result["nation_volume"], result["total_volume"])
     return result[["o_year", "mkt_share"]].sort_values("o_year")
 
 
@@ -214,7 +215,7 @@ def q8_v5_pandas_impl(ctx: DataFrameContext) -> Any:
     )
     result = yearly.merge(brazil, on="o_year", how="left")
     result["nation_volume"] = result["nation_volume"].fillna(0)
-    result["mkt_share"] = result["nation_volume"] / result["total_volume"]
+    result["mkt_share"] = ratio(result["nation_volume"], result["total_volume"])
     return result[["o_year", "mkt_share"]].sort_values("o_year")
 
 
@@ -447,7 +448,7 @@ def q8_v10_pandas_impl(ctx: DataFrameContext) -> Any:
     )
     result = yearly.merge(brazil, on="o_year", how="left")
     result["nation_volume"] = result["nation_volume"].fillna(0)
-    result["mkt_share"] = result["nation_volume"] / result["total_volume"]
+    result["mkt_share"] = ratio(result["nation_volume"], result["total_volume"])
     return result[["o_year", "mkt_share"]].sort_values("o_year")
 
 

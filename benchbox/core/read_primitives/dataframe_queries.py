@@ -13,7 +13,20 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from benchbox.core.dataframe.engine import DataFrameEngine
 from benchbox.core.dataframe.pandas_groups import collect, native_frame, per_group, per_partition
-from benchbox.core.dataframe.pandas_ops import select as pandas_select
+from benchbox.core.dataframe.pandas_ops import (
+    grouped_agg,
+    is_decimal,
+    materialize,
+    mean,
+    narrow_decimal,
+    ratio,
+    round_half_up,
+    running_total,
+    select as pandas_select,
+    to_float,
+    to_units,
+    window_sums,
+)
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory, QueryRegistry
 from benchbox.core.read_primitives.sampling_frames import (
     SAMPLING_FRAME_SKIPS,
@@ -62,7 +75,7 @@ def _make_top_ranked_pandas_impl(
 ) -> None:
     def rank_rows(df: Any) -> Any:
         df = df.copy()
-        df[rank_col] = df.groupby(group_col)[order_col].rank(method=method, ascending=False)
+        df[rank_col] = to_units(df[order_col]).groupby(df[group_col]).rank(method=method, ascending=False)
         return df
 
     def pandas_impl(ctx: DataFrameContext) -> Any:
@@ -471,6 +484,8 @@ def _pandas_count_filter_mask(table: Any, column_name: str, op: str, value: Any,
     if op == "lt":
         return series < value
     if op == "in":
+        if is_decimal(series):
+            value = [Decimal(str(item)) for item in value]
         return series.isin(value)
     if op == "contains":
         return series.str.contains(value, na=False)
@@ -740,7 +755,7 @@ def _make_extreme_row_impls(
 
         def extreme_rows(df: Any) -> Any:
             df = df.reset_index(drop=True)
-            return df.loc[getattr(df.groupby(pd_group_key)[value], idx_func)()]
+            return df.loc[getattr(to_units(df[value]).groupby(df[pd_group_key]), idx_func)()]
 
         result = per_group(table, pd_group_key, extreme_rows)[list(pd_select)].rename(columns=pd_rename)
         result = result.sort_values(alias, ascending=not desc)
@@ -1021,7 +1036,7 @@ def aggregation_materialize_expression_impl(ctx: DataFrameContext) -> Any:
 
 def aggregation_materialize_pandas_impl(ctx: DataFrameContext) -> Any:
     totals = ctx.get_table("orders").groupby("o_custkey", as_index=False).agg(customer_total=("o_totalprice", "sum"))
-    return _scalar_frame(ctx, {"avg_customer_spending": totals["customer_total"].mean()})
+    return _scalar_frame(ctx, {"avg_customer_spending": materialize(mean(totals["customer_total"]))})
 
 
 def aggregation_materialize_subquery_expression_impl(ctx: DataFrameContext) -> Any:
@@ -1211,8 +1226,8 @@ def window_running_sum_expression_impl(ctx: DataFrameContext) -> Any:
 def window_running_sum_pandas_impl(ctx: DataFrameContext) -> Any:
     orders = ctx.get_table("orders")
     daily = orders.groupby("o_orderdate", as_index=False).agg(_daily_total=("o_totalprice", "sum"))
-    daily = daily.sort_values("o_orderdate")
-    daily["cumulative_revenue"] = daily["_daily_total"].cumsum()
+    daily = collect(native_frame(daily)).sort_values("o_orderdate")
+    daily["cumulative_revenue"] = running_total(daily["_daily_total"])
     result = orders.merge(daily[["o_orderdate", "cumulative_revenue"]], on="o_orderdate")
     return (
         result.sort_values("o_orderdate")[["o_orderkey", "o_orderdate", "o_totalprice", "cumulative_revenue"]]
@@ -1443,8 +1458,13 @@ def window_growing_frame_expression_impl(ctx: DataFrameContext) -> Any:
 
 def window_growing_frame_pandas_impl(ctx: DataFrameContext) -> Any:
     result = ctx.get_table("lineitem")
-    result = result[result["l_orderkey"] <= 1000].copy().sort_values(["l_orderkey", "l_linenumber"])
-    result["running_quantity"] = result.groupby("l_orderkey")["l_quantity"].cumsum()
+    result = result[result["l_orderkey"] <= 1000].copy()
+
+    def accumulate(part: Any) -> Any:
+        ordered = part.sort_values(["l_orderkey", "l_linenumber"])
+        return ordered.assign(running_quantity=running_total(ordered["l_quantity"], ordered["l_orderkey"]))
+
+    result = per_group(result, "l_orderkey", accumulate)
     return result[["l_orderkey", "l_linenumber", "l_quantity", "running_quantity"]]
 
 
@@ -1520,11 +1540,12 @@ def window_dense_rank_pandas_impl(ctx: DataFrameContext) -> Any:
     def rank_prices(df: Any) -> Any:
         df = df.copy()
         grp = df.groupby("l_orderkey")
-        df["price_rank"] = grp["l_extendedprice"].rank(method="dense", ascending=False)
+        prices = to_units(df["l_extendedprice"]).groupby(df["l_orderkey"])
+        df["price_rank"] = prices.rank(method="dense", ascending=False)
         n = grp["l_quantity"].transform("count")
-        rank_min_qty = grp["l_quantity"].rank(method="min", ascending=True)
+        rank_min_qty = to_units(df["l_quantity"]).groupby(df["l_orderkey"]).rank(method="min", ascending=True)
         df["quantity_percentile"] = ((rank_min_qty - 1) / (n - 1)).where(n > 1, 0.0)
-        rank_max_price = grp["l_extendedprice"].rank(method="max", ascending=True)
+        rank_max_price = prices.rank(method="max", ascending=True)
         df["price_distribution"] = rank_max_price / grp["l_extendedprice"].transform("count")
         return df
 
@@ -1712,17 +1733,17 @@ def statistical_correlation_pandas_impl(ctx: DataFrameContext) -> Any:
     filtered = ctx.get_table("lineitem")
     filtered = filtered[(filtered["l_shipdate"] >= date(1995, 1, 1)) & (filtered["l_shipdate"] < date(1996, 1, 1))]
     filtered = collect(native_frame(filtered[["l_quantity", "l_extendedprice", "l_discount", "l_tax"]]))
-    qty = filtered["l_quantity"]
-    price = filtered["l_extendedprice"]
+    qty = to_float(filtered["l_quantity"])
+    price = to_float(filtered["l_extendedprice"])
     slope = qty.cov(price, ddof=0) / qty.var(ddof=0)
-    intercept = price.mean() - slope * qty.mean()
+    intercept = mean(filtered["l_extendedprice"]) - slope * mean(filtered["l_quantity"])
     corr_xy = qty.corr(price)
     return _scalar_frame(
         ctx,
         {
             "qty_price_correlation": corr_xy,
-            "qty_discount_covariance": qty.cov(filtered["l_discount"], ddof=0),
-            "tax_price_covariance": filtered["l_tax"].cov(price, ddof=1),
+            "qty_discount_covariance": qty.cov(to_float(filtered["l_discount"]), ddof=0),
+            "tax_price_covariance": to_float(filtered["l_tax"]).cov(price, ddof=1),
             "price_qty_slope": slope,
             "price_qty_intercept": intercept,
             "regression_r_squared": corr_xy**2,
@@ -1758,7 +1779,9 @@ def statistical_variance_pandas_impl(ctx: DataFrameContext) -> Any:
     filtered = orders[orders["o_orderdate"] >= date(1995, 1, 1)]
 
     def summarize(df: Any) -> Any:
-        return df.groupby("o_orderpriority", as_index=False).agg(
+        return grouped_agg(
+            df,
+            ["o_orderpriority"],
             order_count=("o_orderkey", "count"),
             avg_price=("o_totalprice", "mean"),
             price_variance=("o_totalprice", lambda s: s.var(ddof=1)),
@@ -2076,17 +2099,29 @@ def window_moving_frame_expression_impl(ctx: DataFrameContext) -> Any:
 
 
 def window_moving_frame_pandas_impl(ctx: DataFrameContext) -> Any:
+    import numpy as np
     import pandas as pd
 
     orders = ctx.get_table("orders")
     filtered = orders[(orders["o_orderdate"] >= date(1995, 1, 1)) & (orders["o_orderdate"] < date(1996, 1, 1))]
     filtered = collect(native_frame(filtered)).sort_values(["o_orderdate", "o_orderkey"]).reset_index(drop=True)
-    filtered["moving_avg_6_orders"] = filtered["o_totalprice"].rolling(window=6, min_periods=1).mean()
+    prices = filtered["o_totalprice"]
+    if is_decimal(prices):
+        positions = np.arange(len(prices))
+        starts = np.maximum(positions - 5, 0)
+        filtered["moving_avg_6_orders"] = to_float(window_sums(prices, starts)) / (positions - starts + 1)
+    else:
+        filtered["moving_avg_6_orders"] = prices.rolling(window=6, min_periods=1).mean()
     daily = filtered.groupby("o_orderdate", as_index=False)["o_totalprice"].sum().sort_values("o_orderdate")
     didx = pd.DatetimeIndex(daily["o_orderdate"].astype("datetime64[ns]"))
-    daily["monthly_running_total"] = (
-        pd.Series(daily["o_totalprice"].to_numpy(), index=didx).rolling("30D", closed="both").sum().to_numpy()
-    )
+    totals = daily["o_totalprice"]
+    if is_decimal(totals):
+        starts = didx.searchsorted(didx - pd.Timedelta(days=30))
+        daily["monthly_running_total"] = window_sums(totals, starts)
+    else:
+        daily["monthly_running_total"] = (
+            pd.Series(totals.to_numpy(), index=didx).rolling("30D", closed="both").sum().to_numpy()
+        )
     filtered = filtered.merge(daily[["o_orderdate", "monthly_running_total"]], on="o_orderdate")
     return filtered.sort_values(["o_orderdate", "o_orderkey"])[
         ["o_orderkey", "o_orderdate", "o_totalprice", "moving_avg_6_orders", "monthly_running_total"]
@@ -2280,7 +2315,9 @@ def olap_cube_analysis_pandas_impl(ctx: DataFrameContext) -> Any:
     for k in range(len(dims), -1, -1):
         for grp in itertools.combinations(dims, k):
             if grp:
-                sub = merged.groupby(list(grp), as_index=False).agg(
+                sub = grouped_agg(
+                    merged,
+                    list(grp),
                     order_count=("o_orderkey", "count"),
                     total_revenue=("o_totalprice", "sum"),
                     avg_order_value=("o_totalprice", "mean"),
@@ -2290,7 +2327,7 @@ def olap_cube_analysis_pandas_impl(ctx: DataFrameContext) -> Any:
                     {
                         "order_count": [len(merged)],
                         "total_revenue": [merged["o_totalprice"].sum()],
-                        "avg_order_value": [merged["o_totalprice"].mean()],
+                        "avg_order_value": [mean(merged["o_totalprice"])],
                     }
                 )
             for dim in dims:
@@ -2358,7 +2395,9 @@ def olap_rollup_analysis_pandas_impl(ctx: DataFrameContext) -> Any:
     for k in range(len(dims), -1, -1):
         grp = dims[:k]
         if grp:
-            sub = merged.groupby(grp, as_index=False).agg(
+            sub = grouped_agg(
+                merged,
+                grp,
                 customer_count=("c_custkey", "nunique"),
                 order_count=("o_orderkey", "count"),
                 total_revenue=("o_totalprice", "sum"),
@@ -2370,7 +2409,7 @@ def olap_rollup_analysis_pandas_impl(ctx: DataFrameContext) -> Any:
                     "customer_count": [merged["c_custkey"].nunique()],
                     "order_count": [len(merged)],
                     "total_revenue": [merged["o_totalprice"].sum()],
-                    "avg_order_value": [merged["o_totalprice"].mean()],
+                    "avg_order_value": [mean(merged["o_totalprice"])],
                 }
             )
         for dim in dims:
@@ -2440,10 +2479,18 @@ def unpivot_basic_expression_impl(ctx: DataFrameContext) -> Any:
 
 
 def unpivot_basic_pandas_impl(ctx: DataFrameContext) -> Any:
+    import pandas as pd
+    import pyarrow as pa
+
     part = ctx.get_table("part")
 
     filtered = part[part["p_partkey"] <= 100][["p_partkey", "p_size", "p_retailprice"]].copy()
-    filtered["p_size"] = filtered["p_size"].astype(float)
+    if is_decimal(filtered["p_retailprice"]):
+        money = filtered["p_retailprice"].dtype.pyarrow_dtype
+        common = pd.ArrowDtype(pa.decimal256(max(money.precision, 19 + money.scale), money.scale))
+        filtered = filtered.astype({"p_size": common, "p_retailprice": common})
+    else:
+        filtered["p_size"] = filtered["p_size"].astype(float)
 
     return (
         filtered.melt(
@@ -2533,14 +2580,14 @@ def optimizer_common_subexpression_pandas_impl(ctx: DataFrameContext) -> Any:
     filtered = lineitem[
         (lineitem["l_shipdate"] >= date(1995, 1, 1)) & (lineitem["l_shipdate"] < date(1996, 1, 1))
     ].copy()
-    revenue = (
-        filtered["l_quantity"] * filtered["l_extendedprice"] * (1 - filtered["l_discount"]) * (1 + filtered["l_tax"])
+    revenue = narrow_decimal(filtered["l_quantity"] * filtered["l_extendedprice"] * (1 - filtered["l_discount"])) * (
+        1 + filtered["l_tax"]
     )
     filtered["revenue_with_tax"] = revenue
     filtered = filtered[filtered["revenue_with_tax"] > 1000].copy()
     rev = filtered["revenue_with_tax"]
     filtered["value_category"] = pandas_select([rev > 50000, rev > 10000], ["High Value", "Medium Value"], "Low Value")
-    filtered["rounded_revenue"] = rev.round(2)
+    filtered["rounded_revenue"] = round_half_up(rev, 2)
     return (
         filtered[
             [
@@ -2748,11 +2795,11 @@ def optimizer_constant_folding_pandas_impl(ctx: DataFrameContext) -> Any:
         (lineitem["l_quantity"] > 10) & (lineitem["l_shipdate"] >= date(1995, 1, 1)) & (lineitem["l_discount"] < 0.1)
     ].copy()
     filtered = filtered.sort_values(["l_quantity", "l_orderkey", "l_linenumber"], ascending=[False, True, True])
-    filtered["simplified_qty"] = filtered["l_quantity"] * (1.0 + 0.0)
+    filtered["simplified_qty"] = filtered["l_quantity"] * 1
     filtered["constant_folded"] = filtered["l_extendedprice"] * (2 * 3 + 4)
-    filtered["zero_folded"] = filtered["l_discount"] + 0.0 - 0.0
+    filtered["zero_folded"] = filtered["l_discount"] + 0 - 0
     filtered["condition_folded"] = filtered["l_tax"]
-    filtered["division_folded"] = filtered["l_quantity"] / 1.0
+    filtered["division_folded"] = ratio(filtered["l_quantity"], 1.0)
     filtered["addition_folded"] = filtered["l_extendedprice"]
     return (
         filtered[
@@ -2915,7 +2962,8 @@ def optimizer_groupjoin_pandas_impl(ctx: DataFrameContext) -> Any:
     return (
         merged.groupby(["o_orderkey", "o_custkey", "o_orderdate"], as_index=False)
         .agg(line_count=("l_linenumber", "count"), revenue=("revenue", "sum"))
-        .nlargest(100, "revenue")
+        .sort_values("revenue", ascending=False, kind="stable")
+        .head(100)
         .reset_index(drop=True)
     )
 
@@ -2949,7 +2997,7 @@ def qualify_row_number_pandas_impl(ctx: DataFrameContext) -> Any:
 
     def rank_orders(df: Any) -> Any:
         df = df.copy()
-        df["order_rank"] = df.groupby("c_custkey")["o_totalprice"].rank(method="first", ascending=False)
+        df["order_rank"] = to_units(df["o_totalprice"]).groupby(df["c_custkey"]).rank(method="first", ascending=False)
         return df
 
     result = per_group(result, "c_custkey", rank_orders)
@@ -2995,7 +3043,7 @@ def qualify_ntile_pandas_impl(ctx: DataFrameContext) -> Any:
         df = df.sort_values(["c_mktsegment", "o_totalprice", "o_orderkey"], kind="stable")
         grp = df.groupby("c_mktsegment")
         r0 = grp.cumcount()
-        cnt = grp["o_orderkey"].transform("count")
+        cnt = grp["o_orderkey"].transform("count").astype("int64")
         base = cnt // n
         rem = cnt % n
         big = rem * (base + 1)
@@ -3034,7 +3082,7 @@ def qualify_percentile_pandas_impl(ctx: DataFrameContext) -> Any:
 
     def rank_percentile(df: Any) -> Any:
         df = df.copy()
-        grp = df.groupby("o_orderpriority")["o_totalprice"]
+        grp = to_units(df["o_totalprice"]).groupby(df["o_orderpriority"])
         n = grp.transform("count")
         rank_min = grp.rank(method="min", ascending=True)
         df["price_percentile"] = ((rank_min - 1) / (n - 1)).where(n > 1, 0.0)
@@ -3072,7 +3120,7 @@ def qualify_cume_dist_pandas_impl(ctx: DataFrameContext) -> Any:
 
     def rank_distribution(df: Any) -> Any:
         df = df.copy()
-        grp = df.groupby("l_shipdate")["l_quantity"]
+        grp = to_units(df["l_quantity"]).groupby(df["l_shipdate"])
         df["quantity_cumulative_dist"] = grp.rank(method="max") / grp.transform("count")
         return df
 
@@ -3496,7 +3544,9 @@ def list_transform_expression_impl(ctx: DataFrameContext) -> Any:
 
 def list_transform_pandas_impl(ctx: DataFrameContext) -> Any:
     def derive(df: Any) -> Any:
-        df["prices_with_tax"] = df["prices"].apply(lambda x: [p * 1.1 for p in x])
+        df["prices_with_tax"] = df["prices"].apply(
+            lambda x: [p * (Decimal("1.1") if isinstance(p, Decimal) else 1.1) for p in x]
+        )
         return df
 
     part_prices = _pandas_grouped_list(ctx.get_table("part"), "p_brand", "p_retailprice", "prices", derive)
