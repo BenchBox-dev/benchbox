@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -638,3 +639,61 @@ def test_inert_rule_kinds_compose_the_vendored_matcher(tmp_path: Path) -> None:
     patterns = tuple(rule.pattern for rule in rules if rule.kind == "except")
     assert inert.matches_exception("docs/agent/review.md", patterns)
     assert not inert.matches_exception("docs/other.md", patterns)
+
+
+def test_scan_traversal_selects_the_same_nodes_as_ast_walk() -> None:
+    source = """
+import os
+from pathlib import Path as P
+
+typed: str = "docs/typed.md"
+
+@register("docs/decorator.md", key=str("docs/keyword.md"))
+def outer(a=Path("docs/default.md"), *, b="docs/kwonly.md"):
+    async def inner():
+        async for name in ("docs/async.md",):
+            yield f"docs/{name}"
+
+    class Holder:
+        items = [x / "docs/elt.md" for x in roots if (y := x.joinpath("docs/walrus.md"))]
+        table = {k: {v for v in k} for k in (g for g in P("docs/gen.md"))}
+
+    for path in ["docs/for.md"]:
+        match path:
+            case "docs/case.md" if exists("docs/guard.md"):
+                open(path)
+            case {"key": Path(name="docs/pattern.md")}:
+                pass
+    try:
+        from . import sibling
+    except (OSError, errors("docs/handler.md")):
+        read(ROOT / "docs/except.md")
+    else:
+        lambda: "docs/lambda.md"
+    finally:
+        with open("docs/finally.md") as handle:
+            handle.read()
+"""
+    scanned = (
+        ast.Assign,
+        ast.AnnAssign,
+        ast.NamedExpr,
+        ast.For,
+        ast.AsyncFor,
+        ast.comprehension,
+        ast.FunctionDef,
+        ast.AsyncFunctionDef,
+        ast.BinOp,
+        ast.Call,
+        ast.Import,
+        ast.ImportFrom,
+    )
+    tree = ast.parse(source)
+    expected = [
+        node
+        for node in ast.walk(tree)
+        if type(node) in scanned or isinstance(node, ast.Constant) and isinstance(node.value, str) and "/" in node.value
+    ]
+
+    assert {type(node) for node in expected} == {*scanned, ast.Constant}
+    assert sorted(map(ast.dump, inert._walk(tree))) == sorted(map(ast.dump, expected))
