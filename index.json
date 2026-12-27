@@ -66453,9 +66453,9 @@
     },
     "synapse-native-unsized-varchar-20261226": {
       "claim": {
-        "expires_at": "2026-12-27T22:20:07Z",
-        "generation": "8d92fe1366b5426abfe395db33763821",
-        "renewals": 0,
+        "expires_at": "2026-12-28T05:03:41Z",
+        "generation": "72df313e60434367812bc39622a68d8b",
+        "renewals": 1,
         "worker": "external-tables-native"
       },
       "needs": [],
