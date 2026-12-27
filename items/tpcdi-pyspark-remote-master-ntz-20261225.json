@@ -9,6 +9,7 @@
     "The typed-timestamp test passes under a non-UTC session zone and driver zone, and fails with the schema removed.",
     "Merged with review SHIP and required CI."
   ],
+  "closing_note": "Merged #5432 effa47ceeb4f, SHIP and required CI green. Standalone Spark 52019575099 job 160840538664: with TIMESTAMP_NTZ preserved the spring gap and fall overlap values and NULL; negative control without schema failed on the ambiguous New York timestamp. The only added digest was pyspark:dataframe 99e9f46a702cd950b332d59ef361dc804ae61d38d664e744dfcb0c26cacfd919. Run 52166380079: 18 mandatory SF3 cells passed, PySpark DF and DuckDB 258/258 with matching exports. Advisory engine matrix skipped in 52166379480. Release acceptance passed. This corrects remote conversion, not a claim of remote benchmark qualification.",
   "context": "Not needed for the TPC-DI closeout.",
   "description": "On a non-local Spark master, arrow_to_native calls createDataFrame(table) without a zone-free schema, so typed Arrow timestamps depend on the session time zone. The fix is ready on branch fix/pyspark-arrow-timestamp-ntz (3153a1208a): it passes the TIMESTAMP_NTZ schema, with a test that fails without it and a changelog fragment. Local mode, the only qualified one, is not affected (#5360, run 51847656729).\n\nGate: open it after the Dask admission PR merges, because both change accepted digests in corpus_rule_data.json.",
   "links": [
@@ -38,6 +39,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c1135191fc6d43f9a3ef386852a57f99",
+      "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-27T21:48:03Z",
+      "client": "omp-coding-agent",
+      "generation": "af67df7a6da94ebfac5f69273ef10081",
+      "op": "finish",
+      "op_id": "83320aa556874b6b96fd4280e158933f",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
     }
   ]

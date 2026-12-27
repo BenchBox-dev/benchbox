@@ -69906,15 +69906,10 @@
       "title": "TPC-DI on PySpark SQL: a reader failed with \"Block rdd does not exist\" during a publication"
     },
     "tpcdi-pyspark-remote-master-ntz-20261225": {
-      "claim": {
-        "expires_at": "2026-12-28T21:47:34Z",
-        "generation": "af67df7a6da94ebfac5f69273ef10081",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI on PySpark DataFrame: keep times zone-free when Spark runs on a remote master"
     },
     "tpcdi-q-ci-cross-engine-20261216": {
