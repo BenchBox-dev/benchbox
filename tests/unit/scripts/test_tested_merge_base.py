@@ -129,6 +129,53 @@ def test_a_checkout_without_the_parent_commits_fails(tmp_path: Path) -> None:
     assert resolve_base(shallow, head, tmp_path) == (1, "")
 
 
+@pytest.mark.parametrize(
+    ("merge_ref", "expected"),
+    [("current", "tested"), ("stale", "event"), ("absent", "event")],
+)
+def test_the_submission_validator_exports_the_base_of_the_merge_it_reads(
+    tmp_path: Path, merge_ref: str, expected: str
+) -> None:
+    skip_without_posix_shell()
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    event_base, tested_base, head = merged_pull_request(origin, (ADAPTER, "athena\n"))
+    git(origin, "update-ref", "refs/pull/7/head", head)
+    merged = git(origin, "rev-parse", "merge")
+    if merge_ref != "absent":
+        git(origin, "update-ref", "refs/pull/7/merge", merged if merge_ref == "current" else tested_base)
+    checkout = tmp_path / "checkout"
+    git(tmp_path, "clone", "-q", "--branch", "develop", origin.as_uri(), str(checkout))
+    workflow = yaml.safe_load((WORKFLOWS / "validate-submission.yml").read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["validate"]["steps"]
+    (shas,) = [step for step in steps if step.get("id") == "shas"]
+    exported = tmp_path / "env"
+    outputs = tmp_path / "outputs"
+
+    run_posix_shell(
+        shas["run"],
+        check=True,
+        cwd=checkout,
+        env={
+            **os.environ,
+            "BASE_SHA_INPUT": event_base,
+            "HEAD_SHA": head,
+            "PR_NUMBER": "7",
+            "GITHUB_ENV": str(exported),
+            "GITHUB_OUTPUT": str(outputs),
+        },
+        capture_output=True,
+        encoding="utf-8",
+    )
+
+    base = {"tested": tested_base, "event": event_base}[expected]
+    assert f"BASE_SHA={base}" in exported.read_text(encoding="utf-8").splitlines()
+    assert f"base_sha={base}" in outputs.read_text(encoding="utf-8").splitlines()
+    bases = [step["env"]["BASE_SHA"] for step in steps if "BASE_SHA" in step.get("env", {})]
+    assert bases
+    assert set(bases) <= {"${{ steps.shas.outputs.base_sha }}", "${{ env.BASE_SHA }}"}
+
+
 @pytest.mark.parametrize("workflow", ["ci.yml", "gitignore-lint.yml", "pr-hold.yml"])
 def test_jobs_on_the_merge_checkout_resolve_the_tested_base_before_using_it(workflow: str) -> None:
     jobs = yaml.safe_load((WORKFLOWS / workflow).read_text(encoding="utf-8"))["jobs"]
