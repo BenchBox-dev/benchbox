@@ -10,6 +10,7 @@ import pytest
 import trino
 
 from benchbox.platforms.trino import TrinoAdapter
+from tests.utilities.tuning_life_cycle import assert_tuning_life_cycle
 
 from .common import SmokeBenchmark, connect_managing_database, create_one_row_table, fetch_rows
 from .conftest import skip_unless_docker_service
@@ -87,6 +88,16 @@ class TestLiveTrinoQueryExecution:
             assert isinstance(result, dict)
         finally:
             trino_adapter.close_connection(connection)
+
+
+def test_tuning_records_work_on_the_memory_connector(trino_adapter):
+    connection = trino_adapter.create_connection()
+    try:
+        trino_adapter.execute_query(connection, "DROP TABLE IF EXISTS benchbox_tuning_metadata", "life_cycle")
+        assert_tuning_life_cycle(trino_adapter, connection)
+    finally:
+        trino_adapter.execute_query(connection, "DROP TABLE IF EXISTS benchbox_tuning_metadata", "life_cycle")
+        trino_adapter.close_connection(connection)
 
 
 @pytest.mark.timeout(900)

@@ -60,6 +60,7 @@ _METADATA_DDL_TARGETS: dict[str, tuple[str, dict[str, Any]]] = {
             "drop_type_parameters": {"STRING"},
         },
     ),
+    "presto": ("presto", {"strip_not_null": True}),
     "synapse": ("tsql", {}),
     "fabric_dw": ("tsql", {}),
     "snowflake": ("snowflake", {"type_map": {"INT": "INTEGER", "TIMESTAMP": "TIMESTAMP_NTZ"}}),
@@ -441,17 +442,25 @@ class TuningMetadataManager:
         settings["tables"] = self._as_benchmark_tunings(unified_config).get_configuration_hash()
         return self._hash_section(settings)
 
-    def _tuned_tables(self) -> dict[str, set[str]]:
+    def _tuned_tables(self) -> dict[str, str]:
         query_sql = (
-            f"SELECT column_name, configuration_hash FROM {self._metadata_table_name} "
+            f"SELECT column_name, configuration_hash, created_at FROM {self._metadata_table_name} "
             f"WHERE table_name = '{self._SECTION_MARKER_TABLE}' "
             f"AND tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}'"
         )
-        tuned_tables: dict[str, set[str]] = {}
+        latest: dict[str, tuple[str, set[str]]] = {}
         with self._managed_connection() as conn:
-            for table, settings in self._fetch_all(conn, query_sql):
-                tuned_tables.setdefault(str(table).lower(), set()).add(settings)
-        return tuned_tables
+            for table, settings, created_at in self._fetch_all(conn, query_sql):
+                name, written = str(table).lower(), str(created_at)
+                if name not in latest or written > latest[name][0]:
+                    latest[name] = (written, set())
+                if written == latest[name][0]:
+                    latest[name][1].add(settings)
+        saved = {table: settings - {self._TUNED_RUN_VALUE} for table, (_, settings) in latest.items()}
+        return {
+            table: next(iter(settings)) if len(settings) == 1 else self._TUNED_RUN_VALUE
+            for table, settings in saved.items()
+        }
 
     def tuned_records_apply_to_this_benchmark(self) -> bool:
         tuned_tables, tables = self._tuned_tables(), self._benchmark_tables()
@@ -604,7 +613,7 @@ class TuningMetadataManager:
         if not tables:
             return True
         if tuned_tables := self._tuned_tables():
-            settings = {self._settings_fingerprint(unified_config)}
+            settings = self._settings_fingerprint(unified_config)
             return all(tuned_tables.get(table) == settings for table in tables)
         if self._load_section_markers().keys() == {self._TUNING_TYPE_RUN_KIND}:
             return False
