@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "Decision gate: list every make switch in make/uat.mk that can delete something, and every caller in scripts, docs and workflows. If a caller relies on a value other than 1, update it in the same PR.",
+    "Pass: for each such switch, 1 turns it on; 0, false and empty leave it off; any other value is refused with a message. Tests cover all five cases.",
+    "Pass: max with APPLY=1 is refused unless a second, separate confirmation is given. The refusal names it and lists what would be deleted. The confirmation cannot come from an environment variable that stays set.",
+    "Pass: the Python function that carries out max also requires the confirmation, so a test or script cannot skip it by avoiding make.",
+    "Pass: owned and images behave as before with APPLY=1.",
+    "Fail: the proof runs a real delete or prune, or the confirmation has a default that allows it.",
+    "Guardrails: use fake runners only, with harmless stand-ins first on PATH. Run no real cleanup on the owner's Mac. Do not remove max: the owner chose to keep it.",
+    "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
+    "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
+    "Close when the PR is merged with a changelog fragment if users see the change, required CI and hosted review."
+  ],
+  "context": "Finding F2 of the external Vector Search review (vector-search-adversarial-review-20261226), checked by the implementing session. Problem 1 was confirmed by reading the make rules. The reviewer recommended removing max; the owner decided otherwise. The code was still the same on develop 07cd1c13fe on 2026-12-27. It is not one of the fixes the owner is holding 0.6.1 for. Related: tests-outside-uat-can-run-real-container-cli-20261225 guards the tests; this item guards the command.",
+  "description": "Problem 1: the make targets test APPLY, REMOVE_VOLUMES, DOWN and other switches for any text. APPLY=0 therefore applies the cleanup, and REMOVE_VOLUMES=0 removes volumes when DOWN is set.\n\nProblem 2: mode max prunes images, volumes and networks for the whole Mac and deletes the image builder, including resources BenchBox does not own. The default is owned, as a dry run. A test that reached max by accident caused the data loss of 2026-12-24.\n\nCode: make/uat.mk, tests/uat/container_cleanup.py, tests/uat/_cli.py.\n\nOutcome: only a clear yes deletes anything, and max cannot run by accident.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2fa596fbf18b3969b8e05d3e",
+      "at": "2026-12-27T14:24:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f6280f2761114098a048e477bcee00fc",
+      "session_id": "e3502c05b00c403ead73cb12eb2a6600"
+    }
+  ]
+}
