@@ -11,6 +11,14 @@
     "Close when the PR is merged with a changelog fragment if users see the change, required CI and hosted review."
   ],
   "acceptance_met": [
+    "Decision gate 1: run the current check over the retained untuned results. If the stricter rule would warn on two ordinary untuned runs that record no statements, keep 'same' for them and limit the change to a pair in which one side has recorded statements.",
+    "Decision gate 2: list the callers of PlatformComparison. If none shows or ranks results for a user, record that and drop gap 2.",
+    "Pass: recorded statements against a reused, failed or unrecorded run gives 'unknown', in either order.",
+    "Pass: PlatformComparison warns in the cases where benchbox compare warns, through the same function.",
+    "Fail: two ordinary untuned runs start to warn, or a warning changes an exit code or a regression verdict.",
+    "Guardrails: keep the owner's decision to warn and not refuse. Add no second set of rules and do not rewrite the decision function.",
+    "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
+    "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment if users see the change, required CI and hosted review."
   ],
   "context": "Finding F13 and part of F14 of the external Vector Search review (vector-search-adversarial-review-20261226), checked by the implementing session. Gap 1 was confirmed with a probe, gap 2 by reading the code. The encoding half of F14 was fixed with the vector width change (PR #5444). The code was still the same on develop 07cd1c13fe on 2026-12-27. It is not one of the fixes the owner is holding 0.6.1 for.\n\nPR #5469 at 2049454930. Checked 678 retained untuned results (2,271 same benchmark/scale/platform pairs; none retroactively warn). The pg_duckdb script presents PlatformComparison rankings and now prints its warnings. A query needs timings on both platforms to enter those metrics. 271 targeted tests passed, including either missing side and no shared timings. Await hosted verdict, CI and merge.",
@@ -74,6 +82,14 @@
       "generation": "bdf4f975c01145c381d00a388baed04a",
       "op": "take",
       "op_id": "e4a76b16efae47499aaf4cef26066581",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-27T17:17:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ee7830b2b0344307b1604cafcfabfcc5",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
