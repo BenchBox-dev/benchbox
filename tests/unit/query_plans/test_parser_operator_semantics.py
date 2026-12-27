@@ -164,14 +164,17 @@ def test_bigquery_stage_keeps_every_operation_it_runs():
                 ("READ", ["FROM tpch.lineitem"]),
                 ("JOIN", ["INNER HASH JOIN EACH WITH ALL ON $1 = $2"]),
                 ("AGGREGATE", ["GROUP BY $1"]),
+                ("COMPUTE", ["$3 := divide($4, $5)"]),
                 ("WRITE", ["TO __stage01_output"]),
             ],
             ["0"],
         ),
     )
 
-    aggregate = plan.logical_root
+    project = plan.logical_root
+    aggregate = project.children[0]
     join = aggregate.children[0]
+    assert project.operator_type == LogicalOperatorType.PROJECT
     assert aggregate.operator_type == LogicalOperatorType.AGGREGATE
     assert (join.operator_type, join.join_type) == (LogicalOperatorType.JOIN, JoinType.INNER)
     assert [(child.operator_type, child.table_name) for child in join.children] == [

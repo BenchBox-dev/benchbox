@@ -24,6 +24,7 @@ _STAGE_OPERATIONS = frozenset(
         LogicalOperatorType.SORT,
         LogicalOperatorType.LIMIT,
         LogicalOperatorType.FILTER,
+        LogicalOperatorType.PROJECT,
         LogicalOperatorType.UNION,
         LogicalOperatorType.WINDOW,
     }
@@ -200,7 +201,7 @@ class BigQueryQueryPlanParser(QueryPlanParser):
                     operations.append((kind, logical_type, {"table_name": table}))
             elif logical_type == LogicalOperatorType.JOIN:
                 operations.append((kind, logical_type, {"join_type": self._classify_join_type(substeps)}))
-            elif logical_type in _STAGE_OPERATIONS:
+            elif logical_type in _STAGE_OPERATIONS and kind.upper() != "WRITE":
                 operations.append((kind, logical_type, {}))
         return operations
 
