@@ -54,8 +54,12 @@ jobs:
           STATE: ${{ steps.prepare.outputs.state }}
           VERSION: ${{ steps.prepare.outputs.version }}
         run: |
+          heading="$STATE"
+          if [ "$STATE" = ready ]; then
+            heading="compatibility suite passed; not qualified until CI is approved and passes"
+          fi
           {
-            echo "## omp ${VERSION}: ${STATE}"
+            echo "## omp ${VERSION}: ${heading}"
             echo
             echo '```'
             cat "$OUT_DIR/detail.txt"
@@ -102,6 +106,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Install the policy reader
+        run: |
+          python3 -m pip install --quiet --only-binary :all:  pyyaml==6.0.3
+
       - name: Fetch the prepared bump
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
@@ -140,6 +148,12 @@ jobs:
               echo "Refusing to overwrite an existing branch without an open pull request." >&2
               exit 1
             }
+            cat >> "$OUT_DIR/pr-body.md" <<'EOF'
+
+          ## Start CI
+
+          GitHub holds CI on this pull request until a maintainer presses **Approve and run** on its page, and again after every new head. Until CI has run and passed, this candidate is not qualified or ready to merge.
+          EOF
             git checkout -b "$BRANCH"
             cp "$OUT_DIR/policy.yml" .github/review.yml
             git add .github/review.yml
@@ -165,15 +179,50 @@ jobs:
               echo "Candidate changed during refresh; refusing to update it." >&2
               exit 1
             fi
-            if ! git merge-base --is-ancestor "$PREPARED_BASE" HEAD; then
-              git merge --no-commit --no-ff "$PREPARED_BASE"
-            fi
-            if ! cmp -s .github/review.yml "$OUT_DIR/policy.yml" ||
-              ! git diff --quiet "$PREPARED_BASE" -- . ':!.github/review.yml'; then
+            MERGE_BASE="$(git merge-base "$PREPARED_BASE" HEAD)"
+            refuse_edited() {
               echo "Candidate differs from the validated pin-only change; leaving it unchanged." >&2
               exit 1
-            fi
-            if git rev-parse --quiet --verify MERGE_HEAD > /dev/null; then
+            }
+            git diff --quiet "$MERGE_BASE" HEAD -- . ':!.github/review.yml' || refuse_edited
+            stale="$(python3 - "$MERGE_BASE" "$PREPARED_BASE" "$OUT_DIR/policy.yml" <<'EOF'
+          import re
+          import subprocess
+          import sys
+
+          import yaml
+
+          merge_base_rev, develop_rev, validated_path = sys.argv[1:]
+
+
+          def at(rev):
+              text = subprocess.check_output(["git", "show", f"{rev}:.github/review.yml"], encoding="utf-8")
+              outside_pin = re.sub(r"(?m)^omp:\n(?:[ \t]+[^\n]*\n|\n(?=[ \t]))*", "", text)
+              return yaml.safe_load(text), outside_pin
+
+
+          def reviewed_inputs(policy):
+              consumer = policy.get("consumer") or {}
+              return policy.get("omp"), consumer.get("omp_source"), consumer.get("omp_config")
+
+
+          (merge_base, base_text), (head, head_text), (develop, _) = at(merge_base_rev), at("HEAD"), at(develop_rev)
+          with open(validated_path, "rb") as handle:
+              validated = yaml.safe_load(handle)
+          if head_text != base_text or head.get("omp") != validated["omp"]:
+              sys.exit("Candidate differs from the validated pin-only change; leaving it unchanged.")
+          overlay = reviewed_inputs(develop)[2]
+          if reviewed_inputs(develop) != reviewed_inputs(merge_base) or (
+              overlay and subprocess.run(["git", "diff", "--quiet", merge_base_rev, develop_rev, "--", overlay]).returncode
+          ):
+              print("stale")
+          EOF
+            )"
+            if [ -n "$stale" ] || ! git merge-tree --write-tree "$PREPARED_BASE" HEAD > /dev/null; then
+              git merge --no-commit --no-ff "$PREPARED_BASE" || git rev-parse --quiet --verify MERGE_HEAD > /dev/null
+              cp "$OUT_DIR/policy.yml" .github/review.yml
+              git add .github/review.yml
+              git diff --quiet "$PREPARED_BASE" -- . ':!.github/review.yml' || refuse_edited
               git commit -m "chore(review): refresh omp ${VERSION} against current policy"
               git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH}" push origin "$BRANCH"
             fi
@@ -232,8 +281,12 @@ jobs:
           set -euo pipefail
           number="$(gh issue list --repo "$GITHUB_REPOSITORY" --label "$LABEL" --author "app/github-actions" --state open --json number --jq '.[0].number // empty')"
           if [ "$STATE" = ready ] || [ "$STATE" = current ]; then
+            comment="The latest omp build is already pinned: ${RUN_URL}"
+            if [ "$STATE" = ready ]; then
+              comment="The compatibility suite is no longer red. The candidate is not qualified: its CI waits until a maintainer presses 'Approve and run' on the pull request. ${RUN_URL}"
+            fi
             [ -z "$number" ] || gh issue close "$number" --repo "$GITHUB_REPOSITORY" \
-              --comment "The omp pin bump candidate is no longer red (${STATE}): ${RUN_URL}"
+              --comment "$comment"
             exit 0
           fi
           if [ "$STATE" != red ]; then

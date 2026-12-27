@@ -214,6 +214,7 @@ with maintainer and release-manager escalation as described in
 | `test_docker_integration_workflow.py` | product-safety | Container integration |
 | `test_nightly_t3_workflow.py` | product-safety | Nightly T3 domain coverage |
 | `test_omp_pin_bump_workflow.py` | tooling | The omp pin bump workflow splits a read-only build job from the write-token pull request job and checks out no credentials |
+| `test_omp_pin_bump_refresh.py` | tooling | An open omp pin candidate keeps its head through harmless `develop` changes and is refreshed when the omp pin gate or a merge would refuse it |
 | `test_omp_pin_watch_workflow.py` | tooling | The omp pin watch workflow splits a read-only evaluation job from the write-token revert job, checks out no credentials and opens a revert only for an anomalous state and never twice for one version |
 | `test_review_gate_workflow.py` | product-safety | Trusted triggers, develop-only checkout, single per-PR concurrency group, App-only posting and no other workflow posting the gate context |
 | `test_review_workflow.py` | product-safety | The notification-only shape of the reviewer-review workflow: edited and dismissed review triggers, empty permissions, one `review-event` job, no checkout, secrets or tools |
