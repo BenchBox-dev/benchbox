@@ -924,7 +924,10 @@ def _without_tables(plans: dict, *tables: str) -> dict:
     return plans
 
 
-@pytest.mark.parametrize("tables", [tuple(sorted(verifier.BASE_TABLES["tpch"])), ("region",)])
+@pytest.mark.parametrize(
+    "tables",
+    [("customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"), ("region",)],
+)
 def test_captured_plans_must_name_every_expected_base_table(tables: tuple[str, ...]) -> None:
     primary = json.loads(FIXTURE.read_bytes())
     verifier.check_plans(primary, _without_tables(current_plans()))
