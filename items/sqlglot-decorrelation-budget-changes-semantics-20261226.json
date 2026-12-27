@@ -4,6 +4,7 @@
     "The existing termination and rewrite-attempt tests pass unchanged.",
     "BenchBox recorded translations and TPC-DI output are unchanged, or the owner has approved each difference."
   ],
+  "closing_note": "Fork PR 299 merged (32e757032d) with green CI and a passing hosted review. The five-sibling query keeps its rows on DuckDB with the optimizer on and off, and the tests fail without the fix. Attempt-limit tests are unchanged. All 3,274 BenchBox outputs were identical on b13be91a8b; the last commit changed tests only. The remaining empty-join case is sqlglot-decorrelation-empty-join-keys-20261227. It reaches BenchBox with fork release 30.41.0.10, after the 0.6.1 tag.",
   "context": "2026-12-27: fixed locally in the fork (ac7ceb09f, branch fix/decorrelation-budget-keeps-semantics, on top of fork PR 298). A subquery stays correlated when a filter left out compares other keys, or an inner join reading a subquery would be left out. 3,274 BenchBox outputs are identical; in 4,000 random queries with the fallback forced, the old rewrite raised in 333 where the original worked and the new one in none. Waits for 298, which waits for the 0.6.1 release to free runners.\n\n2026-12-27: fork PR 298 merged (bd7ed7b5fc). The fix is fork PR 299 (4f1cb1402), waiting for CI and review. No fork release before the 0.6.1 tag.",
   "description": "When decorrelate_aggregate_scalar_subqueries (sqlglot/benchbox/subqueries.py) exceeds its growth limit, it falls back to a strategy that drops the copied sibling filters. Keys a sibling filter had rejected are then compared, and an implicit cast on them can raise.\nConfirmed 2026-12-26 on fork 0a4dd3f0e6 with DuckDB, optimizer on and off. Tables: o(id INT, k TEXT, a INT, b INT) with rows (1,\"1\",10,99), (2,\"2\",10,99), (3,\"abc\",-5,99); t0..t3(id,k,v INT) with rows (1,1,1),(2,2,2),(3,3,3). Query: SELECT o.id FROM o WHERE o.a > (SELECT MIN(t.v) FROM t0 t WHERE t.id = o.id) AND the same for t1, t2, t3 AND o.b >= (SELECT MAX(t.v) FROM t0 t WHERE t.k = o.k). The original returns ids 1 and 2; the rewrite raises Conversion Error for abc. Three and four siblings work; 5, 6 and 8 fail.\nInvariant: a resource budget may reduce how much is rewritten, but must not weaken the conditions under which a rewrite is allowed.\nOptions: leave the affected correlation in place, or share identical key queries as CTEs (needs execution evidence, since engines inline CTEs). Script: ~/Developer/handoffs/sqlglot-review-probes/five_siblings.py.\nGates: no shipped query is known to hit this, so it does not block a release. Do not raise the growth limit, extend the _may_raise list, or remove the termination limits. If leaving a correlation in place makes a shipped query fail on any engine, stop and ask the owner.",
   "sessions": [
@@ -38,6 +39,15 @@
       "generation": "25e4bb42299d460aa8dd1e452eb6b37d",
       "op": "take",
       "op_id": "ffb1a822d7214bee882f9e51326a82ba",
+      "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T06:01:52Z",
+      "client": "omp-coding-agent",
+      "generation": "25e4bb42299d460aa8dd1e452eb6b37d",
+      "op": "finish",
+      "op_id": "73b516f885964e78b384598a37f289c4",
       "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
     }
   ]
