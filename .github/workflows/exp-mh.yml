@@ -23,62 +23,42 @@ jobs:
       - run: |
           set -euo pipefail
           uv sync
-          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras doris)"
+          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras databend)"
           uv sync "${extras[@]}"
           uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
           uv pip install -r "$RUNNER_TEMP/di-engines.txt"
           uv run --no-sync python scripts/generate_corpus_rule_data.py --accept
       - uses: ./.github/actions/tpcdi-engine
         with:
-          engine: doris
+          engine: databend
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: reference
         if: ${{ !cancelled() }}
-        run: bash exp/ab.sh doris reference verify
+        run: bash exp/ab.sh databend reference verify
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: doris-reference
+          name: databend-reference
           path: |
             evidence/reference/*.log
             evidence/reference/results
       - name: A1
         if: ${{ !cancelled() }}
-        run: bash exp/ab.sh doris A1 timing
+        run: bash exp/ab.sh databend A1 timing
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: doris-A1
+          name: databend-A1
           path: |
             evidence/A1/*.log
             evidence/A1/results
       - name: C1
         if: ${{ !cancelled() }}
-        run: bash exp/ab.sh doris C1 verify
+        run: bash exp/ab.sh databend C1 verify
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: doris-C1
+          name: databend-C1
           path: |
             evidence/C1/*.log
             evidence/C1/results
-      - name: A2
-        if: ${{ !cancelled() }}
-        run: bash exp/ab.sh doris A2 timing
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: doris-A2
-          path: |
-            evidence/A2/*.log
-            evidence/A2/results
-      - name: C2
-        if: ${{ !cancelled() }}
-        run: bash exp/ab.sh doris C2 timing
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: doris-C2
-          path: |
-            evidence/C2/*.log
-            evidence/C2/results
