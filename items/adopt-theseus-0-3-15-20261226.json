@@ -12,7 +12,7 @@
     "Decision gate: Theseus release-0-3-15-20261226 is done and its published hashes match.",
     "Verify: the @cache finding with a second claim is kept when replayed on the installed 0.3.15 wheel."
   ],
-  "blocked_reason": "Waiting for release-0-3-15-20261226 in the Theseus tracker.",
+  "blocked_reason": "Waits for BenchBox 0.6.1 to be published, at the request of the session running that release. The change is built and independently reviewed; see the context.",
   "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks. Theseus gate, policy, selection, workflow, release and lock changes also need an independent review of the final head recorded on the pull request BEFORE merge; any later commit needs it again. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset, weaken a check, or post an owner ruling. Commit as Joe Harris with no agent trailers. No credentials, raw logs or host configuration in the tracker or pull requests. Contest a review finding once with evidence; if it is maintained and there is no small real fix, ask the owner.\n\n27 December 2026: 0.3.15 is published and its hashes match. The lock commit is 413d01f2ab on chore/theseus-lock-0.3.15. promotion-check passes, and the 126 withholding tests pass on the installed published wheel, including the @cache finding with a second claim. The session running the BenchBox 0.6.1 release asked that this pull request stay unarmed until 0.6.1 is published, because about seven required pull requests need hosted reviews first. Open it, get its reviews, and arm it only after that.\n\n27 December 2026: the pull request head is now ad8984f951 (lock, both workflow pins and two guides). Independent review: SHIP on that head after three corrections to the guides. The lock commits for theseus (2802a99c35), benchbox-datagen (30125becd8) and benchbox-sqlglot (03de959cc1) also have an independent SHIP and are not pushed; they wait for the three BenchBox receipts.",
   "description": "BenchBox adopts 0.3.15 before the other three repositories. The 0.3.14 round accepted ordinary pull request runs as sweeps, because the script checked the run and not the sweep job.",
   "sessions": [
@@ -46,6 +46,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2f73dff0a6a24d7b936433fd5a223683",
+      "session_id": "57636531cdeb4e5c9c9b222246c21cda"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5",
+      "at": "2026-12-27T03:40:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5f81418e07fe4082b8de1a3cb53c5930",
       "session_id": "57636531cdeb4e5c9c9b222246c21cda"
     }
   ]
