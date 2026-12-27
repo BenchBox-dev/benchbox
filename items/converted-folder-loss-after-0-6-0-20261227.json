@@ -7,7 +7,7 @@
   "acceptance_met": [
     "Refuse unsafe replacements by name. Test normal reruns, format changes, interruptions and legacy migration. Document any one-time manual recovery."
   ],
-  "context": "Split from the approved unlisted-file protection work for independent review before 0.6.1; the atomic publication and other writer work remain on native-open-table-atomic-publication-20261226.\n\nBefore production edits, three SF 0.01 TPC-H tests failed on develop c89706ffbe: regeneration removed orders/mine.txt from a legacy size-only Delta directory; Iceberg changed both user pointer files; Delta retry deleted added-after-failure.txt following a failed row count check. On v0.6.0 (4d2731c413) pointer and retry probes passed. Regeneration raised the existing stale-manifest error, and a separate assertion proved the user file was intact after that refusal. Evidence reported to the release coordinator before fixing. Worktree fix/converted-file-ownership.\n\nInitial review found interruption windows at receipt publication and partial retirement, checkpoint mutation on long-running Delta tables, and accidental ownership of files arriving mid-write. Fixed using private staging, verified surviving members, record-last retirement and data-before-pointer publication. Both reviewers rechecked the destructive paths and signed off. Locked focused tests: 248 passed, 2 optional Vortex cases skipped. Ruff, format, ty, comment policy, duplication and changelog checks passed. The release coordinator cleared only this safety PR to arm once hosted gates pass.",
+  "context": "Split from the approved unlisted-file protection work for independent review before 0.6.1; the atomic publication and other writer work remain on native-open-table-atomic-publication-20261226.\n\nBefore production edits, three SF 0.01 TPC-H tests failed on develop c89706ffbe: regeneration removed orders/mine.txt from a legacy size-only Delta directory; Iceberg changed both user pointer files; Delta retry deleted added-after-failure.txt following a failed row count check. On v0.6.0 (4d2731c413) pointer and retry probes passed. Regeneration raised the existing stale-manifest error, and a separate assertion proved the user file was intact after that refusal. Evidence reported to the release coordinator before fixing. Worktree fix/converted-file-ownership.\n\nInitial review found interruption windows at receipt publication and partial retirement, checkpoint mutation on long-running Delta tables, and accidental ownership of files arriving mid-write. Fixed using private staging, verified surviving members, record-last retirement and data-before-pointer publication. Both reviewers rechecked the destructive paths and signed off. Locked focused tests: 248 passed, 2 optional Vortex cases skipped. Ruff, format, ty, comment policy, duplication and changelog checks passed. The release coordinator cleared only this safety PR to arm once hosted gates pass.\n\nSafety commit b317c3c14eaa52dea48e1d8afa2ab3d98a9b6a75 pushed by make cloud-handoff. Preflight and PR creation in progress; existing watcher under this session. Do not start a second handoff. The fixture-only Windows encoding change passed the hook and all 12 regression cases.",
   "description": "Isolate the upgrade safety regressions from native-open-table-atomic-publication-20261226. Compare v0.6.0 with current develop: legacy directory ownership inferred from an aggregate size, Iceberg pointer replacement in unowned directories, and stale table-wide claims on conversion retry. Fix reproduced regressions only. Do not change format selection or published results. Only file-specific ownership and matching contents may authorize destructive replacement.",
   "sessions": [
     {
@@ -41,6 +41,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8fea80148a6446049e78f8cd072194c3",
+      "session_id": "80b83fb119bc4698ba83e0eeca645b10"
+    },
+    {
+      "actor": "native-generation-takeover-75d0c3eb",
+      "at": "2026-12-27T02:20:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2ccf273f0acc45e982e92817c104776e",
       "session_id": "80b83fb119bc4698ba83e0eeca645b10"
     }
   ]
