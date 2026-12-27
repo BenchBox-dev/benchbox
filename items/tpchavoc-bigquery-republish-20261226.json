@@ -3,7 +3,7 @@
     "Each scale has 219 passing variants and customer addresses that match the DuckDB generator.",
     "All three replacements are published through the normal corpus route with no defect flag removed by hand."
   ],
-  "context": "2026-12-26: now waits for recreate-protect-unrelated-tables-20261226 instead of recreate-succeeds-or-stops-20261226, because the forced-run part of the existence check moved into that PR. That PR waits for server-database-drop-needs-marker-20261226, which also changes BigQuery.\n\n2026-12-27: this item now also covers tpchavoc-bigquery-1v7-republish-20261225, dropped as a duplicate with the owner's agreement. Carried over: total cap USD 20 across all attempts, from bytes billed; before each scale continue only if spent so far plus 1.2 times that scale's last cost (0.20, 1.29, 12.77) stays under it. Spent so far is under USD 0.50: under 0.15 before 26 December, then 21.7 GB in the run cut off at 14:52 UTC. Before the first billed query, confirm canonical data and a plan of 219 variants. Settings as before: power phase, 3 iterations, same tuning and location. Validate each bundle with scripts/validate_submission.py (0 errors) and publish all three in one PR with hosted SHIP. The four queries BigQuery rejected are fixed by #5421.\n\n2026-12-27 SF 0.1 done on 07cd1c13fe: bundle tpchavoc_sf01_bigquery_sql_20261227_061318_a5b8a692.json in ~/.cache/benchbox-bq1v7/out/results. 219 variants pass, 0 address mismatches, row counts equal to the published run, total time -4.0%, USD 0.197. One variant above 25%: 18_v6, 1.2 s to 1.7 s. validate_submission.py reports only a private path, which the submit step must remove. SF 1 attempt 1 started. Scripts: bqrun.sh, gate.py, data.py in the same folder.",
+  "context": "2026-12-26: now waits for recreate-protect-unrelated-tables-20261226 instead of recreate-succeeds-or-stops-20261226, because the forced-run part of the existence check moved into that PR. That PR waits for server-database-drop-needs-marker-20261226, which also changes BigQuery.\n\n2026-12-27: this item now also covers tpchavoc-bigquery-1v7-republish-20261225, dropped as a duplicate with the owner's agreement. Carried over: total cap USD 20 across all attempts, from bytes billed; before each scale continue only if spent so far plus 1.2 times that scale's last cost (0.20, 1.29, 12.77) stays under it. Spent so far is under USD 0.50: under 0.15 before 26 December, then 21.7 GB in the run cut off at 14:52 UTC. Before the first billed query, confirm canonical data and a plan of 219 variants. Settings as before: power phase, 3 iterations, same tuning and location. Validate each bundle with scripts/validate_submission.py (0 errors) and publish all three in one PR with hosted SHIP. The four queries BigQuery rejected are fixed by #5421.\n\n2026-12-27 SF 0.1 done on 07cd1c13fe: bundle tpchavoc_sf01_bigquery_sql_20261227_061318_a5b8a692.json in ~/.cache/benchbox-bq1v7/out/results. 219 variants pass, 0 address mismatches, row counts equal to the published run, total time -4.0%, USD 0.197. One variant above 25%: 18_v6, 1.2 s to 1.7 s. validate_submission.py reports only a private path, which the submit step must remove. SF 1 attempt 1 started. Scripts: bqrun.sh, gate.py, data.py in the same folder.\n\n2026-12-27 SF 1 done (attempt 1): tpchavoc_sf1_bigquery_sql_20261227_064604_80251edf.json. 219 variants pass, 0 address mismatches, same row counts, USD 1.30, total +11.1%. Query 10 variants are 27 to 78% slower, explained: they return 37,967 rows and the extra time is transfer to this Mac; BigQuery's own job history shows Q10 at 1.13 s against 1.26 s on 1 October. About USD 2 of 20 spent. SF 10 NOT started. Before it, and before any publication, the owner must decide: BenchBox refuses BigQuery results dated from 2026-11-18 without plan_tier, self_run and vendor_notice, and decision D2 says the owner sends the notice. The question was put on 2026-12-27 and cancelled unanswered.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -65,6 +65,14 @@
       "op": "update",
       "op_id": "422df60e1e9c4a219c5d4e64c2e6e566",
       "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T13:50:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "95b732de06614467b7cb734b9d77f9ea",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
 }
