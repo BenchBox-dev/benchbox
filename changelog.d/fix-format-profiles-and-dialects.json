@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Registered platform aliases and display names now select the same file formats as their platform keys. Native loads accept Delta and Iceberg folders on Starburst and DuckLake, and DuckLake folders on DuckLake. Starburst folder loads were tested offline, not on a live server."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Checking column counts no longer consumes a blank first line. DataFusion DataFrame loads of TBL files honor the configured null marker and preserve text such as leading zeros in string columns."
+    }
+  ]
+}

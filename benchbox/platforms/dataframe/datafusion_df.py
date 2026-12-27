@@ -337,20 +337,21 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         format_type = detect_data_format(path)
 
         if format_type == "tbl":
-            if has_trailing_delimiter(path, delimiter, column_names):
-                return self._read_tbl_via_pyarrow(
+            has_trailing = has_trailing_delimiter(path, delimiter, column_names)
+            if not has_trailing and not string_columns and not null_marker:
+                df = self._read_tbl_via_datafusion(
                     path, delimiter=delimiter, has_header=has_header, column_names=column_names
                 )
-            df = self._read_tbl_via_datafusion(
+                if df is not None:
+                    return df
+            return self._read_tbl_via_pyarrow(
                 path,
                 delimiter=delimiter,
                 has_header=has_header,
+                has_trailing=has_trailing,
                 column_names=column_names,
-            )
-            if df is not None:
-                return df
-            return self._read_tbl_via_pyarrow(
-                path, delimiter=delimiter, has_header=has_header, column_names=column_names
+                null_marker=null_marker,
+                string_columns=string_columns,
             )
 
         try:
@@ -406,30 +407,36 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         path: Path,
         *,
         delimiter: str,
-        has_header: bool = False,
+        has_header: bool,
+        has_trailing: bool,
         column_names: list[str] | None,
+        null_marker: str | None,
+        string_columns: list[str] | None,
     ) -> DataFusionLazyDF:
         import uuid
 
+        import pyarrow.compute as pc
         import pyarrow.csv as pv
 
         from benchbox.utils.compression import CompressionError, CompressionManager
         from benchbox.utils.file_format import detect_compression
-
-        has_trailing = False
-        if column_names:
-            has_trailing = has_trailing_delimiter(path, delimiter, column_names)
 
         actual_column_names = column_names
         if column_names and has_trailing:
             actual_column_names = column_names + [TRAILING_DUMMY_COLUMN]
 
         read_options = pv.ReadOptions(
-            column_names=actual_column_names if actual_column_names else None,
+            column_names=actual_column_names or None,
+            autogenerate_column_names=not column_names and not has_header,
             skip_rows=1 if (column_names and has_header) else 0,
         )
         parse_options = pv.ParseOptions(delimiter=delimiter)
-        convert_options = pv.ConvertOptions(null_values=[""], strings_can_be_null=True)
+        preserve_empty_strings = dialect_preserves_empty_strings(null_marker)
+        convert_options = pv.ConvertOptions(
+            column_types=dict.fromkeys(string_columns or [], pa.string()),
+            null_values=["", null_marker] if null_marker else [""],
+            strings_can_be_null=not preserve_empty_strings,
+        )
         compression = detect_compression(path)
         if compression:
             manager = CompressionManager()
@@ -448,6 +455,13 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
 
         if column_names and has_trailing:
             table = table.select(column_names)
+
+        if preserve_empty_strings and null_marker is not None:
+            for index, field in enumerate(table.schema):
+                if pa.types.is_string(field.type):
+                    column = table.column(index)
+                    nulled = pc.if_else(pc.equal(column, null_marker), pa.scalar(None, field.type), column)
+                    table = table.set_column(index, field, nulled)
 
         temp_name = f"_tbl_{uuid.uuid4().hex[:8]}"
         self.session_ctx.register_record_batches(temp_name, [table.to_batches()])

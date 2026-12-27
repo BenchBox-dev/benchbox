@@ -783,12 +783,8 @@ class SchemaInspector:
             return len(columns)
 
         first_line = file_handle.readline().rstrip("\r\n")
-        if first_line:
-            column_count = len(first_line.split(delimiter))
-            file_handle.seek(0)
-            return column_count
-
-        return None
+        file_handle.seek(0)
+        return len(first_line.split(delimiter)) if first_line else None
 
 
 _TEXT_TYPE_PREFIXES = ("CHAR", "VARCHAR", "NCHAR", "NVARCHAR", "TEXT", "STRING", "CLOB", "BPCHAR", "CHARACTER")

@@ -16,6 +16,7 @@ from pyiceberg.catalog.sql import SqlCatalog
 
 from benchbox.platforms import presto_trino_utils
 from benchbox.platforms.presto import PrestoAdapter
+from benchbox.platforms.starburst import StarburstAdapter
 from benchbox.platforms.trino import TrinoAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -65,7 +66,10 @@ def _iceberg_table(root: Path, stale: pa.Table = STALE, *live: pa.Table) -> Path
 def _load(
     adapter_class: type, table_dir: Path, cursor: RecordingCursor | None = None, requested_format: str | None = None
 ) -> tuple[dict[str, int], RecordingCursor]:
-    adapter = adapter_class(catalog="memory", schema="default")
+    connection = {}
+    if adapter_class is StarburstAdapter:
+        connection = {"host": "starburst.invalid", "username": "u@example.com/role", "password": "unused"}
+    adapter = adapter_class(catalog="memory", schema="default", **connection)
     adapter.requested_table_format = requested_format
     cursor = cursor or RecordingCursor()
     benchmark = SimpleNamespace(tables={"orders": [table_dir]})
@@ -73,7 +77,7 @@ def _load(
     return stats, cursor
 
 
-@pytest.mark.parametrize("adapter_class", [TrinoAdapter, PrestoAdapter])
+@pytest.mark.parametrize("adapter_class", [TrinoAdapter, PrestoAdapter, StarburstAdapter])
 @pytest.mark.parametrize("build", [_delta_table, _iceberg_table], ids=["delta", "iceberg"])
 def test_table_folder_loads_its_live_rows_by_column_name(tmp_path, adapter_class, build):
     stats, cursor = _load(adapter_class, build(tmp_path / "orders"))

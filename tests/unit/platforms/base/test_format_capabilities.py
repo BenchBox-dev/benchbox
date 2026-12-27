@@ -6,6 +6,8 @@ from benchbox.core.manifest import (
     TableFormats,
     get_preferred_format as get_manifest_preferred_format,
 )
+from benchbox.core.platform_manifest import get_all_platform_aliases
+from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.platforms.base.format_capabilities import (
     CAPABILITIES_REGISTRY,
     DELTA_CAPABILITY,
@@ -18,10 +20,8 @@ from benchbox.platforms.base.format_capabilities import (
     get_preferred_format,
     get_supported_formats,
     has_feature,
-    is_format_supported,
     normalize_platform_key,
 )
-from benchbox.utils.format_selection import FormatSelector
 
 pytestmark = [
     pytest.mark.unit,
@@ -39,6 +39,22 @@ class TestSupportLevel:
 
 
 class TestNormalizePlatformKey:
+    @pytest.mark.parametrize("key, metadata", PlatformRegistry.get_all_platform_metadata().items())
+    def test_registry_names_select_the_same_loader(self, key, metadata):
+        expected = {
+            "clickhouse-local": "clickhouse",
+            "clickhouse-server": "clickhouse",
+            "databricks-df": "databricks",
+            "pg-duckdb": "pg_duckdb",
+        }.get(key, key)
+        assert normalize_platform_key(key) == expected
+        assert normalize_platform_key(metadata["display_name"]) == expected
+        assert get_supported_formats(metadata["display_name"]) == get_supported_formats(key)
+
+    @pytest.mark.parametrize("alias, key", get_all_platform_aliases().items())
+    def test_registry_aliases_select_the_same_loader(self, alias, key):
+        assert normalize_platform_key(alias) == normalize_platform_key(key)
+
     def test_direct_match(self):
 
         assert normalize_platform_key("duckdb") == "duckdb"
@@ -99,25 +115,9 @@ class TestNormalizePlatformKey:
         folded = [key.replace("-", "_") for key in PLATFORM_FORMAT_PREFERENCES]
         assert len(set(folded)) == len(folded)
 
-    def test_pg_duckdb_rejects_unbacked_user_format(self):
-
-        with pytest.raises(ValueError, match="pg_duckdb"):
-            FormatSelector.select_format("pg_duckdb", ["tbl", "delta"], user_preference="delta")
-        with pytest.raises(ValueError, match="pg-duckdb"):
-            FormatSelector.select_format("pg-duckdb", ["tbl", "iceberg"], user_preference="iceberg")
-
-    def test_normalization_used_by_is_format_supported(self):
-
-        assert is_format_supported("ClickHouse Cloud", "parquet") is True
-        assert (
-            is_format_supported(
-                "ClickHouse Cloud",
-                "iceberg",
-                table_mode="external",
-                platform_config={"s3_staging_url": "s3://bucket/prefix/"},
-            )
-            is True
-        )
+    @pytest.mark.parametrize("key", ["pg_duckdb", "pg-duckdb"])
+    def test_pg_duckdb_excludes_unbacked_formats(self, key):
+        assert {"delta", "iceberg"}.isdisjoint(get_supported_formats(key))
 
 
 class TestFormatCapabilities:
@@ -133,7 +133,7 @@ class TestFormatCapabilities:
 
         assert PARQUET_CAPABILITY.supported_platforms.get("duckdb") == SupportLevel.NATIVE
         assert PARQUET_CAPABILITY.supported_platforms.get("datafusion") == SupportLevel.NATIVE
-        assert PARQUET_CAPABILITY.supported_platforms.get("athena") == SupportLevel.NATIVE
+        assert "athena" not in PARQUET_CAPABILITY.supported_platforms
         assert PARQUET_CAPABILITY.supported_platforms.get("postgresql") == SupportLevel.EXTENSION
         assert PARQUET_CAPABILITY.supported_platforms.get("pg_duckdb") == SupportLevel.EXTENSION
 
@@ -578,110 +578,9 @@ class TestGetPreferredFormat:
         assert preferred == "custom_format"
 
 
-class TestIsFormatSupported:
-    def test_parquet_support(self):
-
-        assert is_format_supported("duckdb", "parquet") is True
-        assert is_format_supported("datafusion", "parquet") is True
-        assert is_format_supported("pg_duckdb", "parquet") is True
-        assert is_format_supported("unknown_platform", "parquet") is False
-
-    def test_delta_support(self):
-
-        assert is_format_supported("databricks", "delta") is True
-        assert is_format_supported("duckdb", "delta") is True
-        assert is_format_supported("pg_duckdb", "delta") is False
-        assert is_format_supported("datafusion", "delta") is True
-        assert is_format_supported("trino", "delta") is True
-        assert is_format_supported("snowflake", "delta") is False
-        assert is_format_supported("bigquery", "delta") is False
-        assert is_format_supported("redshift", "delta") is False
-        assert (
-            is_format_supported(
-                "snowflake",
-                "delta",
-                table_mode="external",
-                platform_config={"staging_root": "s3://bucket/prefix"},
-            )
-            is True
-        )
-        assert (
-            is_format_supported(
-                "bigquery",
-                "delta",
-                table_mode="external",
-                platform_config={
-                    "staging_root": "gs://bucket/prefix",
-                    "biglake_connection": "project.us.conn",
-                },
-            )
-            is True
-        )
-        assert (
-            is_format_supported(
-                "redshift",
-                "delta",
-                table_mode="external",
-                platform_config={
-                    "staging_root": "s3://bucket/prefix",
-                    "iam_role": "arn:aws:iam::123456789012:role/benchbox",
-                },
-            )
-            is True
-        )
-        assert is_format_supported("bigquery", "delta", table_mode="external") is False
-        assert is_format_supported("sqlite", "delta") is False
-
-    def test_iceberg_support(self):
-
-        assert is_format_supported("duckdb", "iceberg") is True
-        assert is_format_supported("pg_duckdb", "iceberg") is False
-        assert is_format_supported("trino", "iceberg") is True
-        assert is_format_supported("snowflake", "iceberg") is False
-        assert is_format_supported("clickhouse", "iceberg") is False
-        assert (
-            is_format_supported(
-                "snowflake",
-                "iceberg",
-                table_mode="external",
-                platform_config={
-                    "staging_root": "s3://bucket/prefix",
-                    "iceberg_external_volume": "BENCHBOX_VOL",
-                },
-            )
-            is True
-        )
-        assert is_format_supported("snowflake", "iceberg", table_mode="external") is False
-        assert (
-            is_format_supported(
-                "ClickHouse Cloud",
-                "iceberg",
-                table_mode="external",
-                platform_config={"s3_staging_url": "s3://bucket/prefix/"},
-            )
-            is True
-        )
-        assert is_format_supported("sqlite", "iceberg") is False
-        assert is_format_supported("postgresql", "iceberg") is False
-
-    def test_hudi_support(self):
-
-        assert is_format_supported("spark", "hudi") is True
-        assert is_format_supported("quanton", "hudi") is True
-        assert is_format_supported("emr-serverless", "hudi") is True
-        assert is_format_supported("lakesail", "hudi") is False
-        assert is_format_supported("databricks", "hudi") is False
-        assert is_format_supported("duckdb", "hudi") is False
-
-    def test_legacy_formats_always_supported(self):
-
-        assert is_format_supported("any_platform", "tbl") is True
-        assert is_format_supported("any_platform", "csv") is True
-        assert is_format_supported("any_platform", "dat") is True
-
-    def test_unknown_format(self):
-
-        assert is_format_supported("duckdb", "unknown_format") is False
+@pytest.mark.parametrize("platform", ["bigquery", "snowflake", "clickhouse-cloud"])
+def test_external_tables_need_storage_configuration(platform):
+    assert get_supported_formats(platform, table_mode="external") == ["parquet", "tbl", "csv"]
 
 
 class TestGetFormatCapability:
@@ -755,14 +654,8 @@ class TestHardchargerFormats:
     def test_support_levels(self, format_name, level):
         assert CAPABILITIES_REGISTRY[format_name].supported_platforms["hardcharger"] == level
 
-    def test_vortex_stays_unsupported(self):
-        assert is_format_supported("hardcharger", "vortex") is False
-        assert is_format_supported("hardcharger", "hudi") is False
-
     @pytest.mark.parametrize(argnames="table_mode", argvalues=["native", "external"])
     def test_table_formats_are_accepted_in_both_table_modes(self, table_mode):
-        for format_name in ("parquet", "delta", "iceberg", "ducklake", "tbl", "csv"):
-            assert is_format_supported("Hardcharger", format_name, table_mode=table_mode) is True
         assert get_supported_formats("hardcharger", table_mode=table_mode) == [
             "tbl",
             "parquet",
@@ -771,12 +664,6 @@ class TestHardchargerFormats:
             "delta",
             "iceberg",
         ]
-
-    def test_user_requested_table_format_is_selected(self):
-        for format_name in ("delta", "iceberg", "ducklake"):
-            assert FormatSelector.select_format("hardcharger", ["tbl", format_name], user_preference=format_name) == (
-                format_name
-            )
 
 
 @pytest.mark.parametrize(
@@ -794,7 +681,6 @@ class TestHardchargerFormats:
 )
 def test_delimited_only_platforms_do_not_claim_parquet_for_native_loads(platform):
     assert get_supported_formats(platform) == ["tbl", "csv"]
-    assert is_format_supported(platform, "parquet") is False
     assert get_preferred_format(platform, ["parquet", "tbl"]) == "tbl"
 
 
@@ -835,6 +721,24 @@ def test_display_and_dataframe_names_resolve_to_their_platform_key(name, key):
 def test_proven_platforms_prefer_delimited_files_and_accept_parquet(platform):
     assert get_supported_formats(platform) == ["tbl", "parquet", "csv"]
     assert get_preferred_format(platform, ["parquet", "tbl"]) == "tbl"
+
+
+@pytest.mark.parametrize(
+    "platform, extra",
+    [
+        ("DuckLake", ["ducklake", "delta", "iceberg"]),
+        ("Starburst", ["delta", "iceberg"]),
+        ("PySpark SQL", []),
+    ],
+)
+def test_table_folders_only_follow_proven_native_loaders(platform, extra):
+    assert get_supported_formats(platform) == ["tbl", "parquet", "csv", *extra]
+    assert get_preferred_format(platform, [*extra, "parquet"]) == "parquet"
+
+
+def test_native_table_folder_loaders_do_not_enable_external_registration():
+    assert get_supported_formats("Starburst", table_mode="external") == ["parquet"]
+    assert get_supported_formats("DuckLake", table_mode="external") == []
 
 
 def test_motherduck_takes_only_parquet():
@@ -883,6 +787,5 @@ def test_duckdb_iceberg_never_wins_a_default_choice(table_mode):
 @pytest.mark.parametrize("table_mode", ["native", "external"])
 def test_duckdb_accepts_requested_iceberg(table_mode):
     requested = {"requested_table_format": "iceberg"}
-    assert is_format_supported("duckdb", "iceberg", table_mode=table_mode) is True
     assert "iceberg" in get_supported_formats("DuckDB", table_mode=table_mode, platform_config=requested)
     assert "iceberg" not in get_supported_formats("DuckDB", table_mode=table_mode)

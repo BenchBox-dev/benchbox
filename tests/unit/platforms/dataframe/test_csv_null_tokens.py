@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import gzip
+
 import pytest
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -47,9 +49,44 @@ def test_datafusion_pyarrow_fallback_keeps_null_looking_text(tmp_path):
     path = tmp_path / "t.tbl"
     path.write_text(ROWS)
 
-    frame = DataFusionDataFrameAdapter()._read_tbl_via_pyarrow(path, delimiter="|", column_names=COLUMNS)
+    frame = DataFusionDataFrameAdapter().read_csv(
+        path, delimiter="|", has_header=False, column_names=COLUMNS, null_marker=""
+    )
 
     table = frame.to_arrow_table()
     assert table.column("a").to_pylist() == TOKENS
     assert table.column("b").to_pylist() == ["NA", "nan", "null"]
     assert table.column("c").to_pylist() == ["x", None, "y"]
+
+
+@pytest.mark.parametrize(
+    ("null_marker", "expected_text"),
+    [("", ["007", None, "\\N"]), (None, ["007", "", "\\N"]), ("\\N", ["007", "", None])],
+)
+@pytest.mark.parametrize("compressed", [True, False], ids=["gzip-trailing", "plain"])
+def test_datafusion_tbl_applies_null_marker_and_string_columns(tmp_path, null_marker, expected_text, compressed):
+    pytest.importorskip("datafusion")
+    from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
+
+    rows = "1|007|10|01\n2|||02\n3|\\N|30|03\n"
+    if compressed:
+        path = tmp_path / "t.tbl.gz"
+        with gzip.open(path, "wt") as handle:
+            handle.write(rows.replace("\n", "|\n"))
+    else:
+        path = tmp_path / "t.tbl"
+        path.write_text(rows)
+
+    frame = DataFusionDataFrameAdapter().read_csv(
+        path,
+        delimiter="|",
+        has_header=False,
+        column_names=["k", "code", "n", "zip"],
+        null_marker=null_marker,
+        string_columns=["code", "zip"],
+    )
+
+    table = frame.to_arrow_table()
+    assert table.column("code").to_pylist() == expected_text
+    assert table.column("n").to_pylist() == [10, None, 30]
+    assert table.column("zip").to_pylist() == ["01", "02", "03"]
