@@ -11,8 +11,8 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment if users see the change, required CI and hosted review."
   ],
-  "context": "Found while checking finding F3 of the external Vector Search review (vector-search-adversarial-review-20261226). Read in the code on develop 07cd1c13fe on 2026-12-27; not run. The owner has not been asked whether it matters for 0.6.1.",
-  "description": "Suspected: clickhouse_query_settings are added to single queries as a SETTINGS clause and do not change the stored tables. They are still part of the persisted tuning hash, because _RUN_SCOPED_OPTIMIZATIONS in benchbox/core/tuning/metadata.py lists only spark and hnsw_settings. Changing one query setting may therefore be treated as a layout change, and a loaded ClickHouse database may be dropped and loaded again.\n\nThe same fault was reproduced for HNSW settings on DuckDB and PostgreSQL and fixed in PR #5443.\n\nOutcome: a query setting never causes a reload, or proof that it does not today.",
+  "context": "Found while checking finding F3 of the external Vector Search review (vector-search-adversarial-review-20261226). Read in the code on develop 07cd1c13fe on 2026-12-27; not run. The owner has not been asked whether it matters for 0.6.1.\n\n2026-12-27: decision gate 1 is met; the defect is reproduced. develop 43f890fb7d, TPC-H SF 0.01, ClickHouse server 26.8.46.6 in a local container, database UUID compared around each run.\n- Same tuning file twice: database kept.\n- Only clickhouse_query_settings changed (Q6 max_threads 2 to 4): dropped and recreated.\n- Only clickhouse_settings changed (max_threads 2 to 4): dropped and recreated.\n- A table BenchBox did not create was then added and a query setting changed: BenchBox refused with exit code 1; the database, the table and its rows were kept.\nEmbedded ClickHouse (chDB 4.5.0) also recreated the database in both changed cases and kept it in the controls.\nNot tested: v0.6.0, ClickHouse Cloud. Gate 2, on which clickhouse_settings entries can change how tables are written, is still open.\nNot for 0.6.1, according to the release session: the same check is in v0.6.0 and the cost is a reload of a database BenchBox made.",
+  "description": "Confirmed on 2026-12-27 (see context): clickhouse_query_settings are added to single queries as a SETTINGS clause and do not change the stored tables. They are still part of the persisted tuning hash, because _RUN_SCOPED_OPTIMIZATIONS in benchbox/core/tuning/metadata.py lists only spark and hnsw_settings. Changing one query setting is therefore treated as a layout change, and the loaded ClickHouse database is dropped and loaded again. Changing only clickhouse_settings does the same.\n\nThe same fault was reproduced for HNSW settings on DuckDB and PostgreSQL and fixed in PR #5443.\n\nOutcome: a setting that does not change stored tables never causes a reload.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2fa596fbf18b3969b8e05d3e",
@@ -21,6 +21,14 @@
       "op": "create",
       "op_id": "6cad73f24e0c4967862d7d6af2a3785d",
       "session_id": "e3502c05b00c403ead73cb12eb2a6600"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bf3937bd96faa5b52fe3da67",
+      "at": "2026-12-27T15:16:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "04da0a497d834496badc2f8db36d2cef",
+      "session_id": "30420b7a202143a3b00931cd764466f9"
     }
   ]
 }

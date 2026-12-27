@@ -32623,7 +32623,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Check whether changing a ClickHouse query setting makes BenchBox reload the database"
+      "title": "Keep the loaded ClickHouse database when only query or session settings change"
     },
     "clickhouse-read-primitives-dialect-fixes": {
       "claim": null,
