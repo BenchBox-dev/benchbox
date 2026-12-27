@@ -35172,10 +35172,15 @@
       "title": "Fail a format conversion that skips a table"
     },
     "converted-folder-loss-after-0-6-0-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T02:50:09Z",
+        "generation": "72cf77cb62ad441fb4d850dc0bafc1c3",
+        "renewals": 0,
+        "worker": "native-generation-takeover-75d0c3eb"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Protect user files when converting or replacing existing Delta and Iceberg folders"
     },
     "copyright-and-license-declaration-updates-completed": {
