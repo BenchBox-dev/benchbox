@@ -8,6 +8,17 @@
     "Pull request merged with required CI, hosted review and a changelog fragment. The fragment says that a dataset without its manifest is refused."
   ],
   "context": "Prior art to extend: staged_output, publication_lock and record_replaceable_files (organized_publication.py), interprocess_lock (core/data_fetch/locking.py), generation_marker.py. Measured 2026-12-27 on throwaway copies: a check before each in-place write passed all loss, race and rerun cases in 58 net lines, but recording names before the files exist leaves the gap in criterion 1. Without the lock, two runs failed or left a folder that refused its next run.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T16:35:22Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe Harris, native data generation session, 2026-12-27, choice dialog",
+      "text": "0.6.1 waits for \"All fixes and exact money, items 1 to 11\", and the version stays 0.6.1."
+    }
+  ],
   "description": "## Problem\nA user's file that shares a name with BenchBox output is overwritten or deleted. Reproduced on develop 4a9733120c, and present in v0.6.0: single-file Parquet conversion, Vortex conversion, native text output, TPC-DS OBT and Data Vault. The Primitives generators also write their stage files in place. Two runs into one folder can leave files that no manifest lists.\n\n## Outcome\nNo writer replaces or deletes a file unless the manifest or the record of replaced files proves BenchBox wrote it. Interrupted runs recover, and simultaneous runs wait.\n\n## Change\n- One shared check beside `record_replaceable_files` in `organized_publication.py`, used by every writer above. Cover compressed names and the library's own names before BenchBox renames them.\n- OBT deletes only listed files. Native TPC-H and TPC-DS runs skip the legacy clean-up by name.\n- Hold `interprocess_lock` for the outermost `track_generation` and for conversion. Decide whether an earlier run was interrupted only after the lock is held. Log one line while waiting.\n- Write `_datagen_manifest.json` to a temporary name, then rename it, with the same bytes as today.\n\n## Decision gates\n- Ownership comes only from the manifest or the record, never from a file name or the in-progress marker.\n- Names may be recorded only when the file is about to be put in place. If writing in place cannot meet criterion 1, write into the existing `staged_output` folder and move the files. Remove listed files first, so disk use does not double.\n- If a writer cannot tell who made a file, it stops and names the file.\n- If a case needs a new public option, ask the owner.\n\n## Verification rubric\nPass: every case in the criteria is a project test that fails on develop. Fail: any user byte changes, a healthy dataset needs manual repair, or a second run fails because the first was still writing.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
   "sessions": [
     {
@@ -16,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "70649a600bd04ab6b37b9c1445f205a7",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:35:22Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b165ef0ede1d45c4be098993fffd68d4",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
