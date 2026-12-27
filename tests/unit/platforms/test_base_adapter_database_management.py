@@ -639,6 +639,9 @@ class TestAdapterValidationGaps:
             def load_unified_tunings(self):
                 return {"some": "tuning"}
 
+            def tuned_records_apply_to_this_benchmark(self):
+                return True
+
             def validate_unified_tunings(self, config):
                 return Mock()
 

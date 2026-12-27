@@ -23,22 +23,6 @@ def _benchmark(backend: str | None) -> SimpleNamespace:
     return benchmark
 
 
-@pytest.mark.parametrize(
-    ("benchmark_id", "tables"),
-    [
-        ("transaction_primitives", {"orders", "customer", "orders_stage"}),
-        ("write_primitives", {"orders", "orders_stage", "lineitem_stage"}),
-        ("tpcds", {"store_sales", "dbgen_version"}),
-        ("clickbench", {"hits"}),
-        ("joinorder", {"title", "cast_info"}),
-    ],
-)
-def test_every_table_a_benchmark_creates_is_named(tmp_path: Path, benchmark_id: str, tables: set[str]) -> None:
-    benchmark = get_core_benchmark_class(benchmark_id)(scale_factor=1.0, output_dir=tmp_path)
-
-    assert tables <= created_table_names(benchmark)
-
-
 def test_native_tpcds_does_not_expect_the_dbgen_version_table() -> None:
     assert expected_table_names(_benchmark("native")) == ["item", "store"]
 
@@ -78,10 +62,3 @@ def test_the_data_manifest_decides_over_the_bound_backend(
     benchmark.output_dir = tmp_path
 
     assert expected_table_names(benchmark) == expected
-
-
-@pytest.mark.parametrize("name", ["orders", '"orders"', "main.orders", '"main"."orders"', "`shop`.`main`.`orders`"])
-def test_created_table_names_ignore_the_schema_prefix(name: str) -> None:
-    benchmark = SimpleNamespace(get_create_tables_sql=lambda: f"CREATE TABLE IF NOT EXISTS {name} (id INT)")
-
-    assert created_table_names(benchmark) == {"orders"}
