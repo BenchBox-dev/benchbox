@@ -13,7 +13,7 @@ from benchbox.core.schemas import BenchmarkConfig
 from benchbox.utils import organized_publication
 from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, REPLACED_FILES_FILENAME
-from benchbox.utils.format_converters import ConversionOptions, DeltaConverter, ParquetConverter
+from benchbox.utils.format_converters import ConversionOptions, DeltaConverter, DuckLakeConverter, ParquetConverter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -77,18 +77,21 @@ def test_failed_ducklake_conversion_allows_regeneration(
     duckdb = pytest.importorskip("duckdb")
     schema = _generate(tmp_path)
 
-    class Offline:
-        def execute(self, statement):
-            assert statement == "INSTALL ducklake"
-            if interrupt:
-                raise KeyboardInterrupt
-            raise OSError("offline")
+    write = DuckLakeConverter._write_ducklake_table
 
-        def close(self):
-            self.closed = True
+    class Offline:
+        @staticmethod
+        def connect(database):
+            return duckdb.connect(database, config={"enable_external_access": False})
+
+    def fail_write(converter, _driver, directory, *args):
+        if interrupt:
+            (directory / "metadata.ducklake").write_bytes(b"incomplete")
+            raise KeyboardInterrupt
+        return write(converter, Offline, directory, *args)
 
     with monkeypatch.context() as patch:
-        patch.setattr(duckdb, "connect", lambda *_args: Offline())
+        patch.setattr(DuckLakeConverter, "_write_ducklake_table", fail_write)
         with pytest.raises(KeyboardInterrupt if interrupt else RuntimeError) as exc:
             _convert(tmp_path, schema, "ducklake")
         if not interrupt:
