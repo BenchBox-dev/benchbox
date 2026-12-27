@@ -6,10 +6,9 @@
     "The Delta Lake jar is cached for the PySpark reader jobs."
   ],
   "acceptance_met": [
-    "CI decisions that compare a pull request with its base use the tested merge parent; a replay of #5393 selects no digest evidence.",
-    "A pull request that only adds DataFrame digests to corpus_rule_data.json runs those engines against DuckDB; anything else keeps the full matrix, and an unclear or empty selection fails."
+    "The Delta Lake jar is cached for the PySpark reader jobs."
   ],
-  "context": "Merged #5434 (78ea46de0d), #5447 (2e06976dcc) and #5438 (6d98978ea9). Tested merge parent is the diff and trusted validation base. Only exact, current DF-only catalog additions narrow the required engine set. Source + digest requires all comparisons once; advisory duplication suppressed. #5438 passed all 18 comparisons and release digest validation. #5432 is the first planned mixed source/digest verification. Behavior-bearing path selection and Delta jar caching remain separate.",
+  "context": "Merged #5434 (78ea46de0d), #5447 (2e06976dcc) and #5438 (6d98978ea9). Tested merge parent is the diff and trusted validation base. Only exact, current DF-only catalog additions narrow the required engine set. Source + digest requires all comparisons once; advisory duplication suppressed. #5438 passed all 18 comparisons and release digest validation. #5432 is the first planned mixed source/digest verification. Behavior-bearing path selection and Delta jar caching remain separate.\n\nCache #5478 b5dbd60c61 merged. See ci-pyspark-readers-uncached-delta-download-20261226 for cold CI and offline warm start. The reader test selection remains mandatory.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -45,6 +44,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0932c3329a904256a5727c6727774573",
+      "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-27T21:43:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b5554d6e402f4098a4329f384c5ad52e",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
     }
   ]
