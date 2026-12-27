@@ -56,6 +56,14 @@ def _run(tmp_path: Path, dimensions: int, queries: list[str] | None = None, *, o
         (2_001, ["Q5"], {}, "at most 2,000 dimensions; the vectors have 2,001.*only query requested"),
         (2_001, ["5"], {}, "only query requested"),
         (128, None, {"table_format": "parquet"}, "cannot load vectors from Parquet"),
+        *(
+            (128, None, {"organization": {**layout, "output_format": "parquet"}}, "cannot load vectors from Parquet")
+            for layout in (
+                {"table_configs": {"vectors": [{"name": "id"}]}},
+                {"table_partition_configs": {"vectors": ["category"]}},
+                {"parts": 2},
+            )
+        ),
     ],
 )
 def test_unsupported_input_is_refused_before_data_is_generated(tmp_path, dimensions, queries, options, message) -> None:
