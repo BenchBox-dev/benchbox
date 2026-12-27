@@ -395,6 +395,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
 
     def reset(self, connection: DatabaseConnection) -> None:
         self.log_verbose("Resetting Transaction Primitives staging tables...")
+        self._claim_staging_tables_for_reset(connection, STAGING_TABLES)
 
         for table_name in ["txn_orders", "txn_lineitem", "txn_customer"]:
             try:

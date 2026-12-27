@@ -723,6 +723,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
     def reset(self, connection: DatabaseConnection) -> None:
         self.log_verbose("Resetting Write Primitives staging tables...")
+        self._claim_staging_tables_for_reset(connection, STAGING_TABLES)
 
         reset_map = {
             "update_ops_orders": "orders",

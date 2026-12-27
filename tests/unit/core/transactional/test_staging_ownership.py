@@ -35,7 +35,7 @@ def _columns(conn: duckdb.DuckDBPyConnection, table: str) -> list[str]:
 
 
 @pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
-@pytest.mark.parametrize("call", ["load_data", "teardown"])
+@pytest.mark.parametrize("call", ["load_data", "teardown", "reset"])
 def test_a_users_rows_are_named_and_left_intact(conn: Any, benchmark_class: type, table: str, call: str) -> None:
     _user_table(conn, table)
 
@@ -46,7 +46,7 @@ def test_a_users_rows_are_named_and_left_intact(conn: Any, benchmark_class: type
 
 
 @pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
-@pytest.mark.parametrize("call", ["load_data", "teardown"])
+@pytest.mark.parametrize("call", ["load_data", "teardown", "reset"])
 def test_a_users_empty_table_with_other_columns_is_named_and_kept(
     conn: Any, benchmark_class: type, table: str, call: str
 ) -> None:
@@ -127,3 +127,20 @@ def test_a_complete_setup_reloads_and_tears_down(conn: Any, benchmark_class: typ
 
     with pytest.raises(RuntimeError, match=table):
         benchmark_class(scale_factor=0.01).load_data(conn)
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+def test_reset_refills_recorded_tables_and_a_later_setup_still_works(
+    conn: Any, benchmark_class: type, table: str
+) -> None:
+    schema = importlib.import_module(f"{benchmark_class.__module__.rsplit('.', 1)[0]}.schema")
+    for name in schema.STAGING_TABLES:
+        conn.execute(schema.get_create_table_sql(name, dialect="duckdb"))
+
+    benchmark_class(scale_factor=0.01).reset(conn)
+    assert _rows(conn, table) == 3
+
+    benchmark_class(scale_factor=0.01).load_data(conn)
+    benchmark_class(scale_factor=0.01).reset(conn)
+
+    assert _rows(conn, table) == 3

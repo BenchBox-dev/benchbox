@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from benchbox.platforms.athena import AthenaAdapter
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
 from benchbox.platforms.databend.adapter import DatabendAdapter
@@ -145,3 +146,18 @@ def test_force_recreate_still_replaces_an_unmarked_table(adapter: Any) -> None:
     adapter.create_schema(_BENCHMARK, server)
 
     assert server.tables["orders"] == []
+
+
+def test_athena_loads_again_without_a_marker_and_keeps_a_users_table(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("benchbox.platforms.athena.check_platform_dependencies", lambda *a, **k: (True, []))
+    athena = AthenaAdapter(
+        s3_bucket="bucket", region="us-east-1", aws_access_key_id="not-a-key", aws_secret_access_key="not-a-secret"
+    )
+    monkeypatch.setattr(athena, "_create_schema_with_tuning", lambda *a, **k: _DDL)
+    server = _Server({"orders": _USER_ROWS})
+
+    athena.create_schema(_BENCHMARK, server)
+    athena.create_schema(_BENCHMARK, server)
+
+    assert server.tables["orders"] is _USER_ROWS
+    assert DATABASE_MARKER not in server.tables

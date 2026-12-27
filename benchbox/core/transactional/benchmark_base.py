@@ -337,10 +337,12 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
 
     def _require_adoptable_staging_tables(
         self, connection: DatabaseConnection, staging_tables: Mapping[str, Mapping[str, Any]]
-    ) -> None:
+    ) -> bool:
+        found = False
         for table_name, definition in staging_tables.items():
             if not self._table_exists(connection, table_name):
                 continue
+            found = True
             quoted_table = self._quote_identifier(table_name)
             columns = ", ".join(column["name"] for column in definition["columns"])
             try:
@@ -361,6 +363,15 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
                 f"({self._STAGING_MANIFEST_TABLE}) does not record that BenchBox made it. It was left unchanged. "
                 "Use another database or schema, rename the table, or call setup(force=True) to replace it."
             )
+        return found
+
+    def _claim_staging_tables_for_reset(
+        self, connection: DatabaseConnection, staging_tables: Mapping[str, Mapping[str, Any]]
+    ) -> None:
+        if self._staging_ownership_recorded(connection):
+            return
+        if self._require_adoptable_staging_tables(connection, staging_tables):
+            self._record_staging_manifest(connection, "unfinished")
 
     def _release_staging_ownership(self, connection: DatabaseConnection) -> None:
         self._drop_legacy_staging_manifests(connection)

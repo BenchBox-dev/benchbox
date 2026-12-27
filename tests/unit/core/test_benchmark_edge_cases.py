@@ -288,11 +288,15 @@ def test_transaction_primitives_reset_and_setup_checks(tmp_path):
 
     populated: list[tuple[str, str]] = []
     bench._populate_staging_table = lambda _c, t, s: populated.append((t, s))
-    bench.reset(conn)
-    assert ("txn_orders", "orders") in populated
+    with pytest.raises(RuntimeError, match="txn_orders"):
+        bench.reset(conn)
+    assert populated == []
 
     manifest = bench._STAGING_MANIFEST_TABLE
-    assert not any(sql.startswith("INSERT INTO") and manifest in sql for sql in conn.executed)
+    recorded = _StatefulConn({**conn.counts, manifest: 1})
+    bench.reset(recorded)
+    assert ("txn_orders", "orders") in populated
+    assert not any(sql.startswith("INSERT INTO") and manifest in sql for sql in recorded.executed)
 
     assert bench.is_setup(conn) is False
     assert any(manifest in sql for sql in conn.executed)

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import importlib
+import logging
 import re
 import uuid
 from collections.abc import Callable, Collection, Iterator, Mapping
@@ -250,15 +251,24 @@ def postgres_with_tpch(
             connection.execute(index_sql)
         connection.execute("ANALYZE")
         yield connection, tpchavoc, tpch
-    finally:
+    except BaseException:
         try:
-            connection.rollback()
-            cursor = connection.cursor()
-            cursor.execute(f'DROP SCHEMA "{schema}" CASCADE')
-            connection.commit()
-            cursor.close()
-        finally:
-            connection.close()
+            _drop_postgres_schema(connection, schema)
+        except Exception as exc:
+            logging.getLogger(__name__).warning(f"Could not drop PostgreSQL schema {schema}: {exc}")
+        raise
+    else:
+        _drop_postgres_schema(connection, schema)
+    finally:
+        connection.close()
+
+
+def _drop_postgres_schema(connection: Any, schema: str) -> None:
+    connection.rollback()
+    cursor = connection.cursor()
+    cursor.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+    connection.commit()
+    cursor.close()
 
 
 def _report(
