@@ -42230,6 +42230,15 @@
       "status": "open",
       "title": "Stop Fabric Warehouse, QuestDB and Snowpark Connect replacing a user's tables on every run"
     },
+    "exact-money-pandas-dask-modin-20261227": {
+      "claim": null,
+      "needs": [
+        "dataframe-loads-native-parquet-decimal-20261212"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Keep money exact on pandas, Dask and Modin"
+    },
     "exact-refresh-eligibility-penalises-staying-current": {
       "claim": null,
       "needs": [
