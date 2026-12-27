@@ -64,3 +64,35 @@ def test_a_command_line_run_opens_the_generated_schema_unless_one_is_given(
     adapter.create_connection(**{**config, **override})
 
     assert opened[-1] == expected
+
+
+@pytest.mark.parametrize(
+    ("platform", "class_name", "driver"), [("trino", "TrinoAdapter", "trino"), ("presto", "PrestoAdapter", "prestodb")]
+)
+def test_an_explicit_target_is_checked_dropped_and_opened(
+    monkeypatch: pytest.MonkeyPatch, platform: str, class_name: str, driver: str
+) -> None:
+    module = importlib.import_module(f"benchbox.platforms.{platform}")
+    monkeypatch.setattr(module, driver, MagicMock())
+    adapter = getattr(module, class_name)(
+        host="own-host", port=1, username="u", catalog="hive", schema="own", force_recreate=True
+    )
+    targets: dict[str, set[tuple[str, str, str]]] = {"checked": set(), "dropped": set(), "opened": set()}
+
+    def record(step: str) -> bool:
+        targets[step].add((adapter.host, adapter.catalog, adapter.schema))
+        return True
+
+    def connect(params: dict[str, Any]) -> MagicMock:
+        if params["schema"] != "information_schema":
+            targets["opened"].add((params["host"], params["catalog"], params["schema"]))
+        return MagicMock()
+
+    monkeypatch.setattr(adapter, "_validate_catalog_exists", lambda catalog: catalog)
+    monkeypatch.setattr(adapter, "check_database_exists", lambda **_config: record("checked"))
+    monkeypatch.setattr(adapter, "drop_database", lambda **_config: record("dropped"))
+    monkeypatch.setattr(adapter, "_connect_with_params", connect)
+
+    adapter.create_connection(host="their-host", catalog="hive", schema="theirs")
+
+    assert targets == dict.fromkeys(targets, {("their-host", "hive", "theirs")})
