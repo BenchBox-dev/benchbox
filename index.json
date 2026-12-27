@@ -69669,7 +69669,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "TPC-DI on pg_duckdb: decide whether to support it as its own engine"
     },
     "tpcdi-platform-publication-after-first-20261201": {
