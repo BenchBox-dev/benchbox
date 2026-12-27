@@ -14,7 +14,8 @@ _SPARK = re.compile(
     r"^((Filter|Project|HashAggregate|ObjectHashAggregate|SortAggregate|Sort|SortMergeJoin|BroadcastHashJoin|"
     r"ShuffledHashJoin|BroadcastNestedLoopJoin|CartesianProduct|Window|WindowGroupLimit|Expand|Generate|"
     r"GlobalLimit|LocalLimit|CollectLimit|Coalesce|WriteFiles|Union|TakeOrderedAndProject)(\(.*\))?|"
-    r"Scan (csv|parquet|text|json)\b.*|BatchScan\b.*)$"
+    r"LocalTableScan|InMemoryTableScan|BatchEvalPython|ArrowEvalPython|"
+    r"Scan (ExistingRDD|csv|parquet|text|json)\b.*|BatchScan\b.*)$"
 )
 _PAGE = 200
 

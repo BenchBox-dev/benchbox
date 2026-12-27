@@ -21,6 +21,7 @@ def test_the_share_counts_operators_and_leaves_out_wrappers_and_delta_log_reads(
     assert share.native_share(executions) == round(1 / 3, 4)
     assert share.native_share([execution(4, "AQEShuffleRead")]) is None
     assert share.native_share([execution(6, "VeloxColumnarToRow", "Project")]) == 0.0
+    assert share.native_share([execution(8, "LocalTableScan", "FilterExecTransformer")]) == 0.5
     assert share.native_share(
         [execution(5, "GlobalLimit", "SortMergeJoin(skew=true)", "FilterExecTransformer")]
     ) == round(1 / 3, 4)
@@ -89,12 +90,20 @@ def test_a_spark_ui_that_does_not_show_this_run_is_not_measured(plan, found):
     [
         ({"observed": "mixed", "observed_native_share": {"etl": 0.9, "audit": 0.9}}, False),
         ({"observed": "not_captured"}, True),
+        ({"observed": "mixed", "observed_native_share": {"etl": 0.9, "audit": None}}, True),
+        (
+            {"observed": "mixed", "observed_source": "explain", "observed_native_share": {"etl": 0.9, "audit": 0.9}},
+            True,
+        ),
         ({"observed": "standard", "observed_native_share": {"etl": 0.0, "audit": 0.0}}, True),
     ],
 )
 def test_a_velox_tpcdi_result_is_published_only_with_a_measured_share(engine, refused):
     vr = ValidationResult("result.json")
-    data = {"benchmark": {"id": "tpcdi", "tpcdi": {}}, "platform": {"name": "Velox", "execution_engine": engine}}
+    data = {
+        "benchmark": {"id": "tpcdi", "tpcdi": {}},
+        "platform": {"name": "Velox", "execution_engine": {"observed_source": "runtime_state", **engine}},
+    }
 
     _validate_tpcdi_evidence(data, vr)
 
