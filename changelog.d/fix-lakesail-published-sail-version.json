@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "The six published LakeSail results record the Sail version inferred for their runs, marked inferred, instead of the Spark version the server reports. Their result IDs changed; classes and ranks did not."
+    }
+  ]
+}
