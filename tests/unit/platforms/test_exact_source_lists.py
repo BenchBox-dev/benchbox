@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,13 +14,16 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from benchbox.core.dataframe.data_loader import DataFrameDataLoader
 from benchbox.core.exceptions import ConfigurationError
+from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 from benchbox.platforms import athena, azure_synapse, bigquery, clickhouse_cloud, redshift
 from benchbox.platforms.base.data_loading import DataSourceResolver, parquet_loader_files
 from benchbox.platforms.dataframe.benchmark_mixin import DataFrameRunOptions, DataLoadingError
 from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
 from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
+from benchbox.platforms.dataframe.expression_family import ExpressionFamilyAdapter
 from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
@@ -28,6 +32,7 @@ from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.hardcharger import HardchargerAdapter
 from benchbox.platforms.motherduck import MotherDuckAdapter
 from benchbox.platforms.polars_platform import PolarsAdapter
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -682,3 +687,65 @@ def test_clickhouse_cloud_reads_an_iceberg_table_listed_with_its_own_files(
     cloud = _create_in_cloud(monkeypatch, "clickhouse", paths, tmp_path)
 
     assert f"iceberg('{root}/'" in cloud.statements[0]
+
+
+@pytest.mark.parametrize("second_table", ["orders", "ORDERS"])
+@pytest.mark.parametrize("prefer_parquet", [True, False])
+def test_prepare_benchmark_data_refuses_a_repeated_file(tmp_path, second_table, prefer_parquet):
+    source = tmp_path / "orders.tbl"
+    source.write_text("1|a|\n")
+    benchmark = MagicMock()
+    benchmark.name = "tpch"
+    benchmark.tables = {"orders": [source]}
+    benchmark.tables[second_table] = [*benchmark.tables.get(second_table, []), source]
+    benchmark.get_schema.return_value = {"orders": {"columns": [{"name": "id", "type": "INTEGER"}]}}
+    loader = DataFrameDataLoader(cache_dir=tmp_path / "cache", prefer_parquet=prefer_parquet)
+
+    with pytest.raises(ValueError, match=r"'orders'.*orders\.tbl.*more than once"):
+        loader.prepare_benchmark_data(benchmark, 0.01, tmp_path)
+
+
+def test_convert_benchmark_tables_refuses_a_repeated_source_file(tmp_path):
+    (tmp_path / "customer.tbl").write_text("1|\n", encoding="utf-8")
+    entry = {"path": "customer.tbl", "size_bytes": 3, "row_count": 1}
+    manifest_path = tmp_path / MANIFEST_FILENAME
+    manifest_path.write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "benchmark": "tpch",
+                "scale_factor": 0.01,
+                "format_preference": ["tbl"],
+                "tables": {"customer": {"formats": {"tbl": [entry, entry]}}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    schemas = {"customer": {"columns": [{"name": "id", "type": "INTEGER"}]}}
+
+    with pytest.raises(ValueError, match=r"'customer'.*customer\.tbl.*more than once"):
+        FormatConversionOrchestrator().convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas)
+
+    assert not list(tmp_path.rglob("*.parquet"))
+
+
+def test_concatenating_without_an_implementation_is_refused() -> None:
+    adapter = SimpleNamespace()
+
+    assert ExpressionFamilyAdapter._concat_dataframes(adapter, ["first"]) == "first"
+    with pytest.raises(NotImplementedError, match="_concat_dataframes"):
+        ExpressionFamilyAdapter._concat_dataframes(adapter, ["first", "second"])
+
+
+def test_datafusion_registers_each_csv_shard_whose_names_share_a_prefix(tmp_path: Path) -> None:
+    shards = [_text(tmp_path / f"orders.csv.00{part}", "id\n1\n") for part in (1, 2, 3)]
+    adapter = DataFusionAdapter(working_dir=str(tmp_path / "work"))
+    adapter._table_schemas["orders"] = {"columns": [{"name": "id", "type": "INT"}]}
+    connection = MagicMock()
+    connection.sql.return_value.collect.return_value = [MagicMock(column=lambda _index: [7])]
+
+    adapter._load_table_csv(connection, "orders", shards, data_dir=tmp_path)
+
+    statements = "\n".join(call.args[0] for call in connection.sql.call_args_list)
+    assert re.findall(r"LOCATION '([^']+)'", statements) == [shard.as_uri() for shard in shards]
+    assert "CREATE OR REPLACE VIEW orders AS" in statements

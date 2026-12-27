@@ -969,21 +969,6 @@ class TestDataFrameDataLoader:
             assert files["region"] == [tmpdir / "region.tbl"]
             assert files["nation"] == [tmpdir / "nation.tbl"]
 
-    @pytest.mark.parametrize("second_table", ["orders", "ORDERS"])
-    @pytest.mark.parametrize("prefer_parquet", [True, False])
-    def test_prepare_benchmark_data_refuses_a_repeated_file(self, tmp_path, second_table, prefer_parquet):
-        source = tmp_path / "orders.tbl"
-        source.write_text("1|a|\n")
-        benchmark = MagicMock()
-        benchmark.name = "tpch"
-        benchmark.tables = {"orders": [source]}
-        benchmark.tables[second_table] = [*benchmark.tables.get(second_table, []), source]
-        benchmark.get_schema.return_value = {"orders": {"columns": [{"name": "id", "type": "INTEGER"}]}}
-        loader = DataFrameDataLoader(cache_dir=tmp_path / "cache", prefer_parquet=prefer_parquet)
-
-        with pytest.raises(ValueError, match=r"'orders'.*orders\.tbl.*more than once"):
-            loader.prepare_benchmark_data(benchmark, 0.01, tmp_path)
-
     def test_prepare_benchmark_data_cached(self):
 
         with tempfile.TemporaryDirectory() as tmpdir:

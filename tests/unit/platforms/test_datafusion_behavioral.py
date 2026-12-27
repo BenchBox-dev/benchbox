@@ -369,33 +369,3 @@ class TestMultiFileCsvEmptyPrefixGuard:
         assert _locations(joined) == [shard.as_uri() for shard in shards]
         assert "CREATE OR REPLACE VIEW tbl AS" in joined
         assert "UNION ALL" in joined
-
-    def test_load_table_csv_registers_each_shard_when_names_share_a_prefix(self, adapter, tmp_path):
-        shard_dir = tmp_path / "csvshards_prefix"
-        shard_dir.mkdir()
-        shards = [
-            shard_dir / "lineitem.csv.001",
-            shard_dir / "lineitem.csv.002",
-            shard_dir / "lineitem.csv.003",
-        ]
-        for shard in shards:
-            shard.write_text("col1,col2\n1,2\n", encoding="utf-8")
-
-        conn = _FakeConnection()
-        adapter._table_schemas["lineitem"] = {
-            "columns": [
-                {"name": "col1", "type": "INT"},
-                {"name": "col2", "type": "INT"},
-            ]
-        }
-
-        adapter._load_table_csv(
-            conn,
-            "lineitem",
-            shards,
-            data_dir=shard_dir,
-        )
-
-        joined = "\n".join(conn.statements)
-        assert _locations(joined) == [shard.as_uri() for shard in shards]
-        assert "CREATE OR REPLACE VIEW lineitem AS" in joined

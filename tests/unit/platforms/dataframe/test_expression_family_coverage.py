@@ -382,13 +382,6 @@ class TestAdapterHelperMethods:
         result = adapter._concat_dataframes([df])
         assert result is df
 
-    def test_concat_dataframes_refuses_to_drop_all_but_the_first(self):
-        adapter = CoverageExpressionAdapter()
-        df1 = {"rows": 5}
-        df2 = {"rows": 10}
-        with pytest.raises(NotImplementedError, match="_concat_dataframes"):
-            adapter._concat_dataframes([df1, df2])
-
     def test_load_parquet_files_multi(self, tmp_path):
         adapter = ConcatenatingAdapter()
         f1 = tmp_path / "a.parquet"
