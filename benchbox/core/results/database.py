@@ -983,6 +983,8 @@ class ResultDatabase:
         newest_method = stored_timing_method(parsed[0][2]) if parsed else None
         newest_sequence = power_sequence(parsed[0][2].get("power_sequence")) if parsed else None
         newest_revisions = stored_query_revisions_key(benchmark, parsed[0][2]) if parsed else None
+        if vector_width_unknown(newest_revisions):
+            return []
         return [
             (timestamp, value, _stored_variant(platform, metadata))
             for timestamp, value, metadata in parsed
