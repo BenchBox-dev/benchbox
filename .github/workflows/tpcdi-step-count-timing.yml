@@ -1,0 +1,54 @@
+name: TPC-DI step count timing
+
+on:
+  push:
+    branches: [chore/tpcdi-step-count-timing]
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  timing:
+    name: pyspark SF3 B A A B
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      ENGINE: pyspark
+      BASE: f7eb67dc21a4e8f0c7e9ccb082079d381d57993c
+      BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+      BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
+      BENCHBOX_DATA_DIR: ${{ github.workspace }}/evidence
+      EVIDENCE: ${{ github.workspace }}/evidence
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 50
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - name: Install
+        run: |
+          set -euo pipefail
+          uv sync
+          read -r -a extras <<< "$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --extras "$ENGINE")"
+          uv sync "${extras[@]}"
+          uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --requirements > "$RUNNER_TEMP/di-engines.txt"
+          uv pip install -r "$RUNNER_TEMP/di-engines.txt"
+      - name: Start the engine
+        uses: ./.github/actions/tpcdi-engine
+        with:
+          engine: pyspark
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Time both trees and compare
+        run: bash scripts/tpcdi/probe_step_counts.sh
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: tpcdi-step-count-timing
+          path: |
+            evidence/*/*/probe.json
+            evidence/*/*/run.log
+            evidence/*/*/results
