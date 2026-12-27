@@ -49943,17 +49943,12 @@
       "title": "Build native manifests in one place for generators and part-set verification"
     },
     "native-no-digest-reuse-and-single-evaluator-20261226": {
-      "claim": {
-        "expires_at": "2026-12-28T04:20:06Z",
-        "generation": "5ce5c87fbf0e49149d005c855383b3f9",
-        "renewals": 0,
-        "worker": "native-generation-takeover-75d0c3eb"
-      },
+      "claim": null,
       "needs": [
         "parquet-capability-missing-platforms-20261225"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Remove reuse SHA-256 hashing, unify dataset reuse evaluation, and resolve CLI options once"
     },
     "native-open-table-atomic-publication-20261226": {
