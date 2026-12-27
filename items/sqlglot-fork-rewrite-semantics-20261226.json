@@ -5,7 +5,7 @@
     "Four sibling filters give SQL of the same order of size as three and five.",
     "TPC-DI output hashes are unchanged and BenchBox adopts the release."
   ],
-  "context": "2026-12-26: the decorrelation growth fix failed its safety gate and is not shipped. Four sibling filters, text key joined to an integer key, one bad row rejected by a sibling filter: today's rewrite returns rows, the version without copied filters raises a conversion error in DuckDB. Over 224 combinations it broke 41 of the 83 that work today, 19 of which also work as original SQL. A narrower variant broke 18 and did not fix the growth. No shipped query is known to hit the growth. Untested idea: share the key queries as CTEs. The other four fixes changed none of BenchBox's 3,134 recorded translations.\n\n2026-12-26: fork PR 295 merged (c0d56c9f05) with the four semantic fixes. The growth criterion is not delivered: the reviewer withdrew the prototype. The size-limit fallback is a separate confirmed defect, tracked in sqlglot-decorrelation-budget-changes-semantics-20261226. Release 30.41.0.10 waits for the v0.6.1 tag.",
+  "context": "2026-12-26: the decorrelation growth fix failed its safety gate and is not shipped. Four sibling filters, text key joined to an integer key, one bad row rejected by a sibling filter: today's rewrite returns rows, the version without copied filters raises a conversion error in DuckDB. Over 224 combinations it broke 41 of the 83 that work today, 19 of which also work as original SQL. A narrower variant broke 18 and did not fix the growth. No shipped query is known to hit the growth. Untested idea: share the key queries as CTEs. The other four fixes changed none of BenchBox's 3,134 recorded translations.\n\n2026-12-26: fork PR 295 merged (c0d56c9f05) with the four semantic fixes. The growth criterion is not delivered: the reviewer withdrew the prototype. The size-limit fallback is a separate confirmed defect, tracked in sqlglot-decorrelation-budget-changes-semantics-20261226. Release 30.41.0.10 waits for the v0.6.1 tag.\n\n2026-12-27: #299 merged the separate budget correctness fix. #297 merged at 202c42916b; #296 closed, #300 intentionally held for a later release. Release coordinator and TPC-DI lead agreed to wait until the BenchBox 0.6.1 release commit is cut before releasing 30.41.0.10. #5450 must be in place before adoption. Keep the size criterion open: removing predicates was unsafe and not shipped.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -50,6 +50,14 @@
       "op": "update",
       "op_id": "6fd099a867a2435d8f5f5293b79b70e6",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:23:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6bb212606d23442f89a0e4e372f7eb30",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
 }
