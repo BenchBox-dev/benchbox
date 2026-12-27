@@ -207,9 +207,14 @@ class FamilyRun:
             started = mono_time()
             added = 0
             for change in step.run(view, inputs):
-                replace = self._arrow(view, change.replace, change.table)
-                append = self._arrow(view, change.append, change.table)
-                messages = self._arrow(view, change.messages, MESSAGES_TABLE)
+                replace, append, messages = (
+                    None if rows is None else conform(rows, table)
+                    for rows, table in zip(
+                        view.to_arrow_all([change.replace, change.append, change.messages]),
+                        (change.table, change.table, MESSAGES_TABLE),
+                        strict=True,
+                    )
+                )
                 self._advance_view(view, change.table, replace, append)
                 staged.append(StagedChange(change.table, replace, append, messages))
                 before = sizes[change.table]
@@ -223,10 +228,6 @@ class FamilyRun:
         self._commit(staged, inputs)
         results.append(StepResult(COMMIT_STEP, 0, elapsed_seconds(started)))
         return results
-
-    @staticmethod
-    def _arrow(view: FamilyContext, frame: object | None, table: str) -> pa.Table | None:
-        return None if frame is None else conform(view.to_arrow(frame), table)
 
     @staticmethod
     def _advance_view(view: FamilyContext, table: str, replace: pa.Table | None, append: pa.Table | None) -> None:

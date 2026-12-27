@@ -237,6 +237,9 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
         native = frame.native if isinstance(frame, UnifiedLazyFrame) else frame
         return self._adapter.native_to_arrow(native)
 
+    def to_arrow_all(self, frames: Sequence[Any]) -> list[Any]:
+        return [None if frame is None else self.to_arrow(frame) for frame in frames]
+
     def union_all(self, *dataframes: LazyDF) -> LazyDF:
         return cast(LazyDF, self._adapter.union_all(*dataframes))
 
