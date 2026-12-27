@@ -21,6 +21,7 @@ class ConnectionLifecycleMixin:
     logger: logging.Logger
     connection_pool: Any
     platform_config: dict[str, Any]
+    _load_source: Any = None
     database_marker_write_sql: str | None = None
     database_marker_replaceable_sql: str | None = None
 
@@ -172,6 +173,7 @@ class ConnectionLifecycleMixin:
         self.log_very_verbose("Checking if database exists...")
         if not self.check_database_exists(**connection_config):
             self.log_very_verbose("Database does not exist. Returning.")
+            self._check_pending_load()
             return
         self.log_verbose("Existing database found")
 
@@ -187,6 +189,7 @@ class ConnectionLifecycleMixin:
             db_info = f"'{db_name}'"
 
         if self.force_recreate:
+            self._check_pending_load()
             self.log_verbose(f"Force recreate enabled - removing existing database: {db_info}")
             self._remove_database(is_file_based, db_path, **connection_config)
             return
@@ -227,6 +230,7 @@ class ConnectionLifecycleMixin:
 
             if getattr(validation_result, "refreshed", False) is True:
                 self._require_recreatable_refreshed_database(is_file_based, db_path, db_info)
+            self._check_pending_load()
             self.log_verbose("Recreating database...")
             self.database_was_reused = False
             self._remove_database(
@@ -236,6 +240,11 @@ class ConnectionLifecycleMixin:
                 **connection_config,
             )
             self.log_operation_complete("Database validation", details="Database recreated due to incompatibility")
+
+    def _check_pending_load(self) -> None:
+        benchmark = getattr(self, "benchmark", None) or getattr(self, "benchmark_instance", None)
+        if benchmark is not None:
+            self._check_load_source(benchmark)
 
     def _needs_replacing(self, validation_result: Any, db_info: str, is_file_based: Any) -> bool:
         if getattr(self, "table_mode", "native") == "external":

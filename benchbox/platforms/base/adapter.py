@@ -45,7 +45,7 @@ from benchbox.platforms.base.connection_wrappers import (
     require_throughput_stream_capability as require_throughput_stream_capability,
     resolve_stream_connection_capability,
 )
-from benchbox.platforms.base.data_loading import SchemaHelpersMixin
+from benchbox.platforms.base.data_loading import DataSource, DataSourceResolver, SchemaHelpersMixin, loading_from
 from benchbox.platforms.base.dialect_translation import DialectTranslationMixin
 from benchbox.platforms.base.execution import TestDriversMixin
 from benchbox.platforms.base.external_objects import ExternalObjectGuardMixin
@@ -66,6 +66,7 @@ from benchbox.platforms.base.timing_contract import TimingContractMixin
 from benchbox.platforms.base.tuning import TuningHooksMixin
 from benchbox.platforms.base.tuning_config import TuningConfigMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time, utc_now
+from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.query_generation import QUERY_GENERATOR_KEY, resolve_query_generator_provenance
 from benchbox.utils.run_deadline import (
@@ -254,6 +255,7 @@ class PlatformAdapter(
     def _reset_run_scoped_state(self) -> None:
         self.database_was_reused = False
         self._existing_db_decided = False
+        self._load_source = None
         self._last_power_test_result = None
         self._last_throughput_test_result = None
         self._last_maintenance_test_result = None
@@ -1190,9 +1192,29 @@ class PlatformAdapter(
         self._last_per_table_timings = per_table_timings
         return 0.0, schema_creation_phase, loading_time, table_stats, data_loading_phase, False
 
+    def _resolve_load_source(self, benchmark: Any, data_dir: Path) -> DataSource | None:
+        return DataSourceResolver(
+            platform_name=self.platform_name,
+            table_mode=self.table_mode,
+            platform_config=self.platform_config,
+            requested_format=self.requested_table_format,
+        ).resolve(benchmark, data_dir)
+
+    def _check_load_source(self, benchmark: Any) -> None:
+        if self._load_source is not None or self.table_mode == "external" or is_data_loading_skipped(benchmark):
+            return
+        if not is_cloud_path(getattr(benchmark, "output_dir", "")):
+            self._load_source = self._resolve_load_source(benchmark, self._load_directory(benchmark))
+
+    @staticmethod
+    def _load_directory(benchmark: Any) -> Path:
+        return Path(benchmark.output_dir) if hasattr(benchmark, "output_dir") else Path(".")
+
     def _setup_fresh_database_phases(self, benchmark, connection: Any, effective_tuning_config) -> tuple:
+        self._check_load_source(benchmark)
+        load_source, self._load_source = self._load_source, None
         benchmark_schema_loader = self._benchmark_schema_loader(benchmark)
-        data_dir = Path(benchmark.output_dir) if hasattr(benchmark, "output_dir") else Path(".")
+        data_dir = self._load_directory(benchmark)
 
         self.write_database_marker(connection)
 
@@ -1264,7 +1286,8 @@ class PlatformAdapter(
             return schema_time, schema_creation_phase, 0.0, schema_only_stats, data_loading_phase, tuning_metadata_saved
 
         quiet_console.print("Loading benchmark data...")
-        table_stats, loading_time, per_table_timings = self.load_data(benchmark, connection, data_dir)
+        with loading_from(benchmark, data_dir, load_source):
+            table_stats, loading_time, per_table_timings = self.load_data(benchmark, connection, data_dir)
         require_loaded_tables(benchmark, table_stats)
         loading_time, per_table_timings = self.exclude_post_load_maintenance(loading_time, per_table_timings)
         quiet_console.print(f"✅ Data loading completed in {loading_time:.2f}s")

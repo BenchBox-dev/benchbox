@@ -18,6 +18,7 @@ import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from importlib import metadata as importlib_metadata
 from pathlib import Path
@@ -516,6 +517,18 @@ class ManifestFileSource:
             return {}
 
 
+_CHECKED_SOURCE: ContextVar[tuple[Any, Path, DataSource] | None] = ContextVar("benchbox_checked_source", default=None)
+
+
+@contextmanager
+def loading_from(benchmark: Any, data_dir: Path, source: DataSource | None) -> Iterator[None]:
+    token = _CHECKED_SOURCE.set(None if source is None else (benchmark, data_dir, source))
+    try:
+        yield
+    finally:
+        _CHECKED_SOURCE.reset(token)
+
+
 class DataSourceResolver:
     def __init__(
         self,
@@ -616,6 +629,9 @@ class DataSourceResolver:
         return DataSource(source_type="parquet_loader", tables=tables) if tables else None
 
     def resolve(self, benchmark: Any, data_dir: Path) -> DataSource | None:
+        checked = _CHECKED_SOURCE.get()
+        if checked is not None and checked[0] is benchmark and checked[1] == Path(data_dir):
+            return checked[2]
         source = self.locate(benchmark, data_dir)
         platform = str(self._manifest_source._platform_name or "").strip().lower()
         if source is not None and self._manifest_source._table_mode != "external" and platform != "databricks":

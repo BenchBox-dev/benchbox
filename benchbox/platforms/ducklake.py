@@ -501,6 +501,7 @@ class DuckLakeAdapter(DuckDBAdapter):
             return
 
         if self.force_recreate:
+            self._check_pending_load()
             self.log_verbose(f"Force recreate enabled - removing existing DuckLake catalog: {self.metadata_path}")
             self._reset_ducklake_catalog()
             self.database_was_reused = False

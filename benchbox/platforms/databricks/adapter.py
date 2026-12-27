@@ -1937,6 +1937,23 @@ class DatabricksAdapter(PlatformAdapter):
             )
         return stage_root
 
+    def _resolve_load_source(self, benchmark: Any, data_dir: Path) -> Any:
+        source = super()._resolve_load_source(benchmark, data_dir)
+        if source is not None:
+            self._require_upload_files(source.tables, self._resolve_stage_root(data_dir))
+        return source
+
+    def _require_upload_files(self, data_files: dict, stage_root: str) -> None:
+        if not stage_root.startswith("dbfs:/Volumes/"):
+            return
+        local_files = {
+            table: [Path(p) for p in self._normalize_table_file_inputs(listed) if not self._is_cloud_uri(str(p))]
+            for table, listed in data_files.items()
+        }
+        if any(path.exists() for paths in local_files.values() for path in paths):
+            for table, paths in local_files.items():
+                require_source_files(table, paths)
+
     def _maybe_upload_to_uc_volume(self, data_files: dict, stage_root: str, data_dir: Path, connection: Any) -> dict:
         from benchbox.utils.cloud_storage import DatabricksPath
 
@@ -1950,13 +1967,7 @@ class DatabricksAdapter(PlatformAdapter):
             return len(parts) >= 5
 
         if data_is_local and stage_root.startswith("dbfs:/Volumes/") and _is_complete_uc_volume_path(stage_root):
-            local_files = {
-                table: [Path(p) for p in self._normalize_table_file_inputs(listed) if not self._is_cloud_uri(str(p))]
-                for table, listed in data_files.items()
-            }
-            if any(path.exists() for paths in local_files.values() for path in paths):
-                for table, paths in local_files.items():
-                    require_source_files(table, paths)
+            self._require_upload_files(data_files, stage_root)
             self.log_verbose(f"Uploading local data to UC Volume: {stage_root}")
             self._ensure_uc_volume_exists(stage_root, connection)
             force_upload = getattr(self, "force_upload", False)
