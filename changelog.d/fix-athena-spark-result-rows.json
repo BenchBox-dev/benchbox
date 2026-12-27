@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Athena Spark queries now return their real result rows and row count; before, the lines of a printed table were counted and output stopped at 100 rows. A result that is missing or cut off fails the query. Not verified against live services."
+    }
+  ]
+}

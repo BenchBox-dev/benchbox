@@ -51,6 +51,9 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+_ROWS_BEGIN = "BENCHBOX_ROWS_BEGIN "
+_ROWS_END = "BENCHBOX_ROWS_END"
+
 
 class AthenaSparkSessionState:
     CREATING = "CREATING"
@@ -327,8 +330,11 @@ class AthenaSparkAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExternalT
             code_literal = json.dumps(code)
             execution_code = f"""
 spark.sql("USE {self.database}")
-result = spark.sql({code_literal})
-result.show(100, truncate=False)
+rows = spark.sql({code_literal}).toJSON().collect()
+print("{_ROWS_BEGIN}" + str(len(rows)))
+for row in rows:
+    print(row)
+print("{_ROWS_END}")
 """
         else:
             execution_code = code
@@ -386,22 +392,17 @@ result.show(100, truncate=False)
             s3_uri = s3_uri[5:]
         bucket, key = s3_uri.split("/", 1)
 
-        try:
-            response = s3_client.get_object(Bucket=bucket, Key=key)
-            content = response["Body"].read().decode("utf-8")
-
-            results = []
-            for line in content.strip().split("\n"):
-                if line:
-                    try:
-                        results.append(json.loads(line))
-                    except json.JSONDecodeError:
-                        results.append({"output": line})
-            return results
-
-        except Exception as e:
-            logger.debug(f"Could not fetch results from {s3_uri}: {e}")
-            return []
+        response = s3_client.get_object(Bucket=bucket, Key=key)
+        content = response["Body"].read().decode("utf-8")
+        lines = content.split("\n")
+        begin = next((index for index, line in enumerate(lines) if line.startswith(_ROWS_BEGIN)), None)
+        if begin is None:
+            raise RuntimeError("the output has no start of the result rows")
+        count = int(lines[begin].removeprefix(_ROWS_BEGIN))
+        end = begin + 1 + count
+        if lines[end : end + 1] != [_ROWS_END]:
+            raise RuntimeError(f"the output does not end after its {count:,} rows, so it may be cut off")
+        return [json.loads(line) for line in lines[begin + 1 : end]]
 
     def load_data(
         self,
