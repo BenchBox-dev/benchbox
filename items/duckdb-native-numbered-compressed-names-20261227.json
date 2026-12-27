@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Native DuckDB and MotherDuck load all rows of these names correctly, or refuse them before anything is created.",
+    "The name table in test_source_file_names.py also covers native mode on the local engines, with only two outcomes: all rows loaded, or refused.",
+    "Polars, which reads these names correctly, still does."
+  ],
+  "context": "Hint: the path helper added in PR 5424 can already tell DuckDB the compression. Guardrails: decide by the file name and do not read whole files; add no fast tests.",
+  "description": "A native DuckDB load of a file named like orders.tbl.gz.1, orders.csv.gz.1 or orders.tbl.zst.1 can load wrong rows without an error, because DuckDB decides the compression from the last suffix and reads the compressed bytes as text. Reproduced locally on 2026-12-27 while testing external mode, which now refuses these names. BenchBox's own generators normally write orders.tbl.1.gz, which works; whether any supported producer writes the other form is not known. Native loads and DataFrame runs on other engines have no name check either, but mostly end in an error.",
+  "sessions": [
+    {
+      "actor": "external-tables-native",
+      "at": "2026-12-27T05:56:11Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "917085f4e3554c6bb53c49277bb4efc6",
+      "session_id": "b9b7663ea4a1471fba36357ca4c3b704"
+    }
+  ]
+}

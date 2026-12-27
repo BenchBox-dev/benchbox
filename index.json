@@ -41565,6 +41565,16 @@
       "status": "active",
       "title": "Make DuckDB read the named file when its path contains glob characters"
     },
+    "duckdb-native-numbered-compressed-names-20261227": {
+      "claim": null,
+      "needs": [
+        "duckdb-native-load-glob-characters-wrong-file-20261226",
+        "duckdb-duplicate-source-file-loaded-twice-20261226"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Load or refuse numbered compressed files such as orders.tbl.gz.1 on native DuckDB"
+    },
     "duckdb-parallel-csv-scan-internal-error-20261225": {
       "claim": null,
       "needs": [],
