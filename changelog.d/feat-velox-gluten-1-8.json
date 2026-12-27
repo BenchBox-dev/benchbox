@@ -5,6 +5,11 @@
       "category": "changed",
       "breaking": false,
       "text": "The Velox image moves to Apache Gluten 1.8.0 with Delta Lake 4.4.1 on the server classpath, so Delta table scans now run natively in Velox. Remove any Delta spark.jars.packages setting from a Connect server built on it."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Velox results record the Gluten version that the server or jar states, or unknown, instead of assuming one."
     }
   ]
 }
