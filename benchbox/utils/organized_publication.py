@@ -4,7 +4,7 @@ import json
 import logging
 import os
 import shutil
-from collections.abc import Collection, Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
@@ -15,7 +15,6 @@ from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     REPLACED_FILES_FILENAME,
     SUPERSEDED_TABLES_FILENAME,
-    directory_file_states,
     file_entries,
     file_sha256,
     forget_replaced_files,
@@ -28,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 STAGING_PREFIX = ".organized-"
 _STAGING_OWNER = ".owner"
-_WHOLE_TABLE = "/**"
+_CONVERSION_RECORDS = {fmt: f".benchbox-{fmt}.json" for fmt in ("delta", "iceberg", "parquet", "ducklake")}
 
 
 @contextmanager
@@ -64,39 +63,113 @@ def _remove_abandoned_staging(output_dir: Path) -> None:
         shutil.rmtree(staging)
 
 
+def _conversion_files(directory: Path, table_format: str) -> dict[str, str]:
+    record = directory / _CONVERSION_RECORDS[table_format]
+    if directory.is_symlink() or record.is_symlink():
+        raise _unowned_file_error(record)
+    if not record.exists():
+        return {}
+    document = _read_json(record)
+    files = document.get("files")
+    if document.get("table") != directory.name or not isinstance(files, dict):
+        raise _unowned_file_error(record)
+    root = directory.resolve()
+    previous = document.get("previous", {})
+    if not isinstance(previous, dict) or (not files and table_format != "parquet"):
+        raise _unowned_file_error(record)
+    verified = {}
+    for name, digest in files.items():
+        path = directory / name
+        if not name or Path(name).is_absolute() or ".." in Path(name).parts or path.resolve() != root / name:
+            raise _unowned_file_error(path)
+        if not path.exists():
+            continue
+        if not path.is_file():
+            raise _unowned_file_error(path)
+        current = file_sha256(path)
+        if current != digest and current != previous.get(name):
+            raise _unowned_file_error(path)
+        verified[name] = current
+    return verified
+
+
 @contextmanager
-def removing_new_files_on_failure(directory: Path) -> Iterator[None]:
-    before = set(directory_file_states(directory))
-    existed = directory.exists()
-    try:
-        yield
-    except Exception:
-        for name in directory_file_states(directory).keys() - before:
-            (directory / name).unlink()
-        if directory.is_dir():
-            for folder in sorted((path for path in directory.rglob("*") if path.is_dir()), reverse=True):
-                if not any(folder.iterdir()):
-                    folder.rmdir()
-            if not existed and not any(directory.iterdir()):
-                directory.rmdir()
-        raise
+def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path, set[str]]]:
+    with staged_output(directory.parent.resolve()) as staging:
+        work = staging / "output"
+        work.mkdir()
+        with publication_lock(directory.parent.resolve(), wait=True):
+            record = directory / _CONVERSION_RECORDS[table_format]
+            files = _conversion_files(directory, table_format)
+            receipt = file_sha256(record) if record.exists() else None
+            for path in directory.rglob("*"):
+                name = path.relative_to(directory).as_posix()
+                if path.is_symlink():
+                    raise _unowned_file_error(path)
+                if not path.is_file():
+                    continue
+                if table_format == "parquet" and name.endswith(".parquet") and name not in files:
+                    raise _unowned_file_error(path)
+                if table_format == "delta" and name.startswith("_delta_log/"):
+                    if name not in files:
+                        raise _unowned_file_error(path)
+                    (work / name).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(path, work / name)
+            written: set[str] = set()
+            yield work, written
+            if record.is_symlink() or (file_sha256(record) if record.is_file() else None) != receipt:
+                raise _unowned_file_error(record)
+            _publish_conversion(directory, table_format, work, files, written)
 
 
-def claim_table_directory(directory: Path, known: Collection[str]) -> None:
-    output_dir, table = directory.parent, directory.name
-    if not (output_dir / MANIFEST_FILENAME).is_file():
+def _publish_conversion(
+    directory: Path, table_format: str, work: Path, files: dict[str, str], written: set[str]
+) -> None:
+    pointer = "metadata.ducklake" if table_format == "ducklake" else "metadata/v1.metadata.json"
+    record = directory / _CONVERSION_RECORDS[table_format]
+    if table_format == "ducklake" and (directory / "metadata.ducklake.wal").exists():
+        raise _unowned_file_error(directory / "metadata.ducklake.wal")
+    outputs = {path.relative_to(work).as_posix(): path for path in work.rglob("*") if path.is_file()}
+    incoming = {name: file_sha256(path) for name, path in outputs.items()}
+    for name in outputs:
+        target = directory / name
+        if target.is_symlink() or target.resolve() != directory.resolve() / name:
+            raise _unowned_file_error(target)
+        if target.exists() and (name not in files or not target.is_file() or file_sha256(target) != files[name]):
+            raise _unowned_file_error(target)
+    document = {"table": directory.name, "files": {**files, **incoming}}
+    if not directory.exists():
+        publish_json(work / record.name, document)
+        work.rename(directory)
+        written.update(incoming)
+        written.add(record.name)
         return
-    record = output_dir / REPLACED_FILES_FILENAME
-    names = json.loads(record.read_bytes()) if record.is_file() else {}
-    claim = f"{table}{_WHOLE_TABLE}"
-    unfinished = claim in names.get(table, ())
-    unlisted = directory_file_states(directory).keys() - set(known)
-    if unlisted and not unfinished:
-        return
-    for name in unlisted:
-        (directory / name).unlink()
-    if not unfinished:
-        publish_json(record, {**names, table: [*names.get(table, ()), claim]})
+    previous = {name: files[name] for name in incoming.keys() & files.keys() if files[name] != incoming[name]}
+    publish_json(record, {**document, "previous": previous} if previous else document)
+    for name in sorted(outputs, key=lambda n: n == pointer or n.startswith("_delta_log/")):
+        target = directory / name
+        if files.get(name) == incoming[name]:
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if name in files:
+            if target.is_symlink() or not target.is_file() or file_sha256(target) != files[name]:
+                raise _unowned_file_error(target)
+            os.replace(outputs[name], target)
+        else:
+            os.link(outputs[name], target)
+    if table_format in {"parquet", "ducklake"}:
+        for name in files.keys() - incoming.keys():
+            target = directory / name
+            if target.is_symlink() or not target.is_file() or file_sha256(target) != files[name]:
+                raise _unowned_file_error(target)
+            target.unlink()
+        publish_json(record, {"table": directory.name, "files": incoming})
+    else:
+        if previous:
+            publish_json(record, document)
+        written.update(files)
+    written.update(incoming)
+    written.add(record.name)
 
 
 def matches_digest(path: Path, size_bytes: int, sha256: str | None) -> bool:
@@ -128,23 +201,22 @@ def _unreplaced_table_paths(output_dir: Path) -> dict[str, set[str]]:
     except (ValueError, AttributeError, TypeError) as exc:
         raise DatagenBackendError(f"Unreadable record of replaced files {path}: {exc}") from exc
     for table, names in recorded.items():
-        if f"{table}{_WHOLE_TABLE}" in names:
-            names.remove(f"{table}{_WHOLE_TABLE}")
+        if f"{table}/**" in names:
+            names.remove(f"{table}/**")
             names.add(table)
-            names.update(f"{table}/{name}" for name in directory_file_states(output_dir / table))
     return recorded
 
 
-def _unchanged_member_files(output_dir: Path, name: str, recorded_bytes: Any) -> set[str]:
-    path = output_dir / name
-    if path.is_symlink() or not path.is_dir():
-        return {name}
-    members = [member for member in path.rglob("*") if member.is_symlink() or not member.is_dir()]
-    if any(member.is_symlink() for member in members):
-        return {name}
-    if sum(member.stat().st_size for member in members) != recorded_bytes:
-        return {name}
-    return {member.relative_to(output_dir).as_posix() for member in members}
+def _include_conversions(output_dir: Path, table: str, names: set[str]) -> None:
+    directory = output_dir / table
+    if directory.is_symlink():
+        raise _unowned_file_error(directory)
+    for fmt, record in _CONVERSION_RECORDS.items():
+        if not (directory / record).exists():
+            continue
+        verified = _conversion_files(directory, fmt)
+        names.update(f"{table}/{name}" for name in verified)
+        names.add(f"{table}/{record}")
 
 
 def owned_table_paths(output_dir: Path, manifest: Mapping[str, Any] | None) -> dict[str, set[str]]:
@@ -152,15 +224,30 @@ def owned_table_paths(output_dir: Path, manifest: Mapping[str, Any] | None) -> d
     for table, data in ((manifest or {}).get("tables") or {}).items():
         formats = data.get("formats", {}) if isinstance(data, dict) else {}
         files = owned.setdefault(table, set())
-        for entry in (entry for entries in formats.values() for entry in entries):
-            for name in _table_paths(table, recorded_entry_files(entry)):
-                files |= _unchanged_member_files(output_dir, name, entry.get("size_bytes"))
+        for fmt, entries in formats.items():
+            for entry in entries:
+                if fmt in _CONVERSION_RECORDS and entry.get("path") == table:
+                    files.add(table)
+                else:
+                    files.update(_table_paths(table, recorded_entry_files(entry)))
+    for table, names in owned.items():
+        if PurePosixPath(table).parts == (table,) and table != "..":
+            _include_conversions(output_dir, table, names)
     return owned
 
 
 def record_replaceable_files(output_dir: Path, names: Mapping[str, Iterable[str]]) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
-    publish_json(output_dir / REPLACED_FILES_FILENAME, {table: sorted(paths) for table, paths in names.items()})
+    pending = {}
+    for table, paths in names.items():
+        remaining = set(paths)
+        for fmt, record in _CONVERSION_RECORDS.items():
+            if f"{table}/{record}" in remaining:
+                remaining.difference_update(f"{table}/{name}" for name in _conversion_files(output_dir / table, fmt))
+                remaining.remove(f"{table}/{record}")
+                remaining.add(table)
+        pending[table] = sorted(remaining)
+    publish_json(output_dir / REPLACED_FILES_FILENAME, pending)
 
 
 def retire_manifest(
@@ -179,10 +266,14 @@ def _published_name(table: str, staged: Path, index: int, count: int) -> str:
     return f"{table}.parquet" if count == 1 else f"{table}/part-{index:05d}.parquet"
 
 
-def _unowned_file_error(path: Path) -> DatagenBackendError:
+def _unowned_file_error(path: Path, *, unlisted: bool = False) -> DatagenBackendError:
+    reason = (
+        "this dataset's manifest does not list it"
+        if unlisted
+        else "BenchBox cannot verify that it wrote the current contents"
+    )
     return DatagenBackendError(
-        f"Refusing to replace {path}: this dataset's manifest does not list it. "
-        f"Move it away or generate into a fresh directory."
+        f"Refusing to replace {path}: {reason}. Move it away or generate into a fresh directory."
     )
 
 
@@ -196,7 +287,7 @@ def refuse_unowned_files(
     for table in parquet_tables:
         path = output_dir / f"{table}.parquet"
         if path.name not in owned.get(table, ()) and (path.exists() or path.is_symlink()):
-            raise _unowned_file_error(path)
+            raise _unowned_file_error(path, unlisted=True)
 
 
 def _check_table_directory(output_dir: Path, table: str, targets: Mapping[str, Any], owned: set[str]) -> None:
@@ -211,15 +302,22 @@ def _check_table_directory(output_dir: Path, table: str, targets: Mapping[str, A
         if path.is_symlink() or not (
             name in owned or (staged is not None and matches_digest(path, staged.size_bytes, staged.sha256))
         ):
-            raise _unowned_file_error(path)
+            raise _unowned_file_error(path, unlisted=name not in owned)
 
 
 def _remove_stale(output_dir: Path, table: str, stale: set[str]) -> None:
-    for name in stale:
-        path = output_dir / name
-        if path.is_file() or path.is_symlink():
-            path.unlink()
     directory = output_dir / table
+    records = {f"{table}/{record}": fmt for fmt, record in _CONVERSION_RECORDS.items()}
+    for name in stale & records.keys():
+        _conversion_files(directory, records[name])
+    for name in sorted(stale, key=records.__contains__):
+        if name == table:
+            continue
+        path = output_dir / name
+        if path.is_symlink():
+            raise _unowned_file_error(path)
+        if path.is_file():
+            path.unlink()
     if not directory.is_dir():
         return
     for folder in sorted((path for path in directory.rglob("*") if path.is_dir()), reverse=True):
@@ -375,7 +473,7 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 
 __all__ = [
-    "claim_table_directory",
+    "converting_table",
     "matches_digest",
     "owned_table_paths",
     "publish_staged_tables",
@@ -385,7 +483,6 @@ __all__ = [
     "remove_replaced_files",
     "remove_replaced_tables",
     "remove_superseded_tables",
-    "removing_new_files_on_failure",
     "retire_manifest",
     "staged_output",
 ]

@@ -116,6 +116,16 @@ _TPCDI_SCALE_REASON = (
 )
 _TPCDI_SCALE_EVIDENCE = "benchbox/core/tpcdi/sources/downsample.py; benchbox/core/tpcdi/compliance.py"
 _TPCDI_PLATFORM_EVIDENCE = "benchbox.core.tpcdi.run_gate.tpcdi_refusal"
+_TPCDI_UAT_SETUP_GATES = {
+    "clickhouse-server": (
+        "UAT launches ClickHouse server 26.8, and TPC-DI needs 26.11 or newer",
+        "docker/clickhouse/docker-compose.yml; ClickHouseServerTPCDIHooks refuses older servers",
+    ),
+    "trino": (
+        "UAT launches Trino with catalog=memory, and TPC-DI needs an Iceberg catalog",
+        "tests/uat/docker_assets.py _PLATFORM_STATIC_OPTS; TrinoTPCDIHooks refuses other connectors",
+    ),
+}
 _SEMI_STRUCTURED_PLATFORM_EVIDENCE = "benchbox.core.semi_structured.run_gate.semi_structured_refusal"
 
 _DATAFRAME_TRANSACTIONAL_BENCHMARK_GATES = {
@@ -588,13 +598,9 @@ def _tpcdi_scale_generable(scale: float) -> bool:
 
 
 def _tpcdi_rule(platform: str, scale: float | None) -> CompatibilityRule | None:
-    if platform == "trino":
-        return _benchmark_gate_rule(
-            platform,
-            "tpcdi",
-            reason="UAT launches Trino with catalog=memory, and TPC-DI needs an Iceberg catalog",
-            evidence="tests/uat/docker_assets.py _PLATFORM_STATIC_OPTS; TrinoTPCDIHooks refuses other connectors",
-        )
+    if platform in _TPCDI_UAT_SETUP_GATES:
+        reason, evidence = _TPCDI_UAT_SETUP_GATES[platform]
+        return _benchmark_gate_rule(platform, "tpcdi", reason=reason, evidence=evidence)
     platform_reason = tpcdi_refusal(platform=platform)
     if platform_reason is not None:
         return _benchmark_gate_rule(platform, "tpcdi", reason=platform_reason, evidence=_TPCDI_PLATFORM_EVIDENCE)

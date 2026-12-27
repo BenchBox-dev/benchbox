@@ -1,4 +1,5 @@
 import json
+from html import escape
 from pathlib import Path
 
 import click
@@ -11,8 +12,7 @@ from benchbox.core.query_plans.comparison import (
     generate_plan_comparison_summary,
 )
 from benchbox.core.query_plans.visualization import render_comparison
-from benchbox.core.results.loader import iter_query_results, load_result_file
-from benchbox.core.results.query_normalizer import normalize_query_id
+from benchbox.core.results.loader import find_plan_execution, iter_query_results, load_result_file
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, legacy_tpcdi_note
 
 
@@ -41,6 +41,8 @@ def compare_plans(
         results2, _ = load_result_file(run2_path)
         if legacy_tpcdi_note(results1) or legacy_tpcdi_note(results2):
             raise ValueError(LEGACY_TPCDI_REFUSAL)
+        for load_error in _plans_load_errors(results1, results2):
+            click.echo(f"Warning: plans file exists but failed to load: {load_error}", err=True)
         if show_summary:
             _run_summary_mode(results1, results2, output_format, output_file, regression_threshold)
             return
@@ -50,7 +52,7 @@ def compare_plans(
         if not comparisons:
             console.print(
                 f"[green]Success:[/green] All queries have similarity >= {threshold:.1%}"
-                if threshold > 0.0
+                if threshold > 0.0 and any(_has_plan_pair(results1, results2, qid) for qid in query_ids)
                 else "[yellow]No plans available for comparison[/yellow]"
             )
             return
@@ -72,15 +74,24 @@ def _run_summary_mode(
     results1, results2, output_format: str, output_file: Path | None, regression_threshold: float
 ) -> None:
     summary = generate_plan_comparison_summary(results1, results2, regression_threshold_pct=regression_threshold)
+    errors = _plans_load_errors(results1, results2)
     writers = {
-        "json": lambda: _output_summary_json(summary, return_string=output_file is not None),
-        "html": lambda: _output_summary_html(summary),
-        "text": lambda: _output_summary_text(summary, return_string=output_file is not None),
+        "json": lambda: _output_summary_json(summary, return_string=output_file is not None, load_errors=errors),
+        "html": lambda: _output_summary_html(summary, load_errors=errors),
+        "text": lambda: _output_summary_text(summary, return_string=output_file is not None, load_errors=errors),
     }
     output = writers[output_format]()
     if output_file and output is not None:
         output_file.write_text(output, encoding="utf-8")
         console.print(f"[green]Report written to:[/green] {output_file}")
+
+
+def _plans_load_errors(results1, results2) -> list[str]:
+    return [error for results in (results1, results2) if (error := getattr(results, "plans_load_error", None))]
+
+
+def _has_plan_pair(results1, results2, query_id: str) -> bool:
+    return all((find_plan_execution(results, query_id) or {}).get("query_plan") for results in (results1, results2))
 
 
 def _collect_query_ids(results) -> set[str]:
@@ -102,29 +113,15 @@ def _build_comparisons(
 ) -> list:
     comparisons = []
     for qid in query_ids:
-        exec1 = _find_query_execution(results1, qid)
-        exec2 = _find_query_execution(results2, qid)
+        exec1 = find_plan_execution(results1, qid)
+        exec2 = find_plan_execution(results2, qid)
         if not exec1 or not exec2:
             _warn_if_explicit(explicit_query_id, f"Query '{qid}' not found in both runs")
             continue
         plan1 = exec1.get("query_plan")
         plan2 = exec2.get("query_plan")
         if not plan1 or not plan2:
-            load_errors = [
-                err
-                for err in (
-                    getattr(results1, "plans_load_error", None),
-                    getattr(results2, "plans_load_error", None),
-                )
-                if err
-            ]
-            if load_errors:
-                _warn_if_explicit(
-                    explicit_query_id,
-                    f"Query '{qid}': plans file exists but failed to load: {'; '.join(load_errors)}",
-                )
-            else:
-                _warn_if_explicit(explicit_query_id, f"Query '{qid}' missing plan in one or both runs")
+            _warn_if_explicit(explicit_query_id, f"Query '{qid}' missing plan in one or both runs")
             continue
         comparison = compare_query_plans(plan1, plan2)
         if (
@@ -152,14 +149,6 @@ def _emit_comparisons(comparisons, output_format, output_file, explicit_query_id
     if output_file and output is not None:
         output_file.write_text(output, encoding="utf-8")
         console.print(f"[green]Report written to:[/green] {output_file}")
-
-
-def _find_query_execution(results, query_id: str):
-    normalized_target = normalize_query_id(query_id)
-    return next(
-        (qr for qr in iter_query_results(results) if normalize_query_id(qr.get("query_id", "")) == normalized_target),
-        None,
-    )
 
 
 def _output_text(comparisons: list, single_query: bool, return_string: bool = False) -> str | None:
@@ -223,7 +212,13 @@ def _output_json(comparisons: list, return_string: bool = False) -> str | None:
     return None
 
 
-def _output_summary_text(summary, return_string: bool = False) -> str | None:
+def _nothing_compared_note(summary) -> str | None:
+    if summary.plans_compared or summary.plans_not_comparable:
+        return None
+    return "No plans were compared; regressions were not checked"
+
+
+def _output_summary_text(summary, return_string: bool = False, load_errors: list[str] | None = None) -> str | None:
     lines = [
         "PLAN COMPARISON SUMMARY",
         f"Baseline: {summary.baseline_run_id}",
@@ -233,6 +228,7 @@ def _output_summary_text(summary, return_string: bool = False) -> str | None:
         f"Changed: {summary.plans_changed}",
         f"Not comparable: {summary.plans_not_comparable}",
     ]
+    lines.extend(f"Plans file failed to load: {error}" for error in load_errors or [])
     changed = [diff for diff in summary.structural_differences if diff.change_type != "unchanged"]
     if changed:
         lines.append("Structural Differences:")
@@ -242,9 +238,13 @@ def _output_summary_text(summary, return_string: bool = False) -> str | None:
         )
     if summary.engines_differ:
         lines.append(ENGINES_DIFFER_WARNING)
-    if summary.plans_not_comparable or not summary.engines_differ:
+    if nothing_compared := _nothing_compared_note(summary):
+        lines.append(nothing_compared)
+    elif summary.plans_not_comparable or not summary.engines_differ:
         regressions = [corr for corr in summary.performance_correlations if corr.is_regression]
-        lines.extend(_summary_regression_lines(regressions, summary.plans_not_comparable))
+        lines.extend(_summary_regression_lines(regressions, summary.plans_not_comparable, _untimed_note(summary)))
+    if note := _untimed_note(summary):
+        lines.append(note)
     text = "\n".join(lines)
     if return_string:
         return text
@@ -260,23 +260,35 @@ def _not_checked_note(count: int) -> str:
     return f"Plan regressions not checked for {count} queries: plans come from different BenchBox versions"
 
 
-def _summary_regression_lines(regressions: list, not_comparable: int) -> list[str]:
+def _untimed_note(summary) -> str | None:
+    untimed = [
+        corr.query_id for corr in summary.performance_correlations if corr.plan_changed and corr.perf_change_pct is None
+    ]
+    return f"Plan regressions not checked, timing unavailable: {', '.join(untimed)}" if untimed else None
+
+
+def _summary_regression_lines(regressions: list, not_comparable: int, untimed: str | None = None) -> list[str]:
     if not regressions:
-        return [_not_checked_note(not_comparable) if not_comparable else "No regressions detected"]
+        if not_comparable:
+            return [_not_checked_note(not_comparable)]
+        return [] if untimed else ["No regressions detected"]
     return [f"REGRESSIONS DETECTED: {len(regressions)}"] + [
         f"  {reg.query_id}: {reg.baseline_time_ms:.2f}ms -> {reg.current_time_ms:.2f}ms (+{reg.perf_change_pct:.1f}%)"
         for reg in regressions
     ]
 
 
-def _output_summary_json(summary, return_string: bool = False) -> str | None:
+def _output_summary_json(summary, return_string: bool = False, load_errors: list[str] | None = None) -> str | None:
+    data = summary.to_dict()
+    if load_errors:
+        data["plans_load_errors"] = load_errors
     if return_string:
-        return json.dumps(summary.to_dict(), indent=2)
-    console.print_json(data=summary.to_dict())
+        return json.dumps(data, indent=2)
+    console.print_json(data=data)
     return None
 
 
-def _output_summary_html(summary) -> str:
+def _output_summary_html(summary, load_errors: list[str] | None = None) -> str:
     body = _html_table(
         ["Query", "Change", "Similarity", "Details"],
         [
@@ -285,10 +297,16 @@ def _output_summary_html(summary) -> str:
             if diff.change_type != "unchanged"
         ],
     )
+    for error in load_errors or []:
+        body += f"<p><strong>Plans file failed to load: {escape(error)}</strong></p>"
+    if nothing_compared := _nothing_compared_note(summary):
+        body += f"<p><strong>{nothing_compared}</strong></p>"
     if summary.engines_differ:
         body += f"<p>{ENGINES_DIFFER_WARNING}</p>"
     if summary.plans_not_comparable:
         body += f"<p><strong>{_not_checked_note(summary.plans_not_comparable)}</strong></p>"
+    if note := _untimed_note(summary):
+        body += f"<p><strong>{escape(note)}</strong></p>"
     if regressions := [corr for corr in summary.performance_correlations if corr.is_regression]:
         body += "<h2>Performance Regressions</h2>"
         body += _html_table(

@@ -1223,6 +1223,11 @@ class TestDriversMixin:
             if platform_skip:
                 queries = {qid: sql for qid, sql in queries.items() if str(qid).strip().lower() not in platform_skip}
 
+        if hasattr(benchmark, "get_platform_query_rewrites"):
+            for query_id, rewrite in benchmark.get_platform_query_rewrites(self.platform_name).items():
+                if query_id in queries:
+                    queries = {**queries, query_id: rewrite(queries[query_id])}
+
         return queries
 
     def _apply_query_subset(self, queries: dict, query_subset: list, benchmark_name: str) -> dict:
