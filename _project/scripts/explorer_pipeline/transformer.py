@@ -637,7 +637,7 @@ def _funding(bundle: BundleDocument) -> str:
 
 def _platform_version(bundle: BundleDocument) -> str | None:
     val = bundle.platform.version
-    return str(val) if val and val != "unknown" else None
+    return str(val) if val and val != "unknown" and "[REDACTED]" not in str(val) else None
 
 
 _NON_LINUX_CONTAINER_HOSTS = frozenset({"Darwin", "Windows"})

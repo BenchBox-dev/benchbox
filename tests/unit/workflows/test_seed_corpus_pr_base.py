@@ -17,6 +17,7 @@ import scripts.check_make_targets as make_targets
 from benchbox.core.results.anonymization import public_pseudonym_salt_path
 from benchbox.core.tpcdi.ci_cells import admitted_ci_cells, seed_matrix
 from benchbox.validation.bundle import _manifest_declares_internal_source
+from tests.unit.scripts.test_verify_seed_intake import FIXTURE as SEED_PRIMARY, current_plans
 
 pytestmark = [
     pytest.mark.unit,
@@ -181,6 +182,24 @@ def _stage_bundle(
         env=environment,
     )
     return process, destination
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_staging_refuses_a_cell_whose_plans_intake_would_refuse(tmp_path: Path, broken: bool) -> None:
+    primary = json.loads(SEED_PRIMARY.read_bytes())
+    plans = current_plans()
+    if broken:
+        next(iter(plans["queries"].values()))["plan"]["logical_root"]["operator_id"] = ""
+
+    process, destination = _stage_bundle(
+        tmp_path, primary, (".plans.json",), companion_payloads={".plans.json": plans}, producer="ci"
+    )
+
+    status = (tmp_path / "seed-status.txt").read_text(encoding="utf-8")
+    assert process.returncode == int(broken), process.stderr
+    assert f"eligible={str(not broken).lower()}" in (tmp_path / "github-output").read_text(encoding="utf-8")
+    assert ("plans_refused: bundle.plans.json" in status) is broken
+    assert (destination / "bundle.plans.json").is_file() is not broken
 
 
 def test_seed_workflow_never_stages_uncertain_bundles(tmp_path: Path) -> None:

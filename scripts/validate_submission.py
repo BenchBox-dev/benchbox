@@ -16,6 +16,7 @@ try:
         RULES,
         RULES_VERSION,
         ValidationResult,
+        changed_companion_rejections,
         discover_bundles,
         export_anonymized_errors,
         find_public_path_leaks,
@@ -37,6 +38,7 @@ except ImportError:
     RULES = bundle.RULES
     RULES_VERSION = bundle.RULES_VERSION
     ValidationResult = bundle.ValidationResult
+    changed_companion_rejections = bundle.changed_companion_rejections
     discover_bundles = bundle.discover_bundles
     export_anonymized_errors = bundle.export_anonymized_errors
     find_public_path_leaks = bundle.find_public_path_leaks
@@ -302,6 +304,7 @@ class _Args:
         self.corpus_changed_paths_path: Path | None = None
         self.deleted_corpus_paths_path: Path | None = None
         self.added_corpus_paths_path: Path | None = None
+        self.companion_paths_path: Path | None = None
         self.require_manifest = False
         self.allow_partial_validation = False
         self.trust_internal_source = False
@@ -325,6 +328,10 @@ def _parse_args(args: list[str], parsed: _Args) -> int | None:
             continue
         if args[i] == "--added-corpus-paths" and i + 1 < len(args):
             parsed.added_corpus_paths_path = Path(args[i + 1])
+            i += 2
+            continue
+        if args[i] == "--companion-paths" and i + 1 < len(args):
+            parsed.companion_paths_path = Path(args[i + 1])
             i += 2
             continue
         if args[i] == "--require-manifest":
@@ -364,21 +371,24 @@ def main(argv: list[str] | None = None) -> int:
     trust_internal_source = parsed.trust_internal_source
     positional = parsed.positional
 
-    if not positional and not any((corpus_changed_paths_path, deleted_corpus_paths_path, added_corpus_paths_path)):
+    listings = (
+        ("--corpus-changed-paths", corpus_changed_paths_path),
+        ("--deleted-corpus-paths", deleted_corpus_paths_path),
+        ("--added-corpus-paths", added_corpus_paths_path),
+        ("--companion-paths", parsed.companion_paths_path),
+    )
+    if not positional and all(listing is None for _, listing in listings):
         print(
             "Usage: validate_submission.py [--pr-comment <path>] [--require-manifest] "
             "[--allow-partial-validation] [--trust-internal-source] [--corpus-changed-paths <file>] "
-            "[--deleted-corpus-paths <file>] [--added-corpus-paths <file>] [--rules-version] <dir-or-files...>",
+            "[--deleted-corpus-paths <file>] [--added-corpus-paths <file>] [--companion-paths <file>] "
+            "[--rules-version] <dir-or-files...>",
             file=sys.stderr,
         )
         return 1
 
     rejected: list[str] = []
-    for flag, listing in (
-        ("--corpus-changed-paths", corpus_changed_paths_path),
-        ("--deleted-corpus-paths", deleted_corpus_paths_path),
-        ("--added-corpus-paths", added_corpus_paths_path),
-    ):
+    for flag, listing in listings:
         if listing is None:
             continue
         try:
@@ -388,6 +398,9 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         if flag == "--corpus-changed-paths":
             rejected.extend(corpus_permit_rejections(listed))
+            continue
+        if flag == "--companion-paths":
+            rejected.extend(changed_companion_rejections(listed))
             continue
         corpus_paths = [path.as_posix() for path in Path(CORPUS_RELATIVE_ROOT).rglob("*") if path.is_file()]
         if flag == "--deleted-corpus-paths":
