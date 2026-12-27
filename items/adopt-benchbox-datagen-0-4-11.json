@@ -158,6 +158,15 @@
       "op": "decide",
       "op_id": "54c48ed88f47481fa7bd5a9204f9d0e6",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "datagen-limits-061",
+      "at": "2026-12-27T16:38:17Z",
+      "client": "omp-coding-agent",
+      "generation": "8c8cb0cdb27b425cbdba0db91330ef5b",
+      "op": "take",
+      "op_id": "62dfb49a24314e13b745883870e19bd6",
+      "session_id": "520ffe6f33234bcc822a11a06f1d2376"
     }
   ]
 }

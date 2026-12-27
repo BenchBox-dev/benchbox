@@ -27445,10 +27445,15 @@
       "title": "Adopt Theseus exact-head data review recovery in BenchBox"
     },
     "adopt-benchbox-datagen-0-4-11": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T16:38:17Z",
+        "generation": "8c8cb0cdb27b425cbdba0db91330ef5b",
+        "renewals": 0,
+        "worker": "datagen-limits-061"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Judge benchbox-datagen 0.4.11 against one table of approved limits"
     },
     "adopt-locked-todo-db-runtime-for-secondary-consumers": {
