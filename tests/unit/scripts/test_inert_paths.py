@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -638,3 +639,61 @@ def test_inert_rule_kinds_compose_the_vendored_matcher(tmp_path: Path) -> None:
     patterns = tuple(rule.pattern for rule in rules if rule.kind == "except")
     assert inert.matches_exception("docs/agent/review.md", patterns)
     assert not inert.matches_exception("docs/other.md", patterns)
+
+
+def test_scan_traversal_selects_the_same_nodes_as_ast_walk() -> None:
+    source = """
+import os
+from pathlib import Path as P
+
+typed: str = "x/typed"
+
+@register("x/decorator", key=str("x/keyword"))
+def outer(a=Path("x/default"), *, b="x/kwonly"):
+    async def inner():
+        async for name in ("x/async",):
+            yield f"x/{name}"
+
+    class Holder:
+        items = [x / "x/elt" for x in roots if (y := x.joinpath("x/walrus"))]
+        table = {k: {v for v in k} for k in (g for g in P("x/gen"))}
+
+    for path in ["x/for"]:
+        match path:
+            case "x/case" if exists("x/guard"):
+                open(path)
+            case {"key": Path(name="x/pattern")}:
+                pass
+    try:
+        from . import sibling
+    except (OSError, errors("x/handler")):
+        read(ROOT / "x/except")
+    else:
+        lambda: "x/lambda"
+    finally:
+        with open("x/finally") as handle:
+            handle.read()
+"""
+    scanned = (
+        ast.Assign,
+        ast.AnnAssign,
+        ast.NamedExpr,
+        ast.For,
+        ast.AsyncFor,
+        ast.comprehension,
+        ast.FunctionDef,
+        ast.AsyncFunctionDef,
+        ast.BinOp,
+        ast.Call,
+        ast.Import,
+        ast.ImportFrom,
+    )
+    tree = ast.parse(source)
+    expected = [
+        node
+        for node in ast.walk(tree)
+        if type(node) in scanned or isinstance(node, ast.Constant) and isinstance(node.value, str) and "/" in node.value
+    ]
+
+    assert {type(node) for node in expected} == {*scanned, ast.Constant}
+    assert sorted(map(ast.dump, inert._walk(tree))) == sorted(map(ast.dump, expected))
