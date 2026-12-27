@@ -18,6 +18,7 @@ if TYPE_CHECKING:
         DataFrameWriteOperationsManager,
     )
 
+from benchbox.core.benchmark_mixins import is_duckdb_connection
 from benchbox.core.connection import DatabaseConnection
 from benchbox.core.primitives_benchmark_utils import (
     build_tpch_staging_tables_sql,
@@ -62,6 +63,7 @@ from benchbox.utils.duckdb_extensions import (
     datasketches_skip_reason,
     rewrite_datasketches_install_sql,
 )
+from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path, duckdb_path_list
 from benchbox.utils.native_datagen import bind_default_datagen_backend
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
@@ -243,6 +245,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         self.tables: dict[str, Path] = {}
 
         self._setup_dialect: str = "standard"
+        self._escape_file_paths = False
         self._manifest_verified_connection: Any = None
         self._dataframe_loaded_table_counts: dict[str, int] | None = None
 
@@ -786,10 +789,18 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         except Exception:
             return False
 
+    def _prepare_operation(
+        self, operation_id: str, connection: DatabaseConnection, **kwargs: Any
+    ) -> tuple[Any, Optional[str], Optional[str]]:
+        self._escape_file_paths = kwargs.get("escape_duckdb_paths", is_duckdb_connection(connection))
+        return super()._prepare_operation(operation_id, connection, **kwargs)
+
     def _replace_placeholders(self, sql: str) -> str:
         if "{file_path}" in sql:
             if self.output_dir:
                 file_path = str(self.output_dir / "write_primitives_auxiliary")
+                if self._escape_file_paths:
+                    file_path = duckdb_path(file_path)
             else:
                 file_path = ""
 
@@ -1591,7 +1602,6 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
         import duckdb
 
-        from benchbox.platforms.base.data_loading import escape_sql_string_literal
         from benchbox.utils.datagen_manifest import read_table_source_arrow
 
         cache_dir.mkdir(parents=True, exist_ok=True)
@@ -1602,18 +1612,14 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             if fmt == "tbl":
                 column_specs = self._tbl_column_specs(source_table)
                 column_list = ", ".join(f"'{name}': '{type_}'" for name, type_ in column_specs)
-                escaped_paths = [escape_sql_string_literal(str(path)) for path in source_paths]
-                path_list = "[" + ", ".join(f"'{path}'" for path in escaped_paths) + "]"
                 conn.execute(
-                    f"COPY (SELECT * FROM read_csv({path_list}, delim='|', "
+                    f"COPY (SELECT * FROM read_csv({duckdb_csv_source(source_paths)}, delim='|', "
                     f"columns={{{column_list}}}, header=false, hive_partitioning=false)) "
                     f"TO '{tmp_file}' (FORMAT PARQUET, COMPRESSION ZSTD)"
                 )
             elif fmt == "parquet":
-                escaped_paths = [escape_sql_string_literal(str(path)) for path in source_paths]
-                path_list = "[" + ", ".join(f"'{path}'" for path in escaped_paths) + "]"
                 conn.execute(
-                    f"COPY (SELECT * FROM read_parquet({path_list}, hive_partitioning=false)) "
+                    f"COPY (SELECT * FROM read_parquet({duckdb_path_list(source_paths)}, hive_partitioning=false)) "
                     f"TO '{tmp_file}' (FORMAT PARQUET, COMPRESSION ZSTD)"
                 )
             else:

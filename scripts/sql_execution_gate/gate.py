@@ -14,7 +14,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from scripts.sql_execution_gate import augmentation
-from scripts.sql_execution_gate.engines import Dataset, QueryTimeout, available_engines
+from scripts.sql_execution_gate.engines import ENGINE_CLASSES, Dataset, QueryTimeout, available_engines
 from scripts.sql_execution_gate.obt import OBT_AUGMENTED, OBT_BENCHMARK, build_obt_dataset
 from scripts.sql_execution_gate.rows import first_difference, is_vacuous, vacuity_detail
 
@@ -36,6 +36,7 @@ def _base_of(benchmark: str) -> str | None:
 
 TPCDS_MULTI_PART = {"14": "14a", "23": "23a", "24": "24a", "39": "39a"}
 REFERENCE_ENGINE = "duckdb"
+DEFAULT_BENCHMARKS = ("tpch", "tpcds", "tpchavoc")
 
 
 @dataclass
@@ -564,9 +565,18 @@ def run(args: argparse.Namespace) -> int:
         if args.baseline_ref == "auto"
         else (None if args.baseline_ref == "none" else args.baseline_ref)
     )
-    engine_classes = available_engines(args.engines.split(",") if args.engines else None)
+    requested = args.engines.split(",") if args.engines else [engine.name for engine in ENGINE_CLASSES]
+    engine_classes = available_engines(requested)
     if REFERENCE_ENGINE not in {engine.name for engine in engine_classes}:
         engine_classes = [*available_engines([REFERENCE_ENGINE]), *engine_classes]
+    missing = sorted({REFERENCE_ENGINE, *requested} - {engine.name for engine in engine_classes})
+    if missing:
+        print(
+            f"SQL execution evidence gate: required engines are not available: {', '.join(missing)}. Install them "
+            "(PostgreSQL also needs BENCHBOX_POSTGRES_DSN) or name the engines to run with --engines.",
+            file=sys.stderr,
+        )
+        return 1
     scratch = Path(tempfile.mkdtemp(prefix="sql_execution_gate_"))
     try:
         sides = {"candidate": emit_queries(candidate_ref, args.scale, args.benchmarks, scratch, "candidate")}
@@ -621,7 +631,7 @@ def run(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scale", type=float, default=0.01)
-    parser.add_argument("--benchmarks", default="tpch,tpcds,tpchavoc")
+    parser.add_argument("--benchmarks", default=",".join(DEFAULT_BENCHMARKS))
     parser.add_argument("--engines", default="", help="comma-separated subset of sqlite,duckdb,datafusion,postgres")
     parser.add_argument("--candidate-ref", default="working-tree")
     parser.add_argument(

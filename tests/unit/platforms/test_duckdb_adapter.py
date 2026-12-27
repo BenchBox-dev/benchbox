@@ -96,6 +96,7 @@ class TestDuckDBAdapter:
         def _execute(sql, *args, **kwargs):
             executed_sql.append(str(sql))
             result = Mock()
+            result.fetchall.return_value = []
             if str(sql).strip().upper().startswith("SELECT COUNT(*)"):
                 result.fetchone.return_value = (17,)
             else:
@@ -175,6 +176,7 @@ class TestDuckDBAdapter:
         def _execute(sql, *args, **kwargs):
             executed_sql.append(str(sql))
             result = Mock()
+            result.fetchall.return_value = []
             if str(sql).strip().upper().startswith("SELECT COUNT(*)"):
                 result.fetchone.return_value = (9,)
             else:
@@ -208,6 +210,7 @@ class TestDuckDBAdapter:
         def _execute(sql, *args, **kwargs):
             executed_sql.append(str(sql))
             result = Mock()
+            result.fetchall.return_value = []
             if str(sql).strip().upper().startswith("SELECT COUNT(*)"):
                 result.fetchone.return_value = (5,)
             else:
@@ -238,6 +241,7 @@ class TestDuckDBAdapter:
         def _execute(sql, *args, **kwargs):
             executed_sql.append(str(sql))
             result = Mock()
+            result.fetchall.return_value = []
             if str(sql).strip().upper().startswith("SELECT COUNT(*)"):
                 result.fetchone.return_value = (11,)
             else:
@@ -271,6 +275,7 @@ class TestDuckDBAdapter:
             if sql_text == "INSTALL vortex":
                 raise RuntimeError("extension install failed")
             result = Mock()
+            result.fetchall.return_value = []
             result.fetchone.return_value = None
             return result
 
@@ -296,6 +301,7 @@ class TestDuckDBAdapter:
             if sql_text.startswith("SELECT * FROM read_vortex(") and "LIMIT 1" in sql_text:
                 raise RuntimeError("Invalid Input Error: Expected 2 buffers, got 3")
             result = Mock()
+            result.fetchall.return_value = []
             result.fetchone.return_value = None
             return result
 
@@ -1525,6 +1531,7 @@ class TestDuckDBAdapter:
         def _execute(sql, *args, **kwargs):
             executed_sql.append(str(sql))
             result = Mock()
+            result.fetchall.return_value = []
             if str(sql).strip().upper().startswith("SELECT COUNT(*)"):
                 result.fetchone.return_value = (42,)
             else:
@@ -1563,6 +1570,7 @@ class TestDuckDBAdapter:
         def _execute(sql, *args, **kwargs):
             executed_sql.append(str(sql))
             result = Mock()
+            result.fetchall.return_value = []
             if str(sql).strip().upper().startswith("SELECT COUNT(*)"):
                 result.fetchone.return_value = (1,)
             else:
@@ -1594,6 +1602,7 @@ class TestDuckDBAdapter:
         def _execute(sql, *args, **kwargs):
             executed_sql.append(str(sql))
             result = Mock()
+            result.fetchall.return_value = []
             if str(sql).strip().upper().startswith("SELECT COUNT(*)"):
                 result.fetchone.return_value = (1,)
             else:

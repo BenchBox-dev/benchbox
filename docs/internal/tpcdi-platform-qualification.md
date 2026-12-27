@@ -149,9 +149,9 @@ The corpus rule checks three values in every TPC-DI bundle against append-only
 lists of accepted values per platform and execution mode in
 `benchbox/core/results/corpus_rule_data.json`:
 
-- the executed-audit receipt (`executed_sql_sha256_by_platform`);
+- the executed-audit receipt: the audit SQL digest paired with its
+  approved-modification sequence (`accepted_audit_receipts`).
 - the ETL digest (`tpcdi_etl.accepted_sql_sha256`);
-- the approved-modification sequence (`accepted_modification_sequences`).
 
 `scripts/generate_corpus_rule_data.py --write` appends the current audit
 receipt, modification sequence and SQL-mode ETL digest, and never removes an
@@ -217,6 +217,32 @@ also lists the modified audit pieces that no broken warehouse made fail:
 ```bash
 uv run -- python scripts/tpcdi/compare_warehouses.py REFERENCE/export --audit-only --broken-matrix --audit-platform datafusion
 ```
+
+Current proofs, all on `benchbox-sqlglot` 30.41.0.9. Each has 28 matrix cases
+and SF3 and SF5 comparisons with no disagreement. The original audit SQL hash is
+`50040bd2c6d8`; hashes are the first 12 characters.
+
+| Change list | Modified SQL hash | Matrix run | SF3 and SF5 run | Modified pieces no broken warehouse failed |
+| --- | --- | --- | --- | --- |
+| DataFusion, StarRocks, Doris, PySpark SQL | `d17ba825c6e2` | 52002044889 | 52002044889 | none |
+| CedarDB | `3e24cdaca352` | 52003452567 | 52002044889 | DimAccount inactive customers |
+| PostgreSQL | `97c4abd3179d` | 52003452567 | 52002044889 | DimAccount inactive customers |
+| Trino | `6136ef5bb769` | 52003452567 | 52002044889 | none |
+| Databend | `fa0e17679fd5` | 52003452567 | 52002044889 | none |
+| ClickHouse server and ClickHouse Local | `09f56c1485fc` | 52003452567 | 52002044889 | DimAccount inactive customers |
+
+No broken warehouse can fail "DimAccount inactive customers": the official
+audit query keeps only groups with fewer than one row, and no group has fewer
+than one, so it reports OK for any data. This is why the matrix has no case for
+it.
+
+These proofs run DuckDB's rendering of each change list. A list needs a new one
+when its modified SQL hash changes.
+
+An engine's own executed audit SQL receipt can change while that hash does not.
+Such a change also needs a review of the diff of the engine's rendered audit SQL,
+and, when the diff touches a predicate, a broken-warehouse check on that engine
+itself.
 
 ## Scope
 

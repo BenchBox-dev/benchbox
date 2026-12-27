@@ -70,7 +70,8 @@ def _proven_statements(side: Mapping[str, Any]) -> str | None:
 def _applied_status(baseline: Mapping[str, Any], current: Mapping[str, Any], *, same_engine: bool) -> str:
     statements = (_proven_statements(baseline), _proven_statements(current))
     if None in statements:
-        return SAME if baseline["mode"] == current["mode"] == NOTUNING else UNKNOWN
+        untuned = baseline["mode"] == current["mode"] == NOTUNING
+        return SAME if untuned and set(statements) <= {None, _NO_STATEMENTS} else UNKNOWN
     if statements[0] == statements[1]:
         return SAME
     return DIFFERENT if same_engine or _NO_STATEMENTS in statements else SAME
