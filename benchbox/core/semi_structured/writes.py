@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.duckdb_paths import duckdb_path
 
 from .events import Event, EventSpec, events
 from .layouts import copy_options, event_line, inspect_file
@@ -137,7 +138,7 @@ def run_writes(
         )
         logical_bytes = _write_ndjson(ndjson, events(spec))
         with _connect(native) as connection:
-            elapsed = _measure(connection, f"CREATE TABLE events AS {_NDJSON}", [str(ndjson)], checkpoint=True)
+            elapsed = _measure(connection, f"CREATE TABLE events AS {_NDJSON}", [duckdb_path(ndjson)], checkpoint=True)
             memory = _buffer_memory(connection)
         results["ndjson_to_native"] = _metrics(
             elapsed,
@@ -168,10 +169,10 @@ def run_writes(
                 evidence = {"layout": layout, **inspect_file(connection, path, layout, codec)}
                 rows = late_count or spec.rows
                 if baseline is None:
-                    _verify_rows(connection, _PARQUET, [str(path)], events(spec))
+                    _verify_rows(connection, _PARQUET, [duckdb_path(path)], events(spec))
                     baseline_bytes = logical_bytes
                 else:
-                    members = [str(baseline), str(path)]
+                    members = [duckdb_path(baseline), duckdb_path(path)]
                     _verify_rows(connection, _PARQUET, [members], chain(events(spec), _late_events(spec, late_count)))
                     evidence = {
                         "layout": "mixed",
@@ -195,8 +196,8 @@ def run_writes(
             write_parquet("native_to_unshredded", "unshredded", _NATIVE, [], native_bytes)
             envelope = write_parquet("native_to_shredded", "envelope", _NATIVE, [], native_bytes)
             envelope_bytes = envelope.stat().st_size
-            write_parquet("shredded_to_shredded", "envelope", _PARQUET, [str(envelope)], envelope_bytes)
-            write_parquet("new_shredding_layout_rewrite", "deep", _PARQUET, [str(envelope)], envelope_bytes)
+            write_parquet("shredded_to_shredded", "envelope", _PARQUET, [duckdb_path(envelope)], envelope_bytes)
+            write_parquet("new_shredding_layout_rewrite", "deep", _PARQUET, [duckdb_path(envelope)], envelope_bytes)
             late_count = max(1, spec.rows // 4)
             late_path = root / "late.ndjson"
             late_bytes = _write_ndjson(late_path, _late_events(spec, late_count))
@@ -204,14 +205,16 @@ def run_writes(
                 "heterogeneous_append",
                 "deep",
                 _NDJSON,
-                [str(late_path)],
+                [duckdb_path(late_path)],
                 late_bytes,
                 late_count=late_count,
                 baseline=envelope,
             )
 
         with _connect(checkpoint) as connection:
-            elapsed = _measure(connection, f"CREATE TABLE events AS {_PARQUET}", [str(envelope)], checkpoint=True)
+            elapsed = _measure(
+                connection, f"CREATE TABLE events AS {_PARQUET}", [duckdb_path(envelope)], checkpoint=True
+            )
             memory = _buffer_memory(connection)
         results["parquet_to_native_checkpoint"] = _metrics(
             elapsed,
