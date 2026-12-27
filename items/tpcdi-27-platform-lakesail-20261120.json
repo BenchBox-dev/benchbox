@@ -8,7 +8,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table name the server version that ran, not a range. The SF3 result is published, its seed cell is on, and the recorded largest passing scale is updated."
   ],
-  "blocked_reason": "Sail 0.8.0 keeps a dropped table's data on a shared Hive catalog, and Iceberg REST cannot re-create a table (run 52032601485). Retest with a later Sail version.",
+  "blocked_reason": "Sail 0.8.0: on a shared Hive catalog a dropped table keeps its data, and on Iceberg REST a drop followed by CREATE TABLE AS SELECT fails (lakehq/sail#3443). Retest with a later Sail version.",
   "context": "State 2026-12-26: blocked by Sail 0.8.0; no SF3 attempt used. Each Sail connection has a private table list, so a second reader needs a shared catalog. Hive Metastore 3.1.3: 53,722 overlapping reads over 15,677 overwrites, no fault (run 52019221322), but a dropped table keeps its data, so a re-created table returns old rows. Iceberg REST: re-creating an empty table works, but a later drop followed by CREATE TABLE AS SELECT fails (run 52032601485). Reported as lakehq/sail#3443. CREATE OR REPLACE TABLE is unsupported on the Hive catalog. Adapter faults found on the way are fixed in #5430. Fork rule materialize_filtered_source is merged (#290, #295). DataFrame mode is a separate item. Earlier notes are in this item's history at rev e04624e0d95d.",
   "decisions": [
     {
@@ -398,6 +398,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fdfec68c2e8f470a62caf02d00440875",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-27T02:53:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4e933acda0643267908507b7cc26c01d",
       "session_id": "6d1604c3732f4728acecf0307647b785"
     }
   ]
