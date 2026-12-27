@@ -71295,9 +71295,9 @@
     },
     "tpchavoc-bigquery-republish-20261226": {
       "claim": {
-        "expires_at": "2026-12-28T10:52:45Z",
-        "generation": "03ef18a3cff346ec881891590052c4a1",
-        "renewals": 0,
+        "expires_at": "2026-12-28T17:13:08Z",
+        "generation": "29a53e116f5e4b4aab36c233f8698277",
+        "renewals": 1,
         "worker": "sqlglot-fork-session"
       },
       "needs": [

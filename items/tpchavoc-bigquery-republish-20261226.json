@@ -98,6 +98,15 @@
       "op": "decide",
       "op_id": "5d4cc82e72ff490f8d7922caab69d5bf",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:13:08Z",
+      "client": "omp-coding-agent",
+      "generation": "29a53e116f5e4b4aab36c233f8698277",
+      "op": "take",
+      "op_id": "d0d5f4353b2045f188ab37d5066714dd",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
 }
