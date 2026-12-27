@@ -4,6 +4,10 @@
     "Firebolt recreates the database or refuses before dropping it.",
     "None names fall back to the generated name for load-only runs."
   ],
+  "acceptance_met": [
+    "A denied existence check stops a forced run on all three platforms.",
+    "Firebolt recreates the database or refuses before dropping it."
+  ],
   "context": "2026-12-27: forced-run existence checks and the Firebolt refusal are in fix/protect-unrelated-tables-on-recreate; the load-only names fix is 1282cc064b on fix/load-only-keeps-generated-names, on top of it. Both are local until #5439 merges. Only simulated drivers were used for BigQuery and Firebolt.\n\n2026-12-27: the load-only names fix (44fd39501d) stays out of 0.6.1: v0.6.0 has the same fault. It goes out after the tag, rebased onto the forced-run PR.\n\n2026-12-27: session 4978 owns the load-only names PR after 0.6.1 (its 9fa26edbcb, same fix, plus our 4 tests from 1282cc064b/44fd39501d). Before it merges: an explicit schema/host passed to create_connection on Trino and Presto must be the one opened, not only the one checked; 9fa26edbcb breaks that.\n\n2026-12-27, correction: 9fa26edbcb does NOT break explicit schema/host overrides. handle_existing_database applies them through _adopt_connection_target; the earlier note came from a test that mocked that method. Nothing blocks 4978's PR except the forced-run PR merging first.",
   "description": "Firebolt Cloud drops the database and reconnects without creating it. BigQuery, Firebolt and StarRocks treat a failed existence check as absent, so force_recreate silently reuses old data. Load-only runs pass explicit None names over generated ones (Trino creates hive.None). Gate: if Firebolt cannot create a database safely, refuse through fail_closed_on_force_recreate. Guardrails: no skipped tests, loosened limits or bypassed checks; no live drops outside BenchBox-owned test databases.",
   "sessions": [
@@ -45,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "84d1254e0a0344cc9a703e90f7bc0091",
+      "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T10:51:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "86da8058ead04787b5c259125776a344",
       "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
     }
   ]
