@@ -12,6 +12,7 @@ from rich.panel import Panel
 
 from benchbox import TPCDI
 from benchbox.cli.commands.run import run
+from benchbox.cli.composite_params import TableFormatConfig
 from benchbox.cli.tuning_runtime import build_baseline_unified_config
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tuning.interface import UnifiedTuningConfiguration
@@ -1630,6 +1631,8 @@ def test_interactive_official_run_neither_prompts_for_nor_records_a_seed():
 def _tpcdi_state(config: BenchmarkConfig, **overrides: object) -> SimpleNamespace:
     settings: dict[str, object] = {
         "benchmark": "tpcdi",
+        "scale": 3,
+        "datagen_backend": None,
         "benchmark_config": config,
         "platform_key": "duckdb",
         "loaded_unified_config": UnifiedTuningConfiguration(),
@@ -1694,6 +1697,36 @@ def test_tpcdi_layout_honours_the_no_compression_environment(
     assert state.data_organization_payload["compression"] == codec
 
 
+def test_tpcdi_parquet_input_layout_honours_the_no_compression_environment(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv(_run_module.DATA_ORGANIZATION_ENV, "")
+    monkeypatch.setenv(_run_module.NO_COMPRESSION_ENV_VAR, "1")
+    config = BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=3)
+    state = _tpcdi_state(config, table_format=TableFormatConfig.parse("parquet:gzip"))
+
+    _interactive_module._interactive_resolve_data_organization(state)
+
+    assert config.options["data_organization"]["compression"] == "none"
+    assert "table_format" not in config.options
+    assert "table_format_compression" not in config.options
+
+
+def test_interactive_vortex_choice_carries_no_parquet_codec(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv(_run_module.DATA_ORGANIZATION_ENV, "")
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01)
+    state = _tpcdi_state(
+        config,
+        benchmark="tpch",
+        table_format=TableFormatConfig(format="vortex"),
+        table_format_value="vortex",
+        scale=0.01,
+    )
+
+    _interactive_module._interactive_resolve_data_organization(state)
+
+    assert config.options["table_format"] == "vortex"
+    assert "table_format_compression" not in config.options
+
+
 def test_interactive_tpcdi_layout_run_says_the_result_is_not_standard(capsys: pytest.CaptureFixture[str]):
     result = SimpleNamespace(
         validation_status="not_validated",
@@ -1702,7 +1735,7 @@ def test_interactive_tpcdi_layout_run_says_the_result_is_not_standard(capsys: py
     )
     state = Mock(
         config=_Config(),
-        resolved_run_plan=SimpleNamespace(iterations=1, non_replayable_options=()),
+        resolved_run_plan=SimpleNamespace(iterations=1, non_replayable_options=(), requested_table_codec=None),
         benchmark_config=BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=3),
         database_config=SimpleNamespace(type="duckdb"),
         resolved_mode="sql",

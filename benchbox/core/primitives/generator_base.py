@@ -34,6 +34,7 @@ from benchbox.utils.datagen_manifest import (
     resolve_compression_metadata,
     select_source_provenance,
 )
+from benchbox.utils.duckdb_paths import duckdb_path_list
 from benchbox.utils.file_format import detect_compression
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.hive_paths import hive_key_types, hive_parquet_select, hive_partition_keys, hive_table_root
@@ -313,12 +314,12 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             order_columns = [key for key in order_keys if key in col_names]
             self.output_dir.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(prefix=".primitives-sort-", dir=self.output_dir) as spill_dir:
-                escaped_paths = [str(path).replace("'", "''") for path in paths]
-                path_list = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
                 order_cols_sql = [f'"{col.replace(chr(34), chr(34) * 2)}" ASC' for col in order_columns]
                 order_clause = f" ORDER BY {', '.join(order_cols_sql)}" if order_cols_sql else ""
                 select = hive_parquet_select(paths, hive_columns) if hive_columns else None
-                source_query = select or f"SELECT * FROM read_parquet({path_list}, hive_partitioning=false)"
+                source_query = (
+                    select or f"SELECT * FROM read_parquet({duckdb_path_list(paths)}, hive_partitioning=false)"
+                )
                 query = f"{source_query}{order_clause} LIMIT {int(limit)}"
                 conn = duckdb.connect()
                 try:

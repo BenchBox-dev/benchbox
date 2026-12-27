@@ -19,7 +19,9 @@ from benchbox.utils.datagen_manifest import (
     file_sha256,
     forget_replaced_files,
     layout_requested,
+    manifest_entry_path,
     recorded_entry_files,
+    verify_file_digests,
 )
 from benchbox.utils.part_publication import publication_lock, publish_json
 
@@ -180,6 +182,27 @@ def matches_digest(path: Path, size_bytes: int, sha256: str | None) -> bool:
         and path.stat().st_size == size_bytes
         and file_sha256(path) == sha256
     )
+
+
+def verify_dataset_digests(manifest: dict[str, Any], output_dir: Path) -> None:
+    entries: list[dict[str, Any]] = []
+    converted = False
+    for entry in file_entries(manifest, None):
+        members = set((entry.get("metadata") or {}).get("directory_files") or ())
+        table_format = next((fmt for fmt, record in _CONVERSION_RECORDS.items() if record in members), None)
+        if table_format is None:
+            entries.append(entry)
+            continue
+        converted = True
+        directory = manifest_entry_path(output_dir, entry)
+        try:
+            verified = _conversion_files(directory, table_format)
+        except DatagenBackendError:
+            verified = {}
+        if not verified or members - {_CONVERSION_RECORDS[table_format]} - verified.keys():
+            raise ValueError(f"Files changed since generation: ['{entry['path']}']")
+    if entries or not converted:
+        verify_file_digests({"tables": {"dataset": entries}}, output_dir)
 
 
 def _table_paths(table: str, names: Iterable[Any]) -> set[str]:
@@ -396,8 +419,10 @@ def record_superseded_tables(output_dir: Path) -> None:
 
 def remove_superseded_tables(output_dir: Path) -> None:
     record_path = output_dir / SUPERSEDED_TABLES_FILENAME
+    if not (record_path.is_file() or record_path.is_symlink()):
+        return
     manifest = _read_json(output_dir / MANIFEST_FILENAME)
-    if not manifest or not (record_path.is_file() or record_path.is_symlink()):
+    if not manifest:
         return
     try:
         with publication_lock(output_dir, wait=True):
@@ -485,4 +510,5 @@ __all__ = [
     "remove_superseded_tables",
     "retire_manifest",
     "staged_output",
+    "verify_dataset_digests",
 ]

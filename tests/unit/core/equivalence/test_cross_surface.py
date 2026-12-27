@@ -441,11 +441,12 @@ _BY_SCORE = f"SELECT name, score FROM {_NOISY} ORDER BY score LIMIT 2"
     [
         (_BY_BUCKET, [("a", 1.0, 1), ("e", 3.0000015, 2)], True),
         (_BY_BUCKET, [("a", 1.0, 1), ("e", 3.000015, 2)], False),
-        (_BY_SCORE, [("a", 1.0), ("c", 2.000002)], True),
+        (_BY_SCORE, [("a", 1.0), ("b", 2.0000015)], True),
+        (_BY_SCORE, [("a", 1.0), ("c", 2.000002)], False),
         (_BY_SCORE, [("a", 1.0), ("d", 2.000006)], False),
     ],
 )
-def test_limit_boundary_uses_the_validator_tolerance(sql, candidate, accepted):
+def test_limit_boundary_tolerates_value_noise_but_not_a_near_equal_sort_key(sql, candidate, accepted):
     duckdb = pytest.importorskip("duckdb")
     with duckdb.connect() as connection:
         _, reference_sql, dataframe_query, contexts = _make_inputs([], {"expression": candidate}, sql=sql)

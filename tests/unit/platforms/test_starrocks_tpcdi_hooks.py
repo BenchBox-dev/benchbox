@@ -100,6 +100,32 @@ def test_publish_keeps_the_saved_table_when_restoring_it_fails():
     assert connection.statements[-1] == overwrite("DimCustomer__previous")
 
 
+@pytest.mark.parametrize(
+    ("drop_error", "raised_error"), [(OSError, RuntimeError), (KeyboardInterrupt, KeyboardInterrupt)]
+)
+def test_publish_drops_every_copy_when_saving_one_fails(drop_error, raised_error):
+    class FailingCopy(Connection):
+        def execute(self, sql: str) -> Connection:
+            super().execute(sql)
+            if sql.startswith("CREATE TABLE DimAccount__previous"):
+                raise RuntimeError("copy failed")
+            if sql == "DROP TABLE IF EXISTS DimCustomer__previous" and self.statements.count(sql) > 1:
+                raise drop_error("busy")
+            return self
+
+    connection = FailingCopy()
+    swaps = {**SWAPS, "DimAccount": "DimAccount__shadow"}
+
+    with pytest.raises(raised_error):
+        StarRocksTPCDIHooks(Adapter()).publish(connection, swaps)
+
+    assert connection.statements[-2:] == [
+        "DROP TABLE IF EXISTS DimCustomer__previous",
+        "DROP TABLE IF EXISTS DimAccount__previous",
+    ]
+    assert writes(connection) == []
+
+
 def test_only_the_appended_table_is_cloned_empty():
     connection = Connection()
     hooks = StarRocksTPCDIHooks(Adapter())

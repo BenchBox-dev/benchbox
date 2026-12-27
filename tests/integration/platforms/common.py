@@ -2423,7 +2423,7 @@ class _LakeSailStubBuilder:
     def appName(self, name: str) -> _LakeSailStubBuilder:
         return self
 
-    def getOrCreate(self) -> _LakeSailStubSession:
+    def create(self) -> _LakeSailStubSession:
         return _LakeSailStubSession(self._state)
 
 
