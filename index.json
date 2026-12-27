@@ -74943,6 +74943,15 @@
       "status": "blocked",
       "title": "Distinguish notice, permission, sharing and disclosure in the validator and CLI"
     },
+    "vendor-publication-history-20261227": {
+      "claim": null,
+      "needs": [
+        "vendor-publication-decisions-20261227"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Restrict historical vendor exemptions to demonstrably published result identities"
+    },
     "vendor-publication-scope-20261227": {
       "claim": null,
       "needs": [

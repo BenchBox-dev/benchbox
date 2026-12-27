@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Reconcile actual eligible corpus hashes, dates and count with archived reports. Explain differing totals and duplicate identities. Verify current accepted historical records retain their status and content; a newly submitted old run, changed bytes, copied manifest, forged internal flag or altered provenance cannot borrow it.",
+    "Exercise before/at/after 2026-11-18, missing and invalid dates, identity mismatches and replacement paths. Prevent newly contributed additions to the historical exemption through regular submission and test public CI against a changed exemption inventory.",
+    "Report evidence gaps to the owner. Late sharing is not advance sharing. Require a separate decision and the existing takedown process before any retrospective contact, withdrawal or change; no evidence invented."
+  ],
+  "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: approve a closed historical inventory and a separate historical review? Existing decisions leave earlier publications unchanged.",
+  "description": "A pre-cutoff timestamp does not prove previous publication. Establish a frozen, reviewed inventory using the published corpus and immutable identity, not a run date alone. Review published Snowflake receipts privately. Apply current rules to new publications, replacements and resubmissions. Never silently edit existing manifests or infer a missing communication.",
+  "links": [
+    "benchbox/validation/bundle.py",
+    "scripts/vendor_condition_corpus_report.py",
+    "docs/internal/results-vendor-publication-terms.md"
+  ],
+  "sessions": [
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:15:30Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3c5ae6e9a09040fe972f4169fcc10bec",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    }
+  ]
+}
