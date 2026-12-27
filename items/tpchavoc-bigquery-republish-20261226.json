@@ -132,6 +132,15 @@
       "op": "decide",
       "op_id": "0f73afb6b9934046a24eb0d50e357dec",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:21:22Z",
+      "client": "omp-coding-agent",
+      "generation": "29a53e116f5e4b4aab36c233f8698277",
+      "op": "release",
+      "op_id": "4193d3448eee44ef82d7d9512c04fe13",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
 }
