@@ -8,11 +8,13 @@ from typing import TYPE_CHECKING, Any, Callable, Mapping
 
 from benchbox.cli.composite_params import CompressionConfig
 from benchbox.core.schemas import reject_single_stream_throughput
+from benchbox.utils.datagen_backend import PARQUET_CODECS
 
 if TYPE_CHECKING:
     from benchbox.cli.tuning_resolver import TuningResolution
     from benchbox.core.dataframe.tuning.interface import DataFrameTuningConfiguration
     from benchbox.core.tuning.interface import UnifiedTuningConfiguration
+    from benchbox.utils.datagen_backend import DatagenBackendSelection
 
 
 @dataclass(frozen=True)
@@ -35,6 +37,7 @@ class RunRequest:
     non_replayable_options: tuple[str, ...] = ()
     exact_replay: bool = True
     compatibility_notes: tuple[str, ...] = ()
+    table_codec: str | None = None
 
 
 @dataclass(frozen=True)
@@ -64,6 +67,8 @@ class ResolvedRunPlan:
     concurrency: int | None
     seed: int | None
     non_replayable_options: tuple[str, ...]
+    datagen_backend: DatagenBackendSelection | None
+    requested_table_codec: str | None
 
 
 _NON_REPLAYABLE_OPTION_NAMES = frozenset(
@@ -174,6 +179,7 @@ def capture_resolved_run_plan(
     state: types.SimpleNamespace,
     *,
     canonical_tuning_mode: str | None,
+    requested_table_codec: str | None,
 ) -> ResolvedRunPlan:
     request = getattr(state, "run_request", None) or current_run_request(state)
     organization = (
@@ -205,6 +211,8 @@ def capture_resolved_run_plan(
         concurrency=request.concurrency,
         seed=state.seed,
         non_replayable_options=request.non_replayable_options,
+        datagen_backend=getattr(state, "resolved_datagen_backend", None),
+        requested_table_codec=requested_table_codec,
     )
 
 
@@ -254,6 +262,13 @@ def _saved_compression(
                 f"Saved quick-restart compression level {compression_level} is invalid for {compression_type}"
             )
     return raw_enabled, compression_type, compression_level
+
+
+def _saved_table_codec(saved: Mapping[str, Any], explicit_fields: frozenset[str]) -> str | None:
+    codec = None if "compression" in explicit_fields else saved.get("table_codec")
+    if codec is not None and codec not in PARQUET_CODECS:
+        raise ValueError(f"Saved quick-restart table codec is invalid: {codec}")
+    return codec
 
 
 def _saved_concurrency(
@@ -350,6 +365,8 @@ def _replay_compatibility_notes(
         notes.append("saved run did not record compression type; assumed zstd")
     if "compression" not in explicit_fields and compression_enabled and "compression_level" not in saved:
         notes.append("saved run did not record compression level; used algorithm default")
+    if "compression" not in explicit_fields and "table_codec" not in saved and saved.get("tuning_mode") != "notuning":
+        notes.append("saved run did not record the table codec; the default applies unless this command names one")
     if saved.get("replay_schema_version") != 1:
         notes.append("saved run predates complete execution-option replay accounting")
     active_non_replayable = sorted(set(_saved_non_replayable_options(saved)) | set(current.non_replayable_options))
@@ -450,6 +467,7 @@ def merge_quick_restart_request(
         ),
         exact_replay=not notes,
         compatibility_notes=notes,
+        table_codec=_saved_table_codec(saved, explicit_fields),
     )
 
 
@@ -477,6 +495,7 @@ def apply_run_request(state: types.SimpleNamespace, request: RunRequest) -> None
     state.compression_level = compression.level
     state.iterations = request.iterations
     state.concurrency = request.concurrency
+    state.saved_table_codec = request.table_codec
     state.run_request = request
 
 
