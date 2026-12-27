@@ -280,6 +280,7 @@ _QUERY_HISTORY_MAX_DELAY_SECONDS = 4.0
 class DatabricksAdapter(PlatformAdapter):
     marks_server_database = True
     resets_tables_in_place = True
+    connection_target_keys = ("server_hostname",)
     timing_method = TIMING_METHOD_QUERY_ONLY
     platform_timing_source = "databricks.query_history_api"
     platform_timing_definition = "server_complete"
@@ -1173,7 +1174,8 @@ class DatabricksAdapter(PlatformAdapter):
             for table in tables:
                 name = f"{catalog}.{schema}.`{table}`"
                 if table.lower() == "benchbox_tuning_metadata":
-                    cursor.execute(self._clear_tuning_records_sql(name, {other.lower() for other in existing}))
+                    for statement in self._clear_tuning_records_statements(name, {other.lower() for other in existing}):
+                        cursor.execute(statement)
                 else:
                     cursor.execute(f"TRUNCATE TABLE {name}")
             self.log_verbose(f"Truncated {len(tables)} tables in {catalog}.{schema} for reload")

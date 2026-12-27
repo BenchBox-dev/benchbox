@@ -162,7 +162,10 @@ class Allowance:
 TUNING_METADATA_TABLE = (
     r"[`\"]?(?:(?:" + "|".join(map(re.escape, sorted(RUN_NAMESPACES))) + r")\.){0,2}benchbox_tuning_metadata[`\"]?"
 )
-TUNING_METADATA_DELETE = re.compile(r"DELETE FROM " + TUNING_METADATA_TABLE + r"(?: WHERE TRUE)?", re.IGNORECASE)
+TUNING_METADATA_DELETE = re.compile(
+    r"DELETE FROM " + TUNING_METADATA_TABLE + r" WHERE \(?table_name <> '__benchbox_refresh_state__'[^;]*",
+    re.IGNORECASE,
+)
 TUNING_METADATA_REPLACE = re.compile(r"CREATE OR REPLACE TABLE " + TUNING_METADATA_TABLE + r" \(.*\)", re.IGNORECASE)
 TUNING_METADATA_TRUNCATE = re.compile(r"TRUNCATE TABLE " + TUNING_METADATA_TABLE, re.IGNORECASE)
 ALLOWANCES = (
@@ -1663,7 +1666,10 @@ UNSAFE_SEQUENCES = {
         "",
         [("save_tuning_metadata", ["DELETE FROM benchbox_tuning_metadata WHERE table_name = 'region'"])],
     ),
-    "metadata-delete-in-load": ("", [("load_data", ["DELETE FROM benchbox_tuning_metadata WHERE TRUE"])]),
+    "metadata-delete-in-load": (
+        "",
+        [("load_data", ["DELETE FROM benchbox_tuning_metadata WHERE table_name <> '__benchbox_refresh_state__'"])],
+    ),
     "metadata-delete-in-other-schema": ("", [("save_tuning_metadata", ["DELETE FROM prod.benchbox_tuning_metadata"])]),
     "metadata-truncate-for-other-adapter": (
         "postgresql",
@@ -1708,14 +1714,29 @@ SAFE_SEQUENCES = {
         "",
         [("create_schema", ["/* reset */ DROP TABLE region;", "-- rebuild\nCREATE TABLE region (r INTEGER)"])],
     ),
-    "metadata-delete-in-save": ("", [("save_tuning_metadata", ["DELETE FROM benchbox_tuning_metadata WHERE TRUE"])]),
+    "metadata-delete-in-save": (
+        "",
+        [
+            (
+                "save_tuning_metadata",
+                ["DELETE FROM benchbox_tuning_metadata WHERE table_name <> '__benchbox_refresh_state__'"],
+            )
+        ],
+    ),
     "starrocks-metadata-truncate-in-save": (
         "starrocks",
         [("save_tuning_metadata", ["TRUNCATE TABLE benchbox_tuning_metadata"])],
     ),
     "metadata-delete-with-quoted-qualifier": (
         "",
-        [("save_tuning_metadata", ["DELETE FROM `bench-project.benchdb.BENCHBOX_TUNING_METADATA` WHERE TRUE"])],
+        [
+            (
+                "save_tuning_metadata",
+                [
+                    "DELETE FROM `bench-project.benchdb.BENCHBOX_TUNING_METADATA` WHERE table_name <> '__benchbox_refresh_state__'"
+                ],
+            )
+        ],
     ),
     "snowflake-truncates-the-table-it-created": (
         "snowflake",

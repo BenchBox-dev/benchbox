@@ -75,7 +75,7 @@ def test_the_changed_path_list_names_the_source_of_a_rename() -> None:
     assert 'git diff --name-only --no-renames --diff-filter=ACDMRT "$EVENT_BASE_SHA...HEAD"' in command
     steps = _load("ci.yml")["jobs"]["ci-paths"]["steps"]
     (step,) = [step for step in steps if step.get("id") == "path-flags"]
-    assert step["env"]["EVENT_BASE_SHA"] == "${{ github.event.pull_request.base.sha }}"
+    assert step["env"]["EVENT_BASE_SHA"] == "${{ steps.merge-base.outputs.sha }}"
 
 
 def test_each_workflow_change_triggers_only_its_own_lane_and_shared_inputs_trigger_both() -> None:

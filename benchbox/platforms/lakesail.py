@@ -57,6 +57,7 @@ except ImportError:
 
 
 class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutionMixin, PlatformAdapter):
+    connection_target_keys = ("database",)
     marks_server_database = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True

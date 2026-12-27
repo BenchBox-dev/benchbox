@@ -132,6 +132,7 @@ class ExternalTable(NamedTuple):
 
 
 class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
+    connection_target_keys = ("host", "port", "database")
     marks_server_database = True
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
@@ -1067,7 +1068,9 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     connection.close()
                 except Exception:
                     pass
-                connection = self._create_admin_connection(connect_timeout=self._long_running_timeout())
+                connection = self._create_admin_connection(
+                    **{**connection_config, "connect_timeout": self._long_running_timeout()}
+                )
                 connection.autocommit = True
                 cursor = connection.cursor()
                 cursor.execute(
@@ -1098,6 +1101,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         self.log_operation_start("Redshift connection")
 
         if self.table_mode == "external":
+            self._adopt_connection_target(connection_config)
             self.validate_external_table_requirements()
         else:
             self.handle_existing_database(**connection_config)

@@ -9,12 +9,17 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "If several benchmarks share one Snowflake or Databricks schema, replacing one of them no longer makes BenchBox forget that the others were tuned or refreshed."
+      "text": "If several benchmarks share one Snowflake or Databricks schema, replacing or tuning one of them no longer makes BenchBox forget that the others were tuned or refreshed. A refresh now affects only benchmarks that use the refreshed tables. A tuned benchmark loaded there by an earlier version, beside tables of another benchmark, needs --force datagen once before it can be reused."
     },
     {
       "category": "fixed",
       "breaking": false,
       "text": "On BigQuery, a run that reused a dataset could delete empty tables in it, including your own. BenchBox no longer deletes tables when it connects."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "On ClickHouse server, a load-only run, or a connection opened from Python with a database name, failed with a TypeError. Both work again."
     }
   ]
 }

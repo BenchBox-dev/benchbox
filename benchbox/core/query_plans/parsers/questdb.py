@@ -20,6 +20,7 @@ class QuestDBQueryPlanParser(QueryPlanParser):
     FIELDS_NOT_PRINTED: tuple[str, ...] = ()
 
     _DETAIL_RE = re.compile(r"^(\w+):\s*(.*)$")
+    _INLINE_ATTRIBUTE_RE = re.compile(r"\s\w+:")
     _LIST_KEYS = ("keys", "keyFunctions", "values", "functions", "orderedFunctions", "unorderedFunctions")
     _JOIN_TYPE_WORDS: tuple[tuple[str, JoinType | str], ...] = (
         ("full", JoinType.FULL),
@@ -234,7 +235,7 @@ class QuestDBQueryPlanParser(QueryPlanParser):
         return {"limit_count": int(match.group(1) or match.group(2))} if match else {}
 
     def _classify_join_type(self, content: str) -> JoinType | str:
-        words = content.lower().split()
+        words = self._operator_name(content).split()
         for word, join_type in self._JOIN_TYPE_WORDS:
             if word in words:
                 return join_type
@@ -250,8 +251,12 @@ class QuestDBQueryPlanParser(QueryPlanParser):
         )
 
     @classmethod
+    def _operator_name(cls, content: str) -> str:
+        return cls._INLINE_ATTRIBUTE_RE.split(content, maxsplit=1)[0].lower()
+
+    @classmethod
     def _map_operator_type(cls, content: str) -> LogicalOperatorType:
-        compact = content.lower().replace(" ", "").replace("_", "")
+        compact = cls._operator_name(content).replace(" ", "").replace("_", "")
         for keyword, logical_type in cls._OPERATOR_KEYWORDS:
             if keyword in compact:
                 return logical_type
