@@ -24,12 +24,13 @@ from benchbox.platforms.clickhouse_cloud import ClickHouseCloudAdapter
 from benchbox.platforms.databricks.adapter import DatabricksAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.ducklake import DuckLakeAdapter
+from benchbox.platforms.influxdb.adapter import InfluxDBAdapter
 from benchbox.platforms.motherduck import MotherDuckAdapter
 from benchbox.platforms.redshift import RedshiftAdapter
 from benchbox.platforms.snowflake import SnowflakeAdapter
 from benchbox.platforms.snowpark_connect import SnowparkConnectAdapter
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 WRITES = ("CREATE", "DROP", "COPY", "INSERT", "PUT ", "TRUNCATE", "ALTER")
 
@@ -608,3 +609,17 @@ def test_a_benchmark_that_loads_no_files_is_not_checked(tmp_path: Path) -> None:
     connection = adapter.open_loaded_database(_SkippedLoad(tmp_path / "data"))
 
     assert connection.execute("SELECT count(*) FROM orders").fetchone() == (0,)
+
+
+def test_influxdb_refuses_a_listed_table_file_that_is_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("benchbox.platforms.influxdb.adapter.INFLUXDB_AVAILABLE", True)
+    monkeypatch.setattr("benchbox.platforms.influxdb._dependencies.INFLUXDB3_AVAILABLE", True)
+    present = tmp_path / "cpu.csv"
+    present.write_text("time,hostname,usage_user\n2026-01-01T00:00:00Z,h1,1.5\n", encoding="utf-8")
+    benchmark = SimpleNamespace(tables={"cpu": present, "mem": tmp_path / "mem.csv"})
+    connection = MagicMock()
+
+    with pytest.raises(ConfigurationError, match=r"'mem'.*missing or empty.*mem\.csv"):
+        InfluxDBAdapter(host="h", token="t", database="d").load_data(benchmark, connection, tmp_path)
+
+    connection.write_table.assert_not_called()

@@ -783,7 +783,7 @@ class TestDatabaseReuse:
         assert adapter.database_was_reused is False
         assert any("cannot be verified" in record.message for record in caplog.records)
 
-    def test_a_missing_source_file_is_refused_on_connect(self, server, driver, tmp_path):
+    def test_unreadable_source_files_are_not_reused(self, server, driver, tmp_path):
         server.tables = {"alpha": 3, "beta": 4}
         benchmark = self.sourced(tmp_path, {"alpha": 3, "beta": 4})
         (tmp_path / "beta.tbl").unlink()

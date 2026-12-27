@@ -3,13 +3,11 @@ from __future__ import annotations
 import csv
 import gzip
 from datetime import datetime
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import pyarrow as pa
 import pytest
 
-from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.data_loading import DataLoadingError
 from benchbox.platforms.influxdb.adapter import InfluxDBAdapter
 from benchbox.platforms.influxdb.client import InfluxDBConnection, to_line_protocol
@@ -160,23 +158,6 @@ class TestInfluxLoadFailsLoudly:
             rows, _, meta = adapter.load_data(benchmark=None, connection=conn, data_dir=tmp_path)
         assert rows == {"cpu": 40}
         assert meta["total_rows"] == 40
-
-    def test_a_listed_table_file_that_is_missing_stops_the_load(self, adapter, tmp_path):
-        present = tmp_path / "cpu.csv"
-        present.write_text("time,hostname,usage_user\n2026-01-01T00:00:00Z,h1,1.5\n", encoding="utf-8")
-        benchmark = SimpleNamespace(tables={"cpu": present, "mem": tmp_path / "mem.csv"})
-        conn = InfluxDBConnection(host="h", token="t", database="d")
-        conn._client = _FakeClient()
-        conn._client_type = "influxdb3"
-
-        with (
-            patch("benchbox.platforms.influxdb._dependencies.INFLUXDB3_AVAILABLE", True),
-            patch.object(conn, "write_table") as write_table,
-            pytest.raises(ConfigurationError, match=r"'mem'.*missing or empty.*mem\.csv"),
-        ):
-            adapter.load_data(benchmark=benchmark, connection=conn, data_dir=tmp_path)
-
-        write_table.assert_not_called()
 
     def test_no_data_files_fails(self, adapter, tmp_path):
         conn = InfluxDBConnection(host="h", token="t", database="d")
