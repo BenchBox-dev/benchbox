@@ -10,7 +10,7 @@ import pytest
 
 from benchbox.core.transaction_primitives.benchmark import TransactionPrimitivesBenchmark
 from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
-from tests.unit.core.transactional.test_staging_provenance import _minimal_tpch_conn, _rows
+from tests.unit.core.transactional.test_staging_provenance import _grow_tpch_source, _minimal_tpch_conn, _rows
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.duckdb, pytest.mark.database]
 
@@ -263,3 +263,68 @@ def test_a_table_left_by_a_failed_teardown_is_still_benchboxs(
     benchmark_class(scale_factor=0.01).load_data(conn)
 
     assert _rows(conn, table) == 3
+
+
+class _QuestDBConnection:
+    def __init__(self, conn: duckdb.DuckDBPyConnection) -> None:
+        self.conn = conn
+
+    def execute(self, sql: str, *args: Any) -> Any:
+        if sql.startswith("DELETE FROM") and "staging_manifest" in sql:
+            raise RuntimeError("QuestDB does not support DELETE")
+        return self.conn.execute(sql, *args)
+
+
+def test_two_benchmarks_share_one_questdb_database_and_stay_owned(conn: Any) -> None:
+    questdb = _QuestDBConnection(conn)
+    transaction = TransactionPrimitivesBenchmark(scale_factor=0.01)
+    write = WritePrimitivesBenchmark(scale_factor=0.01)
+
+    transaction.setup(questdb, dialect="questdb")
+    write.setup(questdb, dialect="questdb")
+    conn.execute("DELETE FROM txn_orders WHERE o_orderkey > 1")
+    conn.execute("DELETE FROM update_ops_orders WHERE o_orderkey > 1")
+    _grow_tpch_source(conn)
+    transaction.setup(questdb, dialect="questdb")
+    write.setup(questdb, dialect="questdb")
+
+    assert _rows(conn, "txn_orders") == 6
+    assert _rows(conn, "update_ops_orders") == 6
+    assert transaction.is_setup(questdb)
+    assert write._staging_ownership_recorded(questdb)
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+def test_another_benchmarks_questdb_manifest_row_proves_nothing(conn: Any, benchmark_class: type, table: str) -> None:
+    other = (
+        WritePrimitivesBenchmark
+        if benchmark_class is TransactionPrimitivesBenchmark
+        else TransactionPrimitivesBenchmark
+    )
+    questdb = _QuestDBConnection(conn)
+    other(scale_factor=0.01).setup(questdb, dialect="questdb")
+    _user_table(conn, table)
+
+    with pytest.raises(RuntimeError, match=table):
+        benchmark_class(scale_factor=0.01).setup(questdb, dialect="questdb")
+
+    assert conn.execute(f"SELECT * FROM {table}").fetchall() == [("mine",)]
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+@pytest.mark.parametrize("legacy", [False, True], ids=["current", "with-legacy"])
+def test_questdb_teardown_gives_up_ownership(conn: Any, benchmark_class: type, table: str, legacy: bool) -> None:
+    questdb = _QuestDBConnection(conn)
+    if legacy:
+        _legacy_manifest(conn, benchmark_class(scale_factor=0.01))
+        _legacy_manifest(conn, WritePrimitivesBenchmark(scale_factor=0.01))
+        _legacy_manifest(conn, TransactionPrimitivesBenchmark(scale_factor=0.01))
+    benchmark = benchmark_class(scale_factor=0.01)
+    benchmark.setup(questdb, dialect="questdb")
+    benchmark.teardown(questdb)
+    _user_table(conn, table)
+
+    with pytest.raises(RuntimeError, match=table):
+        benchmark.setup(questdb, dialect="questdb")
+
+    assert conn.execute(f"SELECT * FROM {table}").fetchall() == [("mine",)]

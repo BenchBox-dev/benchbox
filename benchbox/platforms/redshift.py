@@ -1191,7 +1191,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         try:
             self._create_database_container(connection)
             self.claim_database_for_schema(benchmark, connection)
-            existing = set() if self.dry_run_mode else {name.lower() for name in self._get_existing_tables(connection)}
+            existing = set() if self.dry_run_mode else set(self._native_tables(cursor))
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
@@ -2362,18 +2362,21 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         try:
             if self.table_mode == "external":
                 return list(self._external_tables(cursor))
-            cursor.execute(
-                """
-                SELECT table_name
-                FROM information_schema.tables
-                WHERE table_schema = %s
-                AND table_type = 'BASE TABLE'
-                """,
-                (self.schema,),
-            )
-            return [row[0].lower() for row in cursor.fetchall()]
+            return self._native_tables(cursor)
         finally:
             cursor.close()
+
+    def _native_tables(self, cursor: Any) -> list[str]:
+        cursor.execute(
+            """
+            SELECT table_name
+            FROM information_schema.tables
+            WHERE lower(table_schema) = lower(%s)
+            AND table_type = 'BASE TABLE'
+            """,
+            (self.schema,),
+        )
+        return [row[0].lower() for row in cursor.fetchall()]
 
     def analyze_table(self, connection: Any, table_name: str) -> None:
         cursor = connection.cursor()

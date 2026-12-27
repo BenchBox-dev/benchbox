@@ -35,6 +35,8 @@ class _Server:
         self._result: list[tuple[Any, ...]] = []
         self.description = None
         self.rowcount = 0
+        self.unlisted: set[str] = set()
+        self.folded_schema: str | None = None
         self.catalog = SimpleNamespace(listTables=self._spark_tables, clearCache=lambda: None)
 
     def dataset(self, *_: Any, **__: Any) -> None:
@@ -44,7 +46,7 @@ class _Server:
         return None
 
     def list_tables(self, _: Any) -> list[Any]:
-        return [SimpleNamespace(table_id=name) for name in self.tables]
+        return [SimpleNamespace(table_id=name) for name in self._listed()]
 
     def query(self, sql: str, **_: Any) -> Any:
         self.execute(sql)
@@ -86,7 +88,10 @@ class _Server:
         return SimpleNamespace(collect=lambda: self._result)
 
     def _spark_tables(self) -> list[Any]:
-        return [SimpleNamespace(name=name, isTemporary=False) for name in self.tables]
+        return [SimpleNamespace(name=name, isTemporary=False) for name in self._listed()]
+
+    def _listed(self) -> list[str]:
+        return [name for name in self.tables if name not in self.unlisted]
 
     def execute(self, sql: str, params: Any = None) -> None:
         self._result = []
@@ -95,10 +100,11 @@ class _Server:
             self._result = [("use_cached_result", "false")]
             return
         if text.startswith("SHOW TABLES IN"):
-            self._result = [("default", name, False) for name in self.tables]
+            self._result = [("default", name, False) for name in self._listed()]
             return
         if re.match(r"SHOW TABLES|SELECT .*(information_schema\.tables|system\.tables)", text, re.IGNORECASE):
-            self._result = [(name,) for name in self.tables]
+            missed = self.folded_schema and params and params[0] != self.folded_schema and "lower(" not in text
+            self._result = [] if missed else [(name,) for name in self._listed()]
             return
         drop = re.search(r"DROP TABLE (?:IF EXISTS )?([^\s()]+)", text, re.IGNORECASE)
         if drop:
@@ -199,3 +205,40 @@ def test_a_run_that_marks_before_creating_is_not_refused(adapter: Any, already_t
 
     assert {"lineitem", "orders"} <= set(server.tables)
     assert (DATABASE_MARKER in server.tables) is not bool(already_there)
+
+
+def test_external_table_mode_does_not_skip_the_check(adapter: Any) -> None:
+    server = _Server({"orders": _USER_ROWS})
+    adapter.table_mode = "external"
+
+    with pytest.raises(RuntimeError, match="refusing to replace.*orders"):
+        adapter.create_schema(_BENCHMARK, server)
+
+    assert server.tables["orders"] is _USER_ROWS
+
+
+_DROP_AFTER_ERROR = {"trino", "presto", "firebolt-core", "databend", "spark", "lakesail", "velox"}
+
+
+@pytest.mark.parametrize("adapter", sorted(_DROP_AFTER_ERROR), indirect=True)
+def test_a_table_the_listing_missed_is_not_dropped(adapter: Any) -> None:
+    server = _Server({"orders": _USER_ROWS, "someone_elses": []})
+    server.unlisted = {"orders"}
+
+    with pytest.raises(RuntimeError, match="refusing to replace.*orders"):
+        adapter.create_schema(_BENCHMARK, server)
+
+    assert server.tables["orders"] is _USER_ROWS
+
+
+def test_redshift_finds_tables_in_a_mixed_case_schema(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("benchbox.platforms.redshift.check_platform_dependencies", lambda *a, **k: (True, []))
+    redshift = RedshiftAdapter(host="h", username="u", password="p", database="shop", schema="Bench")
+    monkeypatch.setattr(redshift, "_create_schema_with_tuning", lambda *a, **k: _DDL)
+    server = _Server({"orders": _USER_ROWS})
+    server.folded_schema = "bench"
+
+    with pytest.raises(RuntimeError, match="refusing to replace.*orders"):
+        redshift.create_schema(_BENCHMARK, server)
+
+    assert server.tables["orders"] is _USER_ROWS

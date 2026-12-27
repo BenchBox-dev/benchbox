@@ -231,6 +231,10 @@ def postgres_connection_config() -> dict[str, Any]:
     }
 
 
+class PostgresUnreachableError(RuntimeError):
+    pass
+
+
 @contextmanager
 def postgres_with_tpch(
     scale_factor: float,
@@ -238,6 +242,8 @@ def postgres_with_tpch(
     *,
     connection_config: dict[str, Any] | None = None,
 ) -> Iterator[tuple[Any, TPCHavocBenchmark, TPCH]]:
+    import psycopg
+
     from benchbox.platforms.postgresql import PostgreSQLAdapter
 
     data_dir, tpchavoc, tpch = _generate_tpch(scale_factor, Path(output_dir))
@@ -250,7 +256,10 @@ def postgres_with_tpch(
     }
     adapter = PostgreSQLAdapter(**config)
     adapter.skip_database_management = True
-    connection = adapter.create_connection()
+    try:
+        connection = adapter.create_connection()
+    except psycopg.OperationalError as exc:
+        raise PostgresUnreachableError(str(exc)) from exc
 
     try:
         adapter.create_schema(tpchavoc, connection)
@@ -265,16 +274,13 @@ def postgres_with_tpch(
             connection.execute(index_sql)
         connection.execute("ANALYZE")
         yield connection, tpchavoc, tpch
-    except BaseException:
+    finally:
         try:
             _drop_postgres_schema(connection, schema)
         except Exception as exc:
             logging.getLogger(__name__).warning(f"Could not drop PostgreSQL schema {schema}: {exc}")
-        raise
-    else:
-        _drop_postgres_schema(connection, schema)
-    finally:
-        connection.close()
+        finally:
+            connection.close()
 
 
 def _drop_postgres_schema(connection: Any, schema: str) -> None:
@@ -479,13 +485,11 @@ def find_postgres_divergences(
 def run_postgres_sample() -> int:
     import tempfile
 
-    import psycopg
-
     try:
         with tempfile.TemporaryDirectory() as tmp:
             with postgres_with_tpch(EQUIVALENCE_SCALE, tmp) as (connection, tpchavoc, tpch):
                 divergences = find_postgres_divergences(connection, tpchavoc, tpch)
-    except psycopg.OperationalError as exc:
+    except PostgresUnreachableError as exc:
         print(f"PostgreSQL equivalence sample SKIPPED - could not connect to PostgreSQL: {exc}")
         return 0
 

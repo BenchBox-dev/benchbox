@@ -534,6 +534,13 @@ class ConnectionLifecycleMixin:
         self.benchmark_instance = benchmark
         try:
             self.write_database_marker(connection)
+            unmarked_mode = getattr(self, "table_mode", "native") == "external" or getattr(
+                self, "skip_database_management", False
+            )
+            if unmarked_mode and not (self.dry_run or getattr(self, "dry_run_mode", False)):
+                existing = {name.lower() for name in self._get_existing_tables(connection)}
+                for table_name in self._tables_of_this_benchmark(existing):
+                    self.require_ownership_to_drop(connection, table_name, existing)
         finally:
             self.benchmark_instance = previous
 

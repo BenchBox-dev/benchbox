@@ -113,11 +113,13 @@ def test_questdb_populates_one_statement_at_a_time(wp):
     ]
 
 
-def test_questdb_staging_manifest_is_cleared_with_truncate(wp):
+def test_questdb_staging_manifest_is_only_appended_to(wp):
     wp._setup_dialect = "questdb"
     connection = Mock()
-    wp._delete_staging_manifest_entry(connection, "Write Primitives")
-    connection.execute.assert_called_once_with('TRUNCATE TABLE "benchbox_staging_manifest_v3"')
+    connection.execute.return_value = SimpleNamespace(platform_result=None)
+    wp._record_staging_manifest(connection, "digest")
+    statements = [call.args[0] for call in connection.execute.call_args_list]
+    assert [sql.split()[0] for sql in statements] == ["CREATE", "INSERT"]
 
 
 def test_other_dialects_delete_the_manifest_row(wp):

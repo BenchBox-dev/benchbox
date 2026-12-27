@@ -370,17 +370,34 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
 
     def _delete_staging_manifest_entry(self, connection: DatabaseConnection, benchmark_id: str) -> Any:
         quoted_table = self._quote_identifier(self._STAGING_MANIFEST_TABLE)
-        if (getattr(self, "_setup_dialect", None) or "").lower() == "questdb":
-            return connection.execute(f"TRUNCATE TABLE {quoted_table}")
         return connection.execute(f"DELETE FROM {quoted_table} WHERE benchmark = '{_sql_escape(benchmark_id)}'")
 
+    def _keeps_manifest_history(self) -> bool:
+        return (getattr(self, "_setup_dialect", None) or "").lower() == "questdb"
+
+    def _newest_manifest_row(self, connection: DatabaseConnection) -> tuple[Any, ...] | None:
+        if not self._staging_table_present(connection, self._STAGING_MANIFEST_TABLE):
+            return None
+        benchmark_id, _scale, _spec = self._staging_provenance_key()
+        cursor = connection.execute(
+            "SELECT scale, spec_version, source_digest FROM "
+            f"{self._quote_identifier(self._STAGING_MANIFEST_TABLE)} "
+            f"WHERE benchmark = '{_sql_escape(benchmark_id)}' ORDER BY created_at DESC LIMIT 1"
+        )
+        if (error := failed_platform_error(cursor)) is not None:
+            raise RuntimeError(f"Failed to read the staging manifest: {error}")
+        row = cursor.fetchone()
+        return tuple(row) if row else None
+
     def _staging_ownership_recorded(self, connection: DatabaseConnection) -> bool:
+        if self._keeps_manifest_history() and (row := self._newest_manifest_row(connection)) is not None:
+            return row[2] != "released"
         if any(self._legacy_manifest_rows(connection, legacy)[0] for legacy in self._LEGACY_STAGING_MANIFEST_TABLES):
             return True
         if not self._table_exists(connection, self._STAGING_MANIFEST_TABLE):
             return False
-        if (getattr(self, "_setup_dialect", None) or "").lower() == "questdb":
-            return True
+        if self._keeps_manifest_history():
+            return False
         benchmark_id, _scale, _spec = self._staging_provenance_key()
         quoted_table = self._quote_identifier(self._STAGING_MANIFEST_TABLE)
         try:
@@ -442,7 +459,9 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
             self.log_verbose(f"Keeping the staging manifest entry: {e}")
             return
         self._drop_legacy_staging_manifests(connection)
-        if self._table_exists(connection, self._STAGING_MANIFEST_TABLE):
+        if self._keeps_manifest_history():
+            self._record_staging_manifest(connection, "released")
+        elif self._table_exists(connection, self._STAGING_MANIFEST_TABLE):
             self._invalidate_staging_manifest(connection)
 
     def _prepare_staging_tables(
@@ -471,11 +490,12 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
 
         self._ensure_staging_manifest_table(connection)
 
-        res2 = self._delete_staging_manifest_entry(connection, benchmark_id)
-        if (err := failed_platform_error(res2)) is not None:
-            raise RuntimeError(f"Failed to delete previous staging manifest entry: {err}")
+        if not self._keeps_manifest_history():
+            res2 = self._delete_staging_manifest_entry(connection, benchmark_id)
+            if (err := failed_platform_error(res2)) is not None:
+                raise RuntimeError(f"Failed to delete previous staging manifest entry: {err}")
 
-        created_at = datetime.now(timezone.utc).isoformat()
+        created_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")
         res3 = connection.execute(
             f"INSERT INTO {quoted_table} (benchmark, scale, spec_version, source_digest, created_at) VALUES "
             f"('{_sql_escape(benchmark_id)}', '{_sql_escape(scale)}', '{_sql_escape(spec_version)}', "
@@ -496,6 +516,8 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         source_digest = self._staging_source_digest(connection, source_tables)
         quoted_table = self._quote_identifier(self._STAGING_MANIFEST_TABLE)
         try:
+            if self._keeps_manifest_history():
+                return self._newest_manifest_row(connection) == (scale, spec_version, source_digest)
             if not self._table_exists(connection, self._STAGING_MANIFEST_TABLE):
                 return False
             query = (
