@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 engine = sys.argv[1]
-null_safe = "" if engine in ("starrocks", "doris") else ', "partition_null_safe": False'
+null_safe = "" if engine in ("starrocks", "doris", "pyspark") else ', "partition_null_safe": False'
 columns = '{"DailyMarketRaw": {"dm_date": "DATE"}, "DimDate": {"DateValue": "DATE"}}'
 rule = f'\n        ("calendar_range_extremes_to_month_blocks", {{"columns": {columns}{null_safe}}}),'
 profile = Path("benchbox/sql_compat/rules/query_adapter") / f"{engine}_tpcdi_rewrites.py"
