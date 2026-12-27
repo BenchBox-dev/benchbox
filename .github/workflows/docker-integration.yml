@@ -372,13 +372,13 @@ jobs:
           docker compose -f docker/postgresql/docker-compose.yml down -v
           docker compose -f docker/postgresql/docker-compose.yml -f docker/postgresql/docker-compose.pgvector.yml up -d --wait
 
-      - name: Run pgvector width limit tests without skips
+      - name: Run pgvector tests without skips
         run: |
           set -o pipefail
           uv run -- python -m pytest tests/integration/platforms/test_pgvector_width_limits_live.py \
             -m "live_postgresql" -rs --tb=short -v -p no:cacheprovider \
             | tee /tmp/pgvector_output.txt
-          if ! grep -Eq '2 passed' /tmp/pgvector_output.txt; then exit 1; fi
+          if ! grep -Eq '3 passed' /tmp/pgvector_output.txt; then exit 1; fi
 
       - name: Tear down compose stack
         if: always()

@@ -32,16 +32,26 @@ _COLUMN_TUNING_TYPE_VALUES = frozenset(
 
 _RUN_SCOPED_OPTIMIZATIONS = frozenset({"spark", "hnsw_settings"})
 _PLATFORM_KEY_ALIASES = {
+    "apache_doris": "doris",
     "azure_synapse": "synapse",
     "fabric_warehouse": "fabric_dw",
 }
 
 _TSQL_PLATFORMS = frozenset({"synapse", "fabric_dw"})
+_TRUNCATE_ONLY_PLATFORMS = frozenset({"starrocks", "spark", "pyspark", "pyspark_sql", "lakesail", "velox"})
 
 _CLICKHOUSE_METADATA_OPTIONS: dict[str, Any] = {
     "type_map": {"VARCHAR": "VARCHAR", "INT": "INTEGER", "TIMESTAMP": "TIMESTAMP"},
     "default_layout": {"engine": "MergeTree()", "sort_by": ("table_name", "tuning_type")},
 }
+_METADATA_COLUMNS = """
+            table_name VARCHAR(255) NOT NULL,
+            tuning_type VARCHAR(50) NOT NULL,
+            column_name VARCHAR(255) NOT NULL,
+            column_order INTEGER NOT NULL,
+            configuration_hash VARCHAR(64) NOT NULL,
+            created_at TIMESTAMP NOT NULL,
+            platform VARCHAR(50) NOT NULL"""
 _METADATA_DDL_TARGETS: dict[str, tuple[str, dict[str, Any]]] = {
     "bigquery": (
         "bigquery",
@@ -50,9 +60,23 @@ _METADATA_DDL_TARGETS: dict[str, tuple[str, dict[str, Any]]] = {
             "drop_type_parameters": {"STRING"},
         },
     ),
+    "presto": ("presto", {"strip_not_null": True}),
     "synapse": ("tsql", {}),
     "fabric_dw": ("tsql", {}),
     "snowflake": ("snowflake", {"type_map": {"INT": "INTEGER", "TIMESTAMP": "TIMESTAMP_NTZ"}}),
+    "doris": (
+        "doris",
+        {
+            "default_layout": {
+                "key_model": "duplicate",
+                "key_columns": ["table_name", "tuning_type"],
+                "distribution": "hash",
+                "distribute_by": ["table_name"],
+                "buckets": 1,
+                "properties": {"replication_num": "1"},
+            }
+        },
+    ),
     "clickhouse": ("clickhouse", _CLICKHOUSE_METADATA_OPTIONS),
     "clickhouse_local": ("clickhouse", _CLICKHOUSE_METADATA_OPTIONS),
     "clickhouse_server": ("clickhouse", _CLICKHOUSE_METADATA_OPTIONS),
@@ -194,9 +218,11 @@ class TuningMetadataManager:
     _TUNING_TYPE_TABLE_ATTRIBUTES_HASH = "table_attributes_hash"
     _TUNING_TYPE_RUN_KIND = "run_kind"
     _TUNED_RUN_VALUE = "tuned"
+    _TUNING_TYPE_TUNED_TABLE = "tuned_table"
     _REFRESH_STATE_TABLE = "__benchbox_refresh_state__"
     _TUNING_TYPE_REFRESH_STATE = "refresh_state"
     _REFRESHED_VALUE = "refreshed"
+    _ANY_TABLE_REFRESHED = "refresh_state"
 
     _METADATA_SCHEMA_VERSION = 3
 
@@ -374,7 +400,7 @@ class TuningMetadataManager:
             platform = self._platform_key()
             created_at = datetime.now()
             records = self._build_section_marker_records(unified_config, platform, created_at)
-            records.append(self._build_run_kind_record(created_at))
+            records.extend(self._build_tuned_run_records(self._settings_fingerprint(unified_config), created_at))
             self._batch_insert_records(records)
             self.marker_save_failed = False
             return True
@@ -387,22 +413,58 @@ class TuningMetadataManager:
         try:
             if not self.create_metadata_table():
                 return False
-            self._batch_insert_records([self._build_run_kind_record(datetime.now())])
+            self._name_tables_tuned_by_an_earlier_version()
+            self._batch_insert_records(self._build_tuned_run_records(self._TUNED_RUN_VALUE, datetime.now()))
             return True
         except Exception as e:
             self.logger.error(f"Failed to write tuned-run marker: {e}")
             return False
 
-    def _build_run_kind_record(self, created_at: datetime) -> "TuningMetadata":
-        return TuningMetadata(
-            table_name=self._SECTION_MARKER_TABLE,
-            tuning_type=self._TUNING_TYPE_RUN_KIND,
-            column_name="run_kind",
-            column_order=0,
-            configuration_hash=self._TUNED_RUN_VALUE,
-            created_at=created_at,
-            platform=self._platform_key(),
+    def _build_tuned_run_records(self, settings: str, created_at: datetime) -> list["TuningMetadata"]:
+        marks = [(self._TUNING_TYPE_RUN_KIND, "run_kind", self._TUNED_RUN_VALUE)]
+        marks.extend((self._TUNING_TYPE_TUNED_TABLE, table, settings) for table in sorted(self._benchmark_tables()))
+        return [
+            TuningMetadata(
+                table_name=self._SECTION_MARKER_TABLE,
+                tuning_type=tuning_type,
+                column_name=name,
+                column_order=0,
+                configuration_hash=value,
+                created_at=created_at,
+                platform=self._platform_key(),
+            )
+            for tuning_type, name, value in marks
+        ]
+
+    def _settings_fingerprint(self, unified_config: UnifiedTuningConfiguration) -> str:
+        sections = self._build_section_marker_records(unified_config, self._platform_key(), datetime.now())
+        settings = {record.tuning_type: record.configuration_hash for record in sections}
+        settings["tables"] = self._as_benchmark_tunings(unified_config).get_configuration_hash()
+        return self._hash_section(settings)
+
+    def _tuned_tables(self) -> dict[str, str]:
+        query_sql = (
+            f"SELECT column_name, configuration_hash, created_at FROM {self._metadata_table_name} "
+            f"WHERE table_name = '{self._SECTION_MARKER_TABLE}' "
+            f"AND tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}'"
         )
+        latest: dict[str, tuple[str, set[str]]] = {}
+        with self._managed_connection() as conn:
+            for table, settings, created_at in self._fetch_all(conn, query_sql):
+                name, written = str(table).lower(), str(created_at)
+                if name not in latest or written > latest[name][0]:
+                    latest[name] = (written, set())
+                if written == latest[name][0]:
+                    latest[name][1].add(settings)
+        saved = {table: settings - {self._TUNED_RUN_VALUE} for table, (_, settings) in latest.items()}
+        return {
+            table: next(iter(settings)) if len(settings) == 1 else self._TUNED_RUN_VALUE
+            for table, settings in saved.items()
+        }
+
+    def tuned_records_apply_to_this_benchmark(self) -> bool:
+        tuned_tables, tables = self._tuned_tables(), self._benchmark_tables()
+        return not tuned_tables or not tables or not tables.isdisjoint(tuned_tables)
 
     def has_tuned_run_marker(self) -> bool:
         try:
@@ -422,28 +484,40 @@ class TuningMetadataManager:
     def write_refresh_marker(self) -> bool:
         if not self.create_metadata_table():
             return False
-        if self.has_refresh_marker():
+        refreshed = self._refreshed_tables()
+        if self._ANY_TABLE_REFRESHED in refreshed:
             return True
-        self._batch_insert_records(
-            [
-                TuningMetadata(
-                    table_name=self._REFRESH_STATE_TABLE,
-                    tuning_type=self._TUNING_TYPE_REFRESH_STATE,
-                    column_name="refresh_state",
-                    column_order=0,
-                    configuration_hash=self._REFRESHED_VALUE,
-                    created_at=datetime.now(),
-                    platform=self._platform_key(),
-                )
-            ]
-        )
+        created_at = datetime.now()
+        records = [
+            TuningMetadata(
+                table_name=self._REFRESH_STATE_TABLE,
+                tuning_type=self._TUNING_TYPE_REFRESH_STATE,
+                column_name=table,
+                column_order=0,
+                configuration_hash=self._REFRESHED_VALUE,
+                created_at=created_at,
+                platform=self._platform_key(),
+            )
+            for table in sorted((self._benchmark_tables() or {self._ANY_TABLE_REFRESHED}) - refreshed)
+        ]
+        if records:
+            self._batch_insert_records(records)
         self._table_exists = True
         return True
+
+    def _benchmark_tables(self) -> set[str]:
+        from benchbox.core.validation.expected_tables import created_table_names
+
+        current_benchmark = getattr(self.platform_adapter, "_current_benchmark", None)
+        return created_table_names(current_benchmark()) if callable(current_benchmark) else set()
 
     def clear_refresh_marker(self) -> bool:
         if not self._table_exists_check():
             return True
         delete_sql = f"DELETE FROM {self._metadata_table_name} WHERE table_name = '{self._REFRESH_STATE_TABLE}'"
+        if tables := self._benchmark_tables():
+            names = ", ".join(self._format_literal(table) for table in sorted({*tables, self._ANY_TABLE_REFRESHED}))
+            delete_sql += f" AND column_name IN ({names})"
         with self._managed_connection() as conn:
             self._execute_sql(conn, delete_sql)
             commit = getattr(conn, "commit", None)
@@ -451,21 +525,74 @@ class TuningMetadataManager:
                 commit()
         return True
 
+    def _names_sql(self, tables: set[str]) -> str:
+        return " UNION ALL ".join(f"SELECT {self._format_literal(table)} AS name" for table in sorted(tables))
+
+    def _name_tuned_tables_sql(self, qualified_name: str, kept: str) -> str:
+        return (
+            f"INSERT INTO {qualified_name} "
+            f"SELECT '{self._SECTION_MARKER_TABLE}', '{self._TUNING_TYPE_TUNED_TABLE}', kept.name, 0, "
+            f"'{self._TUNED_RUN_VALUE}', state.created_at, state.platform FROM ("
+            f"SELECT MIN(created_at) AS created_at, MIN(platform) AS platform, "
+            f"SUM(CASE WHEN tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' THEN 1 ELSE 0 END) AS tuned_rows FROM {qualified_name} "
+            f"WHERE table_name <> '{self._REFRESH_STATE_TABLE}' "
+            f") state CROSS JOIN ({kept}) kept WHERE state.tuned_rows = 0"
+        )
+
+    def _name_tables_tuned_by_an_earlier_version(self) -> None:
+        if getattr(self.platform_adapter, "resets_tables_in_place", False) is not True:
+            return
+        if not self._benchmark_tables() or self._tuned_tables():
+            return
+        if self.load_tunings() is None:
+            if self.last_load_error:
+                raise RuntimeError(f"Could not read the tuning records: {self.last_load_error}")
+            return
+        with self._managed_connection() as conn:
+            others = self.platform_adapter._unrelated_tables(set(self.platform_adapter._get_existing_tables(conn)))
+            if others:
+                self._execute_sql(conn, self._name_tuned_tables_sql(self._metadata_table_name, self._names_sql(others)))
+
+    def forget_tunings_statements(
+        self, qualified_name: str, reset_tables: set[str], kept_tables: set[str]
+    ) -> list[str]:
+        kept = self._names_sql(kept_tables)
+        name_the_refreshed_tables = (
+            f"INSERT INTO {qualified_name} "
+            "SELECT state.table_name, state.tuning_type, kept.name, state.column_order, state.configuration_hash, "
+            f"state.created_at, state.platform FROM {qualified_name} state CROSS JOIN ({kept}) kept "
+            f"WHERE state.table_name = '{self._REFRESH_STATE_TABLE}' "
+            f"AND state.column_name = '{self._ANY_TABLE_REFRESHED}'"
+        )
+        reset = ", ".join(self._format_literal(table) for table in sorted({*reset_tables, self._ANY_TABLE_REFRESHED}))
+        forget = (
+            f"DELETE FROM {qualified_name} WHERE NOT ("
+            f"tuning_type IN ('{self._TUNING_TYPE_REFRESH_STATE}', '{self._TUNING_TYPE_TUNED_TABLE}') "
+            f"AND column_name NOT IN ({reset}))"
+        )
+        return [name_the_refreshed_tables, self._name_tuned_tables_sql(qualified_name, kept), forget]
+
     def has_refresh_marker(self) -> bool:
+        refreshed = self._refreshed_tables()
+        if not refreshed or self._ANY_TABLE_REFRESHED in refreshed:
+            return bool(refreshed)
+        tables = self._benchmark_tables()
+        return not tables or not refreshed.isdisjoint(tables)
+
+    def _refreshed_tables(self) -> set[str]:
         self.last_load_error = None
         if not self._table_exists_check():
             if self.last_load_error:
                 raise RuntimeError(f"Could not read the refresh marker: {self.last_load_error}")
-            return False
-        query_sql = self._first_row_query(
-            "SELECT configuration_hash FROM "
-            f"{self._metadata_table_name} "
+            return set()
+        query_sql = (
+            f"SELECT column_name FROM {self._metadata_table_name} "
             f"WHERE table_name = '{self._REFRESH_STATE_TABLE}' "
-            f"AND tuning_type = '{self._TUNING_TYPE_REFRESH_STATE}'"
+            f"AND tuning_type = '{self._TUNING_TYPE_REFRESH_STATE}' "
+            f"AND configuration_hash = '{self._REFRESHED_VALUE}'"
         )
         with self._managed_connection() as conn:
-            row = self._fetch_one(conn, query_sql)
-        return row is not None and _first_column(row) == self._REFRESHED_VALUE
+            return {str(_first_column(row)).lower() for row in self._fetch_all(conn, query_sql)}
 
     def _load_section_markers(self) -> dict[str, str]:
         if not self._table_exists_check():
@@ -480,6 +607,20 @@ class TuningMetadataManager:
             rows = self._fetch_all(conn, query_sql)
 
         return dict(rows)
+
+    def _saved_settings_cover_this_benchmark(self, unified_config: UnifiedTuningConfiguration) -> bool:
+        tables = self._benchmark_tables()
+        if not tables:
+            return True
+        if tuned_tables := self._tuned_tables():
+            settings = self._settings_fingerprint(unified_config)
+            return all(tuned_tables.get(table) == settings for table in tables)
+        if self._load_section_markers().keys() == {self._TUNING_TYPE_RUN_KIND}:
+            return False
+        if getattr(self.platform_adapter, "resets_tables_in_place", False) is not True:
+            return True
+        with self._managed_connection() as conn:
+            return not self.platform_adapter._unrelated_tables(set(self.platform_adapter._get_existing_tables(conn)))
 
     def _compare_section_hashes(
         self, unified_config: UnifiedTuningConfiguration, result: MetadataValidationResult
@@ -592,12 +733,8 @@ class TuningMetadataManager:
             return False
 
         try:
-            create_sql = self._get_create_table_sql()
-
             self.logger.info(f"Creating tuning metadata table: {self._metadata_table_name}")
-
-            with self._managed_connection() as conn:
-                self._execute_sql(conn, create_sql)
+            self._create_table(self._get_create_table_sql())
         except Exception as e:
             self.logger.error(f"Failed to create metadata table: {e}")
             return False
@@ -613,21 +750,22 @@ class TuningMetadataManager:
                 self.logger.warning(f"Failed to create tuning metadata index (non-fatal): {e}")
         return True
 
-    def _get_create_table_sql(self) -> str:
-        platform = self._platform_key()
+    def create_marker_table(self, name: str) -> None:
+        _, options = _METADATA_DDL_TARGETS.get(self._platform_key(), ("", {}))
+        null = " NOT NULL" if "default_layout" in options else ""
+        columns = f"table_name VARCHAR(255){null}, tuning_type VARCHAR(50){null}"
+        self._create_table(self._get_create_table_sql(name, columns))
 
+    def _create_table(self, create_sql: str) -> None:
+        with self._managed_connection() as conn:
+            self._execute_sql(conn, create_sql)
+
+    def _get_create_table_sql(self, name: Optional[str] = None, columns: str = _METADATA_COLUMNS) -> str:
         base_sql = f"""
-        CREATE TABLE IF NOT EXISTS {self._metadata_table_name} (
-            table_name VARCHAR(255) NOT NULL,
-            tuning_type VARCHAR(50) NOT NULL,
-            column_name VARCHAR(255) NOT NULL,
-            column_order INTEGER NOT NULL,
-            configuration_hash VARCHAR(64) NOT NULL,
-            created_at TIMESTAMP NOT NULL,
-            platform VARCHAR(50) NOT NULL
+        CREATE TABLE IF NOT EXISTS {name or self._metadata_table_name} ({columns}
         )"""
 
-        target = _METADATA_DDL_TARGETS.get(platform)
+        target = _METADATA_DDL_TARGETS.get(self._platform_key())
         if target is None:
             return base_sql
         dialect, options = target
@@ -662,6 +800,7 @@ class TuningMetadataManager:
             if not self.create_metadata_table():
                 return False
 
+            self._name_tables_tuned_by_an_earlier_version()
             self.clear_tunings(benchmark_tunings.benchmark_name)
 
             config_hash = benchmark_tunings.get_configuration_hash()
@@ -751,6 +890,10 @@ class TuningMetadataManager:
             result = self.validate_tunings(self._as_benchmark_tunings(unified_config))
             if self._table_exists_check():
                 self._compare_section_hashes(unified_config, result)
+                if result.is_valid and not self._saved_settings_cover_this_benchmark(unified_config):
+                    result.add_error(
+                        "The saved tuning settings do not cover this benchmark's tables; database reuse is unsafe"
+                    )
             return result
         except Exception as e:
             result = MetadataValidationResult(is_valid=False)
@@ -776,24 +919,21 @@ class TuningMetadataManager:
 
         with self._managed_connection() as conn:
             if not hasattr(conn, "cursor"):
-                for record in records:
-                    params = [
-                        record.table_name,
-                        record.tuning_type,
-                        record.column_name,
-                        record.column_order,
-                        record.configuration_hash,
-                        record.created_at,
-                        record.platform,
-                    ]
-                    values = ", ".join(self._format_literal(value) for value in params)
-                    insert_sql = f"""
+                timestamp = "TIMESTAMP " if self._is_spark_session(conn) else ""
+                rows = ", ".join(
+                    f"({self._format_literal(record.table_name)}, {self._format_literal(record.tuning_type)}, "
+                    f"{self._format_literal(record.column_name)}, {self._format_literal(record.column_order)}, "
+                    f"{self._format_literal(record.configuration_hash)}, "
+                    f"{timestamp}{self._format_literal(record.created_at)}, {self._format_literal(record.platform)})"
+                    for record in records
+                )
+                insert_sql = f"""
         INSERT INTO {self._metadata_table_name}
         (table_name, tuning_type, column_name, column_order,
          configuration_hash, created_at, platform)
-        VALUES ({values})
+        VALUES {rows}
         """
-                    self._execute_sql(conn, insert_sql)
+                self._execute_sql(conn, insert_sql)
                 return
             mark = _insert_value_mark(conn)
             insert_sql = f"""
@@ -1007,13 +1147,15 @@ class TuningMetadataManager:
             if not self._table_exists_check():
                 return True
 
-            if self._platform_key() in _TSQL_PLATFORMS:
-                delete_sql = f"DELETE FROM {self._metadata_table_name}"
-            elif self._platform_key() == "starrocks":
-                delete_sql = f"TRUNCATE TABLE {self._metadata_table_name}"
-            else:
-                delete_sql = f"DELETE FROM {self._metadata_table_name} WHERE TRUE"
+            delete_sql = f"DELETE FROM {self._metadata_table_name} WHERE table_name <> '{self._REFRESH_STATE_TABLE}'"
+            if tables := self._benchmark_tables():
+                names = ", ".join(self._format_literal(table) for table in sorted(tables))
+                delete_sql += (
+                    f" AND NOT (tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' AND column_name NOT IN ({names}))"
+                )
             with self._managed_connection() as conn:
+                if self._platform_key() in _TRUNCATE_ONLY_PLATFORMS:
+                    delete_sql = f"TRUNCATE TABLE {self._metadata_table_name}"
                 self._execute_sql(conn, delete_sql)
 
             self.logger.info("Cleared tuning metadata")
@@ -1090,47 +1232,36 @@ class TuningMetadataManager:
             return qualify(sql)
         return sql
 
+    @staticmethod
+    def _is_spark_session(connection: Any) -> bool:
+        return hasattr(connection, "sql") and not any(
+            hasattr(connection, name) for name in ("cursor", "execute", "query", "exec")
+        )
+
     def _fetch_all(self, connection, sql: str) -> list[tuple]:
-        if not hasattr(connection, "cursor") and hasattr(connection, "execute"):
-            res = connection.execute(sql)
-            if (err := failed_platform_error(res)) is not None:
+        if hasattr(connection, "cursor"):
+            return self._run_on_cursor(connection, sql).fetchall()
+        if hasattr(connection, "execute"):
+            result = connection.execute(sql)
+            if (err := failed_platform_error(result)) is not None:
                 raise RuntimeError(f"Tuning metadata query failed: {err}")
-            return list(res)
-
-        if not hasattr(connection, "cursor"):
-            query_fn = getattr(connection, "query", None)
-            if callable(query_fn):
-                return list(query_fn(self._qualify_metadata_read_sql(sql)).result())
-            fetch_rows = getattr(self.platform_adapter, "fetch_rows", None)
-            if callable(fetch_rows):
-                return fetch_rows(connection, sql)
-
-        cursor = connection.cursor()
-        cursor.execute(sql)
-        if (err := failed_platform_error(cursor)) is not None:
-            raise RuntimeError(f"Tuning metadata query failed: {err}")
-        return cursor.fetchall()
+            return result.fetchall() if hasattr(result, "fetchall") else list(result)
+        if callable(query := getattr(connection, "query", None)):
+            return list(query(self._qualify_metadata_read_sql(sql)).result())
+        if self._is_spark_session(connection):
+            return [tuple(row) for row in connection.sql(sql).collect()]
+        if callable(fetch_rows := getattr(self.platform_adapter, "fetch_rows", None)):
+            return fetch_rows(connection, sql)
+        raise TypeError(f"Cannot read tuning metadata through a {type(connection).__name__}")
 
     def _fetch_one(self, connection, sql: str) -> Optional[tuple]:
-        if not hasattr(connection, "cursor") and hasattr(connection, "execute"):
-            res = connection.execute(sql)
-            if (err := failed_platform_error(res)) is not None:
-                raise RuntimeError(f"Tuning metadata query failed: {err}")
-            rows = list(res)
-            return rows[0] if rows else None
+        if hasattr(connection, "cursor"):
+            return self._run_on_cursor(connection, sql).fetchone()
+        return next(iter(self._fetch_all(connection, sql)), None)
 
-        if not hasattr(connection, "cursor"):
-            query_fn = getattr(connection, "query", None)
-            if callable(query_fn):
-                rows = list(query_fn(self._qualify_metadata_read_sql(sql)).result())
-                return rows[0] if rows else None
-            fetch_rows = getattr(self.platform_adapter, "fetch_rows", None)
-            if callable(fetch_rows):
-                rows = fetch_rows(connection, sql)
-                return rows[0] if rows else None
-
+    def _run_on_cursor(self, connection, sql: str) -> Any:
         cursor = connection.cursor()
         cursor.execute(sql)
         if (err := failed_platform_error(cursor)) is not None:
             raise RuntimeError(f"Tuning metadata query failed: {err}")
-        return cursor.fetchone()
+        return cursor
