@@ -71057,18 +71057,13 @@
       "title": "Probe tpchavoc 2_v2 unskip on Snowflake"
     },
     "tpchavoc-bigquery-1v7-republish-20261225": {
-      "claim": {
-        "expires_at": "2026-12-28T02:16:28Z",
-        "generation": "1e80648ff9cd49f2925862416004986e",
-        "renewals": 3,
-        "worker": "tpchavoc-bigquery-rerun"
-      },
+      "claim": null,
       "needs": [
         "tpchavoc-1v7-two-stage-20261226",
         "force-recreate-ignored-by-server-adapters-20261226"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "dropped",
       "title": "Rerun and publish the three BigQuery TPC-Havoc results so they include 1_v7"
     },
     "tpchavoc-bigquery-corpus-1v7-refresh-20261223": {

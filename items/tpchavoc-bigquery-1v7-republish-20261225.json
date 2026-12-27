@@ -19,6 +19,7 @@
     }
   ],
   "description": "## Problem\nThe published BigQuery TPC-Havoc results at SF 0.1 (143d6f5e), SF 1 (53fc08cb) and SF 10 (ad5f29c8) were run while 1_v7 was skipped. #5224 removed that skip. All three also carry the known defect defective-macdbgen-addresses.\n\n## Outcome\nComplete results at the three scales, run on released or develop code, published through the normal corpus route.\n\n## Steps\n1. Confirm the generated data is canonical (no macdbgen defect) and that the plan includes 1_v7, without any BigQuery query.\n2. Run SF 0.1 with the same settings as before (power phase, 3 iterations, same tuning and location). Check it, then SF 1, then SF 10.\n3. Validate each bundle with scripts/validate_submission.py and publish all three in one PR. Handle the old bundles as results-data/CORPUS_NOTES.md and the corpus docs require.\n\n## Decision gates\n- Total spend cap USD 20 across all attempts, counted from bytes billed. Last time: 0.20 + 1.29 + 12.77 = 14.25. Before each scale, continue only if spent so far plus 1.2 times that scale's last cost stays under the cap.\n- SF 0.1 has a failed query, lacks 1_v7, or carries a data defect: stop, do not start SF 1.\n- At most 2 attempts per scale, 6 hours per run.\n- The new result is over 25% slower or faster than the old one: publish nothing until the cause is known.\n\n## Guardrails\n- Use the existing BigQuery project and location. Never print credentials. Drop only datasets these runs created, and confirm they are gone.\n- Never edit a bundle by hand or remove a known-defect flag without evidence.\n- Follow BenchBox AGENTS.md: linked worktree from make worktree-create, commit as Joe Harris <joeharris76@gmail.com>, stage named paths only. Publish through make pr-preflight or make cloud-handoff, then make pr-arm on green required CI and hosted SHIP at the exact head. Never bypass a check, skip a test or post a stand-in review. Report only observed results and name anything not run.",
+  "drop_reason": "Duplicate of tpchavoc-bigquery-republish-20261226, which carries its cost cap, steps and publishing rules. The owner agreed on 2026-12-27 to merge the two items.",
   "sessions": [
     {
       "actor": "sqlglot-fork-maintenance",
@@ -102,6 +103,15 @@
       "generation": "1e80648ff9cd49f2925862416004986e",
       "op": "take",
       "op_id": "2ffeefee3b36414db09562f49c583788",
+      "session_id": "0518f47484eb49fdacdd4814564bb6be"
+    },
+    {
+      "actor": "tpchavoc-bigquery-rerun",
+      "at": "2026-12-27T02:16:37Z",
+      "client": "omp-coding-agent",
+      "generation": "1e80648ff9cd49f2925862416004986e",
+      "op": "drop",
+      "op_id": "db50040540534cd69a0bbaaaf7d521bf",
       "session_id": "0518f47484eb49fdacdd4814564bb6be"
     }
   ]
