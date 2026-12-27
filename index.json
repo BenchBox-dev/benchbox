@@ -70111,10 +70111,15 @@
       "title": "Rank TPC-DI at every standard scale again and correct the decision record and README"
     },
     "tpcdi-review-a-ci-cost-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T23:00:42Z",
+        "generation": "df8d7154093f4370b3fd76b3dd7b09ae",
+        "renewals": 0,
+        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI CI: compare against the tested merge parent and run only the engines a change affects"
     },
     "tpcdi-review-b-evidence-20261226": {
