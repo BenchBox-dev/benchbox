@@ -4,6 +4,7 @@
     "run-safety.md states both facts.",
     "Velox is shown to keep its live session during validation, or is fixed with a test that fails before."
   ],
+  "context": "2026-12-27, not settled without a server: do Citus shards, Redshift automatic materialized views (auto_mv) or CedarDB hash partitions show up as unrelated objects after a tuned load? ParadeDB's spatial_ref_sys fix was proven on PostgreSQL with an extension-owned table, not on the ParadeDB image.",
   "description": "Non-blocking points from the reviews of the forced-run fix. (1) Presto: drop_database skips a table whose name fails _validate_identifier, so with drop_unrelated_tables=true the tuning records are dropped before the schema drop fails; raise before any drop instead. (2) docs/operations/run-safety.md: say that a forced run treats Write Primitives names (orders_view, test_*) as BenchBox objects for all TPC-H based benchmarks, and that ./datafusion_working, the Python API default, is shared by all benchmarks and scales. (3) velox.py closes validation connections the way LakeSail did; read only, not proven: check whether an ordinary reuse check stops the live session, and if so reuse SparkLikeAdapterMixin session borrowing. (4) ClickHouse Local: the list of known .chdb top-level entries is fixed; a new chDB version could cause a false refusal, so test it when chDB is upgraded. Guardrails: a forced run must still refuse unrelated data; no skipped or loosened tests; new tests in the medium tier.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "0f67c73003184c04b1bae8c98f1b1a45",
+      "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T10:52:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "46baabad4fbf4f67a70c2fe36fff8e6c",
       "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
     }
   ]
