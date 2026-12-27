@@ -42230,6 +42230,15 @@
       "status": "open",
       "title": "Stop Fabric Warehouse, QuestDB and Snowpark Connect replacing a user's tables on every run"
     },
+    "exact-money-nyctaxi-20261227": {
+      "claim": null,
+      "needs": [
+        "dataframe-loads-native-parquet-decimal-20261212"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Store NYC Taxi fares, fees and tips as exact decimals"
+    },
     "exact-money-pandas-dask-modin-20261227": {
       "claim": null,
       "needs": [
