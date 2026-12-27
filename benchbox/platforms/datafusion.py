@@ -1208,11 +1208,11 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     ) -> int:
         import pyarrow as pa
 
-        file_size = file_path.stat().st_size if file_path.exists() else 0
         try:
-            compression = {"gzip": "gzip", "zstd": "zstd"}.get(detect_compression(file_path) or "", "detect")
-            with pa.input_stream(str(file_path), compression=compression) as source:
-                if file_size > _CSV_TO_PARQUET_STREAM_THRESHOLD:
+            file_size = file_path.stat().st_size
+            compression = detect_compression(file_path)
+            with pa.input_stream(str(file_path), compression=compression or "detect") as source:
+                if compression or file_size > _CSV_TO_PARQUET_STREAM_THRESHOLD:
                     self.log_verbose(
                         f"Streaming {file_path.name} ({file_size / (1024**3):.1f} GB) to Parquet for {table_name}"
                     )
@@ -1325,7 +1325,12 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         total_rows = 0
         try:
             for file_path, file_has_header in zip(file_paths, header_flags, strict=True):
-                with prepare_local_load_file(file_path, dialect=dialect, strip_trailing_delim=False) as load_path:
+                prepared = (
+                    prepare_local_load_file(file_path, dialect=dialect, strip_trailing_delim=False)
+                    if dialect.normalize_booleans or detect_compression(file_path) not in (None, "gzip", "zstd")
+                    else nullcontext(file_path)
+                )
+                with prepared as load_path:
                     total_rows += self._write_csv_file_to_parquet(
                         load_path,
                         parquet_file,
