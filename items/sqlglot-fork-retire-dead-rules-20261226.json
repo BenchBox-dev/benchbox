@@ -2,7 +2,7 @@
   "acceptance": [
     "No consumer remains and BenchBox passes on the resulting wheel."
   ],
-  "context": "2026-12-27: done locally, not published. No production or planned caller found in either repository or its open branches. BenchBox 142e42b3d0 (chore/drop-retired-rewrite-tests) must merge first: current tests require the four names. Fork b57c5db0fd (chore/retire-list-rewrites) removes the rules, about 1,650 lines, and the stale guide text; the Snowflake DOUBLE cast went with them. All 3,134 recorded translations match with the trimmed wheel. Service-engine jobs not run. Held until 0.6.1 is tagged.",
+  "context": "2026-12-27: done locally, not published. No production or planned caller found in either repository or its open branches. BenchBox 142e42b3d0 (chore/drop-retired-rewrite-tests) must merge first: current tests require the four names. Fork b57c5db0fd (chore/retire-list-rewrites) removes the rules, about 1,650 lines, and the stale guide text; the Snowflake DOUBLE cast went with them. All 3,134 recorded translations match with the trimmed wheel. Service-engine jobs not run. Held until 0.6.1 is tagged.\n\nRelease coordinator deferred retirement until after the confirmed BenchBox 0.6.1 cut. Keep the consumer-first order after .10 adoption; compare from the new base before publishing. No automatic authorization for a second fork release.",
   "description": "BenchBox production code no longer calls order_list_aggregates, reduce_list_aggregates, distinct_driver_to_derived_table or flatten_count_of_count. Remove BenchBox test use first, then the rules and the stale guide text at downstream/README.md. Keep the temporary-view helpers, statement_timestamp_naive, firebolt_functions and materialize_filtered_source. Guardrails: no skipped tests, loosened limits or bypassed checks; no live drops outside BenchBox-owned test databases.",
   "sessions": [
     {
@@ -20,6 +20,14 @@
       "op": "update",
       "op_id": "dc4dfff83675424a91ec6f7669c9c971",
       "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T19:48:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4acfb575f289465f800b51883650ba6d",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
 }
