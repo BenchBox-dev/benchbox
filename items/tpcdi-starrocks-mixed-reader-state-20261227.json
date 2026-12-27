@@ -4,7 +4,6 @@
     "Target the demonstrated cause, with a regression case; unchanged assertion passes against the pinned real engine across repeated concurrent publications, or affected results are explicitly disqualified pending owner decision.",
     "Record disposition, tests, release impact and merged correction if needed."
   ],
-  "blocked_reason": "Owner decision needed: how should StarRocks 4.1.8 TPC-DI support, SF3 ranking and publication be treated for v0.6.1 after the reproduced inconsistent aggregate, pending a verified remedy?",
   "context": "CI run 52143693894, job 161241448010 on PR #5472, head 552968593f7b9976b45049f0028c54ea026f3b68, checkout 84c9fdee6825cc5b6da5ecd1622c55b001ada7e7. StarRocks ghcr.io/benchbox-dev/starrocks:4.1.8@sha256:9e529a11d3cfa878cf95b025376bb7cce06db56a9e3854537a33a52c7af568a4. SQL: SELECT count(*), max(batchid) FROM factmarkethistory. Before (8784, 1), after (8796, 2), observed (8796, 1). The seven other table fingerprints were already at their after state. tests/integration/core/test_tpcdi_concurrent_reader_visibility.py:133, test_mysql_wire_reader_sees_each_step_only_before_or_after_a_table_exchange[starrocks]. The PR changes TPC-DS reference ranking, not TPC-DI. TPC-DI session agreed to investigate.\n\nThe failing fingerprint is one count/max statement on an independent autocommit reader. FactMarketHistory is a direct append (etl/incremental.py:61, staging.py:199, incremental/fact_market_history.sql:76–99), not one of the shadow overwrites. Adding 12 batch-2 rows cannot yield 8796 rows with max batch 1. Prior swap/overwrite stress does not cover this. Check the aggregate plan versus a scan and a row-level control on the same 8-bucket image. A metadata shortcut is a hypothesis only. The market-history experiment changes staging, not publication; completed warehouse equivalence does not prove concurrent visibility.\n\nRun 52143693894: StarRocks job 161253150400 (attempt 2) passed on the same 552968593f7b head as failed job 161241448010 (attempt 1). #5472 merged; this is evidence of intermittency, not resolution. Controlled append diagnostic: run 52149314651, experiment commit 785da6a61f. No setting changes.\n\nReproduced independently: run 52149314651 job 161256259514, artifact 17992146809, head 785da6a61f, same pinned StarRocks 4.1.8-b16342f. Two columns, 8 buckets, 8784 rows at batch 1, append 12 per batch. Round 32: identical impossible (8796,1). COUNT/MAX MetaScan 1/87642 overlapping reads; plus SUM OlapScanNode 0/80233; full rows 0/6213. 48 rounds/4800 appends; no writer errors, plan failures or bad final tables. Exit 1 denotes observed anomaly. The test harness is not necessary for this failure. Single sample cannot prove a path-specific cause, rate, or safety of other plans. Do not replace the failing query with a control, retry, or change a session setting to claim independent visibility.\n\nOwner decision needed: how should StarRocks 4.1.8 TPC-DI support, SF3 ranking and publication be treated for v0.6.1 after the reproduced inconsistent aggregate, pending a verified remedy?",
   "decisions": [
     {
@@ -86,6 +85,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "012caaf5ce154fc3aa1138493e9a084b",
+      "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-27T19:04:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1416b60225244dc4bd913b5ce57300e7",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
     }
   ]
