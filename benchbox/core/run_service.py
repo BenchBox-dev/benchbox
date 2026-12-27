@@ -89,19 +89,17 @@ def refuse_unsupported_run(
     official: bool = False,
     mode: str | None = None,
 ) -> None:
-    reason = decimal_refusal(platform, benchmark_id)
-    if reason:
-        raise RunRefusedError(reason)
     key = normalize_tpc_benchmark_id(benchmark_id)
     if key == "vectorsearch" and platform:
         require_vector_search_route(platform, mode)
-    if key != "tpcdi":
-        return
-    from benchbox.core.tpcdi.run_gate import tpcdi_refusal
+    message = None
+    if key == "tpcdi":
+        from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 
-    message = tpcdi_refusal(platform=platform, phases=phases, iterations=iterations, official=official, mode=mode)
-    if message is not None:
-        raise RunRefusedError(message)
+        message = tpcdi_refusal(platform=platform, phases=phases, iterations=iterations, official=official, mode=mode)
+    reason = decimal_refusal(platform, benchmark_id) or message
+    if reason:
+        raise RunRefusedError(reason)
 
 
 _INEXACT_DECIMAL_DATAFRAMES = {"polars": "Polars", "pandas": "Pandas"}

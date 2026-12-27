@@ -8,7 +8,7 @@ from typing import Any
 import duckdb
 import pytest
 
-from benchbox import TPCH
+from benchbox import SSB, TPCH
 from benchbox.platforms.base import PlatformAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.sqlite import SQLiteAdapter
@@ -28,7 +28,8 @@ def _adapter(engine: str, path: Path, **config: Any) -> PlatformAdapter:
         from benchbox.platforms.clickhouse.adapter import ClickHouseAdapter
 
         adapter = ClickHouseAdapter(_deployment_selector="local", database_path=str(path), **config)
-    adapter.benchmark_instance = TPCH(scale_factor=0.01, output_dir=path.parent / "data")
+    workload = SSB if engine == "sqlite" else TPCH
+    adapter.benchmark_instance = workload(scale_factor=0.01, output_dir=path.parent / "data")
     return adapter
 
 
@@ -72,7 +73,7 @@ def _interrupted_run(engine: str, path: Path, monkeypatch: pytest.MonkeyPatch) -
     suffix = " ENGINE = MergeTree ORDER BY id" if engine == "chdb" else ""
 
     def create_one_table(benchmark: Any, connection: Any) -> float:
-        connection.execute(f"CREATE TABLE orders (id INTEGER){suffix}")
+        connection.execute(f"CREATE TABLE customer (id INTEGER){suffix}")
         raise KeyboardInterrupt
 
     monkeypatch.setattr(adapter, "create_schema", create_one_table)
@@ -178,8 +179,8 @@ def test_interrupted_run_is_replaced_without_force(
     _open(adapter)
 
     assert adapter.database_was_reused is False
-    with pytest.raises(Exception, match="(?i)orders"):
-        _sql(engine, path, "SELECT id FROM orders")
+    with pytest.raises(Exception, match="(?i)customer"):
+        _sql(engine, path, "SELECT id FROM customer")
 
 
 def test_complete_database_without_a_marker_is_still_reused(tmp_path: Path) -> None:

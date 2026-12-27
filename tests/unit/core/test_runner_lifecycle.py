@@ -392,8 +392,8 @@ def test_load_only_external_mode_reports_platform_specific_unsupported_errors(
     tmp_path, database_type: str, platform_name: str
 ):
     cfg = BenchmarkConfig(
-        name="tpch",
-        display_name="TPC-H",
+        name="ssb",
+        display_name="SSB",
         test_execution_type="load_only",
         options={"table_mode": "external"},
     )

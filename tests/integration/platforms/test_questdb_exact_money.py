@@ -41,6 +41,7 @@ def test_tpch_exact_money(tmp_path):
     with duckdb.connect() as reference, psycopg.connect(**adapter._get_connection_params(), autocommit=True) as conn:
         reference.execute(ddl)
         reference.execute(f"COPY {name} FROM '{data.as_posix()}' (HEADER false, DELIMITER ',')")
+        reference.execute(f"ALTER TABLE {name} ALTER l_extendedprice TYPE DECIMAL(20,2)")
         expected = reference.execute(query).fetchone()
         assert expected and expected[0] == Decimal("10000000000000.29")
         (statement,) = translate_ddl(

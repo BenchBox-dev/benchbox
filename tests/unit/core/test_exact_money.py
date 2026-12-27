@@ -58,3 +58,27 @@ def test_adapters_refuse_schema_not_in_registry(tmp_path):
     with pytest.raises(RunRefusedError, match="DECIMAL.*DuckDB"):
         SQLiteAdapter(database_path=str(path)).run_benchmark(CustomBenchmark())
     assert not path.exists()
+
+
+def test_sqlite_load_refuses_decimal_parquet_before_binding(tmp_path):
+    from decimal import Decimal
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from benchbox.platforms.sqlite import SQLiteAdapter
+
+    path = tmp_path / "events.parquet"
+    pq.write_table(pa.table({"amount": pa.array([Decimal("1.25"), None, Decimal("3.75")])}), path)
+
+    class Events:
+        tables = {"events": path}
+
+        def get_schema(self):
+            return {"events": {"columns": [{"name": "amount", "type": "DECIMAL(15,2)"}]}}
+
+    database = tmp_path / "events.sqlite"
+    adapter = SQLiteAdapter(database_path=str(database))
+    with pytest.raises(RunRefusedError, match="DECIMAL.*DuckDB"):
+        adapter.open_loaded_database(Events(), database_path=str(database))
+    assert not database.exists()

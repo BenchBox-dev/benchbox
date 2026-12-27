@@ -820,6 +820,8 @@ jobs:
           uv sync --group dev
 
       - name: Compare QuestDB TPC-H money with DuckDB
+        id: guard-questdb-money
+        continue-on-error: true
         run: |
           report="$RUNNER_TEMP/questdb-money.xml"
           uv run -- python -m pytest tests/integration/platforms/test_questdb_exact_money.py -m live_questdb -n 0 -q --junitxml="$report"

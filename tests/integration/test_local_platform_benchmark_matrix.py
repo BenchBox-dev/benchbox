@@ -595,8 +595,8 @@ def test_sqlite_ssb_fixed_seed_value_parity(tmp_path: Path) -> None:
         raw.close()
     check_tables_populated(row_counts)
 
-    datagen_dir = output_dir / "datagen" / "ssb_sf001"
-    reference = _load_duckdb_from_generated_files(datagen_dir)
+    (manifest,) = (output_dir / "datagen").glob("ssb_sf001*/_datagen_manifest.json")
+    reference = _load_duckdb_from_generated_files(manifest.parent)
     adapter = SQLiteAdapter(database_path=str(db_path))
     benchmark = SSBBenchmark(scale_factor=SQLITE_CASE_SCALE_FACTOR)
     connection = adapter.create_connection()
