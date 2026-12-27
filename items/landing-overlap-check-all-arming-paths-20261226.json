@@ -4,7 +4,7 @@
     "A test for each path shows that a current pull request still arms, and that an unreadable tested merge refuses.",
     "Search shows no other command that turns on auto-merge without the check, or lists it here with the reason."
   ],
-  "context": "Session 5310 ran the #5419 check on all 29 open PRs on 2026-12-26: 25 without overlap, 4 with a real one (#5085, #5087, #5413, #5414), none refused wrongly; 2 to 3 seconds each. It reported the two message faults, which are in refresh_step (pr_combined_tree.py) and in the shallow-clone refusal.\n\nThe two message faults are fixed in #5419 itself, so they are not part of this item.",
+  "context": "Session 5310 ran the #5419 check on all 29 open PRs on 2026-12-26: 25 without overlap, 4 with a real one (#5085, #5087, #5413, #5414), none refused wrongly; 2 to 3 seconds each. It reported the two message faults, which are in refresh_step (pr_combined_tree.py) and in the shallow-clone refusal.\n\nThe two message faults are fixed in #5419 itself, so they are not part of this item.\n\n2026-12-27: PR 5419 merged as 27eeb9c131bf28932ebf97df215cbc8e58950421, so this can start. Both refusal-message fixes (pr-refresh, pr-preflight, pr-open steps; git fetch --unshallow origin) are already in it; only pr_landing.py and remote_closeout.py remain. The session that planned this (4841) is no longer running.",
   "description": "After #5419, make pr-arm refuses a pull request whose CI missed an overlapping develop change. Two other paths turn on auto-merge without that check: the enqueue step in scripts/pr_landing.py and the arming step in scripts/remote_closeout.py. Both already call pr_combined_tree.combined_tree_refusals just before they arm.\n\nOutcome: both also call pr_stale_base.stale_base_refusals at that point.\n\nBefore editing: confirm that each path is still used. If one is not, propose removing it instead.\n\nTiming: may land until the 0.6.1 merge pause; otherwise after 0.6.1 is published.\n\nGuardrails: one shared check, no copy. No change to holds, reviews or required checks. Remote close-out must still run without the project environment.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5419"
@@ -33,6 +33,14 @@
       "op": "update",
       "op_id": "fa99661e1f8578a494e83992893fc81d",
       "session_id": "35cad6c7f9aa48e69020adec9440915a"
+    },
+    {
+      "actor": "external-tables-native",
+      "at": "2026-12-27T02:13:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "eb14c5e8edc74c7c873da4766b23767b",
+      "session_id": "b9b7663ea4a1471fba36357ca4c3b704"
     }
   ]
 }
