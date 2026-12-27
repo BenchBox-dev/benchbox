@@ -23,6 +23,7 @@ from benchbox.platforms.bigquery import BigQueryAdapter
 from benchbox.platforms.clickhouse_cloud import ClickHouseCloudAdapter
 from benchbox.platforms.databend.adapter import DatabendAdapter
 from benchbox.platforms.databricks.adapter import DatabricksAdapter
+from benchbox.platforms.dataframe.benchmark_mixin import DataFrameRunOptions, DataLoadingError
 from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 from benchbox.platforms.datafusion import DataFusionAdapter
@@ -225,18 +226,37 @@ def _gizmosql(loads: _Loads) -> Any:
     )
 
 
-def _dataframe(adapter_class: type) -> Callable[[_Loads], Any]:
-    def build(loads: _Loads) -> Any:
-        adapter = adapter_class()
-        adapter.load_data = lambda _benchmark, _connection, directory: (
-            adapter.load_tables_from_data_source(adapter.create_context(), directory),
-            0.0,
-            None,
-        )
-        adapter.load_table = loads.record
-        return adapter
+@pytest.mark.parametrize("adapter_class", [PolarsDataFrameAdapter, PandasDataFrameAdapter])
+@pytest.mark.parametrize("prefer_parquet", [False, True])
+@pytest.mark.parametrize("unusable", ["missing", "zero-byte"])
+def test_dataframe_rejects_an_unusable_shard_before_loading_any_table(
+    tmp_path: Path, adapter_class: type, prefer_parquet: bool, unusable: str
+) -> None:
+    first, second = tmp_path / "orders_1.tbl", tmp_path / "orders_2.tbl"
+    first.write_text("1|\n2|\n")
+    if unusable == "zero-byte":
+        second.touch()
+    adapter = adapter_class(working_dir=str(tmp_path / "work"))
+    adapter.load_table = MagicMock()
+    benchmark = _Benchmark({"orders": [first, second]})
+    options = DataFrameRunOptions(prefer_parquet=prefer_parquet)
 
-    return build
+    error = ConfigurationError if unusable == "zero-byte" else DataLoadingError
+    with pytest.raises(error, match=r"orders.*orders_2\.tbl"):
+        adapter.load_benchmark_into_context(benchmark, tmp_path, scale_factor=1, options=options)
+    adapter.load_table.assert_not_called()
+
+
+@pytest.mark.parametrize("adapter_class", [PolarsDataFrameAdapter, PandasDataFrameAdapter])
+def test_dataframe_loads_all_listed_shards(tmp_path: Path, adapter_class: type) -> None:
+    paths = [tmp_path / "orders_1.tbl", tmp_path / "orders_2.tbl"]
+    for number, path in enumerate(paths):
+        path.write_text(f"{number}\n")
+    adapter = adapter_class(working_dir=str(tmp_path / "work"))
+    context = adapter.load_benchmark_into_context(
+        _Benchmark({"orders": paths}), tmp_path, scale_factor=1, options=DataFrameRunOptions(prefer_parquet=False)
+    )
+    assert adapter.get_row_count(context.get_table("orders").native) == 2
 
 
 LOADERS: dict[str, Callable[[_Loads], Any]] = {
@@ -273,8 +293,6 @@ LOADERS: dict[str, Callable[[_Loads], Any]] = {
     "gizmosql": _gizmosql,
     "duckdb": lambda loads: DuckDBAdapter(database_path=":memory:"),
     "sqlite": lambda loads: SQLiteAdapter(database_path=":memory:"),
-    "polars-dataframe": _dataframe(PolarsDataFrameAdapter),
-    "pandas-dataframe": _dataframe(PandasDataFrameAdapter),
 }
 
 

@@ -915,7 +915,12 @@ SPECS: dict[str, Spec] = {
     "clickhouse-cloud": Spec(),
     "duckdb": Spec(scripted={r"table_schema <> current_schema": []}),
     "sqlite": Spec(scripted={r"type IN \('view', 'trigger'\)": []}),
-    "databend": Spec(scripted={r"SHOW DATABASES": [ValuesRow((CATALOG_NAME,))]}),
+    "databend": Spec(
+        scripted={
+            r"SHOW DATABASES": [ValuesRow((CATALOG_NAME,))],
+            r"SELECT name FROM system.tables": [ValuesRow(("region",))],
+        }
+    ),
     "databricks": DATABRICKS,
     "databricks-df": DATABRICKS,
     "datafusion": Spec(config={"working_dir": "{world}/db/dir_db"}),
@@ -1555,6 +1560,8 @@ def test_a_missing_source_file_is_refused_before_a_new_schema_is_created(key, wo
 def test_a_missing_source_file_changes_nothing(case, table_mode, force_recreate, world, ledger):
     adapter = make_adapter(case, world, ledger, force_recreate=force_recreate)
     adapter.tuning_enabled = False
+    if case.key == "bigquery" and not force_recreate:
+        adapter._get_existing_tables = lambda connection: []
     adapter.table_mode = table_mode
     if table_mode == "external":
         adapter.external_table_action = "create"
@@ -1599,6 +1606,8 @@ def test_listed_cloud_files_are_loaded_or_refused(case, mixed, world, ledger, mo
     adapter = make_adapter(case, world, ledger, force_recreate=case.id in KEEPS_THE_EXISTING_DATABASE)
     adapter.tuning_enabled = False
     adapter.check_database_exists = lambda **_: False
+    if case.key in CLOUD_FOLDERS:
+        monkeypatch.setattr(adapter, "_get_existing_tables", lambda connection: [])
     benchmark = make_benchmark(world, case.spec.region_schema)
     uris = [f"{CLOUD_FOLDERS.get(case.key, 's3://bucket/data')}/region_{part}.parquet" for part in (1, 2)]
     local = benchmark.output_dir / "region_1.parquet"

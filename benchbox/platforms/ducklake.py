@@ -17,6 +17,7 @@ from typing import Any
 
 from benchbox.core.config_inheritance import resolve_dialect_for_query_translation
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION, deployment_class, select_adapter_deployment
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.connection_lifecycle import _in_benchmark_runs_dir
 from benchbox.platforms.base.data_loading import escape_sql_string_literal
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
@@ -509,6 +510,7 @@ class DuckLakeAdapter(DuckDBAdapter):
             return
 
         if self.force_recreate:
+            self._check_pending_load()
             self._refuse_to_delete_unrelated_tables(self._unrelated_in_local_catalog())
             self.log_verbose(f"Force recreate enabled - removing existing DuckLake catalog: {self.metadata_path}")
             self._reset_ducklake_catalog()
@@ -740,6 +742,7 @@ class DuckLakeAdapter(DuckDBAdapter):
             self._verify_run_identity(setup_conn)
 
         if self.force_recreate:
+            self._check_pending_load()
             self._refuse_to_delete_unrelated_tables(self._unrelated_in_postgres_catalog(setup_conn, set(existing)))
             self.log_verbose(
                 f"Force recreate enabled - dropping {len(existing)} table(s) from the DuckLake "

@@ -907,6 +907,10 @@ class SnowflakeAdapter(PlatformAdapter):
         if not self.database_was_reused:
             self._guard_greybeam_database_write()
 
+    def _check_pending_load(self) -> None:
+        self._guard_greybeam_database_write()
+        super()._check_pending_load()
+
     def _remove_database(self, is_file_based: bool, db_path: str, **connection_config) -> None:
         self._guard_greybeam_database_write()
         super()._remove_database(is_file_based, db_path, **connection_config)

@@ -274,6 +274,11 @@ class ConnectionLifecycleMixin:
             )
             self.log_operation_complete("Database validation", details="Database recreated due to incompatibility")
 
+    def _check_pending_load(self) -> None:
+        benchmark = self._current_benchmark()
+        if benchmark is not None:
+            self._check_load_source(benchmark)
+
     def _existence_check_failed(self, error: Exception) -> bool:
         if not self.force_recreate:
             return False

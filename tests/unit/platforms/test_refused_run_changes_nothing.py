@@ -292,6 +292,7 @@ def test_external_data_that_is_not_on_this_machine_is_not_refused(
         benchmark.output_dir = "gs://b/data"
     adapter.benchmark_instance = benchmark
     drops = _record_drops(adapter, monkeypatch)
+    monkeypatch.setattr(adapter, "find_unrelated_objects", lambda **_: ())
 
     with pytest.raises(RuntimeError, match="database reset"):
         adapter.handle_existing_database()
