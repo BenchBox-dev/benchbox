@@ -128,7 +128,10 @@ def test_hnsw_settings_on_another_benchmark_are_refused_before_the_database_is_o
             "{clickhouse_query_settings: {tpch: {'6': {max_threads: 2}}}}",
             "{clickhouse_query_settings: {tpch: {'6': {max_threads: 4}}}}",
         ),
-        ("{clickhouse_settings: {max_threads: 2}}", "{clickhouse_settings: {max_threads: 4}}"),
+        (
+            "{clickhouse_settings: {max_threads: 2, max_insert_threads: 1}}",
+            "{clickhouse_settings: {max_threads: 4, max_insert_threads: 2}}",
+        ),
     ],
 )
 def test_changing_only_clickhouse_settings_keeps_the_loaded_database(tmp_path, before, after):

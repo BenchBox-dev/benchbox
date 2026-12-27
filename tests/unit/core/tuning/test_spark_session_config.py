@@ -167,7 +167,7 @@ def test_non_mapping_spark_rejected():
         {"spark": {"spark.sql.shuffle.partitions": "200"}},
         {"hnsw_settings": {"ef_search": 512, "m": 32}},
         {"clickhouse_query_settings": {"tpch": {"6": {"max_threads": 4}}}},
-        {"clickhouse_settings": {"max_threads": 4}},
+        {"clickhouse_settings": {"max_threads": 4, "max_insert_threads": 2}},
     ],
 )
 def test_run_scoped_change_moves_hash_but_not_drift_marker(run_scoped):
