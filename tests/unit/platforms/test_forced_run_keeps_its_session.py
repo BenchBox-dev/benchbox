@@ -12,6 +12,42 @@ from benchbox.platforms.timescaledb import TimescaleDBAdapter
 
 pytestmark = [pytest.mark.medium, pytest.mark.unit]
 
+
+def test_a_refused_presto_drop_keeps_the_records_of_the_remaining_tables(monkeypatch):
+    import benchbox.platforms.presto as presto
+
+    remaining = ["benchbox_database_marker", "benchbox_tuning_metadata", "customer", "lineitem"]
+
+    class Cursor:
+        def execute(self, sql):
+            if sql.startswith("DROP TABLE"):
+                table = sql.rsplit(".", 1)[1]
+                if table == "lineitem":
+                    raise RuntimeError("access denied")
+                remaining.remove(table)
+            elif sql.startswith("DROP SCHEMA"):
+                remaining.clear()
+
+        def fetchall(self):
+            return [(table,) for table in remaining]
+
+        def close(self):
+            pass
+
+    connection = SimpleNamespace(cursor=Cursor, close=lambda: None)
+    monkeypatch.setattr(
+        presto, "prestodb", SimpleNamespace(dbapi=SimpleNamespace(connect=lambda **_params: connection))
+    )
+    adapter = presto.PrestoAdapter(catalog="memory", schema="shared")
+    monkeypatch.setattr(adapter, "_validate_catalog_exists", lambda catalog: catalog)
+    monkeypatch.setattr(adapter, "check_server_database_exists", lambda **_config: True)
+
+    with pytest.raises(RuntimeError, match="could not drop table lineitem: access denied"):
+        adapter.drop_database()
+
+    assert remaining == ["benchbox_database_marker", "benchbox_tuning_metadata", "lineitem"]
+
+
 PLATFORMS = ("lakesail-auto", "lakesail-external", "pyspark")
 
 
