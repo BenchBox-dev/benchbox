@@ -112,6 +112,17 @@
       "op": "update",
       "op_id": "07d5e1a9da4c4afda03744f311474568",
       "session_id": "da57c0042a324eeba33d9799d4e65aa6"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-27T17:39:33Z",
+      "client": "omp-coding-agent",
+      "displaced": "external-tables-athena",
+      "generation": "18aedba4dac347f7b1a089746e54b878",
+      "op": "takeover",
+      "op_id": "6949f459393847e99ea099bc2ab1260d",
+      "reason": "Joe assigned #5424 and #5427 to PARQ on 27 December. The former external-table owner has no running tracker process or reachable session, so it cannot resume the held local commit. The lower PR and then the exact sources branch are being landed in order.",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
 }
