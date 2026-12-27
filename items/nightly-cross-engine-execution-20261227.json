@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Tests cover missing, skipped, xfailed, duplicate and wrong-class reports as well as a passing inventory.",
+    "All 22 queries really compare for each of DataFusion, Polars and chDB, or a named engine failure is reported and this task stays open.",
+    "Green CI, hosted review and merge; confirm 22 passes per leg from the next nightly artifacts."
+  ],
+  "description": "Nightly 51877488633 accepted all-xfail Polars and chDB legs. Read actual result rows, fail on unexpected exceptions or missing inventory and preserve diagnostic artifacts. No blanket xfail, skip or wider tolerance; report a real engine difference rather than adjusting expected results.",
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-27T16:35:58Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "feba512da75f432f90382838c7042e81",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    }
+  ]
+}
