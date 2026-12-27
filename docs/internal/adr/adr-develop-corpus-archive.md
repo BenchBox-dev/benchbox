@@ -132,6 +132,15 @@ policy. This decision defines it.
   record different producers fail the build. Version 25 is the default once the
   deployed site reads the table; the site-inputs bundle schema and its
   adjacent-major support are unchanged.
+- **External tables.** Read model 26 ranks results that read external files
+  apart from native ones. `results` and `result_detail_metrics` carry
+  `table_mode` (`native` or `external`) and `external_format`, null for native
+  results or when no format was recorded. `benchmark_rankings`,
+  `benchmark_matrix_cells`, `cohort_metadata` and `meta_leaderboard` carry
+  `table_mode`. External cohort keys end in `external`. A bundle that records no
+  table mode is native. Earlier read models leave external results out, because
+  they cannot separate them. Version 26 becomes the default once the deployed
+  site reads these columns.
 - **Existing bundles.** Bundles accepted before `producer` existed have no
   value and show "Origin not recorded". They are not rewritten and no origin is
   inferred for them.

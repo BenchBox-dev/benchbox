@@ -20,6 +20,7 @@ from _project.scripts.explorer_pipeline.compare_math import speedup_vs_best
 from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_QPH_READ_MODEL_VERSION,
     EXPLORER_READ_MODEL_VERSION,
+    EXPLORER_TABLE_MODE_READ_MODEL_VERSION,
 )
 from _project.scripts.explorer_pipeline.duckdb_builder import DuckDBSnapshotBuilder
 from _project.scripts.explorer_pipeline.medians import UNTUNED, IdentityMedian, build_identity_medians
@@ -47,6 +48,7 @@ from _project.scripts.explorer_pipeline.transformer import (
     _sanitize_applied_receipt,
 )
 from _project.scripts.results_explorer_snapshot_invariants import check_snapshot
+from benchbox.core.execution_variant import NATIVE_TABLE_MODE
 from benchbox.core.results import corpus_rule
 from benchbox.core.results.anonymization import (
     AnonymizationManager,
@@ -343,7 +345,7 @@ def _public_bundle_data_checked(
     return public_bundle, _public_applied_receipt(bundle_path, bundle_data, anonymizer)
 
 
-_SummaryKey = tuple[str, float, str, int | None, str | None, str | None]
+_SummaryKey = tuple[str, float, str, int | None, str | None, str | None, str]
 _SummaryAccum = dict[_SummaryKey, list[tuple[ManifestEntry, DetailResult]]]
 
 
@@ -389,7 +391,16 @@ def summary_key(entry: ManifestEntry, detail: DetailResult) -> _SummaryKey:
         entry.stream_count if in_lane else detail.stream_count,
         entry.power_sequence,
         entry.workload_revision,
+        entry.table_mode,
     )
+
+
+def _missing_read_model_feature(entry: ManifestEntry, detail: DetailResult, read_model_version: int) -> str | None:
+    if read_model_version < EXPLORER_QPH_READ_MODEL_VERSION and canonical_phase(detail.test_type) == "combined":
+        return "composite columns"
+    if read_model_version < EXPLORER_TABLE_MODE_READ_MODEL_VERSION and entry.table_mode != NATIVE_TABLE_MODE:
+        return "separate ranking for external tables"
+    return None
 
 
 def _build_benchmark_summaries(
@@ -398,9 +409,9 @@ def _build_benchmark_summaries(
 ) -> list[tuple[_SummaryKey, BenchmarkSummary]]:
     summaries = []
     for key, pairs in sorted(
-        accum.items(), key=lambda item: (*item[0][:3], item[0][3] or 0, item[0][4] or "", item[0][5] or "")
+        accum.items(), key=lambda item: (*item[0][:3], item[0][3] or 0, item[0][4] or "", item[0][5] or "", item[0][6])
     ):
-        benchmark, scale_factor, phase, stream_count, _power_sequence, _workload_revision = key
+        benchmark, scale_factor, phase, stream_count, *_ = key
 
         all_query_ids = sorted(
             {dt.query_id for _, detail in pairs for dt in detail.display_timings},
@@ -518,6 +529,7 @@ def _cohort_label(
     stream_count: int | None,
     power_sequence: str | None,
     workload_revision: str | None = None,
+    table_mode: str = NATIVE_TABLE_MODE,
 ) -> str:
     label = f"{_humanize_benchmark(benchmark)} SF{sf}"
     if phase != "power":
@@ -527,7 +539,8 @@ def _cohort_label(
             label = f"{label} ({stream_count} {noun})"
     if power_sequence is not None:
         label = f"{label} ({power_sequence.replace('-', ' ')})"
-    return label if workload_revision is None else f"{label} ({workload_revision})"
+    label = label if workload_revision is None else f"{label} ({workload_revision})"
+    return label if table_mode == NATIVE_TABLE_MODE else f"{label} ({table_mode} tables)"
 
 
 def _cohort_href(
@@ -537,11 +550,13 @@ def _cohort_href(
     stream_count: int | None,
     power_sequence: str | None,
     workload_revision: str | None = None,
+    table_mode: str = NATIVE_TABLE_MODE,
 ) -> str:
     href = f"/results/{benchmark}/?sf={scale_factor}&phase={phase}"
     href = href if stream_count is None else f"{href}&streams={stream_count}"
     href = href if power_sequence is None else f"{href}&sequence={power_sequence}"
-    return href if workload_revision is None else f"{href}&workload={quote(workload_revision, safe='')}"
+    href = href if workload_revision is None else f"{href}&workload={quote(workload_revision, safe='')}"
+    return href if table_mode == NATIVE_TABLE_MODE else f"{href}&tables={table_mode}"
 
 
 def _rank_platforms_in_cohort(
@@ -586,6 +601,7 @@ def _compute_average_ranks(platform_agg: dict[str, dict[str, Any]]) -> list[dict
                 "variant_id": pdata.get("variant_id") or pdata["platform_id"],
                 "variant_label": pdata.get("variant_label") or pdata["platform"],
                 "platform": pdata["platform"],
+                "table_mode": pdata["table_mode"],
                 "ranks": ranks,
                 "avg_rank": avg_rank,
                 "n_cohorts": len(ranks),
@@ -636,13 +652,14 @@ def _build_meta_leaderboard(
     identities = {row.variant_id or row.platform_id: row for _, summary in summaries for row in summary.platforms}
 
     for key, summary, ranked in eligible:
-        benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision = key
+        benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, table_mode = key
         sf = _sf_str(scale_factor)
         streams_suffix = "" if stream_count is None else f"-{stream_count}streams"
         sequence_suffix = "" if power_sequence is None else f"-{power_sequence}"
         workload_suffix = "" if workload_revision is None else f"-{workload_revision}"
-        cohort_key = f"{benchmark}-sf{sf}-{phase}{streams_suffix}{sequence_suffix}{workload_suffix}"
-        label = _cohort_label(benchmark, sf, phase, stream_count, power_sequence, workload_revision)
+        table_suffix = "" if table_mode == NATIVE_TABLE_MODE else f"-{table_mode}"
+        cohort_key = f"{benchmark}-sf{sf}-{phase}{streams_suffix}{sequence_suffix}{workload_suffix}{table_suffix}"
+        label = _cohort_label(benchmark, sf, phase, stream_count, power_sequence, workload_revision, table_mode)
 
         platform_entries, primary_metric, higher_is_better = _rank_platforms_in_cohort(
             summary, cohort_key, full_to_short, ranked
@@ -657,6 +674,7 @@ def _build_meta_leaderboard(
                     "variant_id": identity.variant_id,
                     "variant_label": identity.variant_label,
                     "platform": identity.platform,
+                    "table_mode": table_mode,
                     "ranks": {},
                 },
             )["ranks"][cohort_key] = standing
@@ -670,7 +688,10 @@ def _build_meta_leaderboard(
                 "phase": phase,
                 "stream_count": stream_count,
                 "label": label,
-                "href": _cohort_href(benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision),
+                "table_mode": table_mode,
+                "href": _cohort_href(
+                    benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, table_mode
+                ),
                 "platform_count": ranked.total_ranked,
                 "primary_metric": primary_metric,
                 "primary_order": "desc" if higher_is_better else "asc",
@@ -788,15 +809,14 @@ class ExplorerPipeline:
                     detail = detail.model_copy(update={"applied_receipt": public_receipt})
                     detail = detail.model_copy(update=_override_fields(public_override))
 
-                    if (
-                        read_model_version < EXPLORER_QPH_READ_MODEL_VERSION
-                        and canonical_phase(detail.test_type) == "combined"
-                    ):
+                    missing_feature = _missing_read_model_feature(entry, detail, read_model_version)
+                    if missing_feature is not None:
                         skipped_bundles += 1
                         logger.info(
-                            "Skipping combined bundle %s: read model %d has no composite columns",
+                            "Skipping bundle %s: read model %d has no %s",
                             bundle_path,
                             read_model_version,
+                            missing_feature,
                         )
                         continue
 

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Explorer read model 26 ranks results that read external files (`--table-mode external`) separately from native results and records their file format; the default read model stays at 25, which leaves external results out."
+    }
+  ]
+}

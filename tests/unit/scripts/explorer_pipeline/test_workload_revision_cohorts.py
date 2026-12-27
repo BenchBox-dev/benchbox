@@ -140,8 +140,8 @@ def test_workload_revision_column_is_absent_before_read_model_23(tmp_path: Path)
 
 
 def test_cohort_key_text_and_snapshot_label_append_workload_revision_only_when_set() -> None:
-    legacy = ("clickbench", 1.0, "power", None, None, None)
-    revised = ("clickbench", 1.0, "power", None, None, CLICKBENCH_Q43_REVISED_WORKLOAD_TAG)
+    legacy = ("clickbench", 1.0, "power", None, None, None, "native")
+    revised = ("clickbench", 1.0, "power", None, None, CLICKBENCH_Q43_REVISED_WORKLOAD_TAG, "native")
 
     assert cohort_key_text(legacy) == "clickbench/sf1/power"
     assert cohort_key_text(revised) == f"clickbench/sf1/power/{CLICKBENCH_Q43_REVISED_WORKLOAD_TAG}"
