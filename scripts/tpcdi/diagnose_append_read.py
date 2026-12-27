@@ -5,9 +5,10 @@ import collections
 import json
 import multiprocessing
 import sys
-import time
 from collections.abc import Sequence
 from typing import Any
+
+from benchbox.utils.clock import elapsed_seconds, mono_time
 
 SEED_ROWS = 8784
 APPENDED_ROWS = 12
@@ -198,7 +199,9 @@ def read(
     results.put((query, dict(counts), samples))
 
 
-def run_round(round_number: int, writer: Any, open_connection: Any, deadline: float) -> dict[str, Any]:
+def run_round(
+    round_number: int, writer: Any, open_connection: Any, begun: float, deadline_seconds: float
+) -> dict[str, Any]:
     context = multiprocessing.get_context("fork")
     table = f"append_read_{round_number}"
     fetch(writer, f"DROP TABLE IF EXISTS {table}")
@@ -223,7 +226,7 @@ def run_round(round_number: int, writer: Any, open_connection: Any, deadline: fl
             if not ready.acquire(timeout=60):
                 raise RuntimeError("a reader did not connect within 60 seconds")
         for version in range(2, VERSIONS_PER_ROUND + 2):
-            if time.monotonic() >= deadline:
+            if elapsed_seconds(begun) >= deadline_seconds:
                 break
             started.value = version
             try:
@@ -264,37 +267,43 @@ def run_round(round_number: int, writer: Any, open_connection: Any, deadline: fl
     }
 
 
+def expected_plan(name: str) -> str:
+    return "meta_scan" if name.startswith("A") else "row_scan"
+
+
 def plan_problems(plans: dict[str, tuple[str, str]]) -> list[str]:
-    expected = {"A": "meta_scan", "C": "row_scan", "F": "row_scan"}
     return [
-        f"{name} planned as {kind}, expected {expected[name[0]]}"
+        f"{name} planned as {kind}, expected {expected_plan(name)}"
         for name, (kind, _) in plans.items()
-        if kind != expected[name[0]]
+        if kind != expected_plan(name)
     ]
 
 
 def diagnose(open_connection: Any, deadline_seconds: float, target: int) -> dict[str, Any]:
-    begun = time.monotonic()
-    deadline = begun + deadline_seconds
+    begun = mono_time()
     writer = open_connection()
     totals: dict[str, collections.Counter[str]] = {query: collections.Counter() for query in QUERIES}
     samples: list[dict[str, Any]] = []
     writer_errors: list[str] = []
     problems: list[str] = []
     finals: list[dict[str, Any]] = []
-    plans: dict[str, str] = {}
+    plans: list[dict[str, Any]] = []
     rounds = appends = 0
-    while time.monotonic() < deadline and any(totals[query]["overlapping"] < target for query in TARGETED_QUERIES):
+    while elapsed_seconds(begun) < deadline_seconds and any(
+        totals[query]["overlapping"] < target for query in TARGETED_QUERIES
+    ):
         rounds += 1
-        outcome = run_round(rounds, writer, open_connection, deadline)
+        outcome = run_round(rounds, writer, open_connection, begun, deadline_seconds)
         appends += outcome["appends"]
         for query, counts, found in outcome["readers"]:
             totals[query].update(counts)
             for sample in found:
                 if sum((s["query"], s["verdict"]) == (query, sample["verdict"]) for s in samples) < SAMPLES_PER_VERDICT:
                     samples.append(sample)
-        for name, (_, text) in outcome["plans"].items():
-            plans.setdefault(name, text)
+        plans.extend(
+            {"round": rounds, "query": name, "kind": kind, "plan": text}
+            for name, (kind, text) in outcome["plans"].items()
+        )
         problems.extend(f"round {rounds}: {problem}" for problem in plan_problems(outcome["plans"]))
         if outcome["final"] and outcome["final"]["verdict"] != "clean":
             finals.append(outcome["final"])
@@ -308,7 +317,7 @@ def diagnose(open_connection: Any, deadline_seconds: float, target: int) -> dict
         )
     writer.close()
     return {
-        "seconds": round(time.monotonic() - begun),
+        "seconds": round(elapsed_seconds(begun)),
         "rounds": rounds,
         "appends": appends,
         "target_overlapping_reads": target,
@@ -388,8 +397,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     report.update(server_version=version, verdict=verdict)
     with open(arguments.report, "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=1)
-    for name, plan in report["plans"].items():
-        print(f"PLAN {name}\n{plan}")
+    for entry in report["plans"]:
+        if entry["round"] == 1 or entry["kind"] != expected_plan(entry["query"]):
+            print(f"PLAN round={entry['round']} {entry['query']} {entry['kind']}\n{entry['plan']}")
     for sample in report["samples"]:
         print("SAMPLE", json.dumps(sample))
     print("TOTALS", json.dumps(report["totals"]))
