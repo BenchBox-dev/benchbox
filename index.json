@@ -74949,7 +74949,7 @@
         "vendor-publication-decisions-20261227"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Restrict historical vendor exemptions to demonstrably published result identities"
     },
     "vendor-publication-scope-20261227": {
