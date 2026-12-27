@@ -46735,9 +46735,9 @@
     },
     "inert-scan-traversal-equivalence-test-20261227": {
       "claim": {
-        "expires_at": "2026-12-28T19:09:31Z",
-        "generation": "d211003ab88d4e66b0660ff9afffda31",
-        "renewals": 0,
+        "expires_at": "2026-12-28T19:47:58Z",
+        "generation": "b249f84859af430f9c0be6b9f2404f0e",
+        "renewals": 1,
         "worker": "sqlglot-review-closeout"
       },
       "needs": [],
