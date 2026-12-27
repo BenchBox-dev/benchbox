@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Reproduce with user files on develop and compare the same operations against v0.6.0. Report each outcome before a fix.",
+    "Refuse unsafe replacements by name. Test normal reruns, format changes, interruptions and legacy migration. Document any one-time manual recovery.",
+    "Independent review of destructive calls, passing focused tests, required gates and hosted review on the final head, merged PR and coordinator notification."
+  ],
+  "context": "Split from the approved unlisted-file protection work for independent review before 0.6.1; the atomic publication and other writer work remain on native-open-table-atomic-publication-20261226.",
+  "description": "Isolate the upgrade safety regressions from native-open-table-atomic-publication-20261226. Compare v0.6.0 with current develop: legacy directory ownership inferred from an aggregate size, Iceberg pointer replacement in unowned directories, and stale table-wide claims on conversion retry. Fix reproduced regressions only. Do not change format selection or published results. Only file-specific ownership and matching contents may authorize destructive replacement.",
+  "sessions": [
+    {
+      "actor": "native-generation-takeover-75d0c3eb",
+      "at": "2026-12-27T01:34:53Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "74d72ce7bf634d1c9054eae691600416",
+      "session_id": "80b83fb119bc4698ba83e0eeca645b10"
+    }
+  ]
+}
