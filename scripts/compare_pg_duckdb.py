@@ -127,6 +127,8 @@ def format_table_report(annotated: dict) -> str:
         )
 
     report = annotated["report"]
+    if report["warnings"]:
+        lines.extend(["", "Warnings:", *(f"  - {warning}" for warning in report["warnings"])])
     if report.get("insights"):
         lines.extend(["", "Insights (from PlatformComparison):"])
         for insight in report["insights"][:5]:
