@@ -49948,7 +49948,7 @@
         "parquet-capability-missing-platforms-20261225"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Remove reuse SHA-256 hashing, unify dataset reuse evaluation, and resolve CLI options once"
     },
     "native-open-table-atomic-publication-20261226": {
