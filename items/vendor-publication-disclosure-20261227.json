@@ -4,6 +4,7 @@
     "Snowflake needs actual results shared reasonably in advance of the first public action. Test missing, same-day, late, future, impossible and malformed dates; do not invent a contractual day count. Test approval-required routes with a sent notice but no written approval. Require opaque public references, reject email addresses and placeholders; keep supporting receipts private. Do not call declarations verified evidence.",
     "Provide a source-dated channel and payload checklist. Verify Snowflake general legalnotices@snowflake.com; general Google legal-notices@google.com and Databricks legal@databricks.com are not proof of a duty. For ClickHouse Cloud check order form and acknowledgement at legal@clickhouse.com. AWS and MotherDuck require replication disclosure; confirm the contractual route instead of assuming support email suffices. Keep D5 refusals for unsettled vendors including Starburst. No notices, uploads or credentials in tests."
   ],
+  "blocked_reason": "2026-12-27: owner requested the tracker plan only; policy decisions and implementation approval are outstanding.",
   "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: which declarations, timing checks and public status names are approved? Disclosure clauses do not necessarily use formal-notice channels. D2 sets no fixed lead time.",
   "description": "Use the approved matrix in the existing standalone validator, CLI help, site checklist and terms record. Apply private preflight before any disclosure. No mail automation. Prefer the actual agreement and any benchmark-specific route. Distinguish a general notice address from a benchmark-specific one; do not confuse delivery with permission. If this changes an existing status value, require a consumer migration and explicit owner approval.",
   "links": [
@@ -25,6 +26,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "22d221b277404cd09cc62e5a8a196f9e",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:15:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "67f0af91bedc4bc9b6ef515588ad6e89",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
