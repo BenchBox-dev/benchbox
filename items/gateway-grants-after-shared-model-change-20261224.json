@@ -13,6 +13,7 @@
     "Verify: the guide gives the steps in order, says who does each, and says how to recover a review that failed in the gap. The instruction to update four copies is gone.",
     "Guardrail: grants come only from protected develop, never from a pull request, and never exceed the owner's denylist. The live gateway is not used for the rehearsal, and is not restarted while a review is running."
   ],
+  "closing_note": "Merged in PR 5437 (6714feb340). docs/internal/review-gateway-host.md, section 'Changing the shared models', gives the ordered steps for adding and removing a model, says who does each, what a review does before the refresh and how to recover one. The four-copies instruction is gone. Two independent rehearsals on isolated omp 19.8.9 gateways with fake providers agree: an ungranted model gets HTTP 404 'Unknown model' at once, with no wait and no backup inside omp; Theseus reads the served models first, so a review normally starts on the first served model in its chain; a new grant works within 10 seconds with no restart; removing a model lets the streaming answer finish and the next request gets 404, so the guide says to wait for running reviews first. Grants come only from protected develop and the owner's denylist wins. The live gateway was not used. Not rehearsed: a complete hosted review across the gap.",
   "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.",
   "decisions": [
     {
@@ -69,6 +70,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "114a7ddd8f2d4c6198d86a508392984e",
+      "session_id": "57636531cdeb4e5c9c9b222246c21cda"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5",
+      "at": "2026-12-27T03:41:37Z",
+      "client": "omp-coding-agent",
+      "generation": "01e84c464eeb413da550bcb446c0e29d",
+      "op": "finish",
+      "op_id": "dedd6c992b4142fdb93b59390bbc2dd2",
       "session_id": "57636531cdeb4e5c9c9b222246c21cda"
     }
   ]
