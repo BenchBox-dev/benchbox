@@ -793,7 +793,7 @@ class TestDuckLakePostgresCatalogReuse:
         assert not any(sql.startswith("DROP TABLE") for sql in conn.executed)
 
     def test_populated_catalog_with_force_is_dropped_server_side(self, tmp_path):
-        adapter = self._adapter(tmp_path, force_recreate=True)
+        adapter = self._adapter(tmp_path, force_recreate=True, drop_unrelated_tables=True)
         conn = self._StubConn(["lineitem", "orders"])
 
         adapter._resolve_postgres_catalog_reuse(conn)
@@ -809,7 +809,7 @@ class TestDuckLakePostgresCatalogReuse:
         data_path = tmp_path / "data"
         data_path.mkdir(parents=True)
         (data_path / "part-0.parquet").write_text("superseded")
-        adapter = self._adapter(tmp_path, force_recreate=True)
+        adapter = self._adapter(tmp_path, force_recreate=True, drop_unrelated_tables=True)
         adapter.data_path = data_path
 
         adapter._resolve_postgres_catalog_reuse(self._StubConn(["lineitem"]))
@@ -818,7 +818,7 @@ class TestDuckLakePostgresCatalogReuse:
         assert data_path.is_dir()
 
     def test_force_on_cloud_data_path_does_not_delete_but_warns(self, tmp_path, caplog):
-        adapter = self._adapter(tmp_path, force_recreate=True)
+        adapter = self._adapter(tmp_path, force_recreate=True, drop_unrelated_tables=True)
         adapter.data_path = "s3://my-bucket/bench/"
         adapter._data_path_is_cloud = True
 
@@ -910,6 +910,10 @@ class TestDuckLakePostgresCatalogReuse:
 
 
 class TestDuckLakeOncePerRunExistingDatabaseDecision:
+    @pytest.fixture(autouse=True)
+    def _catalog_inside_the_output_directory(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("benchbox.utils.path_utils.resolve_benchmark_runs_dir", lambda: tmp_path)
+
     def _local_adapter(self, tmp_path):
         adapter = DuckLakeAdapter(
             metadata_path=str(tmp_path / "catalog.ducklake"),
@@ -955,6 +959,7 @@ class TestDuckLakeOncePerRunExistingDatabaseDecision:
             catalog="postgres",
             pg_database="benchdb",
             force_recreate=True,
+            drop_unrelated_tables=True,
         )
         connection = TestDuckLakePostgresCatalogReuse._StubConn(["lineitem"])
 

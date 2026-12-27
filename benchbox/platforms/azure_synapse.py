@@ -312,8 +312,8 @@ class AzureSynapseAdapter(PlatformAdapter):
 
             return result is not None
 
-        except Exception:
-            return False
+        except Exception as e:
+            return self._existence_check_failed(e)
 
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
         cursor = connection.cursor()

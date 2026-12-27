@@ -230,7 +230,6 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         self.disable_cache = config.get("disable_cache") if config.get("disable_cache") is not None else True
 
         self._spark_session = None
-        self._borrowed_session_count = 0
 
     @property
     def platform_name(self) -> str:
@@ -455,7 +454,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
         except Exception as e:
             self.logger.debug(f"Error checking database existence: {e}")
-            return False
+            return self._existence_check_failed(e)
 
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)
@@ -493,8 +492,12 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         self.log_very_verbose(f"Spark config: master={self.master}, database={self.database}")
 
         try:
-            borrowed = bool(getattr(self, "_validating_database", False)) and self._spark_session is not None
-            spark = create_session_with_default_codecs(builder, SparkSession, spark_conf)
+            borrowed = self._session_to_borrow()
+            spark = (
+                borrowed
+                if borrowed is not None
+                else create_session_with_default_codecs(builder, SparkSession, spark_conf)
+            )
             self._spark_session = spark
             self.capture_effective_session_config(spark, "session_created")
 
@@ -518,7 +521,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
             self.log_operation_complete("Spark session", details=f"Connected to {self.master}")
 
-            if borrowed:
+            if borrowed is not None:
                 self._borrowed_session_count += 1
 
             return spark
@@ -600,8 +603,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
     def close_connection(self, connection: Any) -> None:
         try:
-            if self._borrowed_session_count > 0:
-                self._borrowed_session_count -= 1
+            if self._return_borrowed_session():
                 return
             if connection and hasattr(connection, "stop"):
                 connection.stop()

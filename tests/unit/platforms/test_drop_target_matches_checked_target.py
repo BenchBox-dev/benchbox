@@ -6,6 +6,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from benchbox.platforms.base.validation import DatabaseValidator
+
 pytestmark = [pytest.mark.medium, pytest.mark.unit]
 
 SERVER = {"host": "127.0.0.1", "port": 1, "username": "u", "password": "p"}
@@ -54,6 +56,11 @@ def test_an_override_the_connection_ignores_never_redirects_the_drop(
         targets.append(connection_config)
         raise RuntimeError("stopped before destroying")
 
+    def list_unrelated(validator: DatabaseValidator) -> tuple[str, ...]:
+        targets.append(validator.connection_config)
+        return ()
+
+    monkeypatch.setattr(DatabaseValidator, "find_unrelated_tables", list_unrelated)
     monkeypatch.setattr(adapter, "check_server_database_exists", exists)
     monkeypatch.setattr(adapter, "reset_database_in_place", destroy)
     monkeypatch.setattr(adapter, "drop_database", destroy)
@@ -61,7 +68,7 @@ def test_an_override_the_connection_ignores_never_redirects_the_drop(
     with pytest.raises(RuntimeError, match="Could not remove existing database"):
         adapter.create_connection(**override)
 
-    assert len(targets) >= 2
+    assert len(targets) >= (2 if adapter.resets_tables_in_place else 3)
     assert all(not override.keys() & target.keys() for target in targets)
 
 
@@ -191,7 +198,12 @@ def test_an_override_ends_with_its_run_and_a_blank_one_is_ignored(monkeypatch: p
     adapter = _adapter(
         monkeypatch, "redshift", "RedshiftAdapter", {**SERVER, "database": "own", "force_recreate": True}
     )
+    checked: list[tuple[str, str]] = []
     dropped: list[tuple[str, str]] = []
+
+    def list_unrelated(_validator: DatabaseValidator) -> tuple[str, ...]:
+        checked.append((adapter.host, adapter.database))
+        return ()
 
     def drop(**_config: Any) -> None:
         dropped.append((adapter.host, adapter.database))
@@ -199,6 +211,7 @@ def test_an_override_ends_with_its_run_and_a_blank_one_is_ignored(monkeypatch: p
 
     monkeypatch.setattr(adapter, "check_server_database_exists", lambda **_config: True)
     monkeypatch.setattr(adapter, "drop_database", drop)
+    monkeypatch.setattr(DatabaseValidator, "find_unrelated_tables", list_unrelated)
 
     for override in ({"host": "their-host", "database": "theirs"}, {}, {"host": "", "database": ""}):
         adapter._reset_run_scoped_state()
@@ -206,6 +219,7 @@ def test_an_override_ends_with_its_run_and_a_blank_one_is_ignored(monkeypatch: p
             adapter.create_connection(**override)
 
     assert dropped == [("their-host", "theirs"), ("127.0.0.1", "own"), ("127.0.0.1", "own")]
+    assert checked == dropped
 
 
 def test_clickhouse_server_opens_the_database_it_is_given(monkeypatch: pytest.MonkeyPatch) -> None:

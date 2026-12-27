@@ -3,14 +3,16 @@
 
 
 import os
+import uuid
 from pathlib import Path
 
 import pytest
+import trino
 
 from benchbox.platforms.trino import TrinoAdapter
 from tests.utilities.tuning_life_cycle import assert_tuning_life_cycle
 
-from .common import SmokeBenchmark
+from .common import SmokeBenchmark, connect_managing_database, create_one_row_table, fetch_rows
 from .conftest import skip_unless_docker_service
 from .open_table_parity import assert_open_tables_match_delimited
 
@@ -220,3 +222,70 @@ class TestLiveTrinoBulkLoad:
         finally:
             cursor.execute("DROP TABLE IF EXISTS memory.default.trino_char_tbl")
             adapter.close_connection(connection)
+
+
+def _trino_port() -> int:
+    port = int(os.getenv("TRINO_HOST_PORT", "18080"))
+    skip_unless_docker_service("localhost", port, platform="Trino")
+    return port
+
+
+@pytest.fixture
+def shared_schema():
+    schema = f"benchbox_recreate_{uuid.uuid4().hex[:12]}"
+    connection = trino.dbapi.connect(host="localhost", port=_trino_port(), user="benchbox", catalog="memory")
+    try:
+        fetch_rows(connection, f"CREATE SCHEMA memory.{schema}")
+        create_one_row_table(connection, f"memory.{schema}.lineitem")
+        yield schema, connection
+    finally:
+        for table in ("lineitem", "payroll"):
+            fetch_rows(connection, f"DROP TABLE IF EXISTS memory.{schema}.{table}")
+        fetch_rows(connection, f"DROP SCHEMA IF EXISTS memory.{schema}")
+        connection.close()
+
+
+def _forced_run(schema: str, **options) -> None:
+    connect_managing_database(
+        TrinoAdapter(
+            host="localhost",
+            port=_trino_port(),
+            user="benchbox",
+            catalog="memory",
+            schema=schema,
+            force_recreate=True,
+            **options,
+        )
+    )
+
+
+def _tables(connection, schema: str) -> set[str]:
+    return {row[0] for row in fetch_rows(connection, f"SHOW TABLES FROM memory.{schema}")}
+
+
+class TestLiveTrinoForcedRecreate:
+    def test_unrelated_table_stops_the_run_and_nothing_changes(self, shared_schema):
+        schema, connection = shared_schema
+        create_one_row_table(connection, f"memory.{schema}.payroll")
+
+        with pytest.raises(RuntimeError, match=r"do not belong to this benchmark \(payroll\)"):
+            _forced_run(schema)
+
+        assert _tables(connection, schema) == {"lineitem", "payroll"}
+        for table in ("lineitem", "payroll"):
+            assert fetch_rows(connection, f"SELECT id FROM memory.{schema}.{table}") == [(1,)]
+
+    def test_drop_unrelated_tables_replaces_the_whole_schema(self, shared_schema):
+        schema, connection = shared_schema
+        create_one_row_table(connection, f"memory.{schema}.payroll")
+
+        _forced_run(schema, drop_unrelated_tables=True)
+
+        assert _tables(connection, schema) == set()
+
+    def test_benchmark_only_schema_is_replaced_without_the_option(self, shared_schema):
+        schema, connection = shared_schema
+
+        _forced_run(schema)
+
+        assert _tables(connection, schema) == set()

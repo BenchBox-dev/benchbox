@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import os
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -101,6 +102,26 @@ class ClickHouseDeltaHandler:
             )
 
 
+_CHDB_DIRECTORY_ENTRIES = frozenset(
+    {
+        ".DS_Store",
+        "access",
+        "data",
+        "flags",
+        "format_schemas",
+        "metadata",
+        "metadata_dropped",
+        "preprocessed_configs",
+        "status",
+        "store",
+        "tmp",
+        "user_defined",
+        "user_files",
+        "user_scripts",
+    }
+)
+
+
 class ClickHouseWorkloadMixin:
     def _reset_run_scoped_state(self) -> None:
         super()._reset_run_scoped_state()
@@ -170,8 +191,8 @@ class ClickHouseWorkloadMixin:
         if clashes:
             raise RuntimeError(
                 f"Refusing to create the schema: table(s) {', '.join(clashes)} already exist in database "
-                f"'{getattr(self, 'database', 'default')}', and no table was created. Re-run with --force to drop "
-                "and recreate the database, or use an empty database."
+                f"'{getattr(self, 'database', 'default')}', and no table was created. Use an empty database"
+                f"{self._replacement_advice('drop and recreate it')}"
             )
 
     def _translate_schema_statement(
@@ -619,24 +640,27 @@ class ClickHouseWorkloadMixin:
         if result.waited_seconds >= 1.0:
             emit(f"  Background merges settled after {result.waited_seconds:.1f}s ({result.active_parts} active parts)")
 
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        if self.deployment_mode != "local":
+            return []
+        rows = connection.execute(
+            "SELECT database, name FROM system.tables WHERE database <> currentDatabase() "
+            "AND database NOT IN ('system', 'INFORMATION_SCHEMA', 'information_schema')"
+        )
+        found = [f"{database}.{name}" for database, name in rows if not name.startswith(".inner")]
+        directory = getattr(connection, "db_path", None)
+        if directory and os.path.isdir(directory):
+            found += sorted(set(os.listdir(directory)) - _CHDB_DIRECTORY_ENTRIES)
+        return found
+
     def _get_existing_tables(self, connection) -> list[str]:
         if self.deployment_mode != "local":
             result = connection.execute("SELECT name FROM system.tables WHERE database = currentDatabase()")
             return [row[0].lower() for row in result] if result else []
-        try:
-            result = connection.execute("SHOW TABLES")
-            if result:
-                tables = []
-                for row in result:
-                    if isinstance(row, (list, tuple)):
-                        tables.append(str(row[0]).lower())
-                    else:
-                        tables.append(str(row).lower())
-                return [table for table in tables if table != DATABASE_MARKER]
-            return []
-        except Exception as e:
-            self.logger.debug(f"Failed to get existing tables: {e}")
-            return []
+        tables = []
+        for row in connection.execute("SHOW TABLES") or []:
+            tables.append(str(row[0] if isinstance(row, (list, tuple)) else row).lower())
+        return [table for table in tables if table != DATABASE_MARKER and not table.startswith(".inner")]
 
     def get_table_row_count(self, connection: Any, table: str) -> int:
         try:

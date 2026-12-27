@@ -11,6 +11,7 @@ from ..utils.dependencies import (
     get_dependency_error_message,
 )
 from .base import DriverIsolationCapability
+from .base.connection_lifecycle import BOOKKEEPING_TABLES
 from .presto_trino_adapter_base import PrestoTrinoAdapterBase
 
 try:
@@ -136,7 +137,9 @@ class PrestoAdapter(PrestoTrinoAdapterBase):
 
             try:
                 cursor.execute("SHOW TABLES")
-                tables = [row[0] for row in cursor.fetchall()]
+                tables = sorted(
+                    (row[0] for row in cursor.fetchall()), key=lambda name: name.lower() in BOOKKEEPING_TABLES
+                )
 
                 for table in tables:
                     if self._validate_identifier(table):
@@ -144,7 +147,7 @@ class PrestoAdapter(PrestoTrinoAdapterBase):
                             cursor.execute(f"DROP TABLE IF EXISTS {catalog}.{schema}.{table}")
                             self.logger.info(f"Dropped table {table}")
                         except Exception as table_error:
-                            self.logger.warning(f"Failed to drop table {table}: {table_error}")
+                            raise RuntimeError(f"could not drop table {table}: {table_error}") from table_error
 
                 cursor.execute(f"DROP SCHEMA IF EXISTS {catalog}.{schema}")
                 self.logger.info(f"Dropped schema {catalog}.{schema}")

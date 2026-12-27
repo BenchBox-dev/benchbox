@@ -101,7 +101,7 @@ def test_empty_schema_loads_into_the_existing_database(redshift, table_mode):
     ],
 )
 def test_other_data_in_the_database_blocks_the_drop(redshift, server, named):
-    with pytest.raises(RuntimeError, match=f"refusing to drop the database.*{named}.*--force datagen"):
+    with pytest.raises(RuntimeError, match=f"refusing to drop the database.*{named}.*drop_unrelated_tables"):
         redshift(server).create_connection()
     assert server.dropped == []
 
@@ -137,9 +137,16 @@ def test_incomplete_benchbox_database_is_still_recreated(redshift):
     assert server.dropped == ['DROP DATABASE "analytics"']
 
 
-def test_force_recreate_still_drops(redshift):
+def test_force_recreate_refuses_to_delete_other_data(redshift):
     server = _Server(public=["orders"], other=["finance.ledger"])
-    redshift(server, force_recreate=True).create_connection()
+    with pytest.raises(RuntimeError, match="refusing to drop the database.*finance.ledger"):
+        redshift(server, force_recreate=True).create_connection()
+    assert server.dropped == []
+
+
+def test_force_recreate_with_the_explicit_option_drops_other_data(redshift):
+    server = _Server(public=["orders"], other=["finance.ledger"])
+    redshift(server, force_recreate=True, drop_unrelated_tables=True).create_connection()
     assert server.dropped == ['DROP DATABASE "analytics"']
 
 

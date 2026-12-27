@@ -3,6 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from benchbox.core.validation.expected_tables import created_table_names, expected_table_names
@@ -160,7 +161,7 @@ class SchemaValidator(BaseValidator):
     def _tpcdi_staging_names(self) -> frozenset[str]:
         from benchbox.core.benchmark_table_ownership import benchmark_family_of, tpcdi_staging_tables
 
-        family = benchmark_family_of(getattr(self.adapter, "benchmark_instance", None))
+        family = benchmark_family_of(self._benchmark())
         return tpcdi_staging_tables() if family == "tpcdi" else frozenset()
 
     def _without_benchbox_owned(self, tables: set[str], existing: set[str]) -> set[str]:
@@ -168,19 +169,52 @@ class SchemaValidator(BaseValidator):
             benchmark_family_of,
             is_benchbox_staging_table,
             tables_owned_by_benchmark_family,
+            without_working_suffix,
         )
 
-        benchmark = getattr(self.adapter, "benchmark_instance", None)
+        benchmark = self._benchmark()
         family = benchmark_family_of(benchmark)
         created = created_table_names(benchmark)
         owned = created | (tables_owned_by_benchmark_family(family) if family else frozenset())
         staging = self._tpcdi_staging_names()
         if (created - staging) - existing:
             owned -= staging
-        return {t for t in tables if t not in owned and not is_benchbox_staging_table(t)}
+        suffix = getattr(self.adapter, "load_staging_suffix", "")
+        if suffix:
+            owned = owned | {f"{name}{suffix}" for name in owned}
+        return {t for t in tables if without_working_suffix(t) not in owned and not is_benchbox_staging_table(t)}
+
+    def _benchmark(self) -> Any:
+        return getattr(self.adapter, "benchmark_instance", None) or getattr(self.adapter, "benchmark", None)
+
+    def unrelated_tables(self, existing: set[str]) -> set[str]:
+        return self._without_benchbox_owned(self._filter_system_tables(existing), existing)
 
     def _filter_system_tables(self, tables: set[str]) -> set[str]:
         return tables - BOOKKEEPING_TABLES - {"sqlite_sequence"}
+
+
+def unrelated_unlisted_objects(adapter: Any, connection: Any) -> set[str]:
+    objects = set(adapter.unlisted_objects_in_database(connection))
+    prefix = f"{getattr(adapter, 'schema', '')}."
+    names = {o: o.removeprefix(prefix).lower() for o in objects if o.startswith(prefix)}
+    if not names:
+        return objects
+    validator = SchemaValidator(adapter, {})
+    leftovers: set[str] = set()
+    with suppress(Exception):
+        candidates = set(names.values()) - created_table_names(validator._benchmark())
+        leftovers = candidates - validator._without_benchbox_owned(candidates, candidates)
+    return {o for o in objects if names.get(o) not in leftovers}
+
+
+def unrelated_storage_entries(adapter: Any, directory: Path) -> list[str]:
+    if not directory.exists():
+        return []
+    entries = [entry for entry in directory.iterdir() if entry.name != ".DS_Store"]
+    tables = {entry.stem.lower(): entry.name for entry in entries if entry.suffix == ".parquet"}
+    unrelated = SchemaValidator(adapter, {}).unrelated_tables(set(tables))
+    return sorted([entry.name for entry in entries if entry.suffix != ".parquet"] + [tables[t] for t in unrelated])
 
 
 class RowCountStrategy(ABC):
@@ -374,6 +408,13 @@ class DatabaseValidator:
         self.schema_validator = SchemaValidator(adapter, connection_config)
         self.row_count_validator = RowCountValidator(adapter, connection_config)
 
+    def find_unrelated_tables(self) -> tuple[str, ...]:
+        with self.connection_validator.create_temporary_connection() as connection:
+            existing = self.schema_validator._get_existing_tables(connection)
+            foreign = self.schema_validator.unrelated_tables(existing)
+            foreign.update(unrelated_unlisted_objects(self.adapter, connection))
+        return tuple(sorted(foreign))
+
     def validate(self) -> DatabaseValidationResult:
         self.adapter.log_operation_start(
             "Database compatibility validation", "Checking schema, data, and tuning compatibility"
@@ -426,7 +467,7 @@ class DatabaseValidator:
                         issues.append(refresh_issue)
 
                 if issues:
-                    foreign_tables = foreign_tables | set(self.adapter.unlisted_objects_in_database(connection))
+                    foreign_tables = foreign_tables | unrelated_unlisted_objects(self.adapter, connection)
 
         except Exception as e:
             issues.append(f"Database validation failed: {str(e)}")

@@ -62,6 +62,35 @@ is dropped, except Snowflake (drops this benchmark's tables, clears its tuning r
 (empties this benchmark's tables, clears its tuning records, keeps the schema). If other tables remain there, both keep the
 note of which of them were tuned or refreshed, so later runs do not trust those tables. Platforms that cannot drop a database refuse the run instead.
 
+A forced run checks the target before it drops anything. If the check finds something that does not belong to this
+benchmark, the run stops, names it and changes nothing. It also stops, changing nothing, if
+BenchBox cannot check whether the database exists or cannot list what it holds. To delete everything anyway, add
+`--platform-option drop_unrelated_tables=true`. This applies to local database files too. A local file that BenchBox
+cannot inspect, because it is corrupt or another process has locked it, is deleted by `--force datagen` alone only when
+it is inside the BenchBox output directory. Anywhere else the run stops and leaves it unchanged: delete the file
+yourself, or add the option. BenchBox's own bookkeeping and marker tables are not counted as unrelated. Databricks and
+Snowflake reset only this benchmark's tables, so they keep other tables with or without the option.
+
+What the check looks for:
+
+| Target | Checked | Not checked |
+|---|---|---|
+| SQLite file | Tables, views and triggers. Names starting `sqlite_` are SQLite's own. | |
+| DuckDB file | Tables and views in every schema, macros and sequences | Custom types |
+| DuckLake | Tables and views in every schema, and files in the data folder that the catalog does not list. A cloud data folder is never cleared. | Macros |
+| ClickHouse Local directory | Tables and views in every database, and files BenchBox or chDB did not create at the top of the directory | Functions; files inside the chDB folders |
+| DataFusion and Polars working directory | Everything in the directory. Only this benchmark's Parquet tables are accepted. | |
+| PostgreSQL family, Redshift, Synapse | Tables and views in every schema | Functions, sequences, types |
+| BigQuery dataset | Tables and views | Routines, models |
+| Trino, Presto, StarRocks and other servers | Tables and views in the target database or schema | Functions and other objects |
+
+Objects that are not checked are deleted along with a database, schema or dataset that is dropped.
+
+Some platforms never drop anything, so a forced run stops there: Firebolt Cloud (BenchBox cannot create a database
+again), TigerData (`timescaledb:cloud`) and Firebolt Core, Velox, InfluxDB, MotherDuck, Snowpark Connect, Athena for Apache Spark, Amazon EMR
+Serverless, AWS Glue, Google Dataproc, Google Dataproc Serverless, Fabric Lakehouse, Fabric Spark, Fabric Warehouse,
+Onehouse Quanton and Synapse Spark.
+
 Without `--force`, a local DuckDB, SQLite or ClickHouse database that cannot be reused is deleted and rebuilt only if it
 holds a BenchBox marker (written when BenchBox starts loading an empty database) or is empty. Otherwise the run stops
 and names the file. Incomplete or incompatible databases made by earlier versions have no marker, so they need
@@ -80,7 +109,7 @@ BenchBox cannot store there how a database was tuned: a tuned run needs `--force
 reuses a complete database with a warning.
 
 If BenchBox cannot write the marker, it warns, and replacing an incomplete database there needs `--force datagen`. That
-is always so on Athena, and on Azure Synapse with a schema other than `dbo`. Velox and Firebolt Core cannot drop a
+is always so on Athena, and on Azure Synapse with a schema other than `dbo`. Velox and Firebolt cannot drop a
 database, so there the message tells you how to remove it yourself.
 
 ClickHouse server is stricter: an untuned run never replaces a database that holds tables, marked or not, without
@@ -96,8 +125,8 @@ so a table you add later under a name a benchmark uses can be replaced or droppe
 If BenchBox cannot list the tables in an existing database, the run stops and changes nothing.
 
 This rule does not cover Fabric Warehouse, QuestDB and Snowpark Connect. On those platforms every run that loads data
-replaces the tables that share a name with the benchmark's tables, with or without `--force`. Use a database that holds
-none of your own tables.
+replaces the tables that share a name with the benchmark's tables, with or without `--force`; the exception is that a
+forced run on Fabric Warehouse or Snowpark Connect is refused. Use a database that holds none of your own tables.
 
 ## Generation time estimate
 

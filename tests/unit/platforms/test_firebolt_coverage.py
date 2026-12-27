@@ -145,46 +145,14 @@ class TestDropDatabase:
 
         mock_connect.assert_not_called()
 
-    def test_cloud_drop_skips_when_db_missing(self):
+    def test_cloud_drop_is_refused_without_touching_the_server(self):
         adapter = _make_cloud_adapter()
 
-        with patch.object(adapter, "check_server_database_exists", return_value=False):
-            with patch("benchbox.platforms.firebolt.firebolt_connect") as mock_connect:
-                adapter.drop_database(database="nonexistent")
+        with patch("benchbox.platforms.firebolt.firebolt_connect") as mock_connect:
+            with pytest.raises(RuntimeError, match="Refusing to drop Firebolt database 'old_db'"):
+                adapter.drop_database(database="old_db")
 
         mock_connect.assert_not_called()
-
-    def test_cloud_drop_executes_when_db_exists(self):
-        adapter = _make_cloud_adapter()
-
-        mock_conn = Mock()
-        mock_cursor = Mock()
-        mock_conn.cursor.return_value = mock_cursor
-
-        with (
-            patch.object(adapter, "check_server_database_exists", return_value=True),
-            patch("benchbox.platforms.firebolt.firebolt_connect", return_value=mock_conn),
-        ):
-            adapter.drop_database(database="old_db")
-
-        mock_cursor.execute.assert_called_once()
-        sql_call = mock_cursor.execute.call_args[0][0]
-        assert "DROP DATABASE" in sql_call
-
-    def test_cloud_drop_raises_on_execute_error(self):
-        adapter = _make_cloud_adapter()
-
-        mock_conn = Mock()
-        mock_cursor = Mock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.execute.side_effect = Exception("permission denied")
-
-        with (
-            patch.object(adapter, "check_server_database_exists", return_value=True),
-            patch("benchbox.platforms.firebolt.firebolt_connect", return_value=mock_conn),
-            pytest.raises(RuntimeError, match="Failed to drop"),
-        ):
-            adapter.drop_database(database="db")
 
 
 class TestCreateConnectionResultCache:

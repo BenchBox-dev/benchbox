@@ -184,8 +184,8 @@ class ClickHouseSetupMixin:
                 raise RuntimeError(
                     f"Refusing to recreate ClickHouse database '{database}': it already holds tables that this "
                     "notuning run cannot reuse (see the validation messages above), and BenchBox does not drop "
-                    "a database without being asked. Re-run with --force to drop and recreate it, or use an "
-                    "empty database."
+                    "a database without being asked. Use an empty database"
+                    f"{self._replacement_advice('drop and recreate it')}"
                 )
         super()._remove_database(is_file_based, db_path, foreign_tables=foreign_tables, **connection_config)
 

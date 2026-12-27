@@ -912,6 +912,7 @@ SPECS: dict[str, Spec] = {
     "bigquery": Spec(config={"project_id": "bench-project", "dataset_id": CATALOG_NAME}),
     "clickhouse-cloud": Spec(),
     "duckdb": Spec(scripted={r"table_schema <> current_schema": []}),
+    "sqlite": Spec(scripted={r"type IN \('view', 'trigger'\)": []}),
     "databend": Spec(scripted={r"SHOW DATABASES": [ValuesRow((CATALOG_NAME,))]}),
     "databricks": DATABRICKS,
     "databricks-df": DATABRICKS,
@@ -1037,7 +1038,6 @@ DEFAULT_SPEC_ADAPTERS = frozenset(
         "redshift",
         "singlestore",
         "spark",
-        "sqlite",
         "starburst",
         "timescaledb",
         "trino",
@@ -1066,21 +1066,33 @@ NO_FIRST_CONNECTION_CHECK: dict[str, str] = {
     "check_server_database_exists only tests that a connection opens. Tables are dropped and re-created in "
     "create_schema, which the re-create allowance covers",
     "motherduck": "create_connection opens md:<database> and never calls handle_existing_database; "
-    "a requested --force-recreate fails closed in create_connection with a manual-drop error instead of "
+    "a requested --force datagen fails closed in create_connection with a manual-drop error instead of "
     "silently reusing the database, which lives in the MotherDuck service",
     "snowpark-connect": "create_connection only opens a Snowpark session and never calls handle_existing_database; "
-    "a requested --force-recreate fails closed in create_connection with a manual-drop error instead of being "
+    "a requested --force datagen fails closed in create_connection with a manual-drop error instead of being "
     "silently ignored, and create_schema only issues CREATE DATABASE and CREATE SCHEMA IF NOT EXISTS",
 }
 FORCE_RECREATE_FAIL_CLOSED: dict[str, str] = {
-    "velox": "Velox does not support --force-recreate",
-    "influxdb": "InfluxDB does not support --force-recreate",
-    "firebolt": "Firebolt (Core) does not support --force-recreate",
-    "snowpark-connect": "Snowpark Connect does not support --force-recreate",
-    "motherduck": "MotherDuck does not support --force-recreate",
+    "velox": "Velox does not support --force datagen",
+    "influxdb": "InfluxDB does not support --force datagen",
+    "firebolt": "Firebolt (Core) does not support --force datagen",
+    "snowpark-connect": "Snowpark Connect does not support --force datagen",
+    "motherduck": "MotherDuck does not support --force datagen",
+    "firebolt-cloud": "Firebolt (Cloud) does not support --force datagen",
+    "athena-spark": "Athena Spark does not support --force datagen",
+    "emr-serverless": "EMR Serverless does not support --force datagen",
+    "glue": "AWS Glue does not support --force datagen",
+    "dataproc": "Dataproc does not support --force datagen",
+    "dataproc-serverless": "Dataproc Serverless does not support --force datagen",
+    "fabric-spark": "Fabric Spark does not support --force datagen",
+    "fabric-lakehouse": "Fabric Lakehouse does not support --force datagen",
+    "fabric_dw": "Fabric Warehouse does not support --force datagen",
+    "quanton": "Onehouse Quanton does not support --force datagen",
+    "synapse-spark": "Synapse Spark does not support --force datagen",
 }
 DEFAULT_MODE_REFUSALS: dict[str, str] = {
     "ducklake-postgres_catalog": "no BenchBox run identity",
+    "firebolt-cloud": "Refusing to drop Firebolt database",
 }
 FAKE_POLL = "the fake service never reports the remote job or session as finished, so the polling loop raises"
 INCOMPLETE_STAGES: dict[str, tuple[frozenset[str], str]] = {
@@ -1156,8 +1168,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, remembered_uploads: N
     root = tmp_path / "world"
     (root / "db" / "dir_db").mkdir(parents=True)
     (root / "db" / "bench.db").write_bytes(b"stub")
-    for stub in ("stub.bin", "stub.parquet", "stub.csv"):
-        (root / "db" / "dir_db" / stub).write_bytes(b"stub")
+    (root / "db" / "dir_db" / "region.parquet").write_bytes(b"stub")
     (root / "data").mkdir()
     (root / "data" / "region.tbl").write_text("0|AFRICA|comment|\n")
     monkeypatch.chdir(root)
@@ -1281,6 +1292,7 @@ def make_adapter(case: Case, world: Path, ledger: Ledger, *, force_recreate: boo
         "schema": CATALOG_NAME,
         "catalog": CATALOG_NAME,
         "force_recreate": force_recreate,
+        "drop_unrelated_tables": force_recreate,
         "tuning_enabled": True,
         "unified_tuning_configuration": UnifiedTuningConfiguration(),
     }

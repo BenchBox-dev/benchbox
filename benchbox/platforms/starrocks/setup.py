@@ -192,7 +192,7 @@ class StarRocksSetupMixin:
                 admin_conn.close()
         except Exception as e:
             self.logger.debug(f"Failed to check database existence: {e}")
-            return False
+            return self._existence_check_failed(e)
 
     def drop_database(self, **connection_config) -> None:
         db_name = connection_config.get("database", self.database)

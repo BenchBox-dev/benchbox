@@ -8,6 +8,27 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+ONE_TABLE_BENCHMARK = types.SimpleNamespace(get_schema=lambda: {"lineitem": {}})
+
+
+def fetch_rows(connection: Any, statement: str) -> list[tuple]:
+    cursor = connection.cursor()
+    try:
+        cursor.execute(statement)
+        return [tuple(row) for row in cursor.fetchall()]
+    finally:
+        cursor.close()
+
+
+def create_one_row_table(connection: Any, table: str, options: str = "") -> None:
+    fetch_rows(connection, f"CREATE TABLE {table} (id BIGINT){options}")
+    fetch_rows(connection, f"INSERT INTO {table} VALUES (1)")
+
+
+def connect_managing_database(adapter: Any) -> None:
+    adapter.benchmark_instance = ONE_TABLE_BENCHMARK
+    adapter.close_connection(adapter.create_connection())
+
 
 @dataclass
 class SmokeBenchmark:

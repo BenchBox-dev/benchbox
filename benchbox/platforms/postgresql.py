@@ -292,6 +292,22 @@ def _benchmark_date_years(benchmark: Any) -> tuple[int, int] | None:
     return _BENCHMARK_DATE_YEARS.get(key)
 
 
+_TABLES_WITHOUT_PARTITIONS_OR_EXTENSIONS = """
+SELECT t.table_name
+FROM information_schema.tables t
+WHERE t.table_schema = %s AND t.table_type = 'BASE TABLE'
+  AND NOT EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = t.table_schema AND c.relname = t.table_name AND (
+      c.relispartition OR EXISTS (
+        SELECT 1 FROM pg_depend d
+        WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e'
+      )
+    )
+  )
+"""
+
+
 class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, PlatformAdapter):
     marks_server_database = True
     explain_analyze_options: tuple[str, ...] = ("ANALYZE", "BUFFERS")
@@ -421,7 +437,17 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
 
         except Exception as e:
             self.logger.debug(f"Failed to check database existence: {e}")
-            return False
+            return self._existence_check_failed(e)
+
+    def _get_existing_tables(self, connection: Any) -> list[str]:
+        if not self.supports_extensions:
+            return super()._get_existing_tables(connection)
+        cursor = connection.cursor()
+        try:
+            cursor.execute(_TABLES_WITHOUT_PARTITIONS_OR_EXTENSIONS, (self.schema,))
+            return [row[0].lower() for row in cursor.fetchall()]
+        finally:
+            cursor.close()
 
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
         connection.rollback()

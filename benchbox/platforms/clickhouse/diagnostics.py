@@ -79,8 +79,8 @@ class ClickHouseDiagnosticsMixin:
 
         except AttributeError:
             raise
-        except Exception:
-            return False
+        except Exception as e:
+            return self._existence_check_failed(e)
 
     def drop_database(self, **connection_config) -> None:
         if self.deployment_mode == "local":

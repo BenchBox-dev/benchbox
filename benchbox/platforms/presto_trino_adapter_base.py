@@ -348,7 +348,7 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
             ):
                 raise
             self.logger.debug(f"Error checking schema existence: {e}")
-            return False
+            return self._existence_check_failed(e)
 
     def list_schemas(self, catalog: str) -> list[str]:
         params = self._bootstrap_connection_params()
