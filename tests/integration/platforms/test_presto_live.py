@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from benchbox.platforms.presto import PrestoAdapter
+from tests.utilities.tuning_life_cycle import assert_tuning_life_cycle
 
 from .common import SmokeBenchmark
 from .conftest import skip_unless_docker_service
@@ -85,6 +86,16 @@ class TestLivePrestoQueryExecution:
             assert result is not None
         finally:
             presto_adapter.close_connection(connection)
+
+
+def test_tuning_records_work_on_the_memory_connector(presto_adapter):
+    connection = presto_adapter.create_connection()
+    try:
+        presto_adapter.execute_query(connection, "DROP TABLE IF EXISTS benchbox_tuning_metadata", "life_cycle")
+        assert_tuning_life_cycle(presto_adapter, connection)
+    finally:
+        presto_adapter.execute_query(connection, "DROP TABLE IF EXISTS benchbox_tuning_metadata", "life_cycle")
+        presto_adapter.close_connection(connection)
 
 
 @pytest.mark.timeout(900)
