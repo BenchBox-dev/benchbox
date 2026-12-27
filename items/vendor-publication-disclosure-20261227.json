@@ -1,0 +1,31 @@
+{
+  "acceptance": [
+    "Test standard paid BigQuery and direct Databricks with and without voluntary notice against the approved rule. Preserve self-run, account-holder, reciprocity and replication conditions. Reject Databricks Preview even with notice; free/trial/preview require separate authority where applicable. Google hyperscaler or third-party cases stay held until explicitly cleared.",
+    "Snowflake needs actual results shared reasonably in advance of the first public action. Test missing, same-day, late, future, impossible and malformed dates; do not invent a contractual day count. Test approval-required routes with a sent notice but no written approval. Require opaque public references, reject email addresses and placeholders; keep supporting receipts private. Do not call declarations verified evidence.",
+    "Provide a source-dated channel and payload checklist. Verify Snowflake general legalnotices@snowflake.com; general Google legal-notices@google.com and Databricks legal@databricks.com are not proof of a duty. For ClickHouse Cloud check order form and acknowledgement at legal@clickhouse.com. AWS and MotherDuck require replication disclosure; confirm the contractual route instead of assuming support email suffices. Keep D5 refusals for unsettled vendors including Starburst. No notices, uploads or credentials in tests."
+  ],
+  "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: which declarations, timing checks and public status names are approved? Disclosure clauses do not necessarily use formal-notice channels. D2 sets no fixed lead time.",
+  "description": "Use the approved matrix in the existing standalone validator, CLI help, site checklist and terms record. Apply private preflight before any disclosure. No mail automation. Prefer the actual agreement and any benchmark-specific route. Distinguish a general notice address from a benchmark-specific one; do not confuse delivery with permission. If this changes an existing status value, require a consumer migration and explicit owner approval.",
+  "links": [
+    "benchbox/cli/commands/submit.py",
+    "tests/unit/scripts/test_vendor_publication_conditions.py",
+    "https://cloud.google.com/terms",
+    "https://www.snowflake.com/en/legal/terms-of-service/",
+    "https://www.databricks.com/legal/mcsa",
+    "https://aws.amazon.com/service-terms/",
+    "https://aws.amazon.com/agreement/",
+    "https://clickhouse.com/legal/agreements/acceptable-use-policy",
+    "https://clickhouse.com/legal/clickhouse-general-terms-and-conditions",
+    "https://motherduck.com/terms-of-service/"
+  ],
+  "sessions": [
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:15:22Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "22d221b277404cd09cc62e5a8a196f9e",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    }
+  ]
+}

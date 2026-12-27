@@ -74934,6 +74934,15 @@
       "status": "blocked",
       "title": "Decide which benchmark disclosures BenchBox requires and who may publish"
     },
+    "vendor-publication-disclosure-20261227": {
+      "claim": null,
+      "needs": [
+        "vendor-publication-scope-20261227"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Distinguish notice, permission, sharing and disclosure in the validator and CLI"
+    },
     "vendor-publication-scope-20261227": {
       "claim": null,
       "needs": [
