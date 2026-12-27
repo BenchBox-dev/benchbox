@@ -71538,9 +71538,9 @@
     },
     "trino-cli-run-loses-schema-20261226": {
       "claim": {
-        "expires_at": "2026-12-28T07:25:49Z",
-        "generation": "0de52f127f2046deb062af119a2c4685",
-        "renewals": 0,
+        "expires_at": "2026-12-28T07:59:15Z",
+        "generation": "5a53cdbe133844da83832053b53d2507",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c"
       },
       "needs": [],
