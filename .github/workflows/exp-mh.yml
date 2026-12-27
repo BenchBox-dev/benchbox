@@ -11,7 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
+      MODE: ab
       ENGINE: postgresql
+      LABELS: C1 B1 A1 C2 B2 A2
       BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
       BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/evidence/run
       EVIDENCE: ${{ github.workspace }}/evidence
@@ -34,7 +36,16 @@ jobs:
         with:
           engine: ${{ env.ENGINE }}
           token: ${{ secrets.GITHUB_TOKEN }}
-      - run: bash exp/ab.sh "$ENGINE" 3
+      - run: |
+          set -euo pipefail
+          if [ "$MODE" = probe ]; then
+            uv run --no-sync python exp/probe.py starrocks
+            docker compose -f docker/starrocks/docker-compose.yml down -v
+            docker compose -f docker/doris/docker-compose.yml up -d --wait --wait-timeout 600
+            uv run --no-sync python exp/probe.py doris
+          else
+            bash exp/ab.sh "$ENGINE" 3
+          fi
       - if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:

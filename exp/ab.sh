@@ -30,12 +30,10 @@ while read -r platform compose platform_options mode _; do
   run "$platform" "$compose" "$platform_options" "$mode" "$EVIDENCE/reference/duckdb" || exit 1
 done <<< "$cells"
 
-for label in B1 A1 B2 A2; do
+for label in $LABELS; do
   variant="${label:0:1}"
   git checkout -q -- benchbox/core/tpcdi/etl benchbox/sql_compat benchbox/core/results
-  if [ "$variant" = B ]; then
-    uv run --no-sync python exp/use_rule.py "$engine" || exit 1
-  fi
+  uv run --no-sync python exp/use_rule.py "$engine" "$variant" || exit 1
   uv run --no-sync python scripts/generate_corpus_rule_data.py --accept > /dev/null || exit 1
   while read -r platform compose platform_options mode _; do
     [ "$platform" = "$engine" ] || continue
