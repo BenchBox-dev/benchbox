@@ -5,7 +5,7 @@
     "Published native rankings are unchanged.",
     "Unavailable scan and cost figures are shown as unavailable, not as zero."
   ],
-  "context": "Recorded as not proven when redshift-trust-results closed.\n\n2026-12-26 local check. Explorer a5c0b860, core 59b017a6d9, two synthetic DuckDB TPC-H SF0.01 bundles (tbl external and native), local build only. Result: the external run is ranked beside the native one with no label. Both are in cohort tpch-sf0.01-power, both ranking eligible, same variant label DuckDB. Compare shows a Same ranking badge and says native is 33 times better. Medians pool the two. The bundle JSON holds table_mode and external_format; results.duckdb has no column for either. Cost shows as unavailable, not zero; no scan field is shown at all. No published bundle has table_mode, so nothing public is wrong today. Smallest label fix is in core: published_variant_id in benchbox/core/results/execution_variant.py and variant_label in _project/scripts/explorer_pipeline/models.py. Unranking also needs an exclusion in models.py and wording in the site's displayEligibility.ts. Not checked: Parquet external, static result pages, Open local result.\n\n2026-12-27: core half is ready on local branch feat/explorer-external-ranking (41212fca6a), stacked on PR 5410: read model 26 adds table_mode and external_format; version 25 stays the default and leaves external results out. All 684 published bundles give identical rows before and after. Order: core PR, site PR, then a small core PR that makes 26 the default. Open point, needed only before an external result is published: results-data/validate_corpus.py still counts an external run toward a native cohort's minimum of three identities. Counting them separately would hold back the first external results until three exist.",
+  "context": "Recorded as not proven when redshift-trust-results closed.\n\n2026-12-26 local check. Explorer a5c0b860, core 59b017a6d9, two synthetic DuckDB TPC-H SF0.01 bundles (tbl external and native), local build only. Result: the external run is ranked beside the native one with no label. Both are in cohort tpch-sf0.01-power, both ranking eligible, same variant label DuckDB. Compare shows a Same ranking badge and says native is 33 times better. Medians pool the two. The bundle JSON holds table_mode and external_format; results.duckdb has no column for either. Cost shows as unavailable, not zero; no scan field is shown at all. No published bundle has table_mode, so nothing public is wrong today. Smallest label fix is in core: published_variant_id in benchbox/core/results/execution_variant.py and variant_label in _project/scripts/explorer_pipeline/models.py. Unranking also needs an exclusion in models.py and wording in the site's displayEligibility.ts. Not checked: Parquet external, static result pages, Open local result.\n\n2026-12-27: core half is ready on local branch feat/explorer-external-ranking (41212fca6a), stacked on PR 5410: read model 26 adds table_mode and external_format; version 25 stays the default and leaves external results out. All 684 published bundles give identical rows before and after. Order: core PR, site PR, then a small core PR that makes 26 the default. Open point, needed only before an external result is published: results-data/validate_corpus.py still counts an external run toward a native cohort's minimum of three identities. Counting them separately would hold back the first external results until three exist.\n\n2026-12-27: site half ready on local branch feat/explorer-external-ranking in benchbox-site (7a34dfce4e); core branch rebased to 34371f4f5d and the default switch is on feat/explorer-read-model-26-default (eb0e71f3a1). Browser check: 10 version 25 pages identical to next; external ranking, labels and mixed comparison checked with synthetic runs. Order: PR 5410, core branch, site PR, site deployment, default switch.",
   "decisions": [
     {
       "actor": "external-tables-completion",
@@ -111,6 +111,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ecc2297ea6ef404aab59edbe00f76e1c",
+      "session_id": "942b0ff8b63341be82dab2058b99de53"
+    },
+    {
+      "actor": "external-tables-explorer",
+      "at": "2026-12-27T04:46:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f19050c1aab74abeab126c34cdcbada9",
       "session_id": "942b0ff8b63341be82dab2058b99de53"
     }
   ]
