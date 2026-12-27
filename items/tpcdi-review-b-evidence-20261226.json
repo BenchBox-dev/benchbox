@@ -6,6 +6,17 @@
     "A clone is owned before it is created, and cleanup never hides the first error.",
     "The corrupted-evidence tests accept the schema 2.10 message only for the old-schema case, and the StarRocks test requires column and file for bad integer, overflow and bad date."
   ],
+  "decisions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T04:35:10Z",
+      "session": "6d1604c3732f4728acecf0307647b785",
+      "source": "Owner, choice dialog in the TPC-DI lead session, 2026-12-27",
+      "text": "Keep the three ClickHouse Local SF3 results from before #5345 stored but stop ranking them, using the existing retired-result mechanism."
+    }
+  ],
   "description": "Fix group B of the outside review at e7ca1d287d. No new framework and no result format change.",
   "sessions": [
     {
@@ -14,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "6b473a864243e0d8dfebdb1dda9e7ee1",
+      "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-27T04:35:10Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "af319e67f16ad981b999d48f6235f103",
       "session_id": "6d1604c3732f4728acecf0307647b785"
     }
   ]
