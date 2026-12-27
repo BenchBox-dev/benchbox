@@ -16,6 +16,7 @@ ignore_imports =
     benchbox.utils.path_utils -> benchbox.core.runtime_paths
     benchbox.utils.dialect_utils -> benchbox.core.platform_manifest
     benchbox.utils.format_selection -> benchbox.platforms.base.format_capabilities
+    benchbox.core.benchmark_mixins -> benchbox.platforms.base.data_loading
     benchbox.core.benchmark_registry -> benchbox
     benchbox.core.expected_results.loader -> benchbox
     benchbox.core.tpcds.c_tools -> benchbox

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.cost.models import cost_status_of, published_total_cost
-from benchbox.core.execution_variant import NATIVE_TABLE_MODE, table_mode_label
+from benchbox.core.execution_variant import NATIVE_TABLE_MODE, table_mode_label, table_mode_tag
 from benchbox.core.results import corpus_rule, corpus_score
 from benchbox.core.results.comparison_identity import comparison_identity
 from benchbox.core.results.comparison_modes import (
@@ -44,6 +44,7 @@ from benchbox.core.results.query_workload_policy import (
     stored_query_revisions_key,
     stored_query_workload_tag,
     vector_search_count_tag,
+    vector_width_unknown,
 )
 from benchbox.core.results.regression_policy import is_regression
 from benchbox.core.results.result_outcome import (
@@ -255,8 +256,7 @@ def _ranking_lanes(
         lanes = (corpus_rule.LANE_POWER_ONLY,)
     elif metric == "throughput_at_size" and corpus_rule.LANE_THROUGHPUT in lanes:
         lanes = (corpus_rule.LANE_THROUGHPUT,)
-    if workload_tag:
-        lanes = tuple(f"{lane}/{workload_tag}" for lane in lanes)
+    lanes = _workload_lanes(lanes, workload_tag)
     if table_mode != NATIVE_TABLE_MODE:
         lanes = tuple(f"{lane}/{table_mode}" for lane in lanes)
     return lanes
@@ -288,6 +288,26 @@ def _workload_metadata(result: Any) -> dict[str, Any]:
     if count_tag:
         metadata[VECTOR_SEARCH_COUNT_METADATA_KEY] = count_tag
     return metadata
+
+
+def _measurement_key(benchmark: str, metadata: dict[str, Any]) -> tuple[Any, ...]:
+    return (
+        stored_fetch_mode(metadata),
+        stored_timing_method(metadata),
+        power_sequence(metadata.get("power_sequence")),
+        stored_query_revisions_key(benchmark, metadata),
+    )
+
+
+def _has_known_measurement(measured: tuple[Any, ...]) -> bool:
+    fetch_mode, _, _, revisions = measured
+    return fetch_mode != MIXED_FETCH_MODE and not vector_width_unknown(revisions)
+
+
+def _workload_lanes(lanes: tuple[str, ...], workload_tag: str | None) -> tuple[str, ...]:
+    if vector_width_unknown(workload_tag):
+        return ()
+    return tuple(f"{lane}/{workload_tag}" for lane in lanes) if workload_tag else lanes
 
 
 class ResultDatabase:
@@ -996,20 +1016,15 @@ class ResultDatabase:
                 for row in cursor.fetchall()
                 if not is_tpcdi_id(_stored_benchmark(benchmark, facts_from_json(row["facts_json"])))
             ]
-        newest_mode = stored_fetch_mode(parsed[0][2]) if parsed else None
-        if newest_mode == MIXED_FETCH_MODE:
-            return []
-        newest_method = stored_timing_method(parsed[0][2]) if parsed else None
-        newest_sequence = power_sequence(parsed[0][2].get("power_sequence")) if parsed else None
-        newest_revisions = stored_query_revisions_key(benchmark, parsed[0][2]) if parsed else None
-        return [
-            (timestamp, value, _stored_variant(platform, metadata))
-            for timestamp, value, metadata in parsed
-            if stored_fetch_mode(metadata) == newest_mode
-            and stored_timing_method(metadata) == newest_method
-            and power_sequence(metadata.get("power_sequence")) == newest_sequence
-            and stored_query_revisions_key(benchmark, metadata) == newest_revisions
-        ]
+        newest: dict[str | None, tuple[Any, ...]] = {}
+        rows = []
+        for timestamp, value, metadata in parsed:
+            variant = _stored_variant(platform, metadata)
+            measured = _measurement_key(benchmark, metadata)
+            table_tag = table_mode_tag(variant.table_mode, variant.external_format)
+            if newest.setdefault(table_tag, measured) == measured and _has_known_measurement(measured):
+                rows.append((timestamp, value, variant))
+        return rows
 
     def _distinct_variants(self, platform: str, benchmark: str, scale_factor: float) -> list[ExecutionVariant]:
         variants: dict[tuple[str | None, str, str, str, str | None], ExecutionVariant] = {}

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -15,6 +16,10 @@ from benchbox.core.results.query_plan_models import (
     get_join_type_str,
     get_operator_type_str,
     is_operator_type_match,
+)
+from benchbox.core.results.query_workload_policy import (
+    find_results_query_revision_transitions,
+    match_query_transition,
 )
 
 logger = logging.getLogger(__name__)
@@ -573,9 +578,9 @@ class QueryPlanChange:
 class PerformanceCorrelation:
     query_id: str
     plan_changed: bool
-    baseline_time_ms: float
-    current_time_ms: float
-    perf_change_pct: float
+    baseline_time_ms: float | None
+    current_time_ms: float | None
+    perf_change_pct: float | None
     is_regression: bool
 
 
@@ -653,7 +658,22 @@ def _query_times(results: Any) -> dict[str, float]:
         if row.get("query_id") is not None
     ]
     failed = {query.query_id for query in queries if is_failed_query_status(query.status)}
-    return representative_query_times(query for query in queries if query.query_id not in failed)
+    times = representative_query_times(query for query in queries if query.query_id not in failed)
+    return {query_id: time for query_id, time in times.items() if math.isfinite(time) and time > 0}
+
+
+def _eligible_query_times(baseline_results: Any, current_results: Any) -> tuple[dict[str, float], dict[str, float]]:
+    transitions = find_results_query_revision_transitions([baseline_results, current_results])
+    benchmark_id = getattr(baseline_results, "benchmark_id", None) or getattr(baseline_results, "benchmark_name", None)
+    baseline_times, current_times = (
+        {
+            query_id: time
+            for query_id, time in _query_times(results).items()
+            if match_query_transition(transitions, benchmark_id, query_id) is None
+        }
+        for results in (baseline_results, current_results)
+    )
+    return baseline_times, current_times
 
 
 def _engine_name(results: Any) -> str:
@@ -706,8 +726,7 @@ def generate_plan_comparison_summary(
 ) -> PlanComparisonSummary:
     baseline_map = build_execution_map(baseline_results)
     current_map = build_execution_map(current_results)
-    baseline_times = _query_times(baseline_results)
-    current_times = _query_times(current_results)
+    baseline_times, current_times = _eligible_query_times(baseline_results, current_results)
     engines_differ = _engine_name(baseline_results) != _engine_name(current_results)
 
     common_queries = set(baseline_map.keys()) & set(current_map.keys())
@@ -752,15 +771,19 @@ def generate_plan_comparison_summary(
             plans_unchanged += 1
         structural_differences.append(change)
 
-        baseline_time = baseline_times.get(query_id, 0.0)
-        current_time = current_times.get(query_id, 0.0)
+        baseline_time = baseline_times.get(query_id)
+        current_time = current_times.get(query_id)
 
-        if baseline_time > 0 and current_time > 0:
+        perf_change_pct = None
+        if baseline_time is not None and current_time is not None:
             perf_change_pct = ((current_time - baseline_time) / baseline_time) * 100
-        else:
-            perf_change_pct = 0.0
 
-        is_regression = plan_changed and not engines_differ and perf_change_pct > regression_threshold_pct
+        is_regression = (
+            plan_changed
+            and not engines_differ
+            and perf_change_pct is not None
+            and perf_change_pct > regression_threshold_pct
+        )
 
         correlation = PerformanceCorrelation(
             query_id=query_id,

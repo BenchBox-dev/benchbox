@@ -41,18 +41,18 @@ wheels = [
 
 [[package]]
 name = "adbc-driver-hardcharger"
-version = "2.7.2"
+version = "2.7.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "adbc-driver-manager" },
     { name = "pyarrow" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2f/49/f650b726f775d2e7c1783afd1f8a8b0d02193a0a8c72e54529d021eb0bc7/adbc_driver_hardcharger-2.7.2-py3-none-macosx_13_0_arm64.whl", hash = "sha256:24585fa451a951e863c81d337a3912119ca0cb2da0660b7db8650406dbb889b3", size = 10219280, upload-time = "2026-11-20T17:59:01.351Z" },
-    { url = "https://files.pythonhosted.org/packages/7e/75/63879add9f871783e57b187155c876db2235cc3f0810439503a591e7af70/adbc_driver_hardcharger-2.7.2-py3-none-macosx_13_0_x86_64.whl", hash = "sha256:dde87006be4fc4a36f07b90023a679b1e54239023c4fd5d4fdc57ffa18f950aa", size = 11569380, upload-time = "2026-11-20T17:59:03.787Z" },
-    { url = "https://files.pythonhosted.org/packages/14/6d/e1a9dc19ac1fa5b6f731652f68f05aafcbb14566c3417a77751bbb5c51d2/adbc_driver_hardcharger-2.7.2-py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:da1e95355df24eba5474b7eed708f1ccc8b53a3711cb02931a087064f22dc0e3", size = 12631291, upload-time = "2026-11-20T17:59:06.384Z" },
-    { url = "https://files.pythonhosted.org/packages/b8/7c/e3aeda298df35d8a78fe1b13d3e7ea14be931bd0d10f086972455b1b93e7/adbc_driver_hardcharger-2.7.2-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:6c97067043440a640a34aac91c32374e990efef568bdad2d92cc1c5d496e24e3", size = 11200783, upload-time = "2026-11-20T17:59:09.495Z" },
-    { url = "https://files.pythonhosted.org/packages/3f/17/f358fac0bf70a63bbc4abdca07e1fc383c41d49ccbffd87884c209057d41/adbc_driver_hardcharger-2.7.2-py3-none-win_amd64.whl", hash = "sha256:2bc795d77a7d06268267377c999de4c6f4e723034b016703eabfddc697d7cf63", size = 11756747, upload-time = "2026-11-20T17:59:12.117Z" },
+    { url = "https://files.pythonhosted.org/packages/a8/c6/f79cac22654935a054730409065c0bdc7a7342987d7f6782c16a831b9298/adbc_driver_hardcharger-2.7.3-py3-none-macosx_13_0_arm64.whl", hash = "sha256:a0010dcabc1b36392bcd961af30e582a0424f7e3ba219a859e108c923df02569", size = 10221028, upload-time = "2026-12-25T01:28:00.929Z" },
+    { url = "https://files.pythonhosted.org/packages/aa/6e/d9efa431275f77b319ece479c81079a719da01540d9630bde755f4756c66/adbc_driver_hardcharger-2.7.3-py3-none-macosx_13_0_x86_64.whl", hash = "sha256:445040938acb30a5e27ec20ab05b2a339480d1ec54790edb753e23a13a52f7fa", size = 11572775, upload-time = "2026-12-25T01:28:03.227Z" },
+    { url = "https://files.pythonhosted.org/packages/20/d9/a523e60f60ac6423f2299c8fc6278f47c398ac5f57334269188cb5317697/adbc_driver_hardcharger-2.7.3-py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:c3537d02b2ecece814d5fdeb69e55b5bf012ccdddf717c4b4273f81a23605078", size = 12632691, upload-time = "2026-12-25T01:28:05.094Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/b7/51b22abefd8181680059df030a645e8b468e40e9b6a91595e2a6082f8f7b/adbc_driver_hardcharger-2.7.3-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:4c1d310b35475748f0009b4093a2c9ccae901a14edb58764fe4e55cc8f94d1fa", size = 11202927, upload-time = "2026-12-25T01:28:06.874Z" },
+    { url = "https://files.pythonhosted.org/packages/ff/2f/66d025fad5b9f1bf853d53b16d8906e2fe90049e42cb9ab7512120aaa1fd/adbc_driver_hardcharger-2.7.3-py3-none-win_amd64.whl", hash = "sha256:52c31802eddbb94bf829c90933f3385928e86bbce94dfe50cacc8bad3292a5cd", size = 11759115, upload-time = "2026-12-25T01:28:08.749Z" },
 ]
 
 [[package]]
@@ -1004,18 +1004,18 @@ dev = [
 
 [[package]]
 name = "benchbox-datagen"
-version = "0.4.10"
+version = "0.4.11"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/06/68/6df3492e8fdf104d9551f2f67d2a92b3211e173c8f8f19568248cf6461d3/benchbox_datagen-0.4.10.tar.gz", hash = "sha256:cb482259dc3bd08958601dc66c196b4b14119440653499c44c6a0e3faa553c3f", size = 1927223, upload-time = "2026-12-24T03:25:10.653Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/18/4c/bdd5a016ae1942dc6b42c7cdf65616cc9ef8680309bec491f5556a50a974/benchbox_datagen-0.4.11.tar.gz", hash = "sha256:795cdab04408dd750cb4a6c15868fc006f912ab5851da94537118424f41fdea4", size = 2038476, upload-time = "2026-12-24T19:50:36.376Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a4/a9/e3872cb316ac1ba451e40a55d3f7ca68ad2ac885e94d856906d7b647f7c9/benchbox_datagen-0.4.10-cp311-abi3-macosx_10_12_x86_64.whl", hash = "sha256:5f944ef2afcd251d7e0d115e23a3cb4121c7cfbf6902c07336e5894aadfcad85", size = 7966939, upload-time = "2026-12-24T03:24:57.518Z" },
-    { url = "https://files.pythonhosted.org/packages/50/38/5f2ed49a97de4a64f2cf0672fc7066f4f5b153ef63978f0305f14730d787/benchbox_datagen-0.4.10-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:b85c32e4a36197a7e25a231a53727ae541e0b7d9781d74c8b39cb9957be5d621", size = 7533974, upload-time = "2026-12-24T03:24:59.044Z" },
-    { url = "https://files.pythonhosted.org/packages/81/62/ce14ca14f25fa12ceeeba115729cffd90757af10cc35ef691d75dec3aa40/benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:cc7715b20dcf6a75e0a1839ffc8bc84cfb12cddc05e916b031f15ca92d1b51c5", size = 8059202, upload-time = "2026-12-24T03:25:00.696Z" },
-    { url = "https://files.pythonhosted.org/packages/fb/a0/e7a555317981ac822e4020c3b38cb400934727b0f73d3a9ed63030160044/benchbox_datagen-0.4.10-cp311-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:729f236b70160f96d0c11dfb52c7df83b7ed28bfd7cc705d5dc78ec006440b3e", size = 8320982, upload-time = "2026-12-24T03:25:02.3Z" },
-    { url = "https://files.pythonhosted.org/packages/95/51/764b9765593547fed425ba9d93167cd7ba0843e56ca474affe3562eab95a/benchbox_datagen-0.4.10-cp311-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:6823aa29014e57fb2f479f29553a62cb088b5b79d5ba09552668537f4dc3d90d", size = 8232467, upload-time = "2026-12-24T03:25:03.714Z" },
-    { url = "https://files.pythonhosted.org/packages/9c/c8/3dd166cf94458665f649c9eb6b03ddf8266db581e5f5d8a65128ce4ec3f7/benchbox_datagen-0.4.10-cp311-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:36566c395c8c88f291fbfd324eb0e9b9921a3720b427703c43ae2595ca4cf5b0", size = 8579748, upload-time = "2026-12-24T03:25:05.483Z" },
-    { url = "https://files.pythonhosted.org/packages/9f/24/aca7a7cc1d6ad7ce957d685862898376b35467735b28e965e651322250f1/benchbox_datagen-0.4.10-cp311-abi3-win_amd64.whl", hash = "sha256:8bd2ce748332b887829777976968d9526ddbd3a52f2205a0eeb87464451ef468", size = 8394040, upload-time = "2026-12-24T03:25:07.273Z" },
-    { url = "https://files.pythonhosted.org/packages/18/c4/c3ca54413f4f5e5a284ddab81614f62537e4ca25398c2a724dbbdd268b6f/benchbox_datagen-0.4.10-cp311-abi3-win_arm64.whl", hash = "sha256:907f445b61051a7bdf7f5ce7dae0afbf1969bd00b37db6226dd5894ff02ee67f", size = 7677493, upload-time = "2026-12-24T03:25:09.165Z" },
+    { url = "https://files.pythonhosted.org/packages/4e/a6/ee0803973ea40a6b0755d929a85c7c5847c32e730330296862a4e61e0ec7/benchbox_datagen-0.4.11-cp311-abi3-macosx_10_12_x86_64.whl", hash = "sha256:46d36cbdae20de725156d19025d2da3d5b7eed0167ec6c6d72a0309f0723d4b1", size = 7965154, upload-time = "2026-12-24T19:50:23.347Z" },
+    { url = "https://files.pythonhosted.org/packages/45/d4/204f729c2e085b926103ef513d6e13da7b948511b29911bcde7d69549963/benchbox_datagen-0.4.11-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:3ee8daf71d508ad34284c7735b02db8b81072ffed3bb6004ad13935988b922b0", size = 7539908, upload-time = "2026-12-24T19:50:24.998Z" },
+    { url = "https://files.pythonhosted.org/packages/44/1d/54f778b98119cfaf0ad06a017f704bfed7b34847f91d7fbb53299d8b5f55/benchbox_datagen-0.4.11-cp311-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:1785e1a53877eeba1f0854c5e36fff1df4e3100e0eef69cbbea87692e2c915d3", size = 8011202, upload-time = "2026-12-24T19:50:26.771Z" },
+    { url = "https://files.pythonhosted.org/packages/20/fe/c989cdd1ac4c556ad0e43cc33f790a5ded6c30dd5553ab29c06d852b8b5b/benchbox_datagen-0.4.11-cp311-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:6769ca48002ad3c6cdbe5c338098576b9e4a4c052b226965837831de5d077ce6", size = 8244878, upload-time = "2026-12-24T19:50:28.178Z" },
+    { url = "https://files.pythonhosted.org/packages/67/9b/ac32754276d9e3f393f783b5058fcf11b23bc58c3a5662ae8d7e16cbb81d/benchbox_datagen-0.4.11-cp311-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:a8fe08d0a2bac14d69eab0653f291a8d071f65b04f7f5fd952521885a50f5632", size = 8180835, upload-time = "2026-12-24T19:50:29.831Z" },
+    { url = "https://files.pythonhosted.org/packages/b4/01/1e32c2009ca70f79d9333af942a0923e35de60590ef5c63373c1f4e16ad8/benchbox_datagen-0.4.11-cp311-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:63f16f35016792f2ee87df22880ab70f8844c2680303bc35609f45171fa5a2f9", size = 8503988, upload-time = "2026-12-24T19:50:31.317Z" },
+    { url = "https://files.pythonhosted.org/packages/4f/18/99164068ab8f5633e7f155f4dcbd719707f683b7c6b5f506c7f94d7d5bef/benchbox_datagen-0.4.11-cp311-abi3-win_amd64.whl", hash = "sha256:a4a4ad329ae0718080ac4342ed08b14c277b3ba5fa80c645b7540d8983660883", size = 8379065, upload-time = "2026-12-24T19:50:33.32Z" },
+    { url = "https://files.pythonhosted.org/packages/26/da/38440a3ff2b7e1c638aa089f8a0f4411b62e7f813cb38e67e8bf30adbe20/benchbox_datagen-0.4.11-cp311-abi3-win_arm64.whl", hash = "sha256:a1d80e97a479afbbd5eb3e11ef1e244a8c6fcce2496da70bd7be820098b36714", size = 7679661, upload-time = "2026-12-24T19:50:34.94Z" },
 ]
 
 [[package]]

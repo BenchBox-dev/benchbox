@@ -30,6 +30,7 @@ _COLUMN_TUNING_TYPE_VALUES = frozenset(
 )
 
 
+_RUN_SCOPED_OPTIMIZATIONS = frozenset({"spark", "hnsw_settings"})
 _PLATFORM_KEY_ALIASES = {
     "azure_synapse": "synapse",
     "fabric_warehouse": "fabric_dw",
@@ -310,13 +311,19 @@ class TuningMetadataManager:
             payload[table_name] = sections
         return payload
 
+    @staticmethod
+    def _platform_optimizations_payload(unified_config: UnifiedTuningConfiguration) -> dict[str, Any]:
+        return {
+            key: value
+            for key, value in unified_config.platform_optimizations.to_dict().items()
+            if key not in _RUN_SCOPED_OPTIMIZATIONS
+        }
+
     def _build_section_marker_records(
         self, unified_config: UnifiedTuningConfiguration, platform: str, created_at: datetime
     ) -> list["TuningMetadata"]:
         constraints_payload = self._constraints_payload(unified_config)
-        platform_optimizations_payload = {
-            key: value for key, value in unified_config.platform_optimizations.to_dict().items() if key != "spark"
-        }
+        platform_optimizations_payload = self._platform_optimizations_payload(unified_config)
         table_attributes_payload = self._table_attributes_payload(unified_config)
 
         return [
@@ -504,9 +511,7 @@ class TuningMetadataManager:
                 "Legacy tuning metadata schema does not record primary/foreign-key or column-attribute drift"
             )
         expected_constraints_hash = self._hash_section(constraints_payload)
-        expected_platform_opt_hash = self._hash_section(
-            {key: value for key, value in unified_config.platform_optimizations.to_dict().items() if key != "spark"}
-        )
+        expected_platform_opt_hash = self._hash_section(self._platform_optimizations_payload(unified_config))
 
         existing_constraints_hash = existing_markers.get(self._TUNING_TYPE_CONSTRAINTS_HASH)
         existing_platform_opt_hash = existing_markers.get(self._TUNING_TYPE_PLATFORM_OPT_HASH)

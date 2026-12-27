@@ -9,10 +9,12 @@ import importlib
 import logging
 from collections.abc import Collection
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
+from benchbox.core.benchmark_mixins import load_planned_table, open_delimited, plan_table_loads
 from benchbox.core.library_synthetic import (
     LibrarySyntheticSource,
     file_names,
@@ -450,6 +452,15 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
 
         logger.info("Loading NYC Taxi data into database...")
 
+        table_order = ["taxi_zones", "trips"]
+        if TaxiType.GREEN in self.taxi_types:
+            table_order.append("green_trips")
+        if TaxiType.HVFHV in self.taxi_types:
+            table_order.append("hvfhv_trips")
+        if TaxiType.FHV in self.taxi_types:
+            table_order.append("fhv_trips")
+        plan = plan_table_loads(connection, self.tables, table_order)
+
         try:
             schema_sql = self.get_create_tables_sql()
             if ";" in schema_sql:
@@ -467,27 +478,22 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         total_rows = 0
         loaded_tables = 0
 
-        table_order = ["taxi_zones", "trips"]
-        if TaxiType.GREEN in self.taxi_types:
-            table_order.append("green_trips")
-        if TaxiType.HVFHV in self.taxi_types:
-            table_order.append("hvfhv_trips")
-        if TaxiType.FHV in self.taxi_types:
-            table_order.append("fhv_trips")
-
         for table_name in table_order:
             if table_name not in self.tables:
                 logger.warning(f"Skipping {table_name} - no data file found")
                 continue
 
-            data_file = Path(self.tables[table_name])
-            if not data_file.exists():
-                logger.warning(f"Skipping {table_name} - data file does not exist: {data_file}")
+            file_format, data_files = plan[table_name]
+            if not data_files:
+                logger.warning(f"Skipping {table_name} - data file does not exist: {self.tables[table_name]}")
                 continue
 
             try:
                 logger.info(f"Loading data for {table_name}...")
-                rows_loaded = self._load_table_data(connection, table_name, data_file)
+                load_delimited = partial(self._load_table_data, connection, table_name)
+                rows_loaded = load_planned_table(
+                    connection, self, table_name, file_format, data_files, load_delimited, skip_header=True
+                )
 
                 total_rows += rows_loaded
                 loaded_tables += 1
@@ -516,7 +522,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
 
         rows_loaded = 0
 
-        with open(data_file, newline="", encoding="utf-8") as f:
+        with open_delimited(data_file) as f:
             reader = csv.reader(f)
             next(reader, None)
 

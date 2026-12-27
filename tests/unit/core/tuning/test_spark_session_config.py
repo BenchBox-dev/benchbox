@@ -161,11 +161,12 @@ def test_non_mapping_spark_rejected():
         PlatformOptimizationConfiguration.from_dict({"spark": ["spark.a=1"]})
 
 
-def test_spark_only_change_moves_hash_but_not_drift_marker():
+@pytest.mark.parametrize(
+    "run_scoped", [{"spark": {"spark.sql.shuffle.partitions": "200"}}, {"hnsw_settings": {"ef_search": 512, "m": 32}}]
+)
+def test_run_scoped_change_moves_hash_but_not_drift_marker(run_scoped):
     baseline = UnifiedTuningConfiguration()
-    tuned = UnifiedTuningConfiguration.from_dict(
-        {"platform_optimizations": {"spark": {"spark.sql.shuffle.partitions": "200"}}}
-    )
+    tuned = UnifiedTuningConfiguration.from_dict({"platform_optimizations": run_scoped})
 
     assert tuned.get_configuration_hash() != baseline.get_configuration_hash()
     assert _platform_hash(tuned) == _platform_hash(baseline)
@@ -173,6 +174,9 @@ def test_spark_only_change_moves_hash_but_not_drift_marker():
     layout_changed = UnifiedTuningConfiguration()
     layout_changed.platform_optimizations.auto_compact_enabled = True
     assert _platform_hash(layout_changed) != _platform_hash(baseline)
+
+    tuned.platform_optimizations.auto_compact_enabled = True
+    assert _platform_hash(tuned) == _platform_hash(layout_changed)
 
 
 def test_non_empty_spark_reports_session_config_tuning_type():

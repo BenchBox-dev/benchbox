@@ -129,7 +129,7 @@ def test_plan_table_shows_no_time_change_for_a_failed_query() -> None:
     current = _results("DuckDB", "lineitem", [0.1])
     current.query_results[1]["status"] = "FAILED"
     timing = generate_plan_comparison_summary(_results("DuckDB", "orders", [4.0]), current).performance_correlations[0]
-    assert (timing.current_time_ms, timing.perf_change_pct, timing.is_regression) == (0.0, 0.0, False)
+    assert (timing.current_time_ms, timing.perf_change_pct, timing.is_regression) == (None, None, False)
 
 
 def test_plans_from_different_engines_are_never_a_regression() -> None:

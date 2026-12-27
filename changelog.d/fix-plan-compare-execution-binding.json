@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed query plan tools reporting the time of a different iteration than the one the plan was captured in, and compare-plans reporting a missing plan captured on a later iteration."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed plan comparison results: a changed query revision or a missing time now shows as unavailable instead of a regression or 0%, and a plan regression is reported even when the plans are similar or hidden by --plan-threshold."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed plan trees omitting long filters and aggregations, group keys, projections, limits and offsets."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed benchbox compare with --fail-on-regression writing the gate message into JSON, HTML and Markdown output; it now goes to stderr, and each result file is read once."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed plan files that belong to a different run being attached silently (they are now refused), and plan capture errors being lost when a result is loaded and saved again."
+    }
+  ]
+}
