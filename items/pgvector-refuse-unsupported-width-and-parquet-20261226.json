@@ -10,6 +10,17 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment, required CI and hosted review, and the release session and the benchbox-site tracker have the exact new behavior and wording."
   ],
+  "acceptance_met": [
+    "Decision gate: find which benchbox run options reach the Parquet loader with Vector Search on PostgreSQL. If none do, record the evidence and drop the Parquet part.",
+    "Width above 16,000 on PostgreSQL is refused before data generation, with a message that gives the limit.",
+    "Width 2,001 to 16,000: exact queries run and Q5 is skipped with a specific reason. If the user asked only for Q5, the run is refused before loading.",
+    "Tests cover 2,000, 2,001, 16,000 and 16,001; one live PostgreSQL run covers 2,000 and 2,001.",
+    "If Parquet is reachable, it is refused before loading with a message that names a format that works.",
+    "Guardrails: no new loader and no halfvec support. DuckDB width limits do not change. The ef_search minimum stays in vector-search-pgvector-ef-search-floor-20261226, which the owner kept out of 0.6.1.",
+    "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
+    "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
+    "Close when the PR is merged with a changelog fragment, required CI and hosted review, and the release session and the benchbox-site tracker have the exact new behavior and wording."
+  ],
   "context": "Found by the external adversarial review of the Vector Search work and checked by the implementing session on 2026-12-26.\n\n2026-12-27: in progress in PR #5448. Parquet gate: --table-format, --presort and --file-layout reach the failing loader and are refused. Parquet left by an earlier run does not, because the generator registers its CSV as tbl, which PostgreSQL prefers. First hosted run: at 2,001 Q5 was skipped with the limit as reason; at 2,000 the 621-row table was too small for PostgreSQL to choose the index, so the test now uses SF 0.1.\n\n2026-12-27: PR #5448 merged as 8a693e0a8f. On PostgreSQL 18 with pgvector at SF 0.1, Q5 ran at 2,000 dimensions and was skipped with its reason at 2,001 (hosted run 52044056955). Not closed yet: the tracker worker shared by sessions on this Mac holds another claim.",
   "decisions": [
     {
@@ -67,6 +78,14 @@
       "generation": "99cce00e3ac640fbb2f07a77ae5026bf",
       "op": "take",
       "op_id": "7032dc1b3c1d4663a07d9b4d1b99c3a8",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T07:20:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1fdb7c5a13ac412cafec9c39bd0e62a4",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
