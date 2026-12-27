@@ -58,7 +58,9 @@ from benchbox.core.schemas import (
     RunConfig,
     SystemProfile,
 )
+from benchbox.core.tpch.schema import TABLES as TPCH_TABLES
 from benchbox.core.validation import ValidationResult
+from benchbox.core.validation.expected_tables import expected_table_names
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 try:
@@ -2790,6 +2792,23 @@ def _recorded_selection_is_configured(benchmark: Any, manifest: Mapping[str, Any
     return callable(configured) and set(selection) == set(configured())
 
 
+def _absent_requested_tables(benchmark: Any, manifest: Mapping[str, Any], selected: Any = None) -> list[str]:
+    if str(manifest.get("benchmark", "")).lower() == "tpcdi":
+        return []
+    implementation = getattr(benchmark, "_impl", benchmark)
+    configured = getattr(implementation, "_get_active_tables", None)
+    if isinstance(selected, Mapping) and selected:
+        requested = selected
+    elif callable(configured):
+        requested = configured()
+    elif getattr(benchmark, "get_data_source_benchmark", lambda: None)() == "tpch":
+        requested = [table.name for table in TPCH_TABLES]
+    else:
+        requested = expected_table_names(benchmark) or []
+    present = {str(name).lower() for name in manifest.get("tables") or {}}
+    return sorted({str(name).lower() for name in requested} - present)
+
+
 def _validate_manifest_if_present(
     benchmark: Any,
     config: BenchmarkConfig,
@@ -2826,6 +2845,11 @@ def _validate_manifest_if_present(
 
         if not _recorded_selection_is_configured(benchmark, manifest):
             logger.warning("Cached data holds only the tables %s; regenerating", manifest["native_table_selection"])
+            return False, None, "present"
+        external = str((config.options or {}).get("table_mode") or "").lower() == "external"
+        selected = getattr(benchmark, "tables", None) if external else None
+        if absent := _absent_requested_tables(benchmark, manifest, selected):
+            logger.warning("Cached data lacks the tables %s; regenerating", absent)
             return False, None, "present"
 
         from benchbox.utils.datagen_version import describe_datagen_staleness

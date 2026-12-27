@@ -199,14 +199,17 @@ def test_tpchavoc_declares_tpch_data_source_and_attaches_hash(
     assert BENCHMARK_METADATA["tpchavoc"]["data_source"] == "tpch"
     assert benchmark.get_data_source_benchmark() == "tpch"
 
-    (tmp_path / "nation.tbl").write_bytes(b"0|ALGERIA|0|comment|\n")
+    tables = {}
+    for table in ("region", "nation", "supplier", "customer", "part", "partsupp", "orders", "lineitem"):
+        (tmp_path / f"{table}.tbl").write_bytes(b"0|ALGERIA|0|comment|\n")
+        tables[table] = {"formats": {"tbl": [{"path": f"{table}.tbl", "size_bytes": 21, "row_count": 1}]}}
     manifest = {
         "version": 2,
         "benchmark": "tpch",
         "scale_factor": 0.01,
         "formats": ["tbl"],
         "format_preference": ["tbl"],
-        "tables": {"nation": {"formats": {"tbl": [{"path": "nation.tbl", "size_bytes": 21, "row_count": 1}]}}},
+        "tables": tables,
         **current_datagen_stamp("tpch"),
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
