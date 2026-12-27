@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DI result checks now require the approved audit modifications to be the ones recorded for the audit SQL that ran, and the audit-modification proof no longer reports itself complete when a targeted case did not fail."
+    }
+  ]
+}
