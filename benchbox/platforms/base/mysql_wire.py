@@ -190,7 +190,7 @@ class MySqlWireLifecycleMixin:
             ):
                 raise
             self.logger.debug(f"Failed to check database existence: {exc}")
-            return False
+            return self._existence_check_failed(exc)
 
     def drop_database(
         self,

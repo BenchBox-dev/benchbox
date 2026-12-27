@@ -821,7 +821,7 @@ class SnowflakeAdapter(PlatformAdapter):
 
         except Exception as exc:
             self.log_verbose(f"Snowflake database existence check failed: {type(exc).__name__}")
-            return False
+            return self._existence_check_failed(exc)
         finally:
             if "connection" in locals() and connection:
                 connection.close()

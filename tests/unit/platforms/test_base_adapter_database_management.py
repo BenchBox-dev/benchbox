@@ -138,7 +138,8 @@ def test_remove_database_names_only_the_first_foreign_tables(adapter):
     assert "and 4 more" in str(error.value)
 
 
-def test_an_in_place_reset_takes_precedence_over_the_foreign_table_refusal(adapter):
+def test_a_reset_that_keeps_unrelated_tables_is_not_refused(adapter):
+    adapter.reset_keeps_unrelated_tables = True
     adapter.reset_database_in_place = Mock(return_value=True)
     adapter.drop_database = Mock()
 
@@ -161,9 +162,10 @@ def test_a_validation_mismatch_hands_the_foreign_tables_to_the_removal():
     assert adapter.drop_calls == []
 
 
-def test_force_recreate_still_drops_the_whole_database_on_request():
+def test_force_recreate_drops_the_whole_database_only_with_the_explicit_option():
     adapter = _TrackingAdapter(server_exists=True)
     adapter.force_recreate = True
+    adapter.drop_unrelated_tables = True
     adapter._validate_database_compatibility = Mock()
 
     adapter.handle_existing_database(database="shared")

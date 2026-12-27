@@ -170,8 +170,8 @@ class ClickHouseWorkloadMixin:
         if clashes:
             raise RuntimeError(
                 f"Refusing to create the schema: table(s) {', '.join(clashes)} already exist in database "
-                f"'{getattr(self, 'database', 'default')}', and no table was created. Re-run with --force to drop "
-                "and recreate the database, or use an empty database."
+                f"'{getattr(self, 'database', 'default')}', and no table was created. Use an empty database"
+                f"{self._replacement_advice('drop and recreate it')}"
             )
 
     def _translate_schema_statement(

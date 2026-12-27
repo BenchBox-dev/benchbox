@@ -648,14 +648,9 @@ class SQLiteAdapter(PlatformAdapter):
         return None
 
     def _get_existing_tables(self, connection) -> list[str]:
-        try:
-            cursor = connection.cursor()
-            cursor.execute("SELECT name FROM sqlite_master WHERE type='table'")
-            result = cursor.fetchall()
-            return [row[0].lower() for row in result]
-        except Exception as e:
-            self.logger.debug(f"Failed to get existing tables: {e}")
-            return []
+        cursor = connection.cursor()
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        return [row[0].lower() for row in cursor.fetchall()]
 
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
         if benchmark_type == "olap":

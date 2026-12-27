@@ -120,6 +120,8 @@ def _rejecting_removed_keywords(from_config: Callable[..., Any]) -> Callable[...
         adapter = from_config(cls, config, *args, **kwargs)
         if isinstance(config, Mapping) and config.get("force_recreate"):
             adapter.force_recreate = True
+        if isinstance(config, Mapping) and config.get("drop_unrelated_tables"):
+            adapter.drop_unrelated_tables = True
         return adapter
 
     checked.rejects_removed_keywords = True
@@ -182,6 +184,7 @@ class PlatformAdapter(
         self.logger = logging.getLogger(f"{self.__class__.__name__}")
         self._dialect = self.get_target_dialect()
         self.force_recreate = config.get("force_recreate", False)
+        self.drop_unrelated_tables = bool(config.get("drop_unrelated_tables", False))
         self.force_upload = bool(config.get("force_upload", False))
         self.show_query_plans = config.get("show_query_plans", False)
         self.capture_plans = config.get("capture_plans", False)

@@ -1153,8 +1153,8 @@ class DatabricksAdapter(PlatformAdapter):
 
             return schema in schemas
 
-        except Exception:
-            return False
+        except Exception as e:
+            return self._existence_check_failed(e)
         finally:
             if "connection" in locals():
                 connection.close()

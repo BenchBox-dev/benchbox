@@ -421,7 +421,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
 
         except Exception as e:
             self.logger.debug(f"Failed to check database existence: {e}")
-            return False
+            return self._existence_check_failed(e)
 
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
         connection.rollback()

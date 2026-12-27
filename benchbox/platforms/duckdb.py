@@ -1363,12 +1363,7 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
         return [row[0] for row in rows]
 
     def _get_existing_tables(self, connection) -> list[str]:
-        try:
-            result = connection.execute("SHOW TABLES").fetchall()
-            return [row[0].lower() for row in result]
-        except Exception as e:
-            self.logger.debug(f"Failed to get existing tables: {e}")
-            return []
+        return [row[0].lower() for row in connection.execute("SHOW TABLES").fetchall()]
 
     def validate_platform_capabilities(self, benchmark_type: str):
         errors = []

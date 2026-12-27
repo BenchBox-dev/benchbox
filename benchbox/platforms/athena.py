@@ -477,7 +477,7 @@ class AthenaAdapter(PlatformAdapter):
 
         except Exception as e:
             self.logger.debug(f"Error checking database existence: {e}")
-            return False
+            return self._existence_check_failed(e)
 
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)

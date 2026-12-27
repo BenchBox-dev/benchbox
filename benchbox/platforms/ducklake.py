@@ -10,6 +10,8 @@ import json
 import logging
 import re
 import shutil
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -501,6 +503,7 @@ class DuckLakeAdapter(DuckDBAdapter):
             return
 
         if self.force_recreate:
+            self._refuse_to_delete_unrelated_tables(self._unrelated_tables_in_local_catalog())
             self.log_verbose(f"Force recreate enabled - removing existing DuckLake catalog: {self.metadata_path}")
             self._reset_ducklake_catalog()
             self.database_was_reused = False
@@ -510,6 +513,26 @@ class DuckLakeAdapter(DuckDBAdapter):
             f"Existing DuckLake catalog found at {self.metadata_path} - reusing it (pass --force for a clean rebuild)"
         )
         self.database_was_reused = True
+
+    def _unrelated_names(self, names: set[str]) -> tuple[str, ...]:
+        from benchbox.platforms.base.validation import SchemaValidator
+
+        names = {name.strip('"').casefold() for name in names} - {_RUN_IDENTITY_TABLE.casefold()}
+        return tuple(sorted(SchemaValidator(self, {}).unrelated_tables(names)))
+
+    def _unrelated_tables_in_local_catalog(self) -> tuple[str, ...]:
+        try:
+            with closing(
+                sqlite3.connect(self.metadata_path)
+                if self.catalog == "sqlite"
+                else self._duckdb_module.connect(str(self.metadata_path), read_only=True)
+            ) as catalog:
+                rows = catalog.execute("SELECT table_name FROM ducklake_table WHERE end_snapshot IS NULL").fetchall()
+        except Exception as exc:
+            if not self.drop_unrelated_tables:
+                self._require_disposable_uninspectable_file(self.metadata_path, str(self.metadata_path), exc)
+            return ()
+        return self._unrelated_names({str(row[0]) for row in rows})
 
     def _reset_ducklake_catalog(self) -> None:
         for sidecar in sorted(self.metadata_path.parent.glob(self.metadata_path.name + "*")):
@@ -601,7 +624,8 @@ class DuckLakeAdapter(DuckDBAdapter):
             raise RuntimeError(
                 "DuckLake catalog identity does not match this run "
                 f"(expected benchmark={expected['benchmark']!r}, scale_factor={expected['scale_factor']!r}, "
-                "and tuning configuration). Use --force or a fresh catalog."
+                "and tuning configuration). Use a fresh catalog"
+                f"{self._replacement_advice('rebuild the catalog')}"
             )
 
     def _rewrite_schema_statement(self, statement: str) -> str:
@@ -643,11 +667,13 @@ class DuckLakeAdapter(DuckDBAdapter):
             if not any(str(table).strip('"').casefold() == identity_name for _schema, table in existing):
                 raise RuntimeError(
                     "DuckLake catalog is populated but has no BenchBox run identity; "
-                    "refusing to reuse it. Use --force or a fresh catalog."
+                    "refusing to reuse it. Use a fresh catalog"
+                    f"{self._replacement_advice('rebuild the catalog')}"
                 )
             self._verify_run_identity(setup_conn)
 
         if self.force_recreate:
+            self._refuse_to_delete_unrelated_tables(self._unrelated_names({str(table) for _schema, table in existing}))
             self.log_verbose(
                 f"Force recreate enabled - dropping {len(existing)} table(s) from the DuckLake "
                 f"postgres catalog: {', '.join(f'{schema}.{table}' for schema, table in existing)}"
@@ -797,7 +823,8 @@ class DuckLakeAdapter(DuckDBAdapter):
             setup_conn.close()
             raise RuntimeError(
                 f"Existing DuckLake catalog cannot be used for a native run. Not native tables: {', '.join(views)}. "
-                "Use another metadata path, remove those views, or re-run with --force to rebuild the catalog."
+                "Use another metadata path or remove those views"
+                f"{self._replacement_advice('rebuild the catalog')}"
             )
 
     def get_normalized_result_metadata(
