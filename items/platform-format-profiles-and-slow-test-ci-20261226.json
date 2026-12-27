@@ -7,7 +7,7 @@
     "PR CI executes newly added or modified slow test files (so broken slow tests like #5387 cannot land untested), verified on a PR CI run.",
     "Pull request merged with required CI and hosted review, with changelog fragments for any user-visible changes."
   ],
-  "context": "Origin: 2026-12-26 native datagen adversarial review (D3, D11, D12) and agent://18680 Step 2 scoping feedback (keep #5396 small and move platform-profile refactor, loader-proven extra formats, and slow-test PR CI here). Note: delimited-first-line-and-char-values-20261226 stays separate until published Trino/Presto results are checked for leading-space CHAR values.",
+  "context": "Origin: 2026-12-26 native datagen adversarial review (D3, D11, D12) and agent://18680 Step 2 scoping feedback (keep #5396 small and move platform-profile refactor, loader-proven extra formats, and slow-test PR CI here). Note: delimited-first-line-and-char-values-20261226 stays separate until published Trino/Presto results are checked for leading-space CHAR values.\n\nCI part on ci/changed-slow-local-tests while benchbox/platforms is reserved. Added a bounded serial changed-slow step using the tested-base action in code-test, script and temporary-git proof. Release lead and TPC-DI owner agreed no overlap; keep this PR unarmed before 0.6.1. Completing focused tests and module invocation.",
   "description": "Problem: format_capabilities.py maintains five unsynchronized dicts (rebuilding alias maps on every call and missing 22 of 54 registry display_names), dead FormatSelector/is_format_supported disagree with get_supported_formats on Athena and QuestDB, Starburst/PySpark SQL/DuckLake omit formats their loaders may support, two delimited edge-case bugs remain in SchemaInspector and DataFusion TBL loading, and PR CI never runs newly added or modified slow tests (hiding #5387 until the release canary).\nOutcome: delete dead FormatSelector/is_format_supported, unify format_capabilities.py onto one PlatformFormatProfile source of truth, add loader-tested formats for Starburst/PySpark SQL/DuckLake, fix the two delimited bugs, and wire PR CI to run changed slow test files.\nDecision gates: (1) Confirm zero product callers of FormatSelector and is_format_supported before deleting. (2) Add each extra format for Starburst, PySpark SQL, or DuckLake only with a real or loader-level test proving it reads that format; never register by inheritance alone. (3) Keep PR CI slow-test selection bounded to newly added/modified slow test files so ordinary PR runtime does not regress.\nGuardrails: preflighted worktree under ~/Developer/worktrees/ from current develop; human commit identity; failing test first; make comment-policy-check and make pr-preflight green; heavy work only under make heavy-run; no changes to #5384 evidence, published results, budgets, or tolerances; no live cloud spend; required CI and hosted review before merge.",
   "sessions": [
     {
@@ -25,6 +25,14 @@
       "generation": "50f3b6424e1046f782f49895c1b444a8",
       "op": "take",
       "op_id": "e1e4cd1fa2c243f3b65c6bfdcc615fa1",
+      "session_id": "80b83fb119bc4698ba83e0eeca645b10"
+    },
+    {
+      "actor": "native-generation-takeover-75d0c3eb",
+      "at": "2026-12-27T02:49:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4fd7944dfccd43e49ee516251d4ac8e0",
       "session_id": "80b83fb119bc4698ba83e0eeca645b10"
     }
   ]
