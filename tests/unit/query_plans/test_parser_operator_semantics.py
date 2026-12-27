@@ -202,6 +202,58 @@ def test_bigquery_stage_name_does_not_hide_its_operation(name, kind, expected):
     assert [child.table_name for child in plan.logical_root.children] == ["tpch.orders"]
 
 
+def _shape(operator):
+    name = operator.table_name or operator.operator_type.value
+    return (name, *map(_shape, operator.children)) if operator.children else name
+
+
+_READS = [("READ", [f"${n}:key", f"FROM {table}"]) for n, table in ((1, "a"), (2, "b"), (3, "c"))]
+
+
+@pytest.mark.parametrize(
+    ("steps", "expected"),
+    [
+        (
+            [*_READS[:2], ("COMPUTE", ["$9 := f($2)"]), ("JOIN", ["INNER HASH JOIN ON $1 = $9"])],
+            ("Join", "a", ("Project", "b")),
+        ),
+        (
+            [*_READS[:2], ("FILTER", ["greater($1, 5)"]), ("JOIN", ["INNER HASH JOIN ON $1 = $2"])],
+            ("Join", ("Filter", "a"), "b"),
+        ),
+        (
+            [*_READS, ("JOIN", ["CROSS EACH WITH EACH"]), ("JOIN", ["CROSS EACH WITH EACH"])],
+            ("Join", ("Join", "a", "b"), "c"),
+        ),
+        (
+            [*_READS, ("JOIN", ["INNER HASH JOIN ON $2 = $3"]), ("JOIN", ["INNER HASH JOIN ON $1 = $2"])],
+            ("Join", "a", ("Join", "b", "c")),
+        ),
+    ],
+)
+def test_bigquery_steps_attach_to_the_inputs_they_use(steps, expected):
+    assert _shape(_bigquery(_stage(0, "Join+", steps)).logical_root) == expected
+
+
+def test_bigquery_stage_inputs_keep_the_order_they_are_read_in():
+    plan = _bigquery(
+        _stage(0, "Input", [("READ", ["$1:key", "FROM b"]), ("WRITE", ["$1", "TO __stage00_output"])]),
+        _stage(
+            1,
+            "Join+",
+            [
+                ("READ", ["$2:key", "FROM a"]),
+                ("READ", ["$1", "FROM __stage00_output"]),
+                ("FILTER", ["greater($1, 5)"]),
+                ("JOIN", ["LEFT OUTER HASH JOIN ON $2 = $1"]),
+            ],
+            ["0"],
+        ),
+    )
+
+    assert _shape(plan.logical_root) == ("Join", "a", ("Filter", "b"))
+
+
 def test_bigquery_reading_a_stage_output_is_not_a_table_scan():
     plan = _bigquery(
         _stage(0, "Input", [("READ", ["FROM tpch.orders"])]),
