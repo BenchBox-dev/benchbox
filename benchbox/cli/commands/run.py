@@ -1819,10 +1819,10 @@ def _data_or_load_handle_result(
         "Force a rerun: all, datagen, upload, or datagen,upload (bare --force means all). "
         "datagen: regenerates the local data files and deletes the existing target database before the run, "
         "the same as --platform-option force_recreate=true: a local database file or directory is deleted; on a "
-        "remote platform the database is dropped (Snowflake drops only this benchmark's tables and its tuning "
-        "metadata; Databricks truncates every table in the schema); platforms that cannot drop a database refuse. "
-        "upload: re-uploads data to remote storage even when a valid copy exists; deletes no database and no local "
-        "data. all: both."
+        "remote platform the database is dropped (Snowflake and Databricks reset only this benchmark's tables); "
+        "platforms that cannot drop a database refuse. A target holding tables of other work, or one that cannot "
+        "be inspected, is left unchanged unless --platform-option drop_unrelated_tables=true is set. "
+        "upload: re-uploads data even when a valid remote copy exists; deletes no database or local data. all: both."
     ),
 )
 @click.option("-v", "--verbose", count=True, help="Verbose output (-vv for debug)")

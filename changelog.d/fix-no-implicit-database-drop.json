@@ -9,7 +9,7 @@
       "details": [
         "On Redshift, PostgreSQL and Azure Synapse, tables and views in every schema are checked first. On Redshift, external schemas are checked too.",
         "If BenchBox cannot connect to or inspect the database, it stops with an error instead of dropping it.",
-        "Use --force-recreate to drop the whole database on purpose."
+        "Use --force datagen with --platform-option drop_unrelated_tables=true to drop such a database on purpose."
       ]
     }
   ]

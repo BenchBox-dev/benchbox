@@ -24,7 +24,7 @@ from benchbox.utils.runtime_env import DriverResolution
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-CROSS_CUTTING_OPTIONS = frozenset({"driver_version", "driver_auto_install", "force_recreate"})
+CROSS_CUTTING_OPTIONS = frozenset({"driver_version", "driver_auto_install", "force_recreate", "drop_unrelated_tables"})
 PLAN_OPTION_CASES: dict[str, tuple[str, str, Any]] = {
     "plan_max_depth": ("7", "plan_max_depth", 7),
     "plan_capture_timeout_seconds": ("9", "plan_capture_timeout_seconds", 9),

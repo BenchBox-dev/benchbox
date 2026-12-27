@@ -29,6 +29,9 @@ class _DiagnosticsHarness(ClickHouseDiagnosticsMixin):
         self.memory_limit = "2GB"
         self.logger = MagicMock()
 
+    def _existence_check_failed(self, error):
+        return False
+
     def get_database_path(self, **connection_config):
         return connection_config.get("db_path")
 

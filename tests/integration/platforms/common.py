@@ -8,6 +8,27 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+ONE_TABLE_BENCHMARK = types.SimpleNamespace(get_schema=lambda: {"lineitem": {}})
+
+
+def fetch_rows(connection: Any, statement: str) -> list[tuple]:
+    cursor = connection.cursor()
+    try:
+        cursor.execute(statement)
+        return [tuple(row) for row in cursor.fetchall()]
+    finally:
+        cursor.close()
+
+
+def create_one_row_table(connection: Any, table: str, options: str = "") -> None:
+    fetch_rows(connection, f"CREATE TABLE {table} (id BIGINT){options}")
+    fetch_rows(connection, f"INSERT INTO {table} VALUES (1)")
+
+
+def connect_managing_database(adapter: Any) -> None:
+    adapter.benchmark_instance = ONE_TABLE_BENCHMARK
+    adapter.close_connection(adapter.create_connection())
+
 
 @dataclass
 class SmokeBenchmark:
@@ -233,7 +254,7 @@ class _BigQueryClient:
     def state(self) -> BigQueryStubState:
         return self._state
 
-    def dataset(self, dataset_id: str) -> DatasetReference:
+    def dataset(self, dataset_id: str, project: str | None = None) -> DatasetReference:
         return DatasetReference(self._state.project_id, dataset_id)
 
     def get_dataset(self, dataset_id: str) -> dict[str, Any]:
@@ -2191,7 +2212,7 @@ class LakeSailStubState:
     endpoint: str = "sc://localhost:50051"
     database: str = "benchbox_test"
     statements: list[str] = field(default_factory=list)
-    databases: list[str] = field(default_factory=lambda: ["default", "benchbox_test"])
+    databases: list[str] = field(default_factory=lambda: ["default"])
     tables: list[str] = field(default_factory=list)
     row_counts: dict[str, int] = field(default_factory=lambda: {"LINEITEM": 2, "ORDERS": 2})
 
