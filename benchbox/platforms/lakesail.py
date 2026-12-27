@@ -57,6 +57,9 @@ except ImportError:
     DoubleType = None
 
 
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
 class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutionMixin, PlatformAdapter):
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
@@ -105,6 +108,7 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
         self._spark_session = None
 
         self._managed_server_process = None
+        self._server_owner: Any = None
 
     def _warn_unapplied_workers(self, sail_workers: Any) -> None:
         if sail_workers is None:
@@ -248,7 +252,7 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
         if self.disable_cache:
             conf["spark.sql.inMemoryColumnarStorage.enabled"] = "false"
 
-        if self.table_format == "delta":
+        if self.table_format == "delta" and parse_spark_connect_endpoint(self.endpoint)[0] in LOOPBACK_HOSTS:
             conf["spark.sql.warehouse.dir"] = str(Path("spark-warehouse").resolve())
 
         conf.update(self.spark_config)
@@ -389,8 +393,11 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
         self.log_very_verbose(f"LakeSail config: endpoint={self.endpoint}, database={self.database}")
 
         try:
+            running_server = self._managed_server_process
             self._ensure_server_ready()
             spark = self._create_spark_session()
+            if self._managed_server_process is not running_server:
+                self._server_owner = spark
             self._spark_session = spark
             self.capture_effective_session_config(spark, "session_created")
 
@@ -488,7 +495,7 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
         except Exception as e:
             self.logger.warning(f"Error closing LakeSail session: {e}")
 
-        if self._managed_server_process is not None:
+        if self._managed_server_process is not None and self._server_owner in (None, connection):
             try:
                 self._managed_server_process.terminate()
                 self._managed_server_process.wait(timeout=5)

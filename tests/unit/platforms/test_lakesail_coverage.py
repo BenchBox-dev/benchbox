@@ -195,6 +195,13 @@ class TestLakeSailGetSparkConf:
         conf = adapter._get_spark_conf()
         assert conf["custom.key"] == "custom_val"
 
+    def test_a_remote_server_is_not_given_a_client_warehouse_path(self, mock_pyspark):
+        from benchbox.platforms.lakesail import LakeSailAdapter
+
+        remote = LakeSailAdapter(table_format="delta", endpoint="sc://sail.example.com:50051")
+
+        assert "spark.sql.warehouse.dir" not in remote._get_spark_conf()
+
     def test_delta_tables_get_an_absolute_warehouse_directory(self, mock_pyspark):
         from benchbox.platforms.lakesail import LakeSailAdapter
 
@@ -218,6 +225,35 @@ class TestLakeSailTableFormatOption:
 
 
 class TestLakeSailSessionOwnership:
+    def test_only_the_connection_that_started_the_server_stops_it(self, mock_pyspark):
+        from benchbox.platforms.lakesail import LakeSailAdapter
+
+        adapter = LakeSailAdapter()
+        outer, nested, server = MagicMock(), MagicMock(), MagicMock()
+
+        def start_server():
+            if adapter._managed_server_process is None:
+                adapter._managed_server_process = server
+
+        def validate_and_close(**_):
+            with patch.object(adapter, "_create_spark_session", return_value=nested):
+                start_server()
+                adapter.close_connection(nested)
+            adapter._spark_session = outer
+
+        with (
+            patch.object(adapter, "_ensure_server_ready", side_effect=start_server),
+            patch.object(adapter, "_create_spark_session", return_value=outer),
+            patch.object(adapter, "capture_effective_session_config"),
+            patch.object(adapter, "check_server_database_exists", return_value=True),
+            patch.object(adapter, "handle_existing_database", side_effect=validate_and_close),
+        ):
+            adapter.create_connection()
+
+        server.terminate.assert_not_called()
+        adapter.close_connection(outer)
+        server.terminate.assert_called_once()
+
     def test_a_nested_connection_closed_during_reuse_leaves_the_session_in_place(self, mock_pyspark):
         from benchbox.platforms.lakesail import LakeSailAdapter
 
