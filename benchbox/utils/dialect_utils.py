@@ -749,9 +749,8 @@ def translate_sql_query(
             if expression is None:
                 continue
             for rewrite_name, rewrite_args in rewrites or ():
-                rewrite_args = dict(rewrite_args)
-                dialect = rewrite_args.pop("dialect", src)
-                expression = apply_rewrite(rewrite_name, expression, dialect, copy=False, **rewrite_args)
+                rewrite_options = {"dialect": src, "copy": False, **rewrite_args}
+                expression = apply_rewrite(rewrite_name, expression, **rewrite_options)
             expression = _adapt_expression_for_target(expression, tgt, date_columns)
             expression = _apply_presto_family_rewrites(expression, src, tgt, schema_columns)
             statement_sql = _generate_sql(
@@ -964,7 +963,7 @@ def apply_rewrites(sql: str, dialect: str, rewrites: Sequence[tuple[str, dict]],
         for original in originals:
             rewritten = original.copy() if keep_unchanged and rewrites else original
             for name, args in rewrites:
-                rewritten = _rewrite_tree(name, rewritten, resolved, copy=False, **args)
+                rewritten = _rewrite_tree(name, rewritten, resolved, **{"copy": False, **args})
             rewritten_statements.append(rewritten)
         if keep_unchanged and rewritten_statements == originals:
             result = sql

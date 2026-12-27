@@ -1,7 +1,13 @@
 import pytest
 
 from benchbox._vendor import sqlglot
-from benchbox.utils.dialect_utils import FORK_REWRITE_MODULES, _fork_rewrite, apply_rewrite
+from benchbox.utils.dialect_utils import (
+    FORK_REWRITE_MODULES,
+    _fork_rewrite,
+    apply_rewrite,
+    apply_rewrites,
+    translate_sql_query,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -324,6 +330,14 @@ def test_wrap_grouped_scalar_subqueries_takes_the_aggregate_class():
         aggregate=sqlglot.exp.First,
     )
     assert result == "SELECT FIRST((SELECT 1)) FROM t GROUP BY a"
+
+
+@pytest.mark.parametrize("copy", [True, False])
+def test_a_rewrite_that_names_its_own_copy_option_still_applies(copy: bool):
+    sql, rewrites = "SELECT a / b FROM t", [("safe_division", {"copy": copy})]
+    expected = "SELECT a / NULLIF(b, 0) FROM t"
+    assert apply_rewrites(sql, "snowflake", rewrites) == expected
+    assert translate_sql_query(sql, "snowflake", "snowflake", identify=False, rewrites=rewrites) == expected
 
 
 def test_apply_rewrites_returns_the_input_text_when_no_rewrite_changes_the_tree():
