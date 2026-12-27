@@ -26,20 +26,25 @@ def _submitted(platform_name: str) -> tuple[exp.Expression, exp.Expression]:
     )
 
 
-def _range_start(query: exp.Expression) -> exp.Expression:
-    return next(frame for frame in query.find_all(exp.WindowSpec) if frame.args["kind"] == "RANGE").args["start"]
+def _range_window(query: exp.Expression) -> exp.Window:
+    return next(window for window in query.find_all(exp.Window) if window.args["spec"].args["kind"] == "RANGE")
 
 
-def test_velox_submits_the_date_range_frame_as_a_day_count():
+def test_velox_submits_the_date_range_frame_over_day_numbers():
     original, submitted = _submitted("Velox")
 
-    assert _range_start(submitted) == exp.Literal.number(30)
-    _range_start(original).replace(exp.Literal.number(30))
+    window = _range_window(submitted)
+    assert window.args["spec"].args["start"] == exp.Literal.number(30)
+    assert [type(key.this) for key in window.args["order"].expressions] == [exp.UnixDate]
+    expected = _range_window(original)
+    expected.args["spec"].set("start", exp.Literal.number(30))
+    for key in expected.args["order"].expressions:
+        key.set("this", exp.UnixDate(this=key.this))
     assert submitted == original
 
 
 def test_spark_submits_the_interval_frame_unchanged():
     original, submitted = _submitted("Spark")
 
-    assert isinstance(_range_start(submitted), exp.Interval)
+    assert isinstance(_range_window(submitted).args["spec"].args["start"], exp.Interval)
     assert submitted == original
