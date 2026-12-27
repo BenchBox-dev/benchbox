@@ -95,6 +95,15 @@
       "op": "take",
       "op_id": "50321557fc89437c29f356cac9a954e8",
       "session_id": "da57c0042a324eeba33d9799d4e65aa6"
+    },
+    {
+      "actor": "external-tables-athena",
+      "at": "2026-12-27T05:03:07Z",
+      "client": "omp-coding-agent",
+      "generation": "00177f405f054fb68f6173e12c9045ae",
+      "op": "take",
+      "op_id": "44f30140b9684d08bbef8213763f7919",
+      "session_id": "da57c0042a324eeba33d9799d4e65aa6"
     }
   ]
 }

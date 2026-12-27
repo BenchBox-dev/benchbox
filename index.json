@@ -41444,9 +41444,9 @@
     },
     "duckdb-duplicate-source-file-loaded-twice-20261226": {
       "claim": {
-        "expires_at": "2026-12-27T21:57:55Z",
-        "generation": "a1d5c02755224fbeb48efdb0f9df4ae2",
-        "renewals": 0,
+        "expires_at": "2026-12-28T05:03:07Z",
+        "generation": "00177f405f054fb68f6173e12c9045ae",
+        "renewals": 1,
         "worker": "external-tables-athena"
       },
       "needs": [],
