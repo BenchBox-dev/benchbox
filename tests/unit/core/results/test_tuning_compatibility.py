@@ -177,6 +177,30 @@ def test_pg_duckdb_report_prints_the_comparison_and_the_tuning_warning(
     assert "Results used different tuning (baseline: notuning; current: tuned" in output
 
 
+def test_pg_duckdb_overhead_requires_a_timing_on_both_sides(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    pg = tmp_path / "pg.json"
+    duck = tmp_path / "duck.json"
+    args = ["--pg-duckdb-results", str(pg), "--duckdb-results", str(duck), "--format", "json"]
+    for path, name, times in ((pg, "pg_duckdb", [None, 150, 120]), (duck, "DuckDB", [10, None, 100])):
+        queries = [{"id": str(i), "ms": ms, "status": "SUCCESS"} for i, ms in enumerate(times, 1)]
+        bundle = make_v2_result_dict(queries=queries)
+        bundle["platform"]["name"] = name
+        path.write_text(json.dumps(bundle), encoding="utf-8")
+
+    assert compare_pg_duckdb.main(args) == 0
+    output = json.loads(capsys.readouterr().out)
+    overhead = output["overhead_analysis"]
+    assert [row["query_id"] for row in overhead["per_query"]] == ["3"]
+    assert overhead["geometric_mean_overhead"] == 1.2
+    assert any("Only 1/3 queries" in warning for warning in output["report"]["warnings"])
+
+    data = json.loads(pg.read_text(encoding="utf-8"))
+    del data["queries"][2]["ms"]
+    pg.write_text(json.dumps(data), encoding="utf-8")
+    assert compare_pg_duckdb.main(args) == 1
+    assert "No common queries" in capsys.readouterr().err
+
+
 def test_saved_html_report_carries_the_tuning_warning(tmp_path: Path) -> None:
     exporter = ResultExporter(output_dir=tmp_path)
     comparison = exporter.compare_results(

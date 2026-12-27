@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Fixed `compare` treating two untuned results as equally tuned when only one records the statements it applied. It now warns that this is unknown. `PlatformComparison.from_files` gives the same tuning warnings."
+      "text": "Fixed `compare` treating two untuned results as equally tuned when only one records the statements it applied. It now warns that this is unknown. `PlatformComparison.from_files` gives the same tuning warnings. Platform comparisons now exclude queries missing a timing on either side, so the pg_duckdb report can show overhead for the remaining queries."
     }
   ]
 }

@@ -728,11 +728,11 @@ def _is_comparable(execution) -> bool:
     return execution.status in {"SUCCESS", "UNKNOWN"}
 
 
-def _comparable_samples(result: BenchmarkResults) -> Iterator[tuple[str, float | None]]:
+def _comparable_samples(result: BenchmarkResults) -> Iterator[tuple[str, float]]:
     havoc = getattr(result, "benchmark_id", None) == "tpchavoc"
     for row in chain(result.query_results or (), result.per_query_timings or ()):
         execution = query_execution_from_legacy_dict(row)
-        if execution.query_id and _is_comparable(execution):
+        if execution.query_id and _is_comparable(execution) and execution.execution_time_ms is not None:
             key = normalize_query_id(execution.query_id) if havoc else execution.query_id
             yield key, execution.execution_time_ms
 
@@ -748,8 +748,7 @@ def _normalize_execution_time_ms(timing: Mapping[str, Any]) -> float | None:
 def _extract_query_times(result: BenchmarkResults) -> dict[str, float]:
     samples: dict[str, list[float]] = {}
     for query_id, time_ms in _comparable_samples(result):
-        if time_ms is not None:
-            samples.setdefault(query_id, []).append(time_ms)
+        samples.setdefault(query_id, []).append(time_ms)
 
     return {query_id: sum(query_samples) / len(query_samples) for query_id, query_samples in samples.items()}
 
@@ -758,7 +757,7 @@ def _get_query_times_for_query(
     result: BenchmarkResults,
     query_id: str,
 ) -> list[float]:
-    return [ms for key, ms in _comparable_samples(result) if key == query_id and ms is not None]
+    return [ms for key, ms in _comparable_samples(result) if key == query_id]
 
 
 def _get_common_queries(results: list[BenchmarkResults]) -> list[str]:
