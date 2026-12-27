@@ -1,9 +1,11 @@
 {
   "acceptance": [
-    "The owner has answered the open question on this item, and release-pin/manifest.json on main names a release that contains #5241.",
-    "Vendor citations are checked again if they are more than 45 days old, and DuckDB claims are checked against the version stated in the post.",
-    "Blog lint, guard, docs lint, link and build checks pass, and the rendered post is inspected in preview.",
-    "After the owner's approval, the PR merges, the live URL returns 200, post 11 links to it, and main is merged into next."
+    "Gates 1 and 2 evidence: post 11 returns 200, and git merge-base --is-ancestor c315534825 <core commit pinned on site main> succeeds.",
+    "Gate 3 evidence: question 1 is answered by a recorded owner decision that names the date.",
+    "Vendor citations are checked again if they are more than 45 days old, DuckDB claims are checked against the version stated in the post, and requires_release matches the release.",
+    "Publication branch from site main: the draft is moved with git mv to blog/YYYY-MM-DD-two-top-100-queries.md with a matching date, its images follow drafts/ASSETS.md, the queue row is removed, series-plan.md links the blog/ file, and post 11 links to this post.",
+    "lint:blog, lint:guard, lint:comments, lint:docs, inventory:core-links -- --check, build and check:llms pass, and the rendered post, tables and every link are inspected in preview on desktop and phone.",
+    "The owner has merged the PR with required ci green on the merged head; the live URL returns 200, post 11 links to it, the post is in the blog index and feed, and main is merged into next."
   ],
   "decisions": [
     {
@@ -33,7 +35,7 @@
       "text": "Question: \"May I merge post 12's own publication PR?\" Answer: \"No, I will merge it\". The agent prepares the PR and stops for the owner to merge."
     }
   ],
-  "description": "## Outcome\nThe Top-K draft is live on benchbox.dev after post 11.\n\n## Guardrails\n- Never move the post into blog/, open a PR to main or set a date without the owner's explicit approval for this post.\n- Never publish before a release containing #5241 is pinned on site main.\n- No Databricks figure (rows, bytes, time, ratio) or comparison appears in a tracker item, commit, PR, doc or post. The account is on the free plan, whose terms forbid disclosing benchmark results without permission. Pass or fail and defect descriptions without figures are allowed.\n- Follow drafts/PUBLISHING.md.",
+  "description": "## Outcome\nThe Top-K draft (drafts/benchbox-in-action/drafts/12-two-top-100-queries.md on benchbox-site next) is live on benchbox.dev after post 11.\n\n## Decision gates, in order\n1. Post 11: publish-sampling-blog-post is done and its URL returns 200.\n2. Release: site main's release-pin/manifest.json names a release whose core commit contains #5241 (c315534825).\n3. Date: the owner answers question 1 with a date (YYYY-MM-DD). Ask with the choice dialog once gates 1 and 2 pass. Do not infer a date.\n4. Merge: the owner merges this post's PR (decision 3). The agent prepares it, reports the preview and checks, and stops.\n\n## Verification rubric\nPass only with evidence for each: post 11 URL; pin and ancestry; date recorded; every listed check at 0 findings; preview inspected on desktop and phone for text, tables and links; required ci green on the exact head given to the owner; live URL and chart return 200; next contains main.\n\n## Guardrails\n- Never move the post into blog/, open a PR to main or set a date before gates 1 to 3 pass.\n- Never merge this post's PR or arm auto-merge. The approval for post 11 does not cover it.\n- Never edit release-pin/ by hand, tag, or prepare a release from this item.\n- The PR holds only the post, its images, its queue and plan records, and the link from post 11.\n- No Databricks figure (rows, bytes, time, ratio) or comparison appears in a tracker item, commit, PR, doc or post. The account is on the free plan, whose terms forbid disclosing benchmark results without permission. Pass or fail and defect descriptions without figures are allowed.\n- No Redshift or Snowflake figure either: the owner chose pass or fail only.\n- If the live page is wrong, open a revert PR and tell the owner.\n- Follow drafts/PUBLISHING.md and benchbox-site AGENTS.md as written at the time.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -65,6 +67,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "11004246669244d298f18d65c2f01aef",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T01:33:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "22b522a5aaf542eb964b801f0a02cccd",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
