@@ -47,6 +47,18 @@ def test_questdb_decimal_literal_follows_schema_through_aggregate():
     assert rewrite_query(sql, decimal_columns=frozenset({"gross", "discount"})) == sql.replace("100.00", "100.00m")
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT SUM(ps_supplycost * ps_availqty) * 0.0001 FROM partsupp",
+        "SELECT x.net * 0.0001 FROM (SELECT SUM(ps_supplycost * ps_availqty) AS net FROM partsupp) x",
+        "WITH v AS (SELECT l_extendedprice AS amt FROM lineitem) SELECT amt * 0.0001 FROM v",
+    ],
+)
+def test_questdb_decimal_product_and_derived_alias_preserve_exact_literals(sql):
+    assert "0.0001m" in rewrite_query(sql)
+
+
 def test_adapters_refuse_schema_not_in_registry(tmp_path):
     from benchbox.platforms.sqlite import SQLiteAdapter
 
