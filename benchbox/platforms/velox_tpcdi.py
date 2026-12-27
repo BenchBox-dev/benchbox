@@ -28,6 +28,9 @@ class VeloxTPCDIHooks(PySparkTPCDIHooks):
     def audit_starting(self, connection: Any) -> None:
         self._mark("audit")
 
+    def audit_finished(self, connection: Any) -> None:
+        self._mark("end")
+
     def visibility_session(self, connection: Any) -> HookSession:
         session = SparkSession.builder.remote(self._adapter.endpoint).create()
         session.catalog.setCurrentDatabase(unwrap(connection).catalog.currentDatabase())
@@ -37,13 +40,13 @@ class VeloxTPCDIHooks(PySparkTPCDIHooks):
         try:
             if self._unreadable:
                 raise ValueError(self._unreadable)
-            if set(self._marks) != {"etl", "audit"}:
+            if set(self._marks) != {"etl", "audit", "end"}:
                 raise ValueError("the run did not reach the audit")
             executions = share.executions_after(self._fetch, self._marks["etl"])
-            audit = self._marks["audit"]
+            audit, end = self._marks["audit"], self._marks["end"]
             shares = {
                 "etl": share.native_share([e for e in executions if e["id"] <= audit]),
-                "audit": share.native_share([e for e in executions if e["id"] > audit]),
+                "audit": share.native_share([e for e in executions if audit < e["id"] <= end]),
             }
             if None in shares.values():
                 raise ValueError("Spark reported no operators for a phase")
@@ -54,7 +57,7 @@ class VeloxTPCDIHooks(PySparkTPCDIHooks):
                 "observed_source": "none",
                 "observed_reason": f"Spark UI: {error}",
             }
-        observed = "velox" if all(value == 1.0 for value in shares.values()) else MIXED
+        observed = {(1.0, 1.0): "velox", (0.0, 0.0): "standard"}.get((shares["etl"], shares["audit"]), MIXED)
         return {
             **engine,
             "observed": observed,

@@ -19,6 +19,24 @@ def test_the_share_counts_operators_and_leaves_out_wrappers_and_delta_log_reads(
 
     assert share.native_share(executions) == round(1 / 3, 4)
     assert share.native_share([execution(4, "AQEShuffleRead")]) is None
+    assert share.native_share(
+        [execution(5, "GlobalLimit", "SortMergeJoin(skew=true)", "FilterExecTransformer")]
+    ) == round(1 / 3, 4)
+
+
+@pytest.mark.parametrize(
+    ("options", "deployment"),
+    [
+        ({}, "local"),
+        ({"endpoint": "sc://velox-server"}, "local"),
+        ({"_explicit_platform_options": {"endpoint": 1}}, "remote"),
+    ],
+)
+def test_only_a_server_the_user_names_makes_velox_remote(options, deployment):
+    pytest.importorskip("pyspark")
+    from benchbox.platforms.velox import VeloxAdapter
+
+    assert VeloxAdapter(**options).deployment == deployment
 
 
 @pytest.mark.parametrize(("oldest", "complete"), [(5, True), (6, True), (7, False)])

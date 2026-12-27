@@ -139,7 +139,8 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
         self._dialect = "spark"
 
-        default_deployment = "remote" if config.get("endpoint") else "local"
+        named_server = "endpoint" in (config.get("_explicit_platform_options") or {})
+        default_deployment = "remote" if named_server else "local"
         self.deployment = self._validate_deployment(select_adapter_deployment("velox", config, default_deployment))
         self.deployment_selected = self.deployment
         self.deployment_selected_class = deployment_class("velox", self.deployment)
@@ -149,8 +150,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             self._catalog_clear_cache_supported = True
 
         self.endpoint = config.get("endpoint") or "sc://localhost:50051"
-        host = self.endpoint.removeprefix("sc://").partition("/")[0].rpartition(":")[0] or "localhost"
-        self.spark_ui_url = config.get("spark_ui_url") or f"http://{host}:4040"
+        self.spark_ui_url = f"http://{parse_spark_connect_endpoint(self.endpoint.partition('/;')[0])[0]}:4040"
         self._tpcdi_hooks: Any = None
 
         self.gluten_jar_path = config.get("gluten_jar_path") or ""
@@ -239,7 +239,6 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                 fields=[
                     "_explicit_platform_options",
                     "endpoint",
-                    "spark_ui_url",
                     "gluten_jar_path",
                     "gluten_version",
                     "offheap_size",

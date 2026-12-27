@@ -1,5 +1,6 @@
 services:
   velox-connect:
+    image: benchbox-velox:gluten-1.8.0
     user: root
     configs:
       - source: spark_defaults

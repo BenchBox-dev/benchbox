@@ -30,6 +30,9 @@ class TPCDIHooks:
     def audit_starting(self, connection: Any) -> None:
         return None
 
+    def audit_finished(self, connection: Any) -> None:
+        return None
+
     def visibility_session(self, connection: Any) -> Any:
         return connection
 

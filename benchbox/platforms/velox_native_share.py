@@ -9,9 +9,10 @@ from typing import Any
 _NATIVE = re.compile(r"Transformer\b")
 _PASS_THROUGH = re.compile(r"InputIteratorTransformer|WholeStageCodegenTransformer")
 _SPARK = re.compile(
-    r"^(Filter|Project|HashAggregate|ObjectHashAggregate|SortAggregate|Sort|SortMergeJoin|BroadcastHashJoin|"
-    r"ShuffledHashJoin|BroadcastNestedLoopJoin|CartesianProduct|Window|WindowGroupLimit|Expand|Generate|Limit|"
-    r"Union|TakeOrderedAndProject|Scan (csv|parquet|text|json)\b.*|BatchScan\b.*)$"
+    r"^((Filter|Project|HashAggregate|ObjectHashAggregate|SortAggregate|Sort|SortMergeJoin|BroadcastHashJoin|"
+    r"ShuffledHashJoin|BroadcastNestedLoopJoin|CartesianProduct|Window|WindowGroupLimit|Expand|Generate|"
+    r"GlobalLimit|LocalLimit|CollectLimit|Coalesce|WriteFiles|Union|TakeOrderedAndProject)(\(.*\))?|"
+    r"Scan (csv|parquet|text|json)\b.*|BatchScan\b.*)$"
 )
 _PAGE = 200
 
