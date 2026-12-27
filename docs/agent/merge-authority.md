@@ -68,9 +68,15 @@ its "Prepare the review" step on a GitHub 5xx), no verdict is posted and none
 will follow. Dispatch the review again for the same head with
 `gh workflow run review-verdict.yml --ref develop -f pr=<number> -f head=<head SHA>`.
 A failure before any reviewer ran does not count against the daily rerun
-budget. Do the same when the verdict reads "Not reviewed" because a review
-policy file differs from the `develop` tip: the policy changed while the
-review was queued.
+budget.
+
+When the verdict reads "Not reviewed" because a review policy file differs from
+the `develop` tip, the policy changed while the review was queued. The run is
+red and `review-gate` stays pending. The next sweep (on a push to `develop` or
+the hourly schedule) starts one replacement review of the same head, so wait for
+it. Act only when the status asks for `/review`: comment that on the pull
+request. That happens when the replacement was held too, when the review was
+started by a `/review` comment, or when the head already had a result.
 
 The comment body must be exactly `Stand-in review: APPROVE <40-character
 head SHA>` and nothing else: no fences, quotes, prefixes, or extra findings
