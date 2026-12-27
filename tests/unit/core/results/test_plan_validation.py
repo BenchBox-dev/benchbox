@@ -6,9 +6,7 @@ from benchbox.core.results.query_plan_models import (
     LogicalOperator,
     LogicalOperatorType,
     QueryPlanDAG,
-    describe_tree,
     validate_plan_tree,
-    validate_root_operator,
 )
 
 pytestmark = [
@@ -112,50 +110,6 @@ class TestValidatePlanTree:
         assert errors == []
 
 
-class TestValidateRootOperator:
-    def test_project_root_is_valid(self) -> None:
-        root = LogicalOperator(
-            operator_type=LogicalOperatorType.PROJECT,
-            operator_id="project_1",
-        )
-
-        warnings = validate_root_operator(root)
-
-        assert warnings == []
-
-    def test_sort_root_is_valid(self) -> None:
-        root = LogicalOperator(
-            operator_type=LogicalOperatorType.SORT,
-            operator_id="sort_1",
-        )
-
-        warnings = validate_root_operator(root)
-
-        assert warnings == []
-
-    def test_scan_root_gives_warning(self) -> None:
-        root = LogicalOperator(
-            operator_type=LogicalOperatorType.SCAN,
-            operator_id="scan_1",
-        )
-
-        warnings = validate_root_operator(root)
-
-        assert len(warnings) == 1
-        assert "unusual" in warnings[0].lower()
-
-    def test_filter_root_gives_warning(self) -> None:
-        root = LogicalOperator(
-            operator_type=LogicalOperatorType.FILTER,
-            operator_id="filter_1",
-        )
-
-        warnings = validate_root_operator(root)
-
-        assert len(warnings) == 1
-        assert "unusual" in warnings[0].lower()
-
-
 class TestFingerprintVerification:
     def test_unmodified_plan_passes_verification(self) -> None:
         plan = QueryPlanDAG(
@@ -220,50 +174,3 @@ class TestFingerprintVerification:
 
         assert restored.verify_fingerprint() is True
         assert restored.plan_fingerprint == original.plan_fingerprint
-
-
-class TestDescribeTree:
-    def test_describe_single_node(self) -> None:
-        root = LogicalOperator(
-            operator_type=LogicalOperatorType.SCAN,
-            operator_id="scan_1",
-        )
-
-        description = describe_tree(root)
-
-        assert "Scan" in description
-        assert "scan_1" in description
-
-    def test_describe_tree_with_children(self) -> None:
-        root = LogicalOperator(
-            operator_type=LogicalOperatorType.PROJECT,
-            operator_id="project_1",
-            children=[
-                LogicalOperator(
-                    operator_type=LogicalOperatorType.SCAN,
-                    operator_id="scan_1",
-                )
-            ],
-        )
-
-        description = describe_tree(root)
-
-        assert "Project" in description
-        assert "Scan" in description
-
-    def test_describe_truncates_deep_tree(self) -> None:
-
-        current = LogicalOperator(
-            operator_type=LogicalOperatorType.SCAN,
-            operator_id="scan_1",
-        )
-        for i in range(10):
-            current = LogicalOperator(
-                operator_type=LogicalOperatorType.FILTER,
-                operator_id=f"filter_{i}",
-                children=[current],
-            )
-
-        description = describe_tree(current, max_depth=3)
-
-        assert "truncated" in description.lower()

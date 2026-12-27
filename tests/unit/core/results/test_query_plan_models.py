@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from benchbox.core.results import query_plan_models
 from benchbox.core.results.query_plan_models import (
     FINGERPRINT_VERSION,
     LEGACY_FINGERPRINT_VERSION,
@@ -1574,30 +1575,6 @@ class TestHelperFunctions:
         result = get_join_type_str(None)
         assert result is None
 
-    def test_normalize_operator_type_with_enum(self) -> None:
-
-        from benchbox.core.results.query_plan_models import normalize_operator_type
-
-        result = normalize_operator_type(LogicalOperatorType.SCAN)
-        assert result == LogicalOperatorType.SCAN
-
-    def test_normalize_operator_type_with_matching_string(self) -> None:
-
-        from benchbox.core.results.query_plan_models import normalize_operator_type
-
-        result = normalize_operator_type("Scan")
-        assert result == LogicalOperatorType.SCAN
-
-        result = normalize_operator_type("Join")
-        assert result == LogicalOperatorType.JOIN
-
-    def test_normalize_operator_type_with_unknown_string(self) -> None:
-
-        from benchbox.core.results.query_plan_models import normalize_operator_type
-
-        result = normalize_operator_type("CustomScan")
-        assert result == "CustomScan"
-
     def test_is_operator_type_match_same_enum(self) -> None:
 
         from benchbox.core.results.query_plan_models import is_operator_type_match
@@ -1638,16 +1615,18 @@ class TestHelperFunctions:
 
 
 class TestUnknownTypeWarnings:
+    @pytest.fixture(autouse=True)
+    def _no_types_logged_yet(self, monkeypatch) -> None:
+        monkeypatch.setattr(query_plan_models, "_logged_unknown_operator_types", set())
+        monkeypatch.setattr(query_plan_models, "_logged_unknown_join_types", set())
+
     def test_unknown_operator_type_logs_warning(self, caplog) -> None:
 
         import logging
 
         from benchbox.core.results.query_plan_models import (
-            clear_unknown_type_warnings,
             get_operator_type_str,
         )
-
-        clear_unknown_type_warnings()
 
         with caplog.at_level(logging.WARNING):
             result = get_operator_type_str("UnknownCustomOperator")
@@ -1661,11 +1640,8 @@ class TestUnknownTypeWarnings:
         import logging
 
         from benchbox.core.results.query_plan_models import (
-            clear_unknown_type_warnings,
             get_operator_type_str,
         )
-
-        clear_unknown_type_warnings()
 
         with caplog.at_level(logging.WARNING):
             result = get_operator_type_str("Scan")
@@ -1678,11 +1654,8 @@ class TestUnknownTypeWarnings:
         import logging
 
         from benchbox.core.results.query_plan_models import (
-            clear_unknown_type_warnings,
             get_operator_type_str,
         )
-
-        clear_unknown_type_warnings()
 
         with caplog.at_level(logging.WARNING):
             get_operator_type_str("RepeatedUnknownType")
@@ -1696,11 +1669,8 @@ class TestUnknownTypeWarnings:
         import logging
 
         from benchbox.core.results.query_plan_models import (
-            clear_unknown_type_warnings,
             get_operator_type_str,
         )
-
-        clear_unknown_type_warnings()
 
         with caplog.at_level(logging.WARNING):
             get_operator_type_str("UnknownTypeA")
@@ -1714,11 +1684,8 @@ class TestUnknownTypeWarnings:
         import logging
 
         from benchbox.core.results.query_plan_models import (
-            clear_unknown_type_warnings,
             get_operator_type_str,
         )
-
-        clear_unknown_type_warnings()
 
         with caplog.at_level(logging.WARNING):
             result = get_operator_type_str("SilentUnknownType", warn_unknown=False)
@@ -1731,11 +1698,8 @@ class TestUnknownTypeWarnings:
         import logging
 
         from benchbox.core.results.query_plan_models import (
-            clear_unknown_type_warnings,
             get_join_type_str,
         )
-
-        clear_unknown_type_warnings()
 
         with caplog.at_level(logging.WARNING):
             result = get_join_type_str("parallel_hash_join")
@@ -1749,11 +1713,8 @@ class TestUnknownTypeWarnings:
         import logging
 
         from benchbox.core.results.query_plan_models import (
-            clear_unknown_type_warnings,
             get_join_type_str,
         )
-
-        clear_unknown_type_warnings()
 
         with caplog.at_level(logging.WARNING):
             result = get_join_type_str("inner")
@@ -1766,11 +1727,8 @@ class TestUnknownTypeWarnings:
         import logging
 
         from benchbox.core.results.query_plan_models import (
-            clear_unknown_type_warnings,
             get_join_type_str,
         )
-
-        clear_unknown_type_warnings()
 
         with caplog.at_level(logging.WARNING):
             get_join_type_str("repeated_custom_join")
@@ -1778,36 +1736,13 @@ class TestUnknownTypeWarnings:
 
         assert caplog.text.count("Unknown join type 'repeated_custom_join'") == 1
 
-    def test_clear_unknown_type_warnings_resets_state(self, caplog) -> None:
-
-        import logging
-
-        from benchbox.core.results.query_plan_models import (
-            clear_unknown_type_warnings,
-            get_operator_type_str,
-        )
-
-        clear_unknown_type_warnings()
-        with caplog.at_level(logging.WARNING):
-            get_operator_type_str("ClearTestType")
-        assert "Unknown operator type 'ClearTestType'" in caplog.text
-
-        caplog.clear()
-        clear_unknown_type_warnings()
-        with caplog.at_level(logging.WARNING):
-            get_operator_type_str("ClearTestType")
-        assert "Unknown operator type 'ClearTestType'" in caplog.text
-
     def test_is_operator_type_match_does_not_warn(self, caplog) -> None:
 
         import logging
 
         from benchbox.core.results.query_plan_models import (
-            clear_unknown_type_warnings,
             is_operator_type_match,
         )
-
-        clear_unknown_type_warnings()
 
         with caplog.at_level(logging.WARNING):
             result = is_operator_type_match("UnknownMatch1", "UnknownMatch2")
