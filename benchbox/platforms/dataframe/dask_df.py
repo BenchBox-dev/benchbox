@@ -12,14 +12,17 @@ import tempfile
 from collections import Counter
 from dataclasses import asdict
 from datetime import timedelta
+from decimal import Decimal
 from functools import partial
 from pathlib import Path
 from typing import Any
 
 try:
     import dask.dataframe as dd
+    from dask.dataframe.extensions import make_scalar
     from dask.distributed import Client, LocalCluster
 
+    make_scalar.register(Decimal, lambda _: Decimal(1))
     DASK_AVAILABLE = True
 except ImportError:
     dd = None
@@ -37,7 +40,7 @@ except ImportError:
     pa = None
     PANDAS_AVAILABLE = False
 
-from benchbox.core.dataframe.pandas_ops import aggregate_with_exact_means
+from benchbox.core.dataframe.pandas_ops import aggregate_with_exact_means, widen_decimals
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.execution_engine import (
     ExecutionEngineReceipt,
@@ -46,7 +49,7 @@ from benchbox.core.execution_engine import (
 )
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.removed_options import reject_removed_keywords
-from benchbox.platforms.dataframe.pandas_df import _pandas_string_columns
+from benchbox.platforms.dataframe.pandas_df import _pandas_decimal_types, _pandas_string_columns
 from benchbox.platforms.dataframe.pandas_family import (
     PandasFamilyAdapter,
 )
@@ -462,11 +465,14 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
             read_kwargs["header"] = None
 
         string_columns: list[str] = []
+        decimal_types = _pandas_decimal_types(names, column_types)
         if names:
             read_kwargs["names"] = names
             string_columns = _pandas_string_columns(names, column_types, set())
-            if string_columns:
-                read_kwargs["dtype"] = dict.fromkeys(string_columns, "object")
+            read_kwargs["dtype"] = {
+                **dict.fromkeys(string_columns, "object"),
+                **dict.fromkeys(decimal_types, "string[pyarrow]"),
+            }
 
         if null_marker is not None and names and has_trailing_delimiter(path, delimiter, names):
             extended_names = names + [TRAILING_DUMMY_COLUMN]
@@ -475,6 +481,8 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         df = dd.read_csv(path, **read_kwargs, **csv_null_options(null_marker))
 
         df = coerce_empty_string_columns(df, string_columns, null_marker)
+        if decimal_types:
+            df = df.astype(decimal_types)
 
         if TRAILING_DUMMY_COLUMN in df.columns:
             df = df.drop(columns=[TRAILING_DUMMY_COLUMN])
@@ -482,15 +490,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         return df
 
     def read_parquet(self, path: Path) -> DaskDF:
-        import pyarrow.types as pa_types
-
-        df = dd.read_parquet(path, dataset={"partitioning": None})
-        decimal_columns = [
-            name
-            for name, dtype in df.dtypes.items()
-            if isinstance(dtype, pd.ArrowDtype) and pa_types.is_decimal(dtype.pyarrow_dtype)
-        ]
-        return df.assign(**{name: df[name].astype("float64") for name in decimal_columns}) if decimal_columns else df
+        return widen_decimals(dd.read_parquet(path, dataset={"partitioning": None}))
 
     def to_datetime(self, series: Any) -> Any:
         return pd.to_datetime(series)

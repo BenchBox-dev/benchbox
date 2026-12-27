@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -10,6 +11,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from benchbox.core.dataframe.pandas_ops import materialize
 from benchbox.core.equivalence.cross_surface import find_cross_surface_divergences
 from benchbox.core.equivalence.dataframe_surface import materialize_rows
 from benchbox.core.tpch.dataframe_queries import exact_share
@@ -24,15 +26,18 @@ MONEY = pa.decimal128(38, 6)
 LARGE_IDS = [9_000_000_000_000_000_000, 9_000_000_000_000_000_002]
 
 
+_ADAPTERS = {
+    "polars": ("polars_df", "PolarsDataFrameAdapter"),
+    "datafusion": ("datafusion_df", "DataFusionDataFrameAdapter"),
+    "pandas": ("pandas_df", "PandasDataFrameAdapter"),
+    "dask": ("dask_df", "DaskDataFrameAdapter"),
+}
+
+
 def _adapter(engine: str) -> Any:
     pytest.importorskip(engine)
-    if engine == "polars":
-        from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
-
-        return PolarsDataFrameAdapter()
-    from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
-
-    return DataFusionDataFrameAdapter()
+    module, name = _ADAPTERS[engine]
+    return getattr(importlib.import_module(f"benchbox.platforms.dataframe.{module}"), name)()
 
 
 def _context(engine: str, tables: dict[str, pa.Table]) -> Any:
@@ -148,6 +153,26 @@ def _read_amounts(engine: str, path: Path) -> list[tuple[Any, ...]]:
     ctx = adapter.create_context()
     adapter.load_table(ctx, "sales", [path], column_names=["id", "amount"], delimiter="|", benchmark=_Sales())
     return materialize_rows(ctx.get_table("sales").select("id", "amount"))
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+@pytest.mark.parametrize("source", ["text", "parquet"])
+def test_the_pandas_family_adds_loaded_amounts_exactly(
+    engine: str, source: str, amounts_file: Path, tmp_path: Path
+) -> None:
+    path = amounts_file
+    if source == "parquet":
+        path = tmp_path / "sales.parquet"
+        pq.write_table(
+            pa.table({"id": [1, 2, 3], "amount": pa.array([LARGE, None, Decimal("0.01")], pa.decimal128(16, 2))}), path
+        )
+    adapter = _adapter(engine)
+    ctx = adapter.create_context()
+
+    adapter.load_table(ctx, "sales", [path], column_names=["id", "amount"], delimiter="|", benchmark=_Sales())
+    total = materialize(ctx.get_table("sales")["amount"].sum())
+
+    assert total == LARGE + Decimal("0.01")
 
 
 @pytest.mark.parametrize(("engine", "ending"), [("polars", ""), ("datafusion", ""), ("datafusion", "|")])

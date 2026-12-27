@@ -200,14 +200,16 @@ def grouped_agg(frame: Any, keys: list[str], **aggregates: tuple[str, Any]) -> A
     return aggregate_with_exact_means(frame, aggregates, lambda spec: frame.groupby(keys, as_index=False).agg(**spec))
 
 
-def widen_decimals(table: Any) -> Any:
+def loaded_decimal(kind: Any) -> Any:
+    import pandas as pd
     import pyarrow as pa
 
-    fields = []
-    for field in table.schema:
-        if pa.types.is_decimal(field.type):
-            precision, scale = field.type.precision, field.type.scale
-            widened = max(precision, min(precision + _DIGITS_FOR_LARGE_SUMS, _PRODUCT_SAFE_DIGITS))
-            field = field.with_type(pa.decimal256(widened, scale))
-        fields.append(field)
-    return table.cast(pa.schema(fields))
+    digits = max(kind.precision, min(kind.precision + _DIGITS_FOR_LARGE_SUMS, _PRODUCT_SAFE_DIGITS))
+    return pd.ArrowDtype(pa.decimal256(digits, kind.scale))
+
+
+def widen_decimals(frame: Any) -> Any:
+    types = {
+        name: loaded_decimal(dtype.pyarrow_dtype) for name, dtype in frame.dtypes.items() if is_decimal(frame[name])
+    }
+    return frame.astype(types) if types else frame

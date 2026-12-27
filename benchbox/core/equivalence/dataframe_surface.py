@@ -46,7 +46,7 @@ def build_dataframe_contexts_from_specs(
         names = ", ".join(column for column, _ in columns)
         exact = fetch_duckdb_arrow_table(connection, f"SELECT {names} FROM {table_name.lower()}")
         expression_ctx.register_table(table_name, widen_polars_decimals(pl.from_arrow(exact).lazy()))
-        pandas_ctx.register_table(table_name, widen_decimals(exact).to_pandas(types_mapper=pd.ArrowDtype))
+        pandas_ctx.register_table(table_name, widen_decimals(exact.to_pandas(types_mapper=pd.ArrowDtype)))
     return {"expression": expression_ctx, "pandas": pandas_ctx}
 
 

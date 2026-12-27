@@ -15,6 +15,7 @@ except ImportError:
     PANDAS_AVAILABLE = False
 
 from benchbox.core.dataframe.data_loader import hive_arrow_keys
+from benchbox.core.dataframe.pandas_ops import loaded_decimal, widen_decimals
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.platforms.dataframe.pandas_family import (
     PandasFamilyAdapter,
@@ -120,6 +121,17 @@ def _pandas_string_columns(
         if SchemaMapper.sql_type_to_pyarrow(str(sql_type)) == "string":
             string_columns.append(name)
     return string_columns
+
+
+def _pandas_decimal_types(names: list[str] | None, column_types: list[str] | None) -> dict[str, Any]:
+    if not names or not column_types or len(column_types) != len(names):
+        return {}
+    import pyarrow as pa
+
+    from benchbox.utils.format_converters.base import ArrowTypeMapper
+
+    kinds = {name: ArrowTypeMapper.map_sql_type_to_arrow(str(kind)) for name, kind in zip(names, column_types) if kind}
+    return {name: loaded_decimal(kind) for name, kind in kinds.items() if pa.types.is_decimal(kind)}
 
 
 def _coerce_date_columns(df: PandasDF, date_columns: list[str]) -> PandasDF:
@@ -252,6 +264,7 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
         }
         date_columns: list[str] = []
         string_columns: list[str] = []
+        decimal_types = _pandas_decimal_types(names, column_types)
 
         if names:
             read_kwargs["names"] = names
@@ -259,15 +272,18 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
             if datetime_columns:
                 read_kwargs["parse_dates"] = datetime_columns
             string_columns = _pandas_string_columns(names, column_types, set(date_columns) | set(datetime_columns))
-            if string_columns or date_columns:
-                read_kwargs["dtype"] = {**dict.fromkeys(string_columns, "str"), **dict.fromkeys(date_columns, "object")}
+            read_kwargs["dtype"] = {
+                **dict.fromkeys(string_columns, "str"),
+                **dict.fromkeys(date_columns, "object"),
+                **dict.fromkeys(decimal_types, "string[pyarrow]"),
+            }
 
         if null_marker is not None and names and has_trailing_delimiter(path, delimiter, names):
             extended_names = names + [TRAILING_DUMMY_COLUMN]
             read_kwargs["names"] = extended_names
 
         df = pd.read_csv(path, **read_kwargs, **csv_null_options(null_marker))
-        df = _coerce_date_columns(df, date_columns)
+        df = _coerce_date_columns(df, date_columns).astype(decimal_types)
 
         df = coerce_empty_string_columns(df, string_columns, null_marker)
 
@@ -277,7 +293,7 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
         return df
 
     def read_parquet(self, path: Path) -> PandasDF:
-        return pd.read_parquet(path, dtype_backend="pyarrow")
+        return widen_decimals(pd.read_parquet(path, dtype_backend="pyarrow"))
 
     def _load_hive_parquet_files(
         self, file_paths: list[Path], column_types: dict[str, str], columns: list[str] | None
@@ -297,10 +313,10 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
         )
         table = dataset.to_table(columns=columns or list(column_types))
         target = pa.schema([keys.field(f.name) if f.name in keys.names else f for f in table.schema])
-        return table.cast(target).to_pandas(types_mapper=pd.ArrowDtype)
+        return widen_decimals(table.cast(target).to_pandas(types_mapper=pd.ArrowDtype))
 
     def read_parquet_columns(self, path: Path, columns: list[str]) -> PandasDF:
-        return pd.read_parquet(path, columns=columns, dtype_backend="pyarrow")
+        return widen_decimals(pd.read_parquet(path, columns=columns, dtype_backend="pyarrow"))
 
     def to_datetime(self, series: Any) -> Any:
         return pd.to_datetime(series)
