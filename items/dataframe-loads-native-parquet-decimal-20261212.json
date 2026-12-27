@@ -45,6 +45,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe Harris, native data generation session, 2026-12-27, chat messages",
       "text": "\"data that can't be stored as money need to use precise decimal types. float imprecision is unacceptable for money values\" and \"Note that this applies to ALL platforms and benchmarks. Monetary values MUST be precise.\""
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T16:34:40Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe Harris, native data generation session, 2026-12-27, choice dialog",
+      "text": "Averages and ratios of money: \"Add up exactly, then divide once, as DuckDB does\"."
     }
   ],
   "description": "## Rule from the owner\nMoney is exact on every platform and in every benchmark. Stored amounts, sums, differences and products stay exact decimals. Averages and ratios add up exactly and divide once, as DuckDB does.\n\n## Problem\nThe shared DataFrame loader turns every DECIMAL column from text into a double, on Polars, Dask, DataFusion, PySpark, LakeSail and cuDF. The DataFusion adapter turns decimals into floats when a union mixes both. Polars keeps the larger operand scale when it multiplies, so native Parquet decimals change 10 of 22 TPC-H and 16 of 103 TPC-DS results at SF 0.01.\n\n## Outcome\nThese four engines keep money exact from text and from native Parquet, and native Parquet, sorted or not, is their default input when the data is native.\n\n## Change\n- One money-type rule in the loader for text and Parquet. Polars gets decimal(38, 3 x the column scale), which makes a product of three money columns exact. The others get the declared decimal type.\n- Queries: use typed zeros in the 13 TPC-DS unions that mix in a float, and calculate ratios from exact totals (queries 36, 59 and 98 fail today). Delete `_decimals_as_float_where_mixed`.\n- Remove the Polars refusal once its checks pass.\n- The cross-surface gate stops accepting a float where DuckDB has a decimal, and stops casting decimals to DOUBLE.\n- Start from the unmerged branch `feat/dataframe-native-parquet-decimal`. Take only the fixes the gate proves.\n\n## Decision gates\n- If a value or product does not fit the decimal type, fail and name the column. Never fall back to a float.\n- Never cast money to a float to make a query run.\n- If an engine cannot be run in CI or a local container, refuse money there and say it is unverified.\n- Before editing data_loader.py or expression_family.py, agree the order with the owner of #5427.\n\n## Verification rubric\nPass: exact equality with DuckDB decimals for sums, differences and products. Fail: a tolerance hides a money difference, or a query is dropped to pass.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
@@ -159,6 +168,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "ed573cfbe24245d8a24f1177dfc143d7",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:34:40Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "93703c1347d947d993e010543444e250",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
