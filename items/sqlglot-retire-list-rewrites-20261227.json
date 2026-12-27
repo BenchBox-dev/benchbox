@@ -5,6 +5,7 @@
     "The fork guide matches the code."
   ],
   "description": "Since #5379 replaced TPC-Havoc 1_v7, order_list_aggregates and reduce_list_aggregates have no production caller; distinct_driver_to_derived_table and flatten_count_of_count look unused too. One of these rules also casts Snowflake text lists to DOUBLE (compat.py). downstream/README.md still says BenchBox calls the list rewrites and that translate_sql_query has no rewrites= argument. Order: remove the BenchBox tests that need them, then the fork code, its tests and the guide text, then adopt the release. Decision gate: search every BenchBox and fork caller first, including the TPC-DI and LakeSail work; keep any rule with a live or planned caller and record why. Keep statement_timestamp_naive, firebolt_functions and materialize_filtered_source. Guardrails: no skipped tests, loosened limits or bypassed checks; one focused PR; no change to recorded SQL without the owner's approval.",
+  "drop_reason": "Duplicate of sqlglot-fork-retire-dead-rules-20261226, filed by mistake by the same session; that item carries the work.",
   "sessions": [
     {
       "actor": "sqlglot-fork-session",
@@ -12,6 +13,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "bd72970ed6de432aa5ed7ae896d6127d",
+      "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T04:10:17Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "39869f5eaeab4c209c10ed2f30cd6e01",
       "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
     }
   ]

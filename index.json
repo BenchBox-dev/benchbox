@@ -65414,7 +65414,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "dropped",
       "title": "Retire fork rewrites that only BenchBox tests still use"
     },
     "sqlglot-retirement-mysql-percentile-case-observation-20261211": {
