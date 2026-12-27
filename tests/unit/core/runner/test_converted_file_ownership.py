@@ -70,6 +70,34 @@ def test_interrupted_partition_replacement_is_recoverable(tmp_path: Path, monkey
         converter.convert([source], "orders", schema, options)
 
 
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_failed_ducklake_conversion_allows_regeneration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, interrupt: bool
+) -> None:
+    duckdb = pytest.importorskip("duckdb")
+    schema = _generate(tmp_path)
+
+    class Offline:
+        def execute(self, statement):
+            assert statement == "INSTALL ducklake"
+            if interrupt:
+                raise KeyboardInterrupt
+            raise OSError("offline")
+
+        def close(self):
+            self.closed = True
+
+    with monkeypatch.context() as patch:
+        patch.setattr(duckdb, "connect", lambda *_args: Offline())
+        with pytest.raises(KeyboardInterrupt if interrupt else RuntimeError) as exc:
+            _convert(tmp_path, schema, "ducklake")
+        if not interrupt:
+            assert "Failed to load DuckLake extension" in str(exc.value.__cause__)
+    assert not (tmp_path / "orders").exists()
+    _generate(tmp_path, force=True)
+    assert (tmp_path / MANIFEST_FILENAME).is_file()
+
+
 def test_regeneration_preserves_unlisted_file_in_legacy_folder(tmp_path: Path) -> None:
     pytest.importorskip("deltalake")
     schema = _generate(tmp_path)

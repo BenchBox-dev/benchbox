@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 STAGING_PREFIX = ".organized-"
 _STAGING_OWNER = ".owner"
-_CONVERSION_RECORDS = {fmt: f".benchbox-{fmt}.json" for fmt in ("delta", "iceberg", "parquet")}
+_CONVERSION_RECORDS = {fmt: f".benchbox-{fmt}.json" for fmt in ("delta", "iceberg", "parquet", "ducklake")}
 
 
 @contextmanager
@@ -125,8 +125,10 @@ def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path,
 def _publish_conversion(
     directory: Path, table_format: str, work: Path, files: dict[str, str], written: set[str]
 ) -> None:
-    pointer = "metadata/v1.metadata.json"
+    pointer = "metadata.ducklake" if table_format == "ducklake" else "metadata/v1.metadata.json"
     record = directory / _CONVERSION_RECORDS[table_format]
+    if table_format == "ducklake" and (directory / "metadata.ducklake.wal").exists():
+        raise _unowned_file_error(directory / "metadata.ducklake.wal")
     outputs = {path.relative_to(work).as_posix(): path for path in work.rglob("*") if path.is_file()}
     incoming = {name: file_sha256(path) for name, path in outputs.items()}
     for name in outputs:
@@ -155,7 +157,7 @@ def _publish_conversion(
             os.replace(outputs[name], target)
         else:
             os.link(outputs[name], target)
-    if table_format == "parquet":
+    if table_format in {"parquet", "ducklake"}:
         for name in files.keys() - incoming.keys():
             target = directory / name
             if target.is_symlink() or not target.is_file() or file_sha256(target) != files[name]:

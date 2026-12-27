@@ -272,7 +272,7 @@ class FormatConversionOrchestrator:
         position: str,
         directory: Path,
     ) -> ConversionResult:
-        staged = isinstance(converter, (DeltaConverter, IcebergConverter)) or (
+        staged = isinstance(converter, (DeltaConverter, IcebergConverter, DuckLakeConverter)) or (
             isinstance(converter, ParquetConverter) and bool(options.partition_cols)
         )
         before = {} if staged else directory_file_states(directory)
