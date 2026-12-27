@@ -238,7 +238,7 @@ def test_the_local_server_script_serves_the_engines_it_starts() -> None:
 
 
 def test_several_paths_take_the_union_of_their_engines() -> None:
-    changed = ["benchbox/platforms/trino.py", "docker/doris/docker-compose.yml", "docs/index.md"]
+    changed = ["benchbox/platforms/trino.py", "docker/doris/docker-compose.yml", "README.md"]
 
     assert engines_for_paths(changed, EVERYTHING) == ["doris", "trino"]
 
@@ -286,7 +286,7 @@ def test_shared_fork_and_unmatched_tpcdi_paths_run_every_engine(path: str) -> No
 
 def test_a_digest_change_reaches_the_digest_check_and_a_docs_change_does_not() -> None:
     assert may_select([DATA_PATH])
-    assert not may_select(["docs/index.md", "benchbox/platforms/athena.py"])
+    assert not may_select(["README.md", "benchbox/platforms/athena.py"])
 
 
 def test_admitting_an_engine_cannot_narrow_its_own_evidence() -> None:
