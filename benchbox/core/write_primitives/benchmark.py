@@ -1262,6 +1262,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             return results
 
         parity_adapter = DuckDBAdapter(database_path=str(parity_db_path))
+        parity_adapter.benchmark_instance = self
         connection = parity_adapter.create_connection(database_path=str(parity_db_path), force_recreate=True)
         try:
             parity_adapter.create_schema(self, connection)

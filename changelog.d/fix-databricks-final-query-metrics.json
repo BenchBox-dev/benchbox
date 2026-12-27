@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Databricks results now wait for the final Query History record of each query. Before, BenchBox could save a provisional server time and leave out the compile time, execution time, cache status, rows read and bytes read."
+    }
+  ]
+}

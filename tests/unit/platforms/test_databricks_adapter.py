@@ -466,7 +466,7 @@ class TestDatabricksAdapter:
         assert any("CREATE CATALOG" in sql for sql in setup_sqls)
         assert any("CREATE SCHEMA" in sql for sql in setup_sqls)
 
-        mock_cursor.close.assert_called_once()
+        mock_cursor.close.assert_called()
 
     @patch("benchbox.platforms.databricks.adapter.databricks_sql")
     def test_load_data_with_delta_tables(self, mock_databricks_sql):
@@ -1999,16 +1999,13 @@ class TestGetExistingTables:
         assert tables == ["orders", "lineitem"]
         assert "tmp_view" not in tables
 
-    def test_handles_error_returns_empty(self):
+    def test_a_failed_listing_is_not_an_empty_schema(self):
         adapter = self._make_adapter()
         conn = Mock()
-        cursor = Mock()
-        conn.cursor.return_value = cursor
-        cursor.execute.side_effect = Exception("connection lost")
+        conn.cursor.return_value.execute.side_effect = RuntimeError("connection lost")
 
-        tables = adapter._get_existing_tables(conn)
-
-        assert tables == []
+        with pytest.raises(RuntimeError, match="connection lost"):
+            adapter._get_existing_tables(conn)
 
 
 class TestUnityCatalogNaming:

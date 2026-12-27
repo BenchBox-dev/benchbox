@@ -1092,6 +1092,30 @@ def rewrite_sql_tree(
     return result
 
 
+def date_range_frames_to_day_numbers(sql: str) -> str:
+    def transform(query):
+        from benchbox._vendor.sqlglot import exp
+
+        for window in query.find_all(exp.Window):
+            frame = window.args.get("spec")
+            if frame is None or frame.args.get("kind") != "RANGE":
+                continue
+            day_bounds = {
+                side: bound
+                for side in ("start", "end")
+                if isinstance(bound := frame.args.get(side), exp.Interval) and bound.text("unit").upper() == "DAY"
+            }
+            if not day_bounds:
+                continue
+            for side, bound in day_bounds.items():
+                frame.set(side, exp.Literal.number(bound.this.name))
+            for key in window.args["order"].expressions:
+                key.set("this", exp.Anonymous(this="UNIX_DATE", expressions=[key.this]))
+        return query
+
+    return rewrite_sql_tree(sql, "spark", transform)
+
+
 def _duckdb_lambda_uses_parameters(lambda_node: Any) -> bool:
     from benchbox._vendor.sqlglot import exp
 

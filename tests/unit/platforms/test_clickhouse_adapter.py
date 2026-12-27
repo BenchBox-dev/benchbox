@@ -6,7 +6,7 @@ import gzip
 import logging
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
@@ -153,7 +153,7 @@ class TestClickHouseAdapter:
 
     @patch("benchbox.platforms.clickhouse.setup.ClickHouseClient")
     def test_create_schema(self, mock_client_class):
-        mock_client = Mock()
+        mock_client = MagicMock()
         mock_client_class.return_value = mock_client
 
         mock_benchmark = Mock()
@@ -1304,7 +1304,10 @@ class TestClickHouseWorkloadCoverage:
 
         failing_connection = Mock()
         failing_connection.execute.side_effect = RuntimeError("boom")
-        assert server_adapter._get_existing_tables(failing_connection) == []
+        with pytest.raises(RuntimeError, match="boom"):
+            server_adapter._get_existing_tables(failing_connection)
+        with pytest.raises(RuntimeError, match="boom"):
+            local_adapter._get_existing_tables(failing_connection)
 
     def test_get_table_row_count_uses_execute_not_cursor(self):
         adapter = self._adapter(deployment_mode="local")

@@ -144,17 +144,15 @@ class FireboltQueryPlanParser(QueryPlanParser):
 
     @staticmethod
     def _classify_join_type(details: list[str]) -> JoinType:
-        haystack = " ".join(details).lower()
-        if "semi" in haystack:
-            return JoinType.SEMI
-        if "anti" in haystack:
-            return JoinType.ANTI
+        declared = (FireboltQueryPlanParser._extract_detail(details, ("type",)) or "").lower()
         for keyword, join_type in (
+            ("anti", JoinType.ANTI),
+            ("semi", JoinType.SEMI),
             ("left", JoinType.LEFT),
             ("right", JoinType.RIGHT),
             ("full", JoinType.FULL),
             ("cross", JoinType.CROSS),
         ):
-            if keyword in haystack:
+            if keyword in declared:
                 return join_type
         return JoinType.INNER

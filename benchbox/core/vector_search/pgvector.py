@@ -11,6 +11,37 @@ from benchbox.core.vector_search.queries import exact_cosine_query, pgvector_can
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 _BUILD_OPTIONS = {"ef_construction": "ef_construction", "m": "m"}
+MAX_VECTOR_DIMENSIONS = 16_000
+MAX_HNSW_DIMENSIONS = 2_000
+
+
+def pgvector_refusal(dimensions: int, *, only_indexed: bool, parquet: bool) -> str | None:
+    if dimensions > MAX_VECTOR_DIMENSIONS:
+        return (
+            f"Vector Search on PostgreSQL supports at most {MAX_VECTOR_DIMENSIONS:,} dimensions, the limit of the "
+            f"pgvector vector type; {dimensions:,} were requested."
+        )
+    if only_indexed and dimensions > MAX_HNSW_DIMENSIONS:
+        return f"{_hnsw_limit_reason(dimensions)} Q5 is the only query requested, so there is nothing to run."
+    if parquet:
+        return (
+            "Vector Search on PostgreSQL cannot load vectors from Parquet. Run without --table-format, --presort and "
+            "--file-layout, and without a file layout in the tuning file, to load the CSV data."
+        )
+    return None
+
+
+def _hnsw_limit_reason(dimensions: int) -> str:
+    return (
+        f"Q5 needs a pgvector HNSW index, which supports at most {MAX_HNSW_DIMENSIONS:,} dimensions; "
+        f"the vectors have {dimensions:,}."
+    )
+
+
+def require_indexable_width(connection: Any) -> None:
+    row = connection.execute("SELECT vector_dims(embedding) FROM vectors LIMIT 1").fetchone()
+    if row and row[0] > MAX_HNSW_DIMENSIONS:
+        raise QuerySkippedError(_hnsw_limit_reason(row[0]))
 
 
 def _nodes(plan: dict[str, Any]) -> Iterator[dict[str, Any]]:
@@ -97,6 +128,7 @@ def prepare_pgvector(connection: Any, candidate: str, exact: str, tuning: HnswTu
     version = pgvector_version(connection)
     if candidate != pgvector_candidate(1):
         raise ValueError("Q5 SQL differs from the verified pgvector workload")
+    require_indexable_width(connection)
     verify_pgvector_reference(connection, exact)
     reference = reference_ids(connection, connection.execute(exact).fetchall())
 

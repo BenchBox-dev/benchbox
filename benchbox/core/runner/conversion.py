@@ -39,7 +39,6 @@ from benchbox.utils.native_datagen import (
     vector_row_group_layout,
     write_native_tables,
 )
-from benchbox.utils.organized_publication import claim_table_directory
 
 logger = logging.getLogger(__name__)
 
@@ -185,8 +184,8 @@ class FormatConversionOrchestrator:
                 manifest, table_name, output_dir, source_entries, table_options, physical_options
             ):
                 continue
-            if in_place:
-                self._prepare_in_place(manifest, manifest_path, table_name, None if results else target_key)
+            if in_place and not results and self._withdraw_dataset_stamp(manifest, target_key):
+                write_manifest(manifest, manifest_path)
             results[table_name] = self._convert_table(
                 converter,
                 manifest,
@@ -206,13 +205,6 @@ class FormatConversionOrchestrator:
             self._stamp_converted_dataset(manifest, results, target_key, base_options)
             write_manifest(manifest, manifest_path)
         return results
-
-    def _prepare_in_place(
-        self, manifest: ManifestV2, manifest_path: Path, table_name: str, stamped_format: str | None
-    ) -> None:
-        if stamped_format is not None and self._withdraw_dataset_stamp(manifest, stamped_format):
-            write_manifest(manifest, manifest_path)
-        claim_table_directory(manifest_path.parent / table_name, _recorded_directory_files(manifest, table_name))
 
     @staticmethod
     def _withdraw_dataset_stamp(manifest: ManifestV2, target_format: str) -> bool:
@@ -280,24 +272,30 @@ class FormatConversionOrchestrator:
         position: str,
         directory: Path,
     ) -> ConversionResult:
-        before = directory_file_states(directory)
-        recorded = _recorded_directory_files(manifest, table_name)
+        staged = isinstance(converter, (DeltaConverter, IcebergConverter, DuckLakeConverter)) or (
+            isinstance(converter, ParquetConverter) and bool(options.partition_cols)
+        )
+        before = {} if staged else directory_file_states(directory)
         if options.expected_row_count is None:
             source_row_count = self._get_source_row_count(manifest, table_name)
             if source_row_count is not None:
                 options = replace(options, expected_row_count=source_row_count)
         try:
             result = converter.convert(source_files=source_files, table_name=table_name, schema=schema, options=options)
+        except DatagenBackendError:
+            raise
         except Exception as e:
             logger.error(f"[{position}] ✗ Failed to convert {table_name}: {e}")
             raise RuntimeError(f"Conversion failed for table {table_name}") from e
         if physical_options is not None:
             result.conversion_options["physical_options"] = physical_options
-        result.metadata["directory_files"] = sorted(
-            name
-            for name, state in directory_file_states(directory).items()
-            if name in recorded or before.get(name) != state
-        )
+        if not staged:
+            recorded = _recorded_directory_files(manifest, table_name)
+            result.metadata["directory_files"] = sorted(
+                name
+                for name, state in directory_file_states(directory).items()
+                if name in recorded or before.get(name) != state
+            )
         compression_info = f"{result.compression_ratio:.2f}x" if result.compression_ratio > 0 else "N/A"
         logger.info(
             f"[{position}] ✓ Converted {table_name}: {result.row_count:,} rows, compression: {compression_info}"
