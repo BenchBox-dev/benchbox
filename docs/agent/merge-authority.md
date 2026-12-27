@@ -70,13 +70,17 @@ will follow. Dispatch the review again for the same head with
 A failure before any reviewer ran does not count against the daily rerun
 budget.
 
-When the verdict reads "Not reviewed" because a review policy file differs from
-the `develop` tip, the policy changed while the review was queued. The run is
-red and `review-gate` stays pending. The next sweep (on a push to `develop` or
-the hourly schedule) starts one replacement review of the same head, so wait for
-it. Act only when the status asks for `/review`: comment that on the pull
-request. That happens when the replacement was held too, when the review was
-started by a `/review` comment, or when the head already had a result.
+When the verdict says "review policy changed while queued", the review policy
+changed on `develop` before the review started, so nothing was reviewed and
+`review-gate` stays pending. The status says what to do:
+
+- "Not reviewed yet … one automatic retry, then /review": wait. The next sweep
+  (on a push to `develop` or the hourly schedule) starts one replacement review
+  of the same head. The held run is red.
+- "Not reviewed … /review retries": no retry is coming, so comment `/review` on
+  the pull request. The held run can be green. This happens when the
+  replacement was held too, when the review was started by a `/review` comment
+  or by a dispatch without `head`, or when the head already had a result.
 
 The comment body must be exactly `Stand-in review: APPROVE <40-character
 head SHA>` and nothing else: no fences, quotes, prefixes, or extra findings

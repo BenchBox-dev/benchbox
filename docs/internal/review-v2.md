@@ -519,8 +519,9 @@ sweep and health jobs. Steps:
    `@pytest.mark.parametrize(`, is left as it is. The reviewer can report the
    inserted character as a defect in the file. `consumer.verify_invisible_claims`
    is on, so Theseus withholds one form of that claim, at any severity, and names
-   it in the summary: a finding that says only that the character makes a Python
-   file invalid, when the file is printable ASCII that Python parses. The same
+   it in the summary: a finding that says only that the character before a
+   decorator makes a Python file invalid, when the file has that decorator and is
+   printable ASCII of at most 256 KiB that Python parses. The same
    claim in other words still blocks and needs a dispute, because such a finding
    can also report a real defect. A dispute may contain `@`: Theseus drops the
    inserted character before it compares the reviewer's restatement. None of this
@@ -1758,7 +1759,8 @@ contents API, until that evidence is present, so enabling auto-merge by hand
 cannot bypass it. The merge base decides what the pull request changed, and the
 current `develop` tip supplies the settings it is checked against. If `develop`
 changed the pin, its source or the overlay after the branch left it, the branch
-must be updated first. A pull request whose file list the API returns incomplete is
+must be updated first. For the pin and its source, that applies to any pull
+request that changes `.github/review.yml`. A pull request whose file list the API returns incomplete is
 held whenever the pin changes, evidence or not. The helpers keep the early refusal for fast feedback; both
 share `oracle_reviewers/omp_bump_gate.py`. A comment carrying the
 `Omp candidate check: ` prefix retriggers the gate like a stand-in attestation.
