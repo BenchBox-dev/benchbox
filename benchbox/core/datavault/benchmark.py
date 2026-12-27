@@ -118,6 +118,9 @@ class DataVaultBenchmark(TranslatableQueryMixin, BaseBenchmark):
         assert result is not None
         return result
 
+    def _validate_source_layout(self) -> None:
+        self.tpch_generator.validate_native_organization()
+
     @property
     def tpch_generator(self) -> Any:
         if self._tpch_generator is None:

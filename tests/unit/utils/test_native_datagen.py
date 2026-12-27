@@ -274,8 +274,9 @@ def test_native_compression_uses_the_codec_default_level_and_removes_other_codec
     )
 
 
+@pytest.mark.parametrize("output_format", ["parquet", "delta", "iceberg"])
 def test_native_compression_applies_to_tables_outside_the_layout(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, output_format: str
 ) -> None:
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, TPCH_ROWS, calls)
@@ -284,7 +285,7 @@ def test_native_compression_applies_to_tables_outside_the_layout(
         output_dir=tmp_path,
         compress_data=True,
         compression_type="gzip",
-        data_organization={"table_configs": {"nation": [{"name": "n_nationkey"}]}},
+        data_organization={"output_format": output_format, "table_configs": {"nation": [{"name": "n_nationkey"}]}},
     )
 
     assert generator.native_compression() == {"codec": "gzip", "level": generator.get_compressor().level}

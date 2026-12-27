@@ -298,8 +298,10 @@ def record_superseded_tables(output_dir: Path) -> None:
 
 def remove_superseded_tables(output_dir: Path) -> None:
     record_path = output_dir / SUPERSEDED_TABLES_FILENAME
+    if not (record_path.is_file() or record_path.is_symlink()):
+        return
     manifest = _read_json(output_dir / MANIFEST_FILENAME)
-    if not manifest or not (record_path.is_file() or record_path.is_symlink()):
+    if not manifest:
         return
     try:
         with publication_lock(output_dir, wait=True):

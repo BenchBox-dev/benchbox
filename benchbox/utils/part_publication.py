@@ -11,7 +11,7 @@ from typing import Any
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import DatagenBackendError
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
 
 
 def part_stamp_paths(output_dir: Path) -> list[Path]:
@@ -22,7 +22,7 @@ def part_manifest(path: Path) -> dict[str, Any] | None:
     if not path.is_file() or path.is_symlink():
         return None
     try:
-        manifest = json.loads(path.read_bytes())
+        manifest = load_manifest(path)
     except (ValueError, OSError):
         return None
     return manifest if isinstance(manifest, dict) and "part_set" in manifest else None

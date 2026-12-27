@@ -87,7 +87,8 @@ def test_convert_data_prunes_untracked_cache_leaf_files(tmp_path: Path) -> None:
             source_format=DataFormat.CSV,
             target_format=DataFormat.PARQUET,
             source_hash="abc123",
-            write_config=None,
+            table_metadata_hints={},
+            dialects=loader._resolve_table_dialects(benchmark, {"store_sales": [source_file]}),
         )
 
     assert "store_sales" in converted
