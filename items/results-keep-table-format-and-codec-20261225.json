@@ -4,10 +4,12 @@
     "Loading and exporting a result keeps table_format, table_format_compression and table_format_partition_cols (test; dropped on develop).",
     "compare warns once when the two results used different codecs (test).",
     "Published bundles still validate unchanged.",
-    "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
+    "Every new result with money records an exact money type (test over DataFrame and SQL runs).",
+    "Older results from DataFrame engines, QuestDB, SQLite and NYC Taxi are labelled as calculated with floats, and never share a ranking with exact results in BenchBox or the Explorer (tests in both repositories).",
+    "BenchBox and benchbox-site pull requests merged with required CI, hosted review and a changelog fragment."
   ],
   "context": "Round trip probed 2026-12-25: only table_mode survived. The DataFrame part was read. Code: benchbox/platforms/dataframe/benchmark_mixin.py:260-272; core/runner/runner.py:1507-1515, :2183; core/results/loader.py:286-295; core/results/execution_variant.py:308-313.",
-  "description": "Problem: DataFrame results do not say which table format and codec were loaded, so Snappy and Zstandard runs look the same. Exporting a saved result again drops both fields from the copy. Outcome: both fields are recorded and survive a round trip.\nDecision gates: when the DataFrame cache converts the source first, record what the engine actually read. compare prints a warning when codecs differ; it does not refuse. Do not add fields to published bundles after the fact.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "description": "## Rule from the owner\nMoney is exact on every platform and in every benchmark. Stored amounts, sums, differences and products stay exact decimals. Averages and ratios add up exactly and divide once, as DuckDB does.\n\n## Problem\nResults do not say whether money was a float or a decimal, or which format and codec a DataFrame engine read. Loading and exporting a saved result drops all three table-format fields. Results made with floats would be ranked against exact ones.\n\n## Outcome\nNew results say what the engine read. Older results stay unchanged, are labelled as calculated with floats where that is true, and are never ranked against exact results.\n\n## Change\n- Record the money type, format and codec from what was loaded, not from what was requested. Reuse the money-type metadata in `feat/dataframe-native-parquet-decimal`.\n- Read the three table-format fields back when a result is loaded.\n- Add the series rule to BenchBox comparisons and to the Explorer (benchbox-site, branch next).\n\n## Decision gates\n- Do not add fields to published bundles or change them in any way. Work out the label from engine, version and benchmark.\n- compare prints a warning for different codecs, and refuses to rank exact against float results.\n- Site pull request #340 stays held.\n\n## Verification rubric\nPass: published bundle hashes are unchanged and mixed rankings are impossible. Fail: a label depends on a hand-kept list of result ids.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -24,6 +26,14 @@
       "op": "update",
       "op_id": "2a6cda3a23c541d590f9123cca5d1376",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:32:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2af7b65fd1364120b2d11e830de9fdb1",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
