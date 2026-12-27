@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "A test adoption that changes one recorded cloud translation is held and names the query and platform.",
+    "An adoption that changes no recorded SQL, or only SQL that CI executes, still arms on its own.",
+    "docs/internal/release-guide.md describes the rule and who clears the hold."
+  ],
+  "description": "The adoption flow lets recorded SQL change without anyone running it. #4746 changed four BigQuery TPC-Havoc queries that BigQuery then rejected, and nothing flagged it. Outcome: an adoption that changes a recorded translation for a platform CI does not execute is held until its PR carries evidence, such as a BigQuery dry run or a live result. Decision gate: if a hosted dry run needs cloud credentials in CI, stop and ask the owner; until then accept evidence written in the PR. A dry run proves the SQL is accepted, not that its rows are right, so say which one was done. Guardrails: no skipped tests, loosened limits or bypassed checks; one focused PR; no change to recorded SQL without the owner's approval.",
+  "sessions": [
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T02:14:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "df4e70dd79544ebea61d655b65564d02",
+      "session_id": "edda1c026b864d7aafb6695ca0fb56a3"
+    }
+  ]
+}
