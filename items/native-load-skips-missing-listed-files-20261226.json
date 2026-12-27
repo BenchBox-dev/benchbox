@@ -68,6 +68,17 @@
       "op": "decide",
       "op_id": "7647ecd37d584ae0b57f3fd418d3b4c4",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-27T23:04:51Z",
+      "client": "omp-coding-agent",
+      "displaced": "external-tables-native-sources",
+      "generation": "86989f83665c4755a6850343f573897f",
+      "op": "takeover",
+      "op_id": "6dbc85258acc4959b6c92af9ae9e173e",
+      "reason": "Joe approved taking over the local branch of the unavailable external-tables-native-sources worker. The old REDSHF session cannot resume, has been offline since 09:05 UTC and will not be restarted. #5427 is now merged.",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
 }
