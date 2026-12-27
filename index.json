@@ -34712,10 +34712,15 @@
       "title": "benchbox compare run mode runs nothing, fabricates a 1.00x/100% result, and exits 0"
     },
     "compare-tuning-status-gaps-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T17:05:30Z",
+        "generation": "db24d9c96f584c8683f5a6aa8ae77381",
+        "renewals": 0,
+        "worker": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Close two gaps in the tuning comparison warning"
     },
     "compare-uses-one-arbitrary-run-per-query-20261224": {
