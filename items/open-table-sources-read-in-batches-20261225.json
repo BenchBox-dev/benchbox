@@ -6,7 +6,7 @@
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change. Or the item is closed under its gate with the numbers recorded."
   ],
   "context": "Read, not measured. Code: benchbox/core/datavault/etl/transformer.py:358; core/write_primitives/benchmark.py:1613; core/read_primitives/benchmark.py:464; the streaming reader is iter_table_source_batches in utils/datagen_manifest.py:771.\n\n2026-12-26: Consolidated into native-shared-open-table-readers-and-resolver-20261226 (keep the 20% SF 1 memory gate). Close together when that PR merges or under the gate.\n\n2026-12-27: stays behind the live-file helper. The 20% gate stands: measure first, and close with the numbers if the saving is smaller.",
-  "description": "Problem: these three load a whole Delta or Iceberg table into memory, which can run out of memory on a large lineitem. Outcome: they read in batches, as the staging tables already do.\nDecision gates: measure first: record peak memory for one SF 1 load before and after. If the saving is below 20%, close the item with that number and change nothing.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "description": "Problem: these three load a whole Delta or Iceberg table into memory, which can run out of memory on a large lineitem. Outcome: they read in batches, as the staging tables already do.\nDecision gates: measure first: record peak memory for one SF 1 load before and after. If the saving is below 20%, close the item with that number and change nothing.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.\n\n## Verification rubric\nPass: peak memory before and after is recorded, and code changes only if the saving is 20% or more with equal rows and hashes. Fail: batching is adopted without the measurement.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -46,6 +46,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ed4ed6f53c994c108ca754ea9e00fbd8",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:36:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a9541376343d41a79486e7e776550a03",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
