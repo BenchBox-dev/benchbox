@@ -5,7 +5,7 @@
     "The fix is merged, or an engine fault is recorded with the owner decision and the upstream issue.",
     "The reader test passes without a retry, a tolerance or a setting used only for TPC-DI."
   ],
-  "context": "2026-12-26: Spark 4.2.0 block-manager race proven by a pure PySpark repro (55 errors in 26,275 reads, 0 wrong counts). That the lost block is Delta snapshot state is inferred: no Delta loop reproduced it. Rejected: turning off Delta snapshot caching (TPC-H SF1 on Delta about 43 s to 135 s per power iteration, and an internal setting); reading from a second Spark application (needs a shared catalog and two writers on one local Delta table). v0.6.1 lists it as a known limitation (#5398). Left: the upstream Spark report, which needs the owner's Apache account.",
+  "context": "2026-12-26: Spark 4.2.0 block-manager race proven by a pure PySpark repro (55 errors in 26,275 reads, 0 wrong counts). That the lost block is Delta snapshot state is inferred: no Delta loop reproduced it. Rejected: turning off Delta snapshot caching (TPC-H SF1 on Delta about 43 s to 135 s per power iteration, and an internal setting); reading from a second Spark application (needs a shared catalog and two writers on one local Delta table). v0.6.1 lists it as a known limitation (#5398). Left: the upstream Spark report, which needs the owner's Apache account.\n\nDecision 4 supersedes the earlier note about an upstream report: do not file a Spark issue. Per decision 3, #5417 may merge only after the v0.6.1 tag, not just the release branch cut. #5398 remains the release disposition. Pure Spark control 51992600277: 40/31925 failed reads for local[4], 0/32191 for local[4,4]; not proof of eliminating the Delta race. TPC-H SF1 control 51996233860 showed no material penalty.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -93,6 +93,14 @@
       "op": "decide",
       "op_id": "884dd0c3babc6358d331fdcab491c60d",
       "session_id": "6d1604c3732f4728acecf0307647b785"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-27T23:04:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e180d559ef0a451bb8b83cc933826cf8",
+      "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
     }
   ]
 }
