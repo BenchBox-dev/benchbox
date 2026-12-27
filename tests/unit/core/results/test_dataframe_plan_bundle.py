@@ -4,9 +4,8 @@ from datetime import datetime
 
 import pytest
 
-from benchbox.cli.commands.show_plan import _find_query
 from benchbox.core.query_plans.comparison import build_execution_map
-from benchbox.core.results.loader import _reconstruct_query_results
+from benchbox.core.results.loader import _reconstruct_query_results, find_plan_execution
 from benchbox.core.results.query_plan_models import LogicalOperator, LogicalOperatorType, QueryPlanDAG
 from benchbox.core.results.schema import build_plans_payload
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
@@ -153,7 +152,7 @@ def test_plan_lookups_skip_warmup_rows_without_plans():
     )
 
     assert build_execution_map(results)["Q1"]["query_plan"] is rows[1]["query_plan"]
-    assert _find_query(results, "Q1")["query_plan"] is rows[1]["query_plan"]
+    assert find_plan_execution(results, "Q1")["query_plan"] is rows[1]["query_plan"]
 
 
 def _power_row(run: int | None, plan: QueryPlanDAG) -> dict:

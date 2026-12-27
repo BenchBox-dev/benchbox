@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Any
 
 from benchbox.core.platform_manifest import (
     DEFAULT_EXECUTION_ENGINE,
@@ -61,24 +62,40 @@ def derive_variant_id(
     return append_variant_suffix(platform, platform, deployment, requested_engine, gateway, execution_class)
 
 
+def _manifest_entry(token: str) -> Any:
+    entry = get_platform_manifest_entry(get_all_platform_aliases().get(token, token))
+    if entry is not None:
+        return entry
+    return next(
+        (
+            item
+            for item in PLATFORM_MANIFEST
+            if str(item.metadata.get("display_name", "")).lower().replace(" ", "-") == token
+        ),
+        None,
+    )
+
+
+def without_sql_mode_suffix(token: str) -> str:
+    base = token.removesuffix("-sql")
+    if base == token or _manifest_entry(token) is not None or _manifest_entry(base) is None:
+        return token
+    return base
+
+
+def platform_name_without_sql_mode(name: str) -> str:
+    slug = name.lower().replace(" ", "-")
+    return name[: -len(" SQL")] if without_sql_mode_suffix(slug) != slug else name
+
+
 def resolve_variant_platform_id(candidates: Iterable[str | None], execution_mode: str | None = None) -> str | None:
     tokens = [
         candidate.strip().lower().removesuffix(" (dataframe)").removesuffix(" (sql)").replace(" ", "-")
         for candidate in candidates
         if candidate
     ]
-    aliases = get_all_platform_aliases()
-    for token in tokens:
-        entry = get_platform_manifest_entry(aliases.get(token, token))
-        if entry is None:
-            entry = next(
-                (
-                    item
-                    for item in PLATFORM_MANIFEST
-                    if str(item.metadata.get("display_name", "")).lower().replace(" ", "-") == token
-                ),
-                None,
-            )
+    for token in map(without_sql_mode_suffix, tokens):
+        entry = _manifest_entry(token)
         if entry is not None:
             for alias in entry.aliases:
                 if alias.implied_mode and (

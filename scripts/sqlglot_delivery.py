@@ -1159,6 +1159,18 @@ def live_pin(clone: Path, remote: str, base: str, auth: Mapping[str, str]) -> di
 TRUSTED_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 
 
+def proposed_pin(api: Api, source: str, sha: str, number: int) -> dict[str, Any]:
+    malformed = f"the {PIN} proposed by pull request #{number} is malformed"
+    content = api.request("GET", f"repos/{source}/contents/{PIN}", params={"ref": sha})
+    try:
+        pin = json.loads(base64.b64decode(content["content"]))
+        valid = VERSION_RE.fullmatch(pin["version"]) and SHA256_RE.fullmatch(pin["sha256"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise DeliveryError(malformed) from error
+    require(bool(valid), malformed)
+    return pin
+
+
 def publication_obstacle(
     api: Api, config: Config, repo: str, clone: Path, remote: str, auth: Mapping[str, str], version: str, digest: str
 ) -> str | None:
@@ -1168,10 +1180,10 @@ def publication_obstacle(
         source = (head.get("repo") or {}).get("full_name")
         if not same_repository(source, repo) and pull.get("author_association") not in TRUSTED_ASSOCIATIONS:
             continue
-        if not any(entry["filename"] == PIN for entry in paged(api, f"repos/{repo}/pulls/{pull['number']}/files")):
+        files = paged(api, f"repos/{repo}/pulls/{pull['number']}/files")
+        if not any(entry["filename"] == PIN and entry.get("status") != "removed" for entry in files):
             continue
-        content = api.request("GET", f"repos/{source}/contents/{PIN}", params={"ref": head["sha"]})
-        pin = json.loads(base64.b64decode(content["content"]))
+        pin = proposed_pin(api, source, head["sha"], pull["number"])
         if config.suppression(pin["version"], pin["sha256"]):
             continue
         occupied = covers_delivery(pin, version, digest) or occupied
@@ -1376,16 +1388,15 @@ def close_superseded(
     login: str,
     action: Mapping[str, Any],
     message: str,
-    still_due: Callable[[], bool] = lambda: True,
+    still_due: Callable[[], bool] | None = None,
 ) -> bool:
     number = action["number"]
     fresh, problem = live_check(api, config, repo, login, number)
     if problem or fresh["head"]["sha"] != action["head"]:
         return False
-    if action["do"] == "close-suppressed":
-        if HOLD_LABEL in labels_of(fresh):
-            return False
-    elif not can_close(api, repo, fresh) or not still_due():
+    if HOLD_LABEL in labels_of(fresh):
+        return False
+    if action["do"] == "close-pull-request" and not (still_due() if still_due else can_close(api, repo, fresh)):
         return False
     api.request("POST", f"repos/{repo}/issues/{number}/comments", body={"body": message})
     api.request("PATCH", f"repos/{repo}/pulls/{number}", body={"state": "closed"})
@@ -1412,13 +1423,11 @@ def reconcile(
     for item in owned:
         digest = str(item.marker["sha256"])
         suppressed = config.suppression(item.version, digest)
+        if HOLD_LABEL in labels_of(item.pull):
+            continue
         if suppressed:
-            if HOLD_LABEL in labels_of(item.pull):
-                continue
             message = "This version and wheel hash are suppressed in `.github/sqlglot-delivery.json` after a rollback."
         else:
-            if not can_close(api, repo, item.pull):
-                continue
             pin = live_pin(clone, "origin", config.base, auth)
             if not covers_delivery(pin, item.version, digest):
                 continue

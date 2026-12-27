@@ -295,7 +295,9 @@ def test_clear_tunings_uses_where_true_for_bigquery():
     manager._table_exists_check = lambda: True
     assert manager.clear_tunings() is True
     (sql,) = manager.platform_adapter.executed_sql
-    assert sql == "DELETE FROM `my-proj.my_ds.BENCHBOX_TUNING_METADATA` WHERE TRUE"
+    assert sql == (
+        "DELETE FROM `my-proj.my_ds.BENCHBOX_TUNING_METADATA` WHERE table_name <> '__benchbox_refresh_state__'"
+    )
 
 
 @pytest.mark.parametrize(
@@ -1445,7 +1447,7 @@ def test_batch_insert_inline_datetime_has_no_iso_t_separator():
     connection = _NoCursorConn()
     manager = TuningMetadataManager(adapter, connection=connection)
 
-    record = manager._build_run_kind_record(datetime(2026, 10, 6, 20, 56, 51, 252740))
+    record = manager._build_tuned_run_records("tuned", datetime(2026, 10, 6, 20, 56, 51, 252740))[0]
     manager._batch_insert_records([record])
 
     assert len(connection.executed) == 1

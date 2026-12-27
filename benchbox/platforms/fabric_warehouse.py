@@ -257,6 +257,11 @@ class FabricWarehouseAdapter(PlatformAdapter):
         return struct.pack(f"<I{len(token_bytes)}s", len(token_bytes), token_bytes)
 
     def create_connection(self, **connection_config) -> Any:
+        self.fail_closed_on_force_recreate(
+            platform_label="Fabric Warehouse",
+            database=self.database,
+            manual_hint="Remove the benchmark's tables yourself.",
+        )
         db = connection_config.get("database", self.database)
 
         try:

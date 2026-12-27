@@ -202,7 +202,7 @@ class TestLoadResultFile:
             json.dump(
                 {
                     "version": "2.0",
-                    "run_id": "test",
+                    "run_id": "test-run-001",
                     "plans_captured": 1,
                     "capture_failures": 0,
                     "queries": {
@@ -1175,7 +1175,7 @@ class TestTextPlanRoundTrip:
             json.dumps(
                 {
                     "version": "2.0",
-                    "run_id": "test",
+                    "run_id": "test-run-001",
                     "plans_captured": 1,
                     "capture_failures": 0,
                     "queries": {

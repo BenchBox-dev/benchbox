@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
+from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 from benchbox.utils.resource_limits import MemorySnapshot
 from tests.uat import docker_assets, managed_runtime, matrix
@@ -235,6 +237,27 @@ def test_tpcdi_runs_on_duckdb_at_every_generable_scale_and_is_refused_elsewhere_
         ungenerable = compatibility_rule_for("duckdb", "tpcdi", info, scale=scale)
         assert ungenerable is not None
         assert f"scale {scale:g} has no source" in ungenerable.reason
+
+
+def test_clickhouse_server_tpcdi_is_pruned_only_while_uat_launches_an_older_server():
+    info = matrix.load_benchmarks()["tpcdi"]
+    compose_file = docker_assets.docker_platform_spec("clickhouse-server").compose_files[-1]
+    launched = re.search(r"clickhouse-server:(\d+)\.(\d+)", compose_file.read_text(encoding="utf-8"))
+    profile = profile_for("clickhouse-server")
+    assert launched is not None
+    assert profile is not None
+    older = tuple(map(int, launched.groups())) < tuple(map(int, profile.qualified_version.split(".")[:2]))
+
+    for scale in (0.01, 0.1, 1.0):
+        rule = compatibility_rule_for("clickhouse-server", "tpcdi", info, scale=scale)
+        assert (rule is not None) == older
+
+
+@pytest.mark.parametrize("platform", ["cedardb", "databend", "doris", "postgresql", "starrocks"])
+def test_tpcdi_stays_planned_on_servers_uat_launches_at_a_supported_version(platform):
+    info = matrix.load_benchmarks()["tpcdi"]
+    for scale in (0.01, 0.1, 1.0):
+        assert compatibility_rule_for(platform, "tpcdi", info, scale=scale) is None
 
 
 def test_tpcdi_uat_command_runs_every_phase_together():

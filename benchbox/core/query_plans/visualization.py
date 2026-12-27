@@ -31,6 +31,21 @@ def _format_truncated_list(label: str, items: list[str], max_display: int = 3) -
     return lines
 
 
+def _inline_filter(operator: LogicalOperator) -> str | None:
+    expressions = operator.filter_expressions
+    if expressions and len(expressions) == 1 and len(expressions[0]) < 40:
+        return expressions[0]
+    return None
+
+
+def _inline_aggregations(operator: LogicalOperator) -> str | None:
+    functions = operator.aggregation_functions
+    if not functions or len(functions) > 2:
+        return None
+    joined = ", ".join(functions)
+    return joined if len(joined) < 40 else None
+
+
 _MAX_JOIN_CONDITIONS = 5
 _MAX_CONDITION_CHARS = 120
 
@@ -324,15 +339,11 @@ class QueryPlanVisualizer:
         if operator.join_type:
             details.append(f"type={get_join_type_str(operator.join_type)}")
 
-        if operator.filter_expressions and len(operator.filter_expressions) == 1:
-            expr = operator.filter_expressions[0]
-            if len(expr) < 40:
-                details.append(f"filter='{expr}'")
+        if (expr := _inline_filter(operator)) is not None:
+            details.append(f"filter='{expr}'")
 
-        if operator.aggregation_functions and len(operator.aggregation_functions) <= 2:
-            aggs = ", ".join(operator.aggregation_functions)
-            if len(aggs) < 40:
-                details.append(f"aggs=[{aggs}]")
+        if (aggs := _inline_aggregations(operator)) is not None:
+            details.append(f"aggs=[{aggs}]")
 
         detail_str = f" ({', '.join(details)})" if details else ""
         return f"{op_type}{detail_str}"
@@ -342,12 +353,20 @@ class QueryPlanVisualizer:
 
         if operator.join_conditions:
             props.extend(_format_join_conditions(operator.join_conditions))
-        if operator.filter_expressions and len(operator.filter_expressions) > 1:
+        if operator.filter_expressions and _inline_filter(operator) is None:
             props.extend(_format_truncated_list("Filters", operator.filter_expressions))
-        if operator.aggregation_functions and len(operator.aggregation_functions) > 2:
+        if operator.aggregation_functions and _inline_aggregations(operator) is None:
             props.extend(_format_truncated_list("Aggregations", operator.aggregation_functions))
+        if operator.group_by_keys:
+            props.extend(_format_truncated_list("Group Keys", operator.group_by_keys))
+        if operator.projection_expressions:
+            props.extend(_format_truncated_list("Projection", operator.projection_expressions))
         if operator.sort_keys:
             props.extend(_format_truncated_list("Sort Keys", operator.sort_keys))
+        if operator.limit_count is not None:
+            props.append(f"Limit: {operator.limit_count}")
+        if operator.offset_count is not None:
+            props.append(f"Offset: {operator.offset_count}")
 
         if self.options.show_physical and operator.physical_operator:
             props.extend(self._format_physical_properties(operator.physical_operator))

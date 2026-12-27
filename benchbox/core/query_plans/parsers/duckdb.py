@@ -172,14 +172,16 @@ class DuckDBQueryPlanParser(QueryPlanParser):
         if operator_type == LogicalOperatorType.SCAN:
             kwargs = self._scan_fields(raw_extra, extra_info)
         elif operator_type == LogicalOperatorType.FILTER:
-            if logical_extra:
-                kwargs = {"filter_expressions": [logical_extra]}
+            filters = self._declared_expressions(raw_extra, logical_extra, "Expression")
+            if filters:
+                kwargs = {"filter_expressions": filters}
         elif operator_type == LogicalOperatorType.JOIN:
             kwargs["join_type"] = self._declared_join_type(raw_extra) or self._extract_join_type_from_operator(
                 operator_name
             )
-            if logical_extra:
-                kwargs["join_conditions"] = [logical_extra]
+            conditions = self._declared_expressions(raw_extra, logical_extra, "Conditions", "Condition")
+            if conditions:
+                kwargs["join_conditions"] = conditions
         elif operator_type == LogicalOperatorType.AGGREGATE:
             kwargs = self._aggregate_fields(raw_extra, logical_extra)
         elif operator_type == LogicalOperatorType.SORT:
@@ -270,6 +272,15 @@ class DuckDBQueryPlanParser(QueryPlanParser):
         if not isinstance(declared, list):
             return []
         return [entry.strip() for entry in declared if isinstance(entry, str) and entry.strip()]
+
+    @classmethod
+    def _declared_expressions(cls, raw_extra: Any, logical_extra: str, *keys: str) -> list[str]:
+        if isinstance(raw_extra, dict):
+            for key in keys:
+                declared = cls._declared_list(raw_extra.get(key))
+                if declared:
+                    return declared
+        return [logical_extra] if logical_extra else []
 
     @staticmethod
     def _declared_sort_keys(raw_extra: Any) -> list[dict[str, str]]:
@@ -520,7 +531,8 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             return LogicalOperatorType.FILTER
 
         if any(
-            join_type in normalized for join_type in ["HASH_JOIN", "NESTED_LOOP_JOIN", "PIECEWISE_MERGE_JOIN", "JOIN"]
+            join_type in normalized
+            for join_type in ["HASH_JOIN", "NESTED_LOOP_JOIN", "PIECEWISE_MERGE_JOIN", "JOIN", "CROSS_PRODUCT"]
         ):
             return LogicalOperatorType.JOIN
 
