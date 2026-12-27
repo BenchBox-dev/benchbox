@@ -558,6 +558,8 @@ class TestAdapterCreateSchema:
             table_format="parquet",
             logger=logging.getLogger("test"),
             _remove_orphaned_table_location=lambda *a, **k: None,
+            claim_database_for_schema=lambda *a, **k: None,
+            require_ownership_to_drop=lambda *a, **k: None,
         )
 
         SparkAdapter.create_schema(fake_self, SimpleNamespace(), proxy)

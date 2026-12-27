@@ -433,6 +433,7 @@ class TestDatabendDataLoading:
         try:
             mock_benchmark.tables = {"test_table": str(temp_path)}
 
+            adapter._get_existing_tables = lambda _connection: []
             table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_connection, Path("/tmp"))
 
             assert isinstance(table_stats, dict)
@@ -464,6 +465,7 @@ class TestDatabendDataLoading:
         try:
             mock_benchmark.tables = {"customer": str(temp_path)}
 
+            adapter._get_existing_tables = lambda _connection: []
             table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_connection, Path("/tmp"))
 
             assert "customer" in table_stats
@@ -488,6 +490,7 @@ class TestDatabendDataLoading:
         try:
             mock_benchmark.tables = {"test_table": str(temp_path)}
 
+            adapter._get_existing_tables = lambda _connection: []
             adapter.load_data(mock_benchmark, mock_connection, Path("/tmp"))
 
             exec_calls = [str(call) for call in mock_connection.exec.call_args_list]

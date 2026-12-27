@@ -75,6 +75,7 @@ def databricks_adapter():
 @pytest.fixture
 def databricks_schema(databricks_adapter, tmp_path):
     connection = FakeDatabricksConnection()
+    databricks_adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
     databricks_adapter.create_schema(TPCHBenchmark(scale_factor=0.01, output_dir=tmp_path), connection)
     return databricks_adapter, _created_tables(connection.statements)
 

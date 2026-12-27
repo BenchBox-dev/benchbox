@@ -540,6 +540,7 @@ benchbox-fixture-key-material
                 database="TEST_DB",
             )
 
+            adapter._get_existing_tables = lambda _connection: []
             table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_connection, Path("/tmp"))
 
             assert isinstance(table_stats, dict)
@@ -585,6 +586,7 @@ benchbox-fixture-key-material
                 database="TEST_DB",
             )
 
+            adapter._get_existing_tables = lambda _connection: []
             table_stats, _, per_table_timings = adapter.load_data(mock_benchmark, mock_connection, Path("/tmp"))
 
             assert set(per_table_timings) == set(table_stats)
@@ -608,6 +610,7 @@ benchbox-fixture-key-material
             database="TEST_DB",
         )
 
+        adapter._get_existing_tables = lambda _connection: []
         table_stats, _, per_table_timings = adapter.load_data(mock_benchmark, mock_connection, Path("/tmp"))
 
         assert table_stats == {"GHOST_TABLE": 0}
@@ -2927,4 +2930,5 @@ class TestSnowflakeIdempotentLoad:
         adapter = self._adapter()
         with patch.object(adapter, "_load_table_from_stage", side_effect=RuntimeError("boom")):
             with pytest.raises(RuntimeError, match="boom"):
+                adapter._get_existing_tables = lambda _connection: []
                 adapter.load_data(mock_benchmark, mock_connection, tmp_path)

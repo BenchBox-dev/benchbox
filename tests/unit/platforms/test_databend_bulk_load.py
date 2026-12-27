@@ -95,6 +95,7 @@ def _checksums(rows):
 
 
 def _run(adapter, connection, benchmark, tmp_path):
+    adapter._get_existing_tables = lambda _connection: []
     return adapter.load_data(benchmark, connection, tmp_path)
 
 

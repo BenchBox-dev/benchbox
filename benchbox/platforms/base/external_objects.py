@@ -133,11 +133,11 @@ class ExternalObjectGuardMixin:
         kinds = self.relation_kinds(connection, {name.lower() for name in table_names})
         self.refuse_real_tables(name for name, kind in kinds.items() if kind == TABLE)
 
-    def refuse_real_tables(self, table_names: Iterable[str]) -> None:
+    def refuse_real_tables(self, table_names: Iterable[str], subject: str = "External mode") -> None:
         real = sorted(table_names)
         if real:
             raise RuntimeError(
-                f"External mode will not replace the existing table(s) {', '.join(real)}: replacing a "
+                f"{subject} will not replace the existing table(s) {', '.join(real)}: replacing a "
                 "table can delete its data. Use another database or schema, or drop them yourself."
             )
 
@@ -164,25 +164,30 @@ class ExternalObjectGuardMixin:
                 "made them, --force datagen rebuilds the database."
             )
 
-    def refuse_views(self, names: Iterable[str]) -> None:
+    def refuse_views(self, names: Iterable[str], subject: str = "External mode") -> None:
         views = sorted(names)
         if views:
             raise RuntimeError(
-                f"External mode will not replace the existing view(s) {', '.join(views)}. "
+                f"{subject} will not replace the existing view(s) {', '.join(views)}. "
                 "Use another database or schema, or drop them yourself."
             )
 
-    def refuse_foreign_external_tables(self, locations: Iterable[tuple[str, str]], root: str) -> None:
+    def refuse_foreign_external_tables(
+        self, locations: Iterable[tuple[str, str]], root: str, subject: str = "External mode"
+    ) -> None:
         self.refuse_foreign_objects(
             (name for name, location in locations if not is_upload_location(location, root, name)),
             f"a BenchBox upload under {root.rstrip('/')}/",
+            subject=subject,
         )
 
-    def refuse_foreign_objects(self, names: Iterable[str], expected: str, kind: str = EXTERNAL_TABLE) -> None:
+    def refuse_foreign_objects(
+        self, names: Iterable[str], expected: str, kind: str = EXTERNAL_TABLE, subject: str = "External mode"
+    ) -> None:
         foreign = sorted(set(names))
         if foreign:
             raise RuntimeError(
-                f"External mode will not replace the {kind}(s) {', '.join(foreign)}: they do not point at "
+                f"{subject} will not replace the {kind}(s) {', '.join(foreign)}: they do not point at "
                 f"{expected}, so BenchBox did not create them. Use another database or schema, or drop them "
                 "yourself."
             )

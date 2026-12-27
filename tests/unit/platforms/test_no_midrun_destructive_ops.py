@@ -905,7 +905,7 @@ DATABRICKS = Spec(
 )
 
 SPECS: dict[str, Spec] = {
-    "athena": Spec(config=AWS),
+    "athena": Spec(config=AWS, scripted={r"FROM information_schema\.tables": []}),
     "athena-spark": Spec(
         config={**AWS, "compute_resource": "spark-wg"}, patches={"_wait_for_session_ready": lambda *a, **k: None}
     ),
@@ -913,7 +913,7 @@ SPECS: dict[str, Spec] = {
     "clickhouse-cloud": Spec(),
     "duckdb": Spec(scripted={r"table_schema <> current_schema": []}),
     "sqlite": Spec(scripted={r"type IN \('view', 'trigger'\)": []}),
-    "databend": Spec(scripted={r"SHOW DATABASES": [ValuesRow((CATALOG_NAME,))]}),
+    "databend": Spec(scripted={r"SHOW DATABASES": [ValuesRow((CATALOG_NAME,))], r"FROM system\.tables": []}),
     "databricks": DATABRICKS,
     "databricks-df": DATABRICKS,
     "datafusion": Spec(config={"working_dir": "{world}/db/dir_db"}),

@@ -937,6 +937,9 @@ class BigQueryAdapter(PlatformAdapter):
             data_source = self._resolve_data_files(benchmark, data_dir)
             if not isinstance(data_source, DataSource):
                 data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
+            self.require_ownership_to_overwrite(
+                connection, data_source.tables, lambda name: self._get_table_row_count(connection, name)
+            )
             self._validate_compression_support(data_source.tables, benchmark)
 
             if self.storage_bucket:

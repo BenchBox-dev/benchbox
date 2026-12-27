@@ -696,6 +696,13 @@ class AthenaAdapter(PlatformAdapter):
 
             is_parquet_mode = self.data_format == "parquet"
             self._check_load_folders(s3_client, data_files, is_parquet_mode)
+            if is_parquet_mode:
+                folders = {
+                    name: f"s3://{self.s3_bucket}/{self._build_s3_table_path(table, staging)}"
+                    for table in map(str.lower, data_files)
+                    for name, staging in ((table, False), (f"{table}_staging", True))
+                }
+                self._refuse_to_replace_managed_athena_tables(cursor, set(folders), folders)
 
             tables_to_convert = []
             effective_tuning = self.get_effective_tuning_configuration()
@@ -829,16 +836,24 @@ class AthenaAdapter(PlatformAdapter):
             relations.append((name, EXTERNAL_TABLE if external else _ICEBERG_TABLE, ddl))
         return relations
 
-    def _refuse_to_replace_managed_athena_tables(self, cursor: Any, names: set[str]) -> set[str]:
+    def _refuse_to_replace_managed_athena_tables(
+        self, cursor: Any, names: set[str], native_folders: Mapping[str, str] | None = None
+    ) -> set[str]:
+        subject = "External mode" if native_folders is None else "Loading"
         relations = self._athena_relations(cursor, names)
-        self.refuse_real_tables(name for name, kind, _ in relations if kind == _ICEBERG_TABLE)
-        self.refuse_views(name for name, kind, _ in relations if kind == VIEW)
+        self.refuse_real_tables((name for name, kind, _ in relations if kind == _ICEBERG_TABLE), subject)
+        self.refuse_views((name for name, kind, _ in relations if kind == VIEW), subject)
         locations = {}
         for name, kind, ddl in relations:
             if kind == EXTERNAL_TABLE:
                 location = _LOCATION_CLAUSE.search(ddl)
                 locations[name] = location[1] if location else ""
-        self.refuse_foreign_external_tables(locations.items(), self._external_upload_root())
+        foreign = {
+            name: location
+            for name, location in locations.items()
+            if location.rstrip("/") != (native_folders or {}).get(name, "").rstrip("/") or not location
+        }
+        self.refuse_foreign_external_tables(foreign.items(), self._external_upload_root(), subject)
         return set(locations)
 
     def _external_upload_root(self) -> str:

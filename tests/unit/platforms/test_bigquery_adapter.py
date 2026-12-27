@@ -299,6 +299,7 @@ class TestBigQueryAdapter:
 
             adapter = BigQueryAdapter(project_id="test-project", dataset_id="test_dataset")
 
+            adapter._get_existing_tables = lambda _connection: []
             table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_client, Path("/tmp"))
 
             assert isinstance(table_stats, dict)
@@ -339,6 +340,7 @@ class TestBigQueryAdapter:
 
             adapter = BigQueryAdapter(project_id="test-project", dataset_id="test_dataset")
 
+            adapter._get_existing_tables = lambda _connection: []
             table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_client, Path("/tmp"))
 
             assert isinstance(table_stats, dict)
@@ -375,6 +377,7 @@ class TestBigQueryAdapter:
 
             adapter = BigQueryAdapter(project_id="test-project", dataset_id="test_dataset")
 
+            adapter._get_existing_tables = lambda _connection: []
             table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_client, Path("/tmp"))
 
             assert table_stats["TEST_TABLE"] == 100
@@ -415,6 +418,7 @@ class TestBigQueryAdapter:
             )
 
             with patch.object(adapter, "_create_storage_bucket", return_value=mock_bucket):
+                adapter._get_existing_tables = lambda _connection: []
                 table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_client, Path("/tmp"))
 
             assert isinstance(table_stats, dict)

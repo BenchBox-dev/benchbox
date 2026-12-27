@@ -5,7 +5,7 @@ import logging
 import sys
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Iterator
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Iterator
 
 from benchbox.core.validation.expected_tables import created_table_names
 from benchbox.utils.printing import quiet_console
@@ -544,6 +544,16 @@ class ConnectionLifecycleMixin:
             existing = {name.lower() for name in self._get_existing_tables(connection)}
         if not self._proves_ownership(connection, existing):
             self._refuse_to_replace({table_name.strip('"`').lower()})
+
+    def require_ownership_to_overwrite(
+        self, connection: Any, table_names: Iterable[str], count_rows: Callable[[str], int]
+    ) -> None:
+        if self.dry_run or getattr(self, "dry_run_mode", False):
+            return
+        existing = {name.lower() for name in self._get_existing_tables(connection)}
+        for name in table_names:
+            if name.lower() in existing and count_rows(name):
+                self.require_ownership_to_drop(connection, name, existing)
 
     @staticmethod
     def _commit_if_supported(connection: Any) -> None:

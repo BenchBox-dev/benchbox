@@ -4,10 +4,11 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Loading steps called by hand from Python no longer replace your own tables. create_schema on a server platform, and setup, load_data, reset and teardown of Transaction Primitives and Write Primitives, now stop and name a table BenchBox cannot show it made. The TPC-Havoc PostgreSQL equivalence check loads into its own temporary schema instead of dropping TPC-H tables in the default schema.",
+      "text": "Loading steps called by hand from Python no longer replace your own tables. create_schema on a server platform, load_data on Athena, BigQuery, Snowflake and Databend, and setup, load_data, reset and teardown of Transaction Primitives and Write Primitives, now stop and name a table BenchBox cannot show it made. The TPC-Havoc PostgreSQL equivalence check loads into its own temporary schema instead of dropping TPC-H tables in the default schema.",
       "details": [
         "A database or schema without the BenchBox marker table that already holds benchmark-named tables is refused by create_schema; use another name, or set force_recreate to replace them.",
-        "Primitives staging tables that hold rows and are not recorded in the staging manifest, including ones left by very old releases, are kept; rename them or call setup(force=True)."
+        "Primitives staging tables that hold rows and are not recorded in the staging manifest, including ones left by very old releases, are kept; rename them or call setup(force=True).",
+        "A direct load_data refuses to replace a table that holds rows unless BenchBox can show it made it; empty tables are still loaded."
       ]
     }
   ]

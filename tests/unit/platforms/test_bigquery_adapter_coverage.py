@@ -1881,6 +1881,7 @@ class TestLoadData:
                 return_value=({"LINEITEM": 100}, {"LINEITEM": {"total_ms": 10}}),
             ) as mock_direct,
         ):
+            adapter._get_existing_tables = lambda _connection: []
             stats, time_, details = adapter.load_data(mock_benchmark, mock_conn, Path("/tmp/data"))
 
         mock_direct.assert_called_once()
@@ -1907,6 +1908,7 @@ class TestLoadData:
                 return_value=({"LINEITEM": 500}, {"LINEITEM": {"total_ms": 20}}),
             ) as mock_cloud,
         ):
+            adapter._get_existing_tables = lambda _connection: []
             stats, time_, details = adapter.load_data(mock_benchmark, mock_conn, Path("/tmp/data"))
 
         actual_conn, actual_source, actual_bucket, actual_benchmark = mock_cloud.call_args.args

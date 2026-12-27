@@ -326,6 +326,13 @@ class DatabendAdapter(PlatformAdapter):
         try:
             connection.exec(f"USE {self._quote_identifier(self.database)}")
             data_source = self._resolve_data_files(benchmark, data_dir)
+            self.require_ownership_to_overwrite(
+                connection,
+                data_source.tables,
+                lambda name: self.fetch_rows(
+                    connection, f"SELECT COUNT(*) FROM {self._quote_identifier(name.lower())}"
+                )[0][0],
+            )
 
             for table_name, file_paths in data_source.tables.items():
                 if not isinstance(file_paths, list):
