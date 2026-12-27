@@ -30,6 +30,14 @@ class TestJsonCell:
         with pytest.raises(ValueError):
             json_cell("abcdef", "varchar(5)", "")
 
+    @pytest.mark.parametrize("value", ["  x", " ", "x  ", "null"])
+    def test_char_values_keep_the_spaces_of_the_file(self, value):
+        assert json_cell(value, "char(4)", "") == value
+
+    def test_an_empty_char_value_follows_the_null_token(self):
+        assert json_cell("", "char(4)", "") is None
+        assert json_cell("", "char(4)", None) == ""
+
     def test_empty_text_follows_the_null_marker(self) -> None:
         assert json_cell("", "varchar(10)", "") is None
         assert json_cell("", "varchar(10)", None) == ""

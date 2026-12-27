@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "On Trino and Presto, fixed-length text (CHAR) values from delimited files lost their leading and trailing spaces when rows were loaded with INSERT, and a value of only spaces, or the word null, became NULL. They now keep the text in the file."
+    }
+  ]
+}

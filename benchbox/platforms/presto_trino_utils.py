@@ -69,7 +69,7 @@ def json_cell(value: Any, type_name: str, null_token: str | None, *, typed: bool
     if kind in _STRUCTURED_BASE_TYPES:
         return _structured_cell(value)
     text = value if isinstance(value, str) else python_cell_to_text(value)
-    if kind == "varchar":
+    if kind in {"varchar", "char"}:
         if null_token is not None and text == null_token:
             return None
         limit = _varchar_limit(type_name)
