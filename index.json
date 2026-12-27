@@ -45110,9 +45110,9 @@
     },
     "gateway-refresh-waits-for-grants-20261226": {
       "claim": {
-        "expires_at": "2026-12-27T23:35:10Z",
-        "generation": "651b22758314445d84b1b0cda33c8434",
-        "renewals": 0,
+        "expires_at": "2026-12-28T03:41:16Z",
+        "generation": "7fa46cf6f548415aac48da5a33ede432",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5"
       },
       "needs": [],
