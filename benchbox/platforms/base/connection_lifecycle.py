@@ -322,7 +322,7 @@ class ConnectionLifecycleMixin:
             "to delete everything."
         )
         return (
-            f"refusing to drop the database: it holds tables that do not belong to this benchmark ({shown}), "
+            f"refusing to drop the database: it holds objects that do not belong to this benchmark ({shown}), "
             f"and recreating it would delete them. {remedy}"
         )
 

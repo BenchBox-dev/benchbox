@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from functools import cache
+from pathlib import Path
 
 MOONCAKE_STAGING_PREFIX = "__bb_moon_src_"
 STAGING_MANIFEST_TABLES = frozenset(
@@ -22,6 +24,10 @@ _TPCDI_RETIRED_STAGING_TABLES = frozenset(
 WRITE_PRIMITIVES_SETUP_LOCK_TABLE = "write_primitives_setup_lock"
 TRANSACTION_PRIMITIVES_SETUP_LOCK_TABLE = "transaction_primitives_setup_lock"
 _PRIMITIVES_LOADED_STAGE_TABLES = ("orders_stage", "lineitem_stage")
+_CREATED_OBJECT = re.compile(
+    r"CREATE\s+(?:OR\s+REPLACE\s+)?(?:TEMP(?:ORARY)?\s+)?(?:TABLE|VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+_\w+)",
+    re.IGNORECASE,
+)
 
 
 def _tpch_tables() -> set[str]:
@@ -31,9 +37,10 @@ def _tpch_tables() -> set[str]:
 
 
 def _tpcds_tables() -> set[str]:
+    from benchbox.core.tpcds.refresh_data import SOURCE_TABLES
     from benchbox.core.tpcds.schema import TABLES_BY_NAME
 
-    return {name.lower() for name in TABLES_BY_NAME}
+    return {name.lower() for name in TABLES_BY_NAME} | {table.name.lower() for table in SOURCE_TABLES}
 
 
 def _read_primitives_tables() -> set[str]:
@@ -42,13 +49,25 @@ def _read_primitives_tables() -> set[str]:
     return {name.lower() for name in TABLES}
 
 
+def _write_primitives_operation_objects() -> set[str]:
+    from benchbox.core.write_primitives import catalog
+
+    operations = Path(catalog.__file__).with_name("operations.yaml").read_text(encoding="utf-8")
+    return {name.lower() for name in _CREATED_OBJECT.findall(operations)}
+
+
 def _write_primitives_tables() -> set[str]:
     from benchbox.core.write_primitives.schema import STAGING_TABLES
 
-    return {name.lower() for name in STAGING_TABLES} | {
-        WRITE_PRIMITIVES_SETUP_LOCK_TABLE,
-        *_PRIMITIVES_LOADED_STAGE_TABLES,
-    }
+    return (
+        {name.lower() for name in STAGING_TABLES}
+        | {WRITE_PRIMITIVES_SETUP_LOCK_TABLE, *_PRIMITIVES_LOADED_STAGE_TABLES}
+        | _write_primitives_operation_objects()
+    )
+
+
+def _metadata_primitives_tables() -> set[str]:
+    return {"benchbox_acl_mutation_test"}
 
 
 def _transaction_primitives_tables() -> set[str]:
@@ -91,6 +110,7 @@ _TABLE_PROVIDERS: dict[str, Callable[[], set[str]]] = {
     "tpchavoc": _tpch_tables,
     "tpcds_obt": _tpcds_obt_tables,
     "tpcdi": _tpcdi_tables,
+    "metadata_primitives": _metadata_primitives_tables,
 }
 
 

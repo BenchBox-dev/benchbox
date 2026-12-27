@@ -17,6 +17,7 @@ from typing import Any
 
 from benchbox.core.config_inheritance import resolve_dialect_for_query_translation
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION, deployment_class, select_adapter_deployment
+from benchbox.platforms.base.connection_lifecycle import _in_benchmark_runs_dir
 from benchbox.platforms.base.data_loading import escape_sql_string_literal
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
@@ -521,9 +522,15 @@ class DuckLakeAdapter(DuckDBAdapter):
 
         own = {table.strip('"').casefold() for schema, table in relations if schema.casefold() == "main"}
         own.discard(_RUN_IDENTITY_TABLE.casefold())
-        unrelated = SchemaValidator(self, {}).unrelated_tables(own)
+        validator = SchemaValidator(self, {})
+        unrelated = validator.unrelated_tables(own)
         unrelated.update(f"{schema}.{table}" for schema, table in relations if schema.casefold() != "main")
-        unrelated.update(f"view {schema}.{view}" for schema, view in views)
+        other_views = validator.unrelated_tables({view.casefold() for _schema, view in views})
+        unrelated.update(
+            f"view {schema}.{view}"
+            for schema, view in views
+            if schema.casefold() != "main" or view.casefold() in other_views
+        )
         return tuple(sorted(unrelated))
 
     def _unowned_data_files(self, owned_paths: list[str]) -> tuple[str, ...]:
@@ -531,11 +538,14 @@ class DuckLakeAdapter(DuckDBAdapter):
             return ()
         owned = {Path(path).name for path in owned_paths} | {".DS_Store"}
         owned.update(self.metadata_path.name + suffix for suffix in _CATALOG_SUFFIXES)
+        accepts_leftovers = _in_benchmark_runs_dir(self.data_path)
         return tuple(
             sorted(
                 f"file {path.relative_to(self.data_path)}"
                 for path in self.data_path.rglob("*")
-                if path.is_file() and path.name not in owned
+                if path.is_file()
+                and path.name not in owned
+                and not (accepts_leftovers and path.match("ducklake-*.parquet"))
             )
         )
 
@@ -563,9 +573,9 @@ class DuckLakeAdapter(DuckDBAdapter):
                 ]
         except Exception as exc:
             if not self.drop_unrelated_tables:
-                self._require_disposable_uninspectable_file(self.metadata_path, str(self.metadata_path), exc)
                 if not self._data_path_is_cloud and self.data_path.exists():
                     self._require_disposable_uninspectable_file(self.data_path, str(self.data_path), exc)
+                self._require_disposable_uninspectable_file(self.metadata_path, str(self.metadata_path), exc)
             return ()
         return self._unrelated_names(relations["table"], relations["view"]) + self._unowned_data_files(owned)
 

@@ -508,8 +508,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         return DataFusionConnectionCompat(ctx, config, runtime)
 
     def _get_working_dir_lock_file(self, **connection_config) -> Path:
-        working_dir = Path(connection_config.get("working_dir", self.working_dir))
-        return working_dir.parent / f".{working_dir.name}.db_manage.lock"
+        return self.working_dir.parent / f".{self.working_dir.name}.db_manage.lock"
 
     def _is_pid_running(self, pid: int) -> bool:
         if pid <= 0:

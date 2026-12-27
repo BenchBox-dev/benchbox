@@ -5,7 +5,7 @@
       "category": "before-you-upgrade",
       "breaking": true,
       "lead": "`--force datagen` no longer deletes other data",
-      "text": "If the target database holds tables that do not belong to the benchmark, or BenchBox cannot check or list it, a forced run stops, names the tables and changes nothing. Add `--platform-option drop_unrelated_tables=true` to delete everything. Databricks and Snowflake reset only the benchmark's tables, with or without the option.",
+      "text": "If the target database holds tables or other objects that do not belong to the benchmark, or BenchBox cannot check or list it, a forced run stops, names them and changes nothing. Add `--platform-option drop_unrelated_tables=true` to delete everything. Databricks and Snowflake reset only the benchmark's tables, with or without the option.",
       "details": [
         "A local database file that cannot be inspected, because it is corrupt or locked, is rebuilt by `--force datagen` alone only inside the BenchBox output directory. Elsewhere the run stops and leaves it unchanged.",
         "Tested on real Trino, Presto and StarRocks servers and on local SQLite, DuckDB and DuckLake files. Every other server and cloud platform, including Databricks, Snowflake, BigQuery, Redshift and Firebolt Cloud, was tested with simulated drivers only."

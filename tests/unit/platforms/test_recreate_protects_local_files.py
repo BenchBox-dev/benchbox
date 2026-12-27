@@ -200,6 +200,53 @@ def test_ducklake_keeps_files_its_catalog_does_not_own(tmp_path, runs_dir):
     assert backup.exists()
 
 
+@pytest.mark.parametrize(
+    ("family", "leftovers"),
+    [
+        (
+            "tpch",
+            (
+                "CREATE TABLE test_simple (id INTEGER)",
+                "CREATE TABLE sketch_ops_topk (id INTEGER)",
+                "CREATE TABLE bulk_load_upsert_stage (id INTEGER)",
+                "CREATE VIEW orders_view AS SELECT 1",
+            ),
+        ),
+        ("tpcds", ("CREATE TABLE s_purchase (id INTEGER)", "CREATE TABLE s_inventory (id INTEGER)")),
+        ("metadata_primitives", ("CREATE TABLE benchbox_acl_mutation_test (id INTEGER)",)),
+    ],
+)
+def test_a_forced_run_replaces_what_an_interrupted_run_left(tmp_path, runs_dir, monkeypatch, family, leftovers):
+    monkeypatch.setattr(_Benchmark, "get_data_source_benchmark", lambda _self: family, raising=False)
+    path = runs_dir / "bench.db"
+    options = {"database_path": str(path)}
+    _forced_load("sqlite", tmp_path, options)
+    _sql(lambda: sqlite3.connect(path), *leftovers, "SELECT 1")
+
+    _forced_load("sqlite", tmp_path, options)
+
+    names = {row[0] for row in _sql(lambda: sqlite3.connect(path), "SELECT name FROM sqlite_master")}
+    assert set(_SCHEMA) <= names
+    assert not names & {statement.split()[2] for statement in leftovers}
+
+
+def test_uncommitted_ducklake_files_block_a_forced_run_only_outside_the_output_directory(tmp_path, runs_dir):
+    _require_ducklake(tmp_path)
+    inside, outside = runs_dir / "inside", tmp_path / "outside"
+    for directory in (inside, outside):
+        directory.mkdir()
+        options = _ducklake_options(directory, data_path=str(directory / "lake"))
+        _forced_load("ducklake", tmp_path, options)
+        leftover = directory / "lake" / "main" / "nation" / "ducklake-01a2b3c4.parquet"
+        leftover.parent.mkdir(parents=True, exist_ok=True)
+        leftover.write_text("uncommitted")
+
+    _forced_load("ducklake", tmp_path, _ducklake_options(inside, data_path=str(inside / "lake")))
+    with pytest.raises(RuntimeError, match="ducklake-01a2b3c4.parquet"):
+        _forced_load("ducklake", tmp_path, _ducklake_options(outside, data_path=str(outside / "lake")))
+    assert (outside / "lake" / "main" / "nation" / "ducklake-01a2b3c4.parquet").exists()
+
+
 def test_an_unreadable_ducklake_catalog_keeps_a_data_folder_outside_the_output_directory(tmp_path, runs_dir):
     pytest.importorskip("duckdb")
     mine = tmp_path / "lake" / "mine.parquet"

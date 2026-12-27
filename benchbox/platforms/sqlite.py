@@ -648,12 +648,16 @@ class SQLiteAdapter(PlatformAdapter):
         return None
 
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        from .base.validation import SchemaValidator
+
         cursor = connection.cursor()
         cursor.execute(
-            "SELECT type || ' ' || name FROM sqlite_master "
+            "SELECT type, name FROM sqlite_master "
             "WHERE type IN ('view', 'trigger') AND name NOT LIKE 'sqlite!_%' ESCAPE '!'"
         )
-        return [row[0] for row in cursor.fetchall()]
+        objects = cursor.fetchall()
+        views = SchemaValidator(self, {}).unrelated_tables({name.lower() for kind, name in objects if kind == "view"})
+        return [f"{kind} {name}" for kind, name in objects if kind == "trigger" or name.lower() in views]
 
     def _get_existing_tables(self, connection) -> list[str]:
         cursor = connection.cursor()
