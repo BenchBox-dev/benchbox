@@ -5,7 +5,7 @@
     "A valid Parquet file with zero rows still loads. The rule for zero-byte text files is stated and tested.",
     "Tests go through each platform's load entry point and fail on the old code."
   ],
-  "context": "Decision gate: stop and ask the owner if a supported generator or manifest is found to list files that are legitimately absent. Guardrails: reuse require_source_files from the external-mode fix instead of adding a second check; do not delete or rewrite user files; do not hash or scan file contents; no live cloud runs. Verification: the focused loader tests for each changed platform, then the normal PR checks.\n\nAlso cover native DataFusion in CSV mode. Reported while fixing external mode: it reads only the first file when the listed files are in several folders, and it matches on a shared name prefix, so it can also read an unlisted file. The external path is fixed by exact_local_sources in benchbox/platforms/base/local_sources.py (fix/exact-source-lists); reuse it.",
+  "context": "Decision gate: stop and ask the owner if a supported generator or manifest is found to list files that are legitimately absent. Guardrails: reuse require_source_files from the external-mode fix instead of adding a second check; do not delete or rewrite user files; do not hash or scan file contents; no live cloud runs. Verification: the focused loader tests for each changed platform, then the normal PR checks.\n\nAlso cover native DataFusion in CSV mode. Reported while fixing external mode: it reads only the first file when the listed files are in several folders, and it matches on a shared name prefix, so it can also read an unlisted file. The external path is fixed by exact_local_sources in benchbox/platforms/base/local_sources.py (fix/exact-source-lists); reuse it.\n\n2026-12-27: ready on local branch fix/native-missing-sources, stacked on PR 5427. The check runs once in the adapter lifecycle, before anything is dropped, created or uploaded, for native and external mode. A test drives every registered adapter through a refused run. Independent review: ready to open. External mode on Snowflake, Trino and Presto is tracked in forced-external-rebuild-checks-staging-first-20261227.",
   "description": "Native loads on several platforms filter the listed source files before loading and drop any that are missing or empty. The load then continues with fewer rows than the dataset holds and no error at that point. External mode refuses the same input once fix/exact-source-lists merges; native mode does not. Found by reading the code, not by a run: redshift.py _filter_valid_files, snowflake.py _filter_valid_files and dataframe/shared_loading.py (the exists() filter before loading). BigQuery, Athena and Polars were reported to do the same and need checking. Databricks skips empty files with only a warning.",
   "sessions": [
     {
@@ -31,6 +31,14 @@
       "generation": "533e9b59e7ca45af962a3da5b05db933",
       "op": "take",
       "op_id": "4d9bf242e91440d5bed41f4c3a3fa9d2",
+      "session_id": "fbdd2ede24ef4291927b017f84cefe58"
+    },
+    {
+      "actor": "external-tables-native-sources",
+      "at": "2026-12-27T04:46:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d129ec5474a74e2dbb4602b381a597b4",
       "session_id": "fbdd2ede24ef4291927b017f84cefe58"
     }
   ]
