@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import operator
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Callable
 
+from benchbox.core.dataframe.pandas_ops import mean
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory, QueryRegistry
 
 if TYPE_CHECKING:
@@ -114,14 +116,17 @@ def _materialize(value: Any) -> Any:
 
 
 def _pandas_scalar(table: Any, column: str, func: str) -> Any:
+    import pandas as pd
+
     if func == "count":
         return int(_materialize(table[column].count()))
     values = table[column]
-    if func == "mean":
-        values = values.astype("float64")
     if func == "n_unique":
         return int(_materialize(values.nunique()))
-    return float(_materialize(getattr(values, func)()))
+    result = _materialize(mean(values) if func == "mean" else getattr(values, func)())
+    if isinstance(result, Decimal):
+        return result
+    return float("nan") if pd.isna(result) else float(result)
 
 
 def _register_spec(spec: _ObtQuerySpec) -> None:

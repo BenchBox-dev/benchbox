@@ -435,6 +435,4 @@ def test_q75_union_uses_decimal_amount_equality(monkeypatch, family, previous, c
           WHERE c.d_year=2001 AND p.d_year=2000 AND c.sales_cnt/p.sales_cnt<0.9
           ORDER BY count_diff,amount_diff
     """
-    assert _check(monkeypatch, family, 75, {}, spec, sql, float_money=True) == [
-        (2000, 2001, 1, 1, 1, 1, 10, 5, -5, expected_difference)
-    ]
+    assert _check(monkeypatch, family, 75, {}, spec, sql) == [(2000, 2001, 1, 1, 1, 1, 10, 5, -5, expected_difference)]

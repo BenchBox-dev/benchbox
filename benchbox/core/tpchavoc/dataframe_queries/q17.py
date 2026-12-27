@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import Any
 
 from benchbox.core.dataframe.context import DataFrameContext
+from benchbox.core.dataframe.pandas_ops import ratio
 from benchbox.core.tpch.dataframe_queries import (
     get_query as get_tpch_query,
     get_tpch_parameters,
@@ -163,8 +164,8 @@ def _q17_pandas_avg(lineitem: Any) -> Any:
 def _q17_pandas_sum(filtered: Any) -> Any:
     import pandas as pd
 
-    avg_yearly = filtered["l_extendedprice"].sum() / 7.0
-    value = avg_yearly.compute() if hasattr(avg_yearly, "compute") else avg_yearly
+    total = filtered["l_extendedprice"].sum()
+    value = ratio(total.compute() if hasattr(total, "compute") else total, 7.0)
     return pd.DataFrame({"avg_yearly": [value]})
 
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 from benchbox.core.dataframe.context import DataFrameContext
+from benchbox.core.dataframe.pandas_ops import ratio
 from benchbox.core.tpch.dataframe_queries import (
     get_tpch_parameters,
     q14_expression_impl as _q14_expr_base,
@@ -60,13 +61,13 @@ def q14_v2_pandas_impl(ctx: DataFrameContext) -> Any:
     filtered = lineitem[(lineitem["l_shipdate"] >= start_date) & (lineitem["l_shipdate"] < end_date)]
     joined = filtered.merge(part, left_on="l_partkey", right_on="p_partkey").copy()
     joined["revenue"] = joined["l_extendedprice"] * (1 - joined["l_discount"])
-    joined["promo_revenue"] = joined["revenue"] * joined["p_type"].str.startswith("PROMO").astype(float)
+    joined["promo_revenue"] = joined["revenue"].where(joined["p_type"].str.startswith("PROMO"), 0)
 
     total_revenue = joined["revenue"].sum()
     promo_revenue = joined["promo_revenue"].sum()
     total_val = total_revenue.compute() if hasattr(total_revenue, "compute") else total_revenue
     promo_val = promo_revenue.compute() if hasattr(promo_revenue, "compute") else promo_revenue
-    promo_percent = 100.0 * promo_val / total_val if total_val > 0 else 0
+    promo_percent = ratio(100 * promo_val, total_val) if total_val > 0 else 0
 
     return pd.DataFrame({"promo_revenue": [promo_percent]})
 
@@ -113,13 +114,13 @@ def q14_v3_pandas_impl(ctx: DataFrameContext) -> Any:
     filtered = li[(li["l_shipdate"] >= start_date) & (li["l_shipdate"] < end_date)]
     joined = filtered.merge(p, left_on="l_partkey", right_on="p_partkey").copy()
     joined["revenue"] = joined["l_extendedprice"] * (1 - joined["l_discount"])
-    joined["promo_revenue"] = joined["revenue"] * joined["p_type"].str.startswith("PROMO").astype(float)
+    joined["promo_revenue"] = joined["revenue"].where(joined["p_type"].str.startswith("PROMO"), 0)
 
     total_val = joined["revenue"].sum()
     promo_val = joined["promo_revenue"].sum()
     total_val = total_val.compute() if hasattr(total_val, "compute") else total_val
     promo_val = promo_val.compute() if hasattr(promo_val, "compute") else promo_val
-    promo_percent = 100.0 * promo_val / total_val if total_val > 0 else 0
+    promo_percent = ratio(100 * promo_val, total_val) if total_val > 0 else 0
 
     return pd.DataFrame({"promo_revenue": [promo_percent]})
 
@@ -187,14 +188,14 @@ def q14_v5_pandas_impl(ctx: DataFrameContext) -> Any:
     filtered = lineitem[(lineitem["l_shipdate"] >= start_date) & (lineitem["l_shipdate"] < end_date)]
     joined = filtered.merge(part, left_on="l_partkey", right_on="p_partkey").copy()
     joined["revenue"] = joined["l_extendedprice"] * (1 - joined["l_discount"])
-    joined["is_promo"] = joined["p_type"].str.startswith("PROMO").astype(float)
-    joined["promo_revenue"] = joined["revenue"] * joined["is_promo"]
+    joined["is_promo"] = joined["p_type"].str.startswith("PROMO")
+    joined["promo_revenue"] = joined["revenue"].where(joined["is_promo"], 0)
 
     total_val = joined["revenue"].sum()
     promo_val = joined["promo_revenue"].sum()
     total_val = total_val.compute() if hasattr(total_val, "compute") else total_val
     promo_val = promo_val.compute() if hasattr(promo_val, "compute") else promo_val
-    promo_percent = 100.0 * promo_val / total_val if total_val > 0 else 0
+    promo_percent = ratio(100 * promo_val, total_val) if total_val > 0 else 0
 
     return pd.DataFrame({"promo_revenue": [promo_percent]})
 
@@ -231,13 +232,13 @@ def q14_v6_pandas_impl(ctx: DataFrameContext) -> Any:
         .loc[lambda df: (df["l_shipdate"] >= start_date) & (df["l_shipdate"] < end_date)]
         .merge(ctx.get_table("part"), left_on="l_partkey", right_on="p_partkey")
         .assign(revenue=lambda df: df["l_extendedprice"] * (1 - df["l_discount"]))
-        .assign(promo_revenue=lambda df: df["revenue"] * df["p_type"].str.startswith("PROMO").astype(float))
+        .assign(promo_revenue=lambda df: df["revenue"].where(df["p_type"].str.startswith("PROMO"), 0))
     )
     total_val = joined["revenue"].sum()
     promo_val = joined["promo_revenue"].sum()
     total_val = total_val.compute() if hasattr(total_val, "compute") else total_val
     promo_val = promo_val.compute() if hasattr(promo_val, "compute") else promo_val
-    promo_percent = 100.0 * promo_val / total_val if total_val > 0 else 0
+    promo_percent = ratio(100 * promo_val, total_val) if total_val > 0 else 0
 
     return pd.DataFrame({"promo_revenue": [promo_percent]})
 
@@ -280,13 +281,13 @@ def q14_v7_pandas_impl(ctx: DataFrameContext) -> Any:
     joined = part.merge(lineitem, left_on="p_partkey", right_on="l_partkey")
     filtered = joined[(joined["l_shipdate"] >= start_date) & (joined["l_shipdate"] < end_date)].copy()
     filtered["revenue"] = filtered["l_extendedprice"] * (1 - filtered["l_discount"])
-    filtered["promo_revenue"] = filtered["revenue"] * filtered["p_type"].str.startswith("PROMO").astype(float)
+    filtered["promo_revenue"] = filtered["revenue"].where(filtered["p_type"].str.startswith("PROMO"), 0)
 
     total_val = filtered["revenue"].sum()
     promo_val = filtered["promo_revenue"].sum()
     total_val = total_val.compute() if hasattr(total_val, "compute") else total_val
     promo_val = promo_val.compute() if hasattr(promo_val, "compute") else promo_val
-    promo_percent = 100.0 * promo_val / total_val if total_val > 0 else 0
+    promo_percent = ratio(100 * promo_val, total_val) if total_val > 0 else 0
 
     return pd.DataFrame({"promo_revenue": [promo_percent]})
 
@@ -342,7 +343,7 @@ def q14_v8_pandas_impl(ctx: DataFrameContext) -> Any:
     promo_val = joined_all.loc[promo_mask, "revenue"].sum()
     promo_val = promo_val.compute() if hasattr(promo_val, "compute") else promo_val
 
-    promo_percent = 100.0 * promo_val / total_val if total_val > 0 else 0
+    promo_percent = ratio(100 * promo_val, total_val) if total_val > 0 else 0
     return pd.DataFrame({"promo_revenue": [promo_percent]})
 
 
@@ -384,13 +385,13 @@ def q14_v9_pandas_impl(ctx: DataFrameContext) -> Any:
     filtered = lineitem[(lineitem["l_shipdate"] < end_date) & (lineitem["l_shipdate"] >= start_date)]
     joined = filtered.merge(part, left_on="l_partkey", right_on="p_partkey").copy()
     joined["revenue"] = joined["l_extendedprice"] * (1 - joined["l_discount"])
-    joined["promo_revenue"] = joined["revenue"] * joined["p_type"].str.startswith("PROMO").astype(float)
+    joined["promo_revenue"] = joined["revenue"].where(joined["p_type"].str.startswith("PROMO"), 0)
 
     total_val = joined["revenue"].sum()
     promo_val = joined["promo_revenue"].sum()
     total_val = total_val.compute() if hasattr(total_val, "compute") else total_val
     promo_val = promo_val.compute() if hasattr(promo_val, "compute") else promo_val
-    promo_percent = 100.0 * promo_val / total_val if total_val > 0 else 0
+    promo_percent = ratio(100 * promo_val, total_val) if total_val > 0 else 0
 
     return pd.DataFrame({"promo_revenue": [promo_percent]})
 
@@ -431,13 +432,13 @@ def q14_v10_pandas_impl(ctx: DataFrameContext) -> Any:
     filtered = lineitem[(lineitem["l_shipdate"] >= start_date) & (lineitem["l_shipdate"] < end_date)]
     joined = filtered.merge(part, left_on="l_partkey", right_on="p_partkey").copy()
     joined["revenue"] = joined["l_extendedprice"] - joined["l_extendedprice"] * joined["l_discount"]
-    joined["promo_revenue"] = joined["revenue"] * joined["p_type"].str.startswith("PROMO").astype(float)
+    joined["promo_revenue"] = joined["revenue"].where(joined["p_type"].str.startswith("PROMO"), 0)
 
     total_val = joined["revenue"].sum()
     promo_val = joined["promo_revenue"].sum()
     total_val = total_val.compute() if hasattr(total_val, "compute") else total_val
     promo_val = promo_val.compute() if hasattr(promo_val, "compute") else promo_val
-    promo_percent = 100.0 * promo_val / total_val if total_val > 0 else 0
+    promo_percent = ratio(100 * promo_val, total_val) if total_val > 0 else 0
 
     return pd.DataFrame({"promo_revenue": [promo_percent]})
 

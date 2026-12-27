@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.dataframe.pandas_groups import collect, native_frame
+from benchbox.core.dataframe.pandas_ops import mean
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 from benchbox.core.read_primitives.sampling_sql import (
     LIMIT_ROWS,
@@ -105,7 +106,7 @@ def _pandas_summary(ctx: DataFrameContext, rows: Any) -> Any:
     flags = rows["l_returnflag"]
     data: dict[str, Any] = {
         "sampled_rows": count,
-        "avg_price": float(rows["l_extendedprice"].mean()) if count else None,
+        "avg_price": mean(rows["l_extendedprice"]) if count else None,
     }
     data.update({name: int((flags == flag).sum()) for name, flag in _FLAGS})
     return ctx.scalar_to_df(data)
