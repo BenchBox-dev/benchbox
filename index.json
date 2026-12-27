@@ -70011,7 +70011,8 @@
         "tpcdi-review-a-ci-cost-20261226",
         "tpcdi-review-b-evidence-20261226",
         "tpcdi-review-c-simplify-20261226",
-        "tpcdi-review-d-performance-20261226"
+        "tpcdi-review-d-performance-20261226",
+        "tpcdi-starrocks-mixed-reader-state-20261227"
       ],
       "priority": "high",
       "status": "open",
