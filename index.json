@@ -74153,10 +74153,15 @@
       "title": "Record the library's Parquet row-group byte cap in the reported vector layout and identity"
     },
     "vector-recall-label-hides-probe-count-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T07:20:09Z",
+        "generation": "e0c8184d31324a848c1c4d2cbfb03eee",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Label Q5 recall with the number of probes it was measured on"
     },
     "vector-search-adversarial-review-20261226": {
