@@ -6,9 +6,7 @@
     "Merged on hosted SHIP and green required CI, and the next natural nightly CedarDB and Sunday qualification runs pass or their failures are mapped."
   ],
   "acceptance_met": [
-    "Tests that fail on develop show the wrong acceptance and pass with the fix; a legitimate boundary tie still passes.",
-    "No correct stock result loses its pass, or the owner approved the listed exceptions.",
-    "The registry and its public page record display precision for 47, 57, 67 and 89, with evidence."
+    "Merged on hosted SHIP and green required CI, and the next natural nightly CedarDB and Sunday qualification runs pass or their failures are mapped."
   ],
   "context": "Found by the independent review of the qualification replay change.\n\nBranch fix/limit-boundary-tie-rule at 71b67f1e3c; the guess is deleted. Independent review: the old rule accepted 110 of 2,421 corrupted official answers, the new code none; all eight findings fixed. SF 1: no statement lost its pass; 15 cross-surface gates pass. Public page change ready in benchbox-site (docs/tpcds-display-precision-limit-statements, 7916d29674); publish after the BenchBox PR merges.\n\nPR #5256 at a915ce1b0c: local review SHIP. SF 1 on this head: Polars and DataFusion 206 of 206 in the independent replay; tpcds, clickbench, read_primitives and vector_search gates exit 0. Waiting for hosted review and CI.\n\nPR #5256 merged 2026-12-23 as ea041899c0. Public page PR opened in benchbox-site against next. Remaining: that page merged, the next nightly CedarDB run, and Sunday's qualification run (2026-12-27).\n\nbenchbox-site #474 merged as db5b5d2af0. Remaining: next nightly CedarDB and Sunday's qualification run.",
   "decisions": [
@@ -79,6 +77,14 @@
       "generation": "e3051c6c99ac41efa33d5d0f4c09be8a",
       "op": "take",
       "op_id": "742ea6f08a594fd8a8341d26742cddbb",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-27T18:03:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7521222e6d3340afbd1aacef169b5898",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
