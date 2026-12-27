@@ -5,7 +5,7 @@
     "Capture, export, reload and compare checked on a real DuckDB cross join; version 2 plans reported as not comparable.",
     "PR merged with hosted review SHIP before v0.6.1 is tagged; merge SHA recorded."
   ],
-  "context": "Adversarial review of 2026-12-26, each finding reproduced on develop. The owner relayed approval to file and start in the agent session on 2026-12-26.\n\n2026-12-26: committed as 8101ecd652 on fix/plan-parser-operator-semantics; cloud preflight started. 26 new tests: 21 fail on base c89706ffbe, all pass on the branch; 7078 plan-related tests pass. Real DuckDB plans: TPC-H 22 of 22 and TPC-DS 99 of 99 distinct and repeatable, 41 TPC-DS cross joins kept, no JSON text in conditions; all 22 published version 2 plans are reported as not comparable. Also fixed: anti semi joins stored as semi, DuckDB filters stored as JSON text, DuckDB blockwise joins using the Condition key. The cloud engine cases use constructed plans in each engine format, not live output.",
+  "context": "Adversarial review of 2026-12-26, each finding reproduced on develop. The owner relayed approval to file and start in the agent session on 2026-12-26.\n\n2026-12-26: committed as 8101ecd652 on fix/plan-parser-operator-semantics; cloud preflight started. 26 new tests: 21 fail on base c89706ffbe, all pass on the branch; 7078 plan-related tests pass. Real DuckDB plans: TPC-H 22 of 22 and TPC-DS 99 of 99 distinct and repeatable, 41 TPC-DS cross joins kept, no JSON text in conditions; all 22 published version 2 plans are reported as not comparable. Also fixed: anti semi joins stored as semi, DuckDB filters stored as JSON text, DuckDB blockwise joins using the Condition key. The cloud engine cases use constructed plans in each engine format, not live output.\n\nPR #5436 is open. Pre-publication reviews found three further cases, all fixed with tests: a BigQuery stage with one operation took its type from the stage name, BigQuery COMPUTE steps were dropped, and Redshift IN and NOT IN joins were saved as inner joins. 1238 parser and plan tests pass on the final code.",
   "description": "## Problem\n- H1: DuckDB CROSS_PRODUCT is stored as Other (40 in published TPC-DS result 5f9e77f4).\n- H2: join type or operator is guessed from whole expressions. l_quantity gives an anti join in Snowflake, BigQuery, Firebolt and Fabric; a filter on l_discount becomes an aggregate in QuestDB.\n- H3: Redshift outer hash joins become Other and merge outer joins become Sort. BigQuery stages with several operations keep only one.\n- M1: DuckDB join conditions are JSON objects inside strings (665 of 665 in 5f9e77f4).\n- M7: conformance lists PostgreSQL and QuestDB as both covered and unverified; the docker-integration trino and presto jobs do not run the live plan tests.\n\n## Change\nClassify from the operator token or the declared join-type field, never from predicate text. Store plain condition text. Make the covered and unverified sets disjoint and complete. Run the existing live Trino and Presto plan classes in their jobs with -n 0, because parallel workers create the same tables.\n\n## Decision gates\n1. Fingerprint version stays 3 only while no release contains it. If v0.6.1 is tagged first, stop and ask the owner about version 4.\n2. If a field would need invented information, declare it missing instead.\n\n## Verification rubric\n- Each counterexample above is a test that fails on the base commit.\n- A real DuckDB cross join survives capture, export, reload and compare.\n- Version 2 plans still load and are reported as not comparable.\n- Trino 484 baseline of 2026-12-26 holds: 22 of 22 TPC-H plans parse with distinct, repeatable fingerprints.\n\n## Guardrails\nNo shared keyword dictionary, no parser framework, no edits to published plans, no cloud spend.",
   "sessions": [
     {
@@ -22,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "58806b187b934284a8c79a5951c8f522",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T00:14:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9319f98ade594f38a84508a6e8736caf",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
