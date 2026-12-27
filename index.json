@@ -71058,9 +71058,9 @@
     },
     "tpchavoc-bigquery-1v7-republish-20261225": {
       "claim": {
-        "expires_at": "2026-12-27T14:59:04Z",
-        "generation": "c6de04b7dc8742e7902eca6d7d61a9be",
-        "renewals": 2,
+        "expires_at": "2026-12-28T02:16:28Z",
+        "generation": "1e80648ff9cd49f2925862416004986e",
+        "renewals": 3,
         "worker": "tpchavoc-bigquery-rerun"
       },
       "needs": [

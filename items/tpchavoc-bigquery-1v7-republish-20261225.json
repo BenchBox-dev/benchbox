@@ -94,6 +94,15 @@
       "op": "update",
       "op_id": "29c75854a574414ab407b3f97f137073",
       "session_id": "0518f47484eb49fdacdd4814564bb6be"
+    },
+    {
+      "actor": "tpchavoc-bigquery-rerun",
+      "at": "2026-12-27T02:16:28Z",
+      "client": "omp-coding-agent",
+      "generation": "1e80648ff9cd49f2925862416004986e",
+      "op": "take",
+      "op_id": "2ffeefee3b36414db09562f49c583788",
+      "session_id": "0518f47484eb49fdacdd4814564bb6be"
     }
   ]
 }
