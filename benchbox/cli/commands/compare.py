@@ -1360,9 +1360,9 @@ def _perform_comparison(
     if output_format != "json":
         for _, status, warning in compatibility_warnings(comparison):
             if status in {"incompatible", "partial", "different"}:
-                console.print(f"[yellow]Warning: {escape(warning)}[/yellow]")
+                _print_notice(f"[yellow]Warning: {escape(warning)}[/yellow]", output_format)
             else:
-                console.print(f"[dim]Note: {escape(warning)}[/dim]")
+                _print_notice(f"[dim]Note: {escape(warning)}[/dim]", output_format)
 
     if include_plans:
         plan_comparison = _compare_plans(baseline, current, plan_threshold)

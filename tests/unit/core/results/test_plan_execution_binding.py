@@ -134,6 +134,36 @@ def test_plan_report_gives_no_all_clear_without_timing(tmp_path: Path, output_fo
     assert "No plan-correlated regressions" not in run.stdout
 
 
+@pytest.mark.parametrize("extra", [["--threshold", "0.9"], ["--summary"], ["--summary", "--output", "html"]])
+def test_refused_plans_give_no_compare_plans_all_clear(tmp_path: Path, extra: list[str]) -> None:
+    baseline, current = _regressed_pair(tmp_path)
+    payload = json.loads(_companion(current).read_text(encoding="utf-8"))
+    _companion(current).write_text(json.dumps({**payload, "run_id": "other-run"}), encoding="utf-8")
+    report = tmp_path / "report"
+    if "--summary" in extra:
+        extra = [*extra, "--output-file", str(report)]
+
+    run = CliRunner().invoke(compare_plans, ["--run1", str(baseline), "--run2", str(current), *extra])
+
+    assert "failed to load" in run.stderr
+    assert "All queries have similarity" not in run.stdout
+    if "--summary" in extra:
+        content = report.read_text(encoding="utf-8")
+        assert "failed to load" in content
+        assert "No plans were compared" in content
+        assert "No regressions detected" not in content
+
+
+@pytest.mark.parametrize(("output_format", "start"), [("html", "<!DOCTYPE html>"), ("markdown", "#")])
+def test_document_stdout_holds_no_compatibility_notices(tmp_path: Path, output_format: str, start: str) -> None:
+    baseline, current = _regressed_pair(tmp_path)
+
+    run = CliRunner().invoke(compare, [str(baseline), str(current), "--format", output_format])
+
+    assert "Note:" in run.stderr or "Warning:" in run.stderr
+    assert run.stdout.lstrip().startswith(start)
+
+
 @pytest.mark.parametrize("threshold", ["10%", "900%"])
 def test_json_stdout_is_one_document_with_the_regression_gate(tmp_path: Path, threshold: str) -> None:
     baseline, current = _regressed_pair(tmp_path)
