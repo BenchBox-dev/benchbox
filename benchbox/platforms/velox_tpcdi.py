@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from http.client import HTTPException
 from typing import Any
 from uuid import uuid4
 
@@ -35,7 +36,10 @@ class VeloxTPCDIHooks(PySparkTPCDIHooks):
         self._mark("end", connection)
 
     def visibility_session(self, connection: Any) -> HookSession:
-        session = SparkSession.builder.remote(self._adapter.endpoint).create()
+        builder = SparkSession.builder.remote(self._adapter.endpoint)
+        for key, value in self._adapter._get_spark_conf().items():
+            builder = builder.config(key, value)
+        session = builder.create()
         session.catalog.setCurrentDatabase(unwrap(connection).catalog.currentDatabase())
         return HookSession(session, hooks=self)
 
@@ -53,7 +57,7 @@ class VeloxTPCDIHooks(PySparkTPCDIHooks):
             }
             if None in shares.values():
                 raise ValueError("Spark reported no operators for a phase")
-        except (OSError, ValueError) as error:
+        except (HTTPException, OSError, ValueError) as error:
             return {
                 **engine,
                 "observed": NOT_CAPTURED,
@@ -74,5 +78,5 @@ class VeloxTPCDIHooks(PySparkTPCDIHooks):
         self.execute(connection, f"SELECT '{token}'")
         try:
             self._marks[phase] = share.execution_holding(self._fetch, token)
-        except (OSError, ValueError) as error:
+        except (HTTPException, OSError, ValueError) as error:
             self._unreadable = str(error)
