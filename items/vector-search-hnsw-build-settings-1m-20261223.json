@@ -12,6 +12,17 @@
   ],
   "blocked_reason": "The owner deferred this on 2026-12-27 until a documentation or product decision depends on the result.",
   "context": "Baseline figures and method: vector-search-hnsw-settings-option-20261223. One build at 1,000,000 vectors took about two minutes with default settings. The sweep script was temporary and has been deleted; the shipped tuning feature replaces it, which is why this item needs vector-search-hnsw-tuning-settings-20261223.\nSite consumer: vector-search-hnsw-tuning-guide.\n\n2026-12-25: ready. PR #5317 (3c71af6848) added platform_optimizations.hnsw_settings with ef_search, m and ef_construction. DuckDB accepts ef_search 1 to 10,000, so every value in gate 1 is allowed. BenchBox reads each value back and fails Q5 on a mismatch.\nAt 100,000 vectors through the shipped feature (benchbox-datagen 0.4.9), recall@10 was 20.4% by default and 98.3% with ef_search 1024 and m 32. Do not assume it carries over to 1,000,000.\nadopt-benchbox-datagen-0-4-11 may change the generator version: record the version used and do not mix versions. The owner chooses when to run this.\n\n2026-12-26: still ready, waiting only for the owner to choose a time. develop now locks benchbox-datagen 0.4.10; record the version used. The site guide to update is docs/benchmarks/vector-search-tuning.md (benchbox-site#497). Its results are at 100,000 vectors, so an open site item must carry this result, as the last criterion says.\n\n2026-12-27: criteria rewritten. The old gate asked for three ef_search values against one index and for index memory. benchbox run can do neither: it drops the temporary index after each run and does not export its memory. The external review found this.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2fa596fbf18b3969b8e05d3e",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T14:26:15Z",
+      "session": "e3502c05b00c403ead73cb12eb2a6600",
+      "source": "Owner's answer to a choice dialog in the Vector Search session, 2026-12-27",
+      "text": "Defer the one-million-vector run until a documentation or product decision depends on its result."
+    }
+  ],
   "description": "Problem: at 1,000,000 vectors on DuckDB 2.0.1, mean recall@10 was 0.05 with default settings and 0.76 with ef_search 4096. Nothing tried reached 0.9. M and ef_construction were tested only at 100,000 vectors, so the larger size has no known good setting and the documentation cannot say whether one exists.\n\nOutcome: either a tested combination that reaches mean recall 0.9 at 1,000,000, with its cost, or a recorded limit.",
   "sessions": [
     {
@@ -44,6 +55,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5facf61dc8844bbf9b064cf3db82e8a6",
+      "session_id": "e3502c05b00c403ead73cb12eb2a6600"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2fa596fbf18b3969b8e05d3e",
+      "at": "2026-12-27T14:26:15Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4bf82087315447f29526ee6460d1d0ee",
       "session_id": "e3502c05b00c403ead73cb12eb2a6600"
     }
   ]
