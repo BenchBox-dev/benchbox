@@ -189,6 +189,15 @@
       "op": "release",
       "op_id": "fb0997355780428e878a611268186966",
       "session_id": "80b83fb119bc4698ba83e0eeca645b10"
+    },
+    {
+      "actor": "native-generation-takeover-75d0c3eb",
+      "at": "2026-12-27T03:48:59Z",
+      "client": "omp-coding-agent",
+      "generation": "0f425e91cb3940349c74b8a7178ab56c",
+      "op": "take",
+      "op_id": "35e692d29c7d41b685c4bace3748da19",
+      "session_id": "80b83fb119bc4698ba83e0eeca645b10"
     }
   ]
 }
