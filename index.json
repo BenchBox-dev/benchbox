@@ -61599,17 +61599,12 @@
       "title": "Seed intake refuses the TPC-DI cell: capture requested but no plans companion"
     },
     "seed-checks-miss-useless-or-altered-plans-20261226": {
-      "claim": {
-        "expires_at": "2026-12-28T17:05:21Z",
-        "generation": "53975d59581e49f4a6e2024fc8937068",
-        "renewals": 0,
-        "worker": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3"
-      },
+      "claim": null,
       "needs": [
         "plan-parsers-mislabel-operators-and-joins-20261226"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Seed checks accept useless plans and altered plan files"
     },
     "seed-corpus-capture-query-plans-20261127": {
