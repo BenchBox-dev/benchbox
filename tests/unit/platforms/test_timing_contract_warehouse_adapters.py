@@ -40,7 +40,20 @@ def _query_info(statement_id, total=120, compile_ms=20, exec_ms=80, cached=False
         rows_read_count=6001215,
         read_bytes=104857600,
     )
-    return SimpleNamespace(query_id=statement_id, metrics=metrics)
+    return SimpleNamespace(query_id=statement_id, metrics=metrics, is_final=True)
+
+
+def _provisional_query_info(statement_id, total=170):
+    metrics = SimpleNamespace(
+        total_time_ms=total,
+        compilation_time_ms=None,
+        execution_time_ms=None,
+        result_fetch_time_ms=None,
+        result_from_cache=None,
+        rows_read_count=None,
+        read_bytes=None,
+    )
+    return SimpleNamespace(query_id=statement_id, metrics=metrics, is_final=False)
 
 
 class TestDatabricksTimingContract:
@@ -135,6 +148,40 @@ class TestDatabricksTimingContract:
 
         assert timings["stmt-1"].platform_ms == 120.0
         assert client.query_history.list.call_count == 2
+
+    def test_provisional_history_record_is_polled_until_final(self):
+        adapter = _databricks_adapter()
+        client = Mock()
+        client.query_history.list.side_effect = [
+            SimpleNamespace(res=[_query_info("a"), _provisional_query_info("b")]),
+            SimpleNamespace(res=[_query_info("a"), _query_info("b")]),
+        ]
+
+        with (
+            patch.object(adapter, "_query_history_client", return_value=client),
+            patch("benchbox.platforms.databricks.adapter._QUERY_HISTORY_INITIAL_DELAY_SECONDS", 0.0),
+            patch("benchbox.platforms.databricks.adapter._QUERY_HISTORY_MAX_DELAY_SECONDS", 0.0),
+        ):
+            timings = adapter.fetch_platform_timings(Mock(), ["a", "b"])
+
+        assert timings["b"].platform_ms == 120.0
+        assert timings["b"].cache_hit is False
+        assert timings["b"].fields["read_rows"] == 6001215
+
+    def test_history_record_that_never_becomes_final_is_unavailable(self):
+        adapter = _databricks_adapter()
+        connection, _ = _databricks_connection([(1,)])
+        client = Mock()
+        client.query_history.list.return_value = SimpleNamespace(res=[_provisional_query_info("stmt-1")])
+
+        with (
+            patch.object(adapter, "_query_history_client", return_value=client),
+            patch("benchbox.platforms.databricks.adapter._QUERY_HISTORY_BUDGET_SECONDS", 0.0),
+        ):
+            result = adapter.execute_query(connection, "SELECT 1", "q1")
+
+        assert result["status"] == "SUCCESS"
+        assert result["platform_timing"]["status"] == "unavailable"
 
     def test_session_setup_is_excluded_from_outer_and_inner_timers(self):
         adapter = _databricks_adapter()

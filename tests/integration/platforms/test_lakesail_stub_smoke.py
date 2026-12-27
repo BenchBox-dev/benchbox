@@ -47,7 +47,7 @@ class TestLakeSailStubConnection:
             assert info["platform_type"] == "lakesail"
             assert info["platform_name"] == "LakeSail Sail"
             assert info["endpoint"] == state.endpoint
-            assert info["platform_version"] == "3.5.0-sail"
+            assert info["platform_version"] == "0.8.0"
         finally:
             adapter.close_connection(connection)
 
@@ -72,6 +72,7 @@ class TestLakeSailStubConnection:
     def test_check_database_exists(self, monkeypatch):
 
         state = install_lakesail_stub(monkeypatch)
+        state.databases.append(state.database)
 
         from benchbox.platforms.lakesail import LakeSailAdapter
 

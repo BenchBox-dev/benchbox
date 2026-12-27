@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from benchbox.core.benchmark_registry import list_benchmark_ids
 from scripts import sqlglot_delivery as delivery
 from scripts.sqlglot_delivery import DeliveryError
 from scripts.sync_sqlglot_runtime import adopt_wheel
@@ -118,9 +119,16 @@ class FakeGitHub:
             return {"total_count": len(runs), "check_runs": self.page(runs, params)}
         if match := re.fullmatch(rf"repos/{CONSUMER}/issues/(\d+)/timeline", path):
             return self.page(self.timeline.get(int(match[1]), []), params)
-        if re.fullmatch(rf"repos/{CONSUMER}/issues/\d+/comments", path):
-            return {}
+        if match := re.fullmatch(rf"repos/{CONSUMER}/issues/(\d+)/(?:comments|labels)", path):
+            return self.annotate(int(match[1]), (body or {}).get("labels", []))
         raise AssertionError(f"unexpected request {method} {path}")
+
+    def annotate(self, number: int, labels: Sequence[str]) -> dict[str, Any]:
+        for name in labels:
+            self.pull(number)["labels"].append({"name": name})
+            event = {"event": "labeled", "label": {"name": name}, "actor": {"login": APP}}
+            self.timeline.setdefault(number, []).append(event)
+        return {}
 
     def pull_request(self, number: int, method: str, body: Mapping[str, Any]) -> dict[str, Any]:
         pull = self.pull(number)
@@ -726,6 +734,7 @@ def test_prepare_emits_a_bundle_and_a_marked_pull_request_limited_to_the_adoptio
         "runAttempt": 1,
         "headSha": prepared["head"],
         "baseSha": prepared["base"],
+        "unexecuted": 0,
     }
     pin = json.loads(sh(world.clone, "git", "show", f"{prepared['head']}:benchbox/_vendor/sqlglot.json"))
     assert pin["sha256"] == delivered["sha256"]
@@ -1731,6 +1740,57 @@ def test_a_human_disarm_or_hold_is_never_rearmed(published: World, history: list
     runner = FakeRunner()
     assert arm(published, runner)[0]["outcome"] == "not-armed"
     assert not runner.calls
+
+
+def adoption_translating(world: World, *changes: delivery.TranslationChange) -> dict[str, Any]:
+    world.deliver(NEW, 2)
+    world.reporter = lambda root, base, head: list(changes)
+    world.prepare()
+    world.publish()
+    return world.api.pulls[0]
+
+
+def test_a_changed_translation_ci_never_executes_is_held_and_named_until_the_owner_clears_it(world: World) -> None:
+    pull = adoption_translating(
+        world,
+        translation_change("bigquery", "tpchavoc", "18_v10"),
+        translation_change("duckdb", "clickbench", "2"),
+        translation_change("duckdb", "tpch", "1"),
+    )
+    section = pull["body"].split(delivery.EVIDENCE_HEADING)[1].split(delivery.TRANSLATION_HEADING)[0]
+    assert "- `tpchavoc` on `bigquery`: `18_v10`" in section and "- `clickbench` on `duckdb`: `2`" in section
+    assert "tpch` on" not in section
+    world.api.mutations.clear()
+    runner = FakeRunner()
+    assert arm(world, runner, dry_run=True)[0]["outcome"] == "not-armed" and not world.api.mutations
+    assert arm(world, runner)[0]["outcome"] == "not-armed"
+    assert world.api.mutations == [
+        ("POST", f"repos/{CONSUMER}/issues/{pull['number']}/labels", {"labels": [delivery.HOLD_LABEL]})
+    ]
+
+    pull["labels"] = []
+    world.api.timeline[pull["number"]].append(
+        {"event": "unlabeled", "label": {"name": delivery.HOLD_LABEL}, "actor": {"login": "owner"}}
+    )
+    world.api.mutations.clear()
+    assert arm(world, runner)[0]["outcome"] == "not-armed"
+    assert not world.api.mutations and not pull["labels"] and not runner.calls
+
+
+@pytest.mark.parametrize(
+    "platforms",
+    [(), ("sqlite", "duckdb", "datafusion", "postgresql,timescaledb")],
+)
+def test_an_adoption_changing_only_sql_ci_executes_still_arms(world: World, platforms: tuple[str, ...]) -> None:
+    pull = adoption_translating(world, *(translation_change(platform, "tpch", "1") for platform in platforms))
+    world.api.mutations.clear()
+    assert delivery.EVIDENCE_HEADING not in pull["body"]
+    assert arm(world, FakeRunner())[0]["outcome"] == "armed"
+    assert not world.api.mutations
+
+
+def test_every_benchmark_the_execution_gate_runs_is_named_as_the_translation_report_names_it() -> None:
+    assert set(delivery.DEFAULT_BENCHMARKS) <= set(list_benchmark_ids())
 
 
 def test_the_hold_label_blocks_arming(published: World) -> None:

@@ -7,6 +7,9 @@ import os
 import pytest
 
 from benchbox import TPCH
+from benchbox.platforms.databricks import DatabricksAdapter
+
+from .common import connect_managing_database, create_one_row_table, fetch_rows
 
 pytestmark = [
     pytest.mark.integration,
@@ -207,3 +210,39 @@ class TestLiveDatabricksSpecificFeatures:
 
         finally:
             live_databricks_adapter.close_connection(connection)
+
+
+class TestLiveDatabricksForcedRecreate:
+    def test_forced_run_resets_only_the_benchmarks_tables(
+        self,
+        databricks_credentials,
+        live_databricks_adapter,
+        unique_test_schema,
+        cleanup_test_schema,
+    ):
+        schema = f"{unique_test_schema}_recreate"
+        credentials = {**databricks_credentials, "schema": schema}
+        qualified = f"{credentials['catalog']}.{schema}"
+
+        def adapter(**options):
+            built = DatabricksAdapter(**credentials, force_recreate=True, **options)
+            assert built.schema == schema != databricks_credentials["schema"]
+            assert built.catalog == credentials["catalog"]
+            return built
+
+        forced = adapter()
+        cleanup_test_schema(live_databricks_adapter, qualified)
+        connection = forced._create_admin_connection()
+        try:
+            fetch_rows(connection, f"CREATE SCHEMA {qualified}")
+            create_one_row_table(connection, f"{qualified}.payroll")
+            create_one_row_table(connection, f"{qualified}.lineitem")
+
+            for run in (forced, adapter(drop_unrelated_tables=True)):
+                connect_managing_database(run)
+
+                assert fetch_rows(connection, f"SELECT COUNT(*) FROM {qualified}.lineitem") == [(0,)]
+                assert fetch_rows(connection, f"SELECT id FROM {qualified}.payroll") == [(1,)]
+                fetch_rows(connection, f"INSERT INTO {qualified}.lineitem VALUES (1)")
+        finally:
+            connection.close()

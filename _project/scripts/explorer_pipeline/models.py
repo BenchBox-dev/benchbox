@@ -905,6 +905,11 @@ class BundlePlatformBlock(_BundleBlock):
             return "unknown"
         return value
 
+    @field_validator("name")
+    @classmethod
+    def _name_without_sql_mode(cls, name: str) -> str:
+        return platform_name_without_sql_mode(name)
+
 
 class BundleConfigBlock(_BundleBlock):
     tuning_mode: Any = None
