@@ -935,6 +935,7 @@ class TestSynapseUncoveredMethods:
 
         ddl = "CREATE TABLE orders (o_orderkey BIGINT, o_custkey BIGINT)"
         with patch.object(adapter, "_create_schema_with_tuning", return_value=ddl):
+            adapter._get_existing_tables = lambda _connection: []
             duration = adapter.create_schema(MockBenchmark(), mock_conn)
 
         assert isinstance(duration, float)

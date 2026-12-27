@@ -1190,6 +1190,8 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
         try:
             self._create_database_container(connection)
+            self.claim_database_for_schema(benchmark, connection)
+            existing = set() if self.dry_run_mode else {name.lower() for name in self._get_existing_tables(connection)}
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
@@ -1205,6 +1207,8 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     table_name = self._extract_table_name(statement)
                     if table_name:
                         table_name_lower = table_name.strip('"').lower()
+                        if table_name_lower in existing:
+                            self.require_ownership_to_drop(connection, table_name_lower, existing)
                         drop_statement = f"DROP TABLE IF EXISTS {table_name_lower}"
                         self.log_notice(f"Executing destructive schema reset: {drop_statement}")
                         cursor.execute(drop_statement)

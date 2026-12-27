@@ -531,6 +531,22 @@ class ConnectionLifecycleMixin:
             f"that it made them. They were left unchanged. Use another database name{self._replacement_advice(action)}"
         )
 
+    def claim_database_for_schema(self, benchmark: Any, connection: Any) -> None:
+        previous = getattr(self, "benchmark_instance", None)
+        self.benchmark_instance = benchmark
+        try:
+            self.write_database_marker(connection)
+        finally:
+            self.benchmark_instance = previous
+
+    def require_ownership_to_drop(self, connection: Any, table_name: str, existing: set[str] | None = None) -> None:
+        if getattr(self, "force_recreate", False):
+            return
+        if existing is None:
+            existing = {name.lower() for name in self._get_existing_tables(connection)}
+        if not self._proves_ownership(connection, existing):
+            self._refuse_to_replace({table_name.strip('"`').lower()})
+
     @staticmethod
     def _commit_if_supported(connection: Any) -> None:
         commit = getattr(connection, "commit", None) or getattr(getattr(connection, "connection", None), "commit", None)
@@ -544,14 +560,15 @@ class ConnectionLifecycleMixin:
         rows = result if isinstance(result, list) else result.fetchall()
         return bool(rows[0][0])
 
+    def _proves_ownership(self, connection: Any, existing: set[str]) -> bool:
+        signs = BOOKKEEPING_TABLES if self.database_marker_replaceable_sql else {DATABASE_MARKER}
+        return not signs.isdisjoint(existing) or self._is_marked_or_empty(connection)
+
     def _may_delete_database(self, **connection_config) -> bool:
         from benchbox.platforms.base.validation import ConnectionValidator
 
-        signs = BOOKKEEPING_TABLES if self.database_marker_replaceable_sql else {DATABASE_MARKER}
         with ConnectionValidator(self, connection_config).create_temporary_connection() as connection:
-            if signs.intersection(name.lower() for name in self._get_existing_tables(connection)):
-                return True
-            return self._is_marked_or_empty(connection)
+            return self._proves_ownership(connection, {name.lower() for name in self._get_existing_tables(connection)})
 
     def _server_database_name(self, **connection_config) -> str:
         for key in ("database", "schema", "dataset_id"):

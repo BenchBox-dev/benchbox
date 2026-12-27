@@ -616,14 +616,11 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             )
 
         try:
-            rebuild = force or not self._staging_manifest_matches(connection, required_tables)
+            rebuild = self._prepare_staging_tables(connection, STAGING_TABLES, required_tables, force)
 
             replace_in_place = rebuild and replaces_tables_in_place(dialect)
             if rebuild:
-                reason = "force mode" if force else "stale/absent staging manifest"
-                self._drop_legacy_staging_manifests(connection)
-                if replace_in_place:
-                    self._invalidate_staging_manifest(connection)
+                reason = "force mode" if force else "stale staging manifest"
                 for table_name in [] if replace_in_place else STAGING_TABLES:
                     try:
                         quoted = self._quote_identifier(table_name)
@@ -692,13 +689,21 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         self.log_verbose("Tearing down Write Primitives benchmark...")
         self._manifest_verified_connection = None
 
+        if not self._staging_ownership_recorded(connection):
+            self._require_adoptable_staging_tables(connection, STAGING_TABLES)
+
+        dropped_all = True
         for table_name in STAGING_TABLES:
             try:
                 quoted = self._quote_identifier(table_name)
                 connection.execute(f"DROP TABLE IF EXISTS {quoted}")
                 self.log_verbose(f"Dropped {table_name}")
             except Exception as e:
+                dropped_all = False
                 self.log_verbose(f"Warning: Could not drop {table_name}: {e}")
+
+        if dropped_all:
+            self._release_staging_ownership(connection)
 
         self.log_verbose("Teardown complete")
 

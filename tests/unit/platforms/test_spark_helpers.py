@@ -313,6 +313,7 @@ class TestRunSparkSchemaCreationLoop:
             spark,
             statements,
             logger=logging.getLogger(__name__),
+            require_ownership_to_drop=MagicMock(),
         )
 
         assert spark.sql.call_count == 2
@@ -334,6 +335,7 @@ class TestRunSparkSchemaCreationLoop:
             spark,
             ["CREATE TABLE orders (id INT)"],
             logger=logging.getLogger(__name__),
+            require_ownership_to_drop=MagicMock(),
         )
 
         assert any(c.startswith("CREATE TABLE orders") for c in calls)
@@ -356,6 +358,7 @@ class TestRunSparkSchemaCreationLoop:
             spark,
             ["CREATE TABLE `region` (`r_regionkey` INT)"],
             logger=logging.getLogger(__name__),
+            require_ownership_to_drop=MagicMock(),
         )
 
         assert "DROP TABLE IF EXISTS region" in calls
@@ -370,6 +373,7 @@ class TestRunSparkSchemaCreationLoop:
                 spark,
                 ["CREATE TABLE `my_schema.tbl` (id INT)"],
                 logger=logging.getLogger(__name__),
+                require_ownership_to_drop=MagicMock(),
             )
 
     def test_location_collision_hook_fires_on_location_already_exists(self) -> None:
@@ -392,6 +396,7 @@ class TestRunSparkSchemaCreationLoop:
             spark,
             ["CREATE TABLE orders (id INT)"],
             logger=logging.getLogger(__name__),
+            require_ownership_to_drop=MagicMock(),
             on_location_collision=on_collision,
         )
 
@@ -419,6 +424,7 @@ class TestRunSparkSchemaCreationLoop:
             spark,
             ["CREATE TABLE orders (id INT)"],
             logger=logging.getLogger(__name__),
+            require_ownership_to_drop=MagicMock(),
             on_location_collision=on_collision,
         )
 
@@ -433,6 +439,7 @@ class TestRunSparkSchemaCreationLoop:
                 spark,
                 ["ALTER VIEW v AS SELECT 1"],
                 logger=logging.getLogger(__name__),
+                require_ownership_to_drop=MagicMock(),
             )
 
     def test_raises_when_extracted_name_fails_validation(self) -> None:
@@ -444,6 +451,7 @@ class TestRunSparkSchemaCreationLoop:
                 spark,
                 ["CREATE TABLE my_schema.tbl (id INT)"],
                 logger=logging.getLogger(__name__),
+                require_ownership_to_drop=MagicMock(),
             )
 
     def test_raises_for_non_already_exists_errors(self) -> None:
@@ -455,6 +463,7 @@ class TestRunSparkSchemaCreationLoop:
                 spark,
                 ["CREATE TABLE t (id INT)"],
                 logger=logging.getLogger(__name__),
+                require_ownership_to_drop=MagicMock(),
             )
 
     def test_skips_empty_statements(self) -> None:
@@ -463,6 +472,7 @@ class TestRunSparkSchemaCreationLoop:
             spark,
             ["", "  ", "CREATE TABLE t (id INT)"],
             logger=logging.getLogger(__name__),
+            require_ownership_to_drop=MagicMock(),
         )
         assert spark.sql.call_count == 1
 

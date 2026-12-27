@@ -295,6 +295,7 @@ class TestFireboltSchemaOperations:
                 "CREATE TABLE table1 (id INTEGER, name TEXT);\nCREATE TABLE table2 (id INTEGER, data TEXT);"
             )
 
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             schema_time = adapter.create_schema(mock_benchmark, mock_connection)
 
         assert isinstance(schema_time, float)

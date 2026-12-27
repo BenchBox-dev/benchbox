@@ -1278,6 +1278,7 @@ class DatabricksAdapter(PlatformAdapter):
 
         try:
             self._create_database_container(connection)
+            self.claim_database_for_schema(benchmark, connection)
             cursor = connection.cursor()
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())

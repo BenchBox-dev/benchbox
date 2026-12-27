@@ -437,12 +437,14 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
 
         try:
             self._create_database_container(spark)
+            self.claim_database_for_schema(benchmark, spark)
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect="spark")
             statements = spark_schema_statements(schema_sql, table_format=self.table_format, strip_constraints=True)
             run_spark_schema_creation_loop(
                 spark,
                 statements,
                 logger=self.logger,
+                require_ownership_to_drop=self.require_ownership_to_drop,
             )
             self.logger.info("Schema created")
 

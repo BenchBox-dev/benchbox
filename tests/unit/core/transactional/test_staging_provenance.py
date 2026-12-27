@@ -132,7 +132,10 @@ class TestTransactionPrimitivesStagingProvenance:
 
         assert bench.is_setup(loaded_tpch_conn) is False
 
-        bench.setup(loaded_tpch_conn, force=False)
+        with pytest.raises(RuntimeError, match="txn_orders"):
+            bench.setup(loaded_tpch_conn, force=False)
+        assert _rows(loaded_tpch_conn, "txn_orders") == 1
+        bench.setup(loaded_tpch_conn, force=True)
         assert _rows(loaded_tpch_conn, "txn_orders") == _rows(loaded_tpch_conn, "orders")
         assert _rows(loaded_tpch_conn, "txn_lineitem") == _rows(loaded_tpch_conn, "lineitem")
         assert bench.is_setup(loaded_tpch_conn) is True
@@ -240,7 +243,10 @@ class TestWritePrimitivesStagingProvenance:
 
         assert bench.is_setup(loaded_tpch_conn) is False
 
-        bench.setup(loaded_tpch_conn, force=False)
+        with pytest.raises(RuntimeError, match="update_ops_orders"):
+            bench.setup(loaded_tpch_conn, force=False)
+        assert _rows(loaded_tpch_conn, "update_ops_orders") == 1
+        bench.setup(loaded_tpch_conn, force=True)
         assert _rows(loaded_tpch_conn, "delete_ops_lineitem") == _rows(loaded_tpch_conn, "lineitem")
         assert bench.is_setup(loaded_tpch_conn) is True
 

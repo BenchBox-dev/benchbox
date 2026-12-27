@@ -493,6 +493,9 @@ class TestCreateSchema:
 
         a = SparkAdapter(table_format="parquet")
         bench = self._make_benchmark()
+        marker = MagicMock(isTemporary=False)
+        marker.name = "benchbox_database_marker"
+        mock_session.catalog.listTables.return_value = [marker]
 
         already_raised = {"done": False}
 

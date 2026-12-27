@@ -14,6 +14,7 @@ from benchbox.core.connection import DatabaseConnection
 from benchbox.core.operations import OperationExecutor
 from benchbox.core.primitives_benchmark_utils import (
     failed_platform_error,
+    fetch_count_probe,
     quote_identifier_for_dialect,
     table_exists,
 )
@@ -314,9 +315,80 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
             return connection.execute(f"TRUNCATE TABLE {quoted_table}")
         return connection.execute(f"DELETE FROM {quoted_table} WHERE benchmark = '{_sql_escape(benchmark_id)}'")
 
+    def _staging_ownership_recorded(self, connection: DatabaseConnection) -> bool:
+        if any(self._table_exists(connection, legacy) for legacy in self._LEGACY_STAGING_MANIFEST_TABLES):
+            return True
+        if not self._table_exists(connection, self._STAGING_MANIFEST_TABLE):
+            return False
+        if (getattr(self, "_setup_dialect", None) or "").lower() == "questdb":
+            return True
+        benchmark_id, _scale, _spec = self._staging_provenance_key()
+        quoted_table = self._quote_identifier(self._STAGING_MANIFEST_TABLE)
+        try:
+            return bool(
+                fetch_count_probe(
+                    connection,
+                    f"SELECT COUNT(*) FROM {quoted_table} WHERE benchmark = '{_sql_escape(benchmark_id)}'",
+                )
+            )
+        except Exception as e:
+            self.log_verbose(f"Staging manifest not readable ({e})")
+            return False
+
+    def _require_adoptable_staging_tables(
+        self, connection: DatabaseConnection, staging_tables: Mapping[str, Mapping[str, Any]]
+    ) -> None:
+        for table_name, definition in staging_tables.items():
+            if not self._table_exists(connection, table_name):
+                continue
+            quoted_table = self._quote_identifier(table_name)
+            columns = ", ".join(column["name"] for column in definition["columns"])
+            try:
+                if fetch_count_probe(connection, f"SELECT COUNT(*) FROM {quoted_table}"):
+                    reason = "holds rows"
+                else:
+                    res = connection.execute(
+                        f"SELECT * FROM {quoted_table} WHERE 1 = 0 "
+                        f"UNION ALL SELECT {columns} FROM {quoted_table} WHERE 1 = 0"
+                    )
+                    if failed_platform_error(res) is None:
+                        continue
+                    reason = "has other columns than BenchBox's table"
+            except Exception as e:
+                reason = f"could not be matched against BenchBox's table ({e})"
+            raise RuntimeError(
+                f"refusing to replace table {table_name}: it {reason}, and the staging manifest "
+                f"({self._STAGING_MANIFEST_TABLE}) does not record that BenchBox made it. It was left unchanged. "
+                "Use another database or schema, rename the table, or call setup(force=True) to replace it."
+            )
+
+    def _release_staging_ownership(self, connection: DatabaseConnection) -> None:
+        self._drop_legacy_staging_manifests(connection)
+        if self._table_exists(connection, self._STAGING_MANIFEST_TABLE):
+            self._invalidate_staging_manifest(connection)
+
+    def _prepare_staging_tables(
+        self,
+        connection: DatabaseConnection,
+        staging_tables: Mapping[str, Mapping[str, Any]],
+        source_tables: list[str],
+        force: bool,
+    ) -> bool:
+        owned = force or self._staging_ownership_recorded(connection)
+        if not owned:
+            self._require_adoptable_staging_tables(connection, staging_tables)
+        elif not force and self._staging_manifest_matches(connection, source_tables):
+            return False
+        self._record_staging_manifest(connection, "unfinished")
+        if owned:
+            self._drop_legacy_staging_manifests(connection)
+        return owned
+
     def _write_staging_manifest(self, connection: DatabaseConnection, source_tables: list[str]) -> None:
+        self._record_staging_manifest(connection, self._staging_source_digest(connection, source_tables))
+
+    def _record_staging_manifest(self, connection: DatabaseConnection, source_digest: str) -> None:
         benchmark_id, scale, spec_version = self._staging_provenance_key()
-        source_digest = self._staging_source_digest(connection, source_tables)
         quoted_table = self._quote_identifier(self._STAGING_MANIFEST_TABLE)
 
         self._ensure_staging_manifest_table(connection)

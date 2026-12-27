@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import importlib
 import re
-from collections.abc import Callable, Collection, Mapping
+import uuid
+from collections.abc import Callable, Collection, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
@@ -214,18 +216,21 @@ def postgres_connection_config() -> dict[str, Any]:
     }
 
 
-def build_postgres_with_tpch(
+@contextmanager
+def postgres_with_tpch(
     scale_factor: float,
     output_dir: str | Path,
     *,
     connection_config: dict[str, Any] | None = None,
-) -> tuple[Any, TPCHavocBenchmark, TPCH]:
+) -> Iterator[tuple[Any, TPCHavocBenchmark, TPCH]]:
     from benchbox.platforms.postgresql import PostgreSQLAdapter
 
     data_dir, tpchavoc, tpch = _generate_tpch(scale_factor, Path(output_dir))
 
+    schema = f"benchbox_tpchavoc_{uuid.uuid4().hex[:12]}"
     config = {
         **(connection_config or postgres_connection_config()),
+        "schema": schema,
         "statement_timeout": POSTGRES_STATEMENT_TIMEOUT_MS,
     }
     adapter = PostgreSQLAdapter(**config)
@@ -233,12 +238,6 @@ def build_postgres_with_tpch(
     connection = adapter.create_connection()
 
     try:
-        cursor = connection.cursor()
-        for table in _TPCH_TABLES:
-            cursor.execute(f'DROP TABLE IF EXISTS "{table}" CASCADE')
-        connection.commit()
-        cursor.close()
-
         adapter.create_schema(tpchavoc, connection)
         table_stats, _, _ = adapter.load_data(tpchavoc, connection, data_dir)
         empty = [table for table in _TPCH_TABLES if table_stats.get(table, 0) <= 0]
@@ -250,10 +249,16 @@ def build_postgres_with_tpch(
         for index_sql in POSTGRES_TPCH_INDEXES:
             connection.execute(index_sql)
         connection.execute("ANALYZE")
-    except Exception:
-        connection.close()
-        raise
-    return connection, tpchavoc, tpch
+        yield connection, tpchavoc, tpch
+    finally:
+        try:
+            connection.rollback()
+            cursor = connection.cursor()
+            cursor.execute(f'DROP SCHEMA "{schema}" CASCADE')
+            connection.commit()
+            cursor.close()
+        finally:
+            connection.close()
 
 
 def _report(
@@ -460,11 +465,8 @@ def run_postgres_sample() -> int:
 
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            connection, tpchavoc, tpch = build_postgres_with_tpch(EQUIVALENCE_SCALE, tmp)
-            try:
+            with postgres_with_tpch(EQUIVALENCE_SCALE, tmp) as (connection, tpchavoc, tpch):
                 divergences = find_postgres_divergences(connection, tpchavoc, tpch)
-            finally:
-                connection.close()
     except psycopg.OperationalError as exc:
         print(f"PostgreSQL equivalence sample SKIPPED - could not connect to PostgreSQL: {exc}")
         return 0

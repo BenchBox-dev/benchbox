@@ -1,0 +1,147 @@
+from __future__ import annotations
+
+import re
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from benchbox.platforms.azure_synapse import AzureSynapseAdapter
+from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
+from benchbox.platforms.databend.adapter import DatabendAdapter
+from benchbox.platforms.databricks.adapter import DatabricksAdapter
+from benchbox.platforms.firebolt import FireboltAdapter
+from benchbox.platforms.lakesail import LakeSailAdapter
+from benchbox.platforms.presto import PrestoAdapter
+from benchbox.platforms.redshift import RedshiftAdapter
+from benchbox.platforms.snowflake import SnowflakeAdapter
+from benchbox.platforms.spark import SparkAdapter
+from benchbox.platforms.trino import TrinoAdapter
+from benchbox.platforms.velox import VeloxAdapter
+
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
+
+_DDL = "CREATE TABLE lineitem (l_orderkey INTEGER); CREATE TABLE orders (o_orderkey INTEGER)"
+_BENCHMARK = SimpleNamespace(get_schema=lambda: {"lineitem": {}, "orders": {}})
+_USER_ROWS = ["a user's row"]
+
+
+class _Server:
+    def __init__(self, tables: dict[str, list[str]] | None = None) -> None:
+        self.tables = dict(tables or {})
+        self._result: list[tuple[Any, ...]] = []
+        self.description = None
+        self.rowcount = 0
+        self.catalog = SimpleNamespace(listTables=self._spark_tables, clearCache=lambda: None)
+
+    def cursor(self) -> _Server:
+        return self
+
+    def close(self) -> None:
+        pass
+
+    def commit(self) -> None:
+        pass
+
+    def fetchall(self) -> list[tuple[Any, ...]]:
+        return self._result
+
+    def fetchone(self) -> tuple[Any, ...] | None:
+        return self._result[0] if self._result else None
+
+    def exec(self, sql: str) -> None:
+        self.execute(sql)
+
+    def query_iter(self, sql: str) -> list[tuple[Any, ...]]:
+        self.execute(sql)
+        return self._result
+
+    def sql(self, sql: str) -> Any:
+        self.execute(sql)
+        return SimpleNamespace(collect=lambda: self._result)
+
+    def _spark_tables(self) -> list[Any]:
+        return [SimpleNamespace(name=name, isTemporary=False) for name in self.tables]
+
+    def execute(self, sql: str, params: Any = None) -> None:
+        self._result = []
+        text = " ".join(sql.split())
+        if text == "SET use_cached_result":
+            self._result = [("use_cached_result", "false")]
+            return
+        if text.startswith("SHOW TABLES IN"):
+            self._result = [("default", name, False) for name in self.tables]
+            return
+        if re.match(r"SHOW TABLES|SELECT .*(information_schema\.tables|system\.tables)", text, re.IGNORECASE):
+            self._result = [(name,) for name in self.tables]
+            return
+        drop = re.search(r"DROP TABLE (?:IF EXISTS )?([^\s()]+)", text, re.IGNORECASE)
+        if drop:
+            self.tables.pop(self._name(drop[1]), None)
+            return
+        create = re.search(r"CREATE (OR REPLACE )?(?:EXTERNAL )?TABLE (IF NOT EXISTS )?([^\s()]+)", text, re.IGNORECASE)
+        if create:
+            name = self._name(create[3])
+            if name in self.tables and create[2]:
+                return
+            if name in self.tables and not create[1]:
+                raise RuntimeError(f"Table {name} already exists")
+            self.tables[name] = []
+
+    @staticmethod
+    def _name(identifier: str) -> str:
+        return re.sub(r"[\"`\[\]]", "", identifier).split(".")[-1].lower()
+
+
+_ADAPTERS = {
+    "trino": (TrinoAdapter, {"catalog": "memory"}),
+    "presto": (PrestoAdapter, {"catalog": "memory"}),
+    "redshift": (RedshiftAdapter, {"host": "h", "username": "u", "password": "p", "database": "shop"}),
+    "firebolt-core": (FireboltAdapter, {"url": "http://localhost:3473"}),
+    "databend": (DatabendAdapter, {"host": "localhost", "username": "u", "password": "p"}),
+    "synapse": (AzureSynapseAdapter, {"server": "h", "username": "u", "password": "p", "database": "shop"}),
+    "snowflake": (SnowflakeAdapter, {"account": "a", "username": "u", "password": "p", "compute_resource": "w"}),
+    "databricks": (DatabricksAdapter, {"server_hostname": "h", "http_path": "/p", "access_token": "t"}),
+    "spark": (SparkAdapter, {}),
+    "lakesail": (LakeSailAdapter, {}),
+    "velox": (VeloxAdapter, {}),
+}
+
+
+@pytest.fixture(params=sorted(_ADAPTERS))
+def adapter(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Any:
+    adapter_class, config = _ADAPTERS[request.param]
+    for module in {adapter_class.__module__, *(base.__module__ for base in adapter_class.__mro__)}:
+        monkeypatch.setattr(f"{module}.check_platform_dependencies", lambda *a, **k: (True, []), raising=False)
+    built = adapter_class(**config)
+    monkeypatch.setattr(built, "_create_schema_with_tuning", lambda *a, **k: _DDL)
+    return built
+
+
+def test_a_users_table_is_named_and_left_intact(adapter: Any) -> None:
+    server = _Server({"orders": _USER_ROWS})
+
+    with pytest.raises(RuntimeError, match="refusing to replace.*orders"):
+        adapter.create_schema(_BENCHMARK, server)
+
+    assert server.tables["orders"] is _USER_ROWS
+
+
+def test_a_database_loaded_directly_can_be_loaded_again(adapter: Any) -> None:
+    server = _Server()
+
+    adapter.create_schema(_BENCHMARK, server)
+    server.tables["orders"].append("loaded row")
+    adapter.create_schema(_BENCHMARK, server)
+
+    assert DATABASE_MARKER in server.tables
+    assert {"lineitem", "orders"} <= set(server.tables)
+
+
+def test_force_recreate_still_replaces_an_unmarked_table(adapter: Any) -> None:
+    server = _Server({"orders": list(_USER_ROWS)})
+    adapter.force_recreate = True
+
+    adapter.create_schema(_BENCHMARK, server)
+
+    assert server.tables["orders"] == []

@@ -1032,6 +1032,7 @@ class SnowflakeAdapter(PlatformAdapter):
                 )
                 return elapsed_time
 
+            self.claim_database_for_schema(benchmark, connection)
             self.log_very_verbose(f"Setting query tag: {self.query_tag}_schema_creation")
             cursor.execute(f"ALTER SESSION SET QUERY_TAG = '{self.query_tag}_schema_creation'")
 

@@ -702,6 +702,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         cursor = connection.cursor()
 
         try:
+            self.claim_database_for_schema(benchmark, connection)
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
             for statement in self._translate_schema_ddl(schema_sql):
@@ -712,6 +713,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     if "already exists" in str(e).lower():
                         table_name = self._extract_table_name(statement)
                         if table_name:
+                            self.require_ownership_to_drop(connection, table_name)
                             cursor.execute(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
                             cursor.execute(statement)
                     else:

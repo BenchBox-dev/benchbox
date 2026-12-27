@@ -480,7 +480,7 @@ class TestLakeSailCreateSchema:
         _, mock_session = mock_pyspark
 
         existing = MagicMock()
-        existing.name = "orders"
+        existing.name = "benchbox_database_marker"
         mock_session.catalog.listTables.return_value = [existing]
 
         mock_session.sql.side_effect = [
@@ -525,7 +525,7 @@ class TestLakeSailCreateSchema:
         _, mock_session = mock_pyspark
 
         existing = MagicMock()
-        existing.name = "orders"
+        existing.name = "benchbox_database_marker"
         mock_session.catalog.listTables.return_value = [existing]
 
         adapter = LakeSailAdapter()

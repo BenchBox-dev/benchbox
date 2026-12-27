@@ -497,6 +497,7 @@ benchbox-fixture-key-material
                 "CREATE TABLE table1 (id INTEGER, name VARCHAR(100));\nCREATE TABLE table2 (id INTEGER, data TEXT);"
             )
 
+            adapter._get_existing_tables = lambda _connection: []
             schema_time = adapter.create_schema(mock_benchmark, mock_connection)
 
         assert isinstance(schema_time, float)
@@ -1648,6 +1649,7 @@ class TestSnowflakeSchemaDdl:
             patch.object(adapter, "_should_skip_schema_creation", return_value=False),
             patch.object(adapter, "_create_schema_with_tuning", return_value=ddl),
         ):
+            adapter._get_existing_tables = lambda _connection: []
             adapter.create_schema(Mock(), connection)
         return [str(call.args[0]) for call in cursor.execute.call_args_list][-1]
 
@@ -2583,6 +2585,7 @@ class TestSnowflakeCreateSchemaSQL:
             patch.object(adapter, "_should_skip_schema_creation", return_value=False),
             patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE t (id INT)"),
         ):
+            adapter._get_existing_tables = lambda _connection: []
             elapsed = adapter.create_schema(mock_benchmark, mock_connection)
 
         assert isinstance(elapsed, float)

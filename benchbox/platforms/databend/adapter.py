@@ -282,6 +282,7 @@ class DatabendAdapter(PlatformAdapter):
         try:
             connection.exec(f"CREATE DATABASE IF NOT EXISTS {self._quote_identifier(self.database)}")
             connection.exec(f"USE {self._quote_identifier(self.database)}")
+            self.claim_database_for_schema(benchmark, connection)
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
@@ -293,6 +294,7 @@ class DatabendAdapter(PlatformAdapter):
                     if "already exists" in str(e).lower():
                         table_name = self._extract_table_name(statement)
                         if table_name:
+                            self.require_ownership_to_drop(connection, table_name)
                             connection.exec(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
                             connection.exec(statement)
                     else:

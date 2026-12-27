@@ -601,6 +601,7 @@ class AthenaAdapter(PlatformAdapter):
                     if "already exists" in str(e).lower():
                         table_name = self._extract_table_name(statement)
                         if table_name:
+                            self.require_ownership_to_drop(connection, table_name)
                             self.log_notice(f"Dropping existing Athena table before recreate: {table_name}")
                             cursor.execute(f"DROP TABLE IF EXISTS {table_name}")
                             cursor.execute(statement)

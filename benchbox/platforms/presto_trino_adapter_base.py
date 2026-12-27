@@ -514,6 +514,7 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
         from benchbox.platforms.presto_trino_utils import execute_schema_statements
 
         start_time = mono_time()
+        self.claim_database_for_schema(benchmark, connection)
         schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
         execute_schema_statements(
             statements=self._schema_ddl(schema_sql),
@@ -521,6 +522,7 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
             logger=self.logger,
             extract_table_name=self._extract_table_name,
             log_notice=self.log_notice,
+            require_ownership_to_drop=self.require_ownership_to_drop,
         )
         return elapsed_seconds(start_time)
 

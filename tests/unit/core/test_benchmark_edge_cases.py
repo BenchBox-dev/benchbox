@@ -301,8 +301,11 @@ def test_transaction_primitives_reset_and_setup_checks(tmp_path):
     assert bench.is_setup(conn_zero) is False
     assert not any(manifest in sql for sql in conn_zero.executed)
 
-    bench.load_data(conn)
-    bench.teardown(conn)
+    with pytest.raises(RuntimeError, match="txn_orders"):
+        bench.load_data(conn)
+    with pytest.raises(RuntimeError, match="txn_orders"):
+        bench.teardown(conn)
+    assert not any(sql.startswith("DROP") for sql in conn.executed)
 
 
 def test_transaction_primitives_execute_operation_and_dataframe_paths(monkeypatch, tmp_path):

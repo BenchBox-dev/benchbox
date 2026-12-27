@@ -437,6 +437,9 @@ class AzureSynapseAdapter(PlatformAdapter):
                 """
                 )
 
+            self.claim_database_for_schema(benchmark, connection)
+            existing = set() if self.dry_run_mode else {name.lower() for name in self._get_existing_tables(connection)}
+
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
             statements = translate_ddl(
@@ -451,6 +454,8 @@ class AzureSynapseAdapter(PlatformAdapter):
                 if not table_name:
                     continue
 
+                if table_name.lower() in existing:
+                    self.require_ownership_to_drop(connection, table_name, existing)
                 self.log_notice(f"Dropping table if it exists: {self.schema}.{table_name}")
                 cursor.execute(
                     f"""

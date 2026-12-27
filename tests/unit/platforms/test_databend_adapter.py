@@ -349,6 +349,7 @@ class TestDatabendSchemaOperations:
                 "CREATE TABLE table2 (id INTEGER, data VARCHAR(255));"
             )
 
+            adapter._get_existing_tables = lambda _connection: []
             schema_time = adapter.create_schema(mock_benchmark, mock_connection)
 
         assert isinstance(schema_time, float)
