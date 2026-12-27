@@ -7,7 +7,7 @@
     "A manifest write stopped before the rename leaves the old manifest readable (test).",
     "Pull request merged with required CI, hosted review and a changelog fragment. The fragment says that a dataset without its manifest is refused."
   ],
-  "context": "Prior art to extend: staged_output, publication_lock and record_replaceable_files (organized_publication.py), interprocess_lock (core/data_fetch/locking.py), generation_marker.py. Measured 2026-12-27 on throwaway copies: a check before each in-place write passed all loss, race and rerun cases in 58 net lines, but recording names before the files exist leaves the gap in criterion 1. Without the lock, two runs failed or left a folder that refused its next run.",
+  "context": "Prior art to extend: staged_output, publication_lock and record_replaceable_files (organized_publication.py), interprocess_lock (core/data_fetch/locking.py), generation_marker.py. Measured 2026-12-27 on throwaway copies: a check before each in-place write passed all loss, race and rerun cases in 58 net lines, but recording names before the files exist leaves the gap in criterion 1. Without the lock, two runs failed or left a folder that refused its next run.\n\n2026-12-27: built on fix/never-replace-user-files, commit 7ca8c77a40. Writers fill the existing staging folder and move files into place, because checking before an in-place write could not meet criterion 1. A list of moves in the staging folder proves which files were placed. Local results: 29 of 30 new tests passed, and the one failure (Primitives forgot its own stage files when TPC-H rewrote the shared manifest) is fixed and was confirmed by a direct run. TPC-H and TPC-DS manifests at SF 0.01 are byte-identical to develop. The host refused larger local runs for lack of memory, so the cloud preflight carries the full proof.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -44,6 +44,14 @@
       "generation": "5124dd4c7a53434987eb32c433a26f1e",
       "op": "take",
       "op_id": "a9ec085832ad4746b51e3d4122e684f6",
+      "session_id": "c70465419b5f4834846f5f3ffb021c4e"
+    },
+    {
+      "actor": "native-datagen-files",
+      "at": "2026-12-27T16:59:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c996d791258648859984153e17931758",
       "session_id": "c70465419b5f4834846f5f3ffb021c4e"
     }
   ]
