@@ -237,7 +237,8 @@ def test_a_run_that_started_after_an_overlapping_commit_but_tested_an_older_base
     outcome = _refusal(repository, capsys)
     assert f"{missing[:10]} ({SHARED})" in outcome
     assert repository.runs[0].merges[0][:10] in outcome
-    assert "make pr-refresh to merge the current develop" in outcome
+    steps = [outcome.index(step) for step in ("make pr-refresh", "make pr-preflight", "make pr-open")]
+    assert steps == sorted(steps)
 
 
 def test_an_overlapping_commit_that_the_run_tested_arms(repository: RepositoryGh) -> None:
@@ -387,6 +388,19 @@ def test_a_history_that_does_not_reach_the_tested_base_is_refused(
     repository.at_origin("branch", "--force", "develop", "rewritten")
     repository.push(repository.first)
     assert "cannot trace develop" in _refusal(repository, capsys, 1)
+
+
+def test_a_depth_one_clone_is_refused_with_the_command_that_completes_it(
+    repository: RepositoryGh, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repository.commit("feature", {SHARED: "pr\n"})
+    repository.commit("develop", {UNRELATED: "d\n"})
+    repository.push(repository.first, "--depth=1")
+    assert _refusal(repository, capsys, 1).endswith("run git fetch --unshallow origin")
+    assert repository.shell(repository.clone, "rev-parse", "--is-shallow-repository") == "true"
+    repository.shell(repository.clone, "fetch", "--quiet", "--unshallow", "origin")
+    assert _pr_arm() == 0
+    assert repository.merged == [0]
 
 
 def test_a_shallow_clone_that_hides_untested_history_is_refused(

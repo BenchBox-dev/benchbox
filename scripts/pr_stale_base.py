@@ -172,9 +172,13 @@ def _untested_commits(run: Runner, merge: str, head: str, base: str, tip: str) -
             f"local Git cannot trace {base} from {tip} back to the tested base {parents[0]}; "
             f"in a shallow clone run git fetch --unshallow origin"
         )
-    forks = _lines(run, ["git", "merge-base", "--all", tip, head], f"find where the PR left {base}")
+    code, out = run(["git", "merge-base", "--all", tip, head])
+    forks = out.split() if code == 0 else []
     if len(forks) != 1:
-        raise pr_landing.LandingError(f"the PR has {len(forks)} merge bases with {base}, so its files are ambiguous")
+        raise pr_landing.LandingError(
+            f"local Git finds {len(forks)} commits where the PR left {base} instead of one, so the files it changes "
+            f"cannot be established; in a shallow clone run git fetch --unshallow origin"
+        )
     pr_files = set(
         _lines(
             run,

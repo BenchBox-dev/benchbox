@@ -280,9 +280,11 @@ on their own base can then break `develop` together when they merge minutes
 apart. After every other gate passes, `make pr-arm` reads the commit the newest
 `CI` run for the head really tested, and refuses when it lacks a `develop`
 commit that changed a file the PR also changes. The refusal names each missing
-commit and its files. Merge `develop` into the branch and push (`make pr-refresh`
-does both), then arm the new head. While that `CI` run is unfinished the outcome
-is `waiting` instead.
+commit and its files. The way out is `make pr-refresh`, `make pr-preflight` and
+`make pr-open`, in that order, then arm the new head: `make pr-refresh` merges
+`develop` but stops before the push, because the merged tree has no preflight
+receipt yet. Resolve any merge conflict by hand first. While that `CI` run is
+unfinished the outcome is `waiting` instead.
 
 - The tested commit is the one the run lists in `referenced_workflows` for
   `refs/pull/<n>/merge`. The start time of a run proves nothing: GitHub can build
