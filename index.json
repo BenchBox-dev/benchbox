@@ -74553,6 +74553,13 @@
       "status": "done",
       "title": "Separate Vector Search results with different count contracts in ranking"
     },
+    "vector-width-missing-from-result-cohorts-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Keep Vector Search results with different vector widths in separate cohorts"
+    },
     "velox-gluten-ansi-mode-fallback-20261023": {
       "claim": null,
       "needs": [],
