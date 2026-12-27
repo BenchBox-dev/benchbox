@@ -27446,13 +27446,10 @@
     },
     "adopt-benchbox-datagen-0-4-11": {
       "claim": null,
-      "needs": [
-        "organized-harness-default-and-coverage",
-        "datagen-evidence-0-4-11-and-release-step-20261225"
-      ],
-      "priority": "medium",
+      "needs": [],
+      "priority": "high",
       "status": "open",
-      "title": "Adopt benchbox-datagen 0.4.11 and raise two plain memory limits"
+      "title": "Judge benchbox-datagen 0.4.11 against one table of approved limits"
     },
     "adopt-locked-todo-db-runtime-for-secondary-consumers": {
       "claim": null,
