@@ -458,13 +458,14 @@ class ManifestFileSource:
         manifest_path: Path,
         benchmark: Any,
         tables: dict[str, Any],
+        data: dict[str, Any] | None = None,
     ) -> dict[str, str]:
         if not manifest_path.exists():
             return {}
         try:
             from benchbox.core.manifest import ManifestV2, get_preferred_format, load_manifest
 
-            manifest = load_manifest(manifest_path)
+            manifest = load_manifest(manifest_path, data)
             if not isinstance(manifest, ManifestV2):
                 return {}
             result: dict[str, str] = {}
@@ -489,13 +490,14 @@ class ManifestFileSource:
         self,
         manifest_path: Path,
         table_names: list[str],
+        data: dict[str, Any] | None = None,
     ) -> dict[str, dict[str, Any]]:
         if not manifest_path.exists():
             return {}
         try:
             from benchbox.core.manifest import ManifestV2, get_preferred_format, load_manifest
 
-            manifest = load_manifest(manifest_path)
+            manifest = load_manifest(manifest_path, data)
             if not isinstance(manifest, ManifestV2):
                 return {}
             result: dict[str, dict[str, Any]] = {}
@@ -656,9 +658,13 @@ class DataSourceResolver:
         manifest_path = Path(data_dir) / "_datagen_manifest.json"
         table_names = list(source.tables.keys())
         if not source.table_formats:
-            source.table_formats = self._manifest_source.read_format_hints(manifest_path, benchmark, source.tables)
+            source.table_formats = self._manifest_source.read_format_hints(
+                manifest_path, benchmark, source.tables, manifest_data
+            )
         if not source.table_metadata:
-            source.table_metadata = self._manifest_source.read_table_metadata_hints(manifest_path, table_names)
+            source.table_metadata = self._manifest_source.read_table_metadata_hints(
+                manifest_path, table_names, manifest_data
+            )
 
         self._select_manifest_override_tables(source, benchmark, data_dir)
         listed = {table: self._normalize_paths(paths) for table, paths in source.tables.items()}

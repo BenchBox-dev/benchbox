@@ -191,6 +191,15 @@ runs one cell for each admitted engine from its `ENGINE_SETTINGS` entry, checks
 the bundles and opens a pull request with them. It never accepts a digest, so
 accept digests first. It fails when a requested TPC-DI cell did not run.
 
+**StarRocks 4.1.8:** Keep the existing TPC-DI score and support listing with
+the [concurrent read limitation](https://github.com/StarRocks/starrocks/issues/88425).
+Do not merge a seed PR that publishes a new StarRocks TPC-DI result. Keep the
+engine in qualification and leave the reader assertion unchanged. The
+[isolated reproduction](https://github.com/BenchBox-dev/BenchBox/actions/runs/52149314651)
+returned a new count with an old maximum batch ID during an append, even
+though all final tables were correct. A successful retry does not clear the
+hold. Obtain a new owner decision before publishing or signing off on TPC-DI.
+
 ## Reference warehouses
 
 The hosted checks compare each engine with a DuckDB run made in the same

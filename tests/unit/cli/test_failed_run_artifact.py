@@ -150,7 +150,7 @@ def test_passed_run_output_is_the_exported_path_and_writes_no_failed_artifact(tm
     result = make_benchmark_results(execution_id="run-4", validation_status="PASSED")
     orchestrator = SimpleNamespace(directory_manager=DirectoryManager(str(tmp_path)))
     settings = _settings(tmp_path, quiet=True)
-    settings.resolved_run_plan = SimpleNamespace(iterations=1, non_replayable_options=())
+    settings.resolved_run_plan = SimpleNamespace(iterations=1, non_replayable_options=(), requested_table_codec=None)
     for name, value in {
         "platform": "PlatformA",
         "tuning": "notuning",

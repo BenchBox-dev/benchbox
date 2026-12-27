@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
+from functools import partial
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.database_hooks import FILENAME_COLUMN, DatabaseAPIHooks, HookSession, sql_literal, unwrap
+from benchbox.core.tpcdi.hooks import clean_up_after
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
 
 if TYPE_CHECKING:
@@ -130,11 +132,22 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
         columns = ", ".join(self.quoted(row[0]) for row in rows)
         return f"{self.overwrite_clause} {table} ({columns}) SELECT {columns} FROM {source}"
 
+    def discard_copy(self, connection: Any, table: str, copy: str, *, restore: bool) -> None:
+        if restore:
+            self.execute(connection, self.overwrite_statement(connection, table, copy))
+        self.drop_table(connection, copy)
+
     def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
         targets = {table: clone for table, clone in swaps.items() if table.lower() != SHARED_APPEND_TABLE}
         previous = {table: f"{table}{PREVIOUS_SUFFIX}" for table in targets}
-        for table, saved in previous.items():
-            self.clone_table(connection, table, saved)
+        copies: list[str] = []
+        try:
+            for table, saved in previous.items():
+                copies.append(saved)
+                self.clone_table(connection, table, saved)
+        except BaseException as error:
+            clean_up_after(error, {f"drop {copy}": partial(self.drop_table, connection, copy) for copy in copies})
+            raise
         with self._visibility_lock:
             written: list[str] = []
             try:
@@ -145,11 +158,14 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
                 for table, clone in swaps.items():
                     if table.lower() == SHARED_APPEND_TABLE:
                         self.execute(connection, f"INSERT INTO {table} SELECT * FROM {clone}")
-            except BaseException:
-                for table in written:
-                    self.execute(connection, self.overwrite_statement(connection, table, previous[table]))
-                for saved in previous.values():
-                    self.drop_table(connection, saved)
+            except BaseException as error:
+                clean_up_after(
+                    error,
+                    {
+                        f"discard {copy}": partial(self.discard_copy, connection, table, copy, restore=table in written)
+                        for table, copy in previous.items()
+                    },
+                )
                 raise
             for relation in (*swaps.values(), *previous.values()):
                 self.drop_table(connection, relation)

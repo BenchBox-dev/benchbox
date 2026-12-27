@@ -59,6 +59,9 @@ def _with_optional_timeout(generate_data: Any) -> Any:
         with own_run_deadline(timeout_seconds) as deadline:
             enter_run_phase("generate")
             output_dir = getattr(self, "output_dir", None)
+            from benchbox.utils.native_datagen import validate_generation_layout
+
+            validate_generation_layout(self)
             part_set = isinstance(output_dir, Path) and verified_part_set_in(output_dir)
             with nullcontext() if part_set else track_generation(output_dir):
                 generated = generate_data(self, *args, **kwargs)
