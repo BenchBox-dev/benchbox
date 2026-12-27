@@ -60,7 +60,7 @@ the wrong one.
 Deleting the target database means: a local database file or directory is deleted; on a remote platform the database
 is dropped, except Snowflake (drops this benchmark's tables, clears its tuning records, keeps the database) and Databricks
 (empties this benchmark's tables, clears its tuning records, keeps the schema). If other tables remain there, both keep the
-note that a tuned run used the schema, and which of the other tables were refreshed, so later runs do not trust those tables. Platforms that cannot drop a database refuse the run instead.
+note of which of them were tuned or refreshed, so later runs do not trust those tables. Platforms that cannot drop a database refuse the run instead.
 
 Without `--force`, a local DuckDB, SQLite or ClickHouse database that cannot be reused is deleted and rebuilt only if it
 holds a BenchBox marker (written when BenchBox starts loading an empty database) or is empty. Otherwise the run stops

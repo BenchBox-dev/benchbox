@@ -1447,7 +1447,7 @@ def test_batch_insert_inline_datetime_has_no_iso_t_separator():
     connection = _NoCursorConn()
     manager = TuningMetadataManager(adapter, connection=connection)
 
-    record = manager._build_run_kind_record(datetime(2026, 10, 6, 20, 56, 51, 252740))
+    record = manager._build_tuned_run_records("tuned", datetime(2026, 10, 6, 20, 56, 51, 252740))[0]
     manager._batch_insert_records([record])
 
     assert len(connection.executed) == 1

@@ -108,7 +108,9 @@ def test_a_notuning_run_refuses_a_tuned_database_whose_records_were_forgotten(tm
         ):
             conn.execute(statement)
         conn.commit()
-        assert conn.execute("SELECT DISTINCT tuning_type FROM benchbox_tuning_metadata").fetchall() == [("run_kind",)]
+        assert conn.execute("SELECT DISTINCT tuning_type FROM benchbox_tuning_metadata").fetchall() == [
+            ("tuned_table",)
+        ]
     finally:
         tuned.close_connection(conn)
 

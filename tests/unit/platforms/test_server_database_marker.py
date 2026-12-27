@@ -321,36 +321,56 @@ def test_an_older_tuned_schema_is_reused_only_if_no_other_table_shares_it(
     assert adapter._validate_database_tunings().is_valid is reused
 
 
-def test_two_benchmarks_in_one_schema_never_reuse_tables_tuned_another_way(tmp_path: Path) -> None:
-    def reused(table: str, tuned: bool) -> bool:
-        adapter = _SharedSchemaAdapter(tmp_path / "server", tuning_enabled=tuned)
-        adapter.unified_tuning_configuration = (
-            UnifiedTuningConfiguration() if tuned else build_baseline_unified_config()
-        )
-        adapter.benchmark_instance = SimpleNamespace(
-            name=table, _name=table, scale_factor=1.0, get_schema=lambda: {table: {}}
-        )
-        with closing(adapter.create_connection()) as connection:
-            if not adapter.database_was_reused:
+def _reused(storage: Path, table: str, *, tuned: bool, force: bool = False, marked: bool = True) -> bool:
+    adapter = _SharedSchemaAdapter(storage, tuning_enabled=tuned, force_recreate=force)
+    adapter.unified_tuning_configuration = UnifiedTuningConfiguration() if tuned else build_baseline_unified_config()
+    adapter.benchmark_instance = SimpleNamespace(
+        name=table, _name=table, scale_factor=1.0, get_schema=lambda: {table: {}}
+    )
+    with closing(adapter.create_connection()) as connection:
+        if not adapter.database_was_reused:
+            if marked:
                 adapter.write_database_marker(connection)
-                connection.execute(f"CREATE TABLE IF NOT EXISTS {table} (id INTEGER)")
-                connection.execute(f"INSERT INTO {table} VALUES (1)")
-                connection.commit()
-                if tuned:
-                    assert adapter.save_tuning_metadata(connection) is True
-        return adapter.database_was_reused
+            connection.execute(f"CREATE TABLE IF NOT EXISTS {table} (id INTEGER)")
+            connection.execute(f"INSERT INTO {table} VALUES (1)")
+            connection.commit()
+            if tuned:
+                assert adapter.save_tuning_metadata(connection) is True
+    return adapter.database_was_reused
 
-    assert reused("orders", tuned=True) is False
-    assert reused("orders", tuned=True) is True
-    assert reused("store_sales", tuned=False) is False
-    assert reused("orders", tuned=False) is False
-    assert reused("orders", tuned=True) is False
-    assert reused("orders", tuned=True) is True
-    assert reused("store_sales", tuned=False) is False
-    assert reused("orders", tuned=False) is False
-    assert reused("store_sales", tuned=True) is False
-    assert reused("orders", tuned=True) is False
-    assert reused("orders", tuned=True) is True
+
+def test_two_benchmarks_in_one_schema_never_reuse_tables_tuned_another_way(tmp_path: Path) -> None:
+    storage = tmp_path / "server"
+
+    runs = [
+        ("orders", True, False),
+        ("orders", True, True),
+        ("store_sales", False, False),
+        ("store_sales", False, True),
+        ("orders", False, False),
+        ("orders", True, False),
+        ("store_sales", False, True),
+        ("orders", False, False),
+        ("store_sales", True, False),
+        ("orders", True, False),
+        ("orders", True, True),
+        ("store_sales", True, True),
+        ("store_sales", False, False),
+    ]
+
+    assert [_reused(storage, table, tuned=tuned) for table, tuned, _ in runs] == [reused for *_, reused in runs]
+
+
+def test_a_benchmark_beside_a_users_table_can_change_from_tuned_to_untuned_and_back(tmp_path: Path) -> None:
+    storage = tmp_path / "server"
+    _sql(storage, "CREATE TABLE ledger (id INTEGER)")
+
+    assert _reused(storage, "orders", tuned=True, marked=False) is False
+    for tuned in (False, True):
+        assert _reused(storage, "orders", tuned=tuned, force=True, marked=False) is False
+        assert _reused(storage, "orders", tuned=tuned) is True
+    with pytest.raises(RuntimeError, match="ledger|no BenchBox marker"):
+        _reused(storage, "orders", tuned=False)
 
 
 @pytest.mark.parametrize("other_tables", [(), ("ledger",)])

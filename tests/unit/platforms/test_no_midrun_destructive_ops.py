@@ -163,8 +163,7 @@ TUNING_METADATA_TABLE = (
     r"[`\"]?(?:(?:" + "|".join(map(re.escape, sorted(RUN_NAMESPACES))) + r")\.){0,2}benchbox_tuning_metadata[`\"]?"
 )
 TUNING_METADATA_DELETE = re.compile(
-    r"DELETE FROM " + TUNING_METADATA_TABLE + r" WHERE (?:table_name <> '__benchbox_refresh_state__'"
-    r"|\(table_name <> '__benchbox_refresh_state__' AND NOT table_name IS NULL\))",
+    r"DELETE FROM " + TUNING_METADATA_TABLE + r" WHERE \(?table_name <> '__benchbox_refresh_state__'[^;]*",
     re.IGNORECASE,
 )
 TUNING_METADATA_REPLACE = re.compile(r"CREATE OR REPLACE TABLE " + TUNING_METADATA_TABLE + r" \(.*\)", re.IGNORECASE)

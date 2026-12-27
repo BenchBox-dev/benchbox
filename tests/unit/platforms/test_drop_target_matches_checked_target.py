@@ -206,3 +206,16 @@ def test_an_override_ends_with_its_run_and_a_blank_one_is_ignored(monkeypatch: p
             adapter.create_connection(**override)
 
     assert dropped == [("their-host", "theirs"), ("127.0.0.1", "own"), ("127.0.0.1", "own")]
+
+
+def test_clickhouse_server_opens_the_database_it_is_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = MagicMock()
+    monkeypatch.setattr("benchbox.platforms.clickhouse.setup.ClickHouseClient", client)
+    adapter = _adapter(monkeypatch, "clickhouse_server", "ClickHouseServerAdapter", {**SERVER, "database": "own"})
+    monkeypatch.setattr(adapter, "check_database_exists", lambda **_config: False)
+    monkeypatch.setattr(adapter, "_ensure_server_database_exists", lambda *_args, **_config: None)
+
+    adapter.create_connection(host="their-host", database="theirs")
+
+    assert client.call_args.kwargs["database"] == "theirs"
+    assert (adapter.host, adapter.database) == ("their-host", "theirs")

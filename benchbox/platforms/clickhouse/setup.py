@@ -230,7 +230,7 @@ class ClickHouseSetupMixin:
         try:
             admin_kwargs = {key: value for key, value in connection_config.items() if key != "database"}
             self._ensure_server_database_exists(database, **admin_kwargs)
-            connection = self.open_server_session(database, **connection_config)
+            connection = self.open_server_session(database, **admin_kwargs)
             self.logger.info(f"Connected to ClickHouse server at {params['host']}:{params['port']}")
             return connection
 

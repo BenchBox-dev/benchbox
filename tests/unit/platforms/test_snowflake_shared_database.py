@@ -88,7 +88,7 @@ def test_a_reset_keeps_the_tuned_run_flag_while_other_tables_remain(adapter):
         adapter.reset_database_in_place(database=DATABASE, schema="PUBLIC")
 
     assert not any(statement.startswith("TRUNCATE") for statement in connection.statements)
-    assert connection.statements[-2:] == TuningMetadataManager(adapter).forget_tunings_statements(
+    assert connection.statements[-3:] == TuningMetadataManager(adapter).forget_tunings_statements(
         f"{DATABASE}.PUBLIC.BENCHBOX_TUNING_METADATA", adapter._tables_to_reset(), {"hits"}
     )
 
