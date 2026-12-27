@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Pass a positive and negative matrix for each approved vendor, route and intake path; exercise malformed notices, wrong tier, missing permission, previously published identity, stale recipe, unreviewed service, and private-reference leakage. Demonstrate no outbound request or public artifact on refusal. Record targeted test commands, actual counts and merged PRs.",
+    "Validate all three BigQuery replacement candidates privately against the approved policy and independently prove bundle admissibility, correct data and replay. If any fail, hold the whole set. Record only sanitized evidence and outstanding owner decisions on tpchavoc-bigquery-republish-20261226, never real results in tracker text.",
+    "Reconfirm D1–D6 and any replacements, named review owner, next recheck triggers and rollback preserving holds. No automatic publication, email, deletion of protected backups, live spending or policy bypass. Production publication needs separate owner authority."
+  ],
+  "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: has the owner authorized the final review path and resolution of policy conflicts? Do not make the general policy depend on publication of one campaign.",
+  "description": "Use private, offline fixtures to prove CLI, internal intake, standalone validation and publication checks agree. Refresh the terms record and public checklist with approved rules and owner responsibility. Reconcile material contradictions before declaring the general policy ready. This task cannot authorize disclosure.",
+  "links": [
+    "scripts/validate_submission.py",
+    "docs/internal/results-vendor-publication-terms.md",
+    "_project/decisions/vendor-publication-terms-2026-11-19.md"
+  ],
+  "sessions": [
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:15:54Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "af0a2c1c38054da5ad364568da1ecea2",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    }
+  ]
+}

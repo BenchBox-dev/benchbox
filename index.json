@@ -74963,6 +74963,15 @@
       "status": "blocked",
       "title": "Validate project and community results privately before the first public action"
     },
+    "vendor-publication-qualification-20261227": {
+      "claim": null,
+      "needs": [
+        "vendor-publication-intake-20261227"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Qualify the approved publication rules end to end without disclosing results"
+    },
     "vendor-publication-replication-20261227": {
       "claim": null,
       "needs": [
