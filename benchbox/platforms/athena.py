@@ -40,8 +40,9 @@ from ..utils.dependencies import (
 )
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_registered_platform_config_builder
-from .base.data_loading import DataSourceResolver, FileFormatRegistry, normalize_table_paths
-from .base.dataset_upload import table_source_files, upload_benchmark_tables
+from .base.data_loading import DataSourceResolver, FileFormatRegistry
+from .base.dataset_upload import upload_benchmark_tables
+from .base.local_sources import parquet_source_files
 from .base.remote_work import StartedRemoteWork, cancel_cursor_query
 from .base.runtime_metadata import build_default_normalized_result_metadata
 from .presto_trino_utils import normalize_existing_files, show_tables_lower
@@ -841,16 +842,7 @@ class AthenaAdapter(PlatformAdapter):
         return posixpath.join(f"s3://{self.s3_bucket}", self.s3_prefix.strip("/"), "datasets")
 
     def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[tuple[Path, str]]]:
-        files: dict[str, list[tuple[Path, str]]] = {}
-        for table_name, file_paths in tables.items():
-            table = table_name.lower()
-            file_format, files[table], _ = table_source_files(table, normalize_table_paths(file_paths))
-            if file_format != "parquet" or not files[table]:
-                raise ValueError(
-                    f"Athena external mode requires Parquet source files for table '{table}'. "
-                    "Generate or convert data to Parquet before using --table-mode external."
-                )
-        return files
+        return parquet_source_files(tables, platform="Athena")
 
     def _upload_external_tables(self, benchmark: Any, data_files: dict[str, Any], data_dir: Path) -> dict[str, str]:
         from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging

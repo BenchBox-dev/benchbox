@@ -30,11 +30,11 @@ from .base.config_utils import make_registered_platform_config_builder
 from .base.data_loading import (
     NO_BENCHMARK,
     DataSource,
-    normalize_table_paths,
     resolve_adapter_data_source,
     resolve_csv_dialect,
 )
-from .base.dataset_upload import table_source_files, upload_benchmark_tables
+from .base.dataset_upload import upload_benchmark_tables
+from .base.local_sources import parquet_source_files
 from .base.remote_work import StartedRemoteWork
 from .base.tuning import make_informational_constraint_applier
 
@@ -826,16 +826,7 @@ class AzureSynapseAdapter(PlatformAdapter):
         return data_source_name, file_format_name
 
     def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[tuple[Path, str]]]:
-        files: dict[str, list[tuple[Path, str]]] = {}
-        for table_name, file_paths in tables.items():
-            table = table_name.lower()
-            file_format, files[table], _ = table_source_files(table, normalize_table_paths(file_paths))
-            if file_format != "parquet" or not files[table]:
-                raise ValueError(
-                    f"Azure Synapse external mode requires Parquet files for table '{table}'. "
-                    "No Parquet sources were found."
-                )
-        return files
+        return parquet_source_files(tables, platform="Azure Synapse")
 
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path

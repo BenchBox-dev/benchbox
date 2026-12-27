@@ -7,7 +7,7 @@ from typing import Any
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.data_loading import is_table_format_dir, normalize_table_paths
-from benchbox.platforms.base.dataset_upload import refuse_ignored_sources, require_source_files
+from benchbox.platforms.base.dataset_upload import refuse_ignored_sources, require_source_files, table_source_files
 from benchbox.utils.file_format import (
     detect_compression,
     detect_data_format,
@@ -43,6 +43,20 @@ def exact_local_sources(tables: Mapping[str, Any], *, platform: str, formats: Co
         _refuse_unreadable_compression(table, paths)
     require_hive_parquet_support(platform, exact)
     return exact
+
+
+def parquet_source_files(tables: Mapping[str, Any], *, platform: str) -> dict[str, list[tuple[Path, str]]]:
+    sources: dict[str, list[tuple[Path, str]]] = {}
+    for name, listed in tables.items():
+        table = name.lower()
+        file_format, files, _ = table_source_files(table, normalize_table_paths(listed))
+        if file_format != "parquet" or not files:
+            raise ValueError(
+                f"{platform} external mode requires Parquet source files for table '{table}'. "
+                "Generate or convert data to Parquet before using --table-mode external."
+            )
+        sources[table] = files
+    return sources
 
 
 def _folder_files(table: str, path: Path) -> list[Path]:
@@ -91,4 +105,4 @@ def _source_format(path: Path) -> str:
     return "delta" if (path / "_delta_log").is_dir() else "iceberg"
 
 
-__all__ = ["FILE_FORMATS", "TABLE_FOLDER_FORMATS", "exact_local_sources"]
+__all__ = ["FILE_FORMATS", "TABLE_FOLDER_FORMATS", "exact_local_sources", "parquet_source_files"]
