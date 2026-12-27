@@ -2,6 +2,7 @@
   "acceptance": [
     "Every DECIMAL column of every benchmark arrives as a decimal on the three engines, from text and native Parquet (tests; fail on develop).",
     "TPC-H 22 of 22, TPC-DS 103 of 103 and SSB 13 of 13 match DuckDB on pandas for text, plain and sorted native Parquet, with equal money totals (tests).",
+    "Every other cross-surface gate for a benchmark with decimals passes on pandas with equal money totals (tests).",
     "Dask and Modin pass the same check for each benchmark they accept; every refusal is recorded here.",
     "TPC-H query 15 finds the top supplier by exact equality of decimals (test). This also meets pandas-tpch-q15-exact-float-equality.",
     "TPC-H time at SF 0.1 before and after is recorded here.",
@@ -52,6 +53,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "2128570674fd416781f4142ed0e1bf58",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:36:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1573d3ce5bdd42e4b7c26245b6131be5",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
