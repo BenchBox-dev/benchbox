@@ -466,6 +466,12 @@ class TuningMetadataManager:
                 commit()
         return True
 
+    def forget_tunings_sql(self, qualified_name: str) -> str:
+        return (
+            f"DELETE FROM {qualified_name} WHERE table_name <> '{self._REFRESH_STATE_TABLE}' "
+            f"AND NOT (table_name = '{self._SECTION_MARKER_TABLE}' AND tuning_type = '{self._TUNING_TYPE_RUN_KIND}')"
+        )
+
     def has_refresh_marker(self) -> bool:
         self.last_load_error = None
         if not self._table_exists_check():

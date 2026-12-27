@@ -1168,11 +1168,14 @@ class DatabricksAdapter(PlatformAdapter):
             connection = self._create_admin_connection(**connection_config)
             cursor = connection.cursor()
             cursor.execute(f"SHOW TABLES IN {catalog}.{schema}")
-            tables = [
-                row[1] for row in cursor.fetchall() if not (len(row) > 2 and row[2]) and row[1].lower() in resettable
-            ]
+            existing = [row[1] for row in cursor.fetchall() if not (len(row) > 2 and row[2])]
+            tables = [name for name in existing if name.lower() in resettable]
             for table in tables:
-                cursor.execute(f"TRUNCATE TABLE {catalog}.{schema}.`{table}`")
+                name = f"{catalog}.{schema}.`{table}`"
+                if table.lower() == "benchbox_tuning_metadata":
+                    cursor.execute(self._clear_tuning_records_sql(name, {other.lower() for other in existing}))
+                else:
+                    cursor.execute(f"TRUNCATE TABLE {name}")
             self.log_verbose(f"Truncated {len(tables)} tables in {catalog}.{schema} for reload")
             self._schema_reset_in_place = True
             return True
@@ -1202,7 +1205,9 @@ class DatabricksAdapter(PlatformAdapter):
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("Databricks connection")
 
-        self.handle_existing_database(**connection_config)
+        self.handle_existing_database(
+            **{key: value for key, value in connection_config.items() if key not in ("catalog", "schema")}
+        )
 
         try:
             params = self._get_connection_params(**connection_config)

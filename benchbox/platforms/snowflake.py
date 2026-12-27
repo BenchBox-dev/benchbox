@@ -854,16 +854,19 @@ class SnowflakeAdapter(PlatformAdapter):
         try:
             connection = self._create_admin_connection(**connection_config)
             cursor = connection.cursor()
+            cursor.execute(self._schema_tables_sql(f"{database}.information_schema", f"'{schema.upper()}'"))
+            existing = {row[0].lower() for row in cursor.fetchall()}
             for table in tables:
                 self._drop_table_of_any_kind(cursor, f"{database}.{schema}.{table}")
-            cursor.execute(f"TRUNCATE TABLE IF EXISTS {database}.{schema}.{metadata_table}")
+            if metadata_table.lower() in existing:
+                cursor.execute(self._clear_tuning_records_sql(f"{database}.{schema}.{metadata_table}", existing))
         except Exception as e:
             raise RuntimeError(f"Failed to reset Snowflake database {database}: {e}") from e
         finally:
             if connection is not None:
                 connection.close()
         self.log_verbose(
-            f"Dropped {len(tables)} table(s) of this benchmark and cleared the tuning metadata in {database}.{schema}; "
+            f"Dropped {len(tables)} table(s) of this benchmark and its tuning records in {database}.{schema}; "
             "kept the database"
         )
         return True
@@ -1839,11 +1842,18 @@ class SnowflakeAdapter(PlatformAdapter):
                 kinds[name.lower()] = kind
         return kinds
 
+    @staticmethod
+    def _schema_tables_sql(information_schema: str, schema: str) -> str:
+        return (
+            f"SELECT table_name FROM {information_schema}.tables "
+            f"WHERE table_schema = {schema} AND table_type NOT LIKE '%VIEW'"
+        )
+
     def _get_existing_tables(self, connection: Any) -> list[str]:
         cursor = connection.cursor()
         try:
-            cursor.execute("SHOW TABLES")
-            return [row[1].lower() for row in cursor.fetchall()]
+            cursor.execute(self._schema_tables_sql("information_schema", "CURRENT_SCHEMA()"))
+            return [row[0].lower() for row in cursor.fetchall()]
         finally:
             cursor.close()
 

@@ -506,8 +506,6 @@ def test_greybeam_query_only_real_validation_smoke(
                 raise RuntimeError("BENCHBOX_TUNING_METADATA does not exist")
             if normalized == "SHOW DATABASES":
                 rows = [(None, "DB")]
-            elif normalized == "SHOW TABLES":
-                rows = [(None, "ORDERS")]
             elif "FROM INFORMATION_SCHEMA.TABLES" in normalized:
                 rows = [("ORDERS", "BASE TABLE", "NO", None)]
             elif normalized == "SELECT CURRENT_VERSION()":
@@ -540,7 +538,7 @@ def test_greybeam_query_only_real_validation_smoke(
         reset.assert_not_called()
         drop.assert_not_called()
     assert validation_connections.count(True) == 2
-    assert "SHOW TABLES" in statements
+    assert any(statement.startswith("SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES") for statement in statements)
     assert "SELECT COUNT(*) FROM ORDERS" in statements
     assert not any(
         sql.startswith(("CREATE ", "DROP ", "TRUNCATE ", "INSERT ", "UPDATE ", "DELETE ")) for sql in statements

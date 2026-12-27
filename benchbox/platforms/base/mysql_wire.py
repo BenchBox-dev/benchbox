@@ -234,7 +234,7 @@ class MySqlWireLifecycleMixin:
     def create_connection(self, **connection_config: Any) -> Any:
         self.log_operation_start(self.connection_operation_name)
         try:
-            self.handle_existing_database(**connection_config)
+            self.handle_existing_database()
             if not self.check_server_database_exists():
                 self._create_database()
 

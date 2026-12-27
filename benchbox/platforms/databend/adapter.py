@@ -241,7 +241,7 @@ class DatabendAdapter(PlatformAdapter):
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("Databend connection")
 
-        self.handle_existing_database(**connection_config)
+        self.handle_existing_database()
 
         dsn = self._build_dsn(self.admin_database)
         self.log_very_verbose(f"Databend connection: host={self.host}, database={self.database}")
