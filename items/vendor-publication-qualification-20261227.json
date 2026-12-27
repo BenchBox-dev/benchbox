@@ -4,6 +4,7 @@
     "Validate all three BigQuery replacement candidates privately against the approved policy and independently prove bundle admissibility, correct data and replay. If any fail, hold the whole set. Record only sanitized evidence and outstanding owner decisions on tpchavoc-bigquery-republish-20261226, never real results in tracker text.",
     "Reconfirm D1–D6 and any replacements, named review owner, next recheck triggers and rollback preserving holds. No automatic publication, email, deletion of protected backups, live spending or policy bypass. Production publication needs separate owner authority."
   ],
+  "blocked_reason": "2026-12-27: owner requested the tracker plan only; policy decisions and implementation approval are outstanding.",
   "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: has the owner authorized the final review path and resolution of policy conflicts? Do not make the general policy depend on publication of one campaign.",
   "description": "Use private, offline fixtures to prove CLI, internal intake, standalone validation and publication checks agree. Refresh the terms record and public checklist with approved rules and owner responsibility. Reconcile material contradictions before declaring the general policy ready. This task cannot authorize disclosure.",
   "links": [
@@ -18,6 +19,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "af0a2c1c38054da5ad364568da1ecea2",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:16:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "382e942935884223924dc91fdd5bc6b7",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
