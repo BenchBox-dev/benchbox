@@ -176,6 +176,7 @@ def bigquery_adapter():
 @pytest.fixture
 def bigquery_schema(bigquery_adapter, tmp_path):
     client = FakeBigQueryClient()
+    bigquery_adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
     bigquery_adapter.create_schema(TPCHBenchmark(scale_factor=0.01, output_dir=tmp_path), client)
     client.tables = _created_tables(client.queries)
     return bigquery_adapter, client

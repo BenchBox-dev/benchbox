@@ -1819,6 +1819,7 @@ class TestCreateSchema:
         mock_conn.query.return_value = mock_query_job
 
         with patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE T1 (id INT64)"):
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             result = adapter.create_schema(Mock(), mock_conn)
 
         assert isinstance(result, float)
@@ -1836,6 +1837,7 @@ class TestCreateSchema:
             patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE T1 (id INT64)"),
             pytest.raises(RuntimeError, match="schema creation failed"),
         ):
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             adapter.create_schema(Mock(), mock_conn)
 
     def test_new_dataset_created_when_not_found(self):
@@ -1855,6 +1857,7 @@ class TestCreateSchema:
             patch.object(bq_module, "bigquery", mock_bq),
             patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE T1 (id INT64)"),
         ):
+            adapter.claim_database_for_schema = lambda *_: None
             result = adapter.create_schema(Mock(), mock_conn)
 
         mock_conn.create_dataset.assert_called_once()

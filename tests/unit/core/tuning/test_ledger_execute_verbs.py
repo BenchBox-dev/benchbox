@@ -585,6 +585,7 @@ class TestAdapterCreateSchema:
             _ddl_options=dict,
             _create_schema_with_tuning=lambda *a, **k: "unused",
             _create_database_container=lambda connection: None,
+            claim_database_for_schema=lambda *a, **k: None,
             logger=logging.getLogger("test"),
         )
 

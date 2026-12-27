@@ -262,6 +262,7 @@ class TestBigQueryAdapter:
                 "CREATE TABLE table2 (id INT64, data STRING);"
             )
 
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             schema_time = adapter.create_schema(mock_benchmark, mock_client)
 
         assert isinstance(schema_time, float)

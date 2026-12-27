@@ -3,12 +3,14 @@ from __future__ import annotations
 import re
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
 from benchbox.platforms.athena import AthenaAdapter
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
+from benchbox.platforms.bigquery import BigQueryAdapter
 from benchbox.platforms.databend.adapter import DatabendAdapter
 from benchbox.platforms.databricks.adapter import DatabricksAdapter
 from benchbox.platforms.firebolt import FireboltAdapter
@@ -34,6 +36,28 @@ class _Server:
         self.description = None
         self.rowcount = 0
         self.catalog = SimpleNamespace(listTables=self._spark_tables, clearCache=lambda: None)
+
+    def dataset(self, *_: Any, **__: Any) -> None:
+        return None
+
+    def get_dataset(self, _: Any) -> None:
+        return None
+
+    def list_tables(self, _: Any) -> list[Any]:
+        return [SimpleNamespace(table_id=name) for name in self.tables]
+
+    def query(self, sql: str, **_: Any) -> Any:
+        self.execute(sql)
+        return SimpleNamespace(
+            result=lambda: self._result,
+            job_id="job",
+            created=None,
+            started=None,
+            ended=None,
+            total_bytes_billed=0,
+            total_bytes_processed=0,
+            slot_millis=0,
+        )
 
     def cursor(self) -> _Server:
         return self
@@ -99,6 +123,7 @@ _ADAPTERS = {
     "presto": (PrestoAdapter, {"catalog": "memory"}),
     "redshift": (RedshiftAdapter, {"host": "h", "username": "u", "password": "p", "database": "shop"}),
     "firebolt-core": (FireboltAdapter, {"url": "http://localhost:3473"}),
+    "bigquery": (BigQueryAdapter, {"project_id": "p", "dataset_id": "d"}),
     "databend": (DatabendAdapter, {"host": "localhost", "username": "u", "password": "p"}),
     "synapse": (AzureSynapseAdapter, {"server": "h", "username": "u", "password": "p", "database": "shop"}),
     "snowflake": (SnowflakeAdapter, {"account": "a", "username": "u", "password": "p", "compute_resource": "w"}),
@@ -114,6 +139,7 @@ def adapter(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> 
     adapter_class, config = _ADAPTERS[request.param]
     for module in {adapter_class.__module__, *(base.__module__ for base in adapter_class.__mro__)}:
         monkeypatch.setattr(f"{module}.check_platform_dependencies", lambda *a, **k: (True, []), raising=False)
+    monkeypatch.setattr("benchbox.platforms.bigquery.bigquery", MagicMock())
     built = adapter_class(**config)
     monkeypatch.setattr(built, "_create_schema_with_tuning", lambda *a, **k: _DDL)
     return built
@@ -161,3 +187,15 @@ def test_athena_loads_again_without_a_marker_and_keeps_a_users_table(monkeypatch
 
     assert server.tables["orders"] is _USER_ROWS
     assert DATABASE_MARKER not in server.tables
+
+
+@pytest.mark.parametrize("already_there", [{}, {"someone_elses": _USER_ROWS}], ids=["new", "shared"])
+def test_a_run_that_marks_before_creating_is_not_refused(adapter: Any, already_there: dict[str, list[str]]) -> None:
+    server = _Server(already_there)
+    adapter.benchmark_instance = _BENCHMARK
+
+    adapter.write_database_marker(server)
+    adapter.create_schema(_BENCHMARK, server)
+
+    assert {"lineitem", "orders"} <= set(server.tables)
+    assert (DATABASE_MARKER in server.tables) is not bool(already_there)

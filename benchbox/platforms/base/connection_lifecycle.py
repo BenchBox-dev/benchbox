@@ -557,6 +557,8 @@ class ConnectionLifecycleMixin:
 
     @staticmethod
     def _commit_if_supported(connection: Any) -> None:
+        if getattr(connection, "autocommit", False) is True:
+            return
         commit = getattr(connection, "commit", None) or getattr(getattr(connection, "connection", None), "commit", None)
         if callable(commit):
             commit()
