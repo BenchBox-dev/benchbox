@@ -6,7 +6,7 @@
     "A pull request run shows a changed slow test executed once; the run URL is recorded here.",
     "Pull request #5454 merged with required CI and hosted review."
   ],
-  "context": "Split from platform-format-profiles-and-slow-test-ci-20261226 so each item has one pull request. Head cb179d2cf4 passed CI and review before these corrections.",
+  "context": "Split from platform-format-profiles-and-slow-test-ci-20261226 so each item has one pull request. Head cb179d2cf4 passed CI and review before these corrections.\n\nAfter merging develop d7ddfe2111 into #5454, pytest -m medium -n 0 tests/unit/scripts/test_changed_slow_selection.py failed twice before the fix (8 parity files selected; all 3 local files absent), then passed both tests. The Join Order archive fixture fetches IMDb, so only cases depending on that fixture are excluded and reported; the local slow test remains eligible. Combined slow/medium run refused by host memory admission; no override.",
   "description": "## Problem\n#5454 runs changed slow tests on pull requests, but it repeats eight native parity files that have their own job. It also skips three files as \"covered elsewhere\" that no job runs, and it does not report what it skips.\n\n## Outcome\nA changed local slow test runs once, and every skipped file is named with a reason.\n\n## Decision gates\n- Exclude a file only if changing that file alone starts the job that runs it. Of the 15 files in the parity job, 9 qualify today; one of those already matches a dedicated-suite entry.\n- Live, cloud and resource-heavy tests stay excluded.\n- Add no new required check. If the step adds more than 15 minutes to a pull request, stop and report.\n\n## Verification rubric\nPass: a real pull request shows one execution per changed slow test. Fail: a changed slow test runs twice or not at all without a printed reason.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5454"
@@ -27,6 +27,14 @@
       "generation": "7994887050a54e8e9aae27f3b7403eb3",
       "op": "take",
       "op_id": "cd161cae1de1fa810077e8198f3cd806",
+      "session_id": "426a253a704c4143a02bc2278ba433a3"
+    },
+    {
+      "actor": "slowpr",
+      "at": "2026-12-27T16:37:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8f15a7c84d8532519fdf9d84f37d1383",
       "session_id": "426a253a704c4143a02bc2278ba433a3"
     }
   ]
