@@ -33,6 +33,7 @@ from benchbox.platforms.dataframe._result_helpers import (
 from benchbox.platforms.dataframe.benchmark_mixin import BenchmarkExecutionMixin
 from benchbox.platforms.dataframe.datafusion_identifiers import datafusion_column as df_col
 from benchbox.platforms.dataframe.shared_loading import (
+    declared_decimal_columns,
     declared_string_columns,
     declared_table_types,
     declared_temporal_columns,
@@ -50,7 +51,7 @@ from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.hive_paths import hive_partition_keys, require_hive_parquet_support
 
 if TYPE_CHECKING:
-    pass
+    import pyarrow as pa
 
 logger = logging.getLogger(__name__)
 
@@ -569,6 +570,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
         null_marker: str | None = None,
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
+        decimal_columns: dict[str, pa.Decimal128Type] | None = None,
     ) -> LazyDF:
         pass
 
@@ -784,6 +786,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
             )
             string_columns = declared_string_columns(benchmark, table_name, column_names)
             temporal_columns = declared_temporal_columns(benchmark, table_name, column_names)
+            decimal_columns = declared_decimal_columns(benchmark, table_name, column_names)
 
             df = self._load_csv_files(
                 file_paths,
@@ -793,6 +796,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
                 null_marker=null_marker,
                 string_columns=string_columns,
                 temporal_columns=temporal_columns,
+                decimal_columns=decimal_columns,
                 file_headers=table_file_headers(data_source, table_name),
             )
 
@@ -979,6 +983,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
         null_marker: str | None = None,
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
+        decimal_columns: dict[str, pa.Decimal128Type] | None = None,
         file_headers: Mapping[str, bool] | None = None,
     ) -> LazyDF:
         read_kwargs: dict[str, Any] = {
@@ -990,6 +995,8 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
             read_kwargs["string_columns"] = string_columns
         if temporal_columns:
             read_kwargs["temporal_columns"] = temporal_columns
+        if decimal_columns:
+            read_kwargs["decimal_columns"] = decimal_columns
 
         file_headers = file_headers or {}
         dfs = [self.read_csv(f, has_header=file_headers.get(f.name, has_header), **read_kwargs) for f in file_paths]

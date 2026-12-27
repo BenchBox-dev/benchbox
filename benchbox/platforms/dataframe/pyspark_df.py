@@ -48,6 +48,7 @@ from benchbox.platforms.dataframe.shared_loading import resolve_empty_string_res
 from benchbox.utils.file_format import TRAILING_DUMMY_COLUMN, has_trailing_delimiter
 
 if TYPE_CHECKING:
+    import pyarrow as pa
     from pyspark.sql.window import WindowSpec
 
 logger = logging.getLogger(__name__)
@@ -258,6 +259,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         null_marker: str | None = None,
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
+        decimal_columns: dict[str, pa.Decimal128Type] | None = None,
     ) -> PySparkLazyDF:
         path_str = str(path)
 
@@ -278,7 +280,13 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         if present:
             df = df.fillna("", subset=present)
 
-        return df
+        amounts = {
+            name: F.when(F.col(name) != (null_marker or ""), F.col(name)).cast(
+                f"decimal({kind.precision},{kind.scale})"
+            )
+            for name, kind in (decimal_columns or {}).items()
+        }
+        return df.withColumns(amounts) if amounts else df
 
     def _build_schema(self, column_names: list[str]) -> StructType:
         return StructType([StructField(name, StringType(), nullable=True) for name in column_names])

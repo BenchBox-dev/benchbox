@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Iterable, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Iterable, Protocol, runtime_checkable
+
+if TYPE_CHECKING:
+    import pyarrow as pa
 
 from benchbox.core.dataframe.csv_dialect import (
     dialect_preserves_empty_strings as dialect_preserves_empty_strings,
@@ -131,6 +134,22 @@ def declared_temporal_columns(
         if normalized_type in {"date32", "timestamp[us]"}:
             temporal_columns[name] = normalized_type
     return temporal_columns
+
+
+def declared_decimal_columns(
+    benchmark: Any | None,
+    table_name: str,
+    column_names: list[str] | None,
+) -> dict[str, pa.Decimal128Type]:
+    import pyarrow as pa
+
+    from benchbox.utils.format_converters.base import ArrowTypeMapper
+
+    types = {
+        name: ArrowTypeMapper.map_sql_type_to_arrow(sql_type)
+        for name, sql_type in _declared_column_types(benchmark, table_name, column_names).items()
+    }
+    return {name: arrow_type for name, arrow_type in types.items() if pa.types.is_decimal(arrow_type)}
 
 
 def resolve_empty_string_restore_columns(

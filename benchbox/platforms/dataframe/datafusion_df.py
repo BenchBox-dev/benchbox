@@ -55,7 +55,7 @@ from benchbox.utils.file_format import (
 )
 
 if TYPE_CHECKING:
-    pass
+    import pyarrow as pa
 
 logger = logging.getLogger(__name__)
 
@@ -307,10 +307,21 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         null_marker: str | None = None,
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
+        decimal_columns: dict[str, pa.Decimal128Type] | None = None,
     ) -> DataFusionLazyDF:
         path = Path(path)
         path_str = str(path)
         format_type = detect_data_format(path)
+
+        if decimal_columns:
+            return self._read_tbl_via_pyarrow(
+                path,
+                delimiter=delimiter,
+                has_header=has_header,
+                column_names=column_names,
+                null_marker=null_marker,
+                decimal_columns=decimal_columns,
+            )
 
         if format_type == "tbl":
             if has_trailing_delimiter(path, delimiter, column_names):
@@ -384,6 +395,8 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         delimiter: str,
         has_header: bool = False,
         column_names: list[str] | None,
+        null_marker: str | None = "",
+        decimal_columns: dict[str, pa.Decimal128Type] | None = None,
     ) -> DataFusionLazyDF:
         import uuid
 
@@ -405,7 +418,11 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
             skip_rows=1 if (column_names and has_header) else 0,
         )
         parse_options = pv.ParseOptions(delimiter=delimiter)
-        convert_options = pv.ConvertOptions(null_values=[""], strings_can_be_null=True)
+        convert_options = pv.ConvertOptions(
+            null_values=["", null_marker] if null_marker else [""],
+            strings_can_be_null=not dialect_preserves_empty_strings(null_marker),
+            column_types=decimal_columns,
+        )
         compression = detect_compression(path)
         if compression:
             manager = CompressionManager()

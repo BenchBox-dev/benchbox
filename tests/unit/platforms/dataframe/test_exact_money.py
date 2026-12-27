@@ -24,22 +24,26 @@ MONEY = pa.decimal128(38, 6)
 LARGE_IDS = [9_000_000_000_000_000_000, 9_000_000_000_000_000_002]
 
 
-def _context(engine: str, tables: dict[str, pa.Table]) -> Any:
+def _adapter(engine: str) -> Any:
+    pytest.importorskip(engine)
     if engine == "polars":
-        pl = pytest.importorskip("polars")
         from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 
-        ctx = PolarsDataFrameAdapter().create_context()
-        for name, table in tables.items():
-            ctx.register_table(name, pl.from_arrow(table).lazy())
-        return ctx
-    pytest.importorskip("datafusion")
+        return PolarsDataFrameAdapter()
     from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 
-    adapter = DataFusionDataFrameAdapter()
+    return DataFusionDataFrameAdapter()
+
+
+def _context(engine: str, tables: dict[str, pa.Table]) -> Any:
+    adapter = _adapter(engine)
     ctx = adapter.create_context()
     for name, table in tables.items():
-        ctx.register_table(name, adapter.session_ctx.from_arrow(table))
+        if engine == "polars":
+            frame = pytest.importorskip("polars").from_arrow(table).lazy()
+        else:
+            frame = adapter.session_ctx.from_arrow(table)
+        ctx.register_table(name, frame)
     return ctx
 
 
@@ -131,30 +135,51 @@ def amounts_file(tmp_path: Path) -> Path:
     return path
 
 
-def _read_amounts(path: Path) -> list[tuple[Any, ...]]:
-    pytest.importorskip("polars")
-    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+class _Sales:
+    name = "sales"
 
-    frame = PolarsDataFrameAdapter().read_csv(
-        path,
-        delimiter="|",
-        has_header=False,
-        column_names=["id", "amount"],
-        decimal_columns={"amount": pa.decimal128(16, 2)},
-    )
-    return materialize_rows(frame)
+    def get_schema(self) -> dict[str, Any]:
+        columns = [{"name": "id", "type": "BIGINT"}, {"name": "amount", "type": "DECIMAL(16,2)"}]
+        return {"sales": {"name": "sales", "columns": columns}}
 
 
-def test_polars_reads_an_amount_from_text_without_a_float(amounts_file: Path) -> None:
-    assert _read_amounts(amounts_file) == [(1, LARGE), (2, None), (3, Decimal("0.01"))]
+def _read_amounts(engine: str, path: Path) -> list[tuple[Any, ...]]:
+    adapter = _adapter(engine)
+    ctx = adapter.create_context()
+    adapter.load_table(ctx, "sales", [path], column_names=["id", "amount"], delimiter="|", benchmark=_Sales())
+    return materialize_rows(ctx.get_table("sales").select("id", "amount"))
 
 
+@pytest.mark.parametrize(("engine", "ending"), [("polars", ""), ("datafusion", ""), ("datafusion", "|")])
+def test_an_amount_is_read_from_text_without_a_float(engine: str, ending: str, amounts_file: Path) -> None:
+    if ending:
+        lines = amounts_file.read_text(encoding="utf-8").splitlines()
+        amounts_file.write_text("".join(f"{line}{ending}\n" for line in lines), encoding="utf-8")
+
+    assert _read_amounts(engine, amounts_file) == [(1, LARGE), (2, None), (3, Decimal("0.01"))]
+
+
+@pytest.mark.parametrize("engine", ["polars", "datafusion"])
 @pytest.mark.parametrize("value", ["not a number", "9" * 36])
-def test_polars_refuses_an_amount_that_does_not_fit(amounts_file: Path, value: str) -> None:
+def test_an_amount_that_does_not_fit_is_refused(engine: str, value: str, amounts_file: Path) -> None:
     amounts_file.write_text(f"1|{value}\n", encoding="utf-8")
 
-    with pytest.raises(Exception, match="column 'amount'"):
-        _read_amounts(amounts_file)
+    with pytest.raises(Exception, match=r"(?i)column '?(amount|#1)"):
+        _read_amounts(engine, amounts_file)
+
+
+def test_the_parquet_cache_holds_the_declared_decimal(amounts_file: Path, tmp_path: Path) -> None:
+    from benchbox.core.dataframe.data_loader import DataFrameDataLoader
+
+    benchmark = _Sales()
+    benchmark.tables = {"sales": amounts_file}
+    loader = DataFrameDataLoader(platform="polars", cache_dir=tmp_path / "cache")
+
+    cached = loader.prepare_benchmark_data(benchmark, 1.0, data_dir=tmp_path)["sales"]
+    table = pq.read_table(cached)
+
+    assert table.schema.field("amount").type == pa.decimal128(16, 2)
+    assert table["amount"].to_pylist() == [LARGE, None, Decimal("0.01")]
 
 
 def test_polars_multiplies_ordinary_parquet_amounts_exactly(tmp_path: Path) -> None:

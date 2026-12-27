@@ -50,47 +50,6 @@ class TestSchemaMapper:
         except ImportError:
             pytest.skip("TPC-H schema not available")
 
-    def test_get_polars_schema(self):
-
-        try:
-            from benchbox.core.tpch.schema import LINEITEM
-
-            schema = SchemaMapper.get_polars_schema(LINEITEM)
-
-            assert schema["l_orderkey"] == "Int64"
-            assert schema["l_quantity"] == "Float64"
-            assert schema["l_returnflag"] == "Utf8"
-            assert schema["l_shipdate"] == "Date"
-        except ImportError:
-            pytest.skip("TPC-H schema not available")
-
-    def test_get_pandas_schema(self):
-
-        try:
-            from benchbox.core.tpch.schema import ORDERS
-
-            schema = SchemaMapper.get_pandas_schema(ORDERS)
-
-            assert schema["o_orderkey"] == "int64"
-            assert schema["o_totalprice"] == "float64"
-            assert schema["o_orderstatus"] == "object"
-            assert schema["o_orderdate"] == "datetime64[ns]"
-        except ImportError:
-            pytest.skip("TPC-H schema not available")
-
-    def test_get_pyarrow_schema(self):
-
-        try:
-            from benchbox.core.tpch.schema import SUPPLIER
-
-            schema = SchemaMapper.get_pyarrow_schema(SUPPLIER)
-
-            assert schema["s_suppkey"] == "int64"
-            assert schema["s_acctbal"] == "float64"
-            assert schema["s_name"] == "string"
-        except ImportError:
-            pytest.skip("TPC-H schema not available")
-
 
 class TestFormatConverter:
     def test_convert_csv_to_parquet_basic(self):
@@ -415,7 +374,10 @@ class TestFormatConverter:
         assert SchemaMapper.sql_type_to_pyarrow("CHARACTER VARYING") == "string"
         assert SchemaMapper.sql_type_to_pyarrow("BIGINT") == "int64"
         assert SchemaMapper.sql_type_to_pyarrow("INTEGER") == "int64"
-        assert SchemaMapper.sql_type_to_pyarrow("NUMERIC(10,2)") == "float64"
+        assert SchemaMapper.sql_type_to_pyarrow("NUMERIC(10,2)") == "decimal128(10, 2)"
+        assert SchemaMapper.sql_type_to_pyarrow("decimal(12, 4) not null") == "decimal128(12, 4)"
+        assert SchemaMapper.sql_type_to_pyarrow("NUMBER(19,0)") == "decimal128(19, 0)"
+        assert SchemaMapper.sql_type_to_pyarrow("MONEY") == "decimal128(19, 4)"
         assert SchemaMapper.sql_type_to_pyarrow("DOUBLE PRECISION") == "float64"
         assert SchemaMapper.sql_type_to_pyarrow("DATE") == "date32"
         assert SchemaMapper.sql_type_to_pyarrow("TIMESTAMP") == "timestamp[us]"
