@@ -1,7 +1,9 @@
 {
   "acceptance": [
     "docs/reference/cli/datagen.md lists Write Primitives, Transaction Primitives, Data Vault, and TPC-DS OBT among direct-Parquet benchmarks.",
-    "docs/usage/organized-data-generation.md updates Reuse and repair to state accurately that reuse checks existence, size, and manifest metadata without SHA-256 hashing (naming the opt-in verification command), updates mixed Delta/Iceberg wording after unsorted tables write directly, and updates Polars, pandas, and PySpark Parquet status to match develop after #5396 and dataframe-loads-native-parquet-decimal-20261212.",
+    "The guide describes reuse, --verify-digests, repair, refused files and table folders as merged, and does not repeat what site pull request 540 already corrected.",
+    "Pages for DataFrame engines, QuestDB, SQLite, cuDF and NYC Taxi state how money is stored or refused.",
+    "Site pull request #340 is still held.",
     "benchbox-site PR targeting next passes site build/link checks and hosted review and is merged."
   ],
   "context": "Origin: 2026-12-26 native datagen adversarial review (D13), Owner Decisions A1/A2/A5, and agent://18680 Step 3a/6 review feedback. Targets repository BenchBox-dev/benchbox-site (next branch).",
@@ -22,6 +24,14 @@
       "op": "update",
       "op_id": "20261226000000000000000000000023",
       "session_id": "abac2d77962c40b58a282a12769926a1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:33:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e8b8e9bead3243c7850b75458f761bdd",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }

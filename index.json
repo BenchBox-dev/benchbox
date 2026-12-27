@@ -50245,9 +50245,12 @@
     "native-site-guide-accuracy-20261226": {
       "claim": null,
       "needs": [
+        "file-safety-plain-writes-20261227",
         "native-no-digest-reuse-and-single-evaluator-20261226",
+        "native-shared-open-table-readers-and-resolver-20261226",
         "native-open-table-atomic-publication-20261226",
-        "dataframe-loads-native-parquet-decimal-20261212"
+        "exact-money-everywhere-20261227",
+        "platform-format-profiles-and-slow-test-ci-20261226"
       ],
       "priority": "medium",
       "status": "open",
