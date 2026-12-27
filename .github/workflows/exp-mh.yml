@@ -32,16 +32,6 @@ jobs:
         with:
           engine: databend
           token: ${{ secrets.GITHUB_TOKEN }}
-      - name: reference
-        if: ${{ !cancelled() }}
-        run: bash exp/ab.sh databend reference verify
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: databend-reference
-          path: |
-            evidence/reference/*.log
-            evidence/reference/results
       - name: A1
         if: ${{ !cancelled() }}
         run: bash exp/ab.sh databend A1 timing
@@ -54,7 +44,7 @@ jobs:
             evidence/A1/results
       - name: C1
         if: ${{ !cancelled() }}
-        run: bash exp/ab.sh databend C1 verify
+        run: bash exp/ab.sh databend C1 timing
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
@@ -62,3 +52,21 @@ jobs:
           path: |
             evidence/C1/*.log
             evidence/C1/results
+      - name: C2
+        run: bash exp/ab.sh databend C2 timing
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: databend-C2
+          path: |
+            evidence/C2/*.log
+            evidence/C2/results
+      - name: A2
+        run: bash exp/ab.sh databend A2 timing
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: databend-A2
+          path: |
+            evidence/A2/*.log
+            evidence/A2/results
