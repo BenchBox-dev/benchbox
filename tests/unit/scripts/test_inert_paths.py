@@ -646,32 +646,32 @@ def test_scan_traversal_selects_the_same_nodes_as_ast_walk() -> None:
 import os
 from pathlib import Path as P
 
-typed: str = "docs/typed.md"
+typed: str = "x/typed"
 
-@register("docs/decorator.md", key=str("docs/keyword.md"))
-def outer(a=Path("docs/default.md"), *, b="docs/kwonly.md"):
+@register("x/decorator", key=str("x/keyword"))
+def outer(a=Path("x/default"), *, b="x/kwonly"):
     async def inner():
-        async for name in ("docs/async.md",):
-            yield f"docs/{name}"
+        async for name in ("x/async",):
+            yield f"x/{name}"
 
     class Holder:
-        items = [x / "docs/elt.md" for x in roots if (y := x.joinpath("docs/walrus.md"))]
-        table = {k: {v for v in k} for k in (g for g in P("docs/gen.md"))}
+        items = [x / "x/elt" for x in roots if (y := x.joinpath("x/walrus"))]
+        table = {k: {v for v in k} for k in (g for g in P("x/gen"))}
 
-    for path in ["docs/for.md"]:
+    for path in ["x/for"]:
         match path:
-            case "docs/case.md" if exists("docs/guard.md"):
+            case "x/case" if exists("x/guard"):
                 open(path)
-            case {"key": Path(name="docs/pattern.md")}:
+            case {"key": Path(name="x/pattern")}:
                 pass
     try:
         from . import sibling
-    except (OSError, errors("docs/handler.md")):
-        read(ROOT / "docs/except.md")
+    except (OSError, errors("x/handler")):
+        read(ROOT / "x/except")
     else:
-        lambda: "docs/lambda.md"
+        lambda: "x/lambda"
     finally:
-        with open("docs/finally.md") as handle:
+        with open("x/finally") as handle:
             handle.read()
 """
     scanned = (
