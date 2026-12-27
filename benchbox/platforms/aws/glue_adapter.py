@@ -36,7 +36,7 @@ from benchbox.platforms.base.cloud_spark import (
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
 from benchbox.platforms.base.cloud_spark.staging import resolve_table_source_files
-from benchbox.platforms.base.dataset_upload import is_upload_location
+from benchbox.platforms.base.external_objects import KEEP, REPLACE, ExternalDefinition
 from benchbox.platforms.base.external_table_mixin import external_columns
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.utils.dependencies import (
@@ -123,6 +123,7 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
     plan_capture_phase_eligible = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     external_staging_instruction = "Pass --output s3://bucket/path."
+    _external_benchmark = ""
 
     driver_isolation_capability = DriverIsolationCapability.NOT_FEASIBLE
 
@@ -382,6 +383,7 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
             "Parameters": {
                 "classification": file_format.lower(),
                 "benchbox_managed": "true",
+                **({"benchbox_benchmark": self._external_benchmark} if self._external_benchmark else {}),
             },
         }
 
@@ -390,6 +392,16 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
         logger.info(f"Registered table '{self.database}.{table_name}'")
 
     def register_spark_tables(self, connection: Any, table_uris: dict[str, str], file_format: str) -> dict[str, Any]:
+        actions = self._planned_actions(connection, table_uris, file_format)
+        for table, uri in table_uris.items():
+            if actions[table] != KEEP:
+                columns = self._catalog_columns(table)
+                self._write_catalog_table(table, file_format, uri, columns, exists=actions[table] == REPLACE)
+        return {}
+
+    def _plan_spark_tables(
+        self, connection: Any, table_uris: dict[str, str], file_format: str, benchmark: str | None = None
+    ) -> dict[str, str]:
         client = self._get_glue_client()
         self._validate_external_identifier(self.database, "database name")
         existing: dict[str, dict[str, Any]] = {}
@@ -401,31 +413,37 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
                 if e.response.get("Error", {}).get("Code") != "EntityNotFoundException":
                     raise
 
-        staging_root = f"{self.s3_staging_dir.rstrip('/')}/"
-        refused = [
-            f"{self.database}.{table}"
-            for table, definition in existing.items()
-            if definition.get("TableType") != "EXTERNAL_TABLE"
-            or not (
-                definition.get("Parameters", {}).get("benchbox_managed") == "true"
-                or is_upload_location(definition.get("StorageDescriptor", {}).get("Location", ""), staging_root, table)
+        self.refuse_replacing(
+            (table for table, found in existing.items() if found.get("TableType") != "EXTERNAL_TABLE"), "table"
+        )
+        requested = {
+            table: ExternalDefinition(
+                uri,
+                file_format,
+                tuple((column["Name"], column["Type"]) for column in self._catalog_columns(table)),
             )
-        ]
-        if refused:
-            raise ConfigurationError(
-                f"Refusing to replace table(s) that BenchBox did not create: {', '.join(refused)}. "
-                f"Only external tables marked benchbox_managed or uploaded by BenchBox to {staging_root} are replaced. "
-                "Drop or rename them, or use another database."
+            for table, uri in table_uris.items()
+        }
+        current = {}
+        for table, found in existing.items():
+            storage = found.get("StorageDescriptor", {})
+            current[table] = ExternalDefinition(
+                storage.get("Location", ""),
+                found.get("Parameters", {}).get("classification", ""),
+                tuple((column["Name"], column.get("Type", "")) for column in storage.get("Columns", [])),
             )
-
-        for table, uri in table_uris.items():
-            storage = existing.get(table, {}).get("StorageDescriptor", {})
-            registered = [(column["Name"], column.get("Type")) for column in storage.get("Columns", [])]
-            columns = self._catalog_columns(table)
-            wanted = [(column["Name"], column["Type"]) for column in columns]
-            if storage.get("Location", "").rstrip("/") != uri.rstrip("/") or registered != wanted:
-                self._write_catalog_table(table, file_format, uri, columns, exists=table in existing)
-        return {}
+        manifests = self._upload_manifests()
+        if any(not current[table].matches(requested[table]) for table in current):
+            benchmark = benchmark or self._requested_benchmark(manifests, table_uris)
+        self._external_benchmark = benchmark or ""
+        marks = {
+            table: found["Parameters"].get("benchbox_benchmark", self._external_benchmark)
+            for table, found in existing.items()
+            if found.get("Parameters", {}).get("benchbox_managed") == "true"
+        }
+        return self.plan_external_tables(
+            requested, current, benchmark=self._external_benchmark, manifests=manifests, marks=marks
+        )
 
     def execute_query(
         self,

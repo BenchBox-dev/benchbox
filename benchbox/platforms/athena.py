@@ -9,7 +9,7 @@ import json
 import posixpath
 import re
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -20,7 +20,15 @@ from benchbox.core.results.timer_scope import (
     RequestLedger,
     outside_query_timer,
 )
-from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
+from benchbox.platforms.base.external_objects import (
+    EXTERNAL_TABLE,
+    KEEP,
+    REPLACE,
+    TABLE,
+    VIEW,
+    ExternalDefinition,
+    UploadManifests,
+)
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
@@ -41,7 +49,7 @@ from ..utils.dependencies import (
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_registered_platform_config_builder
 from .base.data_loading import DataSourceResolver, FileFormatRegistry
-from .base.dataset_upload import upload_benchmark_tables
+from .base.dataset_upload import dataset_identity, upload_benchmark_tables
 from .base.remote_work import StartedRemoteWork, cancel_cursor_query
 from .base.runtime_metadata import build_default_normalized_result_metadata
 from .presto_trino_utils import normalize_existing_files, show_tables_lower
@@ -57,6 +65,26 @@ _BARE_FLOAT_ARRAY = re.compile(r"\bFLOAT\s*\[", re.IGNORECASE)
 _ICEBERG_PROPERTY = re.compile(r"'table_type'\s*=\s*'iceberg'", re.IGNORECASE)
 _ICEBERG_TABLE = "iceberg table"
 _LOCATION_CLAUSE = re.compile(r"\bLOCATION\s+'([^']*)'", re.IGNORECASE)
+
+
+def _ddl_columns(ddl: str) -> tuple[tuple[str, str], ...]:
+    start = ddl.find("(")
+    depth, parts, current = 0, [], ""
+    for character in ddl[start:] if start >= 0 else "":
+        depth += {"(": 1, ")": -1}.get(character, 0)
+        if depth == 0:
+            break
+        if character == "," and depth == 1:
+            parts.append(current)
+            current = ""
+        elif not (character == "(" and depth == 1):
+            current += character
+    columns = []
+    for part in [*parts, current]:
+        name, _, column_type = part.strip().partition(" ")
+        if name:
+            columns.append((name.strip('`"'), re.split(r"\s+COMMENT\s", column_type, flags=re.IGNORECASE)[0]))
+    return tuple(columns)
 
 
 def _compact_metadata(payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -765,9 +793,14 @@ class AthenaAdapter(PlatformAdapter):
         try:
             data_files = self._resolve_data_files(benchmark, data_dir)
             self.record_external_format("parquet")
-            existing = self._refuse_to_replace_managed_athena_tables(cursor, {name.lower() for name in data_files})
+            existing = self._existing_athena_externals(cursor, {name.lower() for name in data_files})
+            actions: dict[str, str] = {}
 
-            locations = self._upload_external_tables(benchmark, data_files, data_dir)
+            def plan_before_upload(uris: dict[str, str], _: dict[str, str]) -> None:
+                actions.update(self._plan_athena_tables(benchmark, existing, uris))
+
+            locations = self._upload_external_tables(benchmark, data_files, data_dir, plan_before_upload)
+            actions = actions or self._plan_athena_tables(benchmark, existing, locations)
             external_table_sql = self._build_external_table_statements(benchmark, locations)
 
             for table_name in locations:
@@ -775,10 +808,11 @@ class AthenaAdapter(PlatformAdapter):
                 if not create_table_sql:
                     raise ValueError(f"No CREATE TABLE statement found for table '{table_name}'")
 
-                if table_name in existing:
+                if actions[table_name] == REPLACE:
                     self.log_notice(f"Dropping existing Athena table before recreate: {table_name}")
                     cursor.execute(f"DROP TABLE IF EXISTS {table_name}")
-                cursor.execute(create_table_sql)
+                if actions[table_name] != KEEP:
+                    cursor.execute(create_table_sql)
 
                 cursor.execute(f"SELECT COUNT(*) FROM {table_name}")
                 result = cursor.fetchone()
@@ -825,17 +859,33 @@ class AthenaAdapter(PlatformAdapter):
             relations.append((name, EXTERNAL_TABLE if external else _ICEBERG_TABLE, ddl))
         return relations
 
-    def _refuse_to_replace_managed_athena_tables(self, cursor: Any, names: set[str]) -> set[str]:
+    def _existing_athena_externals(self, cursor: Any, names: set[str]) -> dict[str, ExternalDefinition]:
         relations = self._athena_relations(cursor, names)
         self.refuse_real_tables(name for name, kind, _ in relations if kind == _ICEBERG_TABLE)
         self.refuse_views(name for name, kind, _ in relations if kind == VIEW)
-        locations = {}
+        found = {}
         for name, kind, ddl in relations:
             if kind == EXTERNAL_TABLE:
                 location = _LOCATION_CLAUSE.search(ddl)
-                locations[name] = location[1] if location else ""
-        self.refuse_foreign_external_tables(locations.items(), self._external_upload_root())
-        return set(locations)
+                found[name] = ExternalDefinition(
+                    location[1] if location else "", "parquet" if "parquet" in ddl.lower() else "", _ddl_columns(ddl)
+                )
+        return found
+
+    def _plan_athena_tables(
+        self, benchmark: Any, existing: Mapping[str, ExternalDefinition], locations: Mapping[str, str]
+    ) -> dict[str, str]:
+        statements = self._build_external_table_statements(benchmark, locations) if existing else {}
+        requested = {
+            table: ExternalDefinition(location, "parquet", _ddl_columns(statements.get(table, "")))
+            for table, location in locations.items()
+        }
+        return self.plan_external_tables(
+            requested,
+            existing,
+            benchmark=dataset_identity(benchmark)[0],
+            manifests=UploadManifests(self._external_staging, self._external_upload_root()),
+        )
 
     def _external_upload_root(self) -> str:
         return posixpath.join(f"s3://{self.s3_bucket}", self.s3_prefix.strip("/"), "datasets")
@@ -844,9 +894,20 @@ class AthenaAdapter(PlatformAdapter):
         valid_files = self._normalize_existing_files(file_paths)
         return [path for path in valid_files if path.suffix.lower() == ".parquet"]
 
-    def _upload_external_tables(self, benchmark: Any, data_files: dict[str, Any], data_dir: Path) -> dict[str, str]:
+    def _external_staging(self) -> Any:
         from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
 
+        staging = CloudSparkStaging.from_uri(self._external_upload_root())
+        staging._client = self._get_s3_client()
+        return staging
+
+    def _upload_external_tables(
+        self,
+        benchmark: Any,
+        data_files: dict[str, Any],
+        data_dir: Path,
+        before_upload: Callable[[dict[str, str], dict[str, str]], None] | None = None,
+    ) -> dict[str, str]:
         files: dict[str, list[tuple[Path, str]]] = {}
         for table_name, file_paths in data_files.items():
             table = table_name.lower()
@@ -857,13 +918,11 @@ class AthenaAdapter(PlatformAdapter):
                     "Generate or convert data to Parquet before using --table-mode external."
                 )
 
-        root = self._external_upload_root()
-        staging = CloudSparkStaging.from_uri(root)
-        staging._client = self._get_s3_client()
         locations, _, _ = upload_benchmark_tables(
-            staging,
+            self._external_staging(),
             benchmark,
-            root_uri=root,
+            root_uri=self._external_upload_root(),
+            before_upload=before_upload,
             file_format="parquet",
             platform_name=self.platform_name,
             tables=files,

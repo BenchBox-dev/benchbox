@@ -224,7 +224,11 @@ class _HiveAdapter(HiveExternalTableMixin):
 
 def _hive_setup(ddl):
     cursor = RecordingCursor(
-        [("information_schema.tables", [("orders", "BASE TABLE")]), ("SHOW CREATE TABLE", [(ddl,)])]
+        [
+            ("information_schema.tables", [("orders", "BASE TABLE")]),
+            ("information_schema.columns", [("orders", "id", "integer")]),
+            ("SHOW CREATE TABLE", [(ddl,)]),
+        ]
     )
     benchmark = SimpleNamespace(get_schema=lambda: {"orders": {"columns": [{"name": "id", "type": "INT"}]}})
     _HiveAdapter().create_external_tables(benchmark, _connection(cursor), None)
@@ -239,8 +243,8 @@ def test_trino_presto_setup_tells_external_from_managed_tables():
     with pytest.raises(RuntimeError, match="external table.*orders"):
         _hive_setup(ddl.format("s3://b/o/"))
 
-    statements = _hive_setup(ddl.format("s3://bucket/root/orders"))
-    assert "DROP TABLE IF EXISTS hive.bench.orders" in statements
+    identical = "CREATE TABLE hive.bench.orders (id integer) WITH (external_location = '{}', format = 'PARQUET')"
+    assert not _destructive(_hive_setup(identical.format("s3://bucket/root/orders")))
 
 
 def _athena_setup(tmp_path, ddl_line):
@@ -250,7 +254,7 @@ def _athena_setup(tmp_path, ddl_line):
         [("information_schema.tables", [("orders", "BASE TABLE")]), ("SHOW CREATE TABLE", [(ddl_line,)])]
     )
     adapter = _bare_adapter(AthenaAdapter, database="bench", s3_bucket="b", s3_prefix="p")
-    adapter._upload_external_tables = lambda *_: {"orders": "s3://b/p/datasets/abc/orders/"}
+    adapter._upload_external_tables = lambda *_: {"orders": "s3://b/p/datasets/0123456789abcdef/orders/"}
     adapter._resolve_data_files = lambda *_: {"orders": [source]}
     adapter._build_external_table_statements = lambda *_: {"orders": "CREATE EXTERNAL TABLE orders (id int)"}
     adapter.create_external_tables(None, _connection(cursor), tmp_path)
@@ -262,10 +266,11 @@ def test_athena_setup_refuses_iceberg_table_before_touching_anything(tmp_path):
         _athena_setup(tmp_path, "CREATE TABLE bench.orders (id int)")
 
 
-def test_athena_setup_accepts_existing_external_table(tmp_path):
+def test_athena_setup_keeps_an_identical_external_table(tmp_path):
     location = "s3://b/p/datasets/0123456789abcdef/orders/"
-    _, cursor = _athena_setup(tmp_path, f"CREATE EXTERNAL TABLE `orders`(\n) LOCATION '{location}'")
-    assert "CREATE EXTERNAL TABLE orders (id int)" in cursor.statements
+    ddl = f"CREATE EXTERNAL TABLE `orders`(\n  `id` int)\nSTORED AS PARQUET\nLOCATION '{location}'"
+    _, cursor = _athena_setup(tmp_path, ddl)
+    assert not _destructive(cursor.statements)
 
 
 def _databricks_setup(responses, tmp_path):
@@ -284,20 +289,22 @@ def _databricks_setup_on(cursor, tmp_path, tables=None):
 def _databricks_external_table(location):
     details = [("# Detailed Table Information", "", "")]
     if location:
-        details.append(("Location", location, ""))
+        details += [("Provider", "parquet", ""), ("Location", location, "")]
     return [
         ("information_schema.tables", [("orders", "EXTERNAL")]),
-        ("DESCRIBE TABLE EXTENDED ORDERS", [("location", "string", None), *details]),
+        ("DESCRIBE TABLE EXTENDED ORDERS", [("o_orderkey", "bigint", None), *details]),
     ]
 
 
 @pytest.mark.parametrize(
     "responses", [[], _databricks_external_table("dbfs:/x"), _databricks_external_table("dbfs:/x/")]
 )
-def test_databricks_setup_works_on_empty_schema_and_replaces_its_own_external_table(tmp_path, responses):
+def test_databricks_setup_creates_on_empty_schema_and_keeps_an_identical_table(tmp_path, responses):
     statements = _databricks_setup(responses, tmp_path)
 
-    assert any(sql.startswith("CREATE TABLE ORDERS USING PARQUET") for sql in statements)
+    created = any(sql.startswith("CREATE TABLE ORDERS USING PARQUET") for sql in statements)
+    assert created is not bool(responses)
+    assert not any(sql.startswith("DROP") for sql in statements)
 
 
 @pytest.mark.parametrize("location", ["s3://finance/orders", "dbfs:/x-archive", "dbfs:/x/finance", None])
@@ -394,9 +401,10 @@ def test_databricks_without_table_types_refuses_any_existing_table(tmp_path):
     assert not _destructive(cursor.statements)
 
 
-def _snowflake_setup(existing, tmp_path, location="@DB.PUBLIC.BENCHBOX_EXTERNAL_STAGE_0A1B2C3D/db/orders/"):
+def _snowflake_setup(existing, tmp_path, comment="BenchBox external table benchmark=SimpleNamespace"):
+    staged = ("ORDERS", "@DB.PUBLIC.BENCHBOX_EXTERNAL_STAGE_0A1B2C3D/db/orders/", "PARQUET", comment)
     cursor = RecordingCursor(
-        [("information_schema.tables", existing), ("information_schema.external_tables", [("ORDERS", location)])]
+        [("information_schema.tables", existing), ("information_schema.external_tables", [staged])]
     )
     adapter = _bare_adapter(SnowflakeAdapter, database="DB", schema="PUBLIC", staging_root="s3://b/root")
     adapter.log_operation_start = adapter.log_operation_complete = MagicMock()
@@ -414,9 +422,9 @@ def test_snowflake_setup_replaces_external_table_but_not_real_table(tmp_path):
     assert any(sql.startswith("CREATE OR REPLACE EXTERNAL TABLE ORDERS") for sql in statements)
 
 
-def test_snowflake_setup_refuses_an_external_table_on_another_stage(tmp_path):
-    with pytest.raises(RuntimeError, match="external table.*orders"):
-        _snowflake_setup([("ORDERS", "EXTERNAL TABLE", "NO", None)], tmp_path, "@DB.PUBLIC.FINANCE/orders/")
+def test_snowflake_setup_refuses_an_unmarked_table_on_a_benchbox_stage(tmp_path):
+    with pytest.raises(RuntimeError, match="external table.*orders.*Drop them once"):
+        _snowflake_setup([("ORDERS", "EXTERNAL TABLE", "NO", None)], tmp_path, comment=None)
 
 
 def _bigquery_setup(table_type, tmp_path, source_format="PARQUET", requested=None, adapters=None):
@@ -457,7 +465,7 @@ def _clickhouse_setup(requested, tmp_path):
     connection.execute.return_value = [(1,)]
     adapter = ClickHouseCloudAdapter(host="h", password="p", gcs_staging_url="gs://bucket/bench/")
     adapter.table_mode, adapter.requested_table_format = "external", requested
-    adapter._refuse_unreplaceable_views = MagicMock()
+    adapter._existing_file_views = MagicMock(return_value={})
     benchmark = SimpleNamespace(tables={"orders": ["gs://bucket/data/orders.parquet"]})
     with patch.dict("sys.modules", {"google.cloud": MagicMock(), "google.cloud.storage": MagicMock()}):
         adapter._create_external_views(benchmark, connection, tmp_path)

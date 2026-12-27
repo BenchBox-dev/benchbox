@@ -13,10 +13,17 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import unquote, urlparse
 
+from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
-from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
+from benchbox.platforms.base.external_objects import (
+    EXTERNAL_TABLE,
+    KEEP,
+    TABLE,
+    VIEW,
+    ExternalDefinition,
+)
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 if TYPE_CHECKING:
@@ -2308,26 +2315,52 @@ class DatabricksAdapter(PlatformAdapter):
         return unquote(f"dbfs:{uri}" if uri.startswith("/") else uri).rstrip("/")
 
     @staticmethod
-    def _recorded_location(description: list[Any]) -> str:
+    def _recorded_detail(description: list[Any], name: str) -> str:
         keys = [str(row[0]).strip().lower() for row in description]
         if "# detailed table information" not in keys:
             return ""
         details = description[keys.index("# detailed table information") :]
-        return next((str(row[1]).strip() for row in details if str(row[0]).strip().lower() == "location"), "")
+        return next((str(row[1]).strip() for row in details if str(row[0]).strip().lower() == name), "")
 
-    def _refuse_external_tables_elsewhere(self, connection: Any, locations: dict[str, str]) -> None:
-        kinds = self.relation_kinds(connection, set(locations))
-        foreign = []
+    @staticmethod
+    def _recorded_columns(description: list[Any]) -> list[str]:
+        columns = []
+        for row in description:
+            name = str(row[0]).strip()
+            if not name or name.startswith("#"):
+                break
+            columns.append(name)
+        return columns
+
+    def _existing_external_definitions(self, connection: Any, names: set[str]) -> dict[str, ExternalDefinition]:
+        kinds = self.relation_kinds(connection, names)
+        found = {}
         cursor = connection.cursor()
         try:
             for name in (name for name, kind in kinds.items() if kind == EXTERNAL_TABLE):
                 cursor.execute(f"DESCRIBE TABLE EXTENDED {name.upper()}")
-                recorded = self._recorded_location(cursor.fetchall())
-                if self._comparable_uri(recorded) != self._comparable_uri(locations[name]):
-                    foreign.append(name)
+                description = cursor.fetchall()
+                found[name] = ExternalDefinition(
+                    self._comparable_uri(self._recorded_detail(description, "location")),
+                    self._recorded_detail(description, "provider"),
+                    tuple((column, "") for column in self._recorded_columns(description)),
+                )
         finally:
             cursor.close()
-        self.refuse_foreign_objects(foreign, "this run's source folders")
+        return found
+
+    def _plan_external_locations(self, connection: Any, benchmark: Any, locations: Mapping[str, str]) -> dict[str, str]:
+        existing = self._existing_external_definitions(connection, set(locations))
+        declared = get_benchmark_schema_columns(benchmark)
+        requested = {
+            name: ExternalDefinition(
+                self._comparable_uri(location),
+                "parquet",
+                tuple((column["name"], "") for column in declared.get(name, [])),
+            )
+            for name, location in locations.items()
+        }
+        return self.plan_external_tables(requested, existing, benchmark="")
 
     def _refuse_overlapping_folders(self, locations: dict[str, str]) -> None:
         folders = {name: f"{self._comparable_uri(location)}/" for name, location in locations.items()}
@@ -2380,16 +2413,20 @@ class DatabricksAdapter(PlatformAdapter):
                 locations[table_name.lower()] = self._external_location_from_file_uri(file_uri)
                 sources[table_name.lower()] = self._expand_copy_sources(file_path, stage_root, file_uri)
             self._refuse_overlapping_folders(locations)
-            self._refuse_external_tables_elsewhere(connection, locations)
+            actions = self._plan_external_locations(connection, benchmark, locations)
 
             for table_name_lower, location in locations.items():
                 table_name_upper = table_name_lower.upper()
-                cursor.execute(f"DROP TABLE IF EXISTS {table_name_upper}")
-                cursor.execute(f"CREATE TABLE {table_name_upper} USING PARQUET LOCATION '{location}'")
+                created = actions[table_name_lower] != KEEP
+                if created:
+                    cursor.execute(f"CREATE TABLE {table_name_upper} USING PARQUET LOCATION '{location}'")
+                else:
+                    cursor.execute(f"REFRESH TABLE {table_name_upper}")
                 try:
                     self._refuse_unexpected_files(cursor, table_name_upper, sources[table_name_lower])
                 except Exception:
-                    cursor.execute(f"DROP TABLE IF EXISTS {table_name_upper}")
+                    if created:
+                        cursor.execute(f"DROP TABLE IF EXISTS {table_name_upper}")
                     raise
                 cursor.execute(f"SELECT COUNT(*) FROM {table_name_upper}")
                 result = cursor.fetchone()

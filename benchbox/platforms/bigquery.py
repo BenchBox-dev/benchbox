@@ -10,7 +10,7 @@ import json
 import logging
 import posixpath
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -24,7 +24,14 @@ from benchbox.core.results.timer_scope import (
     outside_query_timer,
 )
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
-from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
+from benchbox.platforms.base.external_objects import (
+    EXTERNAL_TABLE,
+    KEEP,
+    TABLE,
+    VIEW,
+    ExternalDefinition,
+    UploadManifests,
+)
 from benchbox.platforms.base.mysql_wire import split_sql_statements
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
@@ -45,7 +52,12 @@ from benchbox.utils.printing import emit
 from ..utils.dependencies import check_platform_dependencies, get_dependency_error_message
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.data_loading import NO_BENCHMARK, DataSource, resolve_adapter_data_source, resolve_csv_dialect
-from .base.dataset_upload import refuse_ignored_sources, table_source_files, upload_benchmark_tables
+from .base.dataset_upload import (
+    dataset_identity,
+    refuse_ignored_sources,
+    table_source_files,
+    upload_benchmark_tables,
+)
 from .base.runtime_metadata import build_default_normalized_result_metadata
 
 try:
@@ -1047,8 +1059,26 @@ class BigQueryAdapter(PlatformAdapter):
         }
         for source_format, *_ in sources.values():
             self.record_external_format("delta" if source_format == "DELTA_LAKE" else source_format.lower())
-        self._refuse_foreign_external_sources(connection, {name.upper(): source[1] for name, source in sources.items()})
-        self._upload_external_tables(benchmark, sources, data_dir)
+        existing = self._existing_external_definitions(connection, {name.upper() for name in sources})
+        benchmark_name = dataset_identity(benchmark)[0]
+        actions: dict[str, str] = {}
+        manifests = UploadManifests(self._external_staging, self._external_upload_root())
+
+        def plan(requested: Mapping[str, list[str]]) -> None:
+            found = self.plan_external_tables(
+                {
+                    name.upper(): ExternalDefinition("\n".join(sorted(uris)), sources[name][0])
+                    for name, uris in requested.items()
+                },
+                existing,
+                benchmark=benchmark_name,
+                manifests=manifests,
+            )
+            actions.update(found)
+
+        plan({name: source[1] for name, source in sources.items() if not source[2]})
+        self._upload_external_tables(benchmark, sources, data_dir, plan)
+        plan({name: source[1] for name, source in sources.items() if source[2] and name.upper() not in actions})
 
         for table_name, (source_format, uris, _, _) in sources.items():
             table_name_upper = table_name.upper()
@@ -1065,24 +1095,34 @@ class BigQueryAdapter(PlatformAdapter):
                   uris = [{uris_sql}]
                 )
             """
-            query_job = connection.query(ddl)
-            query_job.result()
+            if actions[table_name_upper] != KEEP:
+                connection.query(ddl).result()
 
             table_stats[table_name_upper] = self._get_table_row_count(connection, table_name_upper)
 
         total_time = elapsed_seconds(start_time)
         return table_stats, total_time, None
 
-    def _refuse_foreign_external_sources(self, connection: Any, supplied: dict[str, list[str]]) -> None:
+    def _existing_external_definitions(self, connection: Any, names: set[str]) -> dict[str, ExternalDefinition]:
         dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
-        locations: list[tuple[str, str]] = []
+        found = {}
         for table in connection.list_tables(dataset_ref):
-            if table.table_id in supplied and table.table_type == "EXTERNAL":
-                uris = connection.get_table(table.reference).external_data_configuration.source_uris
-                locations.extend((table.table_id, uri) for uri in uris if uri not in supplied[table.table_id])
-        self.refuse_foreign_external_tables(
-            locations, posixpath.join(f"gs://{self.storage_bucket}", self.storage_prefix.strip("/"), "datasets")
-        )
+            if table.table_id in names and table.table_type == "EXTERNAL":
+                configuration = connection.get_table(table.reference).external_data_configuration
+                found[table.table_id] = ExternalDefinition(
+                    "\n".join(sorted(configuration.source_uris)), str(configuration.source_format)
+                )
+        return found
+
+    def _external_upload_root(self) -> str:
+        return posixpath.join(f"gs://{self.storage_bucket}", self.storage_prefix.strip("/"), "datasets")
+
+    def _external_staging(self) -> Any:
+        from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
+
+        staging = CloudSparkStaging.from_uri(self._external_upload_root())
+        staging._client = self._create_storage_bucket().client
+        return staging
 
     def _resolve_data_files(self, benchmark: Any, data_dir: Path) -> Any:
         return resolve_adapter_data_source(self, benchmark, data_dir)
@@ -1474,36 +1514,48 @@ class BigQueryAdapter(PlatformAdapter):
         benchmark: Any,
         sources: dict[str, tuple[str, list[str], list[tuple[Path, str]], Path | None]],
         data_dir: Path,
+        before_upload: Callable[[dict[str, list[str]]], None] | None = None,
     ) -> None:
-        from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
-
         local = {name: source for name, source in sources.items() if source[2]}
         if not local:
             return
-        root = posixpath.join(f"gs://{self.storage_bucket}", self.storage_prefix.strip("/"), "datasets")
-        staging = CloudSparkStaging.from_uri(root)
-        staging._client = self._create_storage_bucket().client
+        staging = self._external_staging()
         for source_format in sorted({source[0] for source in local.values()}):
             group = {name: source for name, source in local.items() if source[0] == source_format}
+
+            def requested_uris(
+                locations: dict[str, str], metadata_locations: dict[str, str], group: dict = group
+            ) -> dict[str, list[str]]:
+                requested = {}
+                for name, (kind, uris, files, _) in group.items():
+                    location = locations[name.lower()]
+                    if kind == "ICEBERG":
+                        added = [metadata_locations[name.lower()]]
+                    elif kind == "DELTA_LAKE":
+                        added = [location]
+                    else:
+                        added = [f"{location}{relative}" for _, relative in files]
+                    requested[name] = [*uris, *added]
+                return requested
+
+            def check(locations: dict[str, str], metadata_locations: dict[str, str]) -> None:
+                if before_upload is not None:
+                    before_upload(requested_uris(locations, metadata_locations))
+
             locations, metadata_locations, _ = upload_benchmark_tables(
                 staging,
                 benchmark,
-                root_uri=root,
+                root_uri=self._external_upload_root(),
                 file_format="delta" if source_format == "DELTA_LAKE" else source_format.lower(),
                 platform_name=self.platform_name,
                 tables={name.lower(): source[2] for name, source in group.items()},
                 manifest_dir=data_dir,
                 force=self.force_upload,
                 iceberg_directories={name.lower(): source[3] for name, source in group.items() if source[3]},
+                before_upload=check,
             )
-            for name, (_, uris, files, _) in group.items():
-                location = locations[name.lower()]
-                if source_format == "ICEBERG":
-                    uris.append(metadata_locations[name.lower()])
-                elif source_format == "DELTA_LAKE":
-                    uris.append(location)
-                else:
-                    uris.extend(f"{location}{relative}" for _, relative in files)
+            for name, uris in requested_uris(locations, metadata_locations).items():
+                group[name][1][:] = uris
 
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
 

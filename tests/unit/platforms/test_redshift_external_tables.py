@@ -61,6 +61,7 @@ class FakeRedshift:
     autocommit = True
 
     def __init__(self, s3: FakeS3 | None = None):
+        self.columns: dict = {}
         self.s3 = s3
         self.db = duckdb.connect()
         self.schemas: dict[str, str] = {}
@@ -107,6 +108,15 @@ class FakeRedshift:
             files = f"{self.s3.path(location)}/*.parquet"
             delta = {"table_type": "DELTA"} if "'table_type'='DELTA'" in sql else {}
             self.register(schema, table, location, PARQUET_INPUT, delta, f"SELECT * FROM read_parquet('{files}')")
+            definitions = sql[sql.index("(") + 1 : sql.rindex(") STORED AS")]
+            self.columns[schema, table] = re.findall(r'"?(\w+)"? ([A-Z ]+(?:\([\d, ]+\))?)', definitions)
+        elif "svv_external_columns" in sql:
+            self.rows = [
+                (table, column, column_type.lower())
+                for (schema, table), columns in self.columns.items()
+                if (schema,) == args and (schema, table) in self.catalog
+                for column, column_type in columns
+            ]
         elif match := re.fullmatch(r'DROP TABLE "(\w+)"\."(\w+)"', sql):
             del self.catalog[match.groups()]
         elif sql.startswith("SET ") or "current_setting" in sql or "version()" in sql:
@@ -376,15 +386,14 @@ def test_create_refuses_a_table_it_did_not_upload(creating, tmp_path):
     creating.session.schemas["lake"] = "dev_external"
     creating.session.register("lake", "orders", "s3://owner/orders", PARQUET_INPUT, {}, "SELECT 1")
     benchmark = Orders({"orders": [_parquet(tmp_path / "a", 17)]})
-    with pytest.raises(ValueError, match="orders in lake do not point at a BenchBox upload"):
+    with pytest.raises(ValueError, match="orders.*They are in lake"):
         creating.adapter.create_external_tables(benchmark, creating.session, tmp_path)
     assert creating.s3.uploaded == []
     assert creating.session.catalog["lake", "orders"][0] == "s3://owner/orders"
 
 
-@pytest.mark.parametrize("other", [{"name": "ssb"}, {"scale_factor": 10.0}], ids=["benchmark", "scale"])
 @pytest.mark.parametrize("iceberg", [False, True], ids=["parquet", "iceberg"])
-def test_create_never_takes_a_table_from_another_dataset(creating, tmp_path, other, iceberg):
+def test_create_never_takes_a_table_from_another_benchmark(creating, tmp_path, iceberg):
     adapter, session = creating.adapter, creating.session
 
     def source(directory, value):
@@ -397,9 +406,9 @@ def test_create_never_takes_a_table_from_another_dataset(creating, tmp_path, oth
     adapter.create_external_tables(Orders({"orders": [source(tmp_path / "a", 17)]}), session, tmp_path)
     catalog, uploads = dict(session.catalog), len(creating.s3.uploaded)
     different = Orders({"orders": [source(tmp_path / "b", 23)]})
-    vars(different).update(other)
+    different.name = "ssb"
 
-    with pytest.raises(ValueError, match="this benchmark and scale"):
+    with pytest.raises(ValueError, match="will not replace the external table.*orders"):
         adapter.create_external_tables(different, session, tmp_path)
     assert (session.catalog, len(creating.s3.uploaded)) == (catalog, uploads)
 
@@ -695,3 +704,28 @@ def test_a_cte_named_after_a_table_stays_unqualified(make_adapter):
     )
     assert result["status"] == "SUCCESS", result
     assert result["first_row"] == (18,)
+
+
+def test_create_replaces_a_table_of_this_benchmark_at_another_scale(creating, tmp_path):
+    adapter, session = creating.adapter, creating.session
+    adapter.create_external_tables(Orders({"orders": [_parquet(tmp_path / "a", 17)]}), session, tmp_path)
+    before = session.catalog["lake", "orders"][0]
+    scaled = Orders({"orders": [_parquet(tmp_path / "b", 23)]})
+    scaled.scale_factor = 10.0
+
+    adapter.create_external_tables(scaled, session, tmp_path)
+
+    assert session.catalog["lake", "orders"][0] != before
+
+
+def test_create_refuses_an_upload_folder_that_has_no_manifest(creating, tmp_path):
+    adapter, session = creating.adapter, creating.session
+    adapter.create_external_tables(Orders({"orders": [_parquet(tmp_path / "a", 17)]}), session, tmp_path)
+    for path in creating.s3.root.rglob("_benchbox.json"):
+        path.unlink()
+    catalog, uploads = dict(session.catalog), len(creating.s3.uploaded)
+
+    with pytest.raises(ValueError, match="will not replace the external table.*orders"):
+        adapter.create_external_tables(Orders({"orders": [_parquet(tmp_path / "b", 23)]}), session, tmp_path)
+
+    assert (session.catalog, len(creating.s3.uploaded)) == (catalog, uploads)

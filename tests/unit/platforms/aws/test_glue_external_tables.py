@@ -55,7 +55,7 @@ class TestRegisterSparkTables:
     COLUMNS = [{"Name": "l_orderkey", "Type": "bigint"}]
 
     @classmethod
-    def _client(cls, tables, columns=None):
+    def _client(cls, tables, columns=None, marked=True):
         ClientError = pytest.importorskip("botocore.exceptions").ClientError
         client = MagicMock()
 
@@ -64,7 +64,8 @@ class TestRegisterSparkTables:
                 raise ClientError({"Error": {"Code": "EntityNotFoundException"}}, "GetTable")
             table_type, location = tables[Name]
             storage = {"Location": location, "Columns": cls.COLUMNS if columns is None else columns}
-            return {"Table": {"TableType": table_type, "StorageDescriptor": storage}}
+            parameters = {"classification": "parquet"} | ({"benchbox_managed": "true"} if marked else {})
+            return {"Table": {"TableType": table_type, "StorageDescriptor": storage, "Parameters": parameters}}
 
         client.get_table.side_effect = _get_table
         return client
@@ -161,7 +162,7 @@ class TestRegisterSparkTables:
     def test_managed_table_is_refused_before_any_change(self, adapter):
         client = self._client({"orders": ("MANAGED_TABLE", "s3://elsewhere/orders/")})
 
-        with pytest.raises(ConfigurationError, match="benchbox.orders"):
+        with pytest.raises(ConfigurationError, match="table.*orders"):
             self._register(adapter, client, {"lineitem": self.URI, "orders": "s3://my-bucket/fp/orders/"})
 
         client.update_table.assert_not_called()
@@ -176,9 +177,9 @@ class TestRegisterSparkTables:
         ],
     )
     def test_users_own_external_table_is_never_repointed(self, adapter, location):
-        client = self._client({"lineitem": ("EXTERNAL_TABLE", location)})
+        client = self._client({"lineitem": ("EXTERNAL_TABLE", location)}, marked=False)
 
-        with pytest.raises(ConfigurationError, match="benchbox.lineitem"):
+        with pytest.raises(ConfigurationError, match="external table.*lineitem"):
             self._register(adapter, client, {"lineitem": self.URI})
 
         client.update_table.assert_not_called()

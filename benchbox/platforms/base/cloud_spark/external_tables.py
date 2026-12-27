@@ -14,7 +14,13 @@ from urllib.parse import urlparse
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.cloud_spark.mixins import SparkTableFormat
 from benchbox.platforms.base.cloud_spark.staging import resolve_table_source_files
-from benchbox.platforms.base.dataset_upload import is_upload_location
+from benchbox.platforms.base.external_objects import (
+    KEEP,
+    REPLACE,
+    ExternalDefinition,
+    ExternalObjectGuardMixin,
+    UploadManifests,
+)
 from benchbox.platforms.base.phase_tracking import _resolve_benchmark_table_names
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.iceberg_layout import is_iceberg_directory
@@ -63,13 +69,16 @@ def _location_key(location: str) -> tuple[str, str, str]:
     return parsed.scheme or "file", parsed.netloc, parsed.path.rstrip("/")
 
 
-def _is_earlier_upload(location: str, uri: str, table: str) -> bool:
+def _in_scheme_of(location: str, uri: str) -> str:
     _, bucket, path = _location_key(location)
-    _, upload_bucket, upload_path = _location_key(uri)
-    return bucket == upload_bucket and is_upload_location(path, upload_path.rsplit("/", 2)[0], table)
+    scheme, upload_bucket, _ = _location_key(uri)
+    return f"{scheme}://{bucket}{path}" if location and bucket == upload_bucket else location
 
 
-class SparkTableRegistrationMixin:
+class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
+    external_refusal_error = ConfigurationError
+    _external_plan: tuple[dict[str, str], dict[str, str]] | None = None
+
     def _load_staged_tables(
         self, benchmark: Any, connection: Any, data_dir: Path, file_format: str, table_format: str
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -97,15 +106,22 @@ class SparkTableRegistrationMixin:
         if not tables:
             return {}, {}
         self._refuse_iceberg_sources(source_dir, tables, file_format, data_files)
+        benchmark_name = getattr(benchmark, "name", None) or type(benchmark).__name__
+        self._external_plan = None
+
+        def plan_before_upload(uris: dict[str, str], _: dict[str, str]) -> None:
+            self._external_plan = (dict(uris), self._plan_spark_tables(connection, uris, table_format, benchmark_name))
+
         table_uris = self._require_staging().stage_dataset(
             tables,
             source_dir,
-            benchmark=getattr(benchmark, "name", None) or type(benchmark).__name__,
+            benchmark=benchmark_name,
             scale=getattr(benchmark, "scale_factor", getattr(benchmark, "scale", None)),
             file_format=file_format,
             platform_name=self.platform_name,
             data_files=data_files,
             force=self.force_upload,
+            before_upload=plan_before_upload,
         )
         return table_uris, self.register_spark_tables(connection, table_uris, table_format)
 
@@ -135,55 +151,70 @@ class SparkTableRegistrationMixin:
         return staging
 
     def register_spark_tables(self, connection: Any, table_uris: dict[str, str], file_format: str) -> dict[str, Any]:
+        actions = self._planned_actions(connection, table_uris, file_format)
+        database = self._registration_database()
+        timings: dict[str, Any] = {}
+        for table, uri in table_uris.items():
+            start_time = mono_time()
+            name = f"{database}.{table}" if database else table
+            if actions[table] != KEEP:
+                if actions[table] == REPLACE:
+                    self._run_spark_ddl(f"DROP TABLE {name}")
+                location = self._escape_external_location(uri)
+                self._run_spark_ddl(self._create_table_statement(name, table, location, file_format))
+                logger.info(f"Registered table {name}")
+            timings[table] = {"total_ms": elapsed_seconds(start_time) * 1000}
+        return timings
+
+    def _planned_actions(self, connection: Any, table_uris: dict[str, str], file_format: str) -> dict[str, str]:
+        planned, self._external_plan = self._external_plan, None
+        if planned is not None and planned[0] == table_uris:
+            return planned[1]
+        return self._plan_spark_tables(connection, table_uris, file_format)
+
+    def _upload_manifests(self) -> UploadManifests:
+        staging = getattr(self, "_staging", None)
+        return UploadManifests(self._require_staging, str(staging.config.uri) if staging else "")
+
+    def _requested_benchmark(self, manifests: UploadManifests, table_uris: dict[str, str]) -> str:
+        for table, uri in table_uris.items():
+            manifest = manifests.read(table, uri)
+            if manifest is not None:
+                return str(manifest.get("benchmark"))
+        return ""
+
+    def _plan_spark_tables(
+        self, connection: Any, table_uris: dict[str, str], file_format: str, benchmark: str | None = None
+    ) -> dict[str, str]:
         database = self._registration_database()
         if database:
             self._validate_external_identifier(database, "database name")
-        names = {}
         for table in table_uris:
             self._validate_external_identifier(table, "table name")
-            names[table] = f"{database}.{table}" if database else table
 
         existing = self._lookup_spark_tables(connection, database, list(table_uris))
+        current = {table: existing[table.lower()] for table in table_uris if table.lower() in existing}
         refused = [
-            names[table]
-            for table in table_uris
-            if table.lower() in existing and existing[table.lower()].get("Type") != "EXTERNAL"
+            f"{database}.{table}" if database else table
+            for table, details in current.items()
+            if details.get("Type") != "EXTERNAL"
         ]
         if refused:
             raise ConfigurationError(
                 f"Refusing to replace table(s) that are not external: {', '.join(refused)}. "
                 "Dropping them could delete their data; drop or rename them, or use another database."
             )
-        foreign = [
-            names[table]
-            for table, uri in table_uris.items()
-            if table.lower() in existing
-            and not _is_earlier_upload(existing[table.lower()].get("Location", ""), uri, table)
-        ]
-        if foreign:
-            raise ConfigurationError(
-                f"Refusing to replace external table(s) BenchBox did not create: {', '.join(foreign)}. "
-                "They do not point at a BenchBox upload in the staging location. Drop or rename them, or use another "
-                "database."
+        requested = {table: ExternalDefinition(uri, file_format) for table, uri in table_uris.items()}
+        found = {
+            table: ExternalDefinition(
+                _in_scheme_of(details.get("Location", ""), table_uris[table]), details.get("Provider", "")
             )
-
-        timings: dict[str, Any] = {}
-        for table, uri in table_uris.items():
-            start_time = mono_time()
-            current = existing.get(table.lower())
-            unchanged = (
-                current is not None
-                and _location_key(current.get("Location", "")) == _location_key(uri)
-                and current.get("Provider", "").lower() == file_format.lower()
-            )
-            if not unchanged:
-                if current is not None:
-                    self._run_spark_ddl(f"DROP TABLE {names[table]}")
-                location = self._escape_external_location(uri)
-                self._run_spark_ddl(self._create_table_statement(names[table], table, location, file_format))
-                logger.info(f"Registered table {names[table]}")
-            timings[table] = {"total_ms": elapsed_seconds(start_time) * 1000}
-        return timings
+            for table, details in current.items()
+        }
+        manifests = self._upload_manifests()
+        if any(not found[table].matches(requested[table]) for table in found):
+            benchmark = benchmark or self._requested_benchmark(manifests, table_uris)
+        return self.plan_external_tables(requested, found, benchmark=benchmark or "", manifests=manifests)
 
     def _registration_database(self) -> str:
         return getattr(self, "database", "") or ""

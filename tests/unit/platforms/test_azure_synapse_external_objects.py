@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import re
 from unittest.mock import patch
@@ -8,6 +9,8 @@ import pytest
 
 from benchbox.core.flightdata.schema import FLIGHT_SCHEMA
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
+from benchbox.platforms.base.dataset_upload import MARKER_FILENAME
+from tests.unit.platforms._object_store import ObjectStore
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -62,7 +65,12 @@ class CatalogCursor:
         elif text.startswith("DROP "):
             raise AssertionError(f"unsupported statement: {text}")
         elif text.startswith("SELECT t.name, s.location"):
-            self.rows = [(name, SOURCE, f"/benchbox-data/datasets/0123456789abcdef/{name}/") for name in self.tables]
+            self.rows = [
+                (name, SOURCE, f"/benchbox-data/datasets/0123456789abcdef/{name}/", "PARQUET", source)
+                for name, source in self.tables.items()
+            ]
+        elif text.startswith("SELECT t.name, c.name"):
+            self.rows = [(name, "o_orderkey", "bigint", 8, 19, 0) for name in self.tables]
         elif "LEFT JOIN sys.external_tables" in text:
             self.rows = [
                 (name, credential, sum(source == name for source in self.tables.values()))
@@ -96,6 +104,8 @@ class Connection:
 
 
 class Benchmark:
+    name = "tpch"
+
     def __init__(self, path) -> None:
         self.tables = {"orders": [path]}
 
@@ -129,9 +139,23 @@ def load(adapter, catalog, tmp_path, during_upload=lambda: None) -> dict:
         during_upload()
         return {"orders": "/benchbox-data/datasets/new/orders/"}
 
+    store = ObjectStore()
+    folder = "box/benchbox-data/datasets/0123456789abcdef"
+    store.put(
+        f"{folder}/{MARKER_FILENAME}",
+        json.dumps(
+            {
+                "version": 1,
+                "fingerprint": "0123456789abcdef",
+                "benchmark": "tpch",
+                "tables": {"orders": {"files": {}}},
+            }
+        ).encode(),
+    )
     with (
         patch.object(adapter, "refuse_to_replace_real_tables"),
         patch.object(adapter, "_upload_external_tables", side_effect=upload),
+        patch.object(adapter, "_blob_container_client", return_value=store),
     ):
         stats, _, _ = adapter.create_external_tables(Benchmark(parquet), Connection(catalog), tmp_path)
     return stats
@@ -187,8 +211,7 @@ def test_old_source_used_by_any_table_keeps_both(adapter, tmp_path) -> None:
     catalog = rotated()
     catalog.tables["other_schema_table"] = OLD_SOURCE
 
-    with patch.object(adapter, "refuse_foreign_external_tables"):
-        load(adapter, catalog, tmp_path)
+    load(adapter, catalog, tmp_path)
 
     assert OLD_SOURCE in catalog.sources
     assert OLD_CREDENTIAL in catalog.credentials

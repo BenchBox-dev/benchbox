@@ -5,11 +5,19 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW, ExternalObjectGuardMixin
+from benchbox.platforms.base.external_objects import (
+    EXTERNAL_TABLE,
+    KEEP,
+    TABLE,
+    VIEW,
+    ExternalDefinition,
+    ExternalObjectGuardMixin,
+)
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 _IDENTIFIER_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_-]*$")
 _EXTERNAL_LOCATION_RE = re.compile(r"\bexternal_location\s*=\s*'([^']*)'")
+_PARQUET_FORMAT_RE = re.compile(r"\bformat\s*=\s*'PARQUET'", re.IGNORECASE)
 _UNMAPPABLE_TYPE_RE = re.compile(r"ARRAY|VARIANT|STRUCT|VECTOR|\bMAP\b|\[", re.IGNORECASE)
 
 
@@ -89,17 +97,46 @@ class HiveExternalTableMixin(ExternalObjectGuardMixin):
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         return {name: kind for name, (kind, _) in self._hive_relations(connection, names).items()}
 
-    def refuse_to_replace_real_tables(self, connection: Any, table_names: Iterable[str]) -> None:
-        relations = self._hive_relations(connection, {name.lower() for name in table_names})
+    def _existing_hive_externals(
+        self, connection: Any, names: set[str]
+    ) -> tuple[dict[str, ExternalDefinition], set[str]]:
+        relations = self._hive_relations(connection, names)
         self.refuse_real_tables(name for name, (kind, _) in relations.items() if kind == TABLE)
-        self.refuse_foreign_objects(
-            (
-                name
-                for name, (kind, location) in relations.items()
-                if kind == EXTERNAL_TABLE and location.rstrip("/") != self._build_external_location(name).rstrip("/")
-            ),
-            f"{self._build_external_location('<table>')}",
-        )
+        external = {name: location for name, (kind, location) in relations.items() if kind == EXTERNAL_TABLE}
+        parquet: set[str] = set()
+        columns: dict[str, list[tuple[str, str]]] = {}
+        if external:
+            parquet = self._parquet_tables(connection, external)
+            schema = getattr(self, "schema", "").replace("'", "''")
+            cursor = connection.cursor()
+            try:
+                cursor.execute(
+                    f"SELECT table_name, column_name, data_type FROM {getattr(self, 'catalog', '')}"
+                    f".information_schema.columns WHERE table_schema = lower('{schema}') "
+                    "ORDER BY table_name, ordinal_position"
+                )
+                for table_name, column_name, column_type in cursor.fetchall():
+                    columns.setdefault(table_name.lower(), []).append((column_name, column_type))
+            finally:
+                cursor.close()
+        return {
+            name: ExternalDefinition(location, "parquet" if name in parquet else "", tuple(columns.get(name, ())))
+            for name, location in external.items()
+        }
+
+    def _parquet_tables(self, connection: Any, names: Iterable[str]) -> set[str]:
+        catalog = getattr(self, "catalog", "")
+        schema = getattr(self, "schema", "")
+        cursor = connection.cursor()
+        try:
+            found = set()
+            for name in names:
+                cursor.execute(f"SHOW CREATE TABLE {catalog}.{schema}.{name}")
+                if _PARQUET_FORMAT_RE.search("\n".join(str(row[0]) for row in cursor.fetchall())):
+                    found.add(name)
+            return found
+        finally:
+            cursor.close()
 
     def _hive_relations(self, connection: Any, names: set[str]) -> dict[str, tuple[str, str]]:
         catalog = getattr(self, "catalog", "")
@@ -168,7 +205,21 @@ class HiveExternalTableMixin(ExternalObjectGuardMixin):
             resolve_fn = self._resolve_data_files
             data_files = resolve_fn(benchmark, data_dir)
             self.record_external_format("parquet")
-            self.refuse_to_replace_real_tables(connection, data_files)
+            existing = self._existing_hive_externals(connection, {name.lower() for name in data_files})
+            platform = getattr(self, "platform_name", type(self).__name__)
+            requested = {
+                name.lower(): ExternalDefinition(
+                    self._build_external_location(name.lower()),
+                    "parquet",
+                    tuple(
+                        (column, self._map_external_column_type(column_type))
+                        for column, column_type in external_columns(benchmark, name.lower(), platform)
+                    ),
+                )
+                for name in data_files
+                if name.lower() in existing
+            }
+            actions = self.plan_external_tables(requested, existing, benchmark="")
             for table_name in data_files:
                 table_name_lower = table_name.lower()
                 if callable(validate_id) and not validate_id(table_name_lower):
@@ -178,16 +229,16 @@ class HiveExternalTableMixin(ExternalObjectGuardMixin):
                 location = self._build_external_location(table_name_lower)
                 column_defs = self._build_external_column_definitions(benchmark, table_name_lower)
 
-                cursor.execute(f"DROP TABLE IF EXISTS {qualified_table}")
-                cursor.execute(
-                    f"""
-                    CREATE TABLE {qualified_table} ({column_defs})
-                    WITH (
-                        external_location = '{location}',
-                        format = 'PARQUET'
+                if actions.get(table_name_lower) != KEEP:
+                    cursor.execute(
+                        f"""
+                        CREATE TABLE {qualified_table} ({column_defs})
+                        WITH (
+                            external_location = '{location}',
+                            format = 'PARQUET'
+                        )
+                        """
                     )
-                    """
-                )
                 cursor.execute(f"SELECT COUNT(*) FROM {qualified_table}")
                 result = cursor.fetchone()
                 table_stats[table_name_lower] = int(result[0]) if result else 0

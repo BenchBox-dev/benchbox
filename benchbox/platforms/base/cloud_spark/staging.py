@@ -8,7 +8,7 @@ import json
 import logging
 import os
 from abc import ABC, abstractmethod
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.data_loading import is_table_format_dir
-from benchbox.platforms.base.dataset_upload import StoredFile, upload_dataset
+from benchbox.platforms.base.dataset_upload import StoredFile, UploadHooks, upload_dataset
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files
 from benchbox.utils.dependencies import get_package_install_message
 from benchbox.utils.hive_paths import require_hive_parquet_support
@@ -246,6 +246,7 @@ class CloudSparkStaging(ABC):
         platform_name: str,
         data_files: Mapping[str, str | Path | Sequence[str | Path]] | None = None,
         force: bool = False,
+        before_upload: Callable[[dict[str, str], dict[str, str]], None] | None = None,
     ) -> dict[str, str]:
         explicit = None if data_files is None else self._normalize_data_files(data_files)
         sources = {
@@ -274,6 +275,7 @@ class CloudSparkStaging(ABC):
             tables=table_files,
             manifest_dir=source_dir,
             force=force,
+            hooks=UploadHooks(before_upload),
         )
         return locations
 
