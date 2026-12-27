@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "The live QuestDB container job loads TPC-H as DECIMAL and returns the same money totals as DuckDB; the run URL is recorded here.",
+    "SQLite and cuDF refuse every benchmark with a DECIMAL column before generation. SSB, ClickBench and the others without money still run on SQLite (tests).",
+    "A test fails when any benchmark schema or platform type map stores money as a float. Its exception list names only work still open in exact-money-everywhere-20261227.",
+    "No UAT, correctness, nightly, canary or pull-request job plans a refused run; removed tests are listed in the pull request.",
+    "Pull request merged with required CI, hosted review and a changelog fragment. The fragment marks the SQLite and cuDF refusals as breaking."
+  ],
+  "context": "Every other SQL platform keeps DECIMAL(15,2) in the TPC-H table definitions (checked 2026-12-27 by dialect, not by live load). InfluxDB loads only TSBS data, which has no money. #5441 shows how the UAT matrix was changed for ClickHouse. Tell the release session the removed tests and one sentence for \"Before you upgrade\".",
+  "description": "## Rule from the owner\nMoney is exact on every platform and in every benchmark. Stored amounts, sums, differences and products stay exact decimals. Averages and ratios add up exactly and divide once, as DuckDB does.\n\n## Problem\nBenchBox maps DECIMAL to DOUBLE on QuestDB, which has had DECIMAL since 9.2; CI runs 10.4.0. SQLite has no decimal type and returns 0.30000000000000004 for three times 0.10. cuDF needs an NVIDIA card, so nobody can prove its results here.\n\n## Outcome\nQuestDB stores and adds money exactly. SQLite and cuDF refuse any benchmark with money before data is generated.\n\n## Change\n- QuestDB: use its DECIMAL type in table creation, loading and query rewrites.\n- SQLite and cuDF: one shared check that reads the benchmark's schema, with a message that names the reason and suggests DuckDB. Remove the SQLite adapter that turns Decimal into float.\n- Add the guard test over every benchmark schema and every platform type map.\n- In the same pull request, change everything that expects those SQLite runs: the UAT matrix and its configuration, the correctness gate, the nightly, canary and pull-request UAT slices, and the platform documentation. List each removed test.\n\n## Decision gates\n- If QuestDB cannot run a query on DECIMAL, skip that query with a recorded reason. Never map money back to DOUBLE.\n- The refusal is not replaced by another feature; this is the owner's decision. Users are told to use DuckDB.\n\n## Verification rubric\nPass: the live QuestDB job returns DuckDB's exact totals, and refusals happen before any file is written. Fail: a list of benchmark names replaces the schema check, or a planned UAT test still expects SQLite TPC-H.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T16:31:24Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "abfc2d94be384989a0c25f2b889de1be",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

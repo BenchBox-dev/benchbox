@@ -42239,6 +42239,13 @@
       "status": "open",
       "title": "Keep money exact on pandas, Dask and Modin"
     },
+    "exact-money-questdb-sqlite-cudf-20261227": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Store exact money on QuestDB, and refuse money on SQLite and cuDF"
+    },
     "exact-refresh-eligibility-penalises-staying-current": {
       "claim": null,
       "needs": [
