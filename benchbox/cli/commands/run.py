@@ -63,6 +63,7 @@ from benchbox.cli.run_platform_resolution import (
     _requested_table_codec,
     _resolve_input_layout,
     _resolve_platform_mode,
+    _resolve_table_format_compression,
     _table_format_option_entries,
     normalize_benchmark_name,
 )
@@ -951,6 +952,7 @@ def _resolve_run_request(
     if from_command_line:
         _apply_benchmark_default_scale(s)
         s.requested_compression = s.compression
+        _resolve_table_format_compression(s)
     _apply_cli_adapter(s)
     _validate_initial_flags(s)
     _parse_plat_bench_options(s)
