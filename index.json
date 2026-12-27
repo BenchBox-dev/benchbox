@@ -46016,6 +46016,13 @@
       "status": "open",
       "title": "History-retention ADR and the publish allowlist reference documentation paths that no longer exist in core"
     },
+    "hnsw-settings-replace-loaded-database-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Keep the loaded database when HNSW settings change or are refused"
+    },
     "hold-label-and-batch-e2e-20261106-umbrella": {
       "claim": null,
       "needs": [],
