@@ -6,7 +6,14 @@ from functools import partial
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.tpcdi.database_hooks import FILENAME_COLUMN, DatabaseAPIHooks, HookSession, sql_literal, unwrap
+from benchbox.core.tpcdi.database_hooks import (
+    FILENAME_COLUMN,
+    DatabaseAPIHooks,
+    HookSession,
+    bind_named_parameters,
+    sql_literal,
+    unwrap,
+)
 from benchbox.core.tpcdi.hooks import clean_up_after
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
 
@@ -16,22 +23,6 @@ if TYPE_CHECKING:
 PREVIOUS_SUFFIX = "__previous"
 SOURCE_COLUMN_PREFIX = "src_"
 _SCHEMA_DDL = re.compile(r"^\s*CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\b", re.IGNORECASE)
-_NAMED_PARAMETER = re.compile(r"(?<![:\w]):([A-Za-z_]\w*)")
-_STRING_LITERAL = re.compile(r"'(?:[^'\\]|''|\\.)*'")
-
-
-def bind_named_parameters(sql: str, parameters: Mapping[str, Any]) -> str:
-    def bind(segment: str) -> str:
-        return _NAMED_PARAMETER.sub(lambda match: sql_literal(parameters[match[1]]), segment)
-
-    pieces = []
-    position = 0
-    for literal in _STRING_LITERAL.finditer(sql):
-        pieces.append(bind(sql[position : literal.start()]))
-        pieces.append(literal.group())
-        position = literal.end()
-    pieces.append(bind(sql[position:]))
-    return "".join(pieces)
 
 
 class VisibilitySession(HookSession):
@@ -44,7 +35,6 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
     text_type = "VARCHAR(65533)"
     skip_header_header = "skip_lines"
     overwrite_clause = "INSERT OVERWRITE"
-    replication_num = 1
     column_types: Mapping[str, str] = {"VARCHAR": "VARCHAR(65533)", "TIME": "VARCHAR(16)", "TIMESTAMP": "DATETIME(6)"}
 
     def __init__(self, adapter: Any) -> None:
@@ -65,11 +55,15 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
         if _SCHEMA_DDL.match(sql):
             return raw.execute(sql)
         cursor = raw.cursor()
-        cursor.execute(bind_named_parameters(sql, parameters) if parameters else sql)
+        cursor.execute(bind_named_parameters(sql, parameters, backslash_escapes=True) if parameters else sql)
         return cursor
 
     def staging_columns(self, spec: IngestSpec) -> list[tuple[str, str]]:
         return [(name, self.column_types.get(kind.upper(), kind)) for name, kind in super().staging_columns(spec)]
+
+    @property
+    def replication_num(self) -> int:
+        return getattr(self._adapter, "replication_num", 1)
 
     def staging_suffix(self, columns: Sequence[str]) -> str:
         key = self.quoted(columns[0])

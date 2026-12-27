@@ -6,6 +6,7 @@ import pytest
 
 from benchbox.core.tpcdi.etl.ingest_spec import parse_ingest_spec
 from benchbox.core.tpcdi.etl.staging import STEPS_BY_NAME
+from benchbox.platforms.doris import DorisAdapter
 from benchbox.platforms.doris_tpcdi import DorisTPCDIHooks
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
@@ -28,3 +29,28 @@ def test_a_table_is_overwritten_with_the_table_keyword_and_named_columns(monkeyp
     assert hooks.overwrite_statement(None, "DimTrade", "DimTrade__shadow") == (
         "INSERT OVERWRITE TABLE DimTrade (`TradeID`, `Status`) SELECT `TradeID`, `Status` FROM DimTrade__shadow"
     )
+
+
+def test_staging_and_create_table_as_use_the_adapters_replication_count():
+    pytest.importorskip("pymysql")
+    adapter = DorisAdapter.__new__(DorisAdapter)
+    adapter.replication_num = 3
+    statements = []
+
+    class Cursor:
+        def execute(self, sql):
+            statements.append(sql)
+
+    class Connection:
+        def cursor(self):
+            return Cursor()
+
+        def execute(self, sql):
+            statements.append(sql)
+
+    hooks = DorisTPCDIHooks(adapter)
+    hooks.create_staging_table(Connection(), "stage", [("id", "INTEGER")])
+    hooks.execute(Connection(), "CREATE TABLE copy AS SELECT * FROM stage")
+
+    assert 'PROPERTIES("replication_num" = "3")' in statements[0]
+    assert statements[1] == "CREATE TABLE copy PROPERTIES ('replication_num' = '3') AS SELECT * FROM stage"
