@@ -120,6 +120,15 @@
       "op": "update",
       "op_id": "f19050c1aab74abeab126c34cdcbada9",
       "session_id": "942b0ff8b63341be82dab2058b99de53"
+    },
+    {
+      "actor": "external-tables-explorer",
+      "at": "2026-12-27T05:03:15Z",
+      "client": "omp-coding-agent",
+      "generation": "744959e502884843a25705d5ccbcfa91",
+      "op": "take",
+      "op_id": "b650a4308f8647a5a006f0969ca24416",
+      "session_id": "942b0ff8b63341be82dab2058b99de53"
     }
   ]
 }
