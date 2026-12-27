@@ -6,6 +6,7 @@ import psycopg
 import pytest
 
 from benchbox.core.tpch.schema import get_table
+from benchbox.core.transaction_primitives.schema import get_create_table_sql
 from benchbox.platforms.base.data_loading import CsvDialect
 from benchbox.platforms.questdb import QUESTDB_PARAMETERLESS_TYPES, QUESTDB_TYPE_MAP, QuestDBAdapter
 from benchbox.platforms.questdb_rewrites import rewrite_query
@@ -53,6 +54,46 @@ def test_tpch_exact_money(tmp_path):
             assert columns["l_extendedprice"].replace(" ", "") == "DECIMAL(15,2)"
             assert adapter._load_table_via_rest_api(name, data, CsvDialect(",", False, None, False, None)) == 4
             actual = conn.execute(rewrite_query(query)).fetchone()
+            assert actual and tuple(Decimal(str(value)) for value in actual) == expected
+            staging = f"txn_{name}"
+            conn.execute(get_create_table_sql("txn_lineitem", dialect="questdb").replace("txn_lineitem", staging))
+            try:
+                conn.execute(f"INSERT INTO {staging} SELECT * FROM {name}")
+                revenue = (
+                    "WITH revenue AS (SELECT SUM(l_extendedprice * (1 - l_discount)) AS net "
+                    f"FROM {name}) SELECT net * 0.125 FROM revenue"
+                )
+                expected = reference.execute(revenue).fetchone()
+                assert expected == (Decimal("1125000000000.032625"),)
+                actual = conn.execute(rewrite_query(revenue.replace(name, staging))).fetchone()
+                assert actual and tuple(Decimal(str(value)) for value in actual) == expected
+            finally:
+                conn.execute(f"DROP TABLE {staging}")
+        finally:
+            conn.execute(f"DROP TABLE {name}")
+
+
+def test_tpch_q11_decimal_times_integer(tmp_path):
+    skip_unless_docker_service("127.0.0.1", 19000, platform="QuestDB")
+    adapter = QuestDBAdapter(host="127.0.0.1", http_port=19000)
+    name = f"bb_partsupp_{uuid4().hex}"
+    ddl = get_table("partsupp").get_create_table_sql(enable_primary_keys=False, enable_foreign_keys=False)
+    ddl = ddl.replace("partsupp", name)
+    data = tmp_path / "partsupp.csv"
+    data.write_text("1,1,3,0.10,first\n2,2,7,0.17,second\n")
+    sql = f"SELECT SUM(ps_supplycost * ps_availqty) * 0.0001 FROM {name}"
+    with duckdb.connect() as reference, psycopg.connect(**adapter._get_connection_params(), autocommit=True) as conn:
+        reference.execute(ddl)
+        reference.execute(f"COPY {name} FROM '{data.as_posix()}' (HEADER false, DELIMITER ',')")
+        expected = reference.execute(sql).fetchone()
+        assert expected == (Decimal("0.000149"),)
+        (statement,) = translate_ddl(
+            ddl, "questdb", type_map=QUESTDB_TYPE_MAP, drop_type_parameters=QUESTDB_PARAMETERLESS_TYPES
+        )
+        conn.execute(statement)
+        try:
+            assert adapter._load_table_via_rest_api(name, data, CsvDialect(",", False, None, False, None)) == 2
+            actual = conn.execute(rewrite_query(sql)).fetchone()
             assert actual and tuple(Decimal(str(value)) for value in actual) == expected
         finally:
             conn.execute(f"DROP TABLE {name}")
