@@ -74960,7 +74960,7 @@
         "vendor-publication-replication-20261227"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Validate project and community results privately before the first public action"
     },
     "vendor-publication-replication-20261227": {

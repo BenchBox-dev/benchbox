@@ -4,6 +4,7 @@
     "Test direct CLI, hosted and manual routes, duplicate and replacement handling, aliases, subscale eligibility and whole-batch failure. Assert missing proof, unsupported route, privacy violations or vendor refusal produce zero external writes. Do not remove legitimate admission floors or bypass test checks.",
     "Keep hosted and community BigQuery publication held until the owner resolves who may conduct, disclose and republish. Check account-holder responsibility, hyperscaler consent, Pre-GA and purchase route. Do not embed account identifiers, mail headers, tickets with private content or secrets."
   ],
+  "blocked_reason": "2026-12-27: owner requested the tracker plan only; policy decisions and implementation approval are outstanding.",
   "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: approve an internal vendor-aware route and which community submission channels? Do not substitute a community PR to avoid internal validation.",
   "description": "Extend the existing intake, not a second submission service. Preserve internal project provenance while carrying approved vendor fields and the replication package. Enforce the same rules before public git push, hosted intake, issue, PR, artifact or website release. The public PR check is defense in depth, not advance review. No third-party publication when the contract is ambiguous.",
   "links": [
@@ -19,6 +20,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "d0c3c95453024df892641fa71b64fb62",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:15:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "dcfbce21ed5f42f1a79080aa2f9f533e",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
