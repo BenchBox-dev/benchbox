@@ -2973,7 +2973,7 @@ class TestSubmissionDeterministicGates:
             "clickhouse": frozenset(CLICKHOUSE_TPCHAVOC_SKIPS),
             "datafusion": frozenset(DATAFUSION_TPCHAVOC_SKIPS),
             "lakesail": frozenset(LAKESAIL_TPCHAVOC_SKIPS),
-            "postgres": frozenset(POSTGRES_TPCHAVOC_SKIPS),
+            "postgres-extensions": frozenset(POSTGRES_TPCHAVOC_SKIPS),
             "snowflake": frozenset(CLOUD_TPCHAVOC_SKIPS["snowflake"]),
             "bigquery": frozenset(CLOUD_TPCHAVOC_SKIPS["bigquery"]),
             "sqlite": frozenset(SQLITE_TPCHAVOC_SKIPS),
@@ -2993,6 +2993,9 @@ class TestSubmissionDeterministicGates:
             "SnowparkConnectAdapter",
             "TimescaleDB",
             "PostgreSQL",
+            "postgres",
+            "pg",
+            "pgsql",
             "ClickHouse",
             "Redshift",
             "Synapse",
@@ -3006,6 +3009,26 @@ class TestSubmissionDeterministicGates:
             "SQLite",
         ):
             assert _tpchavoc_documented_skips(platform) == frozenset(benchmark.get_platform_skip_queries(platform))
+
+    @pytest.mark.parametrize(
+        ("platform_name", "accepted"),
+        [("postgres", False), ("postgresql", False), ("pg", False), ("pgsql", False), ("pg-duckdb", True)],
+    )
+    def test_tpchavoc_only_postgres_extensions_may_omit_window_variants(self, platform_name, accepted):
+        from benchbox.validation.bundle import TPCHAVOC_CANONICAL_VARIANTS
+
+        omitted = {"5_v9", "7_v9", "9_v9", "10_v9", "11_v9", "13_v9"}
+        data = _minimal_bundle()
+        data["benchmark"]["id"] = "tpchavoc"
+        data["platform"]["name"] = platform_name
+        ids = sorted(TPCHAVOC_CANONICAL_VARIANTS - omitted)
+        data["queries"] = [{"id": query_id, "ms": 100, "status": "SUCCESS", "rows": 100} for query_id in ids]
+        data["summary"]["queries"] = {"total": len(ids), "passed": len(ids), "failed": 0}
+        vr = ValidationResult("test")
+
+        _validate_bundle(data, vr)
+
+        assert vr.ok is accepted, vr.errors
 
     def test_tpcds_paired_variants_cover_all_99_logical_queries(self):
         data = _minimal_bundle()
