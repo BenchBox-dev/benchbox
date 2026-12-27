@@ -90,6 +90,7 @@ def test_load_data_validates_source_dir_and_builds_table_uris(tmp_path: Path) ->
     adapter = _adapter()
     adapter._staging = MagicMock()
     adapter._staging.tables_exist.return_value = False
+    adapter._query_table_details = MagicMock(return_value=[])
     adapter._execute_statement = MagicMock(side_effect=[None, None])
 
     with pytest.raises(ConfigurationError, match="Source directory not found"):

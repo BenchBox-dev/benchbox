@@ -239,7 +239,10 @@ class TestDataprocAdapterDataLoading:
             )
 
             mock_benchmark = SimpleNamespace(tables=["lineitem", "orders"])
-            with patch.object(adapter, "_ensure_cluster_exists"):
+            with (
+                patch.object(adapter, "_ensure_cluster_exists"),
+                patch.object(adapter, "_query_table_details", return_value=[]),
+            ):
                 result_dict, _, _ = adapter.load_data(mock_benchmark, None, source_dir)
 
             assert "lineitem" in result_dict

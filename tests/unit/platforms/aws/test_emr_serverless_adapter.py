@@ -275,6 +275,7 @@ class TestEMRServerlessAdapterDataLoading:
             )
 
             mock_benchmark = SimpleNamespace(tables=["lineitem", "orders"])
+            adapter._query_table_details = MagicMock(return_value=[])
             result_dict, _, _ = adapter.load_data(mock_benchmark, None, source_dir)
 
             assert "lineitem" in result_dict
