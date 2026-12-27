@@ -36,6 +36,7 @@ from benchbox.utils.datagen_manifest import (
     directory_sha256,
     get_table_files,
     layout_requested,
+    load_manifest,
     manifest_entry_path,
     recorded_sha256,
     require_manifest_files,
@@ -501,6 +502,10 @@ def is_table_location(output_format: str, table_dir: Path) -> bool:
         return False
     location = str(json.loads(metadata_file.read_bytes()).get("location"))
     return Path(location.removeprefix("file:///" if os.name == "nt" else "file://")) == table_dir.resolve()
+
+
+def _matches_recorded_size(path: Path, size_bytes: int) -> bool:
+    return not path.is_symlink() and path.is_file() and path.stat().st_size == size_bytes
 
 
 def _damaged_files(table_dir: Path, files: Sequence[Mapping[str, Any]]) -> list[int]:
@@ -985,7 +990,12 @@ class NativeDatagenMixin(DatagenBackendBinding):
         )
 
     def should_use_compression(self) -> bool:
-        return self.native_table_format() != "parquet" and self.compress_data and self.compression_type != "none"
+        return (
+            self.compress_data
+            and self.compression_type != "none"
+            and self.native_table_format() != "parquet"
+            and open_table_output(getattr(self, "datagen_binding", None)) is None
+        )
 
     def native_compression(self) -> str | dict[str, Any] | None:
         if self.native_table_format() == "parquet":
@@ -1095,12 +1105,14 @@ class NativeDatagenMixin(DatagenBackendBinding):
                 if open_table_commit_digest(output_format, table_dir) != expected_digest:
                     return False
                 files = (entry.get("metadata") or {}).get("files")
-                if not files or not is_table_location(output_format, table_dir) or _damaged_files(table_dir, files):
+                if not files or not is_table_location(output_format, table_dir):
+                    return False
+                if any(not _matches_recorded_size(table_dir / file["path"], file["bytes"]) for file in files):
                     return False
             return True
         return all(
             entry.get("metadata", {}).get("layout_hash") == expected_hash
-            and matches_digest(path, entry["size_bytes"], recorded_sha256(entry))
+            and _matches_recorded_size(path, entry["size_bytes"])
             for entry, path in zip(fmt_entries, paths, strict=True)
         )
 
@@ -1225,12 +1237,15 @@ class NativeDatagenMixin(DatagenBackendBinding):
             ),
         }
 
-    def _native_table_paths_from_manifest(self, output_dir: Path) -> dict[str, Path | list[Path]] | None:
+    def _native_table_paths_from_manifest(
+        self, output_dir: Path, manifest: dict[str, Any] | None = None
+    ) -> dict[str, Path | list[Path]] | None:
         if not self.uses_native_datagen or (
             self.native_organization_config() is None and self.native_table_format() != "parquet"
         ):
             return None
-        manifest = json.loads((output_dir / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+        if manifest is None:
+            manifest = load_manifest(output_dir / MANIFEST_FILENAME)
         return {
             table: single_or_list([output_dir / entry["path"] for entry in entries])
             for table in manifest["tables"]
@@ -1560,18 +1575,39 @@ def generate_recorded_data(generator: Any, tables: list[str] | None) -> dict[str
     return table_path_strings(table_paths)
 
 
-def data_organization_in_effect(benchmark: Any) -> bool:
+def _organization_components(benchmark: Any) -> tuple[Any, ...]:
     generator = _instance_component(benchmark, "data_generator")
-    components = (
+    return (
         benchmark,
         generator,
         _instance_component(generator, "tpch_generator"),
         _instance_component(benchmark, "_tpch_generator"),
         _instance_component(benchmark, "_data_generator"),
     )
-    if any(_instance_component(component, "_data_organization_config") is not None for component in components):
-        return True
-    return _environment_data_organization_in_effect()
+
+
+def data_organization_in_effect(benchmark: Any) -> bool:
+    return _environment_data_organization_in_effect() or any(
+        _instance_component(component, "_data_organization_config") is not None
+        for component in _organization_components(benchmark)
+    )
+
+
+def validate_generation_layout(benchmark: Any) -> None:
+    implementation = _instance_component(benchmark, "_impl") or benchmark
+    validate_source = getattr(type(implementation), "_validate_source_layout", None)
+    if validate_source is not None and (
+        data_organization_in_effect(implementation)
+        or _instance_component(implementation, "_data_organization") is not None
+    ):
+        validate_source(implementation)
+        return
+    for component in _organization_components(implementation):
+        if (
+            isinstance(component, NativeDatagenMixin)
+            and _instance_component(component, "_data_organization_config") is not None
+        ):
+            component.validate_native_organization()
 
 
 def bind_default_datagen_backend(benchmark: Any, benchmark_key: str) -> None:
