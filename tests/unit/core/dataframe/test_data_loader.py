@@ -1161,6 +1161,118 @@ class TestPreparedCacheSourceDigests:
         convert.assert_not_called()
         assert second == first
 
+    @staticmethod
+    def _mixed_sources(root, region="AFRICA", nation="ALGERIA"):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        root.mkdir(exist_ok=True)
+        text = root / "region.tbl"
+        text.write_text(f"1|{region}|c|\n", encoding="utf-8")
+        columnar = root / "nation.parquet"
+        pq.write_table(pa.table({"n_name": [nation]}), columnar)
+        tables = {"region": [text], "nation": [columnar]}
+        _write_source_manifest(root, tables)
+        return tables
+
+    @pytest.mark.parametrize("order", [("region", "nation"), ("nation", "region")])
+    def test_mixed_text_and_parquet_sources_reuse_cache(self, tmp_path, order):
+        sources = self._mixed_sources(tmp_path)
+        tables = {name: sources[name] for name in order}
+        loader = DataFrameDataLoader(platform="datafusion-df", cache_dir=tmp_path / "cache")
+        first = loader.prepare_benchmark_data(self._benchmark(tables), 0.01, data_dir=tmp_path)
+        with patch.object(loader, "_convert_data") as convert:
+            second = loader.prepare_benchmark_data(self._benchmark(tables), 0.01, data_dir=tmp_path)
+        convert.assert_not_called()
+        assert second == first
+        assert second["nation"] == tables["nation"][0]
+
+    @pytest.mark.parametrize("changed", [{"region": "ASIA"}, {"nation": "BRAZIL"}])
+    def test_mixed_sources_reconvert_when_a_source_changes(self, tmp_path, changed):
+        import pyarrow.parquet as pq
+
+        tables = self._mixed_sources(tmp_path)
+        loader = DataFrameDataLoader(platform="datafusion-df", cache_dir=tmp_path / "cache")
+        loader.prepare_benchmark_data(self._benchmark(tables), 0.01, data_dir=tmp_path)
+
+        tables = self._mixed_sources(tmp_path, **changed)
+        with patch.object(loader, "_convert_data", wraps=loader._convert_data) as convert:
+            second = loader.prepare_benchmark_data(self._benchmark(tables), 0.01, data_dir=tmp_path)
+        convert.assert_called_once()
+        expected = {"region": "AFRICA", "nation": "ALGERIA", **changed}
+        assert pq.read_table(second["region"])["r_name"].to_pylist() == [expected["region"]]
+        assert pq.read_table(second["nation"])["n_name"].to_pylist() == [expected["nation"]]
+
+    def test_mixed_sources_cache_does_not_serve_parquet_from_another_directory(self, tmp_path):
+        cache_dir = tmp_path / "cache"
+        loader = DataFrameDataLoader(platform="datafusion-df", cache_dir=cache_dir)
+        original = self._mixed_sources(tmp_path / "original")
+        loader.prepare_benchmark_data(self._benchmark(original), 0.01, data_dir=tmp_path / "original")
+
+        copy = self._mixed_sources(tmp_path / "copy")
+        prepared = loader.prepare_benchmark_data(self._benchmark(copy), 0.01, data_dir=tmp_path / "copy")
+
+        assert prepared["nation"] == copy["nation"][0]
+
+    @staticmethod
+    def _load_orders_and_region(platform, root, order, parquet_region):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        from benchbox.core.schemas import BenchmarkConfig
+        from benchbox.platforms.dataframe.benchmark_mixin import DataFrameRunOptions
+        from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
+        from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+        from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+        from benchbox.tpch import TPCH
+
+        root.mkdir()
+        sources = {"orders": root / "orders.tbl", "region": root / "region.tbl"}
+        sources["orders"].write_text(
+            "1|2|O|173665.47|1996-01-02|5-LOW|Clerk#1|0|x |\n2|3|F|0.10|1996-12-01|1-URGENT|Clerk#2|0||\n",
+            encoding="utf-8",
+        )
+        if parquet_region:
+            sources["region"] = root / "region.parquet"
+            columns = {"r_regionkey": pa.array([0], pa.int64()), "r_name": ["AFRICA"], "r_comment": ["c"]}
+            pq.write_table(pa.table(columns), sources["region"])
+        else:
+            sources["region"].write_text("0|AFRICA|c|\n", encoding="utf-8")
+        tables = {name: [sources[name]] for name in order}
+        _write_source_manifest(root, tables)
+
+        benchmark = TPCH(scale_factor=0.01, output_dir=root)
+        benchmark._impl.tables = tables
+        adapter_class = {
+            "polars": PolarsDataFrameAdapter,
+            "pandas": PandasDataFrameAdapter,
+            "datafusion": DataFusionDataFrameAdapter,
+        }[platform]
+        adapter = adapter_class()
+        context = adapter.create_context()
+        adapter._load_data_phase(
+            context,
+            BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01),
+            benchmark,
+            root,
+            DataFrameRunOptions(cache_dir=root / "cache"),
+        )
+
+        orders = context.get_table("orders")
+        native = getattr(orders, "native", orders)
+        if platform == "pandas":
+            return dict(native.dtypes.astype(str)), native.astype(object).values.tolist()
+        arrow = native.collect().to_arrow() if platform == "polars" else native.to_arrow_table()
+        return arrow.schema, arrow.to_pylist()
+
+    @pytest.mark.parametrize("platform", ["polars", "pandas", "datafusion"])
+    @pytest.mark.parametrize("order", [("region", "orders"), ("orders", "region")])
+    def test_text_table_loads_the_same_beside_a_parquet_table_in_any_order(self, tmp_path, platform, order):
+        expected = self._load_orders_and_region(platform, tmp_path / "text", order, parquet_region=False)
+        mixed = self._load_orders_and_region(platform, tmp_path / "mixed", order, parquet_region=True)
+
+        assert mixed == expected
+
     def test_manifest_without_digests_never_reuses_cache(self, tmp_path):
         source = tmp_path / "region.tbl"
         source.write_text("1|AFRICA|c|\n", encoding="utf-8")

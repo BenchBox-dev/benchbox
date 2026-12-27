@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "NYC Taxi and FlightData runs that fall back to synthetic data (allow_synthetic_fallback=true) now reuse that data on later runs instead of retrying the download and generating it again."
+    }
+  ]
+}

@@ -41,6 +41,7 @@ DOMAIN_JOBS = [
     "integration",
     "parity",
     "sqlglot-generator",
+    "oldest-table-readers",
     "mirror-questdb",
     "mirror-postgres17",
     "mirror-tpcdi",
