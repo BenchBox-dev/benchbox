@@ -11,7 +11,7 @@ from benchbox.core.platform_config import get_platform_config
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.platforms.base.models import DatabaseValidationResult
 
-pytestmark = [pytest.mark.fast, pytest.mark.unit]
+pytestmark = [pytest.mark.medium, pytest.mark.unit]
 
 DROPPING = ("trino", "presto", "starrocks", "redshift")
 PLATFORMS = (*DROPPING, "databricks", "firebolt")
