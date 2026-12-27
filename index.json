@@ -70295,15 +70295,10 @@
       "title": "TPC-DI on StarRocks and Doris: publishing by table swap hides a table from another session for a moment"
     },
     "tpcdi-stream-load-malformed-values-20261224": {
-      "claim": {
-        "expires_at": "2026-12-28T20:02:12Z",
-        "generation": "b93ba18a05f04b3ba22e8db2024097ef",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI on StarRocks and Doris: make a malformed input value fail the load"
     },
     "tpcdi-subscale-test-scales-20261201": {
