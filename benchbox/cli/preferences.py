@@ -60,7 +60,6 @@ def save_last_run_config(
     iterations: Optional[int] = None,
     non_replayable_options: Optional[list[str]] = None,
     output: Optional[str] = None,
-    table_codec: Optional[str] = None,
     additional_options: Optional[dict[str, Any]] = None,
 ) -> None:
     config = {
@@ -73,7 +72,6 @@ def save_last_run_config(
         "compress_data": compress_data,
         "compression_type": compression_type,
         "compression_level": compression_level,
-        "table_codec": table_codec,
         "test_execution_type": test_execution_type,
         "queries": queries,
         "mode": mode,

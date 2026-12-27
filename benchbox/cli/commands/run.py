@@ -1479,10 +1479,9 @@ def _direct_handle_result(
             mode=getattr(s, "resolved_mode", None),
             seed=s.seed,
             iterations=s.resolved_run_plan.iterations,
-            table_codec=s.resolved_run_plan.requested_table_codec,
             non_replayable_options=list(s.resolved_run_plan.non_replayable_options),
             output=s.output,
-            additional_options={"table_mode": s.table_mode},
+            additional_options={"table_mode": s.table_mode, "table_codec": s.resolved_run_plan.requested_table_codec},
         )
         if result_cli_failure_reason(result):
             s.ctx.exit(1)
@@ -1683,10 +1682,9 @@ def _data_or_load_handle_result(
             mode=getattr(s, "resolved_mode", None),
             seed=s.seed,
             iterations=s.resolved_run_plan.iterations,
-            table_codec=s.resolved_run_plan.requested_table_codec,
             non_replayable_options=list(s.resolved_run_plan.non_replayable_options),
             output=s.output,
-            additional_options={"table_mode": s.table_mode},
+            additional_options={"table_mode": s.table_mode, "table_codec": s.resolved_run_plan.requested_table_codec},
         )
     else:
         _emit_load_failure_marker(result)

@@ -535,7 +535,7 @@ class TestCLIDataLoadModes:
         config = mocks["orchestrator"].return_value.execute_benchmark.call_args.args[0]
         assert config.options["data_organization"].get("compression") == codec
         assert result.output.count("did not record the table codec") == int(noted)
-        assert mocks["save_last_run"].call_args.kwargs["table_codec"] == (codec or None)
+        assert mocks["save_last_run"].call_args.kwargs["additional_options"]["table_codec"] == (codec or None)
 
     def test_quick_restart_saved_power_iterations_reach_execution_config(self):
         saved = {

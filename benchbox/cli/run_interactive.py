@@ -845,10 +845,9 @@ def _interactive_handle_result(s: types.SimpleNamespace, result: Any, orchestrat
             mode=getattr(s, "resolved_mode", None),
             seed=s.seed,
             iterations=s.resolved_run_plan.iterations,
-            table_codec=s.resolved_run_plan.requested_table_codec,
             non_replayable_options=list(s.resolved_run_plan.non_replayable_options),
             output=s.output,
-            additional_options={"table_mode": s.table_mode},
+            additional_options={"table_mode": s.table_mode, "table_codec": s.resolved_run_plan.requested_table_codec},
         )
     else:
         _emit_load_failure_marker(result)

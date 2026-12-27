@@ -84,7 +84,6 @@ def test_convert_data_prunes_untracked_cache_leaf_files(tmp_path: Path) -> None:
             benchmark_name="tpcds",
             scale_factor=1.0,
             source_files={"store_sales": [source_file]},
-            source_format=DataFormat.CSV,
             target_format=DataFormat.PARQUET,
             source_hash="abc123",
             table_metadata_hints={},
