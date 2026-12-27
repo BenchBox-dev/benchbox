@@ -4002,23 +4002,29 @@ def _validate_manifest_hash(manifest_path: Path, bundle_dir: Path, vr: Validatio
 
 
 def changed_companion_rejections(changed_paths: list[str]) -> list[str]:
+    bound_suffixes = (".plans.json", ".tuning.json", ".applied.json")
     rejections: list[str] = []
     for changed in changed_paths:
-        suffix = next((suffix for suffix in COMPANION_SUFFIXES if changed.endswith(suffix)), None)
+        suffixes = (*COMPANION_SUFFIXES, SUBMISSION_MANIFEST_SUFFIX)
+        suffix = next((suffix for suffix in suffixes if changed.endswith(suffix)), None)
         if suffix is None:
             continue
-        companion = Path(changed)
-        owner = companion.with_name(f"{companion.name[: -len(suffix)]}.json")
+        path = Path(changed)
+        owner = path.with_name(f"{path.name[: -len(suffix)]}.json")
         if not owner.is_file():
             continue
         manifest_path = _find_manifest_path(owner)
         result = ValidationResult(str(owner))
         if manifest_path is not None:
             _validate_manifest_hash(manifest_path, owner.parent, result)
-        if suffix == ".plans.json" and companion.is_file() and not result.errors:
+        if not result.errors:
             manifest = {} if manifest_path is None else json.loads(manifest_path.read_text(encoding="utf-8"))
-            if companion.name not in (manifest.get("companion_hashes") or {}):
-                result.error(f"no manifest records the hash of {companion.name}")
+            recorded = manifest.get("companion_hashes") or {}
+            for bound in bound_suffixes:
+                companion = owner.with_name(f"{owner.stem}{bound}")
+                if suffix in (bound, SUBMISSION_MANIFEST_SUFFIX) and companion.is_file():
+                    if companion.name not in recorded:
+                        result.error(f"no manifest records the hash of {companion.name}")
         rejections.extend(f"{changed}: {error}" for error in result.errors)
     return rejections
 

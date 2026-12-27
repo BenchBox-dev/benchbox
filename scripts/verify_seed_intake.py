@@ -486,7 +486,7 @@ def _check_scanned_tables(benchmark: str, platform: str, payload: dict[str, Any]
         if table := node.get("table_name"):
             named.add(table.rpartition(".")[2].strip('"`').lower())
         pending.extend(node.get("children", []))
-    if (missing := expected - named) and (not payload.get("errors") or not expected & named):
+    if missing := expected - named:
         raise Refusal(f"captured plans name no scan of expected base tables: {', '.join(sorted(missing))}")
 
 
