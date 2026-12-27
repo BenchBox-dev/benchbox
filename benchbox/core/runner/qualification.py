@@ -134,6 +134,52 @@ def _qualify(
     return dataclasses.replace(receipt, generator={**receipt.generator, "data": generator.data}).to_dict()
 
 
+def _path_present(path: Path) -> bool:
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def _reason_to_keep(adapter: Any, connection_config: Mapping[str, Any], *, loaded: bool) -> str | None:
+    from benchbox.platforms.base.validation import DatabaseValidator
+
+    if not loaded:
+        try:
+            marked = adapter.may_delete_database(**connection_config)
+        except Exception as exc:
+            return f"its BenchBox marker could not be read ({exc})"
+        if not marked:
+            return "it has no BenchBox marker, so BenchBox cannot tell that it made this database"
+    try:
+        foreign = DatabaseValidator(adapter, dict(connection_config)).find_unrelated_tables()
+    except Exception as exc:
+        adapter.logger.debug(f"Could not list the objects in the qualification database: {exc}")
+        return None
+    if not foreign:
+        return None
+    shown = ", ".join(foreign[:10]) + (f" and {len(foreign) - 10} more" if len(foreign) > 10 else "")
+    return f"it holds objects that do not belong to this benchmark ({shown})"
+
+
+def _drop_server_database(
+    adapter: Any, name: str, connection_config: Mapping[str, Any], *, loaded: bool, failure: BaseException | None
+) -> None:
+    reason = _reason_to_keep(adapter, connection_config, loaded=loaded)
+    if reason is None:
+        adapter.drop_database(**connection_config)
+        return
+    hint = getattr(adapter, "manual_drop_hint", None)
+    remedy = hint or "Check what it holds and remove it with the platform's own tools"
+    message = f"The qualification database {name!r} was not dropped: {reason}. {remedy}, then qualify again."
+    if failure is None:
+        raise RuntimeError(message)
+    if isinstance(failure, Exception):
+        raise RuntimeError(f"{failure} {message}") from failure
+    failure.add_note(message)
+
+
 def qualify_sql(
     *,
     benchmark_id: str,
@@ -164,11 +210,12 @@ def qualify_sql(
         raise RuntimeError("The local qualification database path is not isolated")
     if wal is not None and (wal.exists() or wal.is_symlink()):
         raise RuntimeError("The local qualification database write-ahead log already exists")
-    if adapter.check_database_exists(**connection_config):
+    if (path is not None and _path_present(path)) or adapter.check_database_exists(**connection_config):
         raise RuntimeError(f"Qualification database {database['name']!r} already exists")
+    generator = require_run_generator_data(benchmark, Path(benchmark.output_dir), benchmark_id)
     connection = None
+    failure = None
     try:
-        generator = require_run_generator_data(benchmark, Path(benchmark.output_dir), benchmark_id)
         connection = adapter.open_loaded_database(benchmark, **connection_config)
         return _qualify(
             benchmark_id,
@@ -178,6 +225,9 @@ def qualify_sql(
             {"execution": "sql"},
             generator,
         )
+    except BaseException as exc:
+        failure = exc
+        raise
     finally:
         try:
             if connection is not None:
@@ -191,7 +241,9 @@ def qualify_sql(
                 if wal is not None:
                     wal.unlink(missing_ok=True)
             elif identity is not None and adapter.check_database_exists(**connection_config):
-                adapter.drop_database(**connection_config)
+                _drop_server_database(
+                    adapter, database["name"], connection_config, loaded=connection is not None, failure=failure
+                )
 
 
 def dataframe_runners(

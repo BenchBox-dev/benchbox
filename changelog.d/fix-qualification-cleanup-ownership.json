@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed the cleanup after qualification so it cannot delete a database file or directory that existed before the run. A server qualification database is now kept, and the error names it, if it holds objects that do not belong to the benchmark, or if the load failed and it has no BenchBox marker. Remove such a database yourself before the next qualification."
+    }
+  ]
+}
