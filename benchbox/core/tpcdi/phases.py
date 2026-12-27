@@ -34,6 +34,9 @@ POWER_WITHOUT_INITIALIZATION_MESSAGE = (
 )
 
 LATEST_BATCH_SQL = "SELECT coalesce(max(BatchID), 0) FROM DImessages"
+BATCH_STATE_SQL = (
+    "SELECT coalesce(max(BatchID), 0), coalesce(max(CASE WHEN MessageType = 'PCR' THEN BatchID END), 0) FROM DImessages"
+)
 COMPLETION_RECORD_SQL = (
     "SELECT max(MessageDateAndTime) FROM DImessages WHERE MessageType = 'PCR' AND BatchID = $batch_id"
 )
@@ -66,12 +69,11 @@ def latest_batch(connection: Any, runtime: TPCDIRuntime | None = None) -> int:
 
 def require_previous_batch(connection: Any, name: str, batch_id: int, runtime: TPCDIRuntime | None = None) -> None:
     previous = batch_id - 1
-    latest = latest_batch(connection, runtime)
-    completed = execute_sql(connection, COMPLETION_RECORD_SQL, runtime, {"batch_id": previous}).fetchone()[0]
-    if latest != previous or completed is None:
+    latest, completed = execute_sql(connection, BATCH_STATE_SQL, runtime).fetchone()
+    if latest != previous or completed != previous:
         raise PhaseOrderError(
             f"The {name} phase needs the completion record of BatchID {previous} as the latest in DImessages; "
-            f"the latest is {latest} and that record is {'missing' if completed is None else 'present'}"
+            f"the latest is {latest} and the latest completed is {completed}"
         )
 
 

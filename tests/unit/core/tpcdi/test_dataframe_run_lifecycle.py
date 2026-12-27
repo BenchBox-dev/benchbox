@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from unittest.mock import Mock
 
 import pytest
 
@@ -79,3 +80,23 @@ def test_a_failed_run_start_leaves_no_files_and_no_environment(monkeypatch, tmp_
     assert not root.exists()
     assert os.environ[SETTING] == "before"
     assert connection.closed is (step == "FamilyRun")
+
+
+@pytest.mark.parametrize("failing", ["begin_dataframe_run", "PowerRun", "close"])
+def test_the_input_layout_is_released_when_a_run_fails_to_start_or_close(monkeypatch, tmp_path, failing):
+    benchmark = Mock()
+    benchmark.config.warehouse_dir = str(tmp_path)
+    run = Mock()
+    run.initialize.side_effect = RuntimeError("injected")
+    monkeypatch.setattr(power, "require_dependencies", lambda: None)
+    monkeypatch.setattr(power, "tpcdi_runtime", lambda _adapter: Mock())
+    monkeypatch.setattr(power, "PowerRun", fail if failing == "PowerRun" else lambda *_: run)
+    if failing == "begin_dataframe_run":
+        benchmark.begin_dataframe_run.side_effect = RuntimeError("injected")
+    if failing == "close":
+        run.close.side_effect = RuntimeError("injected")
+
+    with pytest.raises(RuntimeError, match="injected"):
+        power.execute_dataframe_power_test(benchmark, object(), None)
+
+    benchmark.release_input_layout.assert_called_once_with()

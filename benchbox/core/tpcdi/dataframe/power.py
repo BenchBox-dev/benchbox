@@ -105,31 +105,33 @@ class PowerRun:
 def execute_dataframe_power_test(benchmark: Any, adapter: Any, ctx: FamilyContext) -> list[dict[str, Any]]:
     require_dependencies()
     runtime = tpcdi_runtime(adapter)
-    benchmark.begin_dataframe_run(runtime.profile)
-    staging_dir = benchmark.etl_source_dir
-    run = PowerRun(
-        ctx, staging_dir, Path(benchmark.config.warehouse_dir) / DELTA_DIRECTORY, runtime.hooks.harness_settings()
-    )
     try:
-        initialization = run.initialize()
-        rows = run_timed_phases(
-            benchmark,
-            initialization,
-            {},
-            console=quiet_console,
-            historical=run.historical,
-            incremental=run.incremental,
-            visibility=lambda: VisibilityRunner(run.session.visibility_session(), run.runtime),
+        benchmark.begin_dataframe_run(runtime.profile)
+        staging_dir = benchmark.etl_source_dir
+        run = PowerRun(
+            ctx, staging_dir, Path(benchmark.config.warehouse_dir) / DELTA_DIRECTORY, runtime.hooks.harness_settings()
         )
-        benchmark.finish_power_test(
-            run.session.connection,
-            audit_runtime=run.runtime,
-            export_runtime=TPCDIRuntime(runtime.profile, ExportHooks(runtime.profile.platform, run.session)),
-            audit_engine=TPCDI_AUDIT_ROLE_EXPORT,
-            row_count=run.session.row_count,
-            tables=tuple(CORE_TABLES),
-        )
-        return rows
+        try:
+            initialization = run.initialize()
+            rows = run_timed_phases(
+                benchmark,
+                initialization,
+                {},
+                console=quiet_console,
+                historical=run.historical,
+                incremental=run.incremental,
+                visibility=lambda: VisibilityRunner(run.session.visibility_session(), run.runtime),
+            )
+            benchmark.finish_power_test(
+                run.session.connection,
+                audit_runtime=run.runtime,
+                export_runtime=TPCDIRuntime(runtime.profile, ExportHooks(runtime.profile.platform, run.session)),
+                audit_engine=TPCDI_AUDIT_ROLE_EXPORT,
+                row_count=run.session.row_count,
+                tables=tuple(CORE_TABLES),
+            )
+            return rows
+        finally:
+            run.close()
     finally:
-        run.close()
         benchmark.release_input_layout()
