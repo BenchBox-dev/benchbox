@@ -21,6 +21,7 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment if users see the change, required CI and hosted review."
   ],
+  "closing_note": "Merged #5469 at 081ee46d6854f09a9008acacd07e7e56ed63cd30. SHIP on 2049454930 with required checks and fast-duration passing. The same tuning rule now supplies warnings in CLI and platform reports without changing the regression gate. The pg_duckdb script compares measured pairs and refuses an empty overlap. Verified 271 targeted tests plus the changelog, lint, format, duplicate and comment checks.",
   "context": "Finding F13 and part of F14 of the external Vector Search review (vector-search-adversarial-review-20261226), checked by the implementing session. Gap 1 was confirmed with a probe, gap 2 by reading the code. The encoding half of F14 was fixed with the vector width change (PR #5444). The code was still the same on develop 07cd1c13fe on 2026-12-27. It is not one of the fixes the owner is holding 0.6.1 for.\n\nPR #5469 at 2049454930. Checked 678 retained untuned results (2,271 same benchmark/scale/platform pairs; none retroactively warn). The pg_duckdb script presents PlatformComparison rankings and now prints its warnings. A query needs timings on both platforms to enter those metrics. 271 targeted tests passed, including either missing side and no shared timings. Await hosted verdict, CI and merge.",
   "description": "Gap 1: check_tuning_compatibility returns 'same' when both runs are in notuning mode and one of them has no usable record of its applied statements, for example because it reused a database or failed. A probe with recorded statements on one side and a reused run on the other gave 'same'. 'Unknown' would be accurate.\n\nGap 2: PlatformComparison in benchbox/core/analysis/comparison.py separates queries whose workload changed, but has no tuning check. Code that uses it directly gets no warning that benchbox compare would give.\n\nCode: benchbox/core/results/tuning_compatibility.py, benchbox/core/analysis/comparison.py.\n\nOutcome: both routes give the same tuning verdict, and missing evidence is never reported as equal.",
   "sessions": [
@@ -90,6 +91,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ee7830b2b0344307b1604cafcfabfcc5",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-27T17:17:38Z",
+      "client": "omp-coding-agent",
+      "generation": "bdf4f975c01145c381d00a388baed04a",
+      "op": "finish",
+      "op_id": "31ed2ffe46314e3b8f8797bcf595d802",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
