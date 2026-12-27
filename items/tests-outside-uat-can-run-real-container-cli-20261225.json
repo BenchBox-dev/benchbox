@@ -9,7 +9,7 @@
     "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off. Close with a merged PR, required CI and hosted review."
   ],
-  "context": "Incident record: identify-container-volume-mcp-local-state-20261201 and the closing note of velox-local-mocker-bring-up-amd64-20261223.",
+  "context": "Incident record: identify-container-volume-mcp-local-state-20261201 and the closing note of velox-local-mocker-bring-up-amd64-20261223.\n\n2026-12-27: the external review (finding F1) confirmed this gap and asked for containment outside Python. That was not accepted: no test was found that starts a container command by an absolute path outside the patched runner, so extending the existing fixture is enough. If the decision gate finds one, stop and ask the owner. Related: uat-container-cleanup-switches-and-max-20261227 protects the cleanup command itself. Neither replaces the other. Do this one early: it prevents a repeat of real data loss.",
   "description": "Problem: on 2026-12-24 a unit test whose fake was bypassed by unfinished code ran real cleanup commands and deleted a volume, a network, the image builder and all images on the owner's Mac. PR #5333 added an automatic fixture, refuse_real_container_commands in tests/uat/conftest.py. It covers tests/uat only.\n\ntests/unit/test_heavy_choke_points.py also calls the UAT container code (tests/uat/docker_assets.py) and relies on replacing run_docker_command. If a later change launches commands another way, that fake is bypassed in the same manner, with no guard behind it. No such run has been observed.\n\nOutcome: an ordinary test cannot start docker, mocker or container anywhere in the suite.",
   "links": [
     "tests/uat/conftest.py",
@@ -25,6 +25,14 @@
       "op": "create",
       "op_id": "81b6417a99e916dbf1306358a52951de",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2fa596fbf18b3969b8e05d3e",
+      "at": "2026-12-27T14:25:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9fa914cb83324bb283a69349a04f3db7",
+      "session_id": "e3502c05b00c403ead73cb12eb2a6600"
     }
   ]
 }
