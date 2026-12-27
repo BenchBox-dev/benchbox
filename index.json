@@ -70281,7 +70281,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Diagnose a StarRocks TPC-DI read showing new row count and old batch ID"
     },
     "tpcdi-starrocks-reader-saw-missing-table-during-swap-20261225": {
