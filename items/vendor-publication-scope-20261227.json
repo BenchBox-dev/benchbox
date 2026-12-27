@@ -1,0 +1,27 @@
+{
+  "acceptance": [
+    "Inventory registered platforms and aliases and run an exhaustive parity test; an unclassified managed addition, missing route or ambiguous conflicting agreement cannot fall through. Show local and embedded engines still work. Test Firebolt Core vs Cloud and ClickHouse Local vs Cloud.",
+    "Exercise Google direct, reseller, Dataproc; direct vs Azure Databricks; Snowflake and Snowpark Connect; AWS Athena, Redshift, EMR and Glue. Include negative controls for Fabric/Synapse, SingleStore competitive-use consent, Firebolt monitoring restrictions, Onehouse, Starburst, InfluxDB, Tiger Data and Databend Cloud; review remaining managed routes, do not silently approve them.",
+    "Store rule provenance: clause, applicable service/tier and route, URL, read date, unresolved issues and owner. Review before each minor release, terms change and first unsettled submission. Missing or conflicting rights go to the owner, not an inferred email."
+  ],
+  "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: approve default refusal for unreviewed managed routes and an explicit route selector? An unknown route is not proof a standard direct contract applies.",
+  "description": "Extend the platform manifest and standalone validator with the approved service classifications. A single product name does not identify a contract. Separate local/self-managed, reviewed managed route and held/unreviewed. Do not add a runtime dependency or second inconsistent registry. Require positive evidence before relaxing D5. Keep previously published historical handling stable until the migration is proven.",
+  "links": [
+    "benchbox/core/platform_manifest.py",
+    "benchbox/validation/bundle.py",
+    "docs/internal/results-vendor-publication-terms.md",
+    "https://www.microsoft.com/licensing/terms/product/ForOnlineServices/all",
+    "https://www.singlestore.com/assets/contracts/singlestore-master-services-agreement.pdf",
+    "https://www.firebolt.io/legal/master-subscription-agreement"
+  ],
+  "sessions": [
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:15:14Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "40eb14fbf86940df8a3305183cd2dd54",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    }
+  ]
+}

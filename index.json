@@ -74934,6 +74934,15 @@
       "status": "blocked",
       "title": "Decide which benchmark disclosures BenchBox requires and who may publish"
     },
+    "vendor-publication-scope-20261227": {
+      "claim": null,
+      "needs": [
+        "vendor-publication-decisions-20261227"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Classify managed platforms, aliases and purchasing routes before result publication"
+    },
     "vendor-terms-unread-sources-20261117": {
       "claim": null,
       "needs": [],
