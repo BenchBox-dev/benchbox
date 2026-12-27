@@ -57178,18 +57178,13 @@
       "title": "Correct sampling guide claims about accuracy, timing and BigQuery exposure"
     },
     "read-primitives-sampling-live-databricks": {
-      "claim": {
-        "expires_at": "2026-12-28T14:26:23Z",
-        "generation": "d86faf3d7a3443d3b38593355b9e942c",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c"
-      },
+      "claim": null,
       "needs": [
         "read-primitives-ordered-topn-platforms",
         "read-primitives-scan-evidence"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Run LIMIT, top-N and sampling live on Databricks"
     },
     "read-primitives-sampling-live-snowflake": {

@@ -13,6 +13,7 @@
     "The sampling_live volume is deleted and a listing confirms it is gone. The existing schema workspace.tpch_sf1_notuning_noconstraints, which the run reused, is kept and unchanged.",
     "A benchbox-site PR into next moves Databricks to the platforms run live in the sentence under 'Platform support' in docs/benchmarks/sampling.md, with no figures, and is merged with ci green. No other page states live status today; search again before editing. If changelog.d/read-primitives-ordered-topn.json is still on develop, a core PR corrects its 'not verified live' sentence for this platform; if it is already compiled into a release, leave the published changelog alone."
   ],
+  "closing_note": "PASS on a live Databricks SQL warehouse, 2026-12-27.\n- Gates: the owner started the warehouse; it answered queries. The sampling_live volume did not exist beforehand. Plan type could not be read through the API; usage history shows serverless use only and no clusters, and the owner directed the run.\n- Run at core commit 07cd1c13fe: all six supported sampling queries succeeded at scale 1 with the result cache off, one warm-up and three measured iterations each. Rows read for sampling_full_scan equal the platform's query history.\n- The run reused the existing schema workspace.tpch_sf1_notuning_noconstraints, so the load phase was not exercised. That schema was kept; the run sent no write statements.\n- Defect found: BenchBox accepted provisional Query History records and lost scan evidence. Reproduced with failing offline tests, fixed in BenchBox PR 5462 (4a9733120c). A second live run on the fixed code passed, and every execution reported rows read.\n- Changelog corrected in BenchBox PR 5461 (43f890fb7d). Guide updated in benchbox-site PR 542 into next (51709a33).\n- Cleanup: the empty sampling_live volume was deleted and is absent from the listing. Result files stay local; no figures were published.",
   "context": "2026-12-27: the owner started the warehouse. It is RUNNING and answers a SELECT. The target schema and the sampling_live volume are absent. Tested core commit: 07cd1c13fe.\n\n2026-12-27 correction: Read Primitives uses the TPC-H tables, so the run did not create readprimitives_sf1_notuning_noconstraints. It reused the owner's existing schema workspace.tpch_sf1_notuning_noconstraints. NEVER delete that schema. Query history shows only SELECT, USE, SET and SHOW statements from the run, so nothing in it changed. The load phase was therefore not exercised.\n2026-12-27 result: PASS at core commit 07cd1c13fe. All six queries succeeded with the cache off and three measured iterations each; sampling_full_scan rows read equal query history. The empty sampling_live volume was deleted and is gone from the listing.\n2026-12-27 defect: BenchBox accepted provisional Query History records, so most executions lacked scan evidence. Fix on branch fix/databricks-final-query-metrics, reproduced first with failing offline tests. Guide: benchbox-site PR 542. Changelog correction: branch docs/databricks-sampling-live-status.",
   "decisions": [
     {
@@ -90,6 +91,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4c0279e21da34faeb96ac869907e7473",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T15:08:35Z",
+      "client": "omp-coding-agent",
+      "generation": "d86faf3d7a3443d3b38593355b9e942c",
+      "op": "finish",
+      "op_id": "e1ea287a9cbd465893253e626f9301d6",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
