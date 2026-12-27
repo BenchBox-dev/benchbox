@@ -729,3 +729,8 @@ def test_create_refuses_an_upload_folder_that_has_no_manifest(creating, tmp_path
         adapter.create_external_tables(Orders({"orders": [_parquet(tmp_path / "b", 23)]}), session, tmp_path)
 
     assert (session.catalog, len(creating.s3.uploaded)) == (catalog, uploads)
+
+
+def test_bare_text_gets_the_length_redshift_reports_for_it():
+    assert RedshiftAdapter._map_external_column_type("VARCHAR") == "VARCHAR(256)"
+    assert RedshiftAdapter._map_external_column_type("VARCHAR(25)") == "VARCHAR(25)"

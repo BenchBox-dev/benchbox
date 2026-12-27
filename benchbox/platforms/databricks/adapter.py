@@ -1373,6 +1373,8 @@ class DatabricksAdapter(PlatformAdapter):
         uc_volume_path: str,
         data_dir: Path,
         force_upload: bool = False,
+        *,
+        plan_only: bool = False,
     ) -> dict[str, str]:
         try:
             from databricks.sdk import WorkspaceClient
@@ -1381,9 +1383,8 @@ class DatabricksAdapter(PlatformAdapter):
                 get_package_install_message("databricks-sdk", "databricks-sdk required for UC Volume uploads.")
             ) from None
 
-        workspace = WorkspaceClient(
-            host=f"https://{self.server_hostname}",
-            token=self.access_token,
+        workspace = (
+            None if plan_only else WorkspaceClient(host=f"https://{self.server_hostname}", token=self.access_token)
         )
 
         volume_path = uc_volume_path.replace("dbfs:", "")
@@ -1412,7 +1413,7 @@ class DatabricksAdapter(PlatformAdapter):
             if result is not None:
                 uploaded_files[table_name] = result
 
-        if manifest_path.exists():
+        if workspace is not None and manifest_path.exists():
             try:
                 self._upload_manifest_to_uc_volume(manifest_path, uc_volume_path, workspace)
             except Exception as e:
@@ -1668,6 +1669,8 @@ class DatabricksAdapter(PlatformAdapter):
     ) -> None:
         if remote_paths is not None and len(remote_paths) != len(chunk_files):
             raise ValueError("remote_paths length must match chunk_files length")
+        if workspace is None:
+            return
 
         for index, chunk_file in enumerate(chunk_files):
             if not chunk_file.exists():
@@ -1704,6 +1707,8 @@ class DatabricksAdapter(PlatformAdapter):
 
         target_relative = remote_path or local_path.name
         target_path = self._join_uri_path(volume_path, target_relative)
+        if workspace is None:
+            return f"dbfs:{target_path}"
         self.log_verbose(f"Uploading {local_path.name} ({single_file_size:,} bytes) to {target_path}")
 
         try:
@@ -1943,7 +1948,9 @@ class DatabricksAdapter(PlatformAdapter):
             )
         return stage_root
 
-    def _maybe_upload_to_uc_volume(self, data_files: dict, stage_root: str, data_dir: Path, connection: Any) -> dict:
+    def _maybe_upload_to_uc_volume(
+        self, data_files: dict, stage_root: str, data_dir: Path, connection: Any, *, plan_only: bool = False
+    ) -> dict:
         from benchbox.utils.cloud_storage import DatabricksPath
 
         data_is_local = isinstance(data_dir, DatabricksPath) or not self._is_cloud_uri(str(data_dir))
@@ -1956,8 +1963,9 @@ class DatabricksAdapter(PlatformAdapter):
             return len(parts) >= 5
 
         if data_is_local and stage_root.startswith("dbfs:/Volumes/") and _is_complete_uc_volume_path(stage_root):
-            self.log_verbose(f"Uploading local data to UC Volume: {stage_root}")
-            self._ensure_uc_volume_exists(stage_root, connection)
+            if not plan_only:
+                self.log_verbose(f"Uploading local data to UC Volume: {stage_root}")
+                self._ensure_uc_volume_exists(stage_root, connection)
             force_upload = getattr(self, "force_upload", False)
             original_files = dict(data_files)
             uploaded_files = self._upload_to_uc_volume(
@@ -1965,9 +1973,9 @@ class DatabricksAdapter(PlatformAdapter):
                 stage_root,
                 data_dir,
                 force_upload=force_upload,
+                plan_only=plan_only,
             )
             data_files = uploaded_files if uploaded_files else original_files
-            self.log_verbose("Upload to UC Volume completed")
 
         return data_files
 
@@ -2338,7 +2346,7 @@ class DatabricksAdapter(PlatformAdapter):
         cursor = connection.cursor()
         try:
             for name in (name for name, kind in kinds.items() if kind == EXTERNAL_TABLE):
-                cursor.execute(f"DESCRIBE TABLE EXTENDED {name.upper()}")
+                cursor.execute(f"DESCRIBE TABLE EXTENDED {self.catalog}.{self.schema}.{name.upper()}")
                 description = cursor.fetchall()
                 found[name] = ExternalDefinition(
                     self._comparable_uri(self._recorded_detail(description, "location")),
@@ -2385,6 +2393,17 @@ class DatabricksAdapter(PlatformAdapter):
                 f"this run, such as {unexpected[0]}. Remove them, or put the table's files in a separate folder."
             )
 
+    def _external_table_folders(
+        self, tables: Mapping[str, Any], stage_root: str
+    ) -> tuple[dict[str, str], dict[str, list[str]]]:
+        locations: dict[str, str] = {}
+        sources: dict[str, list[str]] = {}
+        for table_name, file_path in tables.items():
+            file_uri = self._resolve_file_uri_and_delimiter(file_path, stage_root)[0]
+            locations[table_name.lower()] = self._external_location_from_file_uri(file_uri)
+            sources[table_name.lower()] = self._expand_copy_sources(file_path, stage_root, file_uri)
+        return locations, sources
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -2399,22 +2418,19 @@ class DatabricksAdapter(PlatformAdapter):
             if not isinstance(data_source, DataSource):
                 data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
             stage_root = self._resolve_stage_root(data_dir)
-            data_source.tables = self._maybe_upload_to_uc_volume(data_source.tables, stage_root, data_dir, connection)
-
-            cursor.execute(f"USE CATALOG {self.catalog}")
-            cursor.execute(f"USE SCHEMA {self.schema}")
+            planned = self._maybe_upload_to_uc_volume(
+                data_source.tables, stage_root, data_dir, connection, plan_only=True
+            )
             self.record_external_format("parquet")
-            self.refuse_to_replace_real_tables(connection, data_source.tables)
-
-            locations: dict[str, str] = {}
-            sources: dict[str, list[str]] = {}
-            for table_name, file_path in data_source.tables.items():
-                file_uri = self._resolve_file_uri_and_delimiter(file_path, stage_root)[0]
-                locations[table_name.lower()] = self._external_location_from_file_uri(file_uri)
-                sources[table_name.lower()] = self._expand_copy_sources(file_path, stage_root, file_uri)
+            self.refuse_to_replace_tables_or_views(connection, planned)
+            locations, _ = self._external_table_folders(planned, stage_root)
             self._refuse_overlapping_folders(locations)
             actions = self._plan_external_locations(connection, benchmark, locations)
 
+            data_source.tables = self._maybe_upload_to_uc_volume(data_source.tables, stage_root, data_dir, connection)
+            locations, sources = self._external_table_folders(data_source.tables, stage_root)
+            cursor.execute(f"USE CATALOG {self.catalog}")
+            cursor.execute(f"USE SCHEMA {self.schema}")
             for table_name_lower, location in locations.items():
                 table_name_upper = table_name_lower.upper()
                 created = actions[table_name_lower] != KEEP

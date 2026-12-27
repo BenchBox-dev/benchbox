@@ -497,7 +497,7 @@ class TestBigQueryAdapter:
         assert isinstance(load_time, float)
         assert per_table_timings is None
         query_sql = str(mock_connection.query.call_args[0][0])
-        assert "CREATE OR REPLACE EXTERNAL TABLE `test-project.test_dataset.LINEITEM`" in query_sql
+        assert "CREATE EXTERNAL TABLE `test-project.test_dataset.LINEITEM`" in query_sql
         assert "format = 'PARQUET'" in query_sql
         assert "gs://benchbox-bucket/benchbox-data/lineitem/lineitem.parquet" in query_sql
 

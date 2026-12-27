@@ -844,6 +844,7 @@ def finishes_with(submit: str, state: str) -> Callable[[Any], None]:
 
 def finishes_quanton_jobs(adapter: Any) -> None:
     adapter._client.wait_for_job = lambda *args, **kwargs: None
+    adapter._query_table_details = lambda *args, **kwargs: []
 
 
 def holds_an_earlier_external_glue_table(adapter: Any) -> None:
@@ -911,6 +912,7 @@ SPECS: dict[str, Spec] = {
         patches={
             "_ensure_application_started": lambda *a, **k: None,
             "_wait_for_job_run": lambda *a, **k: ("SUCCESS", {}),
+            "_query_table_details": lambda *a, **k: [],
         },
     ),
     "fabric-lakehouse": Spec(config=FABRIC, connection_sites=("get_platform_info",)),

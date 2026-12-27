@@ -10,11 +10,12 @@ import json
 import logging
 import posixpath
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.errors import PlanCaptureError
 from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import (
@@ -27,6 +28,7 @@ from benchbox.platforms.base.config_utils import make_registered_platform_config
 from benchbox.platforms.base.external_objects import (
     EXTERNAL_TABLE,
     KEEP,
+    REPLACE,
     TABLE,
     VIEW,
     ExternalDefinition,
@@ -1051,7 +1053,7 @@ class BigQueryAdapter(PlatformAdapter):
         data_source = self._resolve_data_files(benchmark, data_dir)
         if not isinstance(data_source, DataSource):
             data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
-        self.refuse_to_replace_real_tables(connection, data_source.tables)
+        self.refuse_to_replace_tables_or_views(connection, data_source.tables)
 
         sources = {
             table_name: self._external_table_sources(table_name, file_paths)
@@ -1060,25 +1062,23 @@ class BigQueryAdapter(PlatformAdapter):
         for source_format, *_ in sources.values():
             self.record_external_format("delta" if source_format == "DELTA_LAKE" else source_format.lower())
         existing = self._existing_external_definitions(connection, {name.upper() for name in sources})
-        benchmark_name = dataset_identity(benchmark)[0]
-        actions: dict[str, str] = {}
-        manifests = UploadManifests(self._external_staging, self._external_upload_root())
-
-        def plan(requested: Mapping[str, list[str]]) -> None:
-            found = self.plan_external_tables(
-                {
-                    name.upper(): ExternalDefinition("\n".join(sorted(uris)), sources[name][0])
-                    for name, uris in requested.items()
-                },
-                existing,
-                benchmark=benchmark_name,
-                manifests=manifests,
-            )
-            actions.update(found)
-
-        plan({name: source[1] for name, source in sources.items() if not source[2]})
-        self._upload_external_tables(benchmark, sources, data_dir, plan)
-        plan({name: source[1] for name, source in sources.items() if source[2] and name.upper() not in actions})
+        requested = {name: source[1] for name, source in sources.items() if not source[2]}
+        self._upload_external_tables(benchmark, sources, data_dir, planned=requested)
+        declared = get_benchmark_schema_columns(benchmark)
+        actions = self.plan_external_tables(
+            {
+                name.upper(): ExternalDefinition(
+                    "\n".join(sorted(uris)),
+                    sources[name][0],
+                    tuple((column["name"], "") for column in declared.get(name.lower(), [])),
+                )
+                for name, uris in requested.items()
+            },
+            existing,
+            benchmark=dataset_identity(benchmark)[0],
+            manifests=UploadManifests(self._external_staging, self._external_upload_root()),
+        )
+        self._upload_external_tables(benchmark, sources, data_dir)
 
         for table_name, (source_format, uris, _, _) in sources.items():
             table_name_upper = table_name.upper()
@@ -1088,8 +1088,9 @@ class BigQueryAdapter(PlatformAdapter):
                 if source_format in ("DELTA_LAKE", "ICEBERG")
                 else ""
             )
+            create = "CREATE OR REPLACE" if actions[table_name_upper] == REPLACE else "CREATE"
             ddl = f"""
-                CREATE OR REPLACE EXTERNAL TABLE `{self.project_id}.{self.dataset_id}.{table_name_upper}`{connection_clause}
+                {create} EXTERNAL TABLE `{self.project_id}.{self.dataset_id}.{table_name_upper}`{connection_clause}
                 OPTIONS (
                   format = '{source_format}',
                   uris = [{uris_sql}]
@@ -1105,12 +1106,16 @@ class BigQueryAdapter(PlatformAdapter):
 
     def _existing_external_definitions(self, connection: Any, names: set[str]) -> dict[str, ExternalDefinition]:
         dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
-        found = {}
+        found: dict[str, ExternalDefinition] = {}
         for table in connection.list_tables(dataset_ref):
-            if table.table_id in names and table.table_type == "EXTERNAL":
-                configuration = connection.get_table(table.reference).external_data_configuration
-                found[table.table_id] = ExternalDefinition(
-                    "\n".join(sorted(configuration.source_uris)), str(configuration.source_format)
+            name = table.table_id.upper()
+            if name in names and table.table_type == "EXTERNAL" and (name not in found or table.table_id == name):
+                details = connection.get_table(table.reference)
+                configuration = details.external_data_configuration
+                found[name] = ExternalDefinition(
+                    "\n".join(sorted(configuration.source_uris)),
+                    str(configuration.source_format),
+                    tuple((field.name, "") for field in details.schema),
                 )
         return found
 
@@ -1514,7 +1519,7 @@ class BigQueryAdapter(PlatformAdapter):
         benchmark: Any,
         sources: dict[str, tuple[str, list[str], list[tuple[Path, str]], Path | None]],
         data_dir: Path,
-        before_upload: Callable[[dict[str, list[str]]], None] | None = None,
+        planned: dict[str, list[str]] | None = None,
     ) -> None:
         local = {name: source for name, source in sources.items() if source[2]}
         if not local:
@@ -1538,9 +1543,9 @@ class BigQueryAdapter(PlatformAdapter):
                     requested[name] = [*uris, *added]
                 return requested
 
-            def check(locations: dict[str, str], metadata_locations: dict[str, str]) -> None:
-                if before_upload is not None:
-                    before_upload(requested_uris(locations, metadata_locations))
+            def record(locations: dict[str, str], metadata_locations: dict[str, str], wanted=requested_uris) -> bool:
+                planned.update(wanted(locations, metadata_locations))
+                return False
 
             locations, metadata_locations, _ = upload_benchmark_tables(
                 staging,
@@ -1552,10 +1557,11 @@ class BigQueryAdapter(PlatformAdapter):
                 manifest_dir=data_dir,
                 force=self.force_upload,
                 iceberg_directories={name.lower(): source[3] for name, source in group.items() if source[3]},
-                before_upload=check,
+                before_upload=None if planned is None else record,
             )
-            for name, uris in requested_uris(locations, metadata_locations).items():
-                group[name][1][:] = uris
+            if planned is None:
+                for name, uris in requested_uris(locations, metadata_locations).items():
+                    group[name][1][:] = uris
 
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
 

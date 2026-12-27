@@ -866,9 +866,9 @@ class TestAthenaAdapter:
             statements = adapter._build_external_table_statements(MagicMock(), {})
 
         assert sorted(statements) == ["lineitem", "orders"]
-        assert "CREATE EXTERNAL TABLE IF NOT EXISTS `orders`" in statements["orders"]
+        assert "CREATE EXTERNAL TABLE `orders`" in statements["orders"]
         assert "s3://test-bucket/data/analytics/orders/" in statements["orders"]
-        assert "CREATE EXTERNAL TABLE IF NOT EXISTS `lineitem`" in statements["lineitem"]
+        assert "CREATE EXTERNAL TABLE `lineitem`" in statements["lineitem"]
 
     def test_normalize_parquet_files_filters_non_parquet_and_empty(
         self, mock_boto3, mock_pyathena, mock_aws_credentials, tmp_path

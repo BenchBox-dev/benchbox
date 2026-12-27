@@ -225,8 +225,7 @@ class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
         try:
             return _parse_table_details(self._query_table_details(connection, statement))
         except Exception as e:
-            logger.warning(f"Could not inspect existing tables, creating all of them: {e}")
-            return {}
+            raise ConfigurationError(f"Cannot list the existing tables, so no table was changed: {e}") from e
 
     def _query_table_details(self, connection: Any, statement: str) -> Any:
         result = self.execute_query(connection, statement, query_id="spark-table-lookup")

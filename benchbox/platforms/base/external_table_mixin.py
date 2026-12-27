@@ -102,6 +102,7 @@ class HiveExternalTableMixin(ExternalObjectGuardMixin):
     ) -> tuple[dict[str, ExternalDefinition], set[str]]:
         relations = self._hive_relations(connection, names)
         self.refuse_real_tables(name for name, (kind, _) in relations.items() if kind == TABLE)
+        self.refuse_views(name for name, (kind, _) in relations.items() if kind == VIEW)
         external = {name: location for name, (kind, location) in relations.items() if kind == EXTERNAL_TABLE}
         parquet: set[str] = set()
         columns: dict[str, list[tuple[str, str]]] = {}

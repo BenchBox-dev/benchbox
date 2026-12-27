@@ -45,6 +45,10 @@ class RecordingCursor:
     def close(self):
         pass
 
+    @property
+    def description(self):
+        return [("name",), ("table_format",)]
+
 
 def _connection(cursor):
     return SimpleNamespace(cursor=lambda: cursor)
@@ -281,7 +285,7 @@ def _databricks_setup_on(cursor, tmp_path, tables=None):
     adapter = _bare_adapter(DatabricksAdapter, catalog="main", schema="bench")
     adapter._resolve_databricks_data_files = lambda *_: tables or {"orders": "dbfs:/x/orders.parquet"}
     adapter._resolve_stage_root = lambda _: "dbfs:/x"
-    adapter._maybe_upload_to_uc_volume = lambda tables, *_: tables
+    adapter._maybe_upload_to_uc_volume = lambda tables, *_, **__: tables
     adapter.create_external_tables(None, _connection(cursor), tmp_path)
     return cursor.statements
 
@@ -292,7 +296,7 @@ def _databricks_external_table(location):
         details += [("Provider", "parquet", ""), ("Location", location, "")]
     return [
         ("information_schema.tables", [("orders", "EXTERNAL")]),
-        ("DESCRIBE TABLE EXTENDED ORDERS", [("o_orderkey", "bigint", None), *details]),
+        ("DESCRIBE TABLE EXTENDED main.bench.ORDERS", [("o_orderkey", "bigint", None), *details]),
     ]
 
 
@@ -401,12 +405,16 @@ def test_databricks_without_table_types_refuses_any_existing_table(tmp_path):
     assert not _destructive(cursor.statements)
 
 
-def _snowflake_setup(existing, tmp_path, comment="BenchBox external table benchmark=SimpleNamespace"):
+def _snowflake_setup(
+    existing, tmp_path, comment="BenchBox external table benchmark=SimpleNamespace definition=0123456789abcdef"
+):
     staged = ("ORDERS", "@DB.PUBLIC.BENCHBOX_EXTERNAL_STAGE_0A1B2C3D/db/orders/", "PARQUET", comment)
     cursor = RecordingCursor(
         [("information_schema.tables", existing), ("information_schema.external_tables", [staged])]
     )
-    adapter = _bare_adapter(SnowflakeAdapter, database="DB", schema="PUBLIC", staging_root="s3://b/root")
+    adapter = _bare_adapter(
+        SnowflakeAdapter, database="DB", schema="PUBLIC", staging_root="s3://b/root", delta_table_format="DELTA"
+    )
     adapter.log_operation_start = adapter.log_operation_complete = MagicMock()
     adapter._resolve_data_files = lambda *_: SimpleNamespace(tables={"orders": [tmp_path / "orders.parquet"]})
     schema = {"orders": {"columns": [{"name": "o_orderkey", "type": "INTEGER"}]}}
@@ -414,7 +422,7 @@ def _snowflake_setup(existing, tmp_path, comment="BenchBox external table benchm
     return cursor.statements
 
 
-def test_snowflake_setup_replaces_external_table_but_not_real_table(tmp_path):
+def test_snowflake_setup_replaces_its_marked_table_but_not_a_real_one(tmp_path):
     with pytest.raises(RuntimeError, match="orders"):
         _snowflake_setup([("ORDERS", "BASE TABLE", "NO", None)], tmp_path)
 
@@ -429,7 +437,11 @@ def test_snowflake_setup_refuses_an_unmarked_table_on_a_benchbox_stage(tmp_path)
 
 def _bigquery_setup(table_type, tmp_path, source_format="PARQUET", requested=None, adapters=None):
     connection = MagicMock()
-    connection.list_tables.return_value = [SimpleNamespace(table_id="orders", table_type=table_type)]
+    connection.list_tables.return_value = [SimpleNamespace(table_id="orders", table_type=table_type, reference="o")]
+    connection.get_table.return_value = SimpleNamespace(
+        external_data_configuration=SimpleNamespace(source_uris=["gs://b/orders.parquet"], source_format=source_format),
+        schema=[],
+    )
     adapter = _bare_adapter(
         BigQueryAdapter,
         dataset_id="d",
@@ -465,7 +477,7 @@ def _clickhouse_setup(requested, tmp_path):
     connection.execute.return_value = [(1,)]
     adapter = ClickHouseCloudAdapter(host="h", password="p", gcs_staging_url="gs://bucket/bench/")
     adapter.table_mode, adapter.requested_table_format = "external", requested
-    adapter._existing_file_views = MagicMock(return_value={})
+    adapter._existing_file_views = MagicMock(return_value=({}, set()))
     benchmark = SimpleNamespace(tables={"orders": ["gs://bucket/data/orders.parquet"]})
     with patch.dict("sys.modules", {"google.cloud": MagicMock(), "google.cloud.storage": MagicMock()}):
         adapter._create_external_views(benchmark, connection, tmp_path)
@@ -480,11 +492,11 @@ def test_clickhouse_cloud_records_the_found_format_and_refuses_another(tmp_path)
         _clickhouse_setup("iceberg", tmp_path)
 
 
-def test_bigquery_setup_replaces_external_table_but_not_real_table(tmp_path):
+def test_bigquery_setup_keeps_an_identical_external_table_and_refuses_a_real_one(tmp_path):
     with pytest.raises(RuntimeError, match="orders"):
         _bigquery_setup("TABLE", tmp_path)
 
-    assert "CREATE OR REPLACE EXTERNAL TABLE" in _bigquery_setup("EXTERNAL", tmp_path).query.call_args.args[0]
+    _bigquery_setup("EXTERNAL", tmp_path).query.assert_not_called()
 
 
 @pytest.mark.parametrize(("engine", "refused"), [("MergeTree", True), ("MaterializedView", True), ("View", False)])

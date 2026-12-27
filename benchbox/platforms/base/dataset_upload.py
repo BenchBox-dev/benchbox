@@ -125,7 +125,7 @@ def _is_uploaded(
 
 
 class UploadHooks(NamedTuple):
-    before_upload: Callable[[dict[str, str], dict[str, str]], None] | None = None
+    before_upload: Callable[[dict[str, str], dict[str, str]], bool | None] | None = None
     relocate: Callable[[str, str], tuple[Sequence[tuple[Path, str]], str]] | None = None
 
 
@@ -175,8 +175,8 @@ def upload_dataset(
         relocated = {table: relocate(table, uri) for table, uri in table_uris.items()}
         tables = {table: files for table, (files, _) in relocated.items()}
         metadata_locations = {table: location for table, (_, location) in relocated.items()}
-    if before_upload is not None:
-        before_upload(table_uris, metadata_locations)
+    if before_upload is not None and before_upload(table_uris, metadata_locations) is False:
+        return table_uris, False
     table_files = {
         table: {relative_path: path.stat().st_size for path, relative_path in sorted(files, key=lambda item: item[1])}
         for table, files in tables.items()
@@ -274,7 +274,7 @@ def upload_benchmark_tables(
     manifest_dir: Path | None,
     force: bool,
     iceberg_directories: Mapping[str, Path] | None = None,
-    before_upload: Callable[[dict[str, str], dict[str, str]], None] | None = None,
+    before_upload: Callable[[dict[str, str], dict[str, str]], bool | None] | None = None,
 ) -> tuple[dict[str, str], dict[str, str], bool]:
     if file_format == "iceberg" and iceberg_directories is None:
         raise ValueError("Iceberg uploads need the source table directories")

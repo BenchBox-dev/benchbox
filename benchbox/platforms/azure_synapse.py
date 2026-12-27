@@ -830,7 +830,7 @@ class AzureSynapseAdapter(PlatformAdapter):
         return {
             table.lower(): ExternalDefinition(
                 f"{source.rstrip('/')}/{path.lstrip('/')}",
-                file_format,
+                str(file_format),
                 tuple(columns.get(table.lower(), ())),
                 source_name,
             )
@@ -988,7 +988,7 @@ class AzureSynapseAdapter(PlatformAdapter):
 
         try:
             data_source = self._resolve_data_files(benchmark, data_dir)
-            self.refuse_to_replace_real_tables(connection, data_source.tables)
+            self.refuse_to_replace_tables_or_views(connection, data_source.tables)
             existing = self._existing_external_tables(cursor, {name.lower() for name in data_source.tables})
             actions: dict[str, str] = {}
 

@@ -185,12 +185,13 @@ class TestCreateExternalTables:
         with pytest.raises(ConfigurationError, match="benchbox.lineitem"):
             adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
 
-    def test_failed_lookup_creates_without_if_not_exists(self, tmp_path: Path):
+    def test_failed_lookup_stops_before_any_ddl(self, tmp_path: Path):
         adapter = StubSparkAdapter(lookup_status="FAILED", existing=[_existing("lineitem")])
 
-        adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
+        with pytest.raises(ConfigurationError, match="no table was changed"):
+            adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
 
-        assert adapter.ddl == [_create("lineitem")]
+        assert adapter.ddl == []
 
     def test_missing_source_dir_raises(self, tmp_path: Path):
         adapter = StubSparkAdapter()

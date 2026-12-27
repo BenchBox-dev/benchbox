@@ -688,7 +688,7 @@ class AthenaAdapter(PlatformAdapter):
                     strip_primary_keys=True,
                     strip_foreign_keys=True,
                     strip_not_null=True,
-                    if_not_exists=True,
+                    if_not_exists=locations is None,
                     table_case="lower",
                     table_suffix="_staging" if is_staging else "",
                     type_map={"VARCHAR": "STRING", "CHAR": "STRING"},

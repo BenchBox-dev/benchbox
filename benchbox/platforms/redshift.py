@@ -1519,7 +1519,8 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
     @staticmethod
     def _map_external_column_type(column_type: str) -> str:
-        return map_external_column_type(column_type, text="VARCHAR(65535)", double="DOUBLE PRECISION")
+        mapped = map_external_column_type(column_type, text="VARCHAR(65535)", double="DOUBLE PRECISION")
+        return "VARCHAR(256)" if mapped == "VARCHAR" else mapped
 
     def _build_external_column_list(self, benchmark: Any, table_name: str) -> list[tuple[str, str]]:
         return [

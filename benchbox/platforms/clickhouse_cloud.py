@@ -9,7 +9,7 @@ import os
 import posixpath
 import re
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
@@ -19,6 +19,7 @@ from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
 from benchbox.platforms.base.dataset_upload import dataset_identity, directory_files, upload_benchmark_tables
 from benchbox.platforms.base.external_objects import (
+    CREATE,
     KEEP,
     TABLE,
     VIEW,
@@ -44,8 +45,9 @@ def _names_contain_glob_syntax(names: list[str]) -> bool:
 
 
 _FILE_VIEW_QUERY = re.compile(
-    r"SELECT\s+\*\s+FROM\s+(s3|gcs|iceberg)\('((?:\\.|[^'\\])*)'(?:'(?:\\.|[^'\\])*'|[^()'])*\)", re.IGNORECASE
+    r"SELECT\s+\*\s+FROM\s+(s3|gcs|iceberg)\('((?:\\.|[^'\\])*)'((?:'(?:\\.|[^'\\])*'|[^()'])*)\)", re.IGNORECASE
 )
+_VIEW_ARGUMENT = re.compile(r"'(?:\\.|[^'\\])*'|[^,\s]+")
 
 
 class ClickHouseCloudAdapter(ClickHouseAdapter):
@@ -496,7 +498,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         sources = {
             name.lower(): self._external_view_source(name.lower(), paths, scheme) for name, paths in data_files.items()
         }
-        existing = self._existing_file_views(connection, set(sources))
+        existing, credentialed = self._existing_file_views(connection, set(sources))
 
         key_variable, secret_variable = (
             ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY") if use_s3 else ("GCS_HMAC_ACCESS_KEY", "GCS_HMAC_SECRET")
@@ -524,42 +526,43 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                 url = uploaded[table] if file_format == "iceberg" else f"{uploaded[table]}*.parquet"
             return url
 
-        actions: dict[str, str] = {}
-        manifests = UploadManifests(staging_client, root)
+        def upload(file_format: str, before_upload: Any = None) -> dict[str, str]:
+            return upload_benchmark_tables(
+                staging,
+                benchmark,
+                root_uri=root,
+                file_format=file_format,
+                platform_name=self.platform_name,
+                tables={table: source[1] for table, source in local.items() if source[0] == file_format},
+                manifest_dir=data_dir,
+                force=self.force_upload,
+                iceberg_directories={
+                    table: Path(source[2]) for table, source in local.items() if source[0] == "iceberg"
+                },
+                before_upload=before_upload,
+            )[0]
 
-        def plan(tables: Iterable[str], uploaded: Mapping[str, str]) -> None:
-            requested = {table: ExternalDefinition(view_url(table, uploaded), sources[table][0]) for table in tables}
-            actions.update(
-                self.plan_external_tables(
-                    requested,
-                    existing,
-                    benchmark=dataset_identity(benchmark)[0],
-                    manifests=manifests,
-                )
-            )
-
-        locations: dict[str, str] = {}
         local = {table: source for table, source in sources.items() if source[1]}
-        plan(sources.keys() - local.keys(), {})
-        if local:
-            staging = staging_client()
-            for file_format in sorted({source[0] for source in local.values()}):
-                uploaded, _, _ = upload_benchmark_tables(
-                    staging,
-                    benchmark,
-                    root_uri=root,
-                    file_format=file_format,
-                    platform_name=self.platform_name,
-                    tables={table: source[1] for table, source in local.items() if source[0] == file_format},
-                    manifest_dir=data_dir,
-                    force=self.force_upload,
-                    iceberg_directories={
-                        table: Path(source[2]) for table, source in local.items() if source[0] == "iceberg"
-                    },
-                    before_upload=lambda uris, _: plan(uris, uris),
-                )
-                locations.update(uploaded)
-            plan([table for table in local if table not in actions], locations)
+        staging = staging_client() if local else None
+        formats = sorted({source[0] for source in local.values()})
+        planned = {table: view_url(table, {}) for table in sources.keys() - local.keys()}
+
+        def record(uris: Mapping[str, str], _: Mapping[str, str]) -> bool:
+            planned.update({table: view_url(table, uris) for table in uris})
+            return False
+
+        for file_format in formats:
+            upload(file_format, record)
+        manifests = UploadManifests(staging_client, root)
+        actions = self.plan_external_tables(
+            {table: ExternalDefinition(url, sources[table][0]) for table, url in planned.items()},
+            existing,
+            benchmark=dataset_identity(benchmark)[0],
+            manifests=manifests,
+        )
+        locations: dict[str, str] = {}
+        for file_format in formats:
+            locations.update(upload(file_format))
 
         for table, (file_format, _, _) in sources.items():
             url = view_url(table, locations)
@@ -571,9 +574,9 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
             else:
                 source_expr = f"{'s3' if use_s3 else 'gcs'}('{escaped_url}', '{key}', '{secret}', 'Parquet')"
             self.record_external_format(file_format)
-            refresh_credentials = bool(key or secret) and table in existing
-            if actions[table] != KEEP or (refresh_credentials and manifests.read(table, existing[table].location)):
-                connection.execute(f"CREATE OR REPLACE VIEW {table} AS SELECT * FROM {source_expr}")
+            if actions[table] != KEEP or key or secret or table in credentialed:
+                create = "CREATE" if actions[table] == CREATE else "CREATE OR REPLACE"
+                connection.execute(f"{create} VIEW {table} AS SELECT * FROM {source_expr}")
             count_result = connection.execute(f"SELECT COUNT(*) FROM {table}")
             table_stats[table] = count_result[0][0] if count_result and count_result[0] else 0
 
@@ -581,24 +584,31 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         metadata = {"loading_method": f"{kind}_external_views", f"{kind}_staging_url": staging_url}
         return table_stats, elapsed_seconds(start_time), metadata
 
-    def _existing_file_views(self, connection: Any, names: set[str]) -> dict[str, ExternalDefinition]:
+    def _existing_file_views(self, connection: Any, names: set[str]) -> tuple[dict[str, ExternalDefinition], set[str]]:
         kinds = self.relation_kinds(connection, names)
         self.refuse_real_tables(name for name, kind in kinds.items() if kind == TABLE)
         views = {name for name, kind in kinds.items() if kind == VIEW}
+        found: dict[str, ExternalDefinition] = {}
+        credentialed: set[str] = set()
         if not views:
-            return {}
+            return found, credentialed
         rows = connection.execute(
             "SELECT name, as_select FROM system.tables WHERE database = currentDatabase() AND engine = 'View'"
         )
-        found = {}
         for name, query in rows:
             if name.lower() not in views:
                 continue
             match = _FILE_VIEW_QUERY.fullmatch(query.strip())
             url = match[2].replace("https://storage.googleapis.com/", "gs://") if match else ""
-            file_format = "" if not match else "iceberg" if match[1].lower() == "iceberg" else "parquet"
+            arguments = [item for item in _VIEW_ARGUMENT.findall(match[3]) if item != "'Parquet'"] if match else []
+            if not match or len(arguments) > 2:
+                file_format = ""
+            else:
+                file_format = "iceberg" if match[1].lower() == "iceberg" else "parquet"
             found[name.lower()] = ExternalDefinition(url, file_format)
-        return found
+            if any(item != "''" for item in arguments):
+                credentialed.add(name.lower())
+        return found, credentialed
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         rows = connection.execute("SELECT name, engine FROM system.tables WHERE database = currentDatabase()")
