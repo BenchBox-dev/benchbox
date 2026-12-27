@@ -45109,15 +45109,10 @@
       "title": "Degrade the review gateway only for served providers and debounce monitor alarms"
     },
     "gateway-refresh-waits-for-grants-20261226": {
-      "claim": {
-        "expires_at": "2026-12-28T03:41:16Z",
-        "generation": "7fa46cf6f548415aac48da5a33ede432",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium-high",
-      "status": "active",
+      "status": "open",
       "title": "Make the gateway refresh wait for new grants before it checks them"
     },
     "gateway-restart-19-8-9-20261222": {
