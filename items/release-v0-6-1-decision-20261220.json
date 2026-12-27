@@ -9,7 +9,7 @@
     "The inputs listed in the description are collected and summarised on this item, with issue links and fragment names.",
     "The owner's choice is recorded with record_decision, naming its source."
   ],
-  "context": "Required before the merge pause: server-database-drop-needs-marker-20261226 merges first, then recreate-protect-unrelated-tables-20261226 (owner decision and gate on that item). Then one live Databricks and Snowflake test, then the entry UAT.\n\nDone: canary 51975864220 green on 1cf8ec03b4 (older than 48 hours after 2026-12-28 16:32 UTC). Required fixes merged: #5385, #5387, #5388, #5398, #5403, #5406. polars-pandas-refuse-organized-parquet-20261225 is open. Do not call organized output certified until native-organized-certified-evidence closes. Release measurements go on release-qualification-first-observation-20261221.",
+  "context": "Required before the merge pause:\n1. server-database-drop-needs-marker-20261226: #5439, second review round.\n2. recreate-protect-unrelated-tables-20261226 (session 2446), after #5439.\n3. Five Vector Search defects, F3, F4, F6, F8 and F10 (owner decision in session 4897, 2026-12-26; that session files the items).\n4. UAT failures from early run 52021018794 on d8a99ded78: Velox window_moving_frame, TPC-DI on ClickHouse server 26.8, CedarDB tpcds_obt 0.1 server crash.\nThen one live Databricks and Snowflake test, then the entry UAT.\n\nCanary 51975864220 was green on 1cf8ec03b4 and is older than 48 hours after 2026-12-28 16:32 UTC. A UAT run counts only if its shards ran: scheduled run 51672210506 (24 December) was deferred. Do not call organized output certified until native-organized-certified-evidence closes. Release measurements go on release-qualification-first-observation-20261221.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -253,6 +253,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "4d70147ba3d14e8e9949da6c6dfe1d81",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T01:14:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "de8c86d84958463b9ae303b58f6a218f",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
