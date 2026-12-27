@@ -289,14 +289,15 @@ def run_audit(
         rows = list(dict.fromkeys(tuple(row) for part in fetched for row in part))
     else:
         rows = fetched[-1]
-    step_timings.close_phase("audit")
     specs = audit_test_specs()
-    later = {
-        (data_set, attribute)
-        for data_set, attribute in execute_sql(
-            connection, AUDIT_SQL["attributes_in_later_batches"], runtime, {"latest_batch": latest_batch}
-        ).fetchall()
-    }
+    with step_timings.step("attributes_in_later_batches"), step_timings.timed("audit"):
+        later = {
+            (data_set, attribute)
+            for data_set, attribute in execute_sql(
+                connection, AUDIT_SQL["attributes_in_later_batches"], runtime, {"latest_batch": latest_batch}
+            ).fetchall()
+        }
+    step_timings.close_phase("audit")
     results = tuple(
         AuditResult(
             test=test,
