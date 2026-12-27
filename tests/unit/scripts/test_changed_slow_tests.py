@@ -34,7 +34,11 @@ def test_only_changed_local_slow_cases_execute(tmp_path: Path) -> None:
     git(tmp_path, "rm", "tests/unit/test_removed.py")
     git(tmp_path, "mv", "tests/unit/test_old.py", "tests/unit/renamed_test.py")
     git(tmp_path, "commit", "-qm", "Move tests")
-    commit(tmp_path, "tests/integration/core/test_tpcdi_staging.py", "raise RuntimeError('needs services')\n")
+    commit(
+        tmp_path,
+        "tests/integration/core/test_tpcdi_dataframe_family_scale.py",
+        "raise RuntimeError('needs services')\n",
+    )
     commit(
         tmp_path,
         "tests/integration/with spaces/test_source.py",

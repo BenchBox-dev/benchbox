@@ -50,9 +50,13 @@ def test_restored_local_suites_run_and_skipped_files_have_reasons(tmp_path: Path
         "tests/integration/test_joinorder_full_archive.py",
         "tests/unit/generators/test_sf1_measurement.py",
         "tests/unit/test_canary_impact_live_full_tree.py",
+        "tests/integration/validation/test_sampling_live.py",
+        "tests/integration/core/test_tpcdi_polars_delta_visibility.py",
     )
     for name in local:
         source = "import pytest\n@pytest.mark.slow\ndef test_local(): pass\n"
+        if "tpcdi" in name:
+            source += "pytestmark = pytest.mark.tpcdi\n"
         if name.endswith("test_joinorder_full_archive.py"):
             source += (
                 "@pytest.fixture\ndef archive_dir(): raise RuntimeError('unexpected download')\n"
@@ -60,16 +64,21 @@ def test_restored_local_suites_run_and_skipped_files_have_reasons(tmp_path: Path
             )
         commit(tmp_path, name, source)
     skipped = {
-        "tests/unit/test_external_live.py": "live",
         "tests/unit/test_large_resource_heavy.py": "resource_heavy",
         "tests/integration/worktree/test_batch_loop_e2e.py": "batch-loop-e2e",
         "tests/integration/tuning/test_tuning_liveness_e2e.py": "tuning-liveness",
         "tests/system/test_other.py": "outside",
-        "tests/integration/core/test_tpcdi_etl_staging_staging_output.py": "TPC-DI service/resource",
     }
     for name in skipped:
         commit(tmp_path, name, "raise RuntimeError('unexpected collection')\n")
     commit(tmp_path, "tests/unit/test_regular.py", "def test_regular(): assert False\n")
+    for name, marker in (
+        ("tests/unit/test_external_live.py", "live_postgresql"),
+        ("tests/integration/core/test_tpcdi_etl_staging_staging_output.py", "resource_heavy"),
+    ):
+        source = f"import pytest\n@pytest.mark.slow\n@pytest.mark.{marker}\ndef test_external(): assert False\n"
+        commit(tmp_path, name, source)
+        skipped[name] = "no local slow"
     result = run(tmp_path, base)
     assert result.returncode == 0, result.stdout + result.stderr
     for name in local:

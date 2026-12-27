@@ -32,10 +32,6 @@ def _skip_reason(name: str, path: Path) -> str | None:
         return "outside unit and integration suites"
     if name in _DEDICATED_SUITES:
         return _DEDICATED_SUITES[name]
-    if name.startswith("tests/integration/core/test_tpcdi"):
-        return "TPC-DI service/resource requirements; no dedicated job triggered"
-    if path.name.endswith("_live.py"):
-        return "live service"
     if path.name.endswith("_resource_heavy.py"):
         return "resource_heavy suite"
     if path.is_symlink() or not path.is_file():
@@ -93,7 +89,7 @@ def main(base: str) -> int:
         return 0
     markers = (
         "slow and not (stress or resource_heavy or performance or quarantine or allow_network "
-        "or docker_integration or e2e_cloud or tpcdi)"
+        "or docker_integration or e2e_cloud)"
     )
     status = pytest.main(
         ["-m", markers, "-n", "0", "--timeout=120", "--tb=short", "-v", "-rs", *targets], plugins=[LocalTests(targets)]
