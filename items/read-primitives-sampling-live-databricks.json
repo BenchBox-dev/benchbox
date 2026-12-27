@@ -3,10 +3,15 @@
     "Entry gates 1 to 3 pass, with the date and the tested core commit recorded.",
     "All six supported sampling queries succeed at scale 1 with the result cache off and three measured iterations each. For sampling_full_scan, the report's rows read are checked privately against query history.",
     "Any mismatch is reproduced first with a failing offline test and fixed in its own core PR into develop, or filed as its own item. Descriptions carry no figures.",
-    "The generated schema and the sampling_live volume are deleted and a listing confirms both are gone.",
+    "The sampling_live volume is deleted and a listing confirms it is gone. The existing schema workspace.tpch_sf1_notuning_noconstraints, which the run reused, is kept and unchanged.",
     "A benchbox-site PR into next moves Databricks to the platforms run live in the sentence under 'Platform support' in docs/benchmarks/sampling.md, with no figures, and is merged with ci green. No other page states live status today; search again before editing. If changelog.d/read-primitives-ordered-topn.json is still on develop, a core PR corrects its 'not verified live' sentence for this platform; if it is already compiled into a release, leave the published changelog alone."
   ],
-  "context": "2026-12-27: the owner started the warehouse. It is RUNNING and answers a SELECT. The target schema and the sampling_live volume are absent. Tested core commit: 07cd1c13fe.",
+  "acceptance_met": [
+    "Entry gates 1 to 3 pass, with the date and the tested core commit recorded.",
+    "All six supported sampling queries succeed at scale 1 with the result cache off and three measured iterations each. For sampling_full_scan, the report's rows read are checked privately against query history.",
+    "The sampling_live volume is deleted and a listing confirms it is gone. The existing schema workspace.tpch_sf1_notuning_noconstraints, which the run reused, is kept and unchanged."
+  ],
+  "context": "2026-12-27: the owner started the warehouse. It is RUNNING and answers a SELECT. The target schema and the sampling_live volume are absent. Tested core commit: 07cd1c13fe.\n\n2026-12-27 correction: Read Primitives uses the TPC-H tables, so the run did not create readprimitives_sf1_notuning_noconstraints. It reused the owner's existing schema workspace.tpch_sf1_notuning_noconstraints. NEVER delete that schema. Query history shows only SELECT, USE, SET and SHOW statements from the run, so nothing in it changed. The load phase was therefore not exercised.\n2026-12-27 result: PASS at core commit 07cd1c13fe. All six queries succeeded with the cache off and three measured iterations each; sampling_full_scan rows read equal query history. The empty sampling_live volume was deleted and is gone from the listing.\n2026-12-27 defect: BenchBox accepted provisional Query History records, so most executions lacked scan evidence. Fix on branch fix/databricks-final-query-metrics, reproduced first with failing offline tests. Guide: benchbox-site PR 542. Changelog correction: branch docs/databricks-sampling-live-status.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -67,6 +72,14 @@
       "generation": "d86faf3d7a3443d3b38593355b9e942c",
       "op": "take",
       "op_id": "8bb2ed217be94af490de8fbf96f3100e",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T14:34:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "de1a19994c50440bb0a18791bfeb462b",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
