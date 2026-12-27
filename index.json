@@ -30960,6 +30960,13 @@
       "status": "open",
       "title": "Tinybird dual-path spike: ClickHouse-interface query plus Data Source ingest"
     },
+    "changed-slow-tests-on-pull-requests-20261227": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Run each changed slow test exactly once on a pull request"
+    },
     "changelog-0-4-2-duckdb-tuned-template-hash-note-20261005": {
       "claim": null,
       "needs": [],
