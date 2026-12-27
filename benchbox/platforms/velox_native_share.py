@@ -6,7 +6,9 @@ import urllib.request
 from collections.abc import Callable, Sequence
 from typing import Any
 
-_NATIVE = re.compile(r"Transformer\b|^(VeloxColumnar|Columnar(Union|Coalesce|CollectLimit|PartialProject|WriteFiles))")
+_NATIVE = re.compile(
+    r"Transformer\b|^(VeloxColumnarWriteFiles|Columnar(Union|Coalesce|CollectLimit|PartialProject|WriteFiles))"
+)
 _PASS_THROUGH = re.compile(r"InputIteratorTransformer|WholeStageCodegenTransformer")
 _SPARK = re.compile(
     r"^((Filter|Project|HashAggregate|ObjectHashAggregate|SortAggregate|Sort|SortMergeJoin|BroadcastHashJoin|"

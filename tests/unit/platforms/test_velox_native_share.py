@@ -19,6 +19,7 @@ def test_the_share_counts_operators_and_leaves_out_wrappers_and_delta_log_reads(
 
     assert share.native_share(executions) == round(1 / 3, 4)
     assert share.native_share([execution(4, "AQEShuffleRead")]) is None
+    assert share.native_share([execution(6, "VeloxColumnarToRow", "Project")]) == 0.0
     assert share.native_share(
         [execution(5, "GlobalLimit", "SortMergeJoin(skew=true)", "FilterExecTransformer")]
     ) == round(1 / 3, 4)

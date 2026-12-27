@@ -330,8 +330,9 @@ result; not comparable to TPC Benchmark Results."
   client. It runs the audit's checks as separate statements.
 - **Velox (Gluten on Spark).** The tested version is Gluten's, on Spark 4.0.2 with
   Delta Lake 4.4.1. Velox runs part of each query and Spark runs the
-  rest. Each result records the share of operators Velox ran, for the ETL and for
-  the audit, in `platform.execution_engine.observed_native_share`. The share is
+  rest. Each result records the share of operators Velox ran, for the ETL
+  (everything the server ran up to the audit, including the visibility queries)
+  and for the audit, in `platform.execution_engine.observed_native_share`. The share is
   read from the server's Spark UI; when the UI cannot be read the result says so
   and records no share. Run it against a Spark Connect server, for example the one
   in `docker/velox/` with `docker-compose.tpcdi.yml` over `docker-compose.yml`,

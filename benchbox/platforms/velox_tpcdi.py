@@ -23,6 +23,8 @@ class VeloxTPCDIHooks(PySparkTPCDIHooks):
 
     def prepare_session(self, connection: Any) -> None:
         super().prepare_session(connection)
+        if "end" in self._marks:
+            self._marks, self._unreadable = {}, None
         if "etl" not in self._marks:
             self._mark("etl", connection)
 
