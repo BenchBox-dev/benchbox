@@ -23,6 +23,7 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment, required CI and hosted review, and the release session and the benchbox-site tracker have the exact new behavior and wording."
   ],
+  "closing_note": "Merged in PR #5443 (0ea6980d1e); permanent PostgreSQL test in PR #5455 (7bd6637fa5). Both DuckDB regression tests failed on unfixed code and pass with the fix; the duckdb-vss CI job ran them with no skips (245 passed). On PostgreSQL 18 with pgvector, an ef_search-only change keeps the database OID with the fix (run 52050030318) and drops and recreates the database without it (run 52050032954). A layout change alone or with HNSW settings still changes the drift hash (unit test). benchbox-site next has the matching text (#515).",
   "context": "Found by the external adversarial review of the Vector Search work and checked by the implementing session on 2026-12-26.\n\n2026-12-27: in progress on branch fix/hnsw-settings-keep-database, commit 26883ad8b9, in cloud preflight. Not claimed because sessions on this Mac share one tracker worker, which holds another item. Both regression tests failed on the unfixed code (database file replaced) and pass with the fix; the VSS job's command passes locally with no skips (245 tests).\n\n2026-12-27: in progress in PR #5443. The refusal test also checks that no connection is made; it fails when validation is moved back after the connection. The PostgreSQL check of database reuse is still to be added to the hosted pgvector step in #5448.\n\n2026-12-27: PR #5443 merged as 0ea6980d1e. Also proven on PostgreSQL 18 with pgvector, changing only ef_search from 128 to 512. With the fix the database OID is unchanged and the database is reused (hosted run 52050030318). Without the fix BenchBox reports platform-optimization drift, drops the database and creates a new one, OID 35926 then 35961 (hosted run 52050032954). The permanent PostgreSQL test is committed on test/hnsw-database-reuse-postgresql and gets its own PR after #5448 merges. Not closed yet: the tracker worker shared by sessions on this Mac holds another claim.\n\n2026-12-27: the permanent PostgreSQL test is in PR #5455; it passed on hosted PostgreSQL 18 with pgvector (run 52054575576).\n\n2026-12-27: the permanent PostgreSQL test merged in PR #5455 as 7bd6637fa5. Nothing is left to do except closing this item.",
   "decisions": [
     {
@@ -112,6 +113,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "bff1fafaa67b4f63b91c72d7e383ba66",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T07:19:43Z",
+      "client": "omp-coding-agent",
+      "generation": "7f753e1276f44aef9dad0aa7d1612132",
+      "op": "finish",
+      "op_id": "3b6e83acca284362b3bf3b2f7c3300a1",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
