@@ -157,6 +157,20 @@ def _rows(connection: Any) -> list[tuple[int, str]]:
     return sorted(tuple(row.values()) for row in connection.sql(query).to_pylist())
 
 
+@pytest.mark.parametrize("engine", ["datafusion", "datafusion-csv"])
+def test_datafusion_streams_numbered_zstd_shards_without_a_system_decoder(
+    tmp_path: Path, engine: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = _source(tmp_path / "orders.tbl.1.zst", "tbl.zst", [1, 2])
+    benchmark = _Benchmark({"orders": [source]})
+    adapter, connection = _open(engine, benchmark, tmp_path)
+    monkeypatch.setenv("PATH", "")
+
+    _load(adapter, connection, benchmark, tmp_path)
+
+    assert _rows(connection) == [(1, "n1"), (2, "n2")]
+
+
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize(("content", "name"), _cases(LOADED))
 def test_external_mode_loads_every_row_of_a_readable_name(tmp_path: Path, engine: str, content: str, name: str) -> None:
