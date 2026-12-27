@@ -181,6 +181,15 @@
       "op": "update",
       "op_id": "cde5b1364a9046139a3f794b1b3c714a",
       "session_id": "520ffe6f33234bcc822a11a06f1d2376"
+    },
+    {
+      "actor": "datagen-limits-061",
+      "at": "2026-12-27T21:59:51Z",
+      "client": "omp-coding-agent",
+      "generation": "8c8cb0cdb27b425cbdba0db91330ef5b",
+      "op": "release",
+      "op_id": "e1bf7b7706264c0ba3c86639b40e5617",
+      "session_id": "520ffe6f33234bcc822a11a06f1d2376"
     }
   ]
 }
