@@ -62,9 +62,9 @@ def _user_tables(engine: str, path: Path) -> None:
     _sql(
         engine,
         path,
-        f"CREATE TABLE orders (id INTEGER){suffix}",
+        f"CREATE TABLE supplier (id INTEGER){suffix}",
         f"CREATE TABLE customer (id INTEGER){suffix}",
-        "INSERT INTO orders VALUES (7)",
+        "INSERT INTO supplier VALUES (7)",
     )
 
 
@@ -97,7 +97,7 @@ def test_users_own_database_is_refused_and_left_intact(engine: str, tmp_path: Pa
     assert str(path) in str(refusal.value)
     if before is not None:
         assert path.read_bytes() == before
-    assert _sql(engine, path, "SELECT id FROM orders") == [(7,)]
+    assert _sql(engine, path, "SELECT id FROM supplier") == [(7,)]
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -113,7 +113,7 @@ def test_starting_a_run_does_not_mark_a_users_database(engine: str, tmp_path: Pa
     with pytest.raises(RuntimeError, match="no BenchBox marker"):
         _open(_adapter(engine, path))
 
-    assert _sql(engine, path, "SELECT id FROM orders") == [(7,)]
+    assert _sql(engine, path, "SELECT id FROM supplier") == [(7,)]
 
 
 @pytest.mark.parametrize(
@@ -151,7 +151,7 @@ def test_sqlite_marker_adds_nothing_to_the_catalog(tmp_path: Path) -> None:
         connection.commit()
 
     assert _sql("sqlite", path, "SELECT name FROM sqlite_master") == []
-    _sql("sqlite", path, "CREATE TABLE orders (id INTEGER)")
+    _sql("sqlite", path, "CREATE TABLE supplier (id INTEGER)")
     assert _adapter("sqlite", path).may_delete_database(database_path=str(path)) is True
 
 
@@ -164,8 +164,8 @@ def test_unmarked_incomplete_database_is_replaced_with_force(engine: str, tmp_pa
     _open(adapter)
 
     assert adapter.database_was_reused is False
-    with pytest.raises(Exception, match="(?i)orders"):
-        _sql(engine, path, "SELECT id FROM orders")
+    with pytest.raises(Exception, match="(?i)supplier"):
+        _sql(engine, path, "SELECT id FROM supplier")
 
 
 @pytest.mark.parametrize("engine", ENGINES)
