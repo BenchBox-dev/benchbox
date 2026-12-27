@@ -912,6 +912,7 @@ SPECS: dict[str, Spec] = {
     "bigquery": Spec(config={"project_id": "bench-project", "dataset_id": CATALOG_NAME}),
     "clickhouse-cloud": Spec(),
     "duckdb": Spec(scripted={r"table_schema <> current_schema": []}),
+    "sqlite": Spec(scripted={r"type IN \('view', 'trigger'\)": []}),
     "databend": Spec(scripted={r"SHOW DATABASES": [ValuesRow((CATALOG_NAME,))]}),
     "databricks": DATABRICKS,
     "databricks-df": DATABRICKS,
@@ -1037,7 +1038,6 @@ DEFAULT_SPEC_ADAPTERS = frozenset(
         "redshift",
         "singlestore",
         "spark",
-        "sqlite",
         "starburst",
         "timescaledb",
         "trino",
@@ -1168,8 +1168,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, remembered_uploads: N
     root = tmp_path / "world"
     (root / "db" / "dir_db").mkdir(parents=True)
     (root / "db" / "bench.db").write_bytes(b"stub")
-    for stub in ("stub.bin", "stub.parquet", "stub.csv"):
-        (root / "db" / "dir_db" / stub).write_bytes(b"stub")
+    (root / "db" / "dir_db" / "region.parquet").write_bytes(b"stub")
     (root / "data").mkdir()
     (root / "data" / "region.tbl").write_text("0|AFRICA|comment|\n")
     monkeypatch.chdir(root)

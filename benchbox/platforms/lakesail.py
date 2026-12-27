@@ -382,9 +382,13 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
 
         self.log_very_verbose(f"LakeSail config: endpoint={self.endpoint}, database={self.database}")
 
+        borrowed = self._session_to_borrow()
         try:
-            self._ensure_server_ready()
-            spark = self._create_spark_session()
+            if borrowed is None:
+                self._ensure_server_ready()
+                spark = self._create_spark_session()
+            else:
+                spark = borrowed
             self._spark_session = spark
             self.capture_effective_session_config(spark, "session_created")
 
@@ -407,10 +411,12 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
             self.logger.info(f"Connected to LakeSail Sail at {self.endpoint}")
             self.log_operation_complete("LakeSail Spark Connect session", details=f"Connected to {self.endpoint}")
 
+            if borrowed is not None:
+                self._borrowed_session_count += 1
             return spark
 
         except Exception as e:
-            if self._spark_session is not None:
+            if borrowed is None and self._spark_session is not None:
                 try:
                     self._spark_session.stop()
                 except Exception:
@@ -477,6 +483,8 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
         return get_spark_query_plan(connection, query, logger=self.logger)
 
     def close_connection(self, connection: Any) -> None:
+        if self._return_borrowed_session():
+            return
         try:
             if connection and hasattr(connection, "stop"):
                 connection.stop()

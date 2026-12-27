@@ -37,6 +37,7 @@ class ConnectionLifecycleMixin:
     guards_unmarked_tables = False
     resets_tables_in_place = False
     drop_unrelated_tables = False
+    _database_removed = False
     connection_target_keys: tuple[str, ...] = ()
     manual_drop_hint: str | None = None
 
@@ -196,6 +197,7 @@ class ConnectionLifecycleMixin:
             self.database_was_reused = self.check_database_exists(**connection_config)
             return
         self._existing_db_decided = True
+        self._database_removed = False
         self.database_was_reused = False
 
         self.log_very_verbose("Checking if database exists...")
@@ -271,9 +273,11 @@ class ConnectionLifecycleMixin:
             return False
         if self.drop_unrelated_tables:
             return True
+        failure = f"Could not check whether database '{self._server_database_name()}' exists: {error}. "
+        if self._database_removed:
+            raise RuntimeError(f"{failure}Fix the problem and re-run.") from error
         raise RuntimeError(
-            f"Could not check whether database '{self._server_database_name()}' exists: {error}. "
-            f"It was left unchanged. Fix the problem and re-run{self._replacement_advice('replace it')}"
+            f"{failure}It was left unchanged. Fix the problem and re-run{self._replacement_advice('replace it')}"
         ) from error
 
     def _require_disposable_uninspectable_file(self, path: str | Path, db_info: str, error: Exception) -> None:
@@ -399,6 +403,7 @@ class ConnectionLifecycleMixin:
         try:
             may_remove = self.force_recreate or self._may_delete_database(**connection_config)
             if may_remove and not is_file_based and self.reset_database_in_place(**connection_config):
+                self._database_removed = True
                 self.logger.warning("Reset the existing tables in place; the database was kept for reload")
             elif self.resets_tables_in_place and not may_remove:
                 self._refuse_to_replace(self._existing_benchmark_tables(**connection_config), **connection_config)
@@ -432,6 +437,7 @@ class ConnectionLifecycleMixin:
                     self.logger.warning("Database path exists but is neither file nor directory")
             else:
                 self.drop_database(**connection_config)
+                self._database_removed = True
                 self.logger.warning("Dropped database")
         except Exception as e:
             self.logger.error(f"Failed to remove database: {e}")

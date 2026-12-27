@@ -17,7 +17,7 @@
       "lead": "A forced run now reloads the data or stops on every platform",
       "text": "`--force datagen` and `--platform-option force_recreate=true` were ignored by several platforms, which reused the old database. BigQuery, Trino, Presto and StarRocks now drop and reload it.",
       "details": [
-        "Firebolt, Athena for Apache Spark, Amazon EMR Serverless, AWS Glue, Google Dataproc, Google Dataproc Serverless, Fabric Lakehouse, Fabric Spark, Fabric Warehouse, Onehouse Quanton and Synapse Spark cannot drop it, so a forced run stops there. Remove the benchmark's tables yourself first."
+        "Firebolt, Athena for Apache Spark, Amazon EMR Serverless, AWS Glue, Google Dataproc, Google Dataproc Serverless, Fabric Lakehouse, Fabric Spark, Fabric Warehouse, Onehouse Quanton, Synapse Spark and TigerData cannot drop it, so a forced run stops there. Remove the benchmark's tables yourself first."
       ]
     }
   ]

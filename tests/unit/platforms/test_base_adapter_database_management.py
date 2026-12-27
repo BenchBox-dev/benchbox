@@ -139,7 +139,6 @@ def test_remove_database_names_only_the_first_foreign_tables(adapter):
 
 
 def test_a_reset_that_keeps_unrelated_tables_is_not_refused(adapter):
-    adapter.reset_keeps_unrelated_tables = True
     adapter.reset_database_in_place = Mock(return_value=True)
     adapter.drop_database = Mock()
 

@@ -360,9 +360,16 @@ def _ducklake_adapter(directory, tables, **options):
         adapter.metadata_path.write_bytes(b"not a database" * 100)
         return adapter
     with closing(sqlite3.connect(adapter.metadata_path)) as connection, connection:
-        connection.execute("CREATE TABLE ducklake_table (table_name VARCHAR, end_snapshot BIGINT)")
+        connection.execute("CREATE TABLE ducklake_schema (schema_id BIGINT, schema_name VARCHAR)")
+        connection.execute("INSERT INTO ducklake_schema VALUES (0, 'main')")
+        for kind in ("table", "view"):
+            connection.execute(
+                f"CREATE TABLE ducklake_{kind} (schema_id BIGINT, {kind}_name VARCHAR, end_snapshot BIGINT)"
+            )
+        for name in ("data_file", "delete_file", "files_scheduled_for_deletion"):
+            connection.execute(f"CREATE TABLE ducklake_{name} (path VARCHAR)")
         for table in tables:
-            connection.execute("INSERT INTO ducklake_table VALUES (?, NULL)", [table])
+            connection.execute("INSERT INTO ducklake_table VALUES (0, ?, NULL)", [table])
     return adapter
 
 

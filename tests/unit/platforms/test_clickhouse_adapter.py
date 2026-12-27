@@ -1306,7 +1306,8 @@ class TestClickHouseWorkloadCoverage:
         failing_connection.execute.side_effect = RuntimeError("boom")
         with pytest.raises(RuntimeError, match="boom"):
             server_adapter._get_existing_tables(failing_connection)
-        assert local_adapter._get_existing_tables(failing_connection) == []
+        with pytest.raises(RuntimeError, match="boom"):
+            local_adapter._get_existing_tables(failing_connection)
 
     def test_get_table_row_count_uses_execute_not_cursor(self):
         adapter = self._adapter(deployment_mode="local")

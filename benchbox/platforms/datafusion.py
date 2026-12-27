@@ -1499,8 +1499,13 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 "error_type": type(e).__name__,
             }
 
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        from benchbox.platforms.base.validation import unrelated_storage_entries
+
+        return unrelated_storage_entries(self, self.working_dir)
+
     def check_database_exists(self, **connection_config) -> bool:
-        working_dir = Path(connection_config.get("working_dir", self.working_dir))
+        working_dir = self.working_dir
 
         if not working_dir.exists():
             return False
@@ -1513,7 +1518,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     def drop_database(self, **connection_config) -> None:
         import shutil
 
-        working_dir = Path(connection_config.get("working_dir", self.working_dir))
+        working_dir = self.working_dir
 
         if working_dir.exists():
             self.logger.warning(f"Removing DataFusion working directory: {working_dir}")

@@ -3,6 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from benchbox.core.validation.expected_tables import created_table_names, expected_table_names
@@ -187,6 +188,15 @@ class SchemaValidator(BaseValidator):
 
     def _filter_system_tables(self, tables: set[str]) -> set[str]:
         return tables - BOOKKEEPING_TABLES - {"sqlite_sequence"}
+
+
+def unrelated_storage_entries(adapter: Any, directory: Path) -> list[str]:
+    if not directory.exists():
+        return []
+    entries = [entry for entry in directory.iterdir() if entry.name != ".DS_Store"]
+    tables = {entry.stem.lower(): entry.name for entry in entries if entry.suffix == ".parquet"}
+    unrelated = SchemaValidator(adapter, {}).unrelated_tables(set(tables))
+    return sorted([entry.name for entry in entries if entry.suffix != ".parquet"] + [tables[t] for t in unrelated])
 
 
 class RowCountStrategy(ABC):

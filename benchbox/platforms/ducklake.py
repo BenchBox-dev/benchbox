@@ -33,6 +33,8 @@ _S3_SECRET_NAME = "benchbox_ducklake_s3"
 _GCS_SECRET_NAME = "benchbox_ducklake_gcs"
 _AZURE_SECRET_NAME = "benchbox_ducklake_azure"
 _RUN_IDENTITY_TABLE = "__benchbox_run_identity"
+_CATALOG_SUFFIXES = ("", ".wal", "-wal", "-shm", "-journal")
+_OWNED_FILE_TABLES = ("ducklake_data_file", "ducklake_delete_file", "ducklake_files_scheduled_for_deletion")
 
 _CREDENTIAL_CONFIG_KEYS = frozenset(
     {
@@ -503,7 +505,7 @@ class DuckLakeAdapter(DuckDBAdapter):
             return
 
         if self.force_recreate:
-            self._refuse_to_delete_unrelated_tables(self._unrelated_tables_in_local_catalog())
+            self._refuse_to_delete_unrelated_tables(self._unrelated_in_local_catalog())
             self.log_verbose(f"Force recreate enabled - removing existing DuckLake catalog: {self.metadata_path}")
             self._reset_ducklake_catalog()
             self.database_was_reused = False
@@ -514,28 +516,78 @@ class DuckLakeAdapter(DuckDBAdapter):
         )
         self.database_was_reused = True
 
-    def _unrelated_names(self, names: set[str]) -> tuple[str, ...]:
+    def _unrelated_names(self, relations: set[tuple[str, str]], views: set[tuple[str, str]]) -> tuple[str, ...]:
         from benchbox.platforms.base.validation import SchemaValidator
 
-        names = {name.strip('"').casefold() for name in names} - {_RUN_IDENTITY_TABLE.casefold()}
-        return tuple(sorted(SchemaValidator(self, {}).unrelated_tables(names)))
+        own = {table.strip('"').casefold() for schema, table in relations if schema.casefold() == "main"}
+        own.discard(_RUN_IDENTITY_TABLE.casefold())
+        unrelated = SchemaValidator(self, {}).unrelated_tables(own)
+        unrelated.update(f"{schema}.{table}" for schema, table in relations if schema.casefold() != "main")
+        unrelated.update(f"view {schema}.{view}" for schema, view in views)
+        return tuple(sorted(unrelated))
 
-    def _unrelated_tables_in_local_catalog(self) -> tuple[str, ...]:
+    def _unowned_data_files(self, owned_paths: list[str]) -> tuple[str, ...]:
+        if self._data_path_is_cloud or not self.data_path.exists():
+            return ()
+        owned = {Path(path).name for path in owned_paths} | {".DS_Store"}
+        owned.update(self.metadata_path.name + suffix for suffix in _CATALOG_SUFFIXES)
+        return tuple(
+            sorted(
+                f"file {path.relative_to(self.data_path)}"
+                for path in self.data_path.rglob("*")
+                if path.is_file() and path.name not in owned
+            )
+        )
+
+    def _unrelated_in_local_catalog(self) -> tuple[str, ...]:
         try:
             with closing(
                 sqlite3.connect(self.metadata_path)
                 if self.catalog == "sqlite"
                 else self._duckdb_module.connect(str(self.metadata_path), read_only=True)
             ) as catalog:
-                rows = catalog.execute("SELECT table_name FROM ducklake_table WHERE end_snapshot IS NULL").fetchall()
+                relations = {
+                    kind: {
+                        (row[0], row[1])
+                        for row in catalog.execute(
+                            f"SELECT s.schema_name, r.{kind}_name FROM ducklake_{kind} r "
+                            "JOIN ducklake_schema s ON s.schema_id = r.schema_id WHERE r.end_snapshot IS NULL"
+                        ).fetchall()
+                    }
+                    for kind in ("table", "view")
+                }
+                owned = [
+                    row[0]
+                    for name in _OWNED_FILE_TABLES
+                    for row in catalog.execute(f"SELECT path FROM {name}").fetchall()
+                ]
         except Exception as exc:
             if not self.drop_unrelated_tables:
                 self._require_disposable_uninspectable_file(self.metadata_path, str(self.metadata_path), exc)
+                if not self._data_path_is_cloud and self.data_path.exists():
+                    self._require_disposable_uninspectable_file(self.data_path, str(self.data_path), exc)
             return ()
-        return self._unrelated_names({str(row[0]) for row in rows})
+        return self._unrelated_names(relations["table"], relations["view"]) + self._unowned_data_files(owned)
+
+    def _unrelated_in_postgres_catalog(self, setup_conn: Any, relations: set[tuple[str, str]]) -> tuple[str, ...]:
+        if self.drop_unrelated_tables:
+            return ()
+        views = setup_conn.execute(
+            "SELECT schema_name, view_name FROM duckdb_views() WHERE database_name = 'lake' AND NOT internal"
+        ).fetchall()
+        unrelated = self._unrelated_names(relations, {(row[0], row[1]) for row in views})
+        if unrelated or not self._unowned_data_files([]):
+            return unrelated
+        owned = [
+            row[0]
+            for name in _OWNED_FILE_TABLES
+            for row in setup_conn.execute(f"SELECT path FROM __ducklake_metadata_lake.{name}").fetchall()
+        ]
+        return self._unowned_data_files(owned)
 
     def _reset_ducklake_catalog(self) -> None:
-        for sidecar in sorted(self.metadata_path.parent.glob(self.metadata_path.name + "*")):
+        for suffix in _CATALOG_SUFFIXES:
+            sidecar = self.metadata_path.parent / (self.metadata_path.name + suffix)
             if sidecar.is_file():
                 try:
                     sidecar.unlink()
@@ -673,7 +725,7 @@ class DuckLakeAdapter(DuckDBAdapter):
             self._verify_run_identity(setup_conn)
 
         if self.force_recreate:
-            self._refuse_to_delete_unrelated_tables(self._unrelated_names({str(table) for _schema, table in existing}))
+            self._refuse_to_delete_unrelated_tables(self._unrelated_in_postgres_catalog(setup_conn, set(existing)))
             self.log_verbose(
                 f"Force recreate enabled - dropping {len(existing)} table(s) from the DuckLake "
                 f"postgres catalog: {', '.join(f'{schema}.{table}' for schema, table in existing)}"
