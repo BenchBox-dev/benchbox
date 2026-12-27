@@ -7,7 +7,6 @@ from __future__ import annotations
 import csv
 import importlib
 import logging
-from collections.abc import Collection
 from datetime import datetime
 from functools import partial
 from pathlib import Path
@@ -18,8 +17,8 @@ from benchbox.core.benchmark_mixins import load_planned_table, open_delimited, p
 from benchbox.core.library_synthetic import (
     LibrarySyntheticSource,
     library_synthetic_provenance,
+    owning_a_failed_download,
     settle_source_binding,
-    user_file_names,
 )
 from benchbox.core.nyctaxi.downloader import (
     PINNED_SOURCE_MONTHS,
@@ -160,13 +159,13 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         )
 
         self._synthetic_stats = None
-        user_files = user_file_names(Path(self.output_dir))
         try:
-            self.tables = self._download_tables()
+            with owning_a_failed_download(self.downloader, Path(self.output_dir), self._get_active_tables()):
+                self.tables = self._download_tables()
         except TripSourceUnavailable:
             if not self.allow_synthetic_fallback:
                 raise
-            self.tables = self._generate_synthetic_tables(user_files)
+            self.tables = self._generate_synthetic_tables()
             settle_source_binding(self, synthetic=True)
             return list(self.tables.values())
 
@@ -201,7 +200,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
     def _synthetic_source(self) -> LibrarySyntheticSource:
         return LibrarySyntheticSource.for_benchmark(self, "nyctaxi", "NYC Taxi", NYC_TAXI_SCHEMA)
 
-    def _generate_synthetic_tables(self, user_files: Collection[str]) -> dict[str, Path]:
+    def _generate_synthetic_tables(self) -> dict[str, Path]:
         if self.year != PINNED_SOURCE_YEAR or (self.months and sorted(self.months) != PINNED_SOURCE_MONTHS):
             raise ValueError(
                 "allow_synthetic_fallback generates calendar year "
@@ -220,7 +219,6 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
             extra_metadata={
                 "source_provenance": {table: provenance for table in active if table != "taxi_zones"},
             },
-            user_files=user_files,
         )
         row_counts = load_benchbox_datagen().row_counts("nyctaxi", float(self.scale_factor))
         self._synthetic_stats = {

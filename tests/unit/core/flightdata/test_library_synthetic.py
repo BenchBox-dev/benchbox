@@ -94,6 +94,16 @@ def test_download_failure_errors_at_real_scales_without_opt_in(tmp_path, bts_unr
     assert not (tmp_path / MANIFEST_FILENAME).exists()
 
 
+def test_the_fallback_can_be_turned_on_in_the_folder_of_a_failed_download(tmp_path, bts_unreachable):
+    with pytest.raises(BtsSourceUnavailable):
+        FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path).generate_data()
+    assert (tmp_path / "airlines.csv").is_file()
+
+    FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True).generate_data()
+
+    assert _row_count(tmp_path / "flights.csv") == benchbox_datagen.row_counts("flightdata", 0.1)["flights"]
+
+
 def test_opt_in_routes_a_failed_download_to_the_library_and_never_mixes_months(tmp_path, bts_unreachable):
     benchmark = FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True)
 

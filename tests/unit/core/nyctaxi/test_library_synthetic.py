@@ -43,6 +43,16 @@ def test_download_failure_errors_without_opt_in_and_writes_no_synthetic_data(tmp
     assert not (tmp_path / MANIFEST_FILENAME).exists()
 
 
+def test_the_fallback_can_be_turned_on_in_the_folder_of_a_failed_download(tmp_path, tlc_unreachable):
+    with pytest.raises(TripSourceUnavailable):
+        NYCTaxiBenchmark(scale_factor=0.01, output_dir=tmp_path).generate_data()
+    assert (tmp_path / "taxi_zones.csv").is_file()
+
+    NYCTaxiBenchmark(scale_factor=0.01, output_dir=tmp_path, allow_synthetic_fallback=True).generate_data()
+
+    assert _row_count(tmp_path / "trips.csv") == benchbox_datagen.row_counts("nyctaxi", 0.01)["trips"]
+
+
 def test_opt_in_generates_library_synthetic_data_with_recorded_provenance(tmp_path, tlc_unreachable):
     benchmark = NYCTaxiBenchmark(
         scale_factor=0.01,
