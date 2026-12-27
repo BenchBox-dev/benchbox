@@ -411,6 +411,7 @@ class TuningMetadataManager:
         try:
             if not self.create_metadata_table():
                 return False
+            self._name_tables_tuned_by_an_earlier_version()
             self._batch_insert_records(self._build_tuned_run_records(self._TUNED_RUN_VALUE, datetime.now()))
             return True
         except Exception as e:
@@ -514,18 +515,11 @@ class TuningMetadataManager:
                 commit()
         return True
 
-    def forget_tunings_statements(
-        self, qualified_name: str, reset_tables: set[str], kept_tables: set[str]
-    ) -> list[str]:
-        kept = " UNION ALL ".join(f"SELECT {self._format_literal(table)} AS name" for table in sorted(kept_tables))
-        name_the_refreshed_tables = (
-            f"INSERT INTO {qualified_name} "
-            "SELECT state.table_name, state.tuning_type, kept.name, state.column_order, state.configuration_hash, "
-            f"state.created_at, state.platform FROM {qualified_name} state CROSS JOIN ({kept}) kept "
-            f"WHERE state.table_name = '{self._REFRESH_STATE_TABLE}' "
-            f"AND state.column_name = '{self._ANY_TABLE_REFRESHED}'"
-        )
-        name_the_tuned_tables = (
+    def _names_sql(self, tables: set[str]) -> str:
+        return " UNION ALL ".join(f"SELECT {self._format_literal(table)} AS name" for table in sorted(tables))
+
+    def _name_tuned_tables_sql(self, qualified_name: str, kept: str) -> str:
+        return (
             f"INSERT INTO {qualified_name} "
             f"SELECT '{self._SECTION_MARKER_TABLE}', '{self._TUNING_TYPE_TUNED_TABLE}', kept.name, 0, "
             f"'{self._TUNED_RUN_VALUE}', state.created_at, state.platform FROM ("
@@ -534,13 +528,33 @@ class TuningMetadataManager:
             f"HAVING SUM(CASE WHEN tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' THEN 1 ELSE 0 END) = 0"
             f") state CROSS JOIN ({kept}) kept"
         )
+
+    def _name_tables_tuned_by_an_earlier_version(self) -> None:
+        if not self._benchmark_tables() or self._tuned_tables() or self.load_tunings() is None:
+            return
+        with self._managed_connection() as conn:
+            others = self.platform_adapter._unrelated_tables(set(self.platform_adapter._get_existing_tables(conn)))
+            if others:
+                self._execute_sql(conn, self._name_tuned_tables_sql(self._metadata_table_name, self._names_sql(others)))
+
+    def forget_tunings_statements(
+        self, qualified_name: str, reset_tables: set[str], kept_tables: set[str]
+    ) -> list[str]:
+        kept = self._names_sql(kept_tables)
+        name_the_refreshed_tables = (
+            f"INSERT INTO {qualified_name} "
+            "SELECT state.table_name, state.tuning_type, kept.name, state.column_order, state.configuration_hash, "
+            f"state.created_at, state.platform FROM {qualified_name} state CROSS JOIN ({kept}) kept "
+            f"WHERE state.table_name = '{self._REFRESH_STATE_TABLE}' "
+            f"AND state.column_name = '{self._ANY_TABLE_REFRESHED}'"
+        )
         reset = ", ".join(self._format_literal(table) for table in sorted({*reset_tables, self._ANY_TABLE_REFRESHED}))
         forget = (
             f"DELETE FROM {qualified_name} WHERE NOT ("
             f"tuning_type IN ('{self._TUNING_TYPE_REFRESH_STATE}', '{self._TUNING_TYPE_TUNED_TABLE}') "
             f"AND column_name NOT IN ({reset}))"
         )
-        return [name_the_refreshed_tables, name_the_tuned_tables, forget]
+        return [name_the_refreshed_tables, self._name_tuned_tables_sql(qualified_name, kept), forget]
 
     def has_refresh_marker(self) -> bool:
         refreshed = self._refreshed_tables()
@@ -770,6 +784,7 @@ class TuningMetadataManager:
             if not self.create_metadata_table():
                 return False
 
+            self._name_tables_tuned_by_an_earlier_version()
             self.clear_tunings(benchmark_tunings.benchmark_name)
 
             config_hash = benchmark_tunings.get_configuration_hash()

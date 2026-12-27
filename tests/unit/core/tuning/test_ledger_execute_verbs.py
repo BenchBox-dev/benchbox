@@ -106,7 +106,7 @@ class _QueryClient:
         self.jobs.append(job)
         return job
 
-    def dataset(self, dataset_id):
+    def dataset(self, dataset_id, project=None):
         return f"ref::{dataset_id}"
 
     def get_dataset(self, ref):

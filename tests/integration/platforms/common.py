@@ -233,7 +233,7 @@ class _BigQueryClient:
     def state(self) -> BigQueryStubState:
         return self._state
 
-    def dataset(self, dataset_id: str) -> DatasetReference:
+    def dataset(self, dataset_id: str, project: str | None = None) -> DatasetReference:
         return DatasetReference(self._state.project_id, dataset_id)
 
     def get_dataset(self, dataset_id: str) -> dict[str, Any]:
