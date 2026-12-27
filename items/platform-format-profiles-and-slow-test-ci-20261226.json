@@ -7,6 +7,9 @@
     "PR CI executes newly added or modified slow test files (so broken slow tests like #5387 cannot land untested), verified on a PR CI run.",
     "Pull request merged with required CI and hosted review, with changelog fragments for any user-visible changes."
   ],
+  "acceptance_met": [
+    "PR CI executes newly added or modified slow test files (so broken slow tests like #5387 cannot land untested), verified on a PR CI run."
+  ],
   "context": "Origin: 2026-12-26 native datagen adversarial review (D3, D11, D12) and agent://18680 Step 2 scoping feedback (keep #5396 small and move platform-profile refactor, loader-proven extra formats, and slow-test PR CI here). Note: delimited-first-line-and-char-values-20261226 stays separate until published Trino/Presto results are checked for leading-space CHAR values.\n\nCI part on ci/changed-slow-local-tests while benchbox/platforms is reserved. Added a bounded serial changed-slow step using the tested-base action in code-test, script and temporary-git proof. Release lead and TPC-DI owner agreed no overlap; keep this PR unarmed before 0.6.1. Completing focused tests and module invocation.\n\nChanged-slow CI committed on ci/changed-slow-local-tests at 9b5a633715: 25 assertions passed under host admission including a real failing slow case, empty diff, renames, and exemptions. Cloud preflight underway; verify in Linux code-test and keep unarmed before the release. LSP and product search find no runtime callers of FormatSelector or is_format_supported except each other. Remaining capability registry, SchemaInspector and DataFusion changes are in the reserved platform tree.\n\nAdded make test-changed-slow, mapped the exact CI step in tests/system/test_ci_lint_parity.py after the hosted parity failure. Local command is queued under host admission via a single scoped heavy-run; no duplicate suites.\n\nLocal parity gate passed (2 actual changed-slow integration cases + 12 parity checks). Pushed cb179d2cf4 via cloud handoff. Await hosted proof; no arming until 0.6.1.\n\nCloud preflight and advisory review passed on cb179d2cf4, PR https://github.com/BenchBox-dev/BenchBox/pull/5454 opened, not armed. Changed-path merge parent and coverage local proof: make test-changed-slow BASE_REF=origin/develop and tests/system/test_ci_lint_parity.py. Await actual code-test step and review. Keep unarmed through release.\n\nPR #5454 at cb179d2cf4: hosted workflow job https://github.com/BenchBox-dev/BenchBox/actions/runs/52054325440/job/160953125284 ran the two selector cases and passed on Linux 3.14. Review-verdict SHIP, all checks green. Remain unarmed for 0.6.1 release. This proves the changed slow lane only, not format profile consolidation.",
   "description": "Problem: format_capabilities.py maintains five unsynchronized dicts (rebuilding alias maps on every call and missing 22 of 54 registry display_names), dead FormatSelector/is_format_supported disagree with get_supported_formats on Athena and QuestDB, Starburst/PySpark SQL/DuckLake omit formats their loaders may support, two delimited edge-case bugs remain in SchemaInspector and DataFusion TBL loading, and PR CI never runs newly added or modified slow tests (hiding #5387 until the release canary).\nOutcome: delete dead FormatSelector/is_format_supported, unify format_capabilities.py onto one PlatformFormatProfile source of truth, add loader-tested formats for Starburst/PySpark SQL/DuckLake, fix the two delimited bugs, and wire PR CI to run changed slow test files.\nDecision gates: (1) Confirm zero product callers of FormatSelector and is_format_supported before deleting. (2) Add each extra format for Starburst, PySpark SQL, or DuckLake only with a real or loader-level test proving it reads that format; never register by inheritance alone. (3) Keep PR CI slow-test selection bounded to newly added/modified slow test files so ordinary PR runtime does not regress.\nGuardrails: preflighted worktree under ~/Developer/worktrees/ from current develop; human commit identity; failing test first; make comment-policy-check and make pr-preflight green; heavy work only under make heavy-run; no changes to #5384 evidence, published results, budgets, or tolerances; no live cloud spend; required CI and hosted review before merge.",
   "sessions": [
@@ -145,6 +148,14 @@
       "generation": "7aaea72f06b54a05af653892b3d654dd",
       "op": "take",
       "op_id": "6b1b202e509a4bb1a490b16dbe314a1d",
+      "session_id": "80b83fb119bc4698ba83e0eeca645b10"
+    },
+    {
+      "actor": "native-generation-takeover-75d0c3eb",
+      "at": "2026-12-27T04:39:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c8426b66c48c455dadd9d0b853ccc436",
       "session_id": "80b83fb119bc4698ba83e0eeca645b10"
     }
   ]
