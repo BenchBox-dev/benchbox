@@ -149,9 +149,14 @@ class ConnectionLifecycleMixin:
             self._validating_database = prior
 
     def _adopt_connection_target(self, connection_config: dict[str, Any]) -> None:
+        if not getattr(self, "_existing_db_decided", False):
+            for key, configured in vars(self).pop("_configured_target", {}).items():
+                setattr(self, key, configured)
         for key in self.connection_target_keys:
-            if connection_config.get(key) is not None:
-                setattr(self, key, connection_config[key])
+            override = connection_config.get(key)
+            if override and override != getattr(self, key):
+                vars(self).setdefault("_configured_target", {}).setdefault(key, getattr(self, key))
+                setattr(self, key, override)
 
     def handle_existing_database(self, **connection_config) -> None:
         self._adopt_connection_target(connection_config)
@@ -436,13 +441,13 @@ class ConnectionLifecycleMixin:
     def _tables_of_this_benchmark(self, existing: set[str]) -> set[str]:
         return (existing - BOOKKEEPING_TABLES) & (created_table_names(self._current_benchmark()) or existing)
 
-    def _clear_tuning_records_sql(self, qualified_name: str, existing: set[str]) -> str:
+    def _clear_tuning_records_statements(self, qualified_name: str, existing: set[str]) -> list[str]:
         from benchbox.core.tuning.metadata import TuningMetadataManager
 
         reset_tables = self._tables_to_reset()
-        if existing - BOOKKEEPING_TABLES - reset_tables:
-            return TuningMetadataManager(self).forget_tunings_sql(qualified_name, reset_tables)
-        return f"TRUNCATE TABLE {qualified_name}"
+        if kept_tables := existing - BOOKKEEPING_TABLES - reset_tables:
+            return TuningMetadataManager(self).forget_tunings_statements(qualified_name, reset_tables, kept_tables)
+        return [f"TRUNCATE TABLE {qualified_name}"]
 
     def _unrelated_tables(self, existing: set[str]) -> set[str]:
         return existing - BOOKKEEPING_TABLES - created_table_names(self._current_benchmark())

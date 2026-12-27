@@ -185,3 +185,24 @@ def test_bigquery_checks_loads_and_drops_in_one_project_whatever_project_the_cli
     adapter.drop_database()
 
     assert projects == ["own-project"] * 4
+
+
+def test_an_override_ends_with_its_run_and_a_blank_one_is_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter = _adapter(
+        monkeypatch, "redshift", "RedshiftAdapter", {**SERVER, "database": "own", "force_recreate": True}
+    )
+    dropped: list[tuple[str, str]] = []
+
+    def drop(**_config: Any) -> None:
+        dropped.append((adapter.host, adapter.database))
+        raise RuntimeError("stopped before destroying")
+
+    monkeypatch.setattr(adapter, "check_server_database_exists", lambda **_config: True)
+    monkeypatch.setattr(adapter, "drop_database", drop)
+
+    for override in ({"host": "their-host", "database": "theirs"}, {}, {"host": "", "database": ""}):
+        adapter._reset_run_scoped_state()
+        with pytest.raises(RuntimeError, match="Could not remove existing database"):
+            adapter.create_connection(**override)
+
+    assert dropped == [("their-host", "theirs"), ("127.0.0.1", "own"), ("127.0.0.1", "own")]

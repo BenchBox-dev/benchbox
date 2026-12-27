@@ -299,9 +299,26 @@ class _SharedSchemaAdapter(_ServerAdapter):
         for table in existing & self._tables_to_reset():
             _sql(self.storage, f"DELETE FROM {table}")
         if "benchbox_tuning_metadata" in existing:
-            clear = self._clear_tuning_records_sql("benchbox_tuning_metadata", existing)
-            _sql(self.storage, clear.replace("TRUNCATE TABLE", "DELETE FROM"))
+            clear = self._clear_tuning_records_statements("benchbox_tuning_metadata", existing)
+            _sql(self.storage, *(statement.replace("TRUNCATE TABLE", "DELETE FROM") for statement in clear))
         return True
+
+
+@pytest.mark.parametrize(("other_tables", "reused"), [((), True), (("store_sales",), False)])
+def test_an_older_tuned_schema_is_reused_only_if_no_other_table_shares_it(
+    tmp_path: Path, other_tables: tuple[str, ...], reused: bool
+) -> None:
+    storage = tmp_path / "server"
+    adapter = _SharedSchemaAdapter(storage, tuning_enabled=True)
+    adapter.unified_tuning_configuration = UnifiedTuningConfiguration()
+    adapter.benchmark_instance = SimpleNamespace(name="tiny", scale_factor=1.0, get_schema=lambda: {"orders": {}})
+    _sql(storage, *(f"CREATE TABLE {table} (id INTEGER)" for table in ("orders", *other_tables)))
+    with closing(sqlite3.connect(storage)) as connection:
+        assert adapter.save_tuning_metadata(connection) is True
+        connection.execute("DELETE FROM benchbox_tuning_metadata WHERE tuning_type = 'tuned_table'")
+        connection.commit()
+
+    assert adapter._validate_database_tunings().is_valid is reused
 
 
 def test_two_benchmarks_in_one_schema_never_reuse_tables_tuned_another_way(tmp_path: Path) -> None:

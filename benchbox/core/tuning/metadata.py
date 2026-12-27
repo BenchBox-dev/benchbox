@@ -499,13 +499,24 @@ class TuningMetadataManager:
                 commit()
         return True
 
-    def forget_tunings_sql(self, qualified_name: str, reset_tables: set[str]) -> str:
-        reset = ", ".join(self._format_literal(table) for table in sorted(reset_tables))
-        return (
+    def forget_tunings_statements(
+        self, qualified_name: str, reset_tables: set[str], kept_tables: set[str]
+    ) -> list[str]:
+        kept = " UNION ALL ".join(f"SELECT {self._format_literal(table)} AS name" for table in sorted(kept_tables))
+        name_the_refreshed_tables = (
+            f"INSERT INTO {qualified_name} "
+            "SELECT state.table_name, state.tuning_type, kept.name, state.column_order, state.configuration_hash, "
+            f"state.created_at, state.platform FROM {qualified_name} state CROSS JOIN ({kept}) kept "
+            f"WHERE state.table_name = '{self._REFRESH_STATE_TABLE}' "
+            f"AND state.column_name = '{self._ANY_TABLE_REFRESHED}'"
+        )
+        reset = ", ".join(self._format_literal(table) for table in sorted({*reset_tables, self._ANY_TABLE_REFRESHED}))
+        forget = (
             f"DELETE FROM {qualified_name} WHERE "
             f"NOT (table_name = '{self._REFRESH_STATE_TABLE}' AND column_name NOT IN ({reset})) "
             f"AND NOT (table_name = '{self._SECTION_MARKER_TABLE}' AND tuning_type = '{self._TUNING_TYPE_RUN_KIND}')"
         )
+        return [name_the_refreshed_tables, forget]
 
     def has_refresh_marker(self) -> bool:
         refreshed = self._refreshed_tables()
@@ -543,7 +554,7 @@ class TuningMetadataManager:
 
         return dict(rows)
 
-    def _saved_settings_cover_this_benchmark(self) -> bool:
+    def _saved_settings_cover_this_benchmark(self, existing_markers: dict[str, str]) -> bool:
         tables = self._benchmark_tables()
         if not tables:
             return True
@@ -554,9 +565,11 @@ class TuningMetadataManager:
         )
         with self._managed_connection() as conn:
             covered = {str(_first_column(row)).lower() for row in self._fetch_all(conn, query_sql)}
-        if covered:
-            return tables <= covered
-        return getattr(self.platform_adapter, "resets_tables_in_place", False) is not True
+            if covered or existing_markers.keys() == {self._TUNING_TYPE_RUN_KIND}:
+                return tables <= covered
+            if getattr(self.platform_adapter, "resets_tables_in_place", False) is not True:
+                return True
+            return not self.platform_adapter._unrelated_tables(set(self.platform_adapter._get_existing_tables(conn)))
 
     def _compare_section_hashes(
         self, unified_config: UnifiedTuningConfiguration, result: MetadataValidationResult
@@ -569,7 +582,7 @@ class TuningMetadataManager:
                 "platform-optimization drift cannot be detected for this database."
             )
             return
-        if not self._saved_settings_cover_this_benchmark():
+        if not self._saved_settings_cover_this_benchmark(existing_markers):
             result.add_error("The saved tuning settings do not cover this benchmark's tables; database reuse is unsafe")
             return
 

@@ -9,7 +9,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "If several benchmarks share one Snowflake or Databricks schema, replacing one of them no longer makes BenchBox forget that the others were tuned or refreshed."
+      "text": "If several benchmarks share one Snowflake or Databricks schema, replacing or tuning one of them no longer makes BenchBox forget that the others were tuned or refreshed. A refresh now affects only benchmarks that use the refreshed tables. A tuned benchmark loaded there by an earlier version, beside tables of another benchmark, needs --force datagen once before it can be reused."
     },
     {
       "category": "fixed",

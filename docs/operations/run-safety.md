@@ -74,7 +74,8 @@ starts loading a database that holds no other tables. A table named `benchbox_tu
 does not count as the marker. Without the marker the run stops, names the database and changes nothing. This matters when
 the database holds your own tables under names the benchmark also uses, such as `orders`.
 
-A complete database without a marker is still reused. Athena is the exception for tuned and external runs, because
+A complete database without a marker is still reused. On Snowflake and Databricks, a tuned one that an earlier version
+loaded into a schema shared with other tables needs `--force datagen` once. Athena is the exception for tuned and external runs, because
 BenchBox cannot store there how a database was tuned: a tuned run needs `--force datagen` each time, and an untuned run
 reuses a complete database with a warning.
 

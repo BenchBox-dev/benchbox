@@ -860,7 +860,9 @@ class SnowflakeAdapter(PlatformAdapter):
             for table in tables:
                 self._drop_table_of_any_kind(cursor, f"{database}.{schema}.{table}")
             if metadata_table.lower() in existing:
-                cursor.execute(self._clear_tuning_records_sql(f"{database}.{schema}.{metadata_table}", existing))
+                records = f"{database}.{schema}.{metadata_table}"
+                for statement in self._clear_tuning_records_statements(records, existing):
+                    cursor.execute(statement)
         except Exception as e:
             raise RuntimeError(f"Failed to reset Snowflake database {database}: {e}") from e
         finally:
