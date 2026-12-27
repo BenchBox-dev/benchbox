@@ -897,6 +897,7 @@ def write_native_organized_tables(
 
     combined_files = dict(organized.files)
     if plain_targets:
+        owned = owned_table_paths(output_dir, _load_previous_manifest(output_dir))
         owned = retire_tables(output_dir, owned, plain_targets)
         plain = publish_native_tables(request, output_dir, owned, tables=plain_targets, parts=plain_parts)
         combined_files.update(plain.files)

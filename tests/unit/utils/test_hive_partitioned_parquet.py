@@ -589,6 +589,22 @@ def test_an_unlisted_parquet_file_that_benchbox_wrote_is_replaced(tmp_path, conf
     assert (tmp_path / "orders.parquet").is_file()
 
 
+@pytest.mark.parametrize("partitioned", [False, True])
+def test_a_text_run_removes_the_sorted_files_of_an_interrupted_mixed_run(tmp_path, monkeypatch, partitioned):
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(native_datagen, "publish_native_tables", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            generate(tmp_path, layout() if partitioned else SINGLE_FILE, table_format="parquet")
+    assert list(tmp_path.glob("orders*"))
+
+    generate(tmp_path, None, ROWS)
+
+    assert [path.name for path in tmp_path.glob("orders*")] == ["orders.tbl"]
+
+
 def test_an_interrupted_mixed_parquet_run_can_be_repeated(tmp_path, monkeypatch):
     write = native_datagen.write_native_tables
 

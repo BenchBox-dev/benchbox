@@ -24,7 +24,7 @@ def _local_directory(data_dir: Any) -> Path | None:
         data_dir = Path(os.fspath(data_dir))
     if not isinstance(data_dir, Path):
         return None
-    return Path(os.path.abspath(data_dir))
+    return Path(os.path.realpath(data_dir))
 
 
 def generation_in_progress(data_dir: Any) -> bool:

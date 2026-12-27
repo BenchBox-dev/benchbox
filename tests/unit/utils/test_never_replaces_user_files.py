@@ -185,6 +185,20 @@ def test_writing_again_replaces_what_benchbox_wrote(writer: str, tmp_path: Path)
     assert not (root / REPLACED_FILES_FILENAME).exists()
 
 
+@pytest.mark.parametrize("writer", ["parquet conversion", "native text", "native parquet", "obt", "data vault"])
+def test_a_dataset_folder_may_be_a_symlink(writer: str, tmp_path: Path) -> None:
+    write, name = WRITERS[writer]
+    folder, link = tmp_path / "volume" / "data", tmp_path / "data"
+    folder.mkdir(parents=True)
+    link.symlink_to(folder, target_is_directory=True)
+
+    write(link)
+    write(link)
+
+    assert (folder / name).is_file()
+    assert _broken(folder) == []
+
+
 @pytest.mark.parametrize("placed", [0, 1, 3])
 @pytest.mark.parametrize("writer", ["parquet conversion", "native text", "native parquet", "data vault"])
 def test_a_killed_run_recovers_without_adopting_a_later_user_file(writer: str, placed: int, tmp_path: Path) -> None:

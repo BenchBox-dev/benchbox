@@ -75,6 +75,7 @@ def publishing_files(
     *,
     companions: Collection[str] = (),
 ) -> Iterator[Path]:
+    output_dir = output_dir.resolve()
     listed = {name for names in owned.values() for name in names}
     refuse_unlisted_files(output_dir, (*expected, *companions), listed)
     with staged_output(output_dir) as staging:
