@@ -47,7 +47,7 @@ class TestLakeSailStubConnection:
             assert info["platform_type"] == "lakesail"
             assert info["platform_name"] == "LakeSail Sail"
             assert info["endpoint"] == state.endpoint
-            assert info["platform_version"] == "3.5.0-sail"
+            assert info["platform_version"] == "0.8.0"
         finally:
             adapter.close_connection(connection)
 
