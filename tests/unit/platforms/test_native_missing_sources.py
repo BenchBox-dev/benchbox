@@ -16,7 +16,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from benchbox.core.exceptions import ConfigurationError
-from benchbox.core.runner.runner import _loaded_entries_valid
+from benchbox.core.runner.runner import _loaded_entries_valid, _resolve_loader_source
 from benchbox.platforms.athena import AthenaAdapter
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.bigquery import BigQueryAdapter
@@ -417,4 +417,5 @@ def test_a_missing_listed_file_still_makes_the_runner_regenerate(tmp_path: Path)
     _write_manifest(tmp_path, tables)
     manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
 
-    assert not _loaded_entries_valid(manifest, tmp_path, SimpleNamespace(tables={}), {}, "duckdb", None)
+    source = _resolve_loader_source(SimpleNamespace(tables={}), tmp_path, {}, "duckdb", None, manifest)
+    assert not _loaded_entries_valid(manifest, tmp_path, source, None)

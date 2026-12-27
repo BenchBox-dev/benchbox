@@ -567,9 +567,9 @@ def test_sources_are_resolved_once_for_a_run_that_loads(tmp_path: Path, monkeypa
     locate = DataSourceResolver.locate
     resolved: list[Path] = []
 
-    def counted(self: DataSourceResolver, benchmark: Any, data_dir: Path) -> Any:
+    def counted(self: DataSourceResolver, benchmark: Any, data_dir: Path, manifest_data=None) -> Any:
         resolved.append(data_dir)
-        return locate(self, benchmark, data_dir)
+        return locate(self, benchmark, data_dir, manifest_data)
 
     monkeypatch.setattr(DataSourceResolver, "locate", counted)
     adapter = DuckDBAdapter(database_path=str(tmp_path / "run.duckdb"))

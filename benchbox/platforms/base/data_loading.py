@@ -632,12 +632,12 @@ class DataSourceResolver:
         tables = {table: paths for table, paths in files.items() if paths}
         return DataSource(source_type="parquet_loader", tables=tables) if tables else None
 
-    def resolve(self, benchmark: Any, data_dir: Path) -> DataSource | None:
+    def resolve(self, benchmark: Any, data_dir: Path, manifest_data: dict[str, Any] | None = None) -> DataSource | None:
         checked = _CHECKED_SOURCE.get()
         if checked is not None and checked[0] is benchmark and checked[1] == Path(data_dir):
             source = checked[2]
         else:
-            source = self.locate(benchmark, data_dir)
+            source = self.locate(benchmark, data_dir, manifest_data)
         platform = str(self._manifest_source._platform_name or "")
         key = normalize_platform_key(platform)
         if source is not None and self._manifest_source._table_mode != "external" and key != "databricks":
@@ -645,7 +645,7 @@ class DataSourceResolver:
                 require_native_sources(table, listed, platform=platform, loads_cloud_files=key == "bigquery")
         return source
 
-    def locate(self, benchmark: Any, data_dir: Path) -> DataSource | None:
+    def locate(self, benchmark: Any, data_dir: Path, manifest_data: dict[str, Any] | None = None) -> DataSource | None:
         source = self._parquet_loader_source(benchmark, data_dir)
         for provider in self.providers:
             if source:
