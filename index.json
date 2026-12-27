@@ -32618,6 +32618,13 @@
       "status": "done",
       "title": "Measure Data Vault Q5 on ClickHouse 25.8 to confirm the 26.8 join-order regression"
     },
+    "clickhouse-query-settings-replace-loaded-database-20261227": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Check whether changing a ClickHouse query setting makes BenchBox reload the database"
+    },
     "clickhouse-read-primitives-dialect-fixes": {
       "claim": null,
       "needs": [],
