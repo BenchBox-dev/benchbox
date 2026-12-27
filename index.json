@@ -27496,10 +27496,15 @@
       "title": "Move BenchBox to Theseus 0.3.14"
     },
     "adopt-theseus-0-3-15-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-28T16:06:51Z",
+        "generation": "5c6610a4dc894212baab1dfd5fa66cf6",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:c434f8e7a3b2af897656b5e5"
+      },
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "Move BenchBox to Theseus 0.3.15 first and prove it"
     },
     "adopt-todo-db-standalone-cli-for-amendable-items": {
