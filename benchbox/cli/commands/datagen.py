@@ -15,8 +15,9 @@ from benchbox.cli.shared import console
 from benchbox.core.native_parts import require_verified_part_set, verify_part_set
 from benchbox.core.run_service import resolve_lifecycle_phases
 from benchbox.utils.datagen_backend import DatagenBackendError
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest, verify_file_digests
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
 from benchbox.utils.native_datagen import OPEN_TABLE_FORMATS
+from benchbox.utils.organized_publication import verify_dataset_digests
 
 
 @click.command(
@@ -296,9 +297,13 @@ def _verify_digests(ctx: click.Context, directory: Path) -> None:
         manifest = load_manifest(directory / MANIFEST_FILENAME)
         if not isinstance(manifest, dict) or not isinstance(manifest.get("tables"), dict):
             raise ValueError(f"{directory / MANIFEST_FILENAME} is not a datagen manifest")
-        if not require_verified_part_set(directory, manifest=manifest, verify_digests=True):
-            verify_file_digests(manifest, directory)
-    except (DatagenBackendError, OSError, ValueError, TypeError) as exc:
+        if manifest.get("benchmark") == "tpcdi":
+            from benchbox.core.tpcdi.phases import check_staging
+
+            check_staging(directory, scale_factor=manifest["scale_factor"])
+        elif not require_verified_part_set(directory, manifest=manifest, verify_digests=True):
+            verify_dataset_digests(manifest, directory)
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as exc:
         console.print(f"[red]❌ {escape(str(exc))}[/red]")
         sys.exit(ExitCode.ERROR)
     console.print("Digests verified")
