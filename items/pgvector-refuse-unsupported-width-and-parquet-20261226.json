@@ -1,0 +1,28 @@
+{
+  "acceptance": [
+    "Decision gate: find which benchbox run options reach the Parquet loader with Vector Search on PostgreSQL. If none do, record the evidence and drop the Parquet part.",
+    "Width above 16,000 on PostgreSQL is refused before data generation, with a message that gives the limit.",
+    "Width 2,001 to 16,000: exact queries run and Q5 is skipped with a specific reason. If the user asked only for Q5, the run is refused before loading.",
+    "Tests cover 2,000, 2,001, 16,000 and 16,001; one live PostgreSQL run covers 2,000 and 2,001.",
+    "If Parquet is reachable, it is refused before loading with a message that names a format that works.",
+    "Guardrails: no new loader and no halfvec support. DuckDB width limits do not change. The ef_search minimum stays in vector-search-pgvector-ef-search-floor-20261226, which the owner kept out of 0.6.1.",
+    "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
+    "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
+    "Close when the PR is merged with a changelog fragment, required CI and hosted review, and the release session and the benchbox-site tracker have the exact new behavior and wording."
+  ],
+  "context": "Found by the external adversarial review of the Vector Search work and checked by the implementing session on 2026-12-26.",
+  "description": "Problem 1: BenchBox accepts vector widths up to 65,536, but the pgvector vector type holds at most 16,000 dimensions and its HNSW index at most 2,000. No width check was found before the index build, so a run can load its data and then fail. Problem 2: the PostgreSQL Parquet loader writes batches through the Arrow CSV writer, which fails with 'ArrowInvalid: Unsupported Type' for list columns. The writer failure was confirmed with a probe; which CLI options reach it was not tested.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5317"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T01:43:23Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6a61d585d9454725a17e16048b3d5e35",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

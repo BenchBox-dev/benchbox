@@ -52943,6 +52943,13 @@
       "status": "done",
       "title": "Document pg_mooncake data type compatibility matrix with automated probing"
     },
+    "pgvector-refuse-unsupported-width-and-parquet-20261226": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Refuse PostgreSQL Vector Search input that pgvector or the loader cannot handle"
+    },
     "phase-1-connection-network": {
       "claim": null,
       "needs": [],
