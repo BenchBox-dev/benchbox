@@ -737,7 +737,7 @@ def test_delta_gate_is_wired_into_make_ci_lint_and_the_fail_closed_aggregate() -
     assert 'export BASE_REF="$(if $(BASE_REF),$(BASE_REF),origin/develop)"' in makefile
     assert "complexity-delta" not in makefile
     assert "continue-on-error: true" in step
-    assert "BASE_REF: ${{ github.event.pull_request.base.sha }}" in step
+    assert "BASE_REF: ${{ steps.merge-base.outputs.sha }}" in step
     assert "run: make complexity-check" in step
     assert 'select(startswith("guard-"))' in workflow
     manifest = (REPO_ROOT / ".github" / "soundness-paths.txt").read_text(encoding="utf-8").splitlines()

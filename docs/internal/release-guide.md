@@ -1530,7 +1530,7 @@ baseline defaults to the newest final release tag older than `VERSION`; that
 tag is resolved once to a commit. CI selects changes to managed release markers,
 the current version's changelog section, the lock schema, or release enforcement
 inputs. Its always-required `ci-paths` job runs the check with the immutable
-pull-request event base SHA as `BASE_REF`; a failed check blocks
+first parent of the tested merge commit as `BASE_REF`; a failed check blocks
 `core`. Unchanged release identity avoids the dependency installation and check.
 Missing baseline history fails the check. Preparation uses a frozen environment
 until its explicit `uv lock` step. It validates the date and every changelog
