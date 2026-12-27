@@ -1550,7 +1550,7 @@ def test_read_primitives_known_divergences_are_all_classified():
     from benchbox.core.equivalence.cross_surface import GATES
 
     known = GATES["read_primitives"].known_divergences
-    assert len(known) == 17
+    assert len(known) == 15
     assert all(isinstance(entry, ClassifiedDivergence) for entry in known.values())
     assert set(known) == {
         "approx_count_distinct_simple_expression",
@@ -1561,8 +1561,6 @@ def test_read_primitives_known_divergences_are_all_classified():
         "approx_quantile_groupby_pandas",
         "statistical_percentiles_expression",
         "statistical_percentiles_pandas",
-        "optimizer_common_subexpression_expression",
-        "optimizer_common_subexpression_pandas",
         "min_by_complex_expression",
         "min_by_complex_pandas",
         "json_aggregates_expression",
@@ -1638,31 +1636,6 @@ def test_read_primitives_percentile_decimal_residue_predicate():
         )
     )
     assert not predicate(SurfaceDivergence("Qstatistical_percentiles", "expression", "error: boom"))
-
-
-def test_read_primitives_round_decimal_residue_predicate():
-    from benchbox.core.equivalence.cross_surface import _read_primitives_round_decimal_residue as predicate
-
-    def d(col: int, orig: str, variant: str) -> SurfaceDivergence:
-        return SurfaceDivergence(
-            "Qoptimizer_common_subexpression",
-            "expression",
-            f"Qoptimizer_common_subexpression.0: Value mismatch at row 0, column {col}. Original: {orig}, Variant: {variant}",
-        )
-
-    assert predicate(d(6, "4721058.05", "4721058.04"))
-
-    assert not predicate(d(6, "4721058.05", "4721057.90"))
-    assert not predicate(d(0, "100", "99"))
-    assert not predicate(d(6, "4721058.051", "4721058.041"))
-    assert not predicate(
-        SurfaceDivergence(
-            "Qoptimizer_common_subexpression",
-            "expression",
-            "Qoptimizer_common_subexpression.0: Column count mismatch at row 0. Original: 7, Variant: 6",
-        )
-    )
-    assert not predicate(SurfaceDivergence("Qoptimizer_common_subexpression", "expression", "error: boom"))
 
 
 def test_read_primitives_argmin_tie_predicate():
@@ -1771,14 +1744,6 @@ def _read_primitives_live_baseline_divergences() -> list[SurfaceDivergence]:
                 cell,
                 "Qstatistical_percentiles.0: Value mismatch at row 1, column 6. "
                 "Original: 74356.28, Variant: 74356.28399999996",
-            )
-        )
-        divergences.append(
-            SurfaceDivergence(
-                "optimizer_common_subexpression",
-                cell,
-                "Qoptimizer_common_subexpression.0: Value mismatch at row 0, column 6. "
-                "Original: 4721058.05, Variant: 4721058.04",
             )
         )
         divergences.append(

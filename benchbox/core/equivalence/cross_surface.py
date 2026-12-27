@@ -1227,15 +1227,8 @@ _READ_PRIMITIVES_DECIMAL_PERCENTILE = (
     "the DataFrame interpolates in float64. Both use linear interpolation - only the "
     "DECIMAL result scale differs (sub-cent), the same presentational class as h2odb Q9."
 )
-_READ_PRIMITIVES_DECIMAL_ROUND = (
-    "ROUND() of a DECIMAL revenue (DuckDB, exact) vs the same product computed in "
-    "float64 (DataFrame) flips at a half-cent rounding boundary; a DECIMAL-vs-float "
-    "presentational residue (every other column matches), not a logic divergence."
-)
 _READ_PRIMITIVES_PERCENTILE_P95_COLUMN = 6
 _READ_PRIMITIVES_PERCENTILE_RESIDUE_MAX = 0.005 + 1e-6
-_READ_PRIMITIVES_ROUND_COLUMN = 6
-_READ_PRIMITIVES_ROUND_RESIDUE_MAX = 0.01 + 1e-6
 
 
 def _read_primitives_decimal_scale_residue(divergence: SurfaceDivergence, *, column: int, max_residue: float) -> bool:
@@ -1259,14 +1252,6 @@ def _read_primitives_percentile_decimal_residue(divergence: SurfaceDivergence) -
         divergence,
         column=_READ_PRIMITIVES_PERCENTILE_P95_COLUMN,
         max_residue=_READ_PRIMITIVES_PERCENTILE_RESIDUE_MAX,
-    )
-
-
-def _read_primitives_round_decimal_residue(divergence: SurfaceDivergence) -> bool:
-    return _read_primitives_decimal_scale_residue(
-        divergence,
-        column=_READ_PRIMITIVES_ROUND_COLUMN,
-        max_residue=_READ_PRIMITIVES_ROUND_RESIDUE_MAX,
     )
 
 
@@ -1372,10 +1357,6 @@ _READ_PRIMITIVES_KNOWN_DIVERGENCES: dict[str, str | ClassifiedDivergence] = {
     **dict.fromkeys(
         ("statistical_percentiles_expression", "statistical_percentiles_pandas"),
         ClassifiedDivergence(_READ_PRIMITIVES_DECIMAL_PERCENTILE, _read_primitives_percentile_decimal_residue),
-    ),
-    **dict.fromkeys(
-        ("optimizer_common_subexpression_expression", "optimizer_common_subexpression_pandas"),
-        ClassifiedDivergence(_READ_PRIMITIVES_DECIMAL_ROUND, _read_primitives_round_decimal_residue),
     ),
     **dict.fromkeys(
         ("min_by_complex_expression", "min_by_complex_pandas"),
