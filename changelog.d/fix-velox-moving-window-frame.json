@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fixed the Velox read_primitives query window_moving_frame failing with an internal error. Gluten cannot plan an interval RANGE frame over a DATE column, so on Velox the 30-day frame is now written as 30 days, which selects the same rows and runs natively."
+    }
+  ]
+}
