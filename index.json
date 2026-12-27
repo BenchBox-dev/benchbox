@@ -33044,9 +33044,9 @@
     "cloud-handoff-errored-report-branch-blocks-retry-20261205": {
       "claim": null,
       "needs": [],
-      "priority": "low",
+      "priority": "medium",
       "status": "open",
-      "title": "After a cloud-handoff session ends in error, handing the same head off again fails because its report branch still exists"
+      "title": "Cloud hand-off: stop an old report from blocking a retry or being read as the new result"
     },
     "cloud-handoff-leaves-branch-tracking-develop-20261205": {
       "claim": null,
