@@ -4,7 +4,7 @@
     "Ordinary compare reads each result file once and builds no plan trees; before and after figures recorded.",
     "PR merged with hosted review SHIP before v0.6.1 is tagged; merge SHA recorded."
   ],
-  "context": "Adversarial review of 2026-12-26, each finding reproduced on develop. The owner relayed approval to file and start in the agent session on 2026-12-26.\n\nPR #5435 is open at e27426efc4; local review SHIP. It merges cleanly with develop and with the parser PR #5436. Replayed on the two branches combined: gate output leaves one JSON document on stdout for exit codes 0 and 3; a companion from another run is refused and one without a run ID still loads; capture errors survive load and re-export; a missing time is shown as unavailable.",
+  "context": "Adversarial review of 2026-12-26, each finding reproduced on develop. The owner relayed approval to file and start in the agent session on 2026-12-26.\n\nPR #5435 is open at e27426efc4; local review SHIP. It merges cleanly with develop and with the parser PR #5436. Replayed on the two branches combined: gate output leaves one JSON document on stdout for exit codes 0 and 3; a companion from another run is refused and one without a run ID still loads; capture errors survive load and re-export; a missing time is shown as unavailable.\n\n2026-12-27 reviewer: SIGN OFF WITH CONDITIONS, relayed by the owner. Before v0.6.1: hosted SHIP and required CI on the final heads, both PRs merged, combined changes rechecked on develop including refused plan files, v2 still refused against v3. Disclose: six engines not run live, no distributed-query fixture, no peak-memory or end-to-end speed claim, no published v3 plans. Single-read claim covers the compare command only; core/results/analytics.py still rereads files.",
   "description": "## Problem\n- H4: the MCP plan tool pairs a plan with the first measured row, not the recorded iteration (729e34c0 Q1: plan is iteration 3 at 3.43 ms, tool uses 3.34 ms).\n- H5: plan comparison rebuilds timings without the query revision check the main comparison uses, so it can report a regression the main table excludes. Missing times show as 0% change.\n- M2: a single filter or aggregate of 40 or more characters is never printed by show-plan.\n- M3: a regression with similarity of 0.75 or more is labelled Similar, and the similarity filter runs before regressions are listed.\n- M4: compare --format json --fail-on-regression prints the gate message after the JSON on stdout.\n- M5: a companion recorded for another run attaches without a warning.\n- M6: capture error reasons are lost on load; re-export of a failure-only result writes no companion.\n- compare reads both result files twice and builds plans when they were not requested.\n\n## Decision gates\n1. Stop and ask if a fix needs a public API break or changes an unrelated comparison outcome.\n\n## Verification rubric\n- One test per finding that fails on the base commit.\n- Main comparison output is byte-identical before and after on published results with no revision change.\n- Record file reads, plan trees built and median load time before and after. No numeric target.\n\n## Guardrails\nA median and one captured time stay separate values. Refuse a companion only when both run IDs exist and differ. No cache layer, no second loader hierarchy.",
   "sessions": [
     {
@@ -21,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9962a36ae0ef495dac70d5675d488870",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T01:54:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f2936d2e7c51437aa3a9dbc604c6826e",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
