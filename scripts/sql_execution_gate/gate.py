@@ -14,7 +14,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from scripts.sql_execution_gate import augmentation
-from scripts.sql_execution_gate.engines import Dataset, QueryTimeout, available_engines
+from scripts.sql_execution_gate.engines import ENGINE_CLASSES, Dataset, QueryTimeout, available_engines
 from scripts.sql_execution_gate.obt import OBT_AUGMENTED, OBT_BENCHMARK, build_obt_dataset
 from scripts.sql_execution_gate.rows import first_difference, is_vacuous, vacuity_detail
 
@@ -565,9 +565,18 @@ def run(args: argparse.Namespace) -> int:
         if args.baseline_ref == "auto"
         else (None if args.baseline_ref == "none" else args.baseline_ref)
     )
-    engine_classes = available_engines(args.engines.split(",") if args.engines else None)
+    requested = args.engines.split(",") if args.engines else [engine.name for engine in ENGINE_CLASSES]
+    engine_classes = available_engines(requested)
     if REFERENCE_ENGINE not in {engine.name for engine in engine_classes}:
         engine_classes = [*available_engines([REFERENCE_ENGINE]), *engine_classes]
+    missing = sorted({REFERENCE_ENGINE, *requested} - {engine.name for engine in engine_classes})
+    if missing:
+        print(
+            f"SQL execution evidence gate: required engines are not available: {', '.join(missing)}. Install them "
+            "(PostgreSQL also needs BENCHBOX_POSTGRES_DSN) or name the engines to run with --engines.",
+            file=sys.stderr,
+        )
+        return 1
     scratch = Path(tempfile.mkdtemp(prefix="sql_execution_gate_"))
     try:
         sides = {"candidate": emit_queries(candidate_ref, args.scale, args.benchmarks, scratch, "candidate")}

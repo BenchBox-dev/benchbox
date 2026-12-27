@@ -1458,14 +1458,19 @@ state `current` in about a minute.
   gate runs both its benchmark (`DEFAULT_BENCHMARKS` in
   `scripts/sql_execution_gate/gate.py`: TPC-H, TPC-DS and TPC-Havoc) and its
   platform (`ENGINE_CLASSES` in `scripts/sql_execution_gate/engines.py`:
-  DataFusion, DuckDB, PostgreSQL and SQLite). The gate skips no query by
-  engine, so the rule stops at benchmark level: a query that
-  `expected_differences.json` records as failing on an engine still counts as
-  executed. The nightly TPC-DS OBT gate and the live jobs in
+  DataFusion, DuckDB, PostgreSQL and SQLite). The gate fails when any engine
+  it was asked to run is unavailable (all of them by default; a local run
+  without PostgreSQL names the others with `--engines`). A query that
+  `expected_differences.json` records as failing on an engine does not count as
+  executed on it. The nightly TPC-DS OBT gate and the live jobs in
   `docker-integration.yml` do not count, because an adoption does not trigger
   them before merge. Platforms that share one translation path count as
   executed when any of them is. The pull request body lists the queries under
-  "Execution evidence required", and arm applies `no-auto-merge`.
+  "Execution evidence required"; when the list is too long for the body, no
+  pull request is opened and the version is adopted by hand. The body's marker
+  records how many changed translations are unexecuted. Unless it records zero,
+  arm applies `no-auto-merge`, and disables auto-merge if it is already armed;
+  this includes an adoption opened without that record.
   The owner clears the hold: post the evidence as a pull request comment (do
   not edit the body, which disowns the pull request), saying whether it is a
   dry run, which shows only that the SQL is accepted, or a live result with

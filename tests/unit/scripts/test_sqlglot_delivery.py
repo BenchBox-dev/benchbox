@@ -734,6 +734,7 @@ def test_prepare_emits_a_bundle_and_a_marked_pull_request_limited_to_the_adoptio
         "runAttempt": 1,
         "headSha": prepared["head"],
         "baseSha": prepared["base"],
+        "unexecuted": 0,
     }
     pin = json.loads(sh(world.clone, "git", "show", f"{prepared['head']}:benchbox/_vendor/sqlglot.json"))
     assert pin["sha256"] == delivered["sha256"]
@@ -1757,8 +1758,8 @@ def test_a_changed_translation_ci_never_executes_is_held_and_named_until_the_own
         translation_change("duckdb", "tpch", "1"),
     )
     section = pull["body"].split(delivery.EVIDENCE_HEADING)[1].split(delivery.TRANSLATION_HEADING)[0]
-    assert "- `bigquery` / `tpchavoc` / `18_v10`" in section and "- `duckdb` / `clickbench` / `2`" in section
-    assert "`duckdb` / `tpch` / `1`" not in section
+    assert "- `tpchavoc` on `bigquery`: `18_v10`" in section and "- `clickbench` on `duckdb`: `2`" in section
+    assert "tpch` on" not in section
     world.api.mutations.clear()
     runner = FakeRunner()
     assert arm(world, runner, dry_run=True)[0]["outcome"] == "not-armed" and not world.api.mutations

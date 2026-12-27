@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from scripts import sqlglot_delivery as delivery
+from scripts.sql_execution_gate import gate
+from scripts.sql_execution_gate.engines import ENGINE_CLASSES
 from scripts.sqlglot_delivery import DeliveryError
 from tests.unit.scripts import test_sqlglot_delivery as support
 from tests.unit.scripts.test_sqlglot_delivery import (
@@ -16,10 +20,12 @@ from tests.unit.scripts.test_sqlglot_delivery import (
     OLD,
     FakeRunner,
     World,
+    adoption_translating,
     amend_bundle,
     arm,
     reconcile,
     sh,
+    translation_change,
 )
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -209,3 +215,78 @@ def test_an_open_pull_request_for_a_suppressed_pair_is_closed_by_reconcile_and_d
     assert world.api.pull(suppressed)["state"] == "open"
     assert [action["number"] for action in reconcile(world)] == [suppressed]
     assert world.api.pull(suppressed)["state"] == "closed"
+
+
+def evidence_section(body: str) -> str:
+    return body.split(delivery.EVIDENCE_HEADING)[1].split(delivery.TRANSLATION_HEADING)[0]
+
+
+@pytest.mark.parametrize("engine", sorted(engine.name for engine in ENGINE_CLASSES))
+def test_the_ci_gate_command_fails_when_an_engine_counted_as_executing_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], engine: str
+) -> None:
+    workflow = yaml.safe_load((delivery.ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    commands = [step.get("run", "") for step in workflow["jobs"]["sql-execution-evidence"]["steps"]]
+    assert "make sql-execution-gate" in commands
+    for candidate in ENGINE_CLASSES:
+        monkeypatch.setattr(candidate, "available", staticmethod(lambda name=candidate.name: name != engine))
+    monkeypatch.setattr(gate, "emit_queries", lambda *args: pytest.fail("the gate ran without a required engine"))
+
+    assert gate.main([]) == 1
+    assert engine in capsys.readouterr().err
+
+
+def test_a_change_only_on_an_engine_expected_to_fail_the_query_is_held(world: World) -> None:
+    pull = adoption_translating(
+        world,
+        translation_change("datafusion", "tpchavoc", "8_v1"),
+        translation_change("datafusion,duckdb", "tpchavoc", "4_v7"),
+        translation_change("datafusion", "tpchavoc", "1_v1"),
+    )
+    section = evidence_section(pull["body"])
+    assert "`8_v1`" in section and "`4_v7`" not in section and "`1_v1`" not in section
+    assert arm(world, FakeRunner())[0]["outcome"] == "not-armed"
+    assert pull["labels"] == [{"name": delivery.HOLD_LABEL}]
+
+
+def test_every_unexecuted_query_is_listed_in_the_evidence_section(world: World) -> None:
+    queries = [str(number) for number in range(1, 61)]
+    pull = adoption_translating(
+        world,
+        *(
+            translation_change(platform, "clickbench", query)
+            for platform in ("bigquery", "redshift")
+            for query in queries
+        ),
+    )
+    section = evidence_section(pull["body"])
+    assert "`bigquery`, `redshift`" in section
+    assert all(f"`{query}`" in section for query in queries)
+
+
+def test_an_adoption_with_too_many_unexecuted_queries_to_list_is_not_opened(world: World) -> None:
+    with pytest.raises(DeliveryError, match="too many to list"):
+        adoption_translating(
+            world, *(translation_change("bigquery", "clickbench", f"{number:06d}") for number in range(4000))
+        )
+    assert not world.api.mutations
+
+
+@pytest.mark.parametrize("armed", [False, True])
+def test_an_adoption_without_a_coverage_record_is_held_and_disarmed(published: World, armed: bool) -> None:
+    pull = published.api.pulls[0]
+    pull["body"] = pull["body"].replace(',"unexecuted":0', "")
+    pull["auto_merge"] = {"merge_method": "squash"} if armed else None
+    calls: list[list[str]] = []
+
+    def runner(args: list[str], cwd: object = None, env: object = None) -> subprocess.CompletedProcess[str]:
+        calls.append(list(args))
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    published.api.mutations.clear()
+    assert arm(published, runner, dry_run=True)[0]["outcome"] == "not-armed"
+    assert not published.api.mutations and not calls
+    assert arm(published, runner)[0]["outcome"] == "not-armed"
+    assert pull["labels"] == [{"name": delivery.HOLD_LABEL}]
+    disarm = ["gh", "pr", "merge", "--repo", support.CONSUMER, "--disable-auto", str(pull["number"])]
+    assert calls == ([disarm] if armed else [])

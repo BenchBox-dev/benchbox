@@ -22,7 +22,7 @@ from typing import Any, Protocol
 from scripts import gh_transient
 from scripts.sql_execution_gate import translation_report
 from scripts.sql_execution_gate.engines import ENGINE_CLASSES
-from scripts.sql_execution_gate.gate import DEFAULT_BENCHMARKS
+from scripts.sql_execution_gate.gate import DEFAULT_BENCHMARKS, load_expected
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = Path(".github/sqlglot-delivery.json")
@@ -44,7 +44,11 @@ MAX_NAME_CHARS = 200
 KILL_SWITCH = "SQLGLOT_DELIVERY_ENABLED"
 HOLD_LABEL = "no-auto-merge"
 EVIDENCE_HEADING = "## Execution evidence required"
-EXECUTED_PLATFORMS = frozenset({"postgres": "postgresql"}.get(engine.name, engine.name) for engine in ENGINE_CLASSES)
+EVIDENCE_REFUSAL = f"the body does not record that CI executes every changed translation; the {HOLD_LABEL} hold applies"
+EXECUTED_PLATFORMS = {
+    {"postgres": "postgresql"}.get(engine.name, engine.name): engine.name for engine in ENGINE_CLASSES
+}
+MAX_CHECKLIST_CHARS = 18000
 BOT_NAME = "benchbox-bot"
 BOT_EMAIL = "bot@benchbox.dev"
 PLAN_FILE = "plan.json"
@@ -61,6 +65,7 @@ SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 ARCHIVE_RE = re.compile(r"^benchbox/_vendor/benchbox_sqlglot-\d+\.\d+\.\d+\.\d+-py3-none-any\.whl\.zip$")
 CORPUS_FILE_RE = re.compile(re.escape(CORPUS_DIR) + r"/[A-Za-z0-9_]+\.json")
 MARKER_RE = re.compile(r"<!-- sqlglot-delivery: (\{[^\n]*?\}) -->")
+UNEXECUTED_KEY = "unexecuted"
 MARKER_KEYS = ("baseSha", "forkSha", "headSha", "runAttempt", "runId", "sha256", "upstreamSha", "version")
 GREEN_CONCLUSIONS = frozenset({"success", "neutral", "skipped"})
 Runner = Callable[[Sequence[str], Path | None, Mapping[str, str] | None], "subprocess.CompletedProcess[str]"]
@@ -559,7 +564,9 @@ def title_for(version: str) -> str:
 def render_marker(values: Mapping[str, Any]) -> str:
     return (
         "<!-- sqlglot-delivery: "
-        + json.dumps({key: values[key] for key in MARKER_KEYS}, separators=(",", ":"))
+        + json.dumps(
+            {key: values[key] for key in (*MARKER_KEYS, UNEXECUTED_KEY) if key in values}, separators=(",", ":")
+        )
         + " -->"
     )
 
@@ -572,7 +579,7 @@ def parse_marker(body: str | None) -> dict[str, Any] | None:
         marker = json.loads(match.group(1))
     except ValueError:
         return None
-    if not isinstance(marker, dict) or sorted(marker) != list(MARKER_KEYS):
+    if not isinstance(marker, dict) or sorted(set(marker) - {UNEXECUTED_KEY}) != list(MARKER_KEYS):
         return None
     patterns = (
         ("version", VERSION_RE),
@@ -677,7 +684,7 @@ def translation_diff(change: TranslationChange) -> str:
     return fence(clip("\n@@\n".join(hunks), MAX_DIFF_CHARS))
 
 
-def render_translation_changes(changes: Sequence[TranslationChange]) -> str:
+def render_translation_changes(changes: Sequence[TranslationChange], limit: int = MAX_TRANSLATION_SECTION_CHARS) -> str:
     if not changes:
         return f"{TRANSLATION_HEADING}\n\nThe delivered runtime changes no translated query on any platform.\n\n"
     per_platform: dict[str, int] = {}
@@ -710,7 +717,7 @@ def render_translation_changes(changes: Sequence[TranslationChange]) -> str:
             f"\n### `{clip(change['platform'], MAX_NAME_CHARS)}` / `{change['benchmark']}` / `{change['query']}`"
             f"\n\n{translation_diff(change)}"
         )
-        if size + len(block) > MAX_TRANSLATION_SECTION_CHARS:
+        if size + len(block) > limit:
             break
         size += len(block)
         blocks.append(block)
@@ -763,25 +770,46 @@ def corpus_changes(
     return changes
 
 
-def render_unexecuted_changes(changes: Sequence[TranslationChange]) -> str:
-    unexecuted = [
+def unexecuted_changes(changes: Sequence[TranslationChange]) -> list[TranslationChange]:
+    failing = {
+        (entry["benchmark"], entry["query"], entry["engine"]) for entry in load_expected() if entry["check"] == "error"
+    }
+    return [
         change
         for change in changes
-        if change["benchmark"] not in DEFAULT_BENCHMARKS or EXECUTED_PLATFORMS.isdisjoint(change["platform"].split(","))
+        if change["benchmark"] not in DEFAULT_BENCHMARKS
+        or not any(
+            platform in EXECUTED_PLATFORMS
+            and (change["benchmark"], change["query"], EXECUTED_PLATFORMS[platform]) not in failing
+            for platform in change["platform"].split(",")
+        )
     ]
+
+
+def render_unexecuted_changes(unexecuted: Sequence[TranslationChange]) -> str:
     if not unexecuted:
         return ""
+    queries: dict[tuple[str, str], list[str]] = {}
+    for change in unexecuted:
+        queries.setdefault((change["benchmark"], change["platform"]), []).append(change["query"])
+    platforms: dict[tuple[str, tuple[str, ...]], list[str]] = {}
+    for (benchmark, platform), names in queries.items():
+        platforms.setdefault((benchmark, tuple(names)), []).append(platform)
     listed = "".join(
-        f"\n- `{clip(change['platform'], MAX_NAME_CHARS)}` / `{change['benchmark']}` / `{change['query']}`"
-        for change in unexecuted[:MAX_LISTED_CASES]
+        f"\n- `{benchmark}` on {', '.join(f'`{clip(name, MAX_NAME_CHARS)}`' for name in on)}: "
+        f"{', '.join(f'`{query}`' for query in names)}"
+        for (benchmark, names), on in platforms.items()
     )
-    if len(unexecuted) > MAX_LISTED_CASES:
-        listed += f"\n- {len(unexecuted) - MAX_LISTED_CASES} more, all listed in `{TRANSLATION_FILE}`"
+    require(
+        len(listed) <= MAX_CHECKLIST_CHARS,
+        f"{len(unexecuted)} changed translations that CI does not execute are too many to list in the pull request; "
+        "adopt this version by hand",
+    )
     return (
         f"{EVIDENCE_HEADING}\n\n"
         f"CI executes translated SQL on this pull request only for {', '.join(DEFAULT_BENCHMARKS)} on "
-        f"{', '.join(sorted(EXECUTED_PLATFORMS))}. It does not execute these changed translations, so the automation "
-        f"applies the `{HOLD_LABEL}` hold instead of arming. "
+        f"{', '.join(sorted(EXECUTED_PLATFORMS))}. It does not execute these changed translations, or expects them to "
+        f"fail, so the automation applies the `{HOLD_LABEL}` hold instead of arming. "
         "The owner clears it: comment here with the evidence for these queries, saying whether it is a dry run "
         "(the SQL is accepted) or a live result (the rows were checked), then remove the label and run "
         "`make pr-arm PR=<number>`. Do not edit this description."
@@ -804,6 +832,8 @@ def pull_request_text(
         if corpus
         else "the runtime pin, the bundled wheel archive, its license notice and the runtime baseline identity"
     )
+    unexecuted = unexecuted_changes(translations)
+    checklist = render_unexecuted_changes(unexecuted)
     body = (
         f"Adopts the verified benchbox-sqlglot {expected['version']} runtime wheel (the pin is {previous}).\n\n"
         f"- Wheel SHA-256: `{expected['sha256']}`\n"
@@ -815,9 +845,9 @@ def pull_request_text(
         "disables auto-merge or applies the `no-auto-merge` hold. To roll the adoption back, revert it and add "
         "its version and wheel hash to `suppressed` in `.github/sqlglot-delivery.json`.\n\n"
         f"{render_corpus_changes(corpus)}"
-        f"{render_unexecuted_changes(translations)}"
-        f"{render_translation_changes(translations)}"
-        f"{render_marker(marker_for(plan, head, base))}\n"
+        f"{checklist}"
+        f"{render_translation_changes(translations, MAX_TRANSLATION_SECTION_CHARS - len(checklist))}"
+        f"{render_marker({**marker_for(plan, head, base), UNEXECUTED_KEY: len(unexecuted)})}\n"
     )
     return title_for(expected["version"]), body
 
@@ -1248,8 +1278,10 @@ def load_prepared(
     require(plan.get("state") == "adopt", "the prepared plan is not an adoption")
     version = plan["expected"]["version"]
     require(pull_request["branch"] == branch_for(config, version), "the prepared branch differs")
+    marker = parse_marker(pull_request["body"]) or {}
     require(
-        parse_marker(pull_request["body"]) == marker_for(plan, pull_request["head"], pull_request["base"]),
+        {key: value for key, value in marker.items() if key != UNEXECUTED_KEY}
+        == marker_for(plan, pull_request["head"], pull_request["base"]),
         "the prepared pull request marker differs",
     )
     require(pull_request["title"] == title_for(version), "the prepared pull request title is unexpected")
@@ -1485,17 +1517,21 @@ def arm_refusal(api: Api, config: Config, repo: str, item: OpenAdoption) -> str 
         return "this version and wheel hash are suppressed after a rollback"
     if HOLD_LABEL in labels_of(pull):
         return f"the {HOLD_LABEL} hold is present"
+    timeline = paged(api, f"repos/{repo}/issues/{item.number}/timeline")
+    if any(
+        event.get("event") in {"labeled", "unlabeled"} and (event.get("label") or {}).get("name") == HOLD_LABEL
+        for event in timeline
+    ):
+        return "a hold was applied to this pull request; only a person lifts and re-arms it"
+    if item.marker.get(UNEXECUTED_KEY) != 0:
+        return EVIDENCE_REFUSAL
     if pull.get("draft"):
         return "the pull request is a draft"
     if pull.get("auto_merge"):
         return "auto-merge is already armed"
-    timeline = paged(api, f"repos/{repo}/issues/{item.number}/timeline")
     for event in timeline:
-        kind = event.get("event")
         actor = (event.get("actor") or {}).get("login")
-        if kind in {"labeled", "unlabeled"} and (event.get("label") or {}).get("name") == HOLD_LABEL:
-            return "a hold was applied to this pull request; only a person lifts and re-arms it"
-        if kind == "auto_merge_disabled" and actor not in config.disarm_actors:
+        if event.get("event") == "auto_merge_disabled" and actor not in config.disarm_actors:
             return f"auto-merge was disabled by {actor or 'an unknown actor'}; only the trunk-red disarm is re-armed"
     return None
 
@@ -1538,17 +1574,16 @@ def arm(
             continue
         item = OpenAdoption(live, parse_marker(live["body"]) or {})
         refusal = arm_refusal(api, config, repo, item)
-        if refusal is not None:
+        if refusal not in {None, EVIDENCE_REFUSAL}:
             results.append({**entry, "outcome": "not-armed", "reason": refusal})
             continue
         if covers_delivery(live_pin(clone, remote, config.base, auth), item.version, item.marker["sha256"]):
             results.append({**entry, "outcome": "not-armed", "reason": "the base already covers this delivery"})
             continue
-        if f"\n{EVIDENCE_HEADING}\n" in live["body"]:
+        if refusal is not None:
             if not dry_run:
-                api.request("POST", f"repos/{repo}/issues/{item.number}/labels", body={"labels": [HOLD_LABEL]})
-            reason = f"changed SQL that CI does not execute needs evidence; the {HOLD_LABEL} hold applies"
-            results.append({**entry, "outcome": "not-armed", "reason": reason})
+                hold(api, clone, repo, item, token, runner)
+            results.append({**entry, "outcome": "not-armed", "reason": refusal})
             continue
         if dry_run:
             results.append({**entry, "outcome": "would-arm"})
@@ -1556,6 +1591,21 @@ def arm(
         recheck = partial(live_check, api, config, repo, login, item.number)
         results.append({**entry, **arm_in_worktree(clone, item, config, repo, token, auth, remote, runner, recheck)})
     return results
+
+
+def hold(api: Api, clone: Path, repo: str, item: OpenAdoption, token: str, runner: Runner) -> None:
+    api.request("POST", f"repos/{repo}/issues/{item.number}/labels", body={"labels": [HOLD_LABEL]})
+    if not item.pull.get("auto_merge"):
+        return
+    disarmed = runner(
+        ["gh", "pr", "merge", "--repo", repo, "--disable-auto", str(item.number)],
+        clone,
+        {"GH_TOKEN": token} if token else None,
+    )
+    require(
+        disarmed.returncode == 0,
+        f"auto-merge could not be disabled on held pull request #{item.number}: {detail(disarmed)}",
+    )
 
 
 def arm_in_worktree(
