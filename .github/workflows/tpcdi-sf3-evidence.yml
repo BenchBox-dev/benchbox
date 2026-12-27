@@ -3,6 +3,10 @@ name: TPC-DI SF3 evidence
 on:
   workflow_call:
     inputs:
+      called:
+        description: Set for every caller, so the run its own pull request paths started can be told apart
+        default: true
+        type: boolean
       scale:
         description: Scale factor
         default: '3'
@@ -66,6 +70,13 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 2
+
+      - name: Resolve the tested base commit
+        id: merge-base
+        if: github.event_name == 'pull_request'
+        uses: ./.github/actions/tested-base
 
       - name: Set up Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -77,15 +88,21 @@ jobs:
 
       - name: List the engines compared with DuckDB
         id: list
+        env:
+          BASE_SHA: ${{ steps.merge-base.outputs.sha }}
+          ADVISORY: ${{ github.event_name == 'pull_request' && inputs.called != true }}
         run: |
           set -euo pipefail
           uv sync
-          engines="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --engines)"
+          options=(--base "$BASE_SHA")
+          if [ "$ADVISORY" = true ]; then options+=(--advisory); fi
+          engines="$(uv run --no-sync python -m scripts.tpcdi.select_evidence_engines "${options[@]}")"
           echo "engines=$engines" >> "$GITHUB_OUTPUT"
 
   sf3-evidence:
     name: ${{ matrix.engine }} at scale ${{ inputs.scale || '3' }} against DuckDB
     needs: engines
+    if: needs.engines.outputs.engines != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 330
     permissions:

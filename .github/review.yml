@@ -187,6 +187,7 @@ classifier:
     - tests/unit/scripts/test_seed_addition_guard.py
     - benchbox/core/tpcdi/ci_cells.py
     - scripts/tpcdi/compare_cross_engine.py
+    - scripts/tpcdi/select_evidence_engines.py
     - .github/actions/tpcdi-engine/action.yml
     - scripts/tpcdi/local_server.py
   logic_paths:
