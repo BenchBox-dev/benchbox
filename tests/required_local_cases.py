@@ -8,12 +8,12 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from benchbox.core.tpch.schema import TABLES
+from benchbox.core.ssb.schema import TABLES
 from benchbox.core.tpchavoc.validation import ResultValidator, ValidationError
 
 MATRIX_MODULE = "tests/integration/test_local_platform_benchmark_matrix.py"
 
-SQLITE_VALUE_PARITY_NODE = f"{MATRIX_MODULE}::test_sqlite_tpch_fixed_seed_value_parity"
+SQLITE_VALUE_PARITY_NODE = f"{MATRIX_MODULE}::test_sqlite_ssb_fixed_seed_value_parity"
 
 REQUIRED_LOCAL_CASES: tuple[str, ...] = (
     f"{MATRIX_MODULE}::test_local_platform_benchmark_matrix[tpch-duckdb]",
@@ -25,11 +25,11 @@ REQUIRED_LOCAL_CASES: tuple[str, ...] = (
 
 SQLITE_CASE_SCALE_FACTOR = 0.01
 SQLITE_CASE_SEED = 42
-SQLITE_CASE_QUERY_IDS: tuple[str, ...] = ("1", "6", "14")
+SQLITE_CASE_QUERY_IDS: tuple[str, ...] = ("1.1", "1.2", "2.1")
 SQLITE_CASE_ITERATIONS = 3
 VALUE_TOLERANCE = 1e-10
 
-TPCH_TABLE_NAMES: tuple[str, ...] = tuple(table.name for table in TABLES)
+SSB_TABLE_NAMES: tuple[str, ...] = tuple(TABLES)
 
 
 class RequiredCaseError(AssertionError):
@@ -67,7 +67,7 @@ def check_measurement_multiset(queries: Iterable[Mapping[str, Any]], expected: C
     failed = [str(q.get("id")) for q in measured if q.get("status") != "SUCCESS"]
     if failed:
         raise RequiredCaseError(f"non-successful measurement rows: {sorted(failed)}")
-    observed = Counter(str(q.get("id")) for q in measured)
+    observed = Counter(str(q.get("id")).removeprefix("Q") for q in measured)
     if observed != expected:
         raise RequiredCaseError(
             f"measurement-ID multiset mismatch: expected={dict(sorted(expected.items()))}, "
@@ -75,7 +75,7 @@ def check_measurement_multiset(queries: Iterable[Mapping[str, Any]], expected: C
         )
 
 
-def check_tables_populated(row_counts: Mapping[str, int], tables: Sequence[str] = TPCH_TABLE_NAMES) -> None:
+def check_tables_populated(row_counts: Mapping[str, int], tables: Sequence[str] = SSB_TABLE_NAMES) -> None:
     missing = sorted(set(tables) - set(row_counts))
     empty = sorted(name for name in tables if name in row_counts and int(row_counts[name]) <= 0)
     if missing or empty:
@@ -95,7 +95,7 @@ def check_rows_match(
         validator.validate_results_exact(
             [tuple(row) for row in reference_rows],
             [tuple(row) for row in actual_rows],
-            query_id=int(query_id),
+            query_id=int(query_id.replace(".", "")),
             variant_id=0,
         )
     except ValidationError as exc:

@@ -114,7 +114,7 @@ def test_cli_dry_run_generates_expected_artifacts(tmp_path: Path, database: str)
         "--platform",
         database,
         "--benchmark",
-        "tpch",
+        "ssb" if database == "sqlite" else "tpch",
         "--scale",
         "0.01",
         "--dry-run",

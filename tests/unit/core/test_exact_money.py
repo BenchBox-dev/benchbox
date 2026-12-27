@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+import pytest
+from click.testing import CliRunner
+
+from benchbox.core.run_service import RunRefusedError, refuse_unsupported_run
+from benchbox.platforms.questdb_rewrites import rewrite_query
+
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
+
+
+@pytest.mark.parametrize("platform", ["sqlite", "sqlite3", "cudf", "cudf-df"])
+def test_decimal_run_refused_before_setup(platform, tmp_path):
+    from benchbox.cli.app import cli
+
+    output = tmp_path / "not-created"
+    result = CliRunner().invoke(
+        cli, ["run", "--platform", platform, "--benchmark", "tpch", "--scale", "0.01", "--dry-run", str(output)]
+    )
+    assert result.exit_code != 0
+    assert "DECIMAL" in result.output and "DuckDB" in result.output
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("benchmark_id", ["tpcds_obt", "datavault", "coffeeshop", "read_primitives", "tpcdi"])
+def test_refusal_uses_declared_types(benchmark_id):
+    with pytest.raises(RunRefusedError, match="DECIMAL.*DuckDB"):
+        refuse_unsupported_run(benchmark_id, platform="sqlite")
+
+
+def test_questdb_keeps_decimal_writes():
+    assert "DECIMAL(15, 2)" in rewrite_query("UPDATE t SET amount = CAST(a AS DECIMAL(15, 2))")
+
+
+def test_questdb_decimal_wire_values_keep_all_digits():
+    import pyarrow as pa
+
+    from benchbox.platforms.questdb import _ilp_lines_from_strings
+
+    prices = pa.array(["1234567890123456.78", "0.10", "-4.00"])
+    lines = _ilp_lines_from_strings("orders", ["price"], [prices], None, decimal_columns=frozenset({"price"}))
+    assert lines.to_pylist() == ["orders price=1234567890123456.78d", "orders price=0.10d", "orders price=-4.00d"]
+
+
+def test_questdb_decimal_literal_follows_schema_through_aggregate():
+    sql = "SELECT 100.00 * SUM(CASE WHEN x > 0 THEN gross * (1 - discount) ELSE 0 END) FROM receipt"
+    assert rewrite_query(sql, decimal_columns=frozenset({"gross", "discount"})) == sql.replace("100.00", "100.00m")
+
+
+def test_adapters_refuse_schema_not_in_registry(tmp_path):
+    from benchbox.platforms.sqlite import SQLiteAdapter
+
+    class CustomBenchmark:
+        def get_schema(self):
+            return [{"name": "receipts", "columns": [{"name": "charge", "type": "decimal(8,2)"}]}]
+
+    path = tmp_path / "unopened.sqlite"
+    with pytest.raises(RunRefusedError, match="DECIMAL.*DuckDB"):
+        SQLiteAdapter(database_path=str(path)).run_benchmark(CustomBenchmark())
+    assert not path.exists()

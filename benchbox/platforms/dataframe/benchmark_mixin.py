@@ -535,8 +535,11 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         monitor: Any | None = None,
         **run_config: Any,
     ) -> BenchmarkResults:
-        from benchbox.core.run_service import RunRefusedError
+        from benchbox.core.run_service import RunRefusedError, decimal_refusal
 
+        reason = decimal_refusal(self.platform_name, benchmark)
+        if reason:
+            raise RunRefusedError(reason)
         phases = phases or DataFramePhases()
         options = DataFrameRunOptions(**options) if isinstance(options, dict) else options or DataFrameRunOptions()
 

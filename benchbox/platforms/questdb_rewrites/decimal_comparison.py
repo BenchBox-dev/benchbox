@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from functools import cache
+
 from benchbox.platforms.questdb_rewrites import exp
+from benchbox.platforms.questdb_rewrites.count_distinct_decimal import _decimal_columns
 
 ORDER = 303
 
@@ -15,7 +18,22 @@ _COMPARISONS = (exp.EQ, exp.NEQ, exp.LT, exp.LTE, exp.GT, exp.GTE)
 _ARITHMETIC = (exp.Add, exp.Sub, exp.Mul, exp.Div)
 
 
+@cache
+def _money_columns() -> frozenset[str]:
+    from benchbox.core.tpch.schema import TABLES, DataType
+
+    return _decimal_columns() | frozenset(
+        column.name for table in TABLES for column in table.columns if column.data_type is DataType.DECIMAL
+    )
+
+
 def _is_decimal(node: exp.Expr) -> bool:
+    if isinstance(node, exp.Column):
+        return bool(node.meta.get("questdb_decimal")) or node.name.lower() in _money_columns()
+    if isinstance(node, exp.Case):
+        return any(_is_decimal(branch.args["true"]) for branch in node.args["ifs"])
+    if isinstance(node, (exp.Sum, exp.Avg, exp.Min, exp.Max)):
+        return _is_decimal(node.this)
     if isinstance(node, exp.Paren):
         return _is_decimal(node.this)
     if isinstance(node, (exp.Cast, exp.TryCast)):
@@ -23,7 +41,10 @@ def _is_decimal(node: exp.Expr) -> bool:
     if isinstance(node, exp.Nullif):
         return _is_decimal(node.this)
     if isinstance(node, _ARITHMETIC):
-        return _is_decimal(node.this) and _is_decimal(node.expression)
+        left, right = node.this, node.expression
+        return (_is_decimal(left) and (isinstance(right, exp.Literal) or _is_decimal(right))) or (
+            isinstance(left, exp.Literal) and _is_decimal(right)
+        )
     return False
 
 
@@ -42,7 +63,7 @@ def _to_decimal_literal(node: exp.Expr) -> exp.Expr:
 
 
 def _rewrite(node: exp.Expr) -> exp.Expr:
-    if not isinstance(node, _COMPARISONS):
+    if not isinstance(node, _COMPARISONS + _ARITHMETIC):
         return node
     left, right = node.this, node.expression
     if _is_decimal(left) and _fractional_literal(right) is not None:

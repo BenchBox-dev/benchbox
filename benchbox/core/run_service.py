@@ -5,7 +5,7 @@ import os
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -36,6 +36,50 @@ def require_vector_search_route(platform: str, mode: str | None = None) -> Vecto
     return admission
 
 
+_DECIMAL_TYPE = re.compile(r"\b(?:DECIMAL|NUMERIC|MONEY|NUMBER)\b", re.I)
+
+
+def _schema_declares_decimals(schema: Any) -> bool:
+    from benchbox.core.dataframe.schema_utils import column_sql_type, iter_schema_columns
+
+    if isinstance(schema, str):
+        return bool(_DECIMAL_TYPE.search(schema))
+    tables = schema.values() if isinstance(schema, Mapping) else schema
+    return any(
+        _DECIMAL_TYPE.match(column_sql_type(column)) for table in tables for column in iter_schema_columns(table)
+    )
+
+
+@cache
+def _registered_decimal_schema(key: str) -> bool:
+    from benchbox.core.benchmark_registry import get_benchmark_class, list_benchmark_ids
+
+    benchmark_id = next((name for name in list_benchmark_ids() if normalize_tpc_benchmark_id(name) == key), None)
+    if benchmark_id is None:
+        return False
+    if benchmark_id == "tpcdi":
+        from benchbox.core.tpcdi.schema import TABLES
+
+        return _schema_declares_decimals(TABLES)
+    return _schema_declares_decimals(get_benchmark_class(benchmark_id)(output_dir=Path.cwd()).get_schema())
+
+
+def decimal_refusal(platform: str | None, benchmark: Any) -> str | None:
+    selector = str(platform or "").lower().removesuffix("-df")
+    if selector not in {"sqlite", "sqlite3", "cudf"}:
+        return None
+    if callable(getattr(benchmark, "get_schema", None)):
+        declares = _schema_declares_decimals(benchmark.get_schema())
+    else:
+        declares = _registered_decimal_schema(normalize_tpc_benchmark_id(benchmark))
+    if not declares:
+        return None
+    reason = (
+        "SQLite has no exact decimal type" if selector != "cudf" else "cuDF has no verified exact decimal arithmetic"
+    )
+    return f"{reason} for DECIMAL columns. Use DuckDB instead (--platform duckdb)."
+
+
 def refuse_unsupported_run(
     benchmark_id: object,
     *,
@@ -45,6 +89,9 @@ def refuse_unsupported_run(
     official: bool = False,
     mode: str | None = None,
 ) -> None:
+    reason = decimal_refusal(platform, benchmark_id)
+    if reason:
+        raise RunRefusedError(reason)
     key = normalize_tpc_benchmark_id(benchmark_id)
     if key == "vectorsearch" and platform:
         require_vector_search_route(platform, mode)
@@ -102,7 +149,7 @@ def refuse_unsupported_pgvector_input(
 
 
 def _declares_decimals(benchmark: Any) -> bool:
-    return re.search(r"\b(DECIMAL|NUMERIC)\b", repr(benchmark.get_schema())) is not None
+    return _schema_declares_decimals(benchmark.get_schema())
 
 
 def _organization_requested(benchmark: Any) -> bool:
@@ -724,6 +771,7 @@ def map_phases_to_execution_type(phases: list[str]) -> str:
 
 __all__ = [
     "RunRefusedError",
+    "decimal_refusal",
     "refuse_unsupported_run",
     "refuse_organized_parquet",
     "refuse_unsupported_pgvector_input",

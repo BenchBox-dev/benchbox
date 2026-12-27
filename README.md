@@ -488,6 +488,10 @@ BenchBox uses adapters to run workloads across three broad groups:
 - native DataFrame runtimes, such as Polars, Pandas, PySpark, DataFusion,
   Dask, and cuDF.
 
+For TPC-H, TPC-DS and other benchmarks with DECIMAL columns, use DuckDB
+instead of SQLite or cuDF. Both refuse these runs before generating data.
+QuestDB stores money as DECIMAL; reload older tables and start a new baseline.
+
 Support status and published evidence answer different questions. A supported
 adapter can be available before the public results corpus contains a run for
 that platform. Check the [platform guides](https://benchbox.dev/docs/platforms/index.html),
