@@ -281,16 +281,16 @@ class TestCleanCsvValue:
         assert first["vendor_id"] == 1
         assert isinstance(first["vendor_id"], int)
         assert first["passenger_count"] == 2
-        assert first["congestion_surcharge"] == 0
-        assert first["fare_amount"] == 6.5
+        assert first["congestion_surcharge"] == "0.00"
+        assert first["fare_amount"] == "6.50"
         assert first["pickup_datetime"] == "2019-01-01 08:00:00"
         assert first["store_and_fwd_flag"] == "N"
         assert second["trip_id"] == 11
         assert second["passenger_count"] == 1
-        assert second["congestion_surcharge"] == 2.5
+        assert second["congestion_surcharge"] == "2.50"
         assert second["pickup_datetime"] == ""
         assert second["store_and_fwd_flag"] == "N"
-        assert first["airport_fee"] == 0
+        assert first["airport_fee"] == "0.00"
 
     def test_parquet_ingest_maps_columns_without_row_iteration(self, tmp_path, monkeypatch):
         import csv
@@ -326,5 +326,5 @@ class TestCleanCsvValue:
         by_col = [dict(zip(names, row)) for row in rows]
         assert [row["vendor_id"] for row in by_col] == ["1", "2", "1"]
         assert [row["passenger_count"] for row in by_col] == ["1", "2", "1"]
-        assert [row["fare_amount"] for row in by_col] == ["5.5", "7", "9.25"]
+        assert [row["fare_amount"] for row in by_col] == ["5.50", "7.00", "9.25"]
         assert by_col[0]["pickup_datetime"] == "2019-01-01 08:00:00"

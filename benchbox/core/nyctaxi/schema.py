@@ -25,6 +25,7 @@ TABLE_ORDER: list[str] = list(_SCHEMA_SPECS["table_order"])
 RATE_CODES: dict[int, str] = _SCHEMA_SPECS["rate_codes"]
 PAYMENT_TYPES: dict[int, str] = _SCHEMA_SPECS["payment_types"]
 _TYPE_MAPPINGS: dict[str, dict[str, str]] = _SCHEMA_SPECS["type_mappings"]
+MONEY_TYPE = "DECIMAL(10,2)"
 
 
 def get_create_tables_sql(

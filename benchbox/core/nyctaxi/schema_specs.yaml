@@ -37,31 +37,31 @@ schema:
         type: INTEGER
         description: Payment type (1=Credit, 2=Cash, etc.)
       fare_amount:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Time-and-distance fare
       extra:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Extra charges (rush hour, overnight)
       mta_tax:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: MTA tax ($0.50)
       tip_amount:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Tip amount (credit card only)
       tolls_amount:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Total tolls paid
       improvement_surcharge:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Improvement surcharge ($0.30)
       congestion_surcharge:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Congestion surcharge
       airport_fee:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Airport fee
       total_amount:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Total trip amount
     primary_key:
     - trip_id
@@ -125,28 +125,28 @@ schema:
         type: DOUBLE
         description: Trip distance in miles
       fare_amount:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Time-and-distance fare
       extra:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Extra charges
       mta_tax:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: MTA tax ($0.50)
       tip_amount:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Tip amount
       tolls_amount:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Total tolls paid
       ehail_fee:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: eHail fee (Green Taxi only)
       improvement_surcharge:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Improvement surcharge ($0.30)
       total_amount:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Total trip amount
       payment_type:
         type: INTEGER
@@ -155,7 +155,7 @@ schema:
         type: INTEGER
         description: Trip type (1=Street-hail, 2=Dispatch)
       congestion_surcharge:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Congestion surcharge
     primary_key:
     - trip_id
@@ -208,28 +208,28 @@ schema:
         type: INTEGER
         description: Trip duration in seconds
       base_passenger_fare:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Base passenger fare before tips/tolls/fees
       tolls:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Total tolls paid
       bcf:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Black Car Fund contribution
       sales_tax:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: NYS sales tax
       congestion_surcharge:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Congestion surcharge
       airport_fee:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Airport fee
       tips:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Tip amount
       driver_pay:
-        type: DOUBLE
+        type: DECIMAL(10,2)
         description: Driver pay (before tips)
       shared_request_flag:
         type: VARCHAR(1)
@@ -321,6 +321,7 @@ type_mappings:
     BIGINT: Int64
     INTEGER: Int32
     DOUBLE: Float64
+    DECIMAL(10,2): Decimal(10,2)
     VARCHAR(1): FixedString(1)
     VARCHAR(8): String
     VARCHAR(64): String
@@ -330,6 +331,7 @@ type_mappings:
     BIGINT: BIGINT
     INTEGER: INTEGER
     DOUBLE: DOUBLE
+    DECIMAL(10,2): DECIMAL(10,2)
     VARCHAR(1): VARCHAR(1)
     VARCHAR(8): VARCHAR(8)
     VARCHAR(64): VARCHAR
@@ -339,6 +341,7 @@ type_mappings:
     BIGINT: BIGINT
     INTEGER: INTEGER
     DOUBLE: DOUBLE PRECISION
+    DECIMAL(10,2): DECIMAL(10,2)
     VARCHAR(1): CHAR(1)
     VARCHAR(8): VARCHAR(8)
     VARCHAR(64): TEXT
