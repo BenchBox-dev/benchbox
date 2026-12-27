@@ -4,6 +4,7 @@
     "Every DuckDB read listed in the trace uses one shared escaping helper, except delta_scan, which must get the raw path.",
     "A name that cannot be escaped is refused by name."
   ],
+  "closing_note": "#5424 merged as 012d339c7427387e6dc69670f82c816800784bb9. Native and external DuckDB loads escape literal query marks, stars and brackets and refuse missing names even with one matching neighbor. No wildcard expansion. The focused literal-path and view tests passed (205); #5427 also passed the combined coverage.",
   "context": "Found while reviewing abandoned multipart reader worktrees.\n\n2026-12-26 trace on develop 0fdb0f5cdc, DuckDB 2.0.1. Reachable in a normal run through the user's folder names: with --output run[1] beside run1 (same benchmark, scale and file names), native TSBS CSV and Parquet and external tpch_skew loaded run1 and reported success. Correction: external mode has the same fault; external_scan.py has no glob escaping. Affected: data_loading.py CSV and Parquet handlers (DuckLake inherits them), motherduck.py, utils/hive_paths.py, external_scan.py (DuckDB, MotherDuck, Hardcharger), core/benchmark_mixins.py, duckdb.py refresh files, semi-structured readers and three staging readers. Wrapping *, ? and [ in brackets, as glob.escape does, read only the named file for Parquet, CSV, .gz, .zst and Hive lists. One unexplained case: a name with ? failed for .gz and .zst whether escaped or not. Do not escape delta_scan. Plan: one shared helper in benchbox/utils, used at each site, in its own PR. Not run: MotherDuck, DuckLake, Hardcharger.\n\nPR #5424 merged to develop at 012d339c7427387e6dc69670f82c816800784bb9 on 27 December. Exact DuckDB path and view ownership tests passed (205); the hosted review approved 9d04958401. #5427 is integrating this change before publication.",
   "description": "## Problem\nDuckDB treats [, ], * and ? in a file path as a pattern. With --output run[1] beside run1 for the same benchmark and scale, BenchBox loaded run1's data and reported success, in native and external mode (reproduced with CLI runs on develop 0fdb0f5cdc, DuckDB 2.0.1).\n\n## Change\nAdd one helper in benchbox/utils that escapes a path for DuckDB, and use it at every read listed in the context.\n\n## Decision gates\n- First find callers that pass a pattern on purpose and keep them working.\n- Do not escape delta_scan. Check iceberg_scan and read_vortex before escaping them.\n- Find out why a ? in the name of a .gz or .zst file fails. If it cannot be escaped, refuse it by name.\n- DataFusion has its own item, datafusion-paths-with-glob-characters-20261225.\n\n## Verification rubric\nPass: run[1] beside run1 loads its own data for Parquet, CSV and compressed CSV, native and external; ordinary paths and Hive folders load as before.\nFail: a neighbouring file is read, or a deliberate pattern stops working.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "links": [
@@ -78,6 +79,15 @@
       "op": "takeover",
       "op_id": "cf427cd431354187b30e9f61b51c6d23",
       "reason": "Joe assigned #5424/#5427 to PARQ. REDSHF has not resumed since 09:05 UTC, no longer runs, and the release lead confirmed no restart. Both PRs are now merged.",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-27T23:04:46Z",
+      "client": "omp-coding-agent",
+      "generation": "6e7fbfa5c8994b8db1fb8aa4a7b3dcbc",
+      "op": "finish",
+      "op_id": "e2aaca3b3e90471897e78f671dbe5993",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
