@@ -64707,9 +64707,9 @@
     },
     "sqlglot-decorrelation-empty-join-keys-20261227": {
       "claim": {
-        "expires_at": "2026-12-28T16:31:35Z",
-        "generation": "655847c4bc744cb8a4a6e4c15514796c",
-        "renewals": 0,
+        "expires_at": "2026-12-28T18:11:50Z",
+        "generation": "831c7721bc034f6d9e58e7499147d7db",
+        "renewals": 1,
         "worker": "sqlglot-fork-empty-join"
       },
       "needs": [],
