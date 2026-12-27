@@ -11,6 +11,17 @@
     "Close when the PR is merged with a changelog fragment, required CI and hosted review, and the release session and the benchbox-site tracker have the exact new behavior and wording."
   ],
   "context": "Found by the external adversarial review of the Vector Search work and checked by the implementing session on 2026-12-26.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-27T01:43:18Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner's answer to a question form in the Vector Search session, 2026-12-26",
+      "text": "This fix must be merged before BenchBox 0.6.1 is released."
+    }
+  ],
   "description": "Problem: result schemas 2.13 and 2.14 hold Q5 recall for one probe; 2.15 and 2.16 hold the mean over 100 probes. The shared formatter prints both as, for example, '19.4% (duckdb-hnsw)'. BenchBox 0.6.0 wrote schema 2.14, so comparing a 0.6.0 result with a 0.6.1 result looks like a recall change when the measurement changed. Confirmed with a probe on develop. Code: benchbox/core/results/query_workload_policy.py, benchbox/core/results/exporter.py, benchbox/cli/output.py.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5317"
@@ -22,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "22f4970396114b88b29dece2450cfc2f",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-27T01:43:18Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d8c743f4f6fd4f6890129d5c8f856cca",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
