@@ -1,10 +1,16 @@
 {
   "acceptance": [
+    "Decision gate: measure Q1 with the cast in the external view against native mode on the same data. If the cast converts every row in every query and so changes what is measured, choose the refusal and record why. Check Q5 too: it needs a fixed-width column for its index.",
     "Either the external view casts the embeddings to the declared width and the queries return the same rows as native mode, or the run is refused before it starts with a message that names native mode.",
     "A local DuckDB test covers CSV and Parquet.",
-    "MotherDuck, which shares the view code, is covered by the same decision."
+    "MotherDuck, which shares the view code, is covered by the same decision.",
+    "Fail: a query returns different IDs or order from native mode, or the refusal comes after data has been generated.",
+    "Guardrails: no change to native mode or to other benchmarks' views, and no new option.",
+    "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
+    "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
+    "Close when the PR is merged with a changelog fragment if users see the change, required CI and hosted review. Tell the benchbox-site tracker the result, because docs/benchmarks/vector-search.md lists what is refused."
   ],
-  "context": "Decision gate: if a cast changes what the benchmark measures, for example by converting every row in every query, prefer the refusal and record why. Guardrails: no change to native mode or to other benchmarks' views.",
+  "context": "Decision gate: if a cast changes what the benchmark measures, for example by converting every row in every query, prefer the refusal and record why. Guardrails: no change to native mode or to other benchmarks' views.\n\n2026-12-27: gate, fail conditions and guardrails written out as criteria; the findings are unchanged.",
   "description": "Vector Search in external mode on DuckDB is accepted, but its queries fail: DuckDB reads the embeddings from CSV as text and from Parquet as variable-length lists, not as fixed-width vectors. Reproduced locally on 2026-12-27 at SF 0.01 with the default CSV files and with Parquet. The failure is an error, not a wrong result.",
   "sessions": [
     {
@@ -14,6 +20,14 @@
       "op": "create",
       "op_id": "6c1ca3dbe1c94c7fb30f3f60d4d2481d",
       "session_id": "b9b7663ea4a1471fba36357ca4c3b704"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2fa596fbf18b3969b8e05d3e",
+      "at": "2026-12-27T14:26:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "76967620190040cfb00d4a41736a3ff4",
+      "session_id": "e3502c05b00c403ead73cb12eb2a6600"
     }
   ]
 }
