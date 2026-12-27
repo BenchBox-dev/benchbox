@@ -734,3 +734,21 @@ def test_create_refuses_an_upload_folder_that_has_no_manifest(creating, tmp_path
 def test_bare_text_gets_the_length_redshift_reports_for_it():
     assert RedshiftAdapter._map_external_column_type("VARCHAR") == "VARCHAR(256)"
     assert RedshiftAdapter._map_external_column_type("VARCHAR(25)") == "VARCHAR(25)"
+
+
+def test_create_repoints_an_iceberg_table_whose_metadata_location_is_stale(creating, tmp_path):
+    adapter, session = creating.adapter, creating.session
+    source = tmp_path / "a"
+    source.mkdir()
+    _make_real_iceberg_table(source / "orders")
+    benchmark = Orders({"orders": [source / "orders"]})
+    adapter.create_external_tables(benchmark, session, tmp_path)
+    properties = creating.glue.tables["orders"]["Parameters"]
+    current = properties["metadata_location"]
+    properties["metadata_location"] = current.replace(".metadata.json", "-old.metadata.json")
+    session.register("lake", "orders", session.catalog["lake", "orders"][0], "", properties, "SELECT 17 AS o_orderkey")
+
+    adapter.create_external_tables(benchmark, session, tmp_path)
+
+    assert creating.glue.updates == ["orders"]
+    assert creating.glue.tables["orders"]["Parameters"]["metadata_location"] == current

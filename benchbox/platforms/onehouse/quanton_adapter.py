@@ -335,14 +335,16 @@ class QuantonAdapter(
 
         response = s3_client.list_objects_v2(Bucket=bucket, Prefix=prefix)
 
+        stored = [obj for obj in response.get("Contents", []) if obj["Key"].endswith(".json")]
+        if not stored:
+            raise RuntimeError(f"Quanton wrote no result file under {output_location}")
         results = []
-        for obj in response.get("Contents", []):
-            if obj["Key"].endswith(".json"):
-                obj_response = s3_client.get_object(Bucket=bucket, Key=obj["Key"])
-                content = obj_response["Body"].read().decode()
-                for line in content.strip().split("\n"):
-                    if line:
-                        results.append(json.loads(line))
+        for obj in stored:
+            obj_response = s3_client.get_object(Bucket=bucket, Key=obj["Key"])
+            content = obj_response["Body"].read().decode()
+            for line in content.strip().split("\n"):
+                if line:
+                    results.append(json.loads(line))
 
         return results
 

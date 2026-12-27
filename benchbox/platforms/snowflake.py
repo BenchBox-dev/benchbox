@@ -150,7 +150,7 @@ def _gateway_connector_params(endpoint: GatewayEndpoint, connector_major: int) -
 
 
 _EXTERNAL_TABLE_MARK = "BenchBox external table"
-_EXTERNAL_MARK_RE = re.compile(rf"{_EXTERNAL_TABLE_MARK} benchmark=(.*?) definition=([0-9a-f]{{16}})")
+_EXTERNAL_MARK_RE = re.compile(rf"{_EXTERNAL_TABLE_MARK} benchmark=(.*?) definition=(.*)")
 
 
 def _external_mark(benchmark: str, definition: str) -> str:
@@ -1303,7 +1303,7 @@ class SnowflakeAdapter(PlatformAdapter):
                 elif length:
                     kind = f"{kind}({length})"
                 columns.setdefault(table.lower(), []).append((column, _snowflake_column_type(kind)))
-        cursor.execute("SHOW EXTERNAL TABLES")
+        cursor.execute(f"SHOW EXTERNAL TABLES IN SCHEMA {self.database}.{self.schema}")
         headings = [column[0].lower() for column in cursor.description]
         delta = {
             row[headings.index("name")].lower()
@@ -1337,10 +1337,15 @@ class SnowflakeAdapter(PlatformAdapter):
             source = f"{stage_root}/{table_path}"
             source_format = self._detect_external_table_format(file_paths)
             if source_format == "iceberg":
-                volume_path = self._iceberg_volume_path(table.upper(), file_paths, source)
+                volume_path, content_hash = self._iceberg_metadata(table.upper(), file_paths, source)
                 columns: list[tuple[str, str, str]] = []
                 digest = _definition_hash(
-                    source_format, source, self.iceberg_external_volume, self.iceberg_catalog, volume_path
+                    source_format,
+                    source,
+                    self.iceberg_external_volume,
+                    self.iceberg_catalog,
+                    volume_path,
+                    content_hash,
                 )
                 facts = ExternalDefinition(volume_path, source_format)
             else:
@@ -1464,19 +1469,21 @@ class SnowflakeAdapter(PlatformAdapter):
                 "wrong. Write these columns as Parquet DATE or TIMESTAMP values Snowflake can read, or use native mode."
             )
 
-    def _iceberg_volume_path(self, table_name: str, file_paths: Any, staged_location: str) -> str:
+    def _iceberg_metadata(self, table_name: str, file_paths: Any, staged_location: str) -> tuple[str, str]:
         table_dir = Path(file_paths[0] if isinstance(file_paths, list) else file_paths)
         metadata_file = resolve_iceberg_metadata_file(table_dir)
         if metadata_file is None:
             raise ValueError(f"No Iceberg metadata file found for table '{table_name}' in {table_dir}")
-        recorded = str(json.loads(metadata_file.read_text(encoding="utf-8")).get("location", "")).rstrip("/")
+        content = metadata_file.read_bytes()
+        recorded = str(json.loads(content).get("location", "")).rstrip("/")
         expected = staged_location.rstrip("/")
         if recorded != expected:
             raise ValueError(
                 f"Iceberg metadata for table '{table_name}' points to '{recorded}', but the staged copy is read from "
                 f"'{expected}'. Write the Iceberg table at the staging location."
             )
-        return get_cloud_path_info(f"{expected}/metadata/{metadata_file.name}")["path"].strip("/")
+        volume_path = get_cloud_path_info(f"{expected}/metadata/{metadata_file.name}")["path"].strip("/")
+        return volume_path, hashlib.sha256(content).hexdigest()
 
     def _create_iceberg_table_from_metadata(
         self,
@@ -1497,7 +1504,7 @@ class SnowflakeAdapter(PlatformAdapter):
                 "Snowflake reads Iceberg files it does not manage only through a catalog integration for object "
                 "storage. Create one, then pass --platform-option iceberg_catalog=<integration name>."
             )
-        volume_path = self._iceberg_volume_path(table_name, file_paths, staged_location)
+        volume_path, _ = self._iceberg_metadata(table_name, file_paths, staged_location)
         create = "CREATE OR REPLACE" if replace else "CREATE"
         try:
             cursor.execute(f"""

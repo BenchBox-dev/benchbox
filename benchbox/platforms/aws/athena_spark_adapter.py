@@ -364,50 +364,49 @@ result.show(100, truncate=False)
         raise RuntimeError(f"Calculation timed out after {timeout}s")
 
     def _get_calculation_result(self, calculation_id: str) -> list[dict[str, Any]]:
-        client = self._get_athena_client()
-
         try:
-            response = client.get_calculation_execution(CalculationExecutionId=calculation_id)
-
-            result = response.get("Result", {})
-            result_s3_uri = result.get("ResultS3Uri")
-
-            if result_s3_uri:
-                return self._fetch_results_from_s3(result_s3_uri)
-
-            stdout = result.get("StdOutS3Uri")
-            if stdout:
-                return self._fetch_results_from_s3(stdout)
-
-            return []
-
+            result_s3_uri = self._calculation_result_uri(calculation_id)
+            return self._fetch_results_from_s3(result_s3_uri) if result_s3_uri else []
         except Exception as e:
             logger.warning(f"Could not get calculation results: {e}")
             return []
 
+    def _read_calculation_result(self, calculation_id: str) -> list[dict[str, Any]]:
+        result_s3_uri = self._calculation_result_uri(calculation_id)
+        if not result_s3_uri:
+            raise RuntimeError(f"Athena Spark calculation {calculation_id} reported no result location")
+        return self._read_results_from_s3(result_s3_uri)
+
+    def _calculation_result_uri(self, calculation_id: str) -> str | None:
+        client = self._get_athena_client()
+        result = client.get_calculation_execution(CalculationExecutionId=calculation_id).get("Result", {})
+        return result.get("ResultS3Uri") or result.get("StdOutS3Uri")
+
     def _fetch_results_from_s3(self, s3_uri: str) -> list[dict[str, Any]]:
+        try:
+            return self._read_results_from_s3(s3_uri)
+        except Exception as e:
+            logger.debug(f"Could not fetch results from {s3_uri}: {e}")
+            return []
+
+    def _read_results_from_s3(self, s3_uri: str) -> list[dict[str, Any]]:
         s3_client = self._get_s3_client()
 
         if s3_uri.startswith("s3://"):
             s3_uri = s3_uri[5:]
         bucket, key = s3_uri.split("/", 1)
 
-        try:
-            response = s3_client.get_object(Bucket=bucket, Key=key)
-            content = response["Body"].read().decode("utf-8")
+        response = s3_client.get_object(Bucket=bucket, Key=key)
+        content = response["Body"].read().decode("utf-8")
 
-            results = []
-            for line in content.strip().split("\n"):
-                if line:
-                    try:
-                        results.append(json.loads(line))
-                    except json.JSONDecodeError:
-                        results.append({"output": line})
-            return results
-
-        except Exception as e:
-            logger.debug(f"Could not fetch results from {s3_uri}: {e}")
-            return []
+        results = []
+        for line in content.strip().split("\n"):
+            if line:
+                try:
+                    results.append(json.loads(line))
+                except json.JSONDecodeError:
+                    results.append({"output": line})
+        return results
 
     def load_data(
         self,
@@ -443,7 +442,8 @@ result.show(100, truncate=False)
                 self._query_count += 1
                 self._total_execution_time_seconds += elapsed
                 raise RuntimeError(f"Athena Spark calculation failed with state: {state}")
-            results = self._get_calculation_result(calculation_id)
+            read = self._read_calculation_result if query_id == "spark-table-lookup" else self._get_calculation_result
+            results = read(calculation_id)
             elapsed = elapsed_seconds(start_time)
             with outside_query_timer():
                 self._query_count += 1

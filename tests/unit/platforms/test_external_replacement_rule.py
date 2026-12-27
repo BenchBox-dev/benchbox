@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import json
 import re
+import traceback
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -247,7 +248,9 @@ class BigQuery(Platform):
             SimpleNamespace(table_id=name, table_type="EXTERNAL", reference=name) for name in self.tables
         ] + [SimpleNamespace(table_id=name, table_type="VIEW", reference=name) for name in self.views]
         connection.get_table.side_effect = lambda name: SimpleNamespace(
-            external_data_configuration=SimpleNamespace(source_uris=[self.tables[name]], source_format="PARQUET"),
+            external_data_configuration=SimpleNamespace(
+                source_uris=self.tables[name].split("\n"), source_format="PARQUET"
+            ),
             schema=[SimpleNamespace(name=column) for column, _ in COLUMNS],
         )
         with (
@@ -266,12 +269,15 @@ class ClickHouse(Platform):
 
         super().__init__(store, tmp_path)
         self.adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://stage/bench/")
+        self.count_error: Exception | None = None
 
     def execute(self, sql):
         if "as_select" in sql:
             return list(self.tables.items())
         if "system.tables" in sql:
             return [(name, "View") for name in self.tables]
+        if "COUNT(*)" in sql and self.count_error:
+            raise self.count_error
         if created := re.fullmatch(r"CREATE (OR REPLACE )?VIEW (\w+) AS (.*)", sql):
             self.writes.append(sql)
             assert bool(created[1]) == (created[2] in self.tables)
@@ -560,8 +566,10 @@ class Databricks(Platform):
         self.volume: dict[str, bytes] = {}
         self.created_volumes: list[str] = []
         self.views: set[str] = set()
+        self.statements: list[str] = []
 
     def execute(self, sql):
+        self.statements.append(sql)
         self.rows = [(1,)]
         if "information_schema.tables" in sql:
             self.rows = [(name, "EXTERNAL") for name in self.tables] + [(name, "VIEW") for name in self.views]
@@ -694,6 +702,7 @@ class Snowflake(Platform):
         self.description: list[tuple] = []
         self.stored: dict[str, str] = {}
         self.sources: dict[str, object] | None = None
+        self.views: set[str] = set()
         self.staged_names = [column for column, _ in COLUMNS]
 
     def execute(self, sql, *_args):
@@ -711,9 +720,11 @@ class Snowflake(Platform):
                     [("VALUE", ""), *COLUMNS], [("VARIANT", None, None, None), *SNOWFLAKE_TYPES], strict=True
                 )
             ]
-        elif text == "SHOW EXTERNAL TABLES":
+        elif text.startswith("SHOW EXTERNAL TABLES"):
             self.description = [("created_on",), ("name",), ("table_format",)]
             self.rows = [(None, name, self.table_formats.get(name, "UNSPECIFIED")) for name in external]
+            if not text.endswith("IN SCHEMA BENCH.PUBLIC"):
+                self.rows += [(None, name, "DELTA") for name in external]
         elif "is_iceberg = 'YES'" in text:
             self.rows = [(name, self.comments[name]) for name in self.iceberg]
         elif "information_schema.tables" in text:
@@ -722,7 +733,7 @@ class Snowflake(Platform):
                 if name in self.iceberg
                 else (name, "EXTERNAL TABLE", "NO", None)
                 for name in self.tables
-            ]
+            ] + [(name, "VIEW", "NO", None) for name in self.views]
         elif "INFER_SCHEMA" in text:
             self.rows = [(column, "orders.parquet") for column in self.staged_names]
         elif created := re.search(
@@ -917,49 +928,25 @@ def _supplied_file(uri: str = "s3://data/orders.parquet") -> SimpleNamespace:
     )
 
 
-def test_clickhouse_reissues_an_identical_view_with_new_credentials_without_logging_them(
-    tmp_path, monkeypatch, caplog
-) -> None:
-    platform = ClickHouse(ObjectStore(), tmp_path)
-    platform.tables["orders"] = "SELECT * FROM s3('s3://data/orders.parquet', 'OLD', '[HIDDEN]', 'Parquet')"
-    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "NEWKEY")
-    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "NEWSECRET")
-
-    platform.run(_supplied_file())
-
-    assert "'NEWKEY', 'NEWSECRET'" in platform.writes[0]
-    assert "NEWSECRET" not in caplog.text
-
-
-def test_clickhouse_does_not_reissue_a_view_with_other_settings(tmp_path, monkeypatch) -> None:
-    platform = ClickHouse(ObjectStore(), tmp_path)
-    platform.tables["orders"] = "SELECT * FROM s3('s3://data/orders.parquet', 'OLD', 'x', 'Parquet', 'id Int64')"
-    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "NEWKEY")
-    before = _state(platform)
-
-    with pytest.raises(RuntimeError, match="orders"):
-        platform.run(_supplied_file())
-
-    assert platform.writes == []
-    assert _state(platform) == before
-
-
 @pytest.mark.parametrize(
-    ("comment", "replaced"),
+    ("remark", "replaced"),
     [
-        ("BenchBox external table benchmark=tpch definition=0123456789abcdef", True),
-        ("BenchBox external table benchmark=ssb definition=0123456789abcdef", False),
-        (None, False),
+        (lambda mark: mark, True),
+        (lambda mark: mark.replace("benchmark=tpch", "benchmark=ssb"), False),
+        (lambda mark: re.sub(r"definition=.*", "definition=v2:later-recipe", mark), True),
+        (lambda mark: None, False),
     ],
-    ids=["marked", "marked for another benchmark", "unmarked"],
+    ids=["own mark", "marked for another benchmark", "later mark recipe", "unmarked"],
 )
-def test_snowflake_replaces_only_marked_tables_when_the_staging_root_changes(tmp_path, comment, replaced) -> None:
+def test_snowflake_replaces_only_marked_tables_when_the_staging_root_changes(tmp_path, remark, replaced) -> None:
     platform = Snowflake(ObjectStore(), tmp_path)
     assert platform.load("first")
     assert re.fullmatch(r"BenchBox external table benchmark=tpch definition=[0-9a-f]{16}", platform.comments["ORDERS"])
+    platform.statements.clear()
     assert platform.load("first") == []
+    assert "ALTER EXTERNAL TABLE ORDERS REFRESH" in platform.statements
 
-    platform.comments["ORDERS"] = comment
+    platform.comments["ORDERS"] = remark(platform.comments["ORDERS"])
     platform.adapter.staging_root = "s3://bucket/sf10"
     before = dict(platform.tables)
     with contextlib.nullcontext() if replaced else pytest.raises(RuntimeError, match="(?i)orders.*Drop them once"):
@@ -967,3 +954,162 @@ def test_snowflake_replaces_only_marked_tables_when_the_staging_root_changes(tmp
 
     assert bool(platform.writes) is replaced
     assert (platform.tables != before) is replaced
+
+
+def test_snowflake_refreshes_a_kept_delta_table(tmp_path) -> None:
+    platform = Snowflake(ObjectStore(), tmp_path)
+    platform.sources = {"orders": [_delta(tmp_path / "delta" / "orders", [column for column, _ in COLUMNS])]}
+    platform.load("first")
+    platform.statements.clear()
+
+    assert platform.load("first") == []
+    assert "ALTER EXTERNAL TABLE ORDERS REFRESH" in platform.statements
+
+
+def test_snowflake_iceberg_is_replaced_when_the_same_metadata_file_is_rewritten(tmp_path) -> None:
+    platform = Snowflake(ObjectStore(), tmp_path)
+    source = "s3://bucket/sf1/bench/orders"
+    platform.sources = {"orders": [_iceberg(tmp_path, source)]}
+    platform.load("first")
+    (platform.sources["orders"][0] / "metadata" / "v1.metadata.json").write_text(
+        json.dumps({"location": source, "current-snapshot-id": 10}), encoding="utf-8"
+    )
+
+    [write] = platform.load("first")
+
+    assert write.startswith("CREATE OR REPLACE ICEBERG TABLE ORDERS")
+
+
+def test_snowflake_refuses_a_view_before_creating_anything(tmp_path) -> None:
+    platform = Snowflake(ObjectStore(), tmp_path)
+    platform.views = {"ORDERS"}
+
+    _assert_refused(platform, TABLES, "existing view")
+
+
+def test_databricks_refreshes_a_kept_table(tmp_path) -> None:
+    platform = Databricks(ObjectStore(), tmp_path)
+    platform.load("first")
+    platform.statements.clear()
+
+    assert platform.load("first") == []
+    assert "REFRESH TABLE ORDERS" in platform.statements
+
+
+def test_bigquery_refuses_a_table_whose_second_source_is_not_a_benchbox_upload(tmp_path) -> None:
+    platform = BigQuery(ObjectStore(), tmp_path)
+    platform.load("first")
+    platform.tables["ORDERS"] += "\ngs://zzz-finance/orders.parquet"
+
+    _assert_refused(platform, ("orders",))
+
+
+def test_spark_keeps_an_identical_table_reported_with_another_s3_scheme(tmp_path) -> None:
+    platform = Spark(ObjectStore(), tmp_path)
+    platform.load("first")
+    platform.move("orders", platform.tables["orders"].replace("s3://", "s3a://"))
+
+    assert platform.load("first") == []
+
+
+def _athena_spark_lookup(tmp_path) -> None:
+    from benchbox.platforms.aws.athena_spark_adapter import AthenaSparkAdapter
+
+    adapter = object.__new__(AthenaSparkAdapter)
+    client = MagicMock()
+    client.get_calculation_execution.return_value = {"Result": {"ResultS3Uri": "s3://results/out"}}
+    s3 = MagicMock()
+    s3.get_object.side_effect = RuntimeError("AccessDenied")
+    with (
+        patch.object(adapter, "_submit_calculation", return_value=("id", "COMPLETED"), create=True),
+        patch.object(adapter, "_get_athena_client", return_value=client),
+        patch.object(adapter, "_get_s3_client", return_value=s3),
+    ):
+        adapter._lookup_spark_tables(None, "benchbox", ["orders"])
+
+
+def _quanton_lookup(tmp_path) -> None:
+    from benchbox.platforms.onehouse.quanton_adapter import QuantonAdapter
+
+    adapter = object.__new__(QuantonAdapter)
+    client = MagicMock()
+    client.get_job_results.side_effect = RuntimeError("results API unavailable")
+    adapter.__dict__.update(
+        _client=client,
+        s3_staging_dir="s3://stage/bench",
+        database="benchbox",
+        _table_format_enum=None,
+        _spark_config=None,
+        timeout_minutes=1,
+    )
+    s3 = MagicMock()
+    s3.list_objects_v2.return_value = {}
+    with patch.object(adapter, "_get_s3_client", return_value=s3):
+        adapter._lookup_spark_tables(None, "benchbox", ["orders"])
+
+
+@pytest.mark.parametrize(
+    ("lookup", "reason"),
+    [(_athena_spark_lookup, "AccessDenied"), (_quanton_lookup, "no result file")],
+    ids=["athena-spark", "quanton"],
+)
+def test_an_unreadable_lookup_result_stops_the_run(tmp_path, lookup, reason) -> None:
+    with pytest.raises(ConfigurationError, match=f"no table was changed.*{reason}"):
+        lookup(tmp_path)
+
+
+USER_VIEWS = {
+    "the user's own key": "SELECT * FROM s3('s3://data/orders.parquet', 'USERKEY', '[HIDDEN]', 'Parquet')",
+    "a column list": "SELECT * FROM s3('s3://data/orders.parquet', 'Parquet', 'id Int64, name String')",
+    "another format": "SELECT * FROM s3('s3://data/orders.parquet', 'USERKEY', '[HIDDEN]', 'CSV')",
+    "NOSIGN": "SELECT * FROM s3('s3://data/orders.parquet', NOSIGN, 'Parquet')",
+    "no credentials while the run has some": "SELECT * FROM s3('s3://data/orders.parquet', 'Parquet')",
+}
+
+
+@pytest.mark.parametrize("shape", USER_VIEWS)
+def test_clickhouse_never_replaces_a_view_without_a_manifest(tmp_path, monkeypatch, shape) -> None:
+    platform = ClickHouse(ObjectStore(), tmp_path)
+    platform.tables["orders"] = USER_VIEWS[shape]
+    if shape != "the user's own key":
+        monkeypatch.setenv("AWS_ACCESS_KEY_ID", "NEWKEY")
+        monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "NEWSECRET")
+
+    benchbox_shape = shape == "the user's own key"
+    with contextlib.nullcontext() if benchbox_shape else pytest.raises(RuntimeError, match="will not replace.*orders"):
+        platform.run(_supplied_file())
+
+    assert platform.writes == []
+    assert platform.tables == {"orders": USER_VIEWS[shape]}
+
+
+def test_clickhouse_says_to_drop_a_kept_view_it_cannot_read_without_showing_keys(tmp_path, monkeypatch) -> None:
+    platform = ClickHouse(ObjectStore(), tmp_path)
+    platform.tables["orders"] = "SELECT * FROM s3('s3://data/orders.parquet', 'OLD', '[HIDDEN]', 'Parquet')"
+    platform.count_error = RuntimeError("403 for NEWSECRET")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "NEWKEY")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "NEWSECRET")
+
+    with pytest.raises(RuntimeError, match="out of date: drop the view") as refused:
+        platform.run(_supplied_file())
+
+    assert platform.writes == []
+    assert "NEWSECRET" not in "".join(traceback.format_exception(refused.value))
+
+
+@pytest.mark.parametrize("keys_after", ["NEWKEY", None], ids=["rotated", "removed"])
+def test_clickhouse_reissues_its_own_view_when_credentials_change(tmp_path, monkeypatch, keys_after) -> None:
+    platform = ClickHouse(ObjectStore(), tmp_path)
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "OLDKEY")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "OLDSECRET")
+    platform.load("first")
+    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
+        if keys_after:
+            monkeypatch.setenv(name, keys_after)
+        else:
+            monkeypatch.delenv(name)
+
+    [write] = platform.load("first")
+
+    assert write.startswith("CREATE OR REPLACE VIEW orders")
+    assert "OLDKEY" not in platform.tables["orders"]

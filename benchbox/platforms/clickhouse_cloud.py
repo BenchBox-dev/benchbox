@@ -565,6 +565,11 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
             locations.update(upload(file_format))
 
         for table, (file_format, _, _) in sources.items():
+            kept_as_is = actions[table] == KEEP and not (
+                (key or secret or table in credentialed)
+                and (manifests.read(table, existing[table].location) or {}).get("benchmark")
+                == dataset_identity(benchmark)[0]
+            )
             url = view_url(table, locations)
             if not use_s3:
                 url = url.replace("gs://", "https://storage.googleapis.com/")
@@ -574,10 +579,18 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
             else:
                 source_expr = f"{'s3' if use_s3 else 'gcs'}('{escaped_url}', '{key}', '{secret}', 'Parquet')"
             self.record_external_format(file_format)
-            if actions[table] != KEEP or key or secret or table in credentialed:
+            if not kept_as_is:
                 create = "CREATE" if actions[table] == CREATE else "CREATE OR REPLACE"
                 connection.execute(f"{create} VIEW {table} AS SELECT * FROM {source_expr}")
-            count_result = connection.execute(f"SELECT COUNT(*) FROM {table}")
+            try:
+                count_result = connection.execute(f"SELECT COUNT(*) FROM {table}")
+            except Exception as error:
+                if not kept_as_is:
+                    raise
+                raise RuntimeError(
+                    f"ClickHouse cannot read the existing view {table} ({type(error).__name__}). BenchBox did not "
+                    "change it. Its credentials may be out of date: drop the view and run again."
+                ) from None
             table_stats[table] = count_result[0][0] if count_result and count_result[0] else 0
 
         kind = "s3" if use_s3 else "gcs"
@@ -600,13 +613,17 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                 continue
             match = _FILE_VIEW_QUERY.fullmatch(query.strip())
             url = match[2].replace("https://storage.googleapis.com/", "gs://") if match else ""
-            arguments = [item for item in _VIEW_ARGUMENT.findall(match[3]) if item != "'Parquet'"] if match else []
-            if not match or len(arguments) > 2:
-                file_format = ""
-            else:
-                file_format = "iceberg" if match[1].lower() == "iceberg" else "parquet"
+            arguments = _VIEW_ARGUMENT.findall(match[3]) if match else []
+            function = match[1].lower() if match else ""
+            credentials = arguments[:2]
+            written = (
+                len(credentials) == 2
+                and all(item.startswith("'") for item in credentials)
+                and arguments[2:] == ([] if function == "iceberg" else ["'Parquet'"])
+            )
+            file_format = ("iceberg" if function == "iceberg" else "parquet") if written else ""
             found[name.lower()] = ExternalDefinition(url, file_format)
-            if any(item != "''" for item in arguments):
+            if written and any(item != "''" for item in credentials):
                 credentialed.add(name.lower())
         return found, credentialed
 
