@@ -44949,6 +44949,13 @@
       "status": "open",
       "title": "Check the staging folder before a forced external rebuild drops the database on Snowflake, Trino and Presto"
     },
+    "forced-run-follow-ups-20261227": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Close the small gaps left after forced runs stopped deleting unrelated data"
+    },
     "foreign-table-guard-blocks-shared-database-20261030": {
       "claim": null,
       "needs": [],
