@@ -322,6 +322,19 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     def skip_dataframe_data_loading(self) -> bool:
         return True
 
+    def _refuse_an_older_server(self) -> None:
+        from packaging.version import Version
+
+        from benchbox.core.run_service import RunRefusedError
+
+        profile, found = self._profile, self._server_version
+        if profile is None or found is None or Version(found) >= Version(profile.qualified_version):
+            return
+        raise RunRefusedError(
+            f"TPC-DI on {profile.platform} needs server version {profile.qualified_version} or newer; found {found}. "
+            f"Start the tested server, for example with docker/{profile.platform}/docker-compose.yml."
+        )
+
     def execute_dataframe_workload(
         self,
         *,
@@ -337,6 +350,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         _ = (benchmark_config, query_filter, monitor, run_options)
         server_version = getattr(adapter, "server_version", None)
         self._server_version = server_version() if server_version else None
+        self._refuse_an_older_server()
         create_etl_context = getattr(adapter, "create_etl_context", None)
         return execute_dataframe_power_test(self, adapter, create_etl_context() if create_etl_context else ctx)
 
