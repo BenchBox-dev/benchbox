@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Schema-backed offline tests reproduce both failures on the old SQL. Check every projection, filter and ORDER BY, not just the first error. Verify capacity_commitment_id, autoscale.max_slots versus overall max_slots, absent optional dates, region scoping and active commitments against current official schemas.",
+    "Exercise empty, nullable, multiple, denied, unknown-column and transient responses. Differentiate permission failure from bad SQL in diagnostics without leaking identifiers. A failed probe must not silently assert a pricing plan. Preserve successful benchmark results.",
+    "Run adapter, pricing and export tests. Record red/green evidence, and only with separate approval validate actual probes in the configured region; no new paid queries or disclosure by default. Reconcile whether earlier cost estimates are affected and hold any public correction for owner approval."
+  ],
+  "context": "Discovered during tpchavoc-bigquery-republish-20261226 from job metadata. Do not conflate this defect with bigquery-cost-config-location-warning-20261125 or with failures of benchmark SQL. No benchmark rerun needed to diagnose these queries.",
+  "description": "BigQuery returned invalidQuery for autoscale_max_slots and commitment_id, six metadata failures per scale (three pairs) during otherwise successful TPC-Havoc runs. The adapter catches every exception as a permissions/configuration issue and can misrepresent pricing evidence. Use current documented fields and preserve truthful missing values and existing public names. Do not infer that a missing probe proves on-demand billing or that a reservation in the admin project applies to the workload. Recheck current develop first. Stop for owner review if this changes reported charges, requires new credentials, live spend or changes public schema.",
+  "links": [
+    "benchbox/platforms/bigquery.py",
+    "tests/unit/platforms/test_bigquery_adapter_coverage.py",
+    "https://cloud.google.com/bigquery/docs/information-schema-reservations",
+    "https://cloud.google.com/bigquery/docs/information-schema-capacity-commitments"
+  ],
+  "sessions": [
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:20:11Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e3ef024581954aec88a9f8d45e5fb06a",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    }
+  ]
+}
