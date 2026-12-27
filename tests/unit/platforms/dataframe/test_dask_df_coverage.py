@@ -222,7 +222,10 @@ def test_apply_tuning_and_setup_distributed_paths(monkeypatch, tmp_path):
         mod,
         "Client",
         lambda addr: SimpleNamespace(
-            scheduler=SimpleNamespace(address=addr), scheduler_info=lambda: {"workers": {"w1": {}}}, close=lambda: None
+            scheduler=SimpleNamespace(address=addr),
+            scheduler_info=lambda: {"workers": {"w1": {}}},
+            close=lambda: None,
+            register_plugin=lambda _: None,
         ),
     )
     adapter._setup_distributed()
@@ -243,6 +246,7 @@ def test_apply_tuning_and_setup_distributed_paths(monkeypatch, tmp_path):
             scheduler=SimpleNamespace(address="local"),
             scheduler_info=lambda: {"workers": {"w1": {}, "w2": {}}},
             close=lambda: None,
+            register_plugin=lambda _: None,
         ),
     )
     adapter._setup_distributed()
@@ -357,7 +361,7 @@ def test_close_and_del_cleanup():
     adapter.__del__()
 
 
-def test_read_parquet_casts_decimal_columns_so_reductions_tokenize(tmp_path):
+def test_read_parquet_keeps_decimal_columns_exact_through_reductions(tmp_path):
     import decimal
 
     import pyarrow as pa
@@ -373,9 +377,9 @@ def test_read_parquet_casts_decimal_columns_so_reductions_tokenize(tmp_path):
 
     frame = _make_adapter().read_parquet(tmp_path)
 
-    assert str(frame.dtypes["amount"]) == "float64"
+    assert str(frame.dtypes["amount"]) == "decimal256(17, 2)[pyarrow]"
     projected = frame[["id", "amount"]]
-    assert float(projected["amount"].sum().compute()) == pytest.approx(5.5)
+    assert projected["amount"].sum().compute() == decimal.Decimal("5.50")
     assert float(projected["amount"].count().compute()) == 2
 
 

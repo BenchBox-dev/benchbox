@@ -37,7 +37,8 @@ _ADAPTERS = {
 def _adapter(engine: str) -> Any:
     pytest.importorskip(engine)
     module, name = _ADAPTERS[engine]
-    return getattr(importlib.import_module(f"benchbox.platforms.dataframe.{module}"), name)()
+    options = {"execution_engine": "threaded"} if engine == "dask" else {}
+    return getattr(importlib.import_module(f"benchbox.platforms.dataframe.{module}"), name)(**options)
 
 
 def _context(engine: str, tables: dict[str, pa.Table]) -> Any:
