@@ -158,11 +158,14 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
                 for table, clone in swaps.items():
                     if table.lower() == SHARED_APPEND_TABLE:
                         self.execute(connection, f"INSERT INTO {table} SELECT * FROM {clone}")
-            except BaseException:
-                for table in written:
-                    self.execute(connection, self.overwrite_statement(connection, table, previous[table]))
-                for saved in previous.values():
-                    self.drop_table(connection, saved)
+            except BaseException as error:
+                clean_up_after(
+                    error,
+                    {
+                        f"discard {copy}": partial(self.discard_copy, connection, table, copy, restore=table in written)
+                        for table, copy in previous.items()
+                    },
+                )
                 raise
             for relation in (*swaps.values(), *previous.values()):
                 self.drop_table(connection, relation)
