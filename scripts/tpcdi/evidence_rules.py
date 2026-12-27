@@ -36,7 +36,7 @@ RULES: tuple[tuple[str, tuple[str, ...] | None], ...] = (
     *((f"docker/{name}/**", BY_NAME[name]) for name in ("cedardb", "databend", "doris", "starrocks", "trino")),
     ("docker/clickhouse/**", ("clickhouse-server",)),
     ("docker/postgresql/**", ("postgresql",)),
-    ("benchbox/core/dataframe/window_spec.py", EXPRESSION),
+    ("benchbox/core/dataframe/window_spec.py", (*EXPRESSION, *BY_NAME["pandas"])),
     ("benchbox/platforms/dataframe/datafusion_identifiers.py", EXPRESSION),
     ("benchbox/platforms/dataframe/expression_family.py", EXPRESSION),
     ("benchbox/platforms/dataframe/polars_df.py", EXPRESSION),

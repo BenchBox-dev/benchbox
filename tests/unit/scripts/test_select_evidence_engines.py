@@ -9,6 +9,7 @@ import yaml
 
 from benchbox.core.results.corpus_rule import tpcdi_evidence_key
 from benchbox.core.tpcdi.ci_cells import admitted_ci_cells
+from benchbox.core.tpcdi.result_block import ENGINE_LAYER
 from scripts.publication.check_tpcdi_digest_acceptance import CHECKOUT_ROOT, DATA_PATH, review_problems
 from scripts.tpcdi.compare_cross_engine import compared_engines
 from scripts.tpcdi.evidence_rules import RULES, TPCDI_CODE, engines_for_paths, may_select
@@ -182,6 +183,14 @@ REVIEWER_CASES = {
     ),
     "lakesail-df-subclass": ("platforms/dataframe/lakesail_df.py", ["lakesail-df"]),
     "pandas-family-etl": ("platforms/dataframe/pandas_family_etl.py", ["dask-df", "pandas-df"]),
+    "window-spec": (
+        "core/dataframe/window_spec.py",
+        ["dask-df", "datafusion-df", "lakesail-df", "pandas-df", "polars-df", "pyspark-df"],
+    ),
+    "unified-frame": (
+        "platforms/dataframe/unified_frame.py",
+        ["datafusion-df", "lakesail-df", "polars-df", "pyspark-df"],
+    ),
     "expression-family": (
         "platforms/dataframe/expression_family.py",
         ["datafusion-df", "lakesail-df", "polars-df", "pyspark-df"],
@@ -194,6 +203,20 @@ REVIEWER_CASES = {
     "fractional-only": ("core/tpcdi/sources/downsample.py", []),
     "unrelated-adapter": ("platforms/athena.py", []),
 }
+
+
+def test_each_dataframe_engine_runs_for_every_file_in_its_digest() -> None:
+    for cell in CELLS:
+        if cell.execution_mode == "dataframe":
+            for source in ENGINE_LAYER[cell.platform]:
+                path = source.relative_to(CHECKOUT_ROOT).as_posix()
+                assert cell.run_platform in engines_for_paths([path], LAKESAIL), path
+
+
+def test_required_evidence_does_not_narrow_to_the_advisory_adapter_set() -> None:
+    path = "benchbox/platforms/dataframe/pandas_family_expr.py"
+    assert select(None, path, advisory=True) == ["dask-df", "pandas-df"]
+    assert select(None, path) == EVERYTHING
 
 
 @pytest.mark.parametrize(("changed", "engines"), REVIEWER_CASES.values(), ids=REVIEWER_CASES)
