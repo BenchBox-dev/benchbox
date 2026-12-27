@@ -4,6 +4,7 @@
     "Existing tests in test_benchbox_tpcdi_engines.py and test_benchbox_subqueries*.py pass on DuckDB, DataFusion and chDB.",
     "BenchBox recorded translations and TPC-DI SQL are unchanged."
   ],
+  "context": "2026-12-27: local fork commit 61fba0e0c4 on fix/preserve-empty-join-domain retains EXISTS for omitted joins instead of multiplying rows. Both optimizer modes failed before the fix and now pass. 123 tests across DuckDB, chDB and DataFusion plus eight contract tests passed. All 3,274 comparison outcomes identical, including 46 pre-existing failures (four among phase/appendix cases); 65 calls and zero fallbacks on shipped inputs. No limits raised. Awaiting hosted CI, review and merge.",
   "description": "Past its growth limits, decorrelate_aggregate_scalar_subqueries leaves an inner join out of a key query when its ON reads a subquery. If the joined table is empty, the original compares no keys, but the rewrite compares the keys of every outer row, and an implicit cast can raise. Proven on DuckDB with the optimizer on and off: o JOIN p ON p.v = (SELECT MAX(t.v) FROM t WHERE t.k = o.k), five sibling filters, p empty, text key abc against an integer. It raises on fork bd7ed7b5fc and after PR 299. No BenchBox statement reaches the limits. Options: filter the key query with an uncorrelated EXISTS (SELECT 1 FROM p), which is cheap but untested; or CROSS JOIN p, which works on DuckDB but costs outer rows times p rows. Gate: any change to shipped BenchBox SQL goes to the owner. Guardrails: limits unchanged, no new can-this-raise classifier, no skipped or loosened tests.",
   "sessions": [
     {
@@ -22,6 +23,14 @@
       "op": "take",
       "op_id": "29b8d94a504f48a4961fcb4bb5d2517e",
       "session_id": "4fc5628d8f66474dafbb1b8ec5439331"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-27T17:20:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b3e00e5d35744f82bcca8bcb67ffd597",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
 }
