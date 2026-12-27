@@ -249,10 +249,14 @@ def _published_name(table: str, staged: Path, index: int, count: int) -> str:
     return f"{table}.parquet" if count == 1 else f"{table}/part-{index:05d}.parquet"
 
 
-def _unowned_file_error(path: Path) -> DatagenBackendError:
+def _unowned_file_error(path: Path, *, unlisted: bool = False) -> DatagenBackendError:
+    reason = (
+        "this dataset's manifest does not list it"
+        if unlisted
+        else "BenchBox cannot verify that it wrote the current contents"
+    )
     return DatagenBackendError(
-        f"Refusing to replace {path}: BenchBox cannot verify that it wrote the current contents. "
-        f"Move it away or generate into a fresh directory."
+        f"Refusing to replace {path}: {reason}. Move it away or generate into a fresh directory."
     )
 
 
@@ -266,7 +270,7 @@ def refuse_unowned_files(
     for table in parquet_tables:
         path = output_dir / f"{table}.parquet"
         if path.name not in owned.get(table, ()) and (path.exists() or path.is_symlink()):
-            raise _unowned_file_error(path)
+            raise _unowned_file_error(path, unlisted=True)
 
 
 def _check_table_directory(output_dir: Path, table: str, targets: Mapping[str, Any], owned: set[str]) -> None:
@@ -281,7 +285,7 @@ def _check_table_directory(output_dir: Path, table: str, targets: Mapping[str, A
         if path.is_symlink() or not (
             name in owned or (staged is not None and matches_digest(path, staged.size_bytes, staged.sha256))
         ):
-            raise _unowned_file_error(path)
+            raise _unowned_file_error(path, unlisted=name not in owned)
 
 
 def _remove_stale(output_dir: Path, table: str, stale: set[str]) -> None:
