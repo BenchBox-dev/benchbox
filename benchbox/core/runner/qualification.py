@@ -143,8 +143,6 @@ def _path_present(path: Path) -> bool:
 
 
 def _reason_to_keep(adapter: Any, connection_config: Mapping[str, Any], *, loaded: bool) -> str | None:
-    from benchbox.platforms.base.validation import DatabaseValidator
-
     if not loaded:
         try:
             marked = adapter.may_delete_database(**connection_config)
@@ -153,7 +151,7 @@ def _reason_to_keep(adapter: Any, connection_config: Mapping[str, Any], *, loade
         if not marked:
             return "it has no BenchBox marker, so BenchBox cannot tell that it made this database"
     try:
-        foreign = DatabaseValidator(adapter, dict(connection_config)).find_unrelated_tables()
+        foreign = adapter.find_unrelated_objects(**connection_config)
     except Exception as exc:
         adapter.logger.debug(f"Could not list the objects in the qualification database: {exc}")
         return None

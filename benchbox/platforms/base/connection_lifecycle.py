@@ -553,6 +553,11 @@ class ConnectionLifecycleMixin:
                 return True
             return self._is_marked_or_empty(connection)
 
+    def find_unrelated_objects(self, **connection_config) -> tuple[str, ...]:
+        from benchbox.platforms.base.validation import DatabaseValidator
+
+        return DatabaseValidator(self, connection_config).find_unrelated_tables()
+
     def _server_database_name(self, **connection_config) -> str:
         for key in ("database", "schema", "dataset_id"):
             if name := connection_config.get(key) or getattr(self, key, None):

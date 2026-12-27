@@ -6,7 +6,6 @@ import pytest
 
 from benchbox.core.runner import qualification
 from benchbox.core.runner.runner import _attach_qualification, _mark_unvalidated_queries
-from benchbox.platforms.base.validation import DatabaseValidator
 from benchbox.utils.database_naming import QUALIFICATION_DATABASE_SUFFIX
 from tests.fixtures.qualification_receipts import LOAD_STARTED_AT, RUN_TIMESTAMP, make_receipt
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
@@ -137,6 +136,7 @@ def test_server_qualification_closes_then_drops_the_scratch_database(monkeypatch
         database="run_qualification",
         get_database_path=lambda **config: None,
         check_database_exists=lambda **config: bool(calls),
+        find_unrelated_objects=lambda **config: (),
         logger=SimpleNamespace(debug=lambda message: None),
         open_loaded_database=open_database,
         close_connection=lambda connection: calls.append("close"),
@@ -174,7 +174,7 @@ def _refused(*args, **config):
     raise RuntimeError("refusing to replace table(s)")
 
 
-def _server_scratch(calls, *, marked, open_database):
+def _server_scratch(calls, *, marked, open_database, foreign=()):
     answers = iter([False])
     return SimpleNamespace(
         database="run_qualification",
@@ -183,15 +183,12 @@ def _server_scratch(calls, *, marked, open_database):
         get_database_path=lambda **config: None,
         check_database_exists=lambda **config: next(answers, True),
         may_delete_database=marked,
+        find_unrelated_objects=lambda **config: foreign,
         open_loaded_database=open_database,
         close_connection=lambda connection: calls.append("close"),
         drop_database=lambda **config: calls.append("drop"),
         get_target_dialect=lambda: "dialect-a",
     )
-
-
-def _foreign_objects(monkeypatch, *names):
-    monkeypatch.setattr(DatabaseValidator, "find_unrelated_tables", lambda self: names)
 
 
 def _qualify_scratch(adapter, tmp_path, monkeypatch):
@@ -221,7 +218,6 @@ def test_server_qualification_keeps_a_database_it_cannot_prove_it_made(monkeypat
 
 def test_server_qualification_drops_its_marked_database_when_the_load_fails(monkeypatch, tmp_path):
     calls = []
-    _foreign_objects(monkeypatch)
     adapter = _server_scratch(calls, marked=lambda **config: True, open_database=_refused)
     with pytest.raises(RuntimeError, match=r"^refusing to replace table\(s\)$"):
         _qualify_scratch(adapter, tmp_path, monkeypatch)
@@ -230,7 +226,6 @@ def test_server_qualification_drops_its_marked_database_when_the_load_fails(monk
 
 def test_server_qualification_drops_the_database_it_loaded_without_asking_for_a_marker(monkeypatch, tmp_path):
     calls = []
-    _foreign_objects(monkeypatch)
     adapter = _server_scratch(calls, marked=_unreadable, open_database=lambda benchmark, **config: object())
     monkeypatch.setattr(qualification, "cursor_executor", lambda *args: None)
     monkeypatch.setattr(qualification, "_qualify", lambda *args: {"status": "passed"})
@@ -241,9 +236,10 @@ def test_server_qualification_drops_the_database_it_loaded_without_asking_for_a_
 @pytest.mark.parametrize("loaded", [True, False])
 def test_server_qualification_keeps_a_database_that_holds_unrelated_objects(monkeypatch, tmp_path, loaded):
     calls = []
-    _foreign_objects(monkeypatch, "customer_ledger")
     open_database = (lambda benchmark, **config: object()) if loaded else _refused
-    adapter = _server_scratch(calls, marked=lambda **config: True, open_database=open_database)
+    adapter = _server_scratch(
+        calls, marked=lambda **config: True, open_database=open_database, foreign=("customer_ledger",)
+    )
     monkeypatch.setattr(qualification, "cursor_executor", lambda *args: None)
     monkeypatch.setattr(qualification, "_qualify", lambda *args: {"status": "passed"})
     with pytest.raises(RuntimeError, match=r"was not dropped.*customer_ledger"):
