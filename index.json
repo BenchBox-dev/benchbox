@@ -42220,10 +42220,8 @@
     },
     "every-run-replaces-user-tables-fabric-questdb-snowpark-20261226": {
       "claim": null,
-      "needs": [
-        "server-database-drop-needs-marker-20261226"
-      ],
-      "priority": "high",
+      "needs": [],
+      "priority": "critical",
       "status": "open",
       "title": "Stop Fabric Warehouse, QuestDB and Snowpark Connect replacing a user's tables on every run"
     },
