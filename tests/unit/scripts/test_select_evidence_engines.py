@@ -166,7 +166,7 @@ def test_only_the_run_its_own_paths_started_is_advisory() -> None:
     assert workflow["jobs"]["sf3-evidence"]["if"] == "needs.engines.outputs.engines != '[]'"
 
 
-LAKESAIL = [*EVERYTHING, "lakesail-df"]
+LAKESAIL = sorted({*EVERYTHING, "lakesail-df"})
 REVIEWER_CASES = {
     "clickhouse-adapter": ("platforms/clickhouse/adapter.py", ["clickhouse-local", "clickhouse-server"]),
     "clickhouse-local-adapter": ("platforms/clickhouse_local.py", ["clickhouse-local", "clickhouse-server"]),
@@ -200,7 +200,11 @@ REVIEWER_CASES = {
     "spark-helper": ("platforms/_spark_helpers.py", ["lakesail-df", "pyspark-df", "pyspark"]),
     "shared-sql-profile": ("platforms/shadow_publication_tpcdi.py", ["pyspark", "trino"]),
     "engine-module": ("platforms/trino_tpcdi.py", ["trino"]),
-    "fractional-only": ("core/tpcdi/sources/downsample.py", []),
+    "stream-load-labels": ("platforms/stream_load_labels.py", ["clickhouse-server", "doris", "starrocks"]),
+    "clickhouse-ddl": (
+        "sql_compat/rules/ddl_optimize/clickhouse_ddl_rewrites.py",
+        ["clickhouse-local", "clickhouse-server"],
+    ),
     "unrelated-adapter": ("platforms/athena.py", []),
 }
 
@@ -247,6 +251,10 @@ ALL_ENGINE_CASES = {
     "runtime-config": "benchbox/core/data_organization/config.py",
     "native-organization": "benchbox/core/native_organization.py",
     "manifest": "benchbox/core/platform_manifest.py",
+    "registry": "benchbox/core/platform_registry.py",
+    "shared-loading": "benchbox/platforms/dataframe/shared_loading.py",
+    "source-scale-boundary": "benchbox/core/tpcdi/sources/downsample.py",
+    "engine-setup": ".github/actions/tpcdi-engine/delta_jars.py",
     "variant": "benchbox/core/execution_variant.py",
     "corpus-rule": "benchbox/core/results/corpus_rule.py",
     "bare-duckdb": "benchbox/duckdb.py",
