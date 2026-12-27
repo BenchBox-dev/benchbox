@@ -130,7 +130,9 @@ def _apply_gateway_option(s: types.SimpleNamespace) -> None:
 
 
 def _refuse_sql_only_options_in_dataframe_mode(s: types.SimpleNamespace) -> None:
-    unused = SQL_ONLY_PLATFORM_OPTIONS.get(s.platform_key or "", frozenset()) & s.explicit_platform_option_keys
+    unused = SQL_ONLY_PLATFORM_OPTIONS.get(s.platform_key or "", frozenset()).intersection(
+        getattr(s, "explicit_platform_option_keys", ())
+    )
     if s.resolved_mode != "dataframe" or not unused:
         return
     message = (
@@ -383,6 +385,7 @@ def _resolve_platform_mode(s: types.SimpleNamespace) -> None:
     if s.logger and s.resolved_mode:
         s.logger.debug(f"Resolved execution mode for {platform_key}: {s.resolved_mode}")
     _resolve_execution_engine(s, platform_key)
+    _refuse_sql_only_options_in_dataframe_mode(s)
 
 
 def _vector_search_refusal(s: types.SimpleNamespace, platform: str) -> str | None:
