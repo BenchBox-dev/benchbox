@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 from benchbox.core.dataframe.context import DataFrameContextImpl
+from benchbox.core.dataframe.pandas_ops import aggregate_with_exact_means
 from benchbox.core.dataframe.profiling import (
     MemoryTracker,
     QueryExecutionProfile,
@@ -497,12 +498,13 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
         as_index: bool = False,
         **kwargs: Any,
     ) -> DF:
-        is_named_agg = any(isinstance(v, tuple) for v in agg_spec.values())
+        def aggregate(spec: dict[str, Any]) -> DF:
+            grouped = df.groupby(by, as_index=as_index, **kwargs)
+            if any(isinstance(v, tuple) for v in spec.values()):
+                return grouped.agg(**spec)
+            return grouped.agg(spec)
 
-        if is_named_agg:
-            return df.groupby(by, as_index=as_index, **kwargs).agg(**agg_spec)
-        else:
-            return df.groupby(by, as_index=as_index, **kwargs).agg(agg_spec)
+        return aggregate_with_exact_means(df, agg_spec, aggregate)
 
     def create_context(self) -> PandasFamilyContext[DF]:
         self._context = PandasFamilyContext(self)
