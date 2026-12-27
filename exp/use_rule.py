@@ -8,10 +8,11 @@ OLD = "range_windows_to_self_join|year_range_frames_to_numeric_key"
 
 def decoded(match):
     function, key = match.group(1), match.group(2)
-    aggregate = "max" if function == "arg_max" else "min"
+    aggregate, price = ("max", "dm_high") if function == "arg_max" else ("min", "dm_low")
     extreme = f"{aggregate}({key}) OVER fifty_two_weeks"
-    sign = "-" if function == "arg_max" else ""
-    return f"DATE '1800-01-01' + CAST(MOD(MOD({sign}{extreme}, 100000000) + 100000000, 100000000) AS INTEGER)"
+    scaled = f"CAST({aggregate}({price}) OVER fifty_two_weeks * 100 AS BIGINT) * 100000000"
+    days = f"{scaled} - {extreme}" if function == "arg_max" else f"{extreme} - {scaled}"
+    return f"DATE '1800-01-01' + CAST({days} AS INTEGER)"
 
 
 def native_form(sql):
