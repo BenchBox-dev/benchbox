@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Workflow pin and incident tests pass and the current head merges on green CI and hosted review.",
+    "Notify the release driver. Verify six executed shards including the five Spark and three Parquet cases via JUnit on a run containing the fix; report a skipped or failing required case immediately."
+  ],
+  "description": "The runner default Java 25 made local Spark unavailable. Restore Temurin 21 on execution shards and correct the admission advice. Retain local optional-engine behaviour. Release driver dispatches canary on merge; do not request a second run or relax tests.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5468"
+  ],
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-27T16:35:53Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "110bb1d18fb04d3a8539d092c789a3b6",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    }
+  ]
+}
