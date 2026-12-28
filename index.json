@@ -56151,7 +56151,7 @@
       "needs": [],
       "priority": "medium-high",
       "status": "open",
-      "title": "Withdraw the 37 historical Polars SSB SF10 results from ranking"
+      "title": "Withdraw the 47 SSB SF10 results on older data from ranking"
     },
     "pyarrow-open-csv-early-close-audit": {
       "claim": null,

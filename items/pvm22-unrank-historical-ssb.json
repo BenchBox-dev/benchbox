@@ -1,8 +1,8 @@
 {
   "acceptance": [
-    "The 37 result IDs are listed in the PR body, matched against #4814; only their sidecars change (diff of results-data inventory); no bundle file changes.",
-    "Explorer build on the PR head: the 37 runs stay visible but have no ranked entry or median contribution; other platforms' SSB rankings listed before and after with every rank change explained.",
-    "A user-facing disclosure states why (different SSB data) and links the evidence; changelog.d fragment present.",
+    "The 47 result IDs are listed in the PR body with their platform, each confirmed to return 3,992 rows for Q4.3; only their sidecars and derived compliance data change; no bundle file changes.",
+    "Explorer build on the PR head: the 47 runs stay visible but have no ranked entry or median contribution; every SSB ranking, median and leaderboard change is listed before and after.",
+    "A user-facing disclosure states why (older SSB data) and links the evidence; changelog.d fragment present.",
     "Corpus and compliance checks the corpus workflow defines pass; PR merged; merge SHA recorded here."
   ],
   "decisions": [
@@ -16,7 +16,7 @@
       "text": "Withdraw all 47 SSB SF10 results on the older data (37 Polars, 7 DuckDB version-matrix medians, BigQuery, Databricks, Snowflake; all return 3,992 rows for Q4.3), not only the Polars runs. The new Polars runs may be the only ranked SSB SF10 results until other platforms are rerun."
     }
   ],
-  "description": "Owner decision 2026-12-27 (choice dialog): the 37 Polars SSB SF10 results published in #4814 ran on data whose part table had 2,000,000 rows (current formula: 800,000; Q4.3 returned 3,992 rows vs 3,997 now). Publishing new SSB results would pool two datasets in one Explorer point, so the historical ones leave ranking first.\n\n## Decision gates\n- Mechanism: the manifest sidecar field known_defects: [\"superseded-data-generator\"] with a known_defect_reason of at most 200 characters (TPC-DI precedent); change no bundle file. If the corpus checks refuse it, stop and ask the owner.\n- Lands before any new SSB result is published (pvm-current-22-publish-and-certify).\n\n## Guardrails\n- Only the 37 Polars SSB SF10 results from #4814; no other benchmark, platform or Polars result changes.\n- Bundles and evidence stay reachable in git history and _project/analysis/polars-version-matrix; no evidence is deleted from the repository history.\n- No change to ranking rules, scoring or identity keys.",
+  "description": "Owner decision 2026-12-27 (choice dialog): all 47 published SSB SF10 results (37 Polars from #4814, 7 DuckDB version-matrix medians, BigQuery, Databricks, Snowflake) ran on data whose part table had 2,000,000 rows (current formula: 800,000; Q4.3 returned 3,992 rows vs 3,997 now). Publishing new SSB results would pool two datasets in one Explorer point, so the historical ones leave ranking first.\n\n## Decision gates\n- Mechanism: the manifest sidecar field known_defects: [\"superseded-data-generator\"] with a known_defect_reason of at most 200 characters (TPC-DI precedent); change no bundle file. If the corpus checks refuse it, stop and ask the owner.\n- Lands before any new SSB result is published (pvm-current-22-publish-and-certify).\n\n## Guardrails\n- Only the 47 SSB SF10 results on the older data (Q4.3 = 3,992 rows); no other benchmark or scale changes.\n- Bundles and evidence stay reachable in git history and _project/analysis/polars-version-matrix; no evidence is deleted from the repository history.\n- No change to ranking rules, scoring or identity keys.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -40,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b521f922e62749ee85b6276566db0517",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-28T12:01:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9046ec7bda394d70a224350bed7bd97f",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
