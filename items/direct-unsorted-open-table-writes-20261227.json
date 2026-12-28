@@ -4,7 +4,7 @@
     "The owner decision is recorded, and the item is implemented or closed on it."
   ],
   "blocked_reason": "Waits for an SF 10 measurement and an owner decision; not part of 0.6.1.",
-  "context": "Moved out of native-open-table-atomic-publication-20261226. Not part of 0.6.1.",
+  "context": "Moved out of native-open-table-atomic-publication-20261226. Not part of 0.6.1.\n\n2026-12-28: a sorted run sorts one table (lineitem in TPC-H, store_sales in TPC-DS); this item is about the other tables. The owner said the question was unclear as asked. No answer recorded.",
   "description": "## Problem\nIn a sorted Delta or Iceberg run, unsorted tables still go through text and Python conversion. Writing them directly is faster but changes the recorded data identity, which splits result comparisons.\n\n## Verification rubric\nPass: both routes are measured on the same machine before the question is asked. Fail: code changes before the owner answers.\n\n## Decision gate\nMeasure one SF 10 run both ways first. Then ask the owner whether the saving justifies a new data identity. Build nothing before that answer.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
   "sessions": [
     {
@@ -30,6 +30,14 @@
       "op": "update",
       "op_id": "8b179668e2b84a9cb01af86a60cdc6f7",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:33:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "152617b188f40a06e022af6f8db8b0dd",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
 }
