@@ -11,6 +11,7 @@ import os
 import tempfile
 import time
 from collections.abc import Iterator, Mapping
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
@@ -69,6 +70,15 @@ if TYPE_CHECKING:
     from cloudpathlib import CloudPath
 
 PathLike = Union[Path, "CloudPath"]
+
+_BULK_LOAD_SIZES = (("small", 1_000, "1k"), ("medium", 100_000, "100k"), ("large", 1_000_000, "1m"))
+_BULK_PARQUET_CODECS = {"uncompressed": "none", "snappy": "snappy", "gzip": "gzip", "zstd": "zstd"}
+_ORDER_PRICE_PRECISION_SCALE = (15, 2)
+
+
+def _bulk_parquet_filename(size: str, suffix: str, codec: str) -> str:
+    codec_suffix = "" if codec == "uncompressed" else f"_{codec}"
+    return f"parquet_{size}_{suffix}{codec_suffix}.parquet"
 
 
 def hive_tpch_columns(table_name: str, paths: list[Path]) -> dict[str, str] | None:
@@ -748,9 +758,6 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             "csv_small_1k.csv",
             "csv_medium_100k.csv",
             "csv_large_1m.csv",
-            "parquet_small_1k.parquet",
-            "parquet_medium_100k.parquet",
-            "parquet_large_1m.parquet",
             "csv_with_errors.csv",
             "csv_with_nulls.csv",
             "csv_parallel_part1.csv",
@@ -781,6 +788,25 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             except Exception as e:
                 self.log_verbose(f"Warning: Could not read metadata file: {e}")
 
+        try:
+            import pyarrow as pa
+            import pyarrow.parquet as pq
+        except ImportError:
+            return False
+
+        price_type = pa.decimal128(*_ORDER_PRICE_PRECISION_SCALE)
+        for size, _, suffix in _BULK_LOAD_SIZES:
+            for codec in _BULK_PARQUET_CODECS:
+                path = self.files_dir / _bulk_parquet_filename(size, suffix, codec)
+                try:
+                    schema = pq.read_schema(path)
+                    if schema.field("o_totalprice").type == price_type:
+                        continue
+                except (OSError, pa.ArrowInvalid, KeyError) as exc:
+                    self.log_verbose(f"Could not verify bulk load file {path}: {exc}")
+                    return False
+                self.log_verbose(f"Bulk load file has incompatible order prices: {path}")
+                return False
         return True
 
     def generate_bulk_load_files(self) -> dict[str, Path]:
@@ -803,16 +829,8 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             self.log_verbose(f"Reading source data from {fmt} ({paths[0].name})")
             rows = self._read_arrow_source_rows("orders", fmt, paths, limit=1_000_000)
 
-        size_configs = [
-            ("small", 1_000),
-            ("medium", 100_000),
-            ("large", 1_000_000),
-        ]
-
-        for size_name, row_count in size_configs:
+        for size_name, row_count, size_suffix in _BULK_LOAD_SIZES:
             subset = rows[:row_count]
-
-            size_suffix = "1m" if row_count >= 1_000_000 else f"{row_count // 1000}k"
             csv_file = self._write_csv(f"csv_{size_name}_{size_suffix}.csv", subset)
             generated_files[f"csv_{size_name}_uncompressed"] = csv_file
 
@@ -828,31 +846,13 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         try:
             import pyarrow.parquet as pq
 
-            for size_name, row_count in size_configs:
-                subset = rows[:row_count]
-
-                pa_table = self._rows_to_pyarrow_table(subset)
-
-                size_suffix = "1m" if row_count >= 1_000_000 else f"{row_count // 1000}k"
-                parquet_file = self.files_dir / f"parquet_{size_name}_{size_suffix}.parquet"
-                pq.write_table(pa_table, parquet_file, compression="none")
-                generated_files[f"parquet_{size_name}_uncompressed"] = parquet_file
-                self.log_verbose(f"Generated {parquet_file}")
-
-                parquet_snappy = self.files_dir / f"parquet_{size_name}_{size_suffix}_snappy.parquet"
-                pq.write_table(pa_table, parquet_snappy, compression="snappy")
-                generated_files[f"parquet_{size_name}_snappy"] = parquet_snappy
-                self.log_verbose(f"Generated {parquet_snappy}")
-
-                parquet_gzip = self.files_dir / f"parquet_{size_name}_{size_suffix}_gzip.parquet"
-                pq.write_table(pa_table, parquet_gzip, compression="gzip")
-                generated_files[f"parquet_{size_name}_gzip"] = parquet_gzip
-                self.log_verbose(f"Generated {parquet_gzip}")
-
-                parquet_zstd = self.files_dir / f"parquet_{size_name}_{size_suffix}_zstd.parquet"
-                pq.write_table(pa_table, parquet_zstd, compression="zstd")
-                generated_files[f"parquet_{size_name}_zstd"] = parquet_zstd
-                self.log_verbose(f"Generated {parquet_zstd}")
+            for size_name, row_count, size_suffix in _BULK_LOAD_SIZES:
+                pa_table = self._rows_to_pyarrow_table(rows[:row_count])
+                for codec, compression in _BULK_PARQUET_CODECS.items():
+                    path = self.files_dir / _bulk_parquet_filename(size_name, size_suffix, codec)
+                    pq.write_table(pa_table, path, compression=compression)
+                    generated_files[f"parquet_{size_name}_{codec}"] = path
+                    self.log_verbose(f"Generated {path}")
 
         except ImportError:
             self.log_verbose("PyArrow not available, skipping Parquet file generation")
@@ -1039,12 +1039,13 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
     def _rows_to_pyarrow_table(self, rows: list[tuple]) -> pa.Table:
         import pyarrow as pa
 
+        price_type = pa.decimal128(*_ORDER_PRICE_PRECISION_SCALE)
         schema = pa.schema(
             [
                 ("o_orderkey", pa.int64()),
                 ("o_custkey", pa.int64()),
                 ("o_orderstatus", pa.string()),
-                ("o_totalprice", pa.float64()),
+                ("o_totalprice", price_type),
                 ("o_orderdate", pa.string()),
                 ("o_orderpriority", pa.string()),
                 ("o_clerk", pa.string()),
@@ -1058,7 +1059,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             pa.array([int(v) for v in columns[0]]),
             pa.array([int(v) for v in columns[1]]),
             pa.array(columns[2]),
-            pa.array([float(v) for v in columns[3]]),
+            pa.array([Decimal(v) for v in columns[3]], type=price_type),
             pa.array(columns[4]),
             pa.array(columns[5]),
             pa.array(columns[6]),
@@ -1128,11 +1129,12 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         with open(upsert_file, "w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
             writer.writerow(header)
+            multiplier = Decimal("1.5")
             for row in rows[:50]:
                 row_list = list(row)
                 try:
-                    row_list[3] = str(float(row_list[3]) * 1.5)
-                except (ValueError, IndexError):
+                    row_list[3] = format(Decimal(row_list[3]) * multiplier, "f")
+                except (InvalidOperation, IndexError):
                     pass
                 writer.writerow(row_list)
         result["csv_upsert_data"] = upsert_file

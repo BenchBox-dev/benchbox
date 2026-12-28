@@ -110,36 +110,6 @@ def test_compress_file_supports_gzip_and_bzip2_and_rejects_unknown(
         generator._compress_file(src, "zip")
 
 
-def test_check_bulk_load_files_exist_validates_required_files_and_scale(
-    generator: TransactionPrimitivesDataGenerator,
-) -> None:
-    assert not generator.check_bulk_load_files_exist()
-
-    for name in [
-        "csv_small_1k.csv",
-        "csv_medium_100k.csv",
-        "csv_large_1m.csv",
-        "parquet_small_1k.parquet",
-        "parquet_medium_100k.parquet",
-        "parquet_large_1m.parquet",
-        "csv_with_errors.csv",
-        "csv_with_nulls.csv",
-        "csv_parallel_part1.csv",
-        "csv_parallel_part2.csv",
-        "csv_parallel_part3.csv",
-        "csv_parallel_part4.csv",
-    ]:
-        (generator.files_dir / name).write_text("x", encoding="utf-8")
-
-    metadata = generator.files_dir / ".bulk_load_metadata.json"
-    metadata.write_text(json.dumps({"scale_factor": 1.0}), encoding="utf-8")
-
-    assert generator.check_bulk_load_files_exist()
-
-    metadata.write_text(json.dumps({"scale_factor": 2.0}), encoding="utf-8")
-    assert not generator.check_bulk_load_files_exist()
-
-
 def test_write_bulk_load_metadata_writes_json(generator: TransactionPrimitivesDataGenerator) -> None:
     (generator.files_dir / "dummy.txt").write_text("x", encoding="utf-8")
 

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Primitives bulk-load Parquet files now store order totals as exact decimals at every size and compression setting. Existing bulk-load files with floating-point order totals are regenerated, and the CSV upsert fixture calculates its prices without floating-point rounding."
+    }
+  ]
+}
