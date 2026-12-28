@@ -50389,8 +50389,7 @@
         "reload-database-after-file-layout-change",
         "native-part-source-tpcdi-20261228",
         "native-part-source-obt-20261228",
-        "native-staging-protect-unlisted-files-20261228",
-        "dataframe-loads-native-parquet-decimal-20261212"
+        "native-staging-protect-unlisted-files-20261228"
       ],
       "priority": "high",
       "status": "open",
