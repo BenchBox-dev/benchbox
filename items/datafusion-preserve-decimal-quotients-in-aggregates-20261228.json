@@ -7,6 +7,17 @@
     "A many-row sum of nonterminating quotients is compared with a high-precision total. Any query that cannot meet it is named in an owner decision; the published formula is not changed."
   ],
   "context": "At local 9571bef625 with DataFusion 55.0.0, DECIMAL(18,2) a from strings 90071992547409.93 and -90071992547409.92, BIGINT b=c=1. SUM(a/b), SUM(a*b/c) each returned Decimal('0.010000') directly, but 0.0 via DataFusionAdapter.execute_query. SUM(a)/SUM(b)=0.005; SUM(a)=0.01; SUM(a*1.1)=0.011. The TPC-DS and OBT Q66 exception is not a blanket permission. Not the separate audit fallback.",
+  "decisions": [
+    {
+      "actor": "native-datagen-money",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T13:54:51Z",
+      "session": "a46397d59fb74119bc66378509f829a5",
+      "source": "Owner dialog answers in the native data generation session, 2026-12-28 about 13:55 UTC, question 1",
+      "text": "Use DataFusion own decimal division and stop rewriting queries. Check every affected query against exact totals. If one is a cent or more out, only that query gets 16 decimal places. Approved exceptions stay."
+    }
+  ],
   "description": "#5506's adapter applies decimal_division_to_double to every quotient. Preserve the ordinary exact-money policy without replacing exact sums of decimal terms with floating point. Owner: exact-money-everywhere-20261227 (exact stored amounts/sums/differences/products; exact totals then final ratio, explicit published exceptions only). Coordinate on the same PR before freezing proof.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5506"
@@ -26,6 +37,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fe9e2ba754f24954b9ce63cf2826110e",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:54:51Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "7591a331eb91476bbbee7d04e19a1fa3",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
