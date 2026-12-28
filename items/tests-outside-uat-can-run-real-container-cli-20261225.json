@@ -9,6 +9,16 @@
     "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off. Close with a merged PR, required CI and hosted review."
   ],
+  "acceptance_met": [
+    "Decision gate: list the tests that must start real containers (live and integration tests) and the marker they carry. If they share no marker, ask the owner how to identify them before changing anything.",
+    "Pass: one fixture, moved and not copied, covers every test under tests/ except that explicit list. Existing tests/uat behavior is unchanged.",
+    "Pass: a test outside tests/uat shows that each of the three commands is refused by bare name, by explicit path and from a child shell. It uses logging stand-ins, so a broken guard cannot reach the real commands.",
+    "Pass: the fast and medium tiers pass, and the start-up cost is measured before and after. Stay within the fast-tier duration check.",
+    "Fail: the guard is optional per test, a live test is silently skipped, or the proof runs a real container command.",
+    "Guardrails: while developing, put harmless stand-ins first on PATH and run no real cleanup command. Do not patch subprocess.Popen; hosted review of PR #5333 rejected that approach.",
+    "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
+    "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off. Close with a merged PR, required CI and hosted review."
+  ],
   "context": "Incident record: identify-container-volume-mcp-local-state-20261201 and the closing note of velox-local-mocker-bring-up-amd64-20261223.\n\n2026-12-27: the external review (finding F1) confirmed this gap and asked for containment outside Python. That was not accepted: no test was found that starts a container command by an absolute path outside the patched runner, so extending the existing fixture is enough. If the decision gate finds one, stop and ask the owner. Related: uat-container-cleanup-switches-and-max-20261227 protects the cleanup command itself. Neither replaces the other. Do this one early: it prevents a repeat of real data loss.\n\n2026-12-28 inventory at 8ad17e63b9: no test outside tests/uat requires a CLI to start a container. docker_integration and live_* tests connect to prestarted endpoints; Compose provisioning runs separately in CI. Optional metadata probes in test_pgvector_width_limits_live and test_postgresql_live (Docker version/ps/inspect), and the unit/medium test_heavy_sentinel child (container machine list), use bare names and handle unavailable commands. The absolute paths in test_heavy_vm and test_heavy_admission use injected runners. No direct absolute live calls or live exceptions found. Guard every test; no marker exemption.",
   "description": "Problem: on 2026-12-24 a unit test whose fake was bypassed by unfinished code ran real cleanup commands and deleted a volume, a network, the image builder and all images on the owner's Mac. PR #5333 added an automatic fixture, refuse_real_container_commands in tests/uat/conftest.py. It covers tests/uat only.\n\ntests/unit/test_heavy_choke_points.py also calls the UAT container code (tests/uat/docker_assets.py) and relies on replacing run_docker_command. If a later change launches commands another way, that fake is bypassed in the same manner, with no guard behind it. No such run has been observed.\n\nOutcome: an ordinary test cannot start docker, mocker or container anywhere in the suite.",
   "links": [
@@ -75,6 +85,14 @@
       "generation": "c19792face164de8b38e7f86e54be2c5",
       "op": "take",
       "op_id": "e3826afd3ab34ef4a61e0e53b4c34ce9",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T03:27:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7dcc934f098b45cfb445a291ccf49551",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
