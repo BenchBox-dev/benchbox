@@ -43,6 +43,7 @@ from benchbox.core.results.plans_companion import plans_companion_text
 from benchbox.core.results.platform_options import REDACTED_VALUE, _is_username_key
 from benchbox.core.results.query_workload_policy import vector_recall_comparison
 from benchbox.core.results.result_outcome import outcome_for_result, outcome_words
+from benchbox.core.results.scale_compatibility import check_scale_compatibility
 from benchbox.core.results.schema import (
     SchemaV2ValidationError,
     SchemaV2Validator,
@@ -84,7 +85,11 @@ def _redact_usernames(value: Any) -> Any:
 
 
 def compatibility_warnings(comparison: dict[str, Any]) -> list[tuple[str, str, str]]:
-    checks = (("Data generation", "generation_compatibility"), ("Tuning", "tuning_compatibility"))
+    checks = (
+        ("Data generation", "generation_compatibility"),
+        ("Tuning", "tuning_compatibility"),
+        ("Scale factor", "scale_compatibility"),
+    )
     recorded = ((label, comparison.get(key) or {}) for label, key in checks)
     return [
         (label, str(check.get("status") or "unknown"), str(check["warning"]))
@@ -1002,6 +1007,7 @@ class ResultExporter:
             "current_version": current_version,
             "generation_compatibility": self._check_run_compatibility(baseline_data, current_data),
             "tuning_compatibility": check_tuning_compatibility(baseline_data, current_data),
+            "scale_compatibility": check_scale_compatibility(baseline_data, current_data),
             "performance_changes": self._performance_changes(perf_baseline, perf_current),
             "query_comparisons": [],
         }

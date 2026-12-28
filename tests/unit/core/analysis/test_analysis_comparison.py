@@ -16,6 +16,7 @@ from benchbox.core.analysis.comparison import (
     _normalize_execution_time_ms,
 )
 from benchbox.core.results.models import BenchmarkResults
+from tests.fixtures.result_dict_fixtures import make_v2_result_dict
 
 pytestmark = [
     pytest.mark.unit,
@@ -290,6 +291,23 @@ class TestPlatformComparisonValidation:
 
         assert validation.is_valid is False
         assert any("different benchmarks" in e for e in validation.errors)
+
+    def test_from_files_compares_only_recorded_scales(self, tmp_path):
+        paths = []
+        for platform, scale in [("duckdb", None), ("sqlite", 0.1), ("clickhouse", 1)]:
+            path = tmp_path / f"{platform}.json"
+            bundle = make_v2_result_dict(platform=platform, queries=[{"id": "Q1", "ms": 100}])
+            if scale is None:
+                del bundle["benchmark"]["scale_factor"]
+            else:
+                bundle["benchmark"]["scale_factor"] = scale
+            path.write_text(json.dumps(bundle), encoding="utf-8")
+            paths.append(path)
+
+        pair = PlatformComparison.from_files(paths[:2]).validate()
+        assert not any("scale factors" in warning for warning in pair.warnings)
+        group = PlatformComparison.from_files(paths).validate()
+        assert any("scale factors" in warning for warning in group.warnings)
 
     def test_validate_different_scale_factors(self):
 

@@ -42,6 +42,7 @@ from benchbox.core.results.query_workload_policy import (
     find_results_query_revision_transitions,
     match_query_transition,
 )
+from benchbox.core.results.scale_compatibility import recorded_scale
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, is_legacy_tpcdi_bundle
 from benchbox.core.results.tuning_compatibility import check_tuning_compatibility
 
@@ -78,6 +79,7 @@ class PlatformComparison:
         self._workload_transitions: dict[str, dict[str, Any]] = {}
         self._common_query_ids: set[str] = set()
         self._tuning_warnings: list[str] = []
+        self._recorded_scales: set[float] | None = None
 
     @classmethod
     def from_files(
@@ -107,6 +109,7 @@ class PlatformComparison:
                 raise ValueError(LEGACY_TPCDI_REFUSAL)
 
         comparison = cls(results, config)
+        comparison._recorded_scales = {scale for bundle in bundles if (scale := recorded_scale(bundle)) is not None}
         for result, bundle in zip(results[1:], bundles[1:]):
             warning = check_tuning_compatibility(bundles[0], bundle)["warning"]
             if warning:
@@ -162,7 +165,9 @@ class PlatformComparison:
         if len(table_modes) > 1:
             errors.append(f"Results use different table modes, which are ranked separately: {sorted(table_modes)}")
 
-        scale_factors = {r.scale_factor for r in self.results}
+        scale_factors = self._recorded_scales
+        if scale_factors is None:
+            scale_factors = {r.scale_factor for r in self.results}
         if len(scale_factors) > 1:
             warnings.append(f"Results have different scale factors: {scale_factors}")
 
