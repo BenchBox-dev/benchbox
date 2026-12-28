@@ -45506,15 +45506,10 @@
       "title": "Resolve soundness gap #5008 with commit-specific evidence"
     },
     "github-incident-5299": {
-      "claim": {
-        "expires_at": "2026-12-29T18:03:50Z",
-        "generation": "eabc18073fb24ebbae8f266b0b3e48dd",
-        "renewals": 0,
-        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Resolve soundness gap #5299 with commit-specific evidence"
     },
     "github-incident-5351": {

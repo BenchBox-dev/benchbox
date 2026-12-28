@@ -7,6 +7,7 @@
     "Check the original finding against the exact reviewed head and current develop, including rejected cases and any intervening corrections.",
     "If resolved or disproven, post the linked rationale and verify closure. For a live finding require focused regression coverage, reviewed merged fix and confirmed disposition. Leave unproven findings open with a named owner."
   ],
+  "closing_note": "Verified GitHub closure after independent inspection: D1 identified a documented limitation rather than an unintended change. The [owner ruling](https://github.com/BenchBox-dev/BenchBox/pull/5264#issuecomment-8001900930) and [reviewer withdrawal](https://github.com/BenchBox-dev/BenchBox/pull/5264#pullrequestreview-6485209886) expressly cover cross-file imports, deletions and test configuration. #5419 improved how the tested merge is identified; it did not add dependency-aware matching. [Current policy](https://github.com/BenchBox-dev/BenchBox/blob/3cf2382580/docs/agent/merge-authority.md#L285-L326) retains same-file scope. Cross-file semantic conflicts remain a trunk and manual-revert risk. Closing the reported finding as not a defect.",
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -54,6 +55,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0a77fe140a2a46a5ba97d38ec4fcb89d",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T18:04:01Z",
+      "client": "omp-coding-agent",
+      "generation": "eabc18073fb24ebbae8f266b0b3e48dd",
+      "op": "finish",
+      "op_id": "20e2d01d7869496c8fbe568917dab38f",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
