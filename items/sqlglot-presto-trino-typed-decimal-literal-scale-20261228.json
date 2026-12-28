@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Prove the source and generated versions on isolated real Presto and Trino. Include GROUP BY, DISTINCT, UNION, a cent-sensitive sum, leading and trailing zeros, negatives, precision boundaries, explicit DECIMAL(p,s) and intentional scale-zero casts. Compare result types and rows independently of the insert rule.",
+    "Inventory canonical queries and recorded translations. Require owner review for changes to shipped SQL or digests. Preserve SQLGlot isolation, no platform-specific SQL text workaround, no changing unrelated dialects or skip policies. If this needs an upstream change, use the fork contribution rules.",
+    "Pass typed-value roundtrip and engine tests, targeted BenchBox money validation, and the production SQL and TPC-DI digest comparisons. Provide explicit evidence if a live workload or validation is affected, and stop for an adoption decision."
+  ],
+  "context": "First observed on a synthetic literal-only check of #303. .9 and candidate .10 render the same scale-less casts. No canonical DECIMAL string-literal usage or corresponding scale-less fractional string casts were found in the local 3,274-case comparison. This is separate from ClickHouse fractional multiplication and from preservation of row counts for already typed columns.",
+  "description": "In Presto 0.297, SELECT a FROM (VALUES (DECIMAL '1.1'), (DECIMAL '1.2'), (DECIMAL '1.1')) AS s(a) GROUP BY 1 produces two groups. SQLGlot renders CAST('1.1' AS DECIMAL) without scale, making only one. Both .9 and .10 render the literals this way even without the insert rule. Test the upstream behavior and fix at the correct parser/generator boundary. Do not change the default type of ordinary CAST AS DECIMAL, rewrite money as float, use text replacement, touch an owner hold, or silently change production outputs. No authority to publish another release.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-sqlglot/pull/295",
+    "https://github.com/BenchBox-dev/benchbox-sqlglot/pull/303"
+  ],
+  "sessions": [
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-28T02:05:09Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "15ab9bcfb7984c5cb05ea04c5e0317d2",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    }
+  ]
+}
