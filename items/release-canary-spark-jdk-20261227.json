@@ -7,7 +7,7 @@
   "acceptance_met": [
     "Workflow pin and incident tests pass and the current head merges on green CI and hosted review."
   ],
-  "context": "Merged #5468 as fe5b6ab5a6 after 29 focused checks, green required CI and hosted SHIP. Release driver notified. No manual dispatch requested; check six JUnit files on next qualifying run against the five Spark and three Parquet failures of 51881270999.",
+  "context": "Merged #5468 as fe5b6ab5a6 after 29 focused checks, green required CI and hosted SHIP. Release driver notified. No manual dispatch requested; check six JUnit files on next qualifying run against the five Spark and three Parquet failures of 51881270999.\n\n2026-12-28: scheduled 52205843935 at b25bcf736b61727923723e26b1bd987a2aa9efef FAILED. All 6 JUnit files present. Compared by class and name with all 6 JUnit files from 51881270999: all 5 Spark + 3 Parquet failures ran and passed. New failures: test_sampling_bundle[spark], TestFrameAggIdiomsPySpark::{test_empty_set_selects_null_row,test_nonempty_set_selects_value} (Py4J refused connection), and TestDuckLakeWritePrimitivesLive::test_write_primitives_succeed_skip_engine_specific_and_record_no_row_count_reference. DuckLake cause: memory watchdog SIGTERM during the test, not its 120s timeout. Job 161439685120 at 02:11:49 UTC: tree 7.83 GiB > 7.80; Java 4.64 GiB, Python holder 2.73, child 0.46. SIGTERM to Python and Java, then -15 after 4.887s total (artifact 18014444073). Shard logs 1–5 (zero-based) all show budget breach and Java terminated, including two green shards; no proof of a DuckLake engine defect. Keep open. On next qualifying canary confirm all 12 cases actually ran and passed across 6 shards; inspect watchdog logs even on green. No manual dispatch under current pause.",
   "description": "The runner default Java 25 made local Spark unavailable. Restore Temurin 21 on execution shards and correct the admission advice. Retain local optional-engine behaviour. Release driver dispatches canary on merge; do not request a second run or relax tests.\n\n## Decision gates\n- A failure caused by the product blocks 0.6.1. A failure of the runner or a service is named with its evidence and rerun.\n\n## Verification rubric\nPass: one run on a commit that contains the fixes executes every named case and all pass. Fail: a named case was skipped or did not run.\n\n## Guardrails\n- Repository rules in AGENTS.md apply. Write the failing test first.\n- Never change what a published query calculates, loosen a tolerance, limit or timeout, or skip or xfail a test to pass.\n- No release step from this item.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5468"
@@ -62,6 +62,14 @@
       "op": "update",
       "op_id": "2eec3b6bf4ba403fb841b7918e3c23de",
       "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-28T14:27:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a40a212df98e453699a1a65780619cc3",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
