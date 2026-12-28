@@ -11,6 +11,7 @@
     "An explicit schema from the Python API or stored credentials is still honoured, with a test.",
     "Snowflake and Databricks, which use the same get(key, default) form, are checked for the same fault and the result is recorded here."
   ],
+  "closing_note": "Merged #5495 at a637f1cface237f82f92dcb807157635fc55b0c4. The CLI now uses its generated Trino or Presto schema and refuses an empty target. 209 focused cases passed; real Trino job 161506526123 and Presto job 161506490021, CI, duration gate and current-head hosted review passed.",
   "context": "Guardrails: add no new public option without asking the owner. Change no published Trino result. Use local or hosted containers only; no live cloud spend. Decision gate: if Snowflake or Databricks show the same fault, fix it in the same pull request only when it is the same one-line change; otherwise file it separately.\n\nSecond place found 2026-12-26: PrestoTrinoAdapterBase.create_connection copies host, port, catalog and schema from connection_config whenever the key is present, so schema=None replaces the generated schema. Fixing only the three get() calls was not enough on a live server (hosted run 51988771014 still failed). Use `if connection_config.get(key) is not None` there as well.\n\n2026-12-27: fixed locally, held until 0.6.1 is released (decision of the release owner). Branch fix/trino-command-line-schema, commit 9fa26edbcb, worktree BenchBox.wt-fix-trino-command-line-schema, not pushed.\nCause: get_platform_config passed every setting the user did not give as None (model_dump(exclude_none=False)); most server platforms then used None instead of the generated name. Snowflake, Databricks, StarRocks, Synapse, Firebolt and others received the same empty settings. Fix: leave unset settings out, one place for all platforms; Trino and Presto also treat an explicit None as not given.\nEvidence: adapters of the 30 registered platforms built with and without the empty settings are the same, except Quanton, which failed before. New tests fail on develop (11 cases) and pass now; 1,021 tests in caller files and 358 in Trino and Presto files pass.\nLeft: agree one pull request with the session that has the matching fix for load-only runs (hive.None); a live command-line Trino run without the scratch patch; pull request.\n\n2026-12-27: rebased onto develop with #5458 (07cd1c13fe); head 561d019d12. 364 tests pass. The session with the matching load-only fix dropped its own; its four tests are included. Still held until 0.6.1 is released, not pushed.\n\nThe release lead confirmed safe corrections can proceed. Integrated develop incl. #5481 at 97eed85ff2. Ruff passed and 209 focused cases passed for command-line targets, explicit/empty schemas, load-only names and Trino/Presto adapters. Awaiting the hosted live test test_command_line_load_uses_the_generated_schema and PR gates; PARQ retains landing.\n\nReview corrections f138caf1f9: observe Trino and StarRocks through adapter boundaries, BigQuery resolved project/region without SDK fakes, and clean temporary schema on failed CLI invocation. 209 focused cases passed. Hosted checks must pass on the new head; retain PARQ coordination.",
   "description": "`benchbox run --platform trino --platform-option catalog=iceberg` fails with MISSING_SCHEMA_NAME. The adapter generates the right schema (tpch_sf001_notuning_noconstraints), but the runner passes platform_config with schema=None to create_connection, and connection_config.get('schema', self.schema) returns the explicit None. The connection then targets iceberg.None. `--platform-option schema=` is refused as unknown, so that option is no workaround.\n\nVerified 2026-12-26: v0.6.0 and develop c9c843cd32 pass schema=None in the same way (stubbed connection), and hosted run 51986581653 failed with this error on a real Trino server.\n\nSmallest fix: use `connection_config.get('schema') or self.schema` in benchbox/platforms/trino.py, presto.py and presto_trino_adapter_base.py (one place each).",
   "links": [
@@ -135,6 +136,15 @@
       "generation": "65386ca196f14acfbbeaffa24c24b7d1",
       "op": "take",
       "op_id": "5892acc7fa5141b28b71a0681e4d73ad",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T05:33:36Z",
+      "client": "omp-coding-agent",
+      "generation": "65386ca196f14acfbbeaffa24c24b7d1",
+      "op": "finish",
+      "op_id": "27544e6ee16b45578d8a7fcb4b35a7f1",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
