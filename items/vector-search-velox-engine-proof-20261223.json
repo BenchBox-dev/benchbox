@@ -21,6 +21,16 @@
       "recorded_at": "2026-12-28T17:25:39Z",
       "session": "f84c9d193d8749b18ec8161762cdb7a8",
       "text": "May I use a disposable GitHub Actions branch for the two-scale Velox proof, with read-only repository permissions, no secrets, at most 45 minutes per attempt and two attempts, then remove only the proof branch? Otherwise wait for the shared-runtime hold and mocker migration."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T17:49:39Z",
+      "session": "f84c9d193d8749b18ec8161762cdb7a8",
+      "source": "Owner via blocking question 2026-12-28",
+      "text": "Use a temporary GitHub Actions branch with read-only permissions, no secrets, up to two 45-minute attempts, then remove only that branch."
     }
   ],
   "description": "Problem: the 2026-12-23 answer check found Q1, Q2, Q3, Q4 and Q6 correct on the Velox image, but both results record the execution engine as \"not_captured\". The image is known to hand plans back to plain Spark while ANSI mode is on (velox-gluten-ansi-mode-fallback-20261023). The check therefore proves that the Velox platform returns correct answers, not that Velox computed them.\n\nOutcome: a correct or wrong verdict for queries that Velox is shown to have executed, or a recorded statement that Gluten cannot run them.",
@@ -79,6 +89,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "9ac051377998470aa2aacfcbcab4e7cf",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T17:49:39Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f0b59cc2e60d4a378e8e5ab037217e22",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
