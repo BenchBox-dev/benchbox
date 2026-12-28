@@ -4,11 +4,65 @@ from types import SimpleNamespace
 
 import pytest
 
+from benchbox.core.runner.runner import _run_load_only_table_phase
 from benchbox.core.tuning.interface import TableTuning, TuningColumn, UnifiedTuningConfiguration
 from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.sqlite import SQLiteAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+@pytest.mark.parametrize("mode", ["external", "initializer", "load_only"])
+@pytest.mark.parametrize("outcome", ["interrupted", "missing", "complete"])
+def test_reused_mutations_need_a_complete_generation(tmp_path, mode, outcome):
+    adapter = SQLiteAdapter(database_path=str(tmp_path / "database.db"))
+    settings = UnifiedTuningConfiguration()
+    settings.platform_optimizations.z_ordering_enabled = True
+    adapter.unified_tuning_configuration = settings
+    adapter.tuning_enabled = True
+    adapter.database_was_reused = True
+    adapter.supports_external_tables = True
+    connection = adapter.create_connection()
+
+    def mutate(*args):
+        if outcome == "interrupted":
+            raise RuntimeError("during registration")
+        return {"orders": 0 if outcome == "missing" else 10}
+
+    class Benchmark:
+        output_dir = tmp_path
+
+        def get_schema(self):
+            return {"orders": {}}
+
+    class InitializingBenchmark(Benchmark):
+        run_skipped_data_load = mutate
+
+    if mode != "initializer":
+        adapter.table_mode = "external"
+        adapter.create_external_tables = lambda *_: (mutate(), 0.1, {})
+        benchmark = Benchmark()
+    else:
+        benchmark = InitializingBenchmark()
+    adapter.benchmark_instance = benchmark
+
+    def load():
+        if mode == "load_only":
+            return _run_load_only_table_phase(adapter, benchmark, connection, tmp_path, "external", True, settings)
+        return adapter._setup_reused_database_phases(benchmark, connection)
+
+    manager = TuningMetadataManager(adapter, connection=connection)
+    try:
+        assert manager.save_unified_tunings(settings)
+        if outcome == "complete":
+            assert load()[-1]
+            assert manager.validate_unified_tunings(settings).is_valid
+        else:
+            with pytest.raises(RuntimeError, match="during registration|missing or empty"):
+                load()
+            assert not manager.validate_unified_tunings(settings).is_valid
+    finally:
+        adapter.close_connection(connection)
 
 
 @pytest.mark.parametrize(

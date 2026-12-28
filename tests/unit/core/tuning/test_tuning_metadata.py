@@ -561,8 +561,11 @@ class _StatefulCursor(_Cursor):
             self.rows.append(tuple(params))
         else:
             super().execute(sql, params)
+            self.writer_probe = sql.strip().upper().startswith("SELECT COLUMN_NAME FROM")
 
     def fetchall(self):
+        if self.writer_probe:
+            return [(row[2],) for row in self.rows if row[1] == "run_kind"]
         return sorted(self.rows)
 
     def fetchone(self):
@@ -842,6 +845,7 @@ def test_save_tunings_preserves_both_column_tunings():
     loaded = manager.load_tunings()
     assert loaded is not None
     orders = loaded.table_tunings["orders"]
+    assert orders.partitioning and orders.sorting
     assert [column.name for column in orders.partitioning] == ["o_orderdate"]
     assert [column.name for column in orders.sorting] == ["o_orderkey"]
 
@@ -1142,9 +1146,10 @@ def test_connection_kwargs_uses_database_under_validation():
     }
 
 
-def test_marker_write_failure_is_nonfatal_but_observable(monkeypatch):
+def test_section_failure_cannot_report_saved_settings(monkeypatch):
     manager = TuningMetadataManager(_Adapter("duckdb"))
     monkeypatch.setattr(manager, "_begin_tuned_generation", lambda: (1, "writer"))
+    monkeypatch.setattr(manager, "_fetch_all", lambda conn, query: [("writer",)])
     monkeypatch.setattr(manager, "create_metadata_table", lambda: True)
     monkeypatch.setattr(
         manager,
@@ -1175,6 +1180,8 @@ class _FakeCursor:
             self._result = (True,)
         elif "SELECT COUNT(*)" in upper and "LIMIT 1" in upper:
             self._result = (1,)
+        elif upper.startswith("SELECT COLUMN_NAME FROM"):
+            self._result = [(row[2],) for row in self._table if row[1] == "run_kind"]
         elif upper.startswith("SELECT COLUMN_NAME, COLUMN_ORDER"):
             self._result = [(row[2], row[3], row[4]) for row in self._table if row[1] == "tuned_table"]
         elif upper.startswith("SELECT TUNING_TYPE, CONFIGURATION_HASH"):

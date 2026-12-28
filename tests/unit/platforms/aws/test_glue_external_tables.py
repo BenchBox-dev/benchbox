@@ -307,7 +307,7 @@ class TestJobScript:
         if case == "ddl":
             frame.write.mode.assert_not_called()
         else:
-            frame.write.json.assert_called_once_with("s3://bucket/results/run/")
+            frame.write.json.assert_called_once_with("s3://bucket/results/run/", compression="none")
 
 
 class TestCreateExternalTables:

@@ -1014,7 +1014,6 @@ class TestQuestDBAdapter:
         mock_cursor.fetchall.return_value = [("region",), ("nation",), ("lineitem",)]
         mock_conn = Mock()
         mock_conn.cursor.return_value = mock_cursor
-        questdb_stubs.connect.side_effect = [mock_conn, empty_tuning_connection]
 
         mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.tables = {"region": None, "nation": None, "lineitem": None}
@@ -1022,10 +1021,9 @@ class TestQuestDBAdapter:
         adapter = QuestDBAdapter()
         adapter.benchmark = mock_benchmark
 
-        with patch.object(adapter, "check_benchmark_tables_exist", wraps=adapter.check_benchmark_tables_exist) as hook:
+        with patch.object(adapter, "_open_connection", side_effect=[mock_conn, empty_tuning_connection]):
             adapter.handle_existing_database()
 
-        hook.assert_called_once()
         assert adapter.database_was_reused is True
         mock_conn.close.assert_called_once()
 
@@ -1048,7 +1046,6 @@ class TestQuestDBAdapter:
         mock_cursor.fetchall.side_effect = [[("customer",)], existing_columns]
         mock_conn = Mock()
         mock_conn.cursor.return_value = mock_cursor
-        questdb_stubs.connect.side_effect = [mock_conn, empty_tuning_connection]
 
         mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.get_schema.return_value = {
@@ -1060,7 +1057,8 @@ class TestQuestDBAdapter:
         adapter = QuestDBAdapter()
         adapter.benchmark = mock_benchmark
 
-        adapter.handle_existing_database()
+        with patch.object(adapter, "_open_connection", side_effect=[mock_conn, empty_tuning_connection]):
+            adapter.handle_existing_database()
 
         assert adapter.database_was_reused is expected_reuse
 

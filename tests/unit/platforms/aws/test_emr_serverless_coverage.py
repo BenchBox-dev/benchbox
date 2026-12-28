@@ -3,7 +3,8 @@ from __future__ import annotations
 import ast
 import json
 import runpy
-import sys
+from decimal import Decimal
+from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -29,7 +30,7 @@ def adapter():
 
         yield EMRServerlessAdapter(
             compute_resource="app-123",
-            s3_staging_dir="s3://bucket/prefix",
+            s3_staging_dir="s3://bucket/prefix/",
             execution_role_arn="arn:aws:iam::123:role/EMR",
         )
 
@@ -109,51 +110,94 @@ class TestEMRServerlessCoverage:
         assert usage["vCPUHour"] == 1.5
 
         s3_client = MagicMock()
-        s3_client.list_objects_v2.return_value = {"Contents": [{"Key": "prefix/results/job-1/part-000.json"}]}
-        s3_client.get_object.return_value = {"Body": MagicMock(read=lambda: b'{"a":1}\n{"a":2}\n')}
+        s3_client.list_objects_v2.side_effect = [
+            {
+                "Contents": [{"Key": "prefix/results/job-1/part-000.json", "Size": 8}],
+                "IsTruncated": True,
+                "NextContinuationToken": "second",
+            },
+            {
+                "Contents": [
+                    {"Key": "prefix/results/job-1/_BENCHBOX_COMPLETE"},
+                    {"Key": "prefix/results/job-1/part-001.json", "Size": 8},
+                ],
+            },
+        ]
+        s3_client.get_object.side_effect = [
+            {"Body": BytesIO(b'{"part-000.json": 8, "part-001.json": 8}')},
+            {"Body": BytesIO(b'{"a":1}\n')},
+            {"Body": BytesIO(b'{"a":2}\n')},
+        ]
         adapter._s3_client = s3_client
 
         rows = adapter._retrieve_results("prefix/results/job-1/")
         assert rows == [{"a": 1}, {"a": 2}]
+        assert s3_client.list_objects_v2.call_args.kwargs["ContinuationToken"] == "second"
 
-    @pytest.mark.parametrize("case", ["rows", "ddl", "write-denied", "read-denied"])
-    def test_execute_query_uses_submitted_script_results(self, adapter, monkeypatch, tmp_path, case):
+    @pytest.mark.parametrize("case", ["rows", "empty", "ddl", "write-denied", "read-denied", "missing-part"])
+    def test_execute_query_uses_submitted_script_results(self, adapter, case, tmp_path):
         s3 = MagicMock()
         emr = MagicMock()
         adapter._s3_client = s3
         adapter._emr_serverless_client = emr
         emr.start_job_run.return_value = {"jobRunId": "service-job-id"}
         spark = MagicMock()
-        spark.builder.appName.return_value = spark.builder
-        spark.builder.enableHiveSupport.return_value = spark.builder
-        spark.builder.config.return_value = spark.builder
-        spark.builder.getOrCreate.return_value = spark
         frame = spark.sql.return_value
         frame.columns = [] if case == "ddl" else ["value"]
         frame.write.mode.return_value = frame.write
-        monkeypatch.setitem(sys.modules, "pyspark", SimpleNamespace())
-        monkeypatch.setitem(sys.modules, "pyspark.sql", SimpleNamespace(SparkSession=spark))
         objects = {}
+        fs = MagicMock()
 
-        def write_rows(uri):
+        def path(uri, name=None):
+            key = uri.removeprefix(f"s3://{adapter.s3_bucket}/") if name is None else uri.key + name
+            return SimpleNamespace(
+                key=key,
+                getFileSystem=lambda _: fs,
+                getName=lambda: key.rsplit("/", 1)[-1],
+                suffix=lambda ending: path(uri.rstrip("/") + ending),
+            )
+
+        def list_status(directory):
+            return [
+                SimpleNamespace(
+                    isFile=lambda: True, getPath=lambda key=key: path(key), getLen=lambda data=data: len(data)
+                )
+                for key, data in objects.items()
+                if key.startswith(directory.key)
+            ]
+
+        def create(file, overwrite):
+            return SimpleNamespace(write=lambda content: objects.update({file.key: content}), close=lambda: None)
+
+        spark.sparkContext._jvm.org.apache.hadoop.fs.Path = path
+        fs.listStatus.side_effect = list_status
+        fs.create.side_effect = create
+
+        def write_rows(uri, *, compression):
+            assert compression == "none"
+            assert uri.startswith("s3://bucket/prefix/results/")
             if case == "write-denied":
                 raise PermissionError("write denied")
-            objects[uri.removeprefix(f"s3://{adapter.s3_bucket}/") + "part.json"] = b'{"value":7}\n'
+            objects[path(uri).key + "part.json"] = b"" if case == "empty" else b'{"value":9007199254740992.17}\n'
 
         def complete_job(**kwargs):
             assert kwargs["jobRunId"] == "service-job-id"
             script = tmp_path / "driver.py"
             script.write_bytes(s3.put_object.call_args.kwargs["Body"])
             try:
-                runpy.run_path(str(script))
+                runpy.run_path(str(script))["main"](spark)
             except PermissionError as exc:
                 return {"jobRun": {"state": "FAILED", "stateDetails": str(exc)}}
+            if case == "missing-part":
+                del objects[next(key for key in objects if key.endswith(".json"))]
             return {"jobRun": {"state": "SUCCESS"}}
 
         frame.write.json.side_effect = write_rows
         emr.get_job_run.side_effect = complete_job
         s3.list_objects_v2.side_effect = lambda **kw: {
-            "Contents": [{"Key": key} for key in objects if key.startswith(kw["Prefix"])]
+            "Contents": [
+                {"Key": key, "Size": len(data)} for key, data in objects.items() if key.startswith(kw["Prefix"])
+            ]
         }
 
         def get_object(**kwargs):
@@ -170,11 +214,16 @@ class TestEMRServerlessCoverage:
         if case.endswith("denied"):
             assert result["status"] == "FAILED"
             assert case.replace("-", " ") in result["error"]
+        elif case == "missing-part":
+            assert result["status"] == "FAILED"
+            assert "Incomplete Spark result files" in result["error"]
         else:
             assert result["status"] == "SUCCESS"
-            assert result["results"] == ([] if case == "ddl" else [{"value": 7}])
+            assert result["results"] == ([] if case != "rows" else [{"value": Decimal("9007199254740992.17")}])
         if case == "ddl":
             frame.write.mode.assert_not_called()
+        else:
+            frame.write.json.assert_called_once()
 
     def test_execute_query_updates_metrics(self, adapter):
         with (

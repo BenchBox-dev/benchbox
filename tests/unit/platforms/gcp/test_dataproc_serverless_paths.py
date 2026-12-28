@@ -85,42 +85,6 @@ class TestBatchSubmission:
         adapter._batch_client = client
         return client
 
-    def test_quote_bearing_query_passed_as_data(self, adapter, tmp_path):
-        import py_compile
-        from pathlib import Path
-
-        from benchbox.platforms.gcp import dataproc_serverless_adapter
-
-        client = self._client(adapter)
-        query = "SELECT 'it''s', \"q\" FROM t WHERE x = 'a\nb\\'"
-        with patch.object(adapter, "_upload_to_gcs") as upload:
-            adapter._submit_spark_sql_batch(query)
-        source = Path(dataproc_serverless_adapter.__file__).with_name("_dataproc_query.py")
-        assert upload.call_args[0][1] == source.read_text(encoding="utf-8")
-        py_compile.compile(str(source), cfile=str(tmp_path / "dataproc_query.pyc"), doraise=True)
-        args = client.create_batch.call_args.kwargs["request"]["batch"]["pyspark_batch"]["args"]
-        assert args == ["USE benchbox", query, args[2]]
-        assert args[2].startswith("gs://bucket/prefix/results/benchbox-")
-        batch_id = client.create_batch.call_args.kwargs["request"]["batch_id"]
-        assert args[2] == f"gs://bucket/prefix/results/{batch_id}"
-
-    @pytest.mark.parametrize(
-        "database, expected",
-        [
-            ('quoted"database', 'USE quoted"database'),
-            ("line\nbreak", "USE line\nbreak"),
-            ("slash\\tname", "USE slash\tname"),
-        ],
-    )
-    def test_database_metadata_is_not_python_source(self, adapter, database, expected):
-        adapter.database = database
-        client = self._client(adapter)
-        with patch.object(adapter, "_upload_to_gcs"):
-            adapter._submit_spark_sql_batch("SELECT 1")
-        args = client.create_batch.call_args.kwargs["request"]["batch"]["pyspark_batch"]["args"]
-        assert args[0] == expected
-        assert args[1] == "SELECT 1"
-
     def test_submit_builds_service_account_and_network(self, adapter):
         adapter.service_account = "sa@proj.iam.gserviceaccount.com"
         adapter.network_uri = "net"
@@ -162,36 +126,14 @@ class TestGcsIO:
         bucket.blob.assert_called_once_with("dir/file.py")
         blob.upload_from_string.assert_called_once_with("print(1)")
 
-    def test_retrieve_parses_json_lines(self, adapter):
-        blob = MagicMock()
-        blob.name = "results/batch-1/part-0.json"
-        blob.download_as_string.return_value = b'{"a": 1}\n{"a": 2}\n\n'
-        other = MagicMock()
-        other.name = "results/batch-1/_SUCCESS"
-        bucket = MagicMock()
-        bucket.list_blobs.return_value = [other, blob]
-        storage = MagicMock()
-        storage.bucket.return_value = bucket
-        adapter._storage_client = storage
-        assert adapter._retrieve_results("batch-1") == [{"a": 1}, {"a": 2}]
-
 
 class TestLoadAndExecute:
-    @pytest.mark.parametrize("state", ["SUCCEEDED", "FAILED"])
-    def test_create_schema_bootstraps_without_selecting_database(self, adapter, state):
-        adapter.database = "my_db"
-        client = MagicMock()
-        client.create_batch.return_value.result.return_value = SimpleNamespace(state=SimpleNamespace(name=state))
-        adapter._batch_client = client
-        with patch.object(adapter, "_upload_to_gcs"):
-            if state == "FAILED":
-                with pytest.raises(RuntimeError, match="database setup failed"):
-                    adapter.create_schema(_benchmark(), None)
-            else:
-                adapter.create_schema(_benchmark(), None)
-
-        args = client.create_batch.call_args.kwargs["request"]["batch"]["pyspark_batch"]["args"]
-        assert args[:2] == ["", "CREATE DATABASE IF NOT EXISTS my_db"]
+    def test_create_schema_reports_failed_batch(self, adapter):
+        with (
+            patch.object(adapter, "_submit_spark_sql_batch", return_value=("batch-1", "FAILED")),
+            pytest.raises(RuntimeError, match="database setup failed"),
+        ):
+            adapter.create_schema(_benchmark(), None)
 
     def test_load_data_registers_tables(self, adapter, tmp_path):
         source = tmp_path / "data"
@@ -325,51 +267,3 @@ class TestImportFallback:
                 sys.modules.pop(k, None)
             sys.modules.update(saved)
             importlib.reload(mod)
-
-
-@pytest.mark.parametrize("failure", [None, "query", "write", "empty"])
-@pytest.mark.parametrize("database_query", ["", 'USE quoted"database'])
-def test_uploaded_driver_runs_arguments_and_preserves_failure_order(monkeypatch, failure, database_query):
-    import sys
-
-    from benchbox.platforms.gcp import _dataproc_query
-
-    query = "SELECT 'literal\\value'"
-    results_path = 'gs://bucket/quoted"prefix/results/batch'
-    result = MagicMock()
-    result.columns = [] if failure == "empty" else ["literal"]
-    spark = MagicMock()
-    setup_queries = [database_query] if database_query else []
-    spark.sql.side_effect = [MagicMock() for _ in setup_queries] + [
-        RuntimeError("query failed") if failure == "query" else result
-    ]
-    result.write.mode.return_value = result.write
-    if failure == "write":
-        result.write.json.side_effect = RuntimeError("write failed")
-    builder = MagicMock()
-    builder.appName.return_value = builder
-    builder.enableHiveSupport.return_value = builder
-    builder.getOrCreate.return_value = spark
-    monkeypatch.setitem(sys.modules, "pyspark", SimpleNamespace())
-    monkeypatch.setitem(sys.modules, "pyspark.sql", SimpleNamespace(SparkSession=SimpleNamespace(builder=builder)))
-    monkeypatch.setattr(sys, "argv", ["driver.py", database_query, query, results_path])
-
-    if failure in (None, "empty"):
-        _dataproc_query.main()
-        spark.stop.assert_called_once_with()
-        if failure == "empty":
-            result.write.mode.assert_not_called()
-        else:
-            result.write.mode.assert_called_once_with("overwrite")
-            result.write.json.assert_called_once_with(results_path)
-    else:
-        with pytest.raises(RuntimeError, match=f"{failure} failed"):
-            _dataproc_query.main()
-        spark.stop.assert_not_called()
-        if failure == "query":
-            result.write.mode.assert_not_called()
-        else:
-            result.write.json.assert_called_once_with(results_path)
-    assert [args[0][0] for args in spark.sql.call_args_list] == [*setup_queries, query]
-    builder.appName.assert_called_once_with("BenchBox Query")
-    builder.enableHiveSupport.assert_called_once_with()

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 import uuid
@@ -32,7 +33,13 @@ from benchbox.platforms.base.cloud_spark import (
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
 from benchbox.platforms.base.remote_work import StartedRemoteWork
-from benchbox.platforms.gcp._gcs_path import parse_gcs_staging_dir, read_gcs_json_lines, upload_gcs_text
+from benchbox.platforms.gcp._dataproc_query import dataproc_query_script
+from benchbox.platforms.gcp._gcs_path import (
+    dataproc_result_uri,
+    parse_gcs_staging_dir,
+    read_dataproc_results,
+    upload_gcs_text,
+)
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
@@ -322,27 +329,11 @@ class DataprocAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkTableRegistr
         select_database: bool = True,
     ) -> tuple[str, str]:
         client = self._get_job_client()
-        database_preamble = f'spark.sql("USE {self.database}")' if select_database else ""
+        database_query = f"USE {self.database}" if select_database else ""
 
         job_id = f"benchbox-{uuid.uuid4().hex[:12]}"
-        results_path = f"{self.gcs_staging_dir}/results/{job_id}"
-
-        job_script = f'''
-from pyspark.sql import SparkSession
-
-spark = SparkSession.builder \\
-    .appName("BenchBox Query") \\
-    .enableHiveSupport() \\
-    .getOrCreate()
-
-{database_preamble}
-
-result = spark.sql("""{query}""")
-if result.columns:
-    result.write.mode("overwrite").json("{results_path}")
-
-spark.stop()
-'''
+        results_path = dataproc_result_uri(self.gcs_staging_dir, job_id)
+        job_script = dataproc_query_script()
 
         script_path = f"{self.gcs_staging_dir}/scripts/{job_id}.py"
         self._upload_to_gcs(script_path, job_script)
@@ -351,6 +342,7 @@ spark.stop()
             "placement": {"cluster_name": self.cluster_name},
             "pyspark_job": {
                 "main_python_file_uri": script_path,
+                "args": [json.dumps([database_query, query, results_path])],
                 "properties": self._spark_config,
             },
             "reference": {"job_id": job_id},
@@ -381,7 +373,7 @@ spark.stop()
         upload_gcs_text(self._get_storage_client(), gcs_path, content)
 
     def _retrieve_results(self, job_id: str) -> list[dict[str, Any]]:
-        return read_gcs_json_lines(self._get_storage_client(), self.gcs_bucket, f"{self.gcs_prefix}/results/{job_id}/")
+        return read_dataproc_results(self._get_storage_client(), dataproc_result_uri(self.gcs_staging_dir, job_id))
 
     def load_data(
         self,

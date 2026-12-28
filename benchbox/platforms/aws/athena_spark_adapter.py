@@ -329,9 +329,14 @@ class AthenaSparkAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExternalT
             execution_code = f"""
 spark.sql("USE {self.database}")
 result = spark.sql({code_literal})
+row_count = 0
 if result.columns:
     for row in result.toJSON().toLocalIterator():
         print("BENCHBOX_ROW " + row)
+        row_count += 1
+    print("BENCHBOX_COMPLETE rows " + str(row_count))
+else:
+    print("BENCHBOX_COMPLETE command")
 """
         else:
             execution_code = code
@@ -374,8 +379,10 @@ if result.columns:
     def _get_calculation_result(self, calculation_id: str) -> list[dict[str, Any]]:
         response = self._get_athena_client().get_calculation_execution(CalculationExecutionId=calculation_id)
         result = response.get("Result", {})
-        result_uri = result.get("StdOutS3Uri") or result.get("ResultS3Uri")
-        return self._fetch_results_from_s3(result_uri) if result_uri else []
+        result_uri = result.get("StdOutS3Uri")
+        if not result_uri:
+            raise RuntimeError(f"Missing Athena Spark stdout for calculation {calculation_id}")
+        return self._fetch_results_from_s3(result_uri)
 
     def _fetch_results_from_s3(self, s3_uri: str) -> list[dict[str, Any]]:
         s3_client = self._get_s3_client()
@@ -387,11 +394,22 @@ if result.columns:
         response = s3_client.get_object(Bucket=bucket, Key=key)
         content = response["Body"].read().decode("utf-8")
         prefix = "BENCHBOX_ROW "
-        return [
-            json.loads(line[len(prefix) :], parse_float=Decimal)
-            for line in content.splitlines()
-            if line.startswith(prefix)
-        ]
+        results = []
+        completion = None
+        for line in content.splitlines():
+            if line.startswith(prefix):
+                if completion is not None:
+                    raise RuntimeError("Athena Spark row after completion receipt")
+                results.append(json.loads(line[len(prefix) :], parse_float=Decimal))
+            elif line.startswith("BENCHBOX_COMPLETE "):
+                if completion is not None:
+                    raise RuntimeError("Duplicate Athena Spark completion receipt")
+                completion = line
+        if completion != f"BENCHBOX_COMPLETE rows {len(results)}" and not (
+            not results and completion == "BENCHBOX_COMPLETE command"
+        ):
+            raise RuntimeError("Missing or incomplete Athena Spark result receipt")
+        return results
 
     def load_data(
         self,
@@ -406,6 +424,7 @@ if result.columns:
         calculation_id, state = self._submit_calculation(statement, code_type="SQL", wait_for_completion=True)
         if state not in AthenaSparkCalculationState.SUCCESS_STATES:
             raise RuntimeError(f"Athena Spark DDL failed with state: {state} (calculation {calculation_id})")
+        self._get_calculation_result(calculation_id)
 
     def execute_query(
         self,

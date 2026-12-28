@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-import ast
+import json
 import logging
 import uuid
 from pathlib import Path
@@ -31,7 +31,13 @@ from benchbox.platforms.base.cloud_spark import (
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
 from benchbox.platforms.base.remote_work import StartedRemoteWork
-from benchbox.platforms.gcp._gcs_path import parse_gcs_staging_dir, read_gcs_json_lines, upload_gcs_text
+from benchbox.platforms.gcp._dataproc_query import dataproc_query_script
+from benchbox.platforms.gcp._gcs_path import (
+    dataproc_result_uri,
+    parse_gcs_staging_dir,
+    read_dataproc_results,
+    upload_gcs_text,
+)
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
@@ -47,14 +53,6 @@ except ImportError:
     GOOGLE_CLOUD_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
-
-
-def _script_argument(value: str) -> str:
-    try:
-        decoded = ast.literal_eval(f'"{value}"')
-    except (SyntaxError, ValueError):
-        return value
-    return decoded if isinstance(decoded, str) else value
 
 
 class DataprocBatchState:
@@ -205,12 +203,12 @@ class DataprocServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkEx
         select_database: bool = True,
     ) -> tuple[str, str]:
         client = self._get_batch_client()
-        database_preamble = f"USE {self.database}" if select_database else ""
+        database_query = f"USE {self.database}" if select_database else ""
 
         batch_id = f"benchbox-{uuid.uuid4().hex[:12]}"
-        results_path = f"{self.gcs_staging_dir}/results/{batch_id}"
+        results_path = dataproc_result_uri(self.gcs_staging_dir, batch_id)
 
-        job_script = Path(__file__).with_name("_dataproc_query.py").read_text(encoding="utf-8")
+        job_script = dataproc_query_script()
 
         script_path = f"{self.gcs_staging_dir}/scripts/{batch_id}.py"
         self._upload_to_gcs(script_path, job_script)
@@ -218,7 +216,7 @@ class DataprocServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkEx
         batch = {
             "pyspark_batch": {
                 "main_python_file_uri": script_path,
-                "args": [_script_argument(database_preamble), query, _script_argument(results_path)],
+                "args": [json.dumps([database_query, query, results_path])],
             },
             "runtime_config": {
                 "version": self.runtime_version,
@@ -270,9 +268,7 @@ class DataprocServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkEx
         upload_gcs_text(self._get_storage_client(), gcs_path, content)
 
     def _retrieve_results(self, batch_id: str) -> list[dict[str, Any]]:
-        return read_gcs_json_lines(
-            self._get_storage_client(), self.gcs_bucket, f"{self.gcs_prefix}/results/{batch_id}/"
-        )
+        return read_dataproc_results(self._get_storage_client(), dataproc_result_uri(self.gcs_staging_dir, batch_id))
 
     def load_data(
         self,

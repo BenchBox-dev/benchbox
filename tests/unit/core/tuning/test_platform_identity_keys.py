@@ -273,14 +273,14 @@ class TestMetadataPersistsCanonicalKey:
             )
         )
 
-        captured: dict[str, Any] = {"records": None}
+        records = []
         manager.create_metadata_table = lambda: True
         manager._tuned_table_states = dict
-        manager._batch_insert_records = lambda records: captured.__setitem__("records", records)
+        manager._batch_insert_records = records.extend
+        manager._fetch_all = lambda conn, query: [(r.column_name,) for r in records if r.tuning_type == "run_kind"]
 
         assert manager.save_tunings(tunings) is True
-        assert captured["records"]
-        return {record.platform for record in captured["records"]}
+        return {record.platform for record in records}
 
     def test_save_tunings_persists_canonical_platform_type(self):
         adapter = _MetadataStubAdapter("ClickHouse (Local)", canonical_platform_type="clickhouse-local")

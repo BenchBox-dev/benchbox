@@ -4,12 +4,10 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import time
 import uuid
 from collections.abc import Mapping, Sequence
-from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -28,6 +26,7 @@ if TYPE_CHECKING:
 
 from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.exceptions import ConfigurationError
+from benchbox.platforms.aws._spark_results import read_spark_results
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.cloud_spark import (
     CloudSparkStaging,
@@ -36,6 +35,7 @@ from benchbox.platforms.base.cloud_spark import (
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
+from benchbox.platforms.base.cloud_spark.result_writer import result_writer_source
 from benchbox.platforms.base.cloud_spark.staging import resolve_table_source_files
 from benchbox.platforms.base.dataset_upload import is_upload_location
 from benchbox.platforms.base.external_table_mixin import external_columns
@@ -545,7 +545,6 @@ from awsglue.utils import getResolvedOptions
 from pyspark.context import SparkContext
 from awsglue.context import GlueContext
 from awsglue.job import Job
-import json
 
 args = getResolvedOptions(sys.argv, ['JOB_NAME', 'JOB_RUN_ID', 'database', 'output_path', 'query'])
 
@@ -562,16 +561,12 @@ database = args['database']
 # Set database
 spark.sql(f"USE {database}")
 
-# Execute query and write results
-result_df = spark.sql(query)
-
-# Write results to S3 as JSON
-if result_df.columns:
-    output_path = args['output_path'] + args['JOB_RUN_ID'] + "/"
-    result_df.write.mode("overwrite").json(output_path)
-
-job.commit()
+result = spark.sql(query)
 """
+        script_content += result_writer_source()
+        script_content += (
+            '\nwrite_spark_results(spark, result, args["output_path"] + args["JOB_RUN_ID"] + "/")\njob.commit()\n'
+        )
 
         script_key = f"{self.s3_prefix}/scripts/benchbox_query_runner.py"
         s3_client = self._get_s3_client()
@@ -628,27 +623,8 @@ job.commit()
             time.sleep(poll_interval)
 
     def _retrieve_results(self, run_id: str) -> list[dict[str, Any]]:
-        s3_client = self._get_s3_client()
         result_prefix = f"{self.s3_prefix}/results/{run_id}/"
-
-        response = s3_client.list_objects_v2(
-            Bucket=self.s3_bucket,
-            Prefix=result_prefix,
-        )
-
-        results: list[dict[str, Any]] = []
-
-        for obj in response.get("Contents", []):
-            key = obj["Key"]
-            if key.endswith(".json") and not key.endswith("_SUCCESS"):
-                data = s3_client.get_object(Bucket=self.s3_bucket, Key=key)
-                content = data["Body"].read().decode("utf-8")
-
-                for line in content.strip().split("\n"):
-                    if line:
-                        results.append(json.loads(line, parse_float=Decimal))
-
-        return results
+        return read_spark_results(self._get_s3_client(), self.s3_bucket, result_prefix)
 
     def _stop_job_run(self, client: Any, run_id: str) -> None:
         response = client.batch_stop_job_run(JobName=self._job_name, JobRunIds=[run_id])

@@ -1022,9 +1022,10 @@ class TuningMetadataManager:
                 return False
 
             attempt, self.pending_generation = self.pending_generation, None
+            standalone = attempt is None
             if attempt is None:
                 attempt = self._begin_tuned_generation()
-            elif not self._owns_tuning_attempt(attempt):
+            if not self._owns_tuning_attempt(attempt, before_load=standalone):
                 return False
             self._save_column_tunings(self._as_benchmark_tunings(unified_config), f"g:{attempt[0]}")
             return self._save_section_markers(unified_config, attempt)
@@ -1116,12 +1117,12 @@ class TuningMetadataManager:
                     ]
                 )
 
-            cursor = conn.cursor()
-            for params in param_lists:
-                res = cursor.execute(insert_sql, params)
-                target = res if res is not None else cursor
-                if (err := failed_platform_error(target)) is not None:
-                    raise RuntimeError(f"Failed to insert tuning metadata: {err}")
+            with self._statement_cursor(conn) as cursor:
+                for params in param_lists:
+                    res = cursor.execute(insert_sql, params)
+                    target = res if res is not None else cursor
+                    if (err := failed_platform_error(target)) is not None:
+                        raise RuntimeError(f"Failed to insert tuning metadata: {err}")
             conn.commit()
 
     def load_tunings(self, benchmark_name: Optional[str] = None) -> Optional[BenchmarkTunings]:
@@ -1413,8 +1414,7 @@ class TuningMetadataManager:
             if (err := failed_platform_error(result)) is not None:
                 raise RuntimeError(f"Tuning metadata execution failed: {err}")
             return result.get("result", result.get("results"))
-        else:
-            cursor = connection.cursor()
+        with self._statement_cursor(connection) as cursor:
             if params:
                 cursor.execute(sql, params)
             else:
@@ -1442,7 +1442,8 @@ class TuningMetadataManager:
 
     def _fetch_all(self, connection, sql: str, columns: tuple[str, ...] = ()) -> list[tuple]:
         if hasattr(connection, "cursor"):
-            return self._run_on_cursor(connection, sql).fetchall()
+            with self._statement_cursor(connection, sql) as cursor:
+                return cursor.fetchall()
         if hasattr(connection, "execute"):
             result = connection.execute(sql)
             if (err := failed_platform_error(result)) is not None:
@@ -1464,12 +1465,21 @@ class TuningMetadataManager:
 
     def _fetch_one(self, connection, sql: str, columns: tuple[str, ...] = ()) -> Optional[tuple]:
         if hasattr(connection, "cursor"):
-            return self._run_on_cursor(connection, sql).fetchone()
+            with self._statement_cursor(connection, sql) as cursor:
+                return cursor.fetchone()
         return next(iter(self._fetch_all(connection, sql, columns)), None)
 
-    def _run_on_cursor(self, connection, sql: str) -> Any:
+    @staticmethod
+    @contextmanager
+    def _statement_cursor(connection: Any, sql: str | None = None) -> Iterator[Any]:
         cursor = connection.cursor()
-        cursor.execute(sql)
-        if (err := failed_platform_error(cursor)) is not None:
-            raise RuntimeError(f"Tuning metadata query failed: {err}")
-        return cursor
+        try:
+            if sql is not None:
+                cursor.execute(sql)
+                if (err := failed_platform_error(cursor)) is not None:
+                    raise RuntimeError(f"Tuning metadata query failed: {err}")
+            yield cursor
+        finally:
+            close = getattr(cursor, "close", None)
+            if cursor is not connection and callable(close):
+                close()

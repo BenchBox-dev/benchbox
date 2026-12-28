@@ -1188,9 +1188,7 @@ class PlatformAdapter(
             raise RuntimeError("Failed to write the tuned-run marker; refusing to proceed with a tuned run")
         return duration
 
-    def _setup_fresh_external_phases(
-        self, benchmark, connection: Any, schema_time: float | None, data_dir: Path
-    ) -> tuple:
+    def _register_external_tables(self, benchmark, connection: Any, schema_time: float | None, data_dir: Path) -> tuple:
         schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, schema_time or 0.0)
         if schema_time is None:
             schema_creation_phase.status = "SKIPPED"
@@ -1261,7 +1259,7 @@ class PlatformAdapter(
 
         if self.table_mode == "external":
             with loading_from(checked_source):
-                phases = self._setup_fresh_external_phases(benchmark, connection, schema_time, data_dir)
+                phases = self._register_external_tables(benchmark, connection, schema_time, data_dir)
             return (*phases, self._complete_tuned_load(connection) if tuned else False)
 
         quiet_console.print("Creating database schema...")

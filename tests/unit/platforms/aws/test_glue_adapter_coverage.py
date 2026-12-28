@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -218,11 +219,19 @@ class TestExecuteQuery:
         }
 
         mock_s3 = MagicMock()
-        json_lines = "\n".join(json.dumps(r) for r in results)
-        mock_body = MagicMock()
-        mock_body.read.return_value = json_lines.encode("utf-8")
-        mock_s3.list_objects_v2.return_value = {"Contents": [{"Key": "benchbox-data/results/jr-abc123/part-0.json"}]}
-        mock_s3.get_object.return_value = {"Body": mock_body}
+        prefix = "benchbox-data/results/jr-abc123/"
+        rows = "\n".join(json.dumps(r) for r in results).encode()
+        mock_s3.list_objects_v2.return_value = {
+            "Contents": [
+                {"Key": prefix + "_BENCHBOX_COMPLETE"},
+                {"Key": prefix + "part-0.json", "Size": len(rows)},
+            ],
+        }
+        objects = {
+            prefix + "part-0.json": rows,
+            prefix + "_BENCHBOX_COMPLETE": json.dumps({"part-0.json": len(rows)}).encode(),
+        }
+        mock_s3.get_object.side_effect = lambda Bucket, Key: {"Body": BytesIO(objects[Key])}
 
         return mock_glue, mock_s3
 
@@ -441,34 +450,72 @@ class TestRetrieveResults:
         adapter = _adapter()
         mock_s3 = MagicMock()
 
-        rows = [{"a": 1}, {"a": 2}]
-        content = "\n".join(json.dumps(r) for r in rows)
-        mock_body = MagicMock()
-        mock_body.read.return_value = content.encode("utf-8")
-
-        mock_s3.list_objects_v2.return_value = {
-            "Contents": [
-                {"Key": "benchbox-data/results/jr-001/part-0.json"},
-                {"Key": "benchbox-data/results/jr-001/_SUCCESS"},
-            ]
-        }
-        mock_s3.get_object.return_value = {"Body": mock_body}
+        prefix = "benchbox-data/results/jr-001/"
+        mock_s3.list_objects_v2.side_effect = [
+            {
+                "Contents": [{"Key": prefix + "_BENCHBOX_COMPLETE"}],
+                "IsTruncated": True,
+                "NextContinuationToken": "next",
+            },
+            {"Contents": [{"Key": prefix + "part-0.json", "Size": 16}, {"Key": prefix + "_SUCCESS"}]},
+        ]
+        mock_s3.get_object.side_effect = [
+            {"Body": BytesIO(b'{"part-0.json": 16}')},
+            {"Body": BytesIO(b'{"a":1}\n{"a":2}\n')},
+        ]
 
         with patch.object(adapter, "_get_s3_client", return_value=mock_s3):
             results = adapter._retrieve_results("jr-001")
 
-        assert results == rows
-        assert mock_s3.get_object.call_count == 1
+        assert results == [{"a": 1}, {"a": 2}]
+        assert mock_s3.list_objects_v2.call_args.kwargs["ContinuationToken"] == "next"
 
-    def test_returns_empty_list_when_no_contents(self) -> None:
+    def test_returns_empty_list_for_completed_command_or_empty_rows(self) -> None:
         adapter = _adapter()
         mock_s3 = MagicMock()
-        mock_s3.list_objects_v2.return_value = {}
+        mock_s3.list_objects_v2.return_value = {
+            "Contents": [{"Key": "benchbox-data/results/jr-empty/_BENCHBOX_COMPLETE"}],
+        }
+        mock_s3.get_object.return_value = {"Body": BytesIO(b"{}")}
 
         with patch.object(adapter, "_get_s3_client", return_value=mock_s3):
             results = adapter._retrieve_results("jr-empty")
 
         assert results == []
+
+    @pytest.mark.parametrize("case", ["missing", "list-denied", "short-read"])
+    def test_rejects_incomplete_results(self, case) -> None:
+        adapter = _adapter()
+        mock_s3 = MagicMock()
+        prefix = "benchbox-data/results/jr-001/"
+        if case == "list-denied":
+            mock_s3.list_objects_v2.side_effect = [
+                {
+                    "Contents": [{"Key": prefix + "_BENCHBOX_COMPLETE"}],
+                    "IsTruncated": True,
+                    "NextContinuationToken": "next",
+                },
+                PermissionError("listing denied"),
+            ]
+            error = (PermissionError, "listing denied")
+        elif case == "short-read":
+            mock_s3.list_objects_v2.return_value = {
+                "Contents": [{"Key": prefix + "_BENCHBOX_COMPLETE"}, {"Key": prefix + "part.json", "Size": 16}],
+            }
+            mock_s3.get_object.side_effect = [
+                {"Body": BytesIO(b'{"part.json": 16}')},
+                {"Body": BytesIO(b'{"a":1}\n')},
+            ]
+            error = (RuntimeError, "Incomplete Spark result file ")
+        else:
+            mock_s3.list_objects_v2.return_value = {}
+            error = (RuntimeError, "Missing Spark result completion receipt")
+
+        with (
+            patch.object(adapter, "_get_s3_client", return_value=mock_s3),
+            pytest.raises(error[0], match=error[1]),
+        ):
+            adapter._retrieve_results("jr-001")
 
 
 class TestApplyTuning:

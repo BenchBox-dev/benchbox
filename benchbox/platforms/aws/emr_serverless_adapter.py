@@ -8,7 +8,6 @@ import json
 import logging
 import time
 import uuid
-from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -26,6 +25,7 @@ if TYPE_CHECKING:
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.removed_options import reject_removed_adapter_keywords
+from benchbox.platforms.aws._spark_results import read_spark_results
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.cloud_spark import (
     CloudSparkConfigMixin,
@@ -34,6 +34,7 @@ from benchbox.platforms.base.cloud_spark import (
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
+from benchbox.platforms.base.cloud_spark.result_writer import result_writer_source
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
@@ -116,7 +117,7 @@ class EMRServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExterna
 
         s3_parts = s3_staging_dir[5:].split("/", 1)
         self.s3_bucket = s3_parts[0]
-        self.s3_prefix = s3_parts[1] if len(s3_parts) > 1 else ""
+        self.s3_prefix = s3_parts[1].strip("/") if len(s3_parts) > 1 else ""
 
         self.application_id = compute_resource
         self.s3_staging_dir = s3_staging_dir.rstrip("/")
@@ -316,8 +317,9 @@ class EMRServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExterna
 
     def _run_spark_ddl(self, statement: str) -> None:
         self._ensure_application_started()
-        job_run_id, _ = self._submit_job_run(statement)
+        job_run_id, results_prefix = self._submit_job_run(statement)
         self._wait_for_job_run(job_run_id)
+        self._retrieve_results(results_prefix)
 
     def _submit_job_run(self, query: str) -> tuple[str, str]:
         client = self._get_emr_serverless_client()
@@ -327,24 +329,30 @@ class EMRServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExterna
         results_path = f"s3://{self.s3_bucket}/{results_prefix}"
 
         query_literal = json.dumps(query)
-        job_script = f'''
-from pyspark.sql import SparkSession
+        job_script = f"""
+{result_writer_source()}
 
-spark = SparkSession.builder \\
-    .appName("BenchBox Query") \\
-    .config("spark.sql.catalog.glue_catalog", "org.apache.iceberg.spark.SparkCatalog") \\
-    .config("spark.sql.catalog.glue_catalog.catalog-impl", "org.apache.iceberg.aws.glue.GlueCatalog") \\
-    .enableHiveSupport() \\
-    .getOrCreate()
 
-spark.sql("USE {self.database}")
+def main(spark):
+    try:
+        spark.sql({json.dumps(f"USE {self.database}")})
+        result = spark.sql({query_literal})
+        write_spark_results(spark, result, {json.dumps(results_path)})
+    finally:
+        spark.stop()
 
-result = spark.sql({query_literal})
-if result.columns:
-    result.write.mode("overwrite").json("{results_path}")
 
-spark.stop()
-'''
+if __name__ == "__main__":
+    from pyspark.sql import SparkSession
+
+    spark = SparkSession.builder \\
+        .appName("BenchBox Query") \\
+        .config("spark.sql.catalog.glue_catalog", "org.apache.iceberg.spark.SparkCatalog") \\
+        .config("spark.sql.catalog.glue_catalog.catalog-impl", "org.apache.iceberg.aws.glue.GlueCatalog") \\
+        .enableHiveSupport() \\
+        .getOrCreate()
+    main(spark)
+"""
 
         script_key = f"{self.s3_prefix}/scripts/{submission_id}.py".lstrip("/")
         s3_client = self._get_s3_client()
@@ -404,23 +412,7 @@ spark.stop()
         raise RuntimeError(f"Job run {job_run_id} timed out after {self.timeout_minutes} minutes")
 
     def _retrieve_results(self, results_prefix: str) -> list[dict[str, Any]]:
-        s3_client = self._get_s3_client()
-
-        response = s3_client.list_objects_v2(
-            Bucket=self.s3_bucket,
-            Prefix=results_prefix,
-        )
-
-        results = []
-        for obj in response.get("Contents", []):
-            if obj["Key"].endswith(".json"):
-                obj_response = s3_client.get_object(Bucket=self.s3_bucket, Key=obj["Key"])
-                content = obj_response["Body"].read().decode()
-                for line in content.strip().split("\n"):
-                    if line:
-                        results.append(json.loads(line, parse_float=Decimal))
-
-        return results
+        return read_spark_results(self._get_s3_client(), self.s3_bucket, results_prefix)
 
     def execute_query(
         self,

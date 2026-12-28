@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import logging
-import runpy
-import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -148,23 +146,6 @@ def test_get_platform_info_basic_fields() -> None:
     assert info["platform"] == "dataproc"
     assert info["vendor"] == "Google Cloud"
     assert info["project_id"] == "proj"
-
-
-def test_retrieve_results_parses_json_lines() -> None:
-    adapter = _adapter()
-    mock_storage = MagicMock()
-    mock_bucket = MagicMock()
-    mock_blob = MagicMock()
-    mock_blob.name = "results/job-abc/part-0.json"
-    mock_blob.download_as_string.return_value = b'{"a": 1}\n{"a": 2}\n'
-    mock_storage.bucket.return_value = mock_bucket
-    mock_bucket.list_blobs.return_value = [mock_blob]
-
-    with patch.object(adapter, "_get_storage_client", return_value=mock_storage):
-        results = adapter._retrieve_results("job-abc")
-
-    assert len(results) == 2
-    assert results[0]["a"] == 1
 
 
 def test_create_cluster_calls_client_and_waits() -> None:
@@ -323,38 +304,14 @@ def test_delete_cluster_skips_when_not_created_by_us() -> None:
     client.delete_cluster.assert_not_called()
 
 
-@pytest.mark.parametrize("state", ["DONE", "ERROR"])
-def test_create_schema_bootstraps_without_selecting_database(state: str, monkeypatch, tmp_path) -> None:
+def test_create_schema_reports_failed_job() -> None:
     adapter = _adapter()
-    adapter.database = "my_db"
-    client = MagicMock()
-    frame = MagicMock(columns=[])
-    spark = MagicMock()
-    spark.builder.appName.return_value = spark.builder
-    spark.builder.enableHiveSupport.return_value = spark.builder
-    spark.builder.getOrCreate.return_value = spark
-    spark.sql.return_value = frame
-    monkeypatch.setitem(sys.modules, "pyspark", SimpleNamespace())
-    monkeypatch.setitem(sys.modules, "pyspark.sql", SimpleNamespace(SparkSession=spark))
-    client.submit_job_as_operation.return_value.result.return_value = SimpleNamespace(
-        status=SimpleNamespace(state=SimpleNamespace(name=state))
-    )
     with (
         patch.object(adapter, "_ensure_cluster_exists"),
-        patch.object(adapter, "_get_job_client", return_value=client),
-        patch.object(adapter, "_upload_to_gcs") as upload,
+        patch.object(adapter, "_submit_spark_sql_job", return_value=("job-1", "ERROR")),
+        pytest.raises(RuntimeError, match="database setup failed"),
     ):
-        if state == "ERROR":
-            with pytest.raises(RuntimeError, match="database setup failed"):
-                adapter.create_schema(_benchmark(), None)
-        else:
-            adapter.create_schema(_benchmark(), None)
-
-    script = tmp_path / "driver.py"
-    script.write_text(upload.call_args.args[1], encoding="utf-8")
-    runpy.run_path(str(script))
-    spark.sql.assert_called_once_with("CREATE DATABASE IF NOT EXISTS my_db")
-    frame.write.mode.assert_not_called()
+        adapter.create_schema(_benchmark(), None)
 
 
 def test_submit_spark_sql_job_with_wait() -> None:

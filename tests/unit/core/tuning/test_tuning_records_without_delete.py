@@ -133,6 +133,26 @@ def test_completion_cannot_attach_to_a_reused_generation_number(
     assert next_writer.validate_unified_tunings(settings).is_valid
 
 
+def test_standalone_save_cannot_complete_a_competing_generation(manager, connection, monkeypatch):
+    begin = manager._begin_tuned_generation
+
+    def begin_with_competitor():
+        generation, writer = begin()
+        connection.execute(
+            "INSERT INTO benchbox_tuning_metadata SELECT table_name, tuning_type, 'competitor', "
+            "column_order, configuration_hash, created_at, platform FROM benchbox_tuning_metadata "
+            "WHERE tuning_type = 'run_kind'"
+        )
+        return generation, writer
+
+    monkeypatch.setattr(manager, "_begin_tuned_generation", begin_with_competitor)
+    assert not manager.save_unified_tunings(_sorted_settings("orders", "price"))
+    assert not manager.validate_unified_tunings(_sorted_settings("orders", "price")).is_valid
+    assert not connection.execute(
+        "SELECT 1 FROM benchbox_tuning_metadata WHERE tuning_type NOT IN ('run_kind', 'tuned_table')"
+    ).fetchall()
+
+
 def test_third_generation_ignores_the_legacy_version_number(
     manager: TuningMetadataManager, connection: sqlite3.Connection
 ) -> None:
