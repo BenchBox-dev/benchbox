@@ -14,6 +14,31 @@ the manifest. No separate verification step is needed. Small reference tables su
 and `region` stay whole. With a sort or partition layout, the count applies to organized tables
 only. Omit `--file-layout` to keep the usual file counts.
 
+## TPC-DS OBT and TPC-DI source files
+
+Use the same `--file-layout` option for these benchmarks. For example:
+
+```bash
+benchbox run --platform duckdb --benchmark tpcds_obt --scale 0.01 --phases generate,load \
+  --table-format parquet --file-layout parts=2 --output ./data
+```
+
+TPC-DS OBT keeps generation order. BenchBox reads the numbered Parquet or delimited files
+listed in the manifest. Sorting, partitioning and clustering are not supported. In Python,
+pass `data_organization={"parts": 2}` to `TPCDSOBT`.
+
+For TPC-DI, request `--file-layout parts=2` without a table format or compression for plain
+text. In Python, pass `data_organization={"output_format": "text", "parts": 2}` to `TPCDI`.
+At supported whole-number scales starting at 3, the native generator can split six historical inputs: `Trade`,
+`TradeHistory`, `CashTransaction`, `HoldingHistory`, `WatchHistory` and `DailyMarket`.
+BenchBox prepares the remaining layout at load time. Incremental batches stay whole.
+If you generate and load separately, specify the same layout both times. A TPC-DI run with
+an input layout is not a standard result.
+
+Native source splitting requires a `benchbox-datagen` build that accepts `parts` in
+`write_source_files`. With older builds, omit `parts` for TPC-DS OBT. TPC-DI can still
+split inputs when it prepares them for loading.
+
 ## Independent workers
 
 Use `--datagen-part` when you want to assign

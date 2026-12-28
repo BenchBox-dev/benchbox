@@ -922,11 +922,15 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
 
 
 def _resolve_run_datagen_backend(s: types.SimpleNamespace) -> None:
+    layout = s.data_organization_payload
+    splits_only = (
+        layout is not None and "parts" in layout and layout.keys() <= {"parts", "output_format", "compression"}
+    )
     s.resolved_datagen_backend = resolve_datagen_backend(
         s.benchmark,
         requested=getattr(s, "datagen_backend", None),
         scale_factor=s.scale,
-        data_organization=s.data_organization_payload is not None,
+        data_organization=layout is not None and not splits_only,
         benchmark_options=getattr(s, "parsed_benchmark_options", None),
     )
 
@@ -1915,7 +1919,7 @@ def _data_or_load_handle_result(
     type=str,
     default=None,
     help="Files of generated data: partition=TABLE.COLUMN (one directory per value, repeatable), "
-    "parts=N (split eligible native delimited or Parquet tables in one run), max-partitions=N (default 1024). "
+    "parts=N (split eligible delimited or Parquet tables, including TPC-DS OBT), max-partitions=N (default 1024). "
     "Example: partition=orders.o_orderstatus,parts=4. TPC-DI takes sort=TABLE.COLUMN, "
     "cluster=TABLE.COLUMN (two or more) and parts=N for its source files; the run is then not standard.",
 )

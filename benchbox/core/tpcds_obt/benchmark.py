@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Union
 
 from benchbox.base import BaseBenchmark
-from benchbox.core.data_organization.config import DataOrganizationConfig
+from benchbox.core.native_organization import pop_data_organization_config
 from benchbox.core.tpcds.compliance import validate_tpcds_scale
 from benchbox.core.tpcds_obt.queries import TPCDSOBTQueryManager
 from benchbox.core.tpcds_obt.schema import (
@@ -35,12 +35,12 @@ from benchbox.utils.datagen_manifest import read_source_manifest
 from benchbox.utils.datagen_version import compute_obt_identity_hash
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.native_datagen import (
-    DATA_ORGANIZATION_ENV,
     PARQUET_ROW_GROUP_ROWS,
     NativeObtGeneration,
     bind_default_datagen_backend,
     binding_plain_output,
     inherit_datagen_binding,
+    manifest_matches_plain_output,
     moved_file,
     read_parquet_writer,
     write_native_obt,
@@ -72,7 +72,20 @@ _CLICKHOUSE_OBT_REWRITES = {
 }
 
 
-_SOURCE_PARTS = "source_parts_requested"
+def _matches_output_member(entry: dict[str, Any], native: dict[str, Any], path: Path) -> bool:
+    size, rows = native["bytes"], native["rows"]
+    return (
+        native["file"] == entry["path"] == path.name
+        and not entry.get("is_directory")
+        and type(rows) is int
+        and rows >= 0
+        and entry["row_count"] == rows
+        and type(size) is int
+        and entry["size_bytes"] == size
+        and not path.is_symlink()
+        and path.is_file()
+        and path.stat().st_size == size
+    )
 
 
 class OBTCoverageError(RuntimeError):
@@ -122,7 +135,10 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         self.dimension_mode = dimension_mode
         self.channels = channels or list(SUPPORTED_CHANNELS)
         self.output_format = output_format
-        self._data_organization_config = kwargs.get("data_organization")
+        try:
+            self._data_organization_config = pop_data_organization_config(kwargs, __name__)
+        except ValueError as error:
+            raise DatagenBackendError(f"{error}. Remove the data organization settings other than parts.") from error
 
         self._query_manager: TPCDSOBTQueryManager | None = None
         self.tables: dict[str, list[Path]] = {}
@@ -131,8 +147,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
 
         if kwargs.get("compress_data"):
             raise DatagenBackendError(
-                "Benchmark 'tpcds_obt' does not support delimited compression: it writes a single OBT output "
-                "without TPC-DS source files. Remove the compression setting."
+                "Benchmark 'tpcds_obt' does not support delimited compression. Remove the compression setting."
             )
         self._validate_source_layout()
         require_native_only_backend("tpcds_obt", scale_factor=scale_factor)
@@ -170,25 +185,13 @@ class TPCDSOBTBenchmark(BaseBenchmark):
 
     def _validate_source_layout(self) -> int:
         config = self._data_organization_config
-        raw = os.getenv(DATA_ORGANIZATION_ENV)
-        if config is None and not raw:
+        if config is None:
             return 1
-        try:
-            if config is None:
-                config = json.loads(raw or "")
-            if not isinstance(config, DataOrganizationConfig):
-                config = DataOrganizationConfig.from_dict(config)
-            if (
-                config.output_format != "parquet"
-                or config.row_group_size != PARQUET_ROW_GROUP_ROWS
-                or config.to_dict().keys() - {"parts", "output_format", "compression", "row_group_size"}
-            ):
-                raise ValueError("only parts is supported as a file layout setting")
-        except (TypeError, ValueError, AttributeError) as error:
+        if config != type(config)(parts=config.parts, compression=config.compression):
             raise DatagenBackendError(
-                f"Benchmark 'tpcds_obt' supports only parts for data organization: {error}. "
+                "Benchmark 'tpcds_obt' supports only parts for data organization. "
                 "Remove the data organization settings other than parts."
-            ) from error
+            )
         return config.parts
 
     def _require_native_backend(self) -> None:
@@ -304,7 +307,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             "data_generation_identity_hash": identity_hash,
         }
         if parts > 1:
-            extra_metadata[_SOURCE_PARTS] = parts
+            extra_metadata["native_parts"] = parts
         if is_parquet:
             extra_metadata["parquet_data_generation_identity_hash"] = identity_hash
 
@@ -423,7 +426,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
     def _matching_output_files(
         self, datagen_manifest: dict[str, Any], output_format: str, parts: int
     ) -> list[Path] | None:
-        requested = datagen_manifest.get(_SOURCE_PARTS, 1)
+        requested = datagen_manifest.get("native_parts", 1)
         if type(requested) is not int or requested != parts:
             return None
         companion = self.output_dir / f"{OBT_TABLE_NAME}_manifest.json"
@@ -436,51 +439,26 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             tables = datagen_manifest["tables"]
             formats = tables[OBT_TABLE_NAME]["formats"]
             entries = formats[output_format]
-            if (
-                tables.keys() != {OBT_TABLE_NAME}
-                or formats.keys() != {output_format}
-                or not isinstance(listed, list)
-                or not listed
-                or not isinstance(entries, list)
-                or len(entries) != len(listed)
+            if not listed or not isinstance(listed, list) or not isinstance(entries, list):
+                return None
+            if output_format == "parquet" and not manifest_matches_plain_output(
+                datagen_manifest, output_format, self._parquet_codec()
             ):
                 return None
-
-            files: list[Path] = []
+            files = []
             plain = f"{OBT_TABLE_NAME}.{output_format}"
-            codec = self._parquet_codec() if output_format == "parquet" else None
             total_rows = 0
             for index, (entry, native) in enumerate(zip(entries, listed, strict=True), 1):
-                if not isinstance(entry, dict) or not isinstance(native, dict) or entry.get("is_directory"):
-                    return None
-                if codec is not None:
-                    metadata = entry.get("metadata")
-                    if not isinstance(metadata, dict) or metadata.get("compression") != codec:
-                        return None
-                name = native.get("file")
                 numbered = f"{OBT_TABLE_NAME}.{index}.{output_format}" if parts > 1 else f"{plain}.{index}"
-                if name != (plain if len(listed) == 1 else numbered):
-                    return None
-                size, rows = native.get("bytes"), native.get("rows")
-                if (
-                    entry.get("path") != name
-                    or type(size) is not int
-                    or size < 0
-                    or entry.get("size_bytes") != size
-                    or type(rows) is not int
-                    or rows < 0
-                    or entry.get("row_count") != rows
-                ):
-                    return None
-                path = self.output_dir / name
-                if path.is_symlink() or not path.is_file() or path.stat().st_size != size:
+                path = self.output_dir / (plain if len(listed) == 1 else numbered)
+                if not _matches_output_member(entry, native, path):
                     return None
                 files.append(path)
-                total_rows += rows
+                total_rows += native["rows"]
             if manifest.get("rows_total") != total_rows:
                 return None
             self._check_coverage(companion, manifest.get("coverage"))
-        except (KeyError, OSError, TypeError, ValueError, OBTCoverageError):
+        except (AttributeError, KeyError, OSError, TypeError, ValueError, OBTCoverageError):
             return None
         return files
 

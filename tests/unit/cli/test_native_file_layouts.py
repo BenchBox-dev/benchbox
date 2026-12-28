@@ -31,8 +31,8 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BENCHBOX_RESULTS_DIR", str(tmp_path / "results"))
 
 
-def _run(output: Path, *extra: str) -> Result:
-    command = ["run", "--platform", "duckdb", "--benchmark", "tpch", "--scale", "0.01", "--phases", "generate,load"]
+def _run(output: Path, *extra: str, benchmark: str = "tpch") -> Result:
+    command = ["run", "--platform", "duckdb", "--benchmark", benchmark, "--scale", "0.01", "--phases", "generate,load"]
     result = CliRunner().invoke(cli, [*command, "--output", str(output), "--non-interactive", "--no-progress", *extra])
     assert result.exit_code == 0, result.output
     return result
@@ -43,12 +43,12 @@ def _manifest(root: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _assert_same_tables(left: Path, right: Path) -> None:
+def _assert_same_tables(left: Path, right: Path, tables: tuple[str, ...] = TABLES) -> None:
     (first,), (second,) = left.rglob("*.duckdb"), right.rglob("*.duckdb")
     with duckdb.connect() as connection:
         connection.execute(f"ATTACH '{first}' AS a (READ_ONLY)")
         connection.execute(f"ATTACH '{second}' AS b (READ_ONLY)")
-        for table in TABLES:
+        for table in tables:
             assert (
                 connection.execute(f"DESCRIBE a.{table}").fetchall()
                 == connection.execute(f"DESCRIBE b.{table}").fetchall()
@@ -56,6 +56,21 @@ def _assert_same_tables(left: Path, right: Path) -> None:
             for one, other in (("a", "b"), ("b", "a")):
                 query = f"SELECT count(*) FROM (FROM {one}.{table} EXCEPT ALL FROM {other}.{table})"
                 assert connection.execute(query).fetchone() == (0,), table
+
+
+def test_obt_parts_load_the_unsplit_table(tmp_path: Path) -> None:
+    if not native_datagen.supports_source_parts(native_datagen.load_benchbox_datagen()):
+        pytest.skip("This benchbox-datagen build does not split source files")
+
+    plain, split = tmp_path / "plain", tmp_path / "split"
+    _run(plain, "--table-format", "parquet", benchmark="tpcds_obt")
+    _run(split, "--table-format", "parquet", "--file-layout", "parts=2", benchmark="tpcds_obt")
+    table = "tpcds_sales_returns_obt"
+    manifest = _manifest(split)
+    assert manifest["native_parts"] == 2
+    files = manifest["tables"][table]["formats"]["parquet"]
+    assert [entry["path"] for entry in files] == [f"{table}.1.parquet", f"{table}.2.parquet"]
+    _assert_same_tables(plain, split, (table,))
 
 
 def test_plain_parquet_parts_load_the_unsplit_data(tmp_path: Path) -> None:
