@@ -88,7 +88,17 @@ def _format_row_count(rows: float) -> str:
     return f"{int(rows):,}" if float(rows).is_integer() else f"{rows:,}"
 
 
-def _format_measured_values(operator: LogicalOperator, platform: str) -> str:
+def _mark_wrapper_steps(operator: LogicalOperator, wrappers: set[int]) -> None:
+    phys = operator.physical_operator
+    if phys and phys.operator_type in {"Custom Scan", "Custom Scan (DuckDBScan)"}:
+        wrappers.add(id(operator))
+    for child in operator.children:
+        _mark_wrapper_steps(child, wrappers)
+        if id(child) in wrappers:
+            wrappers.add(id(operator))
+
+
+def _format_measured_values(operator: LogicalOperator, platform: str, is_wrapper: bool) -> str:
     phys = operator.physical_operator
     props = (phys.properties if phys else None) or operator.properties or {}
     rows = props.get("actual_rows", props.get("cardinality"))
@@ -97,7 +107,7 @@ def _format_measured_values(operator: LogicalOperator, platform: str) -> str:
     ms = props.get("actual_time")
     if rows is None and seconds is None and ms is None and loops is None:
         return ""
-    if platform in {"pg_duckdb", "pg_mooncake"}:
+    if is_wrapper:
         return "  | actual: embedded execution not shown"
     if loops == 0:
         return "  | actual: never executed"
@@ -180,7 +190,14 @@ class QueryPlanVisualizer:
 
         lines.append("")
 
-        tree_lines = self._render_operator_tree(plan.logical_root, platform.lower().replace("-", "_"))
+        engine = platform.lower().replace("-", "_")
+        wrappers = None
+        if engine in {"pg_duckdb", "pg_mooncake"}:
+            wrappers = set()
+            _mark_wrapper_steps(plan.logical_root, wrappers)
+            engine = "postgresql"
+
+        tree_lines = self._render_operator_tree(plan.logical_root, engine, wrappers)
         lines.extend(tree_lines)
 
         return "\n".join(lines)
@@ -299,6 +316,7 @@ class QueryPlanVisualizer:
         self,
         operator: LogicalOperator,
         platform: str,
+        wrappers: set[int] | None,
         prefix: str = "",
         is_last: bool = True,
         depth: int = 0,
@@ -309,7 +327,8 @@ class QueryPlanVisualizer:
         lines = []
 
         connector = "└── " if is_last else "├── "
-        line = f"{prefix}{connector}{self._format_operator(operator)}{_format_measured_values(operator, platform)}"
+        measured = _format_measured_values(operator, platform, wrappers is not None and id(operator) in wrappers)
+        line = f"{prefix}{connector}{self._format_operator(operator)}{measured}"
         lines.append(line)
 
         if self.options.show_properties and not self.options.compact:
@@ -325,6 +344,7 @@ class QueryPlanVisualizer:
                 child_lines = self._render_operator_tree(
                     child,
                     platform,
+                    wrappers,
                     prefix=f"{prefix}{extension}",
                     is_last=child_is_last,
                     depth=depth + 1,
