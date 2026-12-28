@@ -50293,6 +50293,7 @@
       "claim": null,
       "needs": [
         "datagen-part-set-extensions-decision-20261220",
+        "reload-database-after-file-layout-change",
         "native-part-source-tpcdi-20261228",
         "native-part-source-obt-20261228"
       ],

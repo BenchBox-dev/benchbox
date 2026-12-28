@@ -1,8 +1,10 @@
 {
   "acceptance": [
-    "Use the same inputs for split and unsplit output and compare logical data after the ordinary BenchBox load. Resolve all and only recorded parts; a requested split must not silently reuse an incompatible file set.",
-    "Use existing source validation and audit controls; no changes to TPC-DI transforms, results, identities or tolerances to make the comparison pass. Older generators keep ordinary behavior and receive actionable guidance when they lack split support.",
-    "Preserve existing ordered and converted paths. Show the request in the relevant CLI/API help, normal required gates, linked commits, tested native version and release status. No product release or external service spend."
+    "Before count-driven TPC-DI regeneration verify each previous file by exact relative path and per-file size. Refuse unknowns, links, mismatches or nonempty directories without ownership evidence before deleting anything; preserve Batch1/keep.txt and original data. Remove the old manifest last. Give interrupted-run recovery guidance.",
+    "Pass N for both direct and timed calls; compare requested counts separately from actual output. Reject incompatible load-only requests; unchanged requests reuse. Exact ordered members only; split to default never reads stale, duplicate or unlisted files.",
+    "Link already split historical rows without a second split. Keep existing Python handling for older wheels, downsampling, transforms, CustomerMgmt.xml and FINWIRE. Preserve recount, audit totals and increments. Unsupported OBT split on an older wheel gives actionable guidance.",
+    "OBT parts-only passes the guard, sorted/partitioned requests remain rejected. Both manifests identify the same discoverable table.N.parquet files. Reuse without an unnumbered file, refuse missing members and keep coverage checks.",
+    "Small same-input ordinary loads equal unsplit schema and duplicate-sensitive rows; verify actual file membership and record the tested native revision. Update CLI/API guidance with supported paths. Required checks and hosted review pass, then merge. No qualification matrix."
   ],
   "decisions": [
     {
@@ -33,7 +35,7 @@
       "text": "The requirement is simply and only to enable native datagen to output large files in multiple parts and enable BenchBox to request this split and load it when requested."
     }
   ],
-  "description": "Use the existing parts=N setting to request split TPC-DI and TPC-DS OBT outputs from one source generation call and consume them using existing manifest, ingest and layout paths. Use a compatible released generator or an explicitly installed candidate for local proof; no unreleased default pin. No worker dispatch, assembly step or additional certification suite.",
+  "description": "Request source splits through the existing BenchBox layout option in one native call. Load every recorded file once. Use real capability detection and a compatible wheel or explicitly installed candidate, not a release-range guess. No pin bump or release. Do not change transforms, correctness tolerances, money or publication policy.",
   "links": [
     "benchbox/core/native_parts.py",
     "benchbox/utils/native_datagen.py",
@@ -78,6 +80,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d4b9683def7b43b794922570ccc55510",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T13:47:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b7d728b4a71443eebed362393b2a8e34",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
