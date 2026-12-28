@@ -575,6 +575,24 @@ def test_the_compose_bring_up_invokes_the_engine_unchanged_when_admission_passes
     assert calls[0].endswith("-f docker/postgresql/docker-compose.yml up -d --wait")
 
 
+@posix_only
+@pytest.mark.parametrize("cli", ["container", "docker", "mocker"])
+def test_container_commands_are_refused_outside_uat(cli, tmp_path, refusing_container_clis):
+    from tests.uat import docker_assets
+
+    stand_in = tmp_path / cli
+    stand_in.write_text('#!/bin/sh\necho reached >> "$0.log"\n', encoding="utf-8")
+    stand_in.chmod(0o755)
+    assert shutil.which(cli) == str(refusing_container_clis / cli)
+    for program in (cli, str(stand_in)):
+        ran = docker_assets.run_docker_command([program, "--version"], env={"PATH": str(tmp_path)})
+        assert ran.returncode == 127 and "Tests cannot run" in ran.stderr
+    for argv in ([cli, "--version"], ["sh", "-c", f"true; {cli} --version"], ["env", cli, "--version"]):
+        refused = subprocess.run(argv, capture_output=True, text=True, check=False)
+        assert refused.returncode == 127 and "Tests cannot run" in refused.stderr
+    assert not stand_in.with_suffix(".log").exists()
+
+
 def _load_bring_up():
     import importlib.util
 

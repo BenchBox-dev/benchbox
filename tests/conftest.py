@@ -79,6 +79,37 @@ pytest_plugins = [
 ]
 
 
+_CONTAINER_CLIS = frozenset({"container", "docker", "mocker"})
+
+
+@pytest.fixture(scope="session")
+def refusing_container_clis(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    directory = tmp_path_factory.mktemp("refusing-container-clis")
+    for name in _CONTAINER_CLIS:
+        stub = directory / name
+        stub.write_text('#!/bin/sh\necho "Tests cannot run container commands" >&2\nexit 127\n', encoding="utf-8")
+        stub.chmod(0o755)
+    return directory
+
+
+@pytest.fixture(scope="session", autouse=True)
+def refuse_real_container_commands(refusing_container_clis: Path):
+    from tests.uat import docker_assets
+
+    run = docker_assets.run_with_timeout
+
+    def run_refusing_container_clis(argv, *args, **kwargs):
+        name = Path(argv[0]).name
+        if name in _CONTAINER_CLIS:
+            argv = [str(refusing_container_clis / name), *argv[1:]]
+        return run(argv, *args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as guard:
+        guard.setenv("PATH", str(refusing_container_clis), prepend=os.pathsep)
+        guard.setattr(docker_assets, "run_with_timeout", run_refusing_container_clis)
+        yield
+
+
 @pytest.fixture
 def joinorder_canonical_tiny(tmp_path: Path) -> Path:
     source = Path(__file__).parent / "fixtures" / "joinorder_canonical_tiny"
