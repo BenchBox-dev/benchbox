@@ -56128,7 +56128,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Check whether PySpark DataFrame query times leave out work"
     },
     "pyspark-df-date-difference-zero-20261225": {
