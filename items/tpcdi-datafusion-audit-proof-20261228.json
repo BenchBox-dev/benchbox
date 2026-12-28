@@ -1,4 +1,5 @@
 {
+  "blocked_reason": "The owner must choose the planted-case oracle before proof. All generated verdicts must match DuckDB.",
   "context": "Open decision: which oracle governs the planted cases if plain DuckDB division disagrees at the inclusive cent boundary? Do not approve until decided and proven.",
   "description": "Independent proof for #5506 before merge. Parent tpcdi-review-b-evidence-20261226 decision 3 and dataframe-loads-native-parquet-decimal-20261212 decision 6: temporary private audit session only if proven; otherwise named decimal-alignment rule. No change to timed work, official tolerances or caller settings.",
   "links": [
@@ -11,6 +12,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "73bfe6bcb59d4ed4a9cb12df137e4051",
+      "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-28T13:17:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "48603ed6a9714a0e86cc18c5c096cc33",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
     }
   ]
