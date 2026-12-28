@@ -8,7 +8,7 @@
     "exact-division-clickhouse-cedardb-20261228 is done, with both platforms proven through the BenchBox query path.",
     "Close after 0.5.0 adoption and the quotient fix. Prove the Explorer data and the consumer on merged site next; no deployment."
   ],
-  "context": "The owner chose on 2026-12-27 that 0.6.1 waits for this work and keeps its version number.",
+  "context": "The owner chose on 2026-12-27 that 0.6.1 waits for this work and keeps its version number.\n\nRegistry snapshot (54 keys). Proof applies to tested cases only, not whole engines.\nSQL exact: DuckDB, DataFusion, clickhouse-local (#5506 engine tests); QuestDB (52339439034); clickhouse-server and cedardb (Q4/66 candidate 52333821429 only).\nDF exact: polars, datafusion, pandas, dask, pyspark, lakesail (loader and pandas child items; Dask Q47 timed out, not passed). Modin removed.\nRefused: sqlite SQL, cudf DF (#5494).\nNo live proof: motherduck ducklake clickhouse clickhouse-cloud bigquery snowflake redshift trino starburst presto postgresql timescaledb pg-mooncake pg-duckdb paradedb citus gizmosql hardcharger synapse fabric_dw firebolt starrocks databend doris singlestore influxdb athena fabric-lakehouse spark velox lakesail-SQL pyspark-SQL databricks databricks-df snowpark-connect glue emr-serverless athena-spark dataproc dataproc-serverless fabric-spark synapse-spark quanton.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -110,7 +110,7 @@
       "text": "#5506, file safety, table safety, result labels and the generator adoption may merge, and generator 0.5.0 may be published, once tests, a review by a non-author and required checks pass. Not BenchBox 0.6.1 itself. All sessions resume; 1324 does the audit proof, 1420 finishes #5501 after #5506."
     }
   ],
-  "description": "## Rule from the owner\nMoney is exact on every platform and in every benchmark. Stored amounts, sums, differences and products stay exact decimals. Averages and ratios add up exactly and divide once, as DuckDB does.\n\n## Outcome\nA permanent test and one table show, for every registered platform and benchmark, that money is exact, refused, or not present.\n\n## Change\n- Limit the guard test's exceptions to decisions 4 to 10. Generate the platform list from the registry and link existing evidence; keep no second list by hand.\n- Search queries, loaders, rewrites, result capture and TPC-DI for casts of money to a float. Allow final ratios and named exceptions only.\n\n## Decision gates\n- A platform that cannot be shown to be exact is refused, or listed as not run with the reason. It is never listed as exact.\n- A new fault becomes its own item, and this item stays open until it is fixed.\n\n## Verification rubric\nPass: the guard has only the exceptions named in decisions 4 to 10, and every platform has evidence. Fail: a claim rests on a type name without a load or a test.\n\n## Guardrails\n- Repository rules in AGENTS.md apply (worktree, identity, arming, heavy-work lock).\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
+  "description": "All benchmarks/platforms: exact money storage, sums, differences and products. Divide exact totals once for final averages and ratios. Restrict exceptions to decisions 4–10. Audit loaders, queries, rewrites, TPC-DI and capture. Derive coverage from the registry; no parallel list in code. Type names alone prove nothing. Refuse unsupported combinations or mark not run. Link each new defect as a prerequisite.\nFollow repo gates. Reproduce on develop, add medium tests. No relaxed assertions, skips, costs, limits or lock bypass. Keep bundles and #5384 intact. Include SF3 proof with ETL identity changes. Delete temporary data.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -270,6 +270,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "332a831130f440beb485c6a1925ac2fe",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T18:29:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "512ba6aebea84aa8b7a8f2b8c5e5b42d",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
