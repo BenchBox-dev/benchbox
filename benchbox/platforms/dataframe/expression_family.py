@@ -770,6 +770,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
     ) -> int:
         format_type = self._resolve_load_format(table_name, file_paths, format_hint)
         first_file = file_paths[0]
+        row_count = None
 
         if format_type == "parquet":
             if hive_partition_keys(first_file):
@@ -803,10 +804,12 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
                 decimal_columns=decimal_columns,
                 file_headers=table_file_headers(data_source, table_name),
             )
+            if decimal_columns:
+                row_count = self._count_loaded_text_rows(df, tuple(decimal_columns))
 
         ctx.register_table(table_name, df)
-
-        row_count = self.get_row_count(df)
+        if row_count is None:
+            row_count = self.get_row_count(df)
         self._log_verbose(f"Loaded table {table_name}: {row_count:,} rows")
 
         return row_count
@@ -1005,6 +1008,9 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
         file_headers = file_headers or {}
         dfs = [self.read_csv(f, has_header=file_headers.get(f.name, has_header), **read_kwargs) for f in file_paths]
         return dfs[0] if len(dfs) == 1 else self._concat_dataframes(dfs)
+
+    def _count_loaded_text_rows(self, df: LazyDF, decimal_columns: tuple[str, ...]) -> int | None:
+        return None
 
     def concat_dataframes(self, dfs: list[LazyDF]) -> LazyDF:
         return self._concat_dataframes(dfs)

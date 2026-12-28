@@ -18,7 +18,7 @@ from benchbox.core.manifest import (
     write_manifest,
 )
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
+from benchbox.utils.datagen_backend import DIRECT_PARQUET_BENCHMARKS, NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.datagen_contract import recorded_output_stamp
 from benchbox.utils.datagen_manifest import file_sha256, forget_replaced_files, layout_requested, read_source_manifest
 from benchbox.utils.datagen_version import native_source_staleness
@@ -167,6 +167,7 @@ class FormatConversionOrchestrator:
             target_key == "parquet"
             and manifest.extra_fields.get("generator_backend") == NATIVE_BACKEND_NAME
             and manifest.benchmark.lower() in DELIMITED_EXTENSIONS
+            and manifest.benchmark.lower() in DIRECT_PARQUET_BENCHMARKS
             and not layout
         ):
             return self._write_native_parquet(manifest, manifest_path, output_dir, options or ConversionOptions())

@@ -97,6 +97,20 @@ def test_a_requested_layout_loads_the_same_rows_as_plain_data(
     _assert_same_tables(tmp_path / "plain", tmp_path / "organized")
 
 
+def test_partitioned_taxi_fallback_never_writes_float_fares(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def unavailable(*args: Any, **kwargs: Any) -> None:
+        raise OSError("connection reset")
+
+    monkeypatch.setattr(_TripDataDownloader, "_fetch_month_frame", unavailable)
+    command = ["run", "--platform", "duckdb", "--benchmark", "nyctaxi", "--scale", "0.01", "--phases", "generate"]
+    command += ["--table-format", "parquet", "--benchmark-option", "allow_synthetic_fallback=true"]
+    command += ["--file-layout", "partition=trips.vendor_id", "--output", str(tmp_path), "--non-interactive"]
+    result = CliRunner().invoke(cli, command)
+    assert result.exit_code != 0
+    assert "floating point" in result.output
+    assert not list(tmp_path.rglob("*.parquet"))
+
+
 @pytest.mark.parametrize(("suite", "scale"), [("nyctaxi", "0.01"), ("flightdata", "0.1")])
 def test_a_synthetic_fallback_writes_requested_parquet_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, suite: str, scale: str
@@ -120,13 +134,22 @@ def test_a_synthetic_fallback_writes_requested_parquet_once(
         cli, [*command, "--output", str(tmp_path / "out"), "--non-interactive", "--no-progress"]
     )
     assert result.exit_code == 0, result.output
-    assert formats == ["parquet"]
+    assert formats == (["tbl"] if suite == "nyctaxi" else ["parquet"])
     manifest = _manifest(tmp_path / "out")
     assert manifest["tables"]
     for table in manifest["tables"].values():
-        assert set(table["formats"]) == {"parquet"}
-        assert all(entry["sha256"] for entry in table["formats"]["parquet"])
-    assert not list((tmp_path / "out").rglob("*.csv*"))
+        (entry,) = table["formats"]["parquet"]
+        assert entry["sha256"]
+        if suite == "flightdata":
+            assert set(table["formats"]) == {"parquet"}
+    if suite == "nyctaxi":
+        (trips,) = manifest["tables"]["trips"]["formats"]["parquet"]
+        (directory,) = (tmp_path / "out").rglob(MANIFEST_FILENAME)
+        schema = pq.read_schema(directory.parent / trips["path"])
+        for column in ("fare_amount", "tip_amount", "total_amount"):
+            assert str(schema.field(column).type) == "decimal128(10, 2)"
+    else:
+        assert not list((tmp_path / "out").rglob("*.csv*"))
 
 
 SORTED_AND_CLUSTERED = """

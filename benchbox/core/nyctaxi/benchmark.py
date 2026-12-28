@@ -207,7 +207,8 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
                 f"{PINNED_SOURCE_YEAR} with every month through benchbox-datagen; "
                 f"got year={self.year}, months={self.months}"
             )
-        if self._data_organization is not None:
+        source = self._synthetic_source()
+        if source.native_organization_config() is not None:
             raise ValueError(
                 "Synthetic NYC Taxi data cannot be sorted or partitioned: benchbox-datagen writes its fares, fees and "
                 "tips as floating point in those files. Remove the sort or partition settings; --table-format parquet "
@@ -216,7 +217,6 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         self.log_verbose("TLC download failed; generating synthetic NYC Taxi data with benchbox-datagen")
         for sidecar in self.output_dir.glob("_*_source_contract.json"):
             sidecar.unlink()
-        source = self._synthetic_source()
         active = self._get_active_tables()
         provenance = library_synthetic_provenance()
         tables = source.generate(

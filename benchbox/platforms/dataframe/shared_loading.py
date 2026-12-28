@@ -31,6 +31,8 @@ class LoadableAdapter(Protocol):
         column_names: list[str] | None = None,
         *,
         format_hint: str | None = None,
+        data_source: Any | None = None,
+        benchmark: Any | None = None,
     ) -> int: ...
     def _log_verbose(self, msg: str) -> None: ...
 
@@ -152,8 +154,10 @@ def declared_decimal_columns(
     return {name: arrow_type for name, arrow_type in types.items() if pa.types.is_decimal(arrow_type)}
 
 
-def too_many_decimals(scale: int) -> str:
-    return rf"\.[0-9]{{{scale}}}[0-9]*[1-9]"
+def decimal_text_pattern(scale: int) -> str:
+    fraction = rf"[0-9]{{0,{scale}}}0*"
+    nonempty_fraction = rf"[0-9]{{1,{scale}}}0*" if scale else "0+"
+    return rf"^\s*[+-]?(?:[0-9]+(?:\.{fraction})?|\.{nonempty_fraction})\s*\z"
 
 
 def resolve_empty_string_restore_columns(
@@ -195,6 +199,9 @@ def load_tables_from_data_source_impl(
     class MinimalBenchmark:
         tables: dict = {}
 
+        def get_schema(self) -> dict[str, Any]:
+            return schema_info or {}
+
     benchmark = MinimalBenchmark()
     data_source = resolver.resolve(benchmark, data_dir)
 
@@ -225,6 +232,7 @@ def load_tables_from_data_source_impl(
             column_names,
             format_hint=format_hint,
             data_source=typed_ds,
+            benchmark=benchmark if schema_info else None,
         )
         table_stats[table_name.lower()] = row_count
 

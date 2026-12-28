@@ -391,6 +391,38 @@ def test_the_audit_judges_each_earnings_measure_at_its_limit(
     assert next(result.result for result in outcome.results if result.test == "Financial EPS") == verdict
 
 
+@pytest.mark.parametrize("decimal_literals", ["true", "false"])
+@pytest.mark.parametrize(
+    ("earnings", "revenue", "shares", "eps", "margin", "verdict"),
+    [
+        ("2.01", "2.00", 2, "1.41", "1.41", "OK"),
+        ("-2.01", "2.00", 2, "-1.41", "-1.41", "OK"),
+        ("0.00", "10.00", 10, "0.00", "0.00", "OK"),
+        ("9999999999999.99", "0.01", 10**14, "0.10", "-99999999.99", "Bad EPS"),
+        ("12.00", "0.00", 10, "1.20", "0.00", None),
+        ("12.00", "10.00", 0, "0.00", "1.20", None),
+    ],
+)
+def test_financial_audit_preserves_boundary_verdicts(
+    monkeypatch, tmp_path, decimal_literals, earnings, revenue, shares, eps, margin, verdict
+):
+    connection = _callers_session(decimal_literals)
+    runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks())
+    run_initialization(connection, runtime=runtime)
+    connection.execute(
+        "INSERT INTO Financial VALUES (1, 2015, 1, DATE '2015-01-01', "
+        f"CAST('{revenue}' AS DECIMAL(15,2)), CAST('{earnings}' AS DECIMAL(15,2)), "
+        f"{eps}, {eps}, {margin}, 1.00, 1.00, 1.00, {shares}, {shares})"
+    )
+    monkeypatch.setattr(audit, "load_audit_table", lambda *_: ([], []))
+    if verdict is None:
+        with pytest.raises(Exception, match="(?i)divide by zero"):
+            audit.run_audit(connection, tmp_path, latest_batch=1, runtime=runtime)
+    else:
+        outcome = audit.run_audit(connection, tmp_path, latest_batch=1, runtime=runtime)
+        assert next(result.result for result in outcome.results if result.test == "Financial EPS") == verdict
+
+
 def test_the_audit_uses_the_callers_catalog_schema_and_live_settings():
     datafusion = pytest.importorskip("datafusion")
     config = datafusion.SessionConfig().with_default_catalog_and_schema("warehouse", "clearing")

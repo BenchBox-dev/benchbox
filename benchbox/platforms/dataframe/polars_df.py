@@ -34,7 +34,7 @@ from benchbox.core.removed_options import reject_removed_keywords
 from benchbox.platforms.dataframe.expression_family import (
     ExpressionFamilyAdapter,
 )
-from benchbox.platforms.dataframe.shared_loading import dialect_preserves_empty_strings, too_many_decimals
+from benchbox.platforms.dataframe.shared_loading import decimal_text_pattern, dialect_preserves_empty_strings
 from benchbox.platforms.polars_compat import (
     ENGINE_AFFINITY_KEY,
     active_runtime,
@@ -345,8 +345,8 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
         amounts = []
         for name, kind in decimal_columns.items():
             text = pl.col(name).replace(missing)
-            refused = pl.lit("too many decimals: ") + text
-            checked = pl.when(text.str.contains(too_many_decimals(kind.scale))).then(refused).otherwise(text)
+            refused = pl.lit("invalid decimal: ") + text
+            checked = pl.when(~text.str.contains(decimal_text_pattern(kind.scale))).then(refused).otherwise(text)
             amounts.append(checked.cast(pl.Decimal(kind.precision, kind.scale)).alias(name))
         return widen_decimals(frame.with_columns(amounts))
 
@@ -380,6 +380,11 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
         if isinstance(df, pl.LazyFrame):
             return self.materialize(df.select(pl.len())).item()
         return len(df)
+
+    def _count_loaded_text_rows(self, df: PolarsLazyDF, decimal_columns: tuple[str, ...]) -> int:
+        amount_counts = (pl.col(name).count().alias(f"amount_count_{i}") for i, name in enumerate(decimal_columns))
+        counts = df.select(pl.len(), *amount_counts)
+        return self.materialize(counts).item(0, 0)
 
     def scalar(self, df: PolarsDF | PolarsLazyDF, column: str | None = None) -> Any:
         if isinstance(df, pl.LazyFrame):

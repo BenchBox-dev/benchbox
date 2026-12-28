@@ -530,6 +530,17 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
     def get_row_count(self, df: DaskDF) -> int:
         return self._run_with_resource_diagnostics("row count", lambda: len(df))
 
+    def _count_loaded_text_rows(self, df: DaskDF) -> int | None:
+        decimal_columns = [
+            name
+            for name, dtype in df.dtypes.items()
+            if isinstance(dtype, pd.ArrowDtype) and pa.types.is_decimal(dtype.pyarrow_dtype)
+        ]
+        if not decimal_columns:
+            return None
+        lengths = df[decimal_columns].map_partitions(len, meta=("rows", "int64"))
+        return int(self._run_with_resource_diagnostics("row count", lengths.sum().compute))
+
     def _get_first_row(self, df: DaskDF) -> tuple | None:
         head_df = self._run_with_resource_diagnostics("first row", lambda: df.head(1))
         if len(head_df) == 0:

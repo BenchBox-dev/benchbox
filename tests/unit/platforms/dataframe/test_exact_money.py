@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 import subprocess
 import sys
 from datetime import date, timedelta
@@ -269,14 +270,19 @@ class _Sales:
 def _read_amounts(engine: str, path: Path) -> list[tuple[Any, ...]]:
     adapter = _adapter(engine)
     ctx = adapter.create_context()
-    adapter.load_table(ctx, "sales", [path], column_names=["id", "amount"], delimiter="|", benchmark=_Sales())
+    row_count = adapter.load_table(
+        ctx, "sales", [path], column_names=["id", "amount"], delimiter="|", benchmark=_Sales()
+    )
     table = ctx.get_table("sales")
     if engine in ("pandas", "dask"):
-        return [(int(key), amount) for key, amount in materialize_rows(table[["id", "amount"]])]
-    if engine == "pyspark":
-        rows = table.native.selectExpr("int(id)", "amount").toArrow()
-        return list(zip(*(column.to_pylist() for column in rows.columns)))
-    return materialize_rows(table.select("id", "amount"))
+        rows = [(int(key), amount) for key, amount in materialize_rows(table[["id", "amount"]])]
+    elif engine == "pyspark":
+        arrow = adapter.native_to_arrow(table.native.selectExpr("int(id)", "amount"))
+        rows = list(zip(*(column.to_pylist() for column in arrow.columns)))
+    else:
+        rows = materialize_rows(table.select("id", "amount"))
+    assert row_count == len(rows)
+    return rows
 
 
 @pytest.mark.parametrize("engine", ["pandas", "dask"])
@@ -311,19 +317,90 @@ def test_an_amount_is_read_from_text_without_a_float(engine: str, ending: str, a
 @pytest.mark.usefixtures("spark_runtime_environment")
 @pytest.mark.parametrize("engine", _TEXT_READERS)
 @pytest.mark.parametrize("value", ["not a number", "9" * 36, "999999999999999.00", "0.011"])
-def test_an_amount_that_does_not_fit_is_refused(engine: str, value: str, amounts_file: Path) -> None:
+def test_an_amount_that_does_not_fit_is_refused(
+    engine: str, value: str, amounts_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     amounts_file.write_text(f"1|{value}\n", encoding="utf-8")
+    adapter = _adapter(engine)
+    if engine == "dask":
+        monkeypatch.setattr("benchbox.platforms.dataframe.dask_df._SINGLE_PARTITION_MAX_INPUT_BYTES", 0)
+    ctx = adapter.create_context()
 
     with pytest.raises(Exception, match=r"(?i)decimal|precision|column '?(amount|#1)"):
-        _read_amounts(engine, amounts_file)
+        adapter.load_table(
+            ctx, "sales", [amounts_file], column_names=["id", "amount"], delimiter="|", benchmark=_Sales()
+        )
+
+    assert not ctx.table_exists("sales")
+
+
+@pytest.mark.parametrize("engine", ["polars", "datafusion", "dask"])
+def test_schema_backed_directory_load_validates_amounts(engine: str, amounts_file: Path) -> None:
+    amounts_file.write_text("1|0.011\n", encoding="utf-8")
+    manifest = {
+        "benchmark": "sales",
+        "scale_factor": 1.0,
+        "tables": {"sales": [{"path": amounts_file.name, "size_bytes": amounts_file.stat().st_size, "row_count": 1}]},
+    }
+    (amounts_file.parent / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    adapter = _adapter(engine)
+    ctx = adapter.create_context()
+
+    with pytest.raises(Exception, match=r"(?i)decimal|precision|column '?(amount|#1)"):
+        adapter.load_tables_from_data_source(ctx, amounts_file.parent, schema_info=_Sales().get_schema())
+
+    assert not ctx.table_exists("sales")
+
+
+@pytest.mark.usefixtures("spark_runtime_environment")
+@pytest.mark.parametrize(
+    ("engine", "ansi"),
+    [
+        ("polars", None),
+        pytest.param("pyspark", False, marks=pytest.mark.skipif(not pyspark_usable(), reason="needs PySpark and Java")),
+        pytest.param("pyspark", True, marks=pytest.mark.skipif(not pyspark_usable(), reason="needs PySpark and Java")),
+    ],
+)
+@pytest.mark.parametrize(
+    ("extension", "value"),
+    [("csv", "1e-3"), ("tbl", "1E2"), ("csv", "0.011"), ("tbl", "999999999999999.00"), ("csv", "bad")],
+)
+def test_text_load_validates_every_amount_before_registering(
+    engine: str, ansi: bool | None, extension: str, value: str, tmp_path: Path
+) -> None:
+    class SalesWithTax(_Sales):
+        def get_schema(self) -> dict[str, Any]:
+            schema = super().get_schema()
+            schema["sales"]["columns"].append({"name": "tax", "type": "DECIMAL(16,2)"})
+            return schema
+
+    path = tmp_path / f"sales.{extension}"
+    if extension == "csv":
+        path.write_text(f"id,amount,tax\n1,+12.3000,-0.02\n2,,{value}\n", encoding="utf-8")
+    else:
+        path.write_text(f"1|+12.3000|-0.02\n2||{value}\n", encoding="utf-8")
+    adapter = _adapter(engine)
+    ctx = adapter.create_context()
+    conf = adapter.spark.conf if ansi is not None else None
+    key = "spark.sql.ansi.enabled"
+    previous = conf.get(key) if conf is not None else None
+    if conf is not None:
+        conf.set(key, str(ansi).lower())
+    try:
+        with pytest.raises(Exception, match=r"(?i)decimal|precision|column '?tax"):
+            adapter.load_table(ctx, "sales", [path], column_names=["id", "amount", "tax"], benchmark=SalesWithTax())
+        assert not ctx.table_exists("sales")
+    finally:
+        if conf is not None:
+            conf.set(key, previous)
 
 
 @pytest.mark.usefixtures("spark_runtime_environment")
 @pytest.mark.parametrize("engine", _TEXT_READERS)
 def test_an_amount_with_trailing_zeros_still_loads(engine: str, amounts_file: Path) -> None:
-    amounts_file.write_text("1|00012.3000\n", encoding="utf-8")
+    amounts_file.write_text("1|+00012.3000\n2|-0.02\n3|\n", encoding="utf-8")
 
-    assert _read_amounts(engine, amounts_file) == [(1, Decimal("12.30"))]
+    assert _read_amounts(engine, amounts_file) == [(1, Decimal("12.30")), (2, Decimal("-0.02")), (3, None)]
 
 
 def test_the_parquet_cache_holds_the_declared_decimal(amounts_file: Path, tmp_path: Path) -> None:

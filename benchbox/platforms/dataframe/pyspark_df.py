@@ -45,7 +45,7 @@ from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY
 from benchbox.platforms.dataframe.expression_family import (
     ExpressionFamilyAdapter,
 )
-from benchbox.platforms.dataframe.shared_loading import resolve_empty_string_restore_columns, too_many_decimals
+from benchbox.platforms.dataframe.shared_loading import decimal_text_pattern, resolve_empty_string_restore_columns
 from benchbox.utils.file_format import TRAILING_DUMMY_COLUMN, has_trailing_delimiter
 
 if TYPE_CHECKING:
@@ -290,7 +290,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
             declared = f"decimal({kind.precision},{kind.scale})"
             text = F.when(F.col(name) != (null_marker or ""), F.col(name))
             amount = text.cast(declared)
-            refused = text.isNotNull() & (amount.isNull() | text.rlike(too_many_decimals(kind.scale)))
+            refused = text.isNotNull() & (~text.rlike(decimal_text_pattern(kind.scale)) | amount.isNull())
             problem = F.raise_error(F.concat(F.lit(f"column {name} is not a {declared}: "), text))
             amounts[name] = F.when(refused, problem).otherwise(amount)
         return df.withColumns(amounts) if amounts else df
@@ -307,6 +307,10 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
 
     def get_row_count(self, df: PySparkLazyDF | PySparkDF) -> int:
         return df.count()
+
+    def _count_loaded_text_rows(self, df: PySparkLazyDF, decimal_columns: tuple[str, ...]) -> int:
+        counts = df.agg(F.count("*"), *(F.count(df[name]) for name in decimal_columns))
+        return counts.collect()[0][0]
 
     def scalar(self, df: PySparkDF, column: str | None = None) -> Any:
         rows = df.limit(2).collect()
