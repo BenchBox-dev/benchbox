@@ -1,6 +1,15 @@
 {
-  "blocked_reason": "The owner must choose the planted-case oracle before proof. All generated verdicts must match DuckDB.",
-  "context": "Open decision: which oracle governs the planted cases if plain DuckDB division disagrees at the inclusive cent boundary? Do not approve until decided and proven.",
+  "acceptance": [
+    "#5506 implementation: isolate failing populated ROUND/net-earnings comparison on DataFusion 55.0.0; record effective versions, plan/types and unchanged-control result. Empty-table success is not proof. Do not assume upstream #28440 fixes it. Retain exact literals on ordinary SQL and direct writes; test SUM(a/b), SUM(a*b/c) vs SUM(a)/SUM(b), distinguish approved published exceptions and reject new floating intermediate money.",
+    "A: through production run_audit use a private shared-catalog context only for the untimed combined audit. Copy live config, resolve caller catalog/schema, change only parse_float_as_decimal to false. Verify caller values, types, settings, tables and reuse in both literal modes after success, setup and audit failure. Close only owned resources. Show effective ordinary and audit-only settings separately in results using the existing ledger, not just logs. Prove bypass fails on populated true.",
+    "Independent generated proof: record frozen head, source identity and versions. Run normal run_audit on populated same-source DataFusion and DuckDB; compare the full multiset by test/batch and eligibility, not totals. Require 258/258 keyed results with no missing or duplicate keys, matching DuckDB. Confirm an unrelated planted fault is detected. No changing the audit text for A, skipping branches or replacing the reference.",
+    "Independently plant one basic EPS, diluted EPS or margin discrepancy at a time in both caller modes. Use integer/rational arithmetic, round half away from zero, then subtract stored cents. Require OK for 0, ±39 and ±40 cents and Bad EPS at ±41. Include 100/10 vs 10.40 and 9.60, half cents of both signs, zero earnings, max earnings/0.01 vs minimum margin (Bad EPS; overflow fails). Separate zero divisors: preserve original native false outcome, not a fabricated verdict. Retain permanent boundary regressions.",
+    "Record each planted DuckDB verdict alongside exact truth. For every reference difference demonstrate the binary arithmetic causing it; unexplained differences stop. Never relax generated equality. A proof failure: keep reproducer and automatically switch to B. No double-division substitution, tolerance change, global switch, retries hiding errors or new tuning.",
+    "B only if needed: named SQLGlot fork rule aligning decimal sizes, no private override. Validate actual affected native negatives, receipt and approved sequence, 28-case broken matrix with all targets, SF3/SF5 original-modified agreement; repeat independent generated, planted and isolation gates. If B fails, stop for owner, never silently drop DataFusion.",
+    "Integration: refresh only provisional DF digest additions after final develop integration (including DataFusion, Polars and PySpark); preserve accepted history. Run catalog check, --review against tested parent and --release; repeat after relevant drift. Require hosted SF0.01, visibility, SF3 (258/258 within 2h, all 20 compared with DuckDB, same source, correct identities), SF5/declared-limit reconciliation. No duplicate matrix or historical republication just for a setting.",
+    "Before merge, attach final-head proof and disposition to #5506 owner. Resolve D1–D5, lint/duplication, results and medium coverage and diagnose advisory UAT; require actual hosted review and mandatory CI on same head. Reprove if head changes. Close only after merge with SHA, checks and residuals. At DataFusion version qualification, profile maintainer runs no-override control and removes the exception when all gates pass without it."
+  ],
+  "context": "DataFusion 55 on #5506 50c69cfd95: nonempty Financial EPS fails with true (Decimal128(20,2) vs Decimal128(21,6)); native false accepts 0, ±0.40 and rejects ±0.41. Private audit override passes all ten cases, preserves each caller value/type on success and first DDL failure. No full equivalence implied. Historic only, not production proof. Generic division-to-double on 100/10 and EPS 10.40 or 9.60 returned Bad EPS with a false caller in the implementation owner’s hook probe. Rejected. Related upstream issue https://github.com/apache/datafusion/issues/28440.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -22,7 +31,7 @@
       "text": "Use exact cents for planted cases. Record DuckDB alongside and require a demonstrated rounding explanation for every difference. Stop on unexplained differences."
     }
   ],
-  "description": "Independent proof for #5506 before merge. Parent tpcdi-review-b-evidence-20261226 decision 3 and dataframe-loads-native-parquet-decimal-20261212 decision 6: temporary private audit session only if proven; otherwise named decimal-alignment rule. No change to timed work, official tolerances or caller settings.",
+  "description": "Prove DataFusion SQL arithmetic and audit correctness before #5506 can merge. The implementation owner (dataframe-loads-native-parquet-decimal-20261212, decision 6) handles adapters, permanent tests and CI. TPC-DI independently verifies the frozen candidate and reports to the PR owner before arming. These overlap; no dependency on a completed PR before proof. Decision 2 governs planted cases. Parent tpcdi-review-b-evidence-20261226 remains blocked on evidence, not permission.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5506"
   ],
@@ -57,6 +66,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "760a10f4d775404ba728a1cd95f643aa",
+      "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-28T13:18:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cedd3a41876c419fa2cd0d74c931e25c",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
     }
   ]

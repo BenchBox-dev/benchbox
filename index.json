@@ -69521,7 +69521,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Prove the DataFusion SQL audit on populated warehouses and exact earnings boundaries"
     },
     "tpcdi-dedicated-audit-check-automatic-20261204": {
