@@ -7,6 +7,17 @@
     "Negative check: no attestation is posted while the pinned version still trusts runs by timing alone."
   ],
   "context": "Filed after the external reviews of the seven open soundness gap issues on 2026-11-12: six closed clean, #2807 kept its Medium finding.\n\nEngine fix moved to Theseus item theseus-77-pin-fix-and-attest-gap-2807-20261112 on 2026-12-05. Acceptance waits on a Theseus release containing it.\n\nOwner decision: leave upstream Theseus #77 to its maintainer, or explicitly include upstream work? Do not accept the risk or close #2807 without evidence.",
+  "decisions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T17:55:59Z",
+      "session": "1936ff7bfb034249a27fe1dbbbcae61a",
+      "source": "Owner choice dialog, 2026-12-28, BenchBox nightly remediation session",
+      "text": "upstream-pr — Also implement the upstream correction by PR in joeharris76/theseus if still needed. Separate repository and review; a maintainer release is still required before a BenchBox pin."
+    }
+  ],
   "description": "Soundness-gap issue BenchBox-dev/benchbox#2807 (commit 9c005a17a, PR #2769) stays open on one live Medium finding: the retarget timing race in Theseus's pull_request_target state trust (joeharris76/theseus#77, still open at origin/main 9588ca8). The engine fix is tracked in Theseus under item theseus-77-pin-fix-and-attest-gap-2807-20261112. After a Theseus release contains it, promote .github/theseus-lock.json to that release through the normal lock-update flow, then run an external review (codex, muse or agy) of the fixed trust check and the #2807 threads, and have a listed attester post the clean result on #2807 so the soundness digest closes it. Do not post an attestation while the race is present in the pinned version. An owner decision to accept the race explicitly is the owner's call only.\nBlocked: waiting on a Theseus release containing Theseus item theseus-77-pin-fix-and-attest-gap-2807-20261112 (joeharris76/theseus#77).",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/issues/2807",
@@ -43,6 +54,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "077757e3589d4d70a4b1efa22451e3a8",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T17:55:59Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e05c9d77e6714bc6a960497cb11aed28",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
