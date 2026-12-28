@@ -5,6 +5,17 @@
     "Run #266 locality and #281 termination tests, real engine suite, fixed-seed comparison with at least 4,000 finishing queries, and shipped TPC-DI and translation outputs. Keep changed cases distinct from errors and timeouts. Get owner decision on output differences, interface changes or release."
   ],
   "context": "Owner explicitly chose ship-proven for .10 and separate tracking on 2026-12-28. Independent DuckDB 2.0.1 review found errors in five-filter fixtures. Example: compare t.k (text) to o.k (int), using MIN(t.v) WHERE t.f=0, COUNT(t.v) WHERE t.f<>1 and COUNT(*) WHERE t.f<>2 and more siblings. Different issue from sqlglot-decorrelation-small-mixed-keys-20261228. No affected shipped query known. Reconfirm main versus .9 before attributing introduction.\n\nDo not remove the bounded pass unconditionally. tests/test_benchbox_tpcdi_engines.py:1191–1220 needs five/six key relations and execution on DuckDB, DataFusion and chDB, including a correlated JOIN ON rejected by DataFusion if left unchanged. Check two siblings as well: rejected keys with SUM overflow or conversion errors can surface before the budget. The five-sibling public entrypoint, not a forced strategy, is the regression oracle.\n\nDec 28 public-entrypoint confirmation on DuckDB 2.0.1, one thread: five predicates o.v < (SELECT MAX(t.v) FROM t WHERE t.k=o.k AND t.f=i), i=0..4. o(k,v)=(1,100),(2,100),(3,100). t.k VARCHAR 1..3 crossed with f, value 5, plus (abc,6,4). Optimized: original returns no rows, rewritten raises ConversionException. Disabled: both raise. For overflow, integer keys, o.v=0 on keys 1 and 2, t.h HUGEINT 5 plus two maximum values on key 3 f=4; use SUM(t.h) for the last predicate. With either optimizer setting original returns keys 1,2 and current rewrite raises OutOfRangeException. Confirmed using decorrelate_aggregate_scalar_subqueries, not by forcing a fallback.",
+  "decisions": [
+    {
+      "actor": "sqlglot-fork-session",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T15:24:33Z",
+      "session": "6fe0a120caa549a79fd95a337149a005",
+      "source": "Joe, 2026-12-28, choice dialog on unsafe sibling decorrelation versus retaining the existing five-join guarantee.",
+      "text": "Hold this separate fork change. Keep the counterexamples on the tracker and focus only on the release and BigQuery work."
+    }
+  ],
   "description": "Different local predicates, implicit text-to-integer conversion or SUM overflow can cause the five-sibling bounded path to raise even if the original query succeeds. _needs_filter_copies only compares outer references and sources; _may_raise does not establish type safety. Preserve the exact evaluated domain or decline when it cannot be proved safe. Do not raise resource budgets, drop unrelated filters, or change SQL by text replacement. Stop on any changed shipped output or compatibility loss; no new release authorized.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-sqlglot/pull/299",
@@ -33,6 +44,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "53fc1b9bcb2e4e718120907b1099b104",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-28T15:24:33Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "cf5a9ff07e1242df857431d8df8def88",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
