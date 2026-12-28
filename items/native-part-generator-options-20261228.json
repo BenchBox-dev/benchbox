@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "All native TPC-H Skew presets use the ordinary distribution and identity; custom vector dimensions propagate per-file wide-row caps and correct row-group metadata; TSBS native settings and seed agree with ordinary output. Use focused parameterized examples at small scale, not a format cross product.",
+    "An unknown option or a changed option between workers is refused before writes. Reuse cannot cross a distribution, width or TSBS configuration. Defaults and existing seeded outputs remain intact."
+  ],
+  "description": "Resolve benchmark options once using the ordinary native rules before assigning row ranges. Use those values for writing, row counts, verification, load and reuse. Restrict to the actual native API. Gate: never accept an option the writer ignores or record different defaults for old sets.\n\nGuardrails: preflighted linked worktree; reuse native writer and existing checks. No live cloud, spending, release, unowned file changes, skipped gates or relaxed budgets. Use locked entrypoints and private test outputs; clean only owned artifacts. Required CI and hosted review on the final head, user-facing changes noted in changelog.d, merge to develop before closing.",
+  "links": [
+    "benchbox/core/native_parts.py",
+    "benchbox/core/vector_search/generator.py",
+    "benchbox/cli/datagen_parts.py"
+  ],
+  "sessions": [
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T03:28:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3e2626ec9a62482099c3c0efaea8f6e3",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    }
+  ]
+}
