@@ -8,7 +8,7 @@
     "File and server paths: a changed part count, sorting, partitioning, format or compression stops before destructive work or a misleading benchmark. The message names a supported explicit reload command. A retry without forcing still refuses.",
     "An explicit safe reload loads current files, then the same request reuses; new targets load normally. No automatic drop, changes to unowned objects, new full-data scans or second identity system."
   ],
-  "context": "Verified 29d5f6eb99cff873e8a7865a04284f0ea013c3a4 on fix/layout-change-explicit-reload. 20 focused file/server, repeat refusal, explicit reload, effective files, codecs and schema-only checks passed. Ruff, changelog, comment policy and type checks passed with existing result_capture warnings. Unsupported metadata stores reject requested layout reuse; unrequested legacy layouts without records cannot be compared. Await hosted gates.",
+  "context": "Verified 29d5f6eb99cff873e8a7865a04284f0ea013c3a4 on fix/layout-change-explicit-reload. 20 focused file/server, repeat refusal, explicit reload, effective files, codecs and schema-only checks passed. Ruff, changelog, comment policy and type checks passed with existing result_capture warnings. Unsupported metadata stores reject requested layout reuse; unrequested legacy layouts without records cannot be compared. Await hosted gates.\n\nHosted preflight surfaced one false positive: an unnamed load of the same Parquet inputs after explicit generation. Fixed in 6c84daf4083c347091346f957824c1c35445615b by comparing the resolved input format and codec. All 37 default-codec and reload tests passed without changing their expectations. Runner type, style and comment checks passed; hosted preflight resubmitted.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -64,6 +64,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3d7d7ca0780444b9985bbdde6aaa6600",
+      "session_id": "137efa40c534476db69dc934b3b378be"
+    },
+    {
+      "actor": "parq-layout-reload-20261228",
+      "at": "2026-12-28T14:52:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "db67d9bdabe54c1ba5185a44edaab5d9",
       "session_id": "137efa40c534476db69dc934b3b378be"
     }
   ]
