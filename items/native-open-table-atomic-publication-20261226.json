@@ -5,7 +5,8 @@
     "A folder a live run is loading survives another run (test).",
     "A killed run leaves nothing behind after the next successful run, including spill files (test).",
     "A repeated partitioned Parquet conversion reads each file once (test).",
-    "Pull request merged with required CI, hosted review and a changelog fragment."
+    "Pull request merged with required CI, hosted review and a changelog fragment.",
+    "Before removal, prove each existing file has its own recorded relative path and size. Same extension, approximate names or matching aggregate bytes do not establish ownership. A substituted file with matching total bytes survives."
   ],
   "context": "Origin: 2026-12-26 native datagen adversarial review (S1, D10), Owner Decision A3, and agent://18680 review feedback (split data-safety publication/cleanup from shared readers, extend organized/<format>/<gen-id>/<table> rather than adding a second folder scheme, and write unsorted non-TIME tables in sorted Delta/Iceberg runs directly). Replaces native-direct-parquet-converters-and-derived-deferral-1 and consolidates writers-refuse-unowned-files-20261225.\n\n2026-12-26 TODO review: datagen-part-set-staging-cleanup-20261220 (.part-attempt-* operator cleanup for distributed part sets) stays separate as a low-priority item; this item owns open-table generation directory publication and cleanup.\n\nConverted Delta/Iceberg directory and pointer protection is split to converted-folder-loss-after-0-6-0-20261227. Keep remaining publication work here: DuckLake directory removal, Parquet/Vortex fixed names, split Parquet planned-target replacement, and native organized/{delta,iceberg}/<id>/<table> cleanup (organized_publication._only_library_files currently combines total size and filename patterns). Exact proof is needed before deletion, including replacement journal replay after interruption. Check concurrent unrelated files, changed files of the same size, symlinks and failed retries.\n\n2026-12-27: plain-file protection moved to file-safety-plain-writes-20261227, and direct writes of unsorted tables to direct-unsorted-open-table-writes-20261227.",
   "decisions": [
@@ -77,6 +78,14 @@
       "op": "decide",
       "op_id": "8be1d4476689255091f28cbc41f0fa66",
       "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T13:47:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a2842975aa2d470d8fff3d03f4f76749",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
 }
