@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import importlib
+import subprocess
+import sys
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -45,6 +47,57 @@ _TEXT_READERS = [
     "dask",
     pytest.param("pyspark", marks=pytest.mark.skipif(not pyspark_usable(), reason="needs PySpark and Java")),
 ]
+
+
+_DASK_SHARED_SCHEDULER_ROUND_TRIP = """\
+import sys
+from decimal import Decimal
+
+import dask.dataframe as dd
+import pandas as pd
+import pyarrow as pa
+from distributed import Client, LocalCluster
+
+def shuffled(frame):
+    return dd.from_pandas(frame, npartitions=2).shuffle("key", shuffle_method="p2p").compute().sort_index()
+
+plain = pd.DataFrame({
+    "key": [2, 1, 2],
+    "quantity": pd.array([1, None, 3], dtype="int64[pyarrow]"),
+    "label": pd.array(["001", "", None], dtype="string[pyarrow]"),
+})
+with LocalCluster(
+    n_workers=1, threads_per_worker=1, processes=False, protocol="tcp://", host="127.0.0.1", dashboard_address=None
+) as cluster:
+    with Client(cluster) as user_client:
+        before = shuffled(plain)
+        from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+
+        adapter = DaskDataFrameAdapter(
+            working_dir=sys.argv[1], execution_engine="distributed", scheduler_address=cluster.scheduler_address
+        )
+        try:
+            amounts = pd.array(
+                [Decimal("90071992547409.93"), Decimal("0.01"), Decimal("-90071992547409.93")],
+                dtype=pd.ArrowDtype(pa.decimal128(18, 2)),
+            )
+            money = pd.DataFrame({"key": [2, 1, 2], "amount": amounts})
+            pd.testing.assert_frame_equal(shuffled(money), money)
+        finally:
+            adapter.close()
+
+        with user_client.as_current():
+            pd.testing.assert_frame_equal(shuffled(plain), before)
+"""
+
+
+def test_dask_money_shuffle_preserves_unrelated_work_on_a_supplied_scheduler(tmp_path):
+    pytest.importorskip("distributed")
+    subprocess.run(
+        [sys.executable, "-c", _DASK_SHARED_SCHEDULER_ROUND_TRIP, str(tmp_path)],
+        check=True,
+        timeout=45,
+    )
 
 
 def _adapter(engine: str) -> Any:
