@@ -53442,7 +53442,9 @@
     },
     "plan-nested-and-cloud-fields-20261228": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "query-plan-windows-selection-20261228"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Retain printed operations and fields in nested and cloud engine plans"
