@@ -24,7 +24,7 @@
       "text": "Supersedes the previous wait for a replacement cut: #5465 and #5500 may merge before the v0.6.1 cut once green through normal review and CI. Send both merge SHAs to the release lead for fresh qualification. No release authorization or bypass."
     }
   ],
-  "description": "## Problem\nThese have no caller outside their own module, exports or tests: structural_backbone_counts, comparable_subset_signature, structural_backbones_match (comparison.py); detect_antipatterns, analyze_plan (insights.py); create_plan_history (history.py); validate_root_operator, describe_tree, normalize_operator_type, clear_unknown_type_warnings (query_plan_models.py); plan_metadata_utils.py.\n\n## Change\nDelete them with their tests and exports. Keep compute_complexity_score and render_comparison, which have callers.\n\n## Decision gates\n1. Stop and ask before removing any name the published API docs document.\n2. The deprecated compare-plans command, --normalize-plan-literals and the capture measurement script are user or operator surfaces: list them for the owner, do not delete them here.\n\n## Verification rubric\n- Language server reference search is empty for each name before deletion.\n- Net lines are negative; tests of the touched modules pass.\n\n## Guardrails\nDeletion only; no behaviour change and no refactoring.",
+  "description": "Remove only unused internal query-plan helpers in #5465. Exclude documented manifest metadata helpers, complexity scoring, comparison rendering, literal normalization, compare-plans and the capture measurement command. Preserve public APIs. Confirm callers, exported names and references before removal. Check representative valid and malformed inputs, no change to fingerprints or behavior, net fewer lines and no weakened evidence. Shared parser work is tracked in dup-c03-query-plan-parser-helpers-20261205. Owner authorizes pre-cut merge through normal controls; provide the resulting SHA to release qualification.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
@@ -64,6 +64,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "bd0acfbcbc5949c1b16c19ae747c4b79",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T13:13:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fac1a94f1b824aed90add142de7841c2",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
