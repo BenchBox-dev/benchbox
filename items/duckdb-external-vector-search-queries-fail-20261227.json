@@ -10,7 +10,7 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment if users see the change, required CI and hosted review. Tell the benchbox-site tracker the result, because docs/benchmarks/vector-search.md lists what is refused."
   ],
-  "context": "Decision gate: if a cast changes what the benchmark measures, for example by converting every row in every query, prefer the refusal and record why. Guardrails: no change to native mode or to other benchmarks' views.\n\n2026-12-27: gate, fail conditions and guardrails written out as criteria; the findings are unchanged.\n\n2026-12-28 DuckDB 2.0.1 tiny SQL proof: read_csv produced VARCHAR, read_parquet produced FLOAT[], typed view projections to FLOAT[3] produced the same cosine answers as native data. This does not prove acceptable cost or all six queries. The required SF 0.01 timing and Q5 gate did not start: heavy-run admission returned 76 after 60 minutes (43.29 GiB free, minimum 50; memory pressure 2). Keep the support/refusal decision open until a qualified run.",
+  "context": "Decision gate: if a cast changes what the benchmark measures, for example by converting every row in every query, prefer the refusal and record why. Guardrails: no change to native mode or to other benchmarks' views.\n\n2026-12-27: gate, fail conditions and guardrails written out as criteria; the findings are unchanged.\n\n2026-12-28 DuckDB 2.0.1 tiny SQL proof: read_csv produced VARCHAR, read_parquet produced FLOAT[], typed view projections to FLOAT[3] produced the same cosine answers as native data. This does not prove acceptable cost or all six queries. The required SF 0.01 timing and Q5 gate did not start: heavy-run admission returned 76 after 60 minutes (43.29 GiB free, minimum 50; memory pressure 2). Keep the support/refusal decision open until a qualified run.\n\n2026-12-28: DuckDB 2.0.1, 1 thread, datagen 0.4.11, SF 0.01 seed 123, 10,000×128. Typed external projections returned identical Q1 answers and verified Q5 HNSW on FLOAT[128] from CSV and Parquet. After warmup, 5-run Q1 medians ms: native 0.980, read_parquet with FLOAT[] cast 5.887, read_csv with VARCHAR cast 190.113. EXPLAIN ANALYZE includes both readers. Separate cast vs inherent reader costs before deciding on refusal or support.",
   "description": "Vector Search in external mode on DuckDB is accepted, but its queries fail: DuckDB reads the embeddings from CSV as text and from Parquet as variable-length lists, not as fixed-width vectors. Reproduced locally on 2026-12-27 at SF 0.01 with the default CSV files and with Parquet. The failure is an error, not a wrong result.",
   "sessions": [
     {
@@ -35,6 +35,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f3b21a9daef546d89a90b5e315fa1d5c",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T12:04:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e3c6d4c63f384bf784f84b1134d4b7e3",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
