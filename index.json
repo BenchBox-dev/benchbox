@@ -65598,9 +65598,9 @@
     },
     "sqlglot-fork-rewrite-semantics-20261226": {
       "claim": {
-        "expires_at": "2026-12-29T00:53:14Z",
-        "generation": "9a7346bfa70040fc9b4414adf33ff228",
-        "renewals": 0,
+        "expires_at": "2026-12-29T03:46:44Z",
+        "generation": "eabb58dd1c1b404eb153c6158094e5f5",
+        "renewals": 1,
         "worker": "sqlglot-fork-session"
       },
       "needs": [],
