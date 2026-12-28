@@ -50554,7 +50554,8 @@
         "scheduled-workflows-shift-crons-off-peak-20261209",
         "trunk-coverage-restore-six-slot-cadence-20261210",
         "tpcds-qualification-summary-engine-result-gate-20261210",
-        "nightly-workflow-followups-security-pg17-canary-docs-20261210"
+        "nightly-workflow-followups-security-pg17-canary-docs-20261210",
+        "scheduled-evidence-producer-verification-20261216"
       ],
       "priority": "medium",
       "status": "open",
