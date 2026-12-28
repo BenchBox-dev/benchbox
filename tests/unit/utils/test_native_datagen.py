@@ -259,16 +259,15 @@ def test_native_compression_uses_the_codec_default_level_and_removes_other_codec
 ) -> None:
     calls: list[dict[str, object]] = []
     _fake_library(monkeypatch, TPCH_ROWS, calls)
-    for stale in ("nation.tbl", "nation.tbl.gz", "region.tbl.gz", "keep.tbl.gz"):
-        (tmp_path / stale).write_text("stale")
-    generator = TPCHDataGenerator(
-        scale_factor=0.01, output_dir=tmp_path, compress_data=True, compression_type="zstd", force_regenerate=True
-    )
-    generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
+    for codec in ("gzip", "zstd"):
+        generator = TPCHDataGenerator(
+            scale_factor=0.01, output_dir=tmp_path, compress_data=True, compression_type=codec, force_regenerate=True
+        )
+        generator.datagen_binding = BoundDatagenBackend("native", "0.1.0")
+        generator.generate()
+        (tmp_path / "keep.tbl.gz").write_text("written by the user")
 
-    generator.generate()
-
-    assert [call["compression"] for call in calls] == [{"codec": "zstd", "level": 3}]
+    assert calls[-1]["compression"] == {"codec": "zstd", "level": 3}
     assert sorted(path.name for path in tmp_path.iterdir()) == sorted(
         ["_datagen_manifest.json", "keep.tbl.gz", *(f"{table}.tbl.zst" for table in TPCH_ROWS)]
     )

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,7 @@ from benchbox.utils.datagen_backend import (
     resolve_bound_backend,
     resolve_installed_package_version,
 )
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest, read_source_manifest
 from benchbox.utils.datagen_version import manifest_datagen_is_current
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.native_datagen import (
@@ -42,8 +43,20 @@ def library_synthetic_provenance() -> dict[str, Any]:
 logger = logging.getLogger(__name__)
 
 
-def file_names(directory: Path) -> frozenset[str]:
-    return frozenset(path.name for path in directory.iterdir()) if directory.is_dir() else frozenset()
+@contextmanager
+def owning_a_failed_download(downloader: CompressionMixin, directory: Path, tables: Collection[str]) -> Iterator[None]:
+    files = {table: directory / downloader.get_compressed_filename(f"{table}.csv") for table in tables}
+    earlier = {path for path in files.values() if path.exists()}
+    try:
+        yield
+    except BaseException:
+        owned = owned_table_paths(directory, read_source_manifest(directory))
+        for table, path in files.items():
+            if path.exists() and path not in earlier:
+                owned.setdefault(table, set()).add(path.name)
+        if owned:
+            record_replaceable_files(directory, owned)
+        raise
 
 
 def holds_synthetic_fallback(manifest: Mapping[str, Any]) -> bool:
@@ -115,11 +128,8 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
         tables: Collection[str],
         *,
         extra_metadata: Mapping[str, Any] | None = None,
-        names_before_download: Collection[str] | None = None,
     ) -> dict[str, Path | list[Path]]:
         output_dir.mkdir(parents=True, exist_ok=True)
-        if names_before_download is not None:
-            self._own_files_of_the_failed_download(output_dir, tables, names_before_download)
         self.extra_manifest_metadata = dict(extra_metadata or {})
         expected_rows = load_benchbox_datagen().row_counts(self.benchmark, float(self.scale_factor))
         paths = generate_native_benchmark_tables(
@@ -134,15 +144,6 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
             entry_metadata=native_entry_metadata(self.benchmark, 1),
         )
         return {table: paths[table] for table in self.schemas if table in paths}
-
-    def _own_files_of_the_failed_download(
-        self, output_dir: Path, tables: Collection[str], names_before_download: Collection[str]
-    ) -> None:
-        owned = owned_table_paths(output_dir, None)
-        downloaded = {
-            table: {self.get_compressed_filename(f"{table}.csv")}.difference(names_before_download) for table in tables
-        }
-        record_replaceable_files(output_dir, {**owned, **{t: owned.get(t, set()) | downloaded[t] for t in downloaded}})
 
     def reusable_tables(
         self,

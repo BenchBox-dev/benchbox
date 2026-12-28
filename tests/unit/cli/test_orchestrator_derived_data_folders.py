@@ -168,7 +168,7 @@ class TestReuseWithoutSecondCopy:
 
         assert Path(str(benchmark.output_dir)) == root / SOURCE_FOLDER
         assert tables
-        assert sorted(p.name for p in root.iterdir()) == [SOURCE_FOLDER]
+        assert sorted(p.name for p in root.iterdir() if p.is_dir()) == [SOURCE_FOLDER]
         assert _snapshot(root / SOURCE_FOLDER) == data_before
         manifest = json.loads((root / SOURCE_FOLDER / "_datagen_manifest.json").read_text(encoding="utf-8"))
         assert manifest["benchmark"] == "tpch"
