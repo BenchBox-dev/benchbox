@@ -440,6 +440,8 @@ class DataGenerationManifest:
 
         publish_json(target, manifest, sort_keys=False, allow_nan=True)
         if isinstance(target, Path):
+            from benchbox.utils.organized_publication import remove_superseded_tables
+
             forget_replaced_files(target.parent, manifest)
             remove_superseded_tables(target.parent)
         return target
