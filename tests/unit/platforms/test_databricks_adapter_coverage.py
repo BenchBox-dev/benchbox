@@ -2510,11 +2510,12 @@ class TestMaybeUploadToUcVolume:
     def test_uploads_when_data_is_local_and_uc_volume_path(self, tmp_path):
         adapter = _make_adapter()
 
-        data_files = {"orders": tmp_path / "orders.parquet"}
+        data_files = {"orders": tmp_path / "orders.tbl"}
+        data_files["orders"].write_text("1|\n")
         stage_root = "dbfs:/Volumes/cat/sch/vol"
 
         mock_conn = MagicMock()
-        uploaded = {"orders": "dbfs:/Volumes/cat/sch/vol/orders.parquet"}
+        uploaded = {"orders": "dbfs:/Volumes/cat/sch/vol/orders.tbl"}
 
         with patch.object(adapter, "_ensure_uc_volume_exists"):
             with patch.object(adapter, "_upload_to_uc_volume", return_value=uploaded):

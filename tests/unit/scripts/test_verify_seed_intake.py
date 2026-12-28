@@ -12,7 +12,7 @@ from zipfile import ZipFile
 import pytest
 
 from benchbox.core.results.query_plan_models import FINGERPRINT_VERSION, QueryPlanDAG
-from benchbox.validation.bundle import unanonymized_plans_findings
+from benchbox.validation.bundle import PUBLIC_PLAN_ERROR
 from scripts import corpus_compliance_snapshot, generate_corpus_inventory, verify_seed_intake as verifier
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -763,7 +763,7 @@ def test_diagnostics_only_companion_can_qualify_without_claiming_a_captured_plan
             queries={},
             plans_captured=0,
             capture_failures=len(ids),
-            errors=[{"query_id": q, "error": "timeout"} for q in ids],
+            errors=[{"query_id": q, "error": PUBLIC_PLAN_ERROR} for q in ids],
         )
         files[NEW_PLANS] = canon(plans)
 
@@ -813,7 +813,9 @@ def test_plan_role_requires_a_successful_bound_execution_and_verifiable_dag(chan
 def test_capture_totals_must_be_supported_by_the_companion(change: dict[str, Any]) -> None:
     primary = json.loads(FIXTURE.read_bytes())
     plans = current_plans()
-    plans.update(queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "1", "error": "timeout"}])
+    plans.update(
+        queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "1", "error": PUBLIC_PLAN_ERROR}]
+    )
     plans.update(change)
     with pytest.raises(verifier.Refusal, match="does not match the distinct queries"):
         verifier.check_plans(primary, plans)
@@ -824,7 +826,10 @@ def test_capture_error_must_match_an_uncaptured_execution(identity: dict[str, An
     primary = json.loads(FIXTURE.read_bytes())
     plans = current_plans()
     plans.update(
-        queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "1", "error": "timeout", **identity}]
+        queries={},
+        plans_captured=0,
+        capture_failures=1,
+        errors=[{"query_id": "1", "error": PUBLIC_PLAN_ERROR, **identity}],
     )
     with pytest.raises(verifier.Refusal, match="diagnostics do not identify"):
         verifier.check_plans(primary, plans)
@@ -925,7 +930,7 @@ def test_cell_the_workflow_runs_without_capture_publishes_its_primary_alone(tmp_
     errors: list[str] = []
     verifier.collect_new_files([cell_with(False)], errors, verifier.Git(world.repo), "main")
     assert errors == []
-    for refused in (cell_with(True), cell_with(False, "Plan capture timed out")):
+    for refused in (cell_with(True), cell_with(False, PUBLIC_PLAN_ERROR)):
         errors.clear()
         verifier.collect_new_files([refused], errors, verifier.Git(world.repo), "main")
         assert any("no plans companion" in reason for reason in errors)
@@ -1001,7 +1006,9 @@ def test_a_different_or_unreadable_capture_policy_is_refused(old: str, new: str)
 def test_partial_diagnostics_do_not_establish_query_coverage() -> None:
     primary = json.loads(FIXTURE.read_bytes())
     plans = current_plans()
-    plans.update(queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "1", "error": "timeout"}])
+    plans.update(
+        queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "1", "error": PUBLIC_PLAN_ERROR}]
+    )
     with pytest.raises(verifier.Refusal, match="21 eligible queries"):
         verifier.check_plans(primary, plans)
 
@@ -1078,10 +1085,10 @@ def test_each_recorded_capture_failure_needs_its_own_execution_evidence() -> Non
         and r["run_type"] == "measurement"
         and r["iter"] != entry["iteration"]
     )
-    row["plan_capture_error"] = "timed out"
+    row["plan_capture_error"] = PUBLIC_PLAN_ERROR
     with pytest.raises(verifier.Refusal, match="no corresponding companion diagnostic"):
         verifier.check_plans(primary, plans)
-    plans.update(capture_failures=1, errors=[{"query_id": qid, "iteration": row["iter"], "error": "timed out"}])
+    plans.update(capture_failures=1, errors=[{"query_id": qid, "iteration": row["iter"], "error": PUBLIC_PLAN_ERROR}])
     verifier.check_plans(primary, plans)
 
 

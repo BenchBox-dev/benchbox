@@ -107,11 +107,11 @@ class TestSQLiteE2E:
     @pytest.mark.slow
     @pytest.mark.stress
     @pytest.mark.sqlite
-    @pytest.mark.tpch
-    def test_tpch_full_execution(self, tmp_path: Path) -> None:
+    @pytest.mark.ssb
+    def test_ssb_full_execution(self, tmp_path: Path) -> None:
         config = {
             "platform": "sqlite",
-            "benchmark": "tpch",
+            "benchmark": "ssb",
             "scale": "0.01",
             "force": "all",
             "platform_options": {"database_name": tmp_path.name},
@@ -125,13 +125,13 @@ class TestSQLiteE2E:
     @pytest.mark.e2e_local
     @pytest.mark.e2e_quick
     @pytest.mark.sqlite
-    @pytest.mark.tpch
-    def test_tpch_query_subset_smoke(self, tmp_path: Path) -> None:
+    @pytest.mark.ssb
+    def test_ssb_query_subset_smoke(self, tmp_path: Path) -> None:
         config = {
             "platform": "sqlite",
-            "benchmark": "tpch",
+            "benchmark": "ssb",
             "scale": "0.01",
-            "queries": "Q1",
+            "queries": "Q1.1",
             "force": "all",
             "platform_options": {"database_name": tmp_path.name},
         }
@@ -144,11 +144,11 @@ class TestSQLiteE2E:
     @pytest.mark.e2e_local
     @pytest.mark.slow
     @pytest.mark.sqlite
-    @pytest.mark.tpch
-    def test_tpch_phases_generate_load(self, tmp_path: Path) -> None:
+    @pytest.mark.ssb
+    def test_ssb_phases_generate_load(self, tmp_path: Path) -> None:
         config = {
             "platform": "sqlite",
-            "benchmark": "tpch",
+            "benchmark": "ssb",
             "scale": "0.01",
             "phases": "generate,load",
             "force": "all",
@@ -251,18 +251,18 @@ class TestCrossPlatformE2E:
     def test_duckdb_sqlite_same_results(self, tmp_path: Path) -> None:
         duckdb_config = {
             "platform": "duckdb",
-            "benchmark": "tpch",
+            "benchmark": "ssb",
             "scale": "0.01",
-            "queries": "Q1",
+            "queries": "Q1.1",
         }
         duckdb_result = run_benchmark(duckdb_config, timeout=300)
         assert duckdb_result.returncode == 0, f"DuckDB failed: {duckdb_result.stdout}"
 
         sqlite_config = {
             "platform": "sqlite",
-            "benchmark": "tpch",
+            "benchmark": "ssb",
             "scale": "0.01",
-            "queries": "Q1",
+            "queries": "Q1.1",
         }
         sqlite_result = run_benchmark(sqlite_config, timeout=300)
         assert sqlite_result.returncode == 0, f"SQLite failed: {sqlite_result.stdout}"
@@ -285,7 +285,7 @@ def test_help_command_per_platform(platform: str) -> None:
     "platform,benchmark_name",
     [
         ("duckdb", "tpch"),
-        ("sqlite", "tpch"),
+        ("sqlite", "ssb"),
     ],
 )
 def test_dry_run_parametrized(tmp_path: Path, platform: str, benchmark_name: str) -> None:

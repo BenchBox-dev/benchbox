@@ -167,6 +167,7 @@ def test_unsupported_engines_report_capture_capability_without_claiming_eagernes
     assert "eager" not in row["plan_capture_error"]
     assert result.query_plans_captured == 0
     assert result.plan_capture_failures == 1
+    assert "no query plan to capture" in result.plan_capture_errors[0]["error"]
     assert result.plan_capture_errors[0]["reason"] == "unsupported"
 
 

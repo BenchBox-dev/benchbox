@@ -13,6 +13,7 @@ from benchbox.core.results.schema import compute_plan_capture_stats
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.platforms.dataframe.benchmark_mixin import DataFramePhases, DataFrameRunOptions
 from benchbox.platforms.dataframe.expression_family import ExpressionFamilyAdapter
+from scripts.verify_seed_intake import check_plans
 
 pytestmark = [
     pytest.mark.unit,
@@ -196,6 +197,14 @@ def test_helper_failure_is_counted_and_persisted(platform, tmp_path):
     assert payload["capture_failures"] == 1
     assert payload["errors"][0]["query_id"] == "Q1"
     assert payload["errors"][0]["error"] == "explain exploded"
+
+    target = ResultExporter(output_dir=tmp_path / "public", anonymize=True).export_result(result, ["json"])["json"]
+    primary = json.loads(target.read_bytes())
+    companion = json.loads(target.with_suffix(".plans.json").read_bytes())
+    assert "explain exploded" not in json.dumps([primary, companion])
+    assert primary["queries"][0]["plan_capture_error"] == companion["errors"][0]["error"]
+    assert companion["errors"][0]["reason"] == "explain_failed"
+    check_plans(primary, companion)
 
 
 @pytest.mark.parametrize("platform", ["PySpark", "DataFusion", "Polars"])

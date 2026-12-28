@@ -353,68 +353,22 @@ def test_enumerate_records_pg_family_release_gate_compatibility_pruning():
     assert "datavault" not in timescaledb_caps.unsupported_benchmarks
 
 
-def test_enumerate_prunes_sqlite_tpcds_obt_release_gate_scales_that_timed_out():
+@pytest.mark.parametrize("runtime_envelopes", [False, True])
+def test_sqlite_prunes_decimal_tables_at_every_scale(runtime_envelopes):
     raw = {
         "platforms": {"include": ["sqlite"]},
-        "benchmarks": {"include": ["tpcds_obt"]},
-        "compatibility": {"release_gate_runtime_envelopes": True},
+        "benchmarks": {"include": ["tpcds", "tpcds_obt", "ssb"]},
+        "compatibility": {"release_gate_runtime_envelopes": runtime_envelopes},
         "scales": {"rungs": [0.01, 0.1, 1.0]},
     }
-
     result = enum_phase.enumerate_cells_with_pruning(_cfg(raw))
-
-    assert [(cell.platform, cell.benchmark, cell.scale) for cell in result.cells] == [("sqlite", "tpcds_obt", 0.01)]
-    pruned = {cell.scale: cell for cell in result.compatibility_pruned}
-    assert sorted(pruned) == [0.1, 1.0]
-    assert pruned[0.1].rule_id == "uat.compat.sqlite.tpcds_obt.sf0.1.release_gate_runtime_envelope"
-    assert pruned[1.0].rule_id == "uat.compat.sqlite.tpcds_obt.sf1.release_gate_runtime_envelope"
-    for cell in pruned.values():
-        assert cell.status == "blocked"
-        assert "1200s" in cell.reason
-    assert "query 35" in pruned[0.1].reason
-    assert "518-column" in pruned[1.0].reason
-    assert "PR #1904" in pruned[1.0].evidence
-
-
-def test_enumerate_prunes_sqlite_tpcds_release_gate_scale_ladder():
-    raw = {
-        "platforms": {"include": ["sqlite"]},
-        "benchmarks": {"include": ["tpcds"]},
-        "compatibility": {"release_gate_runtime_envelopes": True},
-        "scales": {"rungs": [0.01, 0.1, 1.0]},
+    assert [(c.benchmark, c.scale) for c in result.cells] == [("ssb", 0.01), ("ssb", 0.1), ("ssb", 1.0)]
+    assert {(c.benchmark, c.scale) for c in result.compatibility_pruned} == {
+        (benchmark, scale) for benchmark in ("tpcds", "tpcds_obt") for scale in (0.01, 0.1, 1.0)
     }
-
-    result = enum_phase.enumerate_cells_with_pruning(_cfg(raw))
-
-    assert result.cells == ()
-    assert [(cell.platform, cell.benchmark, cell.scale) for cell in result.compatibility_pruned] == [
-        ("sqlite", "tpcds", 0.01),
-        ("sqlite", "tpcds", 0.1),
-        ("sqlite", "tpcds", 1.0),
-    ]
     for cell in result.compatibility_pruned:
-        assert cell.rule_id == "uat.compat.sqlite.tpcds.release_gate_runtime_envelope"
-        assert cell.status == "blocked"
-        assert "1200s" in cell.reason
-        assert "query 13" in cell.reason
-        assert "2026-08-25" in cell.evidence
-
-
-def test_enumerate_keeps_sqlite_tpcds_without_release_gate_runtime_envelopes():
-    raw = {
-        "platforms": {"include": ["sqlite"]},
-        "benchmarks": {"include": ["tpcds"]},
-        "scales": {"rungs": [0.01, 0.1, 1.0]},
-    }
-
-    result = enum_phase.enumerate_cells_with_pruning(_cfg(raw))
-
-    assert [(cell.platform, cell.benchmark, cell.scale) for cell in result.cells] == [
-        ("sqlite", "tpcds", 0.01),
-        ("sqlite", "tpcds", 0.1),
-        ("sqlite", "tpcds", 1.0),
-    ]
-    assert result.compatibility_pruned == ()
+        assert cell.rule_id == f"uat.compat.sqlite.{cell.benchmark}.benchmark_gate"
+        assert "DECIMAL" in cell.reason and "DuckDB" in cell.reason
 
 
 def test_enumerate_prunes_datafusion_datavault_release_gate_scale_ladder():
@@ -453,21 +407,6 @@ def test_enumerate_keeps_datafusion_datavault_without_release_gate_runtime_envel
         ("datafusion", "datavault", 0.01),
         ("datafusion", "datavault", 0.1),
         ("datafusion", "datavault", 1.0),
-    ]
-    assert result.compatibility_pruned == ()
-
-
-def test_enumerate_keeps_sqlite_tpcds_obt_without_release_gate_runtime_envelopes():
-    raw = {
-        "platforms": {"include": ["sqlite"]},
-        "benchmarks": {"include": ["tpcds_obt"]},
-        "scales": {"rungs": [0.01]},
-    }
-
-    result = enum_phase.enumerate_cells_with_pruning(_cfg(raw))
-
-    assert [(cell.platform, cell.benchmark, cell.scale) for cell in result.cells] == [
-        ("sqlite", "tpcds_obt", 0.01),
     ]
     assert result.compatibility_pruned == ()
 
@@ -2943,13 +2882,13 @@ def test_execute_readiness_check_requests_ps_all(tmp_path):
 def test_enumerate_prunes_ai_primitives_on_platforms_without_ai_functions():
     raw = {
         "platforms": {"include": ["duckdb", "sqlite", "spark"]},
-        "benchmarks": {"include": ["ai_primitives", "tpch"]},
+        "benchmarks": {"include": ["ai_primitives", "ssb"]},
         "scales": {"rungs": [0.01]},
     }
 
     result = enum_phase.enumerate_cells_with_pruning(_cfg(raw))
 
-    assert {c.benchmark for c in result.cells} == {"tpch"}
+    assert {c.benchmark for c in result.cells} == {"ssb"}
     assert {(c.platform, c.benchmark) for c in result.compatibility_pruned} == {
         ("duckdb", "ai_primitives"),
         ("sqlite", "ai_primitives"),

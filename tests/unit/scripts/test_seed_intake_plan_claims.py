@@ -195,7 +195,7 @@ def test_legacy_scored_query_in_a_mixed_primary_needs_plan_evidence(version: str
     primary["queries"].append({"id": "Q99", "ms": 1, "status": "SUCCESS"})
     with pytest.raises(verifier.Refusal, match="without plan evidence"):
         verifier.check_plans(primary, plans)
-    plans["errors"] = [{"query_id": "Q99", "error": "Query plan not captured"}]
+    plans["errors"] = [{"query_id": "Q99", "error": "Plan capture failed; details withheld.", "reason": "not_captured"}]
     plans["capture_failures"] += 1
     verifier.check_plans(primary, plans)
 

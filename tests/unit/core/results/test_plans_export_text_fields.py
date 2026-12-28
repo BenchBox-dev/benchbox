@@ -69,7 +69,7 @@ def test_anonymize_plans_payload_sanitizes_text_fields_on_a_copy():
     assert "PROJECT 2/16" in q1["plan"]["plan_text"]
     assert list(q1["plan"]["plan_data"]) == ["optimized_plan", "logical_plan"]
     assert sanitized["queries"]["Q2"]["plan"] == "SCAN <redacted>"
-    assert sanitized["errors"] == before["errors"]
+    assert sanitized["errors"] == [{"query_id": "Q3", "error": "Plan capture failed; details withheld."}]
 
 
 def test_anonymize_plans_payload_leaves_clean_plan_text_unchanged():
@@ -160,10 +160,9 @@ def test_anonymize_plans_payload_redacts_top_level_errors(monkeypatch):
 
     assert find_public_path_leaks(sanitized) == []
     assert CUSTOM_HOME not in str(sanitized["errors"])
-    assert "<redacted>" in sanitized["errors"][0]["error"]
-    assert sanitized["errors"][0]["query_id"] == "Q3"
-    assert sanitized["errors"][0]["detail"] == ["x", 3, None]
-    assert sanitized["errors"][1:] == ["plain", 7]
+    assert sanitized["errors"][0] == {"query_id": "Q3", "error": "Plan capture failed; details withheld."}
+    assert sanitized["errors"][1:] == ["Plan capture failed; details withheld."] * 2
+    assert anonymize_plans_payload(sanitized) == sanitized
 
 
 def test_anonymize_plans_payload_redacts_errors_mapping_and_string(monkeypatch):

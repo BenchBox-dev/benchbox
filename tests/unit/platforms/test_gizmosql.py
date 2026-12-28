@@ -13,6 +13,7 @@ import pyarrow as pa
 import pytest
 
 import benchbox.platforms.gizmosql as gizmosql_module
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.platform_manifest import PLATFORM_MANIFEST, PLATFORM_MANIFEST_BY_KEY
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.query_plans.parsers.duckdb import extract_explain_json
@@ -787,7 +788,10 @@ class TestDatabaseReuse:
         benchmark = self.sourced(tmp_path, {"alpha": 3, "beta": 4})
         (tmp_path / "beta.tbl").unlink()
 
-        assert self.make(server, driver, benchmark).database_was_reused is False
+        with pytest.raises(ConfigurationError, match=r"'beta'.*beta\.tbl"):
+            self.make(server, driver, benchmark)
+
+        assert server.tables == {"alpha": 3, "beta": 4}
 
     def test_empty_table_means_partial_load(self, server, driver):
         server.tables = {"alpha": 3, "beta": 0}
@@ -1235,15 +1239,6 @@ class TestLoading:
 
         with pytest.raises(GizmoSQLLoadError, match="alpha"):
             adapter.load_data(StubBenchmark(tables={"alpha": [bad]}), connection, tmp_path)
-
-    def test_missing_data_files_are_skipped_with_zero_rows(self, server, driver, tmp_path):
-        adapter = make_adapter()
-        connection = adapter.create_connection()
-
-        stats, _, _ = adapter.load_data(StubBenchmark(tables={"alpha": [tmp_path / "gone.tbl"]}), connection, tmp_path)
-
-        assert stats == {"alpha": 0}
-        assert server.ingested == {}
 
     def test_dry_run_load_captures_without_ingesting(self, server, tmp_path):
         adapter = make_adapter(dry_run=True)

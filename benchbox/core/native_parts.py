@@ -31,7 +31,7 @@ from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     resolve_datagen_backend,
 )
-from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, new_output_stamp
+from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, cache_staleness, new_output_stamp
 from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
@@ -42,12 +42,14 @@ from benchbox.utils.datagen_manifest import (
     recorded_sha256,
     verify_file_digests,
 )
-from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.native_datagen import (
     DELIMITED_EXTENSIONS,
     NativeLibraryRequest,
+    NativeTableFile,
     PartRequest,
+    add_native_file_entry,
     load_benchbox_datagen,
+    native_source_metadata,
     write_native_tables,
 )
 from benchbox.utils.part_publication import (
@@ -271,12 +273,14 @@ def _generate_missing(
                 name, part = segment.path.name, shard or 1
                 if name not in missing.get(part, ()) or plan[part][name]["table"] != table:
                     raise PartSetError(f"Unexpected part file {name}")
+                if not segment.sha256:
+                    raise PartSetError(f"Generator did not report a digest for {name}")
                 result[name] = {
                     **plan[part][name],
                     "file": name,
                     "rows": segment.rows,
                     "bytes": segment.size_bytes,
-                    "sha256": file_sha256(segment.path),
+                    "sha256": segment.sha256,
                 }
     if set(result) != {name for names in missing.values() for name in names}:
         raise PartSetError("Generator did not produce the requested part files")
@@ -553,6 +557,33 @@ def verify_part_set(output_dir: Path, *, locked: bool = False) -> Path:
         return _verify_locked(output_dir, publish=not locked)
 
 
+def _verification_identity(module: Any, reference: dict[str, Any]) -> dict[str, Any]:
+    benchmark, scale = reference["benchmark"], reference["scale_factor"]
+    expected = _identity(
+        module,
+        benchmark,
+        scale,
+        reference["parts"],
+        reference.get("seed"),
+        reference.get("table_format"),
+        reference.get("compression"),
+    )
+    writer = reference["generator_backend_version"]
+    installed = expected["generator_backend_version"]
+    if writer != installed:
+        if (
+            not isinstance(writer, str)
+            or not re.fullmatch(r"\d+\.\d+\.\d+", installed)
+            or not re.fullmatch(r"\d+\.\d+\.\d+", writer)
+            or writer.rpartition(".")[0] != installed.rpartition(".")[0]
+            or cache_staleness(benchmark, reference, scale=scale, release=installed)
+        ):
+            raise PartSetError(f"Cannot verify parts from benchbox-datagen {writer} with {installed}")
+        expected["generator_backend_version"] = writer
+        expected[EVIDENCE_CLASS_FIELD] = reference[EVIDENCE_CLASS_FIELD]
+    return expected
+
+
 def _verify_locked(output_dir: Path, *, publish: bool) -> Path:
     problems: list[str] = []
     stamps, raw_stamps = _read_stamps(output_dir, problems)
@@ -566,15 +597,7 @@ def _verify_locked(output_dir: Path, *, publish: bool) -> Path:
         if not problems:
             problems += _boundary_problems(module, reference)
         if not problems:
-            expected = _identity(
-                module,
-                reference["benchmark"],
-                reference["scale_factor"],
-                reference["parts"],
-                reference.get("seed"),
-                reference.get("table_format"),
-                reference.get("compression"),
-            )
+            expected = _verification_identity(module, reference)
             if table_format := reference.get("table_format"):
                 check_table_request(table_format, reference["compression"])
             if any(any(s.get(k) != v or k not in s for k, v in expected.items()) for _, s in stamps):
@@ -623,7 +646,7 @@ def _manifest_document(
     tables = committed_tables(output_dir, table_format, entries) if table_format else {}
     options = reference["options"]
     configuration = {"seed": seed} if seed is not None else {}
-    if options and benchmark != "tpch_skew":
+    if options:
         configuration["options"] = options
     manifest = DataGenerationManifest(
         output_dir=output_dir,
@@ -641,23 +664,8 @@ def _manifest_document(
             },
             **_benchmark_metadata(benchmark, scale, entries),
             **source_metadata(benchmark, scale, seed, version, output_stamp),
-            **({"native_options": options} if options else {}),
-            **({"native_seed": seed} if seed is not None else {}),
-            **output_stamp,
-            **(
-                {
-                    "data_generation_configuration": configuration,
-                    "data_generation_identity_hash": compute_datagen_identity_hash(
-                        benchmark,
-                        configuration,
-                        backend=NATIVE_BACKEND_NAME,
-                        backend_version=version,
-                        scale_factor=scale,
-                        output_stamp=output_stamp or None,
-                    ),
-                }
-                if configuration
-                else {}
+            **native_source_metadata(
+                benchmark, scale, version, output_stamp, configuration, options_in_identity=benchmark != "tpch_skew"
             ),
         },
         formats=[table_format or "tbl"],
@@ -673,29 +681,23 @@ def _manifest_document(
             format=table_format or "tbl",
             metadata={"compression": reference["compression"]},
         )
-    for entry in [] if table_format else entries:
-        manifest.add_entry(
-            entry["table"],
-            output_dir / entry["file"],
-            row_count=entry["rows"],
-            size_bytes=entry["bytes"],
-            sha256=entry["sha256"],
-            metadata=native_entry_metadata(benchmark, entry["part"]),
-        )
+    if not table_format:
+        for entry in entries:
+            add_native_file_entry(
+                manifest,
+                entry["table"],
+                NativeTableFile(output_dir / entry["file"], entry["rows"], entry["bytes"], sha256=entry["sha256"]),
+                metadata=native_entry_metadata(benchmark, entry["part"]),
+            )
     return manifest.to_dict()
 
 
 def _benchmark_metadata(benchmark: str, scale: float, files: list[dict[str, Any]]) -> dict[str, Any]:
     if benchmark != "tpcds":
         return {}
-    from benchbox.core.tpcds.compliance import validate_tpcds_scale
+    from benchbox.core.tpcds.compliance import native_tpcds_metadata, validate_tpcds_scale
 
-    compliance = validate_tpcds_scale(scale)
-    return {
-        "compliance_class": getattr(compliance, "value", str(compliance)),
-        "table_count": len({entry["table"] for entry in files}),
-        "excluded_tables": ["dbgen_version"],
-    }
+    return native_tpcds_metadata(validate_tpcds_scale(scale), len({entry["table"] for entry in files}))
 
 
 __all__ = [

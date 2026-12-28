@@ -27,10 +27,12 @@ from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLES
 from benchbox.validation.bundle import (
     BEARER_TOKEN_RE,
     PRIVATE_LOCAL_PATH_RE,
+    PUBLIC_PLAN_ERROR,
     REDACTED_PLACEHOLDER,
     LocalPathDetector,
     find_public_path_leaks,
     local_path_detector,
+    public_plan_errors,
 )
 
 is_secret_option_key = _platform_options.is_secret_option_key
@@ -515,6 +517,13 @@ class AnonymizationManager:
 
     def anonymize_result_payload(self, payload: dict[str, Any]) -> dict[str, Any]:
         anonymized = self._anonymize_public_value(payload, ())
+        if isinstance(anonymized, dict):
+            _redact_plan_errors(anonymized.get("plans"))
+            rows = anonymized.get("queries")
+            if isinstance(rows, list):
+                for row in rows:
+                    if isinstance(row, dict) and row.get("plan_capture_error"):
+                        row["plan_capture_error"] = PUBLIC_PLAN_ERROR
         platform_block = anonymized.get("platform") if isinstance(anonymized, dict) else None
         tuning_block = platform_block.get("tuning") if isinstance(platform_block, dict) else None
         if isinstance(tuning_block, dict) and isinstance(tuning_block.get("applied"), dict):
@@ -955,11 +964,16 @@ def _redact_plan_text_fields(container: dict[str, Any], detector: LocalPathDetec
             container[key] = detector.redact_value(container[key])
 
 
+def _redact_plan_errors(plans: Any) -> None:
+    if isinstance(plans, dict) and "errors" in plans:
+        plans["errors"] = public_plan_errors(plans["errors"])
+
+
 def anonymize_plans_payload(plans_payload: dict[str, Any], roots: Iterable[str | Path] = ()) -> dict[str, Any]:
     sanitized = copy.deepcopy(plans_payload)
     detector = local_path_detector(roots)
-    if "errors" in sanitized:
-        sanitized["errors"] = detector.redact_value(sanitized["errors"])
+    _redact_plan_errors(sanitized)
+    _redact_plan_errors(sanitized.get("plans"))
     queries = sanitized.get("queries")
     if not isinstance(queries, dict):
         return sanitized
