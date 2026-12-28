@@ -176,6 +176,21 @@ def vector_row_group_layout(rows: int, row_groups: int, dimensions: int) -> dict
     }
 
 
+def vector_table_layouts(parts: Iterable[tuple[int, int | None]], dimensions: int) -> dict[str, dict[str, Any]]:
+    groups: list[int] = []
+    capped = None
+    for rows, count in parts:
+        if count is None:
+            return {}
+        layout = vector_row_group_layout(rows, count, dimensions)
+        if layout:
+            capped = layout
+            groups.extend(layout["row_group_rows"])
+        elif rows:
+            groups.append(rows)
+    return {"vectors": {**capped, "row_group_rows": groups}} if capped else {}
+
+
 @dataclass(frozen=True)
 class PartRequest:
     count: int
@@ -1376,10 +1391,10 @@ class NativeDatagenMixin(DatagenBackendBinding):
         is_organized = config is not None and bool(build_library_layout(config, [table]))
         if not is_organized:
             codec = self.native_parquet_codec() if self.native_table_format() == "parquet" else None
-            if codec is not None:
-                source_metadata = self.native_parquet_table_layouts({table: file}).get(table)
             for index, part in enumerate(file.parts):
-                if index == 1 and source_metadata and source_metadata.get("csv_has_header"):
+                if codec is not None:
+                    source_metadata = self.native_parquet_table_layouts({table: part}).get(table)
+                elif index == 1 and source_metadata and source_metadata.get("csv_has_header"):
                     source_metadata = {**source_metadata, "csv_has_header": False}
                 add_native_file_entry(manifest, table, part, metadata=source_metadata, parquet_codec=codec)
             return

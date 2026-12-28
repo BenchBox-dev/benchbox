@@ -581,11 +581,13 @@ def _resolve_input_layout(s: types.SimpleNamespace, compression_disabled: bool) 
         platform,
         _requested_layout_output(s.table_format_value, s.table_format_compression, s.presort),
     )
-    if layout is not None:
+    if layout is not None and not (s.table_format_value is None and layout.keys() == {"parts"}):
         codec = _organized_codec(s.table_format, _requested_table_compression(s))
         if codec is not None:
             layout["compression"] = s.table_format_compression = codec
-    if s.table_format_value == "vortex" or (s.table_format_value is None and layout is None):
+    elif s.table_format_value is None:
+        s.table_format_compression = None
+    if s.table_format_value == "vortex":
         s.table_format_compression = None
     return layout
 

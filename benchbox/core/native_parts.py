@@ -53,6 +53,8 @@ from benchbox.utils.native_datagen import (
     native_source_metadata,
     parquet_part_name,
     validate_parquet_codec,
+    vector_row_group_layout,
+    vector_table_layouts,
     write_native_tables,
 )
 from benchbox.utils.part_publication import (
@@ -668,6 +670,12 @@ def _manifest_document(
     )
     tables = committed_tables(output_dir, table_format, entries) if table_format else {}
     options = reference["options"]
+    layouts = {}
+    if codec and benchmark == "vector_search":
+        layouts = vector_table_layouts(
+            ((entry["rows"], entry["row_groups"]) for entry in entries if entry["table"] == "vectors"),
+            options["dimensions"],
+        )
     configuration = {"seed": seed} if seed is not None else {}
     if options:
         configuration["options"] = options
@@ -681,6 +689,7 @@ def _manifest_document(
             "row_counts_source": "measured",
             "native_parts": parts,
             **({"parquet_compression": codec} if codec else {}),
+            **({"parquet_table_layouts": layouts} if layouts else {}),
             "part_set": {
                 "parts": parts,
                 "stamps_digest": stamps_digest,
@@ -709,6 +718,9 @@ def _manifest_document(
         )
     if not table_format:
         for entry in entries:
+            metadata = None if codec else native_entry_metadata(benchmark, entry["part"])
+            if entry["table"] in layouts:
+                metadata = vector_row_group_layout(entry["rows"], entry["row_groups"], options["dimensions"])
             add_native_file_entry(
                 manifest,
                 entry["table"],
@@ -720,7 +732,7 @@ def _manifest_document(
                     parquet_writer=entry.get("parquet_writer"),
                     row_groups=entry.get("row_groups"),
                 ),
-                metadata=None if codec else native_entry_metadata(benchmark, entry["part"]),
+                metadata=metadata,
                 parquet_codec=codec,
             )
     return manifest.to_dict()
