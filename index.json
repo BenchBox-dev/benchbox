@@ -50332,7 +50332,9 @@
         "renewals": 0,
         "worker": "parq-source-writers-20261228"
       },
-      "needs": [],
+      "needs": [
+        "native-part-source-writers-20261228"
+      ],
       "priority": "high",
       "status": "active",
       "title": "Write large TPC-DI sources in parts in one native call"
