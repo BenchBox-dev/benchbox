@@ -1784,15 +1784,14 @@ def _build_setup_only_result(
         phases={"setup": {"status": "COMPLETED"}},
         execution_metadata={"mode": "setup_only"},
     )
-    result_obj = _finalize_validation_metadata(result_obj, validation_records)
-    result_obj = _enrich_driver_runtime_metadata(result_obj, adapter=adapter, database_config=database_config)
-    result_obj = _enrich_normalized_runtime_metadata(
+    result_obj = _finalize_lifecycle_result(
         result_obj,
+        validation_records,
         adapter=adapter,
+        database_config=database_config,
         platform_config=platform_config,
+        execution_context=execution_context,
     )
-    if execution_context is not None:
-        result_obj.execution_context = execution_context.model_dump()
     return _attach_datagen_version(
         result_obj,
         benchmark,
@@ -2000,8 +1999,8 @@ def _finalize_lifecycle_result(
     adapter: Any | None,
     database_config: DatabaseConfig | None,
     platform_config: Mapping[str, Any] | None,
-    monitor: PerformanceMonitor | None,
-    resource_monitor: ResourceMonitor | None,
+    monitor: PerformanceMonitor | None = None,
+    resource_monitor: ResourceMonitor | None = None,
     execution_context: ExecutionContext | None,
 ) -> BenchmarkResults:
     if resource_monitor is not None:
@@ -2186,15 +2185,13 @@ def run_benchmark_lifecycle(
         )
 
     load_started_at = datetime.now().astimezone()
-    loads = phases.load or test_type == "load_only"
-    _bind_load_file_layout(adapter, benchmark, options_map, table_format, loads, platform_config)
+    load_only = test_type == "load_only"
+    _bind_load_file_layout(adapter, benchmark, options_map, table_format, phases.load or load_only, platform_config)
 
     def identity_established() -> bool:
         return dataset_identity_established and not _adapter_reused_database(adapter)
 
-    should_run_load_only = test_type == "load_only" or (phases.load and not phases.execute and adapter is not None)
-
-    if should_run_load_only:
+    if load_only or (phases.load and not phases.execute and adapter is not None):
         enter_run_phase("load")
         try:
             with sql_translation_context(strict=strict_translation) as translation_outcomes:
@@ -2227,15 +2224,14 @@ def run_benchmark_lifecycle(
                 )
             raise
         result_obj = _attach_qualification(result_obj, qualification, load_started_at)
-        result_obj = _finalize_validation_metadata(result_obj, validation_records)
-        result_obj = _enrich_driver_runtime_metadata(result_obj, adapter=adapter, database_config=database_config)
-        result_obj = _enrich_normalized_runtime_metadata(
+        result_obj = _finalize_lifecycle_result(
             result_obj,
+            validation_records,
             adapter=adapter,
+            database_config=database_config,
             platform_config=platform_config,
+            execution_context=execution_context,
         )
-        if execution_context is not None:
-            result_obj.execution_context = execution_context.model_dump()
         result_obj = _attach_run_metadata(
             result_obj, benchmark, benchmark_config, translation_outcomes, strict_translation
         )
