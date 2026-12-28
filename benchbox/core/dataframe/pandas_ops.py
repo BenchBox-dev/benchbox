@@ -88,6 +88,28 @@ def ratio(numerator: Any, denominator: Any) -> Any:
     return numerator / denominator
 
 
+def round_half_up(values: Any, decimals: int) -> Any:
+    if not is_decimal(values):
+        return values.round(decimals)
+    if is_lazy_frame(values):
+        return values.map_partitions(round_half_up, decimals)
+    import pandas as pd
+    import pyarrow as pa
+    import pyarrow.compute as pc
+
+    rounded = pc.round(pa.array(values.array), ndigits=decimals, round_mode="half_towards_infinity")
+    return pd.Series(rounded, index=values.index, name=values.name, dtype=values.dtype)
+
+
+def narrow_decimal(values: Any) -> Any:
+    if not is_decimal(values) or values.dtype.pyarrow_dtype.precision <= _SQL_DECIMAL_DIGITS:
+        return values
+    import pandas as pd
+    import pyarrow as pa
+
+    return values.astype(pd.ArrowDtype(pa.decimal256(_SQL_DECIMAL_DIGITS, values.dtype.pyarrow_dtype.scale)))
+
+
 def mean(values: Any) -> Any:
     if not is_decimal(values):
         return values.mean()
