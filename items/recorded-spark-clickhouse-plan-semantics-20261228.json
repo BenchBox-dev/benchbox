@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Replay private Photon Q1 and Q3; use minimal synthetic operator tests. Preserve grouping, aggregate, joins, projection and filters after export/reload. Each semantic mutation changes equality; pure attribute renumbering does not. Ignore footer prose.",
+    "Replay LakeSail SQL TPC-H Q1 through Q22 including Q8, verify table identities, mode, strict intake and reload. Exercise a real ClickHouse no-actions recording: incomplete logical plans must not silently compare identical. Keep compatible complete plans comparable.",
+    "Require representative positive and negative tests, recorded versus live labels, explicit v2/v3 separation, review, CI, merge SHA and remaining evidence gaps. Do not backfill history, change official capture or expose private engine output."
+  ],
+  "description": "Private recordings disclose missed PhotonGroupingAgg, DataFilters and projected fields and unstable Spark attribute IDs. LakeSail Q8 includes an alias ID in a join. A ClickHouse fallback without actions can collapse distinct queries. After #5500, fix demonstrated semantics in a separate PR. Never check in raw workspace data. Stop if a released fingerprint contract, live spend or changed engine command needs a decision.",
+  "links": [
+    "plan-nested-and-cloud-fields-20261228",
+    "plan-shared-parser-engine-identity-20261228"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T13:25:44Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "09a7987fbb7b4122b72e0326c8b03472",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    }
+  ]
+}
