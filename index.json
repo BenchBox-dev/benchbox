@@ -46230,12 +46230,17 @@
       "title": "Keep the loaded database when HNSW settings change or are refused"
     },
     "hnsw-tuning-receipt-says-unverified-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T15:09:32Z",
+        "generation": "c3d832b99f6442febffe3fe14d6117f3",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778"
+      },
       "needs": [
         "vector-search-q5-run-evidence-20261228"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Report verified HNSW settings as verified in the tuning receipt"
     },
     "hold-label-and-batch-e2e-20261106-umbrella": {
