@@ -45531,6 +45531,13 @@
       "status": "done",
       "title": "Resolve soundness gap #5351 with commit-specific evidence"
     },
+    "github-incident-5525": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Resolve the fast-tier duration ceiling alarm #5525"
+    },
     "github-org-transfer-00-decision-and-runbook": {
       "claim": null,
       "needs": [],

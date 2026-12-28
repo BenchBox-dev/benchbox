@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Record the attributable growth and top paths using the current CPU-normalized baseline; isolate measurement error before modifying tests.",
+    "Verify targeted optimizations against focused cases and a new normalized baseline below the unchanged ceiling, or document a separately approved policy change. Link evidence before closure."
+  ],
+  "description": "Response owner: joeharris76. Scheduled fast-duration-baseline-refresh run 52341025805 created this issue with its owner token during the verified alarm step. Determine file growth versus runner or baseline changes. Do not lift the ceiling, remove tests or dilute assertions to silence it.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/issues/5525",
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/52341025805"
+  ],
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T18:08:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b2a0be6b274b46f6991313591512c456",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    }
+  ]
+}
