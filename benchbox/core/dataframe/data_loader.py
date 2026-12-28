@@ -42,6 +42,7 @@ from benchbox.utils.file_format import (
 )
 from benchbox.utils.hive_paths import hive_key_types, hive_partition_keys
 from benchbox.utils.path_utils import get_benchmark_runs_dataframe_path, get_benchmark_runs_datagen_path
+from benchbox.utils.source_files import refuse_repeated_sources
 
 if TYPE_CHECKING:
     from benchbox.core.tpch.schema import Table
@@ -777,6 +778,7 @@ class DataFrameDataLoader:
         source_files = self._filter_source_files_for_benchmark(benchmark, source_files)
         if not source_files:
             raise ValueError("No source data files found")
+        refuse_repeated_sources(source_files)
 
         effective_write_config = _supported_write_layout(write_config or self.write_config)
         self.applied_write_layout = None

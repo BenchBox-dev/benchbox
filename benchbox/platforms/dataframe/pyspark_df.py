@@ -8,6 +8,7 @@ import contextlib
 import io
 import logging
 import os
+import re
 import sys
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
@@ -74,6 +75,10 @@ def _with_aligned_decimals(table: Any) -> Any:
         if any(buffer is not None and buffer.address % field.type.byte_width for buffer in buffers):
             table = table.set_column(index, field, column.take(pa.array(range(len(column)), pa.int64())))
     return table
+
+
+def _spark_path(path: Path) -> str:
+    return re.sub(r"([*?\[\]{}])", r"\\\1", str(path))
 
 
 class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, PySparkExpr]):
@@ -261,7 +266,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         temporal_columns: dict[str, str] | None = None,
         decimal_columns: dict[str, pa.Decimal128Type] | None = None,
     ) -> PySparkLazyDF:
-        path_str = str(path)
+        path_str = _spark_path(path)
 
         reader = self.spark.read.option("delimiter", delimiter).option("header", str(has_header).lower())
 
@@ -292,7 +297,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         return StructType([StructField(name, StringType(), nullable=True) for name in column_names])
 
     def read_parquet(self, path: Path) -> PySparkLazyDF:
-        return self.spark.read.parquet(str(path))
+        return self.spark.read.parquet(_spark_path(path))
 
     def collect(self, df: PySparkLazyDF) -> PySparkDF:
         _ = df.count()
@@ -482,10 +487,6 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
                 text = pc.replace_substring_regex(text, r"\.0+$", "")
                 table = table.set_column(index, field.with_type(pa.string()), text)
 
-        local = self._runs_in_local_mode()
-        if not local and not (PYSPARK_VERSION or "").startswith("3."):
-            return self.spark.createDataFrame(table)
-
         from pyspark.sql.pandas.types import from_arrow_type
 
         schema = StructType(
@@ -494,9 +495,10 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
                 for field in table.schema
             ]
         )
-        if local:
+        if self._runs_in_local_mode():
             return self._read_from_disk(table, schema)
-        return self.spark.createDataFrame(table.to_pylist(), schema=schema)
+        rows = table.to_pylist() if (PYSPARK_VERSION or "").startswith("3.") else table
+        return self.spark.createDataFrame(rows, schema=schema)
 
     def _runs_in_local_mode(self) -> bool:
         return self._master.startswith("local")

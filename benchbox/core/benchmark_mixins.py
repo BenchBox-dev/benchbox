@@ -17,6 +17,7 @@ from benchbox.core.connection import DatabaseConnection
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.duckdb_paths import duckdb_csv_source
 from benchbox.utils.file_format import get_data_extension
+from benchbox.utils.source_files import refuse_repeated_sources
 
 _NO_NULL_SENTINEL = "<<benchbox-no-null>>"
 
@@ -61,6 +62,7 @@ def table_data_files(table_name: str, source: Any) -> list[Path]:
     missing = [path for path in paths if not path.exists()]
     if missing and len(missing) < len(paths):
         raise FileNotFoundError(f"Table '{table_name}' is missing data file {missing[0]}")
+    refuse_repeated_sources({table_name: paths})
     return [] if missing else paths
 
 

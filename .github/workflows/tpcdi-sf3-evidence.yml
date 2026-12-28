@@ -20,38 +20,15 @@ on:
         options: ['3', '5', '10']
   pull_request:
     paths:
-      - '.github/workflows/tpcdi-sf3-evidence.yml'
+      - '.github/actions/tested-base/**'
       - '.github/actions/tpcdi-engine/**'
-      - 'scripts/tpcdi/check_sf3_evidence.py'
-      - 'scripts/tpcdi/check_subscale_result.py'
-      - 'benchbox/core/tpcdi/etl/**'
-      - 'benchbox/core/tpcdi/dataframe/**'
-      - 'benchbox/core/dataframe/window_spec.py'
-      - 'benchbox/platforms/dataframe/expression_family.py'
-      - 'benchbox/platforms/dataframe/unified_frame.py'
-      - 'benchbox/platforms/dataframe/polars_df.py'
-      - 'benchbox/platforms/dataframe/datafusion_df.py'
-      - 'benchbox/platforms/dataframe/datafusion_identifiers.py'
-      - 'benchbox/platforms/dataframe/pandas_df.py'
-      - 'benchbox/platforms/dataframe/pandas_family_etl.py'
-      - 'benchbox/platforms/dataframe/pandas_family_expr.py'
-      - 'benchbox/platforms/dataframe/dask_df.py'
-      - 'benchbox/platforms/dataframe/pyspark_df.py'
-      - 'benchbox/platforms/pyspark/session.py'
-      - 'benchbox/platforms/_spark_helpers.py'
-      - 'benchbox/core/tpcdi/hooks.py'
-      - 'benchbox/platforms/*_tpcdi.py'
-      - 'benchbox/platforms/dataframe/*_tpcdi.py'
-      - 'benchbox/sql_compat/rules/query_adapter/*_tpcdi_rewrites.py'
-      - 'docker/clickhouse/**'
-      - 'docker/postgresql/**'
-      - 'docker/cedardb/**'
-      - 'docker/starrocks/**'
-      - 'docker/doris/**'
-      - 'docker/trino/**'
-      - 'docker/databend/**'
-      - 'benchbox/platforms/databend/**'
-      - 'benchbox/_vendor/sqlglot.json'
+      - '.github/workflows/tpcdi-sf3-evidence.yml'
+      - '_sources/tpc-di/**'
+      - 'benchbox/**'
+      - 'docker/**'
+      - 'scripts/generate_corpus_rule_data.py'
+      - 'scripts/publication/check_tpcdi_digest_acceptance.py'
+      - 'scripts/tpcdi/**'
 
 concurrency:
   group: tpcdi-sf3-evidence-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.scale || '3' }}
@@ -66,7 +43,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      engines: ${{ steps.list.outputs.engines }}
+      engines: ${{ steps.list.outputs.engines || '[]' }}
+    env:
+      ADVISORY: ${{ github.event_name == 'pull_request' && inputs.called != true }}
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -78,19 +57,28 @@ jobs:
         if: github.event_name == 'pull_request'
         uses: ./.github/actions/tested-base
 
+      - name: Check whether the changed paths can select an engine
+        id: screen
+        if: env.ADVISORY == 'true'
+        env:
+          BASE_SHA: ${{ steps.merge-base.outputs.sha }}
+        run: python3 -m scripts.tpcdi.evidence_rules "$BASE_SHA" >> "$GITHUB_OUTPUT"
+
       - name: Set up Python 3.12
+        if: steps.screen.outputs.relevant != 'false'
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
 
       - name: Install uv
+        if: steps.screen.outputs.relevant != 'false'
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
 
       - name: List the engines compared with DuckDB
         id: list
+        if: steps.screen.outputs.relevant != 'false'
         env:
           BASE_SHA: ${{ steps.merge-base.outputs.sha }}
-          ADVISORY: ${{ github.event_name == 'pull_request' && inputs.called != true }}
         run: |
           set -euo pipefail
           uv sync

@@ -45,11 +45,11 @@ from .base.ddl_helpers import translate_schema_with_tpcds_fk_strip
 from .base.external_scan import (
     ExternalScan,
     detect_external_scan,
-    external_table_sources_from_data_source,
     get_benchmark_column_names,
     is_ducklake_dir,
     resolve_external_data_source,
 )
+from .base.local_sources import FILE_FORMATS, TABLE_FOLDER_FORMATS, exact_local_sources
 from .base.sql_execution import execute_sql_query
 
 if TYPE_CHECKING:
@@ -528,8 +528,10 @@ class HardchargerAdapter(PlatformAdapter):
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         start = mono_time()
         source = resolve_external_data_source(benchmark, Path(data_dir), platform_name="hardcharger", adapter=self)
-        table_sources = external_table_sources_from_data_source(
-            source, platform_label="Hardcharger", allow_ducklake=True
+        table_sources = exact_local_sources(
+            source.tables if source else {},
+            platform="hardcharger",
+            formats=FILE_FORMATS | TABLE_FOLDER_FORMATS | {"ducklake"},
         )
         if not table_sources:
             raise RuntimeError(f"No external source files found under {data_dir}")

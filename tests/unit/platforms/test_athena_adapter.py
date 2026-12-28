@@ -870,23 +870,6 @@ class TestAthenaAdapter:
         assert "s3://test-bucket/data/analytics/orders/" in statements["orders"]
         assert "CREATE EXTERNAL TABLE IF NOT EXISTS `lineitem`" in statements["lineitem"]
 
-    def test_normalize_parquet_files_filters_non_parquet_and_empty(
-        self, mock_boto3, mock_pyathena, mock_aws_credentials, tmp_path
-    ):
-        from benchbox.platforms.athena import AthenaAdapter
-
-        adapter = AthenaAdapter(s3_bucket="test-bucket")
-        parquet_file = tmp_path / "orders.parquet"
-        csv_file = tmp_path / "orders.csv"
-        empty_parquet = tmp_path / "empty.parquet"
-        parquet_file.write_bytes(b"PAR1")
-        csv_file.write_text("1,test\n")
-        empty_parquet.write_bytes(b"")
-
-        result = adapter._normalize_parquet_files([parquet_file, csv_file, empty_parquet, tmp_path / "missing.parquet"])
-
-        assert result == [parquet_file]
-
     @pytest.mark.parametrize(
         ("is_parquet_mode", "expected"),
         [

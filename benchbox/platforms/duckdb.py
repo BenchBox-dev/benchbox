@@ -26,6 +26,7 @@ from benchbox.utils.duckdb_extensions import (
     finish_unfinished_result,
 )
 from benchbox.utils.duckdb_lambda import duckdb_query_text
+from benchbox.utils.file_format import detect_data_format
 from benchbox.utils.printing import diagnostic, emit
 
 from .base import DriverIsolationCapability, PlatformAdapter
@@ -34,7 +35,6 @@ from .base.connection_lifecycle import DATABASE_MARKER
 from .base.ddl_helpers import translate_schema_with_tpcds_fk_strip
 from .base.external_scan import (
     detect_external_scan,
-    external_table_sources_from_data_source,
     get_benchmark_column_names,
     resolve_external_data_source,
 )
@@ -243,7 +243,7 @@ def _try_vortex_scan(
     for path in source_paths:
         if path.is_dir():
             vortex_paths.extend(sorted(path.glob("*.vortex")))
-        elif path.suffix.lower() == ".vortex":
+        elif detect_data_format(path) == "vortex":
             vortex_paths.append(path)
     if not vortex_paths:
         return None
@@ -332,11 +332,16 @@ def _create_duckdb_external_views(
     data_dir: Path,
 ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
     from benchbox.platforms.base.data_loading import validate_sql_identifier
+    from benchbox.platforms.base.local_sources import FILE_FORMATS, TABLE_FOLDER_FORMATS, exact_local_sources
 
     start_time = mono_time()
     data_dir = Path(data_dir)
     source = resolve_external_data_source(benchmark, data_dir, platform_name="duckdb", adapter=adapter)
-    table_sources = external_table_sources_from_data_source(source, platform_label="DuckDB")
+    table_sources = exact_local_sources(
+        source.tables if source else {},
+        platform="duckdb",
+        formats=FILE_FORMATS | TABLE_FOLDER_FORMATS | {"vortex"},
+    )
     if not table_sources:
         raise RuntimeError(f"No external source files found under {data_dir}")
     adapter.refuse_to_replace_real_tables(connection, table_sources)

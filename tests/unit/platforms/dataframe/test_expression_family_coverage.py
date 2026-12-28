@@ -100,6 +100,11 @@ class CoverageExpressionAdapter(ExpressionFamilyAdapter[dict, dict, str]):
         return {"df": df, "mapping": mapping}
 
 
+class ConcatenatingAdapter(CoverageExpressionAdapter):
+    def _concat_dataframes(self, dfs: list[dict]) -> dict:
+        return {"parts": dfs}
+
+
 class TestExpressionFamilyCoverage:
     def test_context_when_paths_pyspark_and_datafusion(self):
         adapter = CoverageExpressionAdapter()
@@ -218,11 +223,11 @@ class TestExpressionFamilyCoverage:
         assert profile.query_id == "Q2"
 
     def test_concat_and_coalesce_polars_path(self):
-        adapter = CoverageExpressionAdapter()
+        adapter = ConcatenatingAdapter()
         ctx = adapter.create_context()
 
         out = ctx.concat([{"rows": 1}, {"rows": 2}])
-        assert out.native["rows"] == 1
+        assert out.native["parts"] == [{"rows": 1}, {"rows": 2}]
 
         expr = ctx.coalesce(ctx.col("a"), "b", 1)
         assert isinstance(expr, UnifiedExpr)
@@ -371,31 +376,24 @@ class TestAdapterHelperMethods:
         result = adapter._concat_dataframes([df])
         assert result is df
 
-    def test_concat_dataframes_multiple_warns_returns_first(self):
-        adapter = CoverageExpressionAdapter()
-        df1 = {"rows": 5}
-        df2 = {"rows": 10}
-        result = adapter._concat_dataframes([df1, df2])
-        assert result is df1
-
     def test_load_parquet_files_multi(self, tmp_path):
-        adapter = CoverageExpressionAdapter()
+        adapter = ConcatenatingAdapter()
         f1 = tmp_path / "a.parquet"
         f2 = tmp_path / "b.parquet"
         f1.touch()
         f2.touch()
         result = adapter._load_parquet_files([f1, f2])
 
-        assert result is not None
+        assert [Path(part["path"]) for part in result["parts"]] == [f1, f2]
 
     def test_load_csv_files_multi(self, tmp_path):
-        adapter = CoverageExpressionAdapter()
+        adapter = ConcatenatingAdapter()
         f1 = tmp_path / "a.tbl"
         f2 = tmp_path / "b.tbl"
         f1.write_text("1|2|\n")
         f2.write_text("3|4|\n")
         result = adapter._load_csv_files([f1, f2], delimiter="|", has_header=False, column_names=None)
-        assert result is not None
+        assert [Path(part["path"]) for part in result["parts"]] == [f1, f2]
 
     def test_execute_query_with_collect_branch(self):
 
