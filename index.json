@@ -55844,9 +55844,11 @@
     },
     "published-trino-datafusion-plans-are-wrong-20261224": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "archive-attribution-trusted-checker-20261228"
+      ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Wrong Trino and DataFusion plans are live on benchbox.dev"
     },
     "purge-plaintext-tokens-shell-history-20261023": {
