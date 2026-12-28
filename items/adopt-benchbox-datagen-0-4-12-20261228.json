@@ -11,7 +11,7 @@
   "acceptance_met": [
     "The library pull request is merged with its required checks; text hashes are unchanged."
   ],
-  "context": "Owner decision of 2026-12-28 is on exact-money-nyctaxi-20261227. This is a 0.6.1 gate. Tell the release session and PARQ before the version bump, because both use the generator pin.\n\nGenerator source + version: https://github.com/BenchBox-dev/benchbox-datagen/pull/126 at 227cd77045; draft, independent source SHIP, not published. Partition values for money now show fixed two decimals even for CSV, whose file contents are unchanged. Freeze exactly the verified merged tree before tagging. Prepare the library in parallel with #5506; the adoption PR still follows #5506.\n\nMerged BenchBox-dev/benchbox-datagen#126 at 7457ee06ce3054cb2a15f5b45396cb3b7ada2ebf after independent SHIP, hosted SHIP 52316297618, required Rust/Python/MSRV/licensing checks and TPC-DI goldens. The reviewed tree 3d54b1c63400e11b6cc098bfee06d52c092dda0f and squash tree match. Text bytes matched in 392 cases, 26 decimal(10,2) fields across three tables. Verified remote v0.5.0 resolves to this commit without #125. Publication, install, scale/performance and BenchBox adoption are separate open gates.",
+  "context": "Owner decision of 2026-12-28 is on exact-money-nyctaxi-20261227. This is a 0.6.1 gate. Tell the release session and PARQ before the version bump, because both use the generator pin.\n\nGenerator source + version: https://github.com/BenchBox-dev/benchbox-datagen/pull/126 at 227cd77045; draft, independent source SHIP, not published. Partition values for money now show fixed two decimals even for CSV, whose file contents are unchanged. Freeze exactly the verified merged tree before tagging. Prepare the library in parallel with #5506; the adoption PR still follows #5506.\n\nMerged BenchBox-dev/benchbox-datagen#126 at 7457ee06ce3054cb2a15f5b45396cb3b7ada2ebf after independent SHIP, hosted SHIP 52316297618, required Rust/Python/MSRV/licensing checks and TPC-DI goldens. The reviewed tree 3d54b1c63400e11b6cc098bfee06d52c092dda0f and squash tree match. Text bytes matched in 392 cases, 26 decimal(10,2) fields across three tables. Verified remote v0.5.0 resolves to this commit without #125. Publication, install, scale/performance and BenchBox adoption are separate open gates.\n\nPyPI publication confirmed: run 52322722155 job 161833752387 passed on v0.5.0; PyPI version endpoint lists eight wheels plus sdist, not yanked. Installed-wheel acceptance still awaits #5506.",
   "decisions": [
     {
       "actor": "native-datagen-money",
@@ -96,6 +96,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ca92d19e9faf4df5b6aae6739f7529ef",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T16:10:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0f7932fd9ed44290b173a1c8d3ff777a",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
