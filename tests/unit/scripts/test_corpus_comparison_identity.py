@@ -76,9 +76,9 @@ def test_unrecorded_versions_are_one_identity_per_variant(identities) -> None:
 def test_versions_of_one_platform_do_not_count_toward_the_cohort_minimum(validator) -> None:
     cohorts = validator.cohort_platforms(validator.discover_bundles(BUNDLES))
 
-    assert {"bigquery", "databricks", "duckdb", "snowflake"} <= cohorts[("ssb", "10.0")]
+    assert {"bigquery", "databricks", "duckdb", "snowflake"} <= cohorts[("tpcds", "10.0")]
     assert all(not re.search(r" v\d", member) for members in cohorts.values() for member in members)
-    assert len(cohorts[("ssb", "10.0")]) >= MINIMUM_PLATFORMS
+    assert len(cohorts[("tpcds", "10.0")]) >= MINIMUM_PLATFORMS
 
 
 def test_no_code_path_reads_a_folder_name_to_decide_identity() -> None:
