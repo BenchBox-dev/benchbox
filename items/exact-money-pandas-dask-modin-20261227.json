@@ -29,6 +29,16 @@
       "text": "Averages and ratios of money: \"Add up exactly, then divide once, as DuckDB does\"."
     }
   ],
+  "deferrals": [
+    {
+      "created_at": "2026-12-28T02:25:32Z",
+      "from_item": "exact-money-pandas-dask-modin-20261227",
+      "id": 1,
+      "reason": "Not caused by exact decimals: develop has the same profile. It needs its own design, for example computing the grouped sales before the window steps.",
+      "resolution": "open",
+      "summary": "Dask TPC-DS Q47 and Q57 spend minutes in Dask query planning at SF 0.01, on develop too"
+    }
+  ],
   "description": "## Rule from the owner\nMoney is exact on every platform and in every benchmark. Stored amounts, sums, differences and products stay exact decimals. Averages and ratios add up exactly and divide once, as DuckDB does.\n\n## Problem\npandas and Modin read text money as float64, and Dask gets doubles from the shared loader. Native Parquet decimals fail or round on pandas: 3 of 22 TPC-H and 23 of 103 TPC-DS queries at SF 0.01.\n\n## Outcome\nAll three load and calculate money as exact decimals from text and native Parquet.\n\n## Change\n- Load money as 256-bit decimals, wide enough for the products the queries use.\n- Calculate averages and ratios once from exact totals. Replace float literals beside money. Give running totals an exact helper (TPC-DS 51).\n- Fix the null handling in TPC-DS 78, 93 and 99, which fail on native Parquet whatever the money type.\n- Reuse the helpers in `feat/dataframe-native-parquet-decimal` (decimal_ops.py). Remove the pandas refusal.\n\n## Decision gates\n- Never cast money to a float. If a query is slow when exact, record the cost and keep it exact.\n- If Dask or Modin cannot pass a benchmark, refuse that benchmark there and record why.\n\n## Verification rubric\nPass: exact equality with DuckDB decimals for sums, differences and products. Fail: any float column holds money, or a query is dropped to pass.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
   "sessions": [
     {
@@ -77,6 +87,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fbfb67230bc34c2485ac5fd8a500bd3d",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T02:25:32Z",
+      "client": "omp-coding-agent",
+      "op": "defer",
+      "op_id": "af5e2aef1b38b34a21becd8c39f63d4f",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
