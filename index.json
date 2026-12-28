@@ -64692,6 +64692,16 @@
       "status": "done",
       "title": "Fork: past the rewrite limits, an omitted join on an empty table must not make a query raise"
     },
+    "sqlglot-decorrelation-four-filter-growth-20261228": {
+      "claim": null,
+      "needs": [
+        "sqlglot-decorrelation-same-key-error-domain-20261228",
+        "sqlglot-decorrelation-small-mixed-keys-20261228"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Bound four-filter SQL growth without changing evaluation domains or engine support"
+    },
     "sqlglot-decorrelation-nontermination-20261224": {
       "claim": null,
       "needs": [],

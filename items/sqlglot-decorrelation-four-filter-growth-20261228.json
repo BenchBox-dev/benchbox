@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Measure SQL size and bounded attempts for 3, 4, 5 and 8 same-key siblings with differing local filters on the review fixture. Four should be of the same order as the neighbors; retain normal engine support and no new residual scalar correlations. Recheck NULLs, casts, empty joins and large nested inputs.",
+    "Run original versus candidate on DuckDB with optimizer both ways for implicit conversions in each direction and rejected rows, overflow, different sources and comparison predicates. Verify DataFusion <= and JOIN ON execution, not just SQL shape. No regressions in rows, exceptions or engine support.",
+    "Keep the fixed-seed, admitted TPC-DI, attempt-count, engine and translation comparison gates. Do not relax thresholds, suppress errors or accept digest changes. Report measurements and secure owner approval before any additional release."
+  ],
+  "context": "Moved out of .10 by owner choice 2026-12-28. SELECT o.k FROM o WHERE o.f = 1 AND repeated o.vN < (SELECT MAX(t.v) FROM t WHERE t.k = o.k AND t.f = N). The proportional trial matched all 5,000 seeds and 3,274 comparator outcomes, but forcing the compact fallback exposed 27 conversion or overflow regressions among 4,623 small randomized cases. Do not claim those occurred on four filters: the forced trial used three.",
+  "description": "The four-sibling case still reaches about 606 KB versus 13.6 KB for three and 1.7 KB for five. Meet the original size goal after correcting both key-domain issues. Reject the prototype forcing the existing fallback earlier. Consider sharing identical filtered key relations, or using known types only if independently justified. Obtain owner approval for a new interface or any shipped SQL change. No hard cap returning a partially rewritten tree and no new release authorized.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-sqlglot/pull/302"
+  ],
+  "sessions": [
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-28T01:06:32Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "093f6ad7aee6498a891965ce2fe5b8c0",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    }
+  ]
+}
