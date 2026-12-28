@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "The two CLI routes agree on supported formats, codec conflicts and actionable refusals; omitted format still writes native text. Explicit requests for unsupported CSV/JSON name the native alternative and create nothing.",
+    "Record help and migration guidance, including FlightData below versus at/above 0.1 and NYC Taxi, first-only tables and verification. No change to the native text dialect, unsupported timeouts or downloaded source acquisition."
+  ],
+  "description": "Use existing request resolution for both commands. Ordinary Delta and Iceberg should not require a worker selection. Reject unsupported explicit CSV or JSON without writing instead of warning and substituting another format. Gate: preserve native default text, coordination-only layouts, FlightData source identity and applicable platform restrictions. Do not add a converter, format registry or scheduler.\n\nGuardrails: preflighted linked worktree; reuse native writer and existing checks. No live cloud, spending, release, unowned file changes, skipped gates or relaxed budgets. Use locked entrypoints and private test outputs; clean only owned artifacts. Required CI and hosted review on the final head, user-facing changes noted in changelog.d, merge to develop before closing.",
+  "links": [
+    "benchbox/cli/commands/datagen.py",
+    "benchbox/cli/datagen_parts.py",
+    "docs/operations/part-set-datagen.md"
+  ],
+  "sessions": [
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T03:29:04Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "bcfce0711d4f4232935119edce1362f6",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    }
+  ]
+}

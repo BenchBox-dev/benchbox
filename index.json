@@ -50220,6 +50220,15 @@
       "status": "done",
       "title": "Preserve selected tables through native Parquet conversion"
     },
+    "native-part-cli-formats-20261228": {
+      "claim": null,
+      "needs": [
+        "datagen-part-set-extensions-decision-20261220"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Make explicit datagen formats consistent with the generation phase of run"
+    },
     "native-part-contract-compatibility-20261228": {
       "claim": null,
       "needs": [
