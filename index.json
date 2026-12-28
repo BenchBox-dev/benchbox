@@ -69219,15 +69219,10 @@
       "title": "Results checks accept an always-empty query and an all-zero validator (found in the TPC-DI review)"
     },
     "tpcdi-copy-guard-races-with-parallel-tests-20261226": {
-      "claim": {
-        "expires_at": "2026-12-29T00:50:32Z",
-        "generation": "569b20df77ea4ab08b0f532ebe273489",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Stop the TPC-DI copy guard failing when a parallel test removes a file"
     },
     "tpcdi-correct-stale-claims-and-surfaces-20261121": {
