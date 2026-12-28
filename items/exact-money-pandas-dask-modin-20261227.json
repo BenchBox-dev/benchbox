@@ -8,7 +8,7 @@
     "TPC-H time at SF 0.1 before and after is recorded here.",
     "Pull request merged with required CI, hosted review and a changelog fragment."
   ],
-  "context": "Measured 2026-12-27: 256-bit decimals leave 3 TPC-H differences (query 1 averages, query 8 precision, query 14 float literal) and 23 TPC-DS. One million rows: 32 to 56 ms for a query 1 shape. 256-bit was needed because products pass 38 digits.\n\nMeasured against DuckDB with the strict decimal check: pandas TPC-H 22 of 22, TPC-DS 103 of 103, TPC-H Skew 22 and NYC Taxi 25 with no difference. Dask from Parquet: TPC-DS Q14, 18, 28 and 53 fixed and equal; Q47 did not finish in 900 s and is being compared with develop. Modin is not run yet.",
+  "context": "Measured 2026-12-27: 256-bit decimals leave 3 TPC-H differences (query 1 averages, query 8 precision, query 14 float literal) and 23 TPC-DS. One million rows: 32 to 56 ms for a query 1 shape. 256-bit was needed because products pass 38 digits.\n\nMeasured against DuckDB with the strict decimal check: pandas TPC-H 22 of 22, TPC-DS 103 of 103, TPC-H Skew 22 and NYC Taxi 25 with no difference. Dask from Parquet: TPC-DS Q14, 18, 28 and 53 fixed and equal; Q47 did not finish in 900 s and is being compared with develop. Modin is not run yet.\n\nQ47 and Q57 on Dask are not a regression: on 2026-12-28 develop and this change both passed the 120 s limit on Q47 at SF 0.01 with the same profile. The time is spent in Dask expression planning (dask/_expr.py _substitute and dask/tokenize.py), not in decimal arithmetic.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -69,6 +69,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "115d98b61c2d53ff0763025a72297018",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T02:23:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fbfb67230bc34c2485ac5fd8a500bd3d",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
