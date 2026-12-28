@@ -59141,10 +59141,10 @@
     },
     "result-identity-includes-table-mode-20261226": {
       "claim": {
-        "expires_at": "2026-12-28T05:03:31Z",
-        "generation": "925c193c00bb4f9cb4355dd8ef62598a",
-        "renewals": 1,
-        "worker": "external-tables-identity"
+        "expires_at": "2026-12-29T04:11:26Z",
+        "generation": "f560362c280045ec859f1f27d008ebe9",
+        "renewals": 0,
+        "worker": "parq-five-part-delivery"
       },
       "needs": [],
       "priority": "medium",
