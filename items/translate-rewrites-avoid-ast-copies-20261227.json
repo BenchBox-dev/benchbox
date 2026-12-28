@@ -4,6 +4,7 @@
     "A test shows a caller-supplied tree is not changed.",
     "Before and after timings on the same input are in the PR."
   ],
+  "closing_note": "BenchBox #5451 merged at e7d2ba052a2f. On 22 Doris TPC-H translations, CPU fell from 89.7 ms to 30.8 ms. Copy isolation and explicit options covered, recorded translations unchanged. Cloud preflight, review SHIP 52198382818, CI 52198382860 and TPC-DI SF3 52198382761 on 052f010027 passed; only Trino required a retry after a container download reset. Normal make pr-arm succeeded. Later QuestDB branch will exercise the combined live proof.",
   "context": "2026-12-27: PR #5451 is a draft, held until 0.6.1 is tagged. 22 TPC-H queries for Doris with nine rewrites: 89.7 ms to 30.8 ms. All recorded SQL is identical.\n\n2026-12-27: #5451 is open, hosted SHIP on 87aaffda287f and CI passed. Not armed: release coordinator deferred performance changes until the 0.6.1 release commit is cut. Recheck the exact head before arming.",
   "decisions": [
     {
@@ -82,6 +83,15 @@
       "generation": "93dbc826f99f4baca441d7eb8cdb34dd",
       "op": "take",
       "op_id": "d91ae446b78547bf8d4c067b197b1267",
+      "session_id": "6c4c915fc9da4ad6a7a514f6792341b8"
+    },
+    {
+      "actor": "sqlglot-review-closeout",
+      "at": "2026-12-28T02:18:10Z",
+      "client": "omp-coding-agent",
+      "generation": "93dbc826f99f4baca441d7eb8cdb34dd",
+      "op": "finish",
+      "op_id": "3c670a856b6e47d48c21dd60bd90cf89",
       "session_id": "6c4c915fc9da4ad6a7a514f6792341b8"
     }
   ]
