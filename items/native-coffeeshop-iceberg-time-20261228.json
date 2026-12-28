@@ -3,6 +3,7 @@
     "A new ordinary Iceberg table and existing organized and multipart profiles preserve typed time-of-day, nulls and exact values. A legacy converted fixture reads with unchanged bytes; its explicit migration preserves values and leaves a recoverable original.",
     "Typed Delta fails before output and names supported alternatives. No changes to unrelated ordinary outputs or the legacy converted Delta path. Document the schema change and reuse rule."
   ],
+  "context": "38697dc410 selects native typed Iceberg, keeps ordinary Delta conversion and typed Delta refusal. Exercised an actual legacy conversion, old-member hash preservation and exact time readback against regeneration in another directory. 186 focused checks before enhancing the legacy fixture, 11 affected cases, Ruff, format and policy green after. Awaiting hosted review.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -61,6 +62,14 @@
       "generation": "b3db94cc305c4941a68c970ceb923245",
       "op": "take",
       "op_id": "fe6b253597974f9c84ff57cd3406423f",
+      "session_id": "326c9e741dea4d489fab0e3d2289e553"
+    },
+    {
+      "actor": "parq-coffeeshop-time-20261228",
+      "at": "2026-12-28T12:11:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c9a209f1012f44d5a61fb68ffdcf4788",
       "session_id": "326c9e741dea4d489fab0e3d2289e553"
     }
   ]
