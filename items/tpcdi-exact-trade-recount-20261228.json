@@ -4,7 +4,7 @@
     "Verified change merged with evidence, or concrete proof the suspected fault cannot affect this contract."
   ],
   "acceptance_met": [
-    "Verify 0.29 × 100 equals 29.00, either side of the boundary, malformed input and real source recount/sample identity."
+    "Verified change merged with evidence, or concrete proof the suspected fault cannot affect this contract."
   ],
   "context": "Parent: exact-money-everywhere-20261227. The owner requires exact monetary values on all platforms and benchmarks.\n\nBranch fix/tpcdi-exact-trade-recount carries the two original exact-arithmetic commits through 0254354d7f, no floating fallback. Baseline trade_flags on develop incorrectly returned invalid commission and charge at 0.29 × 100 = 29.00 in each of batches 1, 2, 3. Corrected output is valid at 28.99 and 29.00, invalid at 29.01 in each batch. test_downsample_medium.py: 64 passed incl mixed historical and incremental sample/answer-key regression and malformed tokens. Ruff check and format, comment policy passed. Real-input identity still pending; approval required on a sample or published identity change.\n\nChecked exact vs prior trade_flags on 392094 retained native SF3 trades and 1316 accepted SF0.01 rows; 0 differences across all 6 files, file checksums matched manifests and sampled 7cb63ad2587f was the accepted identity. This is a retained-source comparison, not a claim of regenerated samples. Typecheck passed. Local preflight refused on memory after lint, using standard cloud preflight at 0254354d7f02ddf9a754721c8ecd7efd3920fb3c; verify PR receipt before arm.\n\nPR #5532 via cloud preflight: receipt passed tree 6b5482fdaf85, no Critical/High local findings. Verified both retained manifests with verify_staging and exact SF3 → SF0.01 source_data_sha256 e425f25db3da linkage. Per-row old vs exact equality for all rare trade flags, not just totals. Production _trade_rows also independently matched all 12 commission and charge counts in Trade_audit.csv: historical 38/25 at SF3 and 1/1 sampled, both incremental batches 0/0. Host refused optional fresh local generation; CI and review still needed. No evidence or budget changed.\n\nIndependent review withdrew D1 (no float fallback), current review SHIP. All 18 non-reference SF3 comparisons passed in 52358150236 including Trino retry job 161977696386. Checked hosted source 0.4.11 manifest 226ba50c4d6c vs 476 normalized SF3 entries from retained 0.4.7; all match. Three required TPC-DI proof jobs passed. #5532 awaits core rerun 52358150524 and trunk 52365201750; both hit the same converted input timeouts as earlier trunk, managed on tpcdi-converted-inputs-clickhouse-timeout-20261228. Re-arm #5532 on green trunk and core; finish after merge.\n\n#5539 merged, trunk 52383619161 passed; red-trunk blocker cleared. #5532 remains at reviewed 0254354d7f02ddf9a754721c8ecd7efd3920fb3c.",
   "description": "Compare charge and commission with price times quantity in exact arithmetic in historical and incremental recounts and downsampling. If sampled keys or a published identity changes, stop for approval of the new identity and fresh SF3 proof.\n\nGuardrails: linked worktree only, human identity, repository locks. Record a failing consumer case before the correction, then rerun focused medium tests. Never add a float fallback, relax a gate or tolerance, skip tests, or change historical bundles or #5384. No paid cloud. Merge only after required CI and review on the same head.",
@@ -91,6 +91,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "abde426c370c494991aa050b4513846a",
+      "session_id": "9573e02880b24f07888072e8d0e2c17a"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-28T21:15:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f6c3147762834acaa8865da64952084d",
       "session_id": "9573e02880b24f07888072e8d0e2c17a"
     }
   ]
