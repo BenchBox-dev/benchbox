@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Reproduce using identical engine, schema, optimizer settings and data with five filters reading the same keys but different local conditions. Include a text inner key abc excluded by some filters, a HUGEINT SUM overflow on a rejected key and CASE/COALESCE. Use the original as reference, not just one rewrite. Check both optimizer modes and record all error outcomes.",
+    "Protect different-key, NULL, rejected rows, empty INNER/ANTI join, explicit cast, nonempty, and normal typed inputs; compare exact rows, exceptions, residual correlations and DataFusion planning for <= and JOIN ON. No masking of exceptions even if an allowlist accepts the syntax.",
+    "Run #266 locality and #281 termination tests, real engine suite, fixed-seed comparison with at least 4,000 finishing queries, and shipped TPC-DI and translation outputs. Keep changed cases distinct from errors and timeouts. Get owner decision on output differences, interface changes or release."
+  ],
+  "context": "Owner explicitly chose ship-proven for .10 and separate tracking on 2026-12-28. Independent DuckDB 2.0.1 review found errors in five-filter fixtures. Example: compare t.k (text) to o.k (int), using MIN(t.v) WHERE t.f=0, COUNT(t.v) WHERE t.f<>1 and COUNT(*) WHERE t.f<>2 and more siblings. Different issue from sqlglot-decorrelation-small-mixed-keys-20261228. No affected shipped query known. Reconfirm main versus .9 before attributing introduction.",
+  "description": "Different local predicates, implicit text-to-integer conversion or SUM overflow can cause the five-sibling bounded path to raise even if the original query succeeds. _needs_filter_copies only compares outer references and sources; _may_raise does not establish type safety. Preserve the exact evaluated domain or decline when it cannot be proved safe. Do not raise resource budgets, drop unrelated filters, or change SQL by text replacement. Stop on any changed shipped output or compatibility loss; no new release authorized.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-sqlglot/pull/299",
+    "https://github.com/BenchBox-dev/benchbox-sqlglot/pull/302"
+  ],
+  "sessions": [
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-28T01:06:26Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "af41eaaf57b34baea58880a394fb4489",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    }
+  ]
+}

@@ -64699,6 +64699,13 @@
       "status": "done",
       "title": "SQLGlot fork: make scalar-subquery decorrelation finish on every query"
     },
+    "sqlglot-decorrelation-same-key-error-domain-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Keep implicit conversions and overflow inside the original five-filter evaluation domain"
+    },
     "sqlglot-decorrelation-small-mixed-keys-20261228": {
       "claim": null,
       "needs": [],
