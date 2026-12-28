@@ -9,6 +9,17 @@
     "The adoption pull request is merged with required CI and hosted review, and TPC-DI identities are confirmed."
   ],
   "context": "Owner decision of 2026-12-28 is on exact-money-nyctaxi-20261227. This is a 0.6.1 gate. Tell the release session and PARQ before the version bump, because both use the generator pin.",
+  "decisions": [
+    {
+      "actor": "native-datagen-money",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T13:55:34Z",
+      "session": "a46397d59fb74119bc66378509f829a5",
+      "source": "Owner dialog answers in the native data generation session, 2026-12-28 about 13:55 UTC, question 3",
+      "text": "Release the generator as 0.5.0, not 0.4.12: its rules forbid changing existing output in a patch release. Replaces the version in decision 2 of exact-money-nyctaxi-20261227; the rest of that decision stands. BenchBox dependency range changes too."
+    }
+  ],
   "description": "## Problem\nbenchbox-datagen 0.4.11 writes 26 NYC Taxi amounts as double in Parquet, Delta and Iceberg. Until that changes, BenchBox refuses sorted or partitioned synthetic NYC Taxi data.\n\n## Outcome\n0.5.0 writes them as decimal(10,2). BenchBox 0.6.1 uses it, and every NYC Taxi layout works again with exact money.\n\n## Change\n- Library: merge fix/nyctaxi-decimal-money, then release 0.5.0 with that repository's own release process. It also carries #123.\n- BenchBox: adopt 0.5.0, put nyctaxi back in DIRECT_PARQUET_BENCHMARKS and remove the refusal and its changelog entry.\n\n## Decision gates\n- Release only if text output is byte-identical to 0.4.11 for every benchmark, or the difference is explained and approved.\n- 0.5.0 must meet the approved speed and memory limits. The three misses accepted for 0.4.11 do not carry over. If a limit is missed, stop and ask.\n- One full hosted run on the released wheel. Do not repeat it until a faster machine passes.\n\n## Verification rubric\nPass: real sorted files from the released wheel hold decimals and match DuckDB to the cent. Fail: the check runs on a local build only.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier.\n- Never raise a limit or tolerance, and never skip, xfail or loosen a test to pass. Never bypass the heavy-work lock or a memory or disk floor. No live cloud spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- Arm only when required CI and the hosted review pass on the exact head.\n\nThe ID still says 0-4-12; the version is 0.5.0 (decision 1). Freeze the release commit first and tell session 1420, so its native-file-parts work does not enter the release.",
   "sessions": [
     {
@@ -25,6 +36,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ad6a7ee877ab47a1ba66453fd5aef983",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:55:34Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b702a1ee73b54d8190227a3d48146b38",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
