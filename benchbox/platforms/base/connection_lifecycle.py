@@ -168,6 +168,19 @@ class ConnectionLifecycleMixin:
                 vars(self).setdefault("_configured_target", {}).setdefault(key, getattr(self, key))
                 setattr(self, key, override)
 
+    def _check_managed_database(self, **connection_config: Any) -> None:
+        tables_exist = self.check_benchmark_tables_exist(**connection_config)
+        if tables_exist is False:
+            self.log_verbose("Managed database cannot be safely reused - treating as fresh database")
+            self._check_pending_load()
+            self._clear_stale_refresh_marker(**connection_config)
+            self.database_was_reused = False
+            return
+        if tables_exist is True:
+            self.log_verbose("Managed database has required benchmark tables")
+            self._require_unrefreshed_managed_database(**connection_config)
+        self.database_was_reused = True
+
     def handle_existing_database(self, **connection_config) -> None:
         self._adopt_connection_target(connection_config)
         self.log_operation_start("Database validation", "Checking existing database compatibility")
@@ -178,17 +191,7 @@ class ConnectionLifecycleMixin:
 
         if getattr(self, "skip_database_management", False):
             self.log_verbose("Database management skipped (managed cloud database)")
-            tables_exist = self.check_benchmark_tables_exist(**connection_config)
-            if tables_exist is False:
-                self.log_verbose("Managed database cannot be safely reused - treating as fresh database")
-                self._check_pending_load()
-                self._clear_stale_refresh_marker(**connection_config)
-                self.database_was_reused = False
-                return
-            if tables_exist is True:
-                self.log_verbose("Managed database has required benchmark tables")
-                self._require_unrefreshed_managed_database(**connection_config)
-            self.database_was_reused = True
+            self._check_managed_database(**connection_config)
             return
 
         if getattr(self, "_validating_database", False) or getattr(self, "_existing_db_decided", False):

@@ -1,4 +1,5 @@
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -113,6 +114,22 @@ def test_copy_into_from_uc_volume(adapter):
     assert "INSERT INTO" not in sqls
     assert stats["lineitem"] == 42
     assert stats["orders"] == 42
+
+
+@pytest.mark.parametrize(
+    "root", ["s3://bucket/data", "gs://bucket/data", "abfss://fs@account.dfs.core.windows.net/data"]
+)
+@pytest.mark.parametrize("names", [["orders.tbl"], ["orders.tbl.1", "orders.tbl.2"]])
+def test_listed_remote_files_are_not_redirected_to_a_uc_volume(adapter, root, names, tmp_path):
+    sources = [f"{root}/{name}" for name in names]
+    connection = DummyConnection()
+    benchmark = SimpleNamespace(tables={"orders": sources})
+    with patch.object(adapter, "_ensure_uc_volume_exists") as ensure_volume:
+        adapter.load_data(benchmark, connection, tmp_path)
+
+    ensure_volume.assert_not_called()
+    copies = [sql for sql in connection.cursor_obj.executed if sql.startswith("COPY INTO")]
+    assert [sql.split("'")[1] for sql in copies] == sources
 
 
 def test_copy_into_requires_staging(adapter):

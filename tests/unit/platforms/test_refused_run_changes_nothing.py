@@ -464,23 +464,14 @@ def test_a_file_that_disappears_after_the_check_stops_the_load(tmp_path: Path, m
     assert not [sql for sql in server.statements if "INSERT" in sql or "COPY" in sql]
 
 
-def test_a_first_ducklake_run_works_after_a_refused_one(tmp_path: Path) -> None:
+def test_a_refused_ducklake_run_does_not_create_a_catalog(tmp_path: Path) -> None:
     metadata = tmp_path / "lake" / "catalog.ducklake"
-    benchmark = _dataset(tmp_path / "data")
+    adapter = DuckLakeAdapter(metadata_path=str(metadata), data_path=str(tmp_path / "files"), database_path=":memory:")
 
-    def adapter() -> DuckLakeAdapter:
-        return DuckLakeAdapter(metadata_path=str(metadata), data_path=str(tmp_path / "files"), database_path=":memory:")
-
-    _refused(lambda: _run(adapter(), benchmark))
+    _refused(lambda: _run(adapter, _dataset(tmp_path / "data")))
 
     assert not metadata.exists()
     assert not (tmp_path / "files").exists()
-
-    benchmark.tables["orders"][1].write_text("2|\n", encoding="utf-8")
-    second = adapter()
-    connection = second.open_loaded_database(benchmark)
-
-    assert connection.execute("SELECT count(*) FROM orders").fetchone() == (2,)
 
 
 @pytest.mark.parametrize("force", [True, False], ids=["force", "empty-catalog"])

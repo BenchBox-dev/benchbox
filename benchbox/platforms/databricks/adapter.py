@@ -37,6 +37,7 @@ from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.upload_validation import UploadValidationEngine
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES, DATABASE_MARKER
+from benchbox.platforms.base.data_loading import escape_sql_string_literal
 from benchbox.platforms.base.dataset_upload import require_native_sources
 from benchbox.platforms.base.remote_work import StartedRemoteWork, cancel_cursor_query
 from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata, with_canonical_compute
@@ -1961,11 +1962,13 @@ class DatabricksAdapter(PlatformAdapter):
             self._require_upload_files(source.tables, self._resolve_stage_root(data_dir))
         return source
 
-    def _require_upload_files(self, data_files: dict, stage_root: str) -> None:
-        if not stage_root.startswith("dbfs:/Volumes/"):
-            return
+    def _require_upload_files(self, data_files: dict, stage_root: str) -> bool:
         listed = {table: self._normalize_table_file_inputs(files) for table, files in data_files.items()}
-        if any(Path(path).exists() for paths in listed.values() for path in paths if not is_cloud_path(path)):
+        if all(self._is_cloud_uri(str(path)) for paths in listed.values() for path in paths):
+            return False
+        if stage_root.startswith("dbfs:/Volumes/") and any(
+            Path(path).exists() for paths in listed.values() for path in paths if not is_cloud_path(path)
+        ):
             for table, paths in listed.items():
                 require_native_sources(
                     table,
@@ -1974,6 +1977,7 @@ class DatabricksAdapter(PlatformAdapter):
                     loads_cloud_files=False,
                     remedy="List only cloud files, or only local files, for the whole dataset.",
                 )
+        return True
 
     def _maybe_upload_to_uc_volume(self, data_files: dict, stage_root: str, data_dir: Path, connection: Any) -> dict:
         from benchbox.utils.cloud_storage import DatabricksPath
@@ -1988,7 +1992,8 @@ class DatabricksAdapter(PlatformAdapter):
             return len(parts) >= 5
 
         if data_is_local and stage_root.startswith("dbfs:/Volumes/") and _is_complete_uc_volume_path(stage_root):
-            self._require_upload_files(data_files, stage_root)
+            if not self._require_upload_files(data_files, stage_root):
+                return data_files
             self.log_verbose(f"Uploading local data to UC Volume: {stage_root}")
             self._ensure_uc_volume_exists(stage_root, connection)
             force_upload = getattr(self, "force_upload", False)
@@ -2023,7 +2028,7 @@ class DatabricksAdapter(PlatformAdapter):
                 wildcard = self._detect_manifest_wildcard([self._path_name(path_like) for path_like in file_path])
                 if wildcard:
                     first_path = str(file_path[0])
-                    if first_path.startswith("dbfs:/Volumes/"):
+                    if self._is_cloud_uri(first_path):
                         file_uri = f"{first_path.rsplit('/', 1)[0]}/{wildcard}"
                     else:
                         file_uri = f"{stage_root}/{wildcard}"
@@ -2046,13 +2051,8 @@ class DatabricksAdapter(PlatformAdapter):
                 )
                 return file_uri, filename, delimiter
 
-        if isinstance(file_path, str) and file_path.startswith("dbfs:/Volumes/"):
-            file_uri = file_path
-            uri_path = file_path.replace("dbfs:", "")
-            filename = uri_path.split("/")[-1]
-        else:
-            filename = self._path_name(file_path)
-            file_uri = f"{stage_root}/{filename}"
+        filename = self._path_name(file_path)
+        file_uri = str(file_path) if self._is_cloud_uri(str(file_path)) else f"{stage_root}/{filename}"
 
         filename_for_format = filename.replace(".*", "")
         dialect_path = Path(filename_for_format)
@@ -2065,7 +2065,7 @@ class DatabricksAdapter(PlatformAdapter):
             sources = []
             for entry in entries:
                 entry_str = str(entry)
-                if entry_str.startswith("dbfs:/") or self._is_cloud_uri(entry_str):
+                if self._is_cloud_uri(entry_str):
                     sources.append(entry_str)
                 else:
                     sources.append(f"{stage_root}/{self._path_name(entry)}")
@@ -2082,7 +2082,7 @@ class DatabricksAdapter(PlatformAdapter):
             entry_str = str(entry)
             if "*" in entry_str:
                 continue
-            if entry_str.startswith("dbfs:/Volumes/"):
+            if self._is_cloud_uri(entry_str):
                 sources.append(entry_str)
             else:
                 sources.append(f"{stage_root}/{self._path_name(entry)}")
@@ -2095,12 +2095,7 @@ class DatabricksAdapter(PlatformAdapter):
         return sources
 
     def _resolve_csv_delimiter(self, data_source: Any, table_name: str, file_path: Path, benchmark: Any | None) -> str:
-        from benchbox.platforms.base.data_loading import NO_BENCHMARK, DataSource, resolve_csv_dialect
-
-        dialect_source = data_source or DataSource(source_type="databricks_copy_into", tables={})
-        return resolve_csv_dialect(
-            dialect_source, table_name, file_path, benchmark if benchmark is not None else NO_BENCHMARK
-        ).delimiter
+        return self._resolve_copy_dialect(data_source, table_name, file_path, benchmark).delimiter
 
     def _resolve_copy_dialect(self, data_source: Any, table_name: str, file_path: Path, benchmark: Any | None):
         from benchbox.platforms.base.data_loading import NO_BENCHMARK, DataSource, resolve_csv_dialect
@@ -2109,11 +2104,6 @@ class DatabricksAdapter(PlatformAdapter):
         return resolve_csv_dialect(
             dialect_source, table_name, file_path, benchmark if benchmark is not None else NO_BENCHMARK
         )
-
-    def _resolve_csv_null_marker(
-        self, data_source: Any, table_name: str, file_path: Path, benchmark: Any | None
-    ) -> str | None:
-        return self._resolve_copy_dialect(data_source, table_name, file_path, benchmark).null_marker
 
     def _get_column_list_for_table(self, benchmark, table_name: str, cursor: Any | None = None) -> str:
         table_name_upper = table_name.upper()
@@ -2214,15 +2204,12 @@ class DatabricksAdapter(PlatformAdapter):
             null_dialect_path = Path(self._path_name(file_path[0]))
         else:
             null_dialect_path = Path(filename.replace(".*", ""))
-        null_marker = self._resolve_csv_null_marker(
-            data_source, table_name or null_dialect_path.stem, null_dialect_path, benchmark
-        )
         copy_dialect = self._resolve_copy_dialect(
             data_source, table_name or null_dialect_path.stem, null_dialect_path, benchmark
         )
         null_options = ""
-        if null_marker:
-            sentinel = null_marker.replace("'", "''")
+        if copy_dialect.null_marker:
+            sentinel = copy_dialect.null_marker.replace("'", "''")
             null_options = f", 'nullValue'='{sentinel}'"
         file_headers = table_file_headers(data_source, table_name)
 
@@ -2250,6 +2237,7 @@ class DatabricksAdapter(PlatformAdapter):
         copy_options = " COPY_OPTIONS('force' = 'true')"
         copy_time = 0.0
         for source_uri, source_header in zip(copy_sources, header_flags, strict=True):
+            source_uri = escape_sql_string_literal(source_uri)
             if is_parquet:
                 copy_sql = (
                     f"COPY INTO {table_name_upper} FROM (SELECT {cast_select} FROM '{source_uri}') FILEFORMAT = PARQUET"
