@@ -263,12 +263,12 @@ def test_command_line_load_uses_the_generated_schema(tmp_path: Path, monkeypatch
         ]
         for option in (f"port={port}", "catalog=iceberg", "source_catalog=hive"):
             args.extend(["--platform-option", option])
-        result = CliRunner().invoke(cli, args)
-        assert result.exit_code == 0, result.output
         try:
+            result = CliRunner().invoke(cli, args)
+            assert result.exit_code == 0, result.output
             assert fetch_rows(connection, f"SELECT count(*) FROM iceberg.{schema}.orders") == [(15000,)]
         finally:
-            fetch_rows(connection, f"DROP SCHEMA iceberg.{schema} CASCADE")
+            fetch_rows(connection, f"DROP SCHEMA IF EXISTS iceberg.{schema} CASCADE")
 
 
 @pytest.fixture

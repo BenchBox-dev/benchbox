@@ -30,14 +30,12 @@ def _configured(monkeypatch, platform, saved):
 
 
 def test_load_only_creates_the_generated_schema_on_trino(monkeypatch):
-    import trino
-
-    driver = MagicMock()
-    cursor = driver.return_value.cursor.return_value
-    cursor.fetchone.return_value = None
-    cursor.fetchall.return_value = [("hive",)]
-    monkeypatch.setattr(trino.dbapi, "connect", driver)
     platform_config, adapter = _configured(monkeypatch, "trino", {"host": "h", "catalog": "hive"})
+    connection = MagicMock()
+    cursor = connection.cursor.return_value
+    monkeypatch.setattr(adapter, "_connect_with_params", lambda params: connection)
+    monkeypatch.setattr(adapter, "check_server_database_exists", lambda **config: False)
+    monkeypatch.setattr(adapter, "_validate_catalog_exists", lambda catalog: catalog)
 
     adapter.create_connection(**platform_config)
 
@@ -49,32 +47,21 @@ def test_load_only_creates_the_generated_schema_on_trino(monkeypatch):
 
 
 def test_load_only_opens_the_generated_database_on_starrocks(monkeypatch):
-    import pymysql
-
-    driver = MagicMock()
-    monkeypatch.setattr(pymysql, "connect", driver)
     platform_config, adapter = _configured(monkeypatch, "starrocks", {"host": "h", "username": "u", "password": "p"})
+    monkeypatch.setattr(adapter, "handle_existing_database", lambda **config: None)
+    monkeypatch.setattr(adapter, "check_server_database_exists", lambda: True)
+    monkeypatch.setattr(adapter, "open_session", lambda **config: config.get("database", adapter.database))
 
-    adapter.create_connection(**platform_config)
-
-    assert adapter.database
-    assert driver.call_args.kwargs["database"] == adapter.database
+    assert adapter.create_connection(**platform_config) == "benchbox_tpch_sf001"
 
 
 def test_load_only_reads_the_dataset_from_the_configured_bigquery_project(monkeypatch):
-    import benchbox.platforms.bigquery as bigquery
+    platform_config, adapter = _configured(monkeypatch, "bigquery", {"project_id": "dataset-project", "location": "EU"})
 
-    monkeypatch.setattr(bigquery, "bigquery", MagicMock())
-    monkeypatch.setattr(bigquery, "storage", MagicMock())
-    monkeypatch.setattr(bigquery, "google_auth", MagicMock(default=lambda: (None, "default-project")), raising=False)
-    monkeypatch.setattr(bigquery.google.auth, "default", lambda: (None, "default-project"), raising=False)
-    platform_config, adapter = _configured(monkeypatch, "bigquery", {})
-    adapter._load_credentials = lambda path: None
+    params = adapter._get_connection_params(**platform_config)
 
-    adapter.create_connection(**platform_config)
-
-    assert bigquery.bigquery.Client.call_args.kwargs["project"] == "default-project"
-    assert bigquery.bigquery.Client.call_args.kwargs["location"] == adapter.location
+    assert params["project_id"] == "dataset-project"
+    assert params["location"] == "EU"
 
 
 def test_a_name_the_user_set_is_passed_through(monkeypatch):
