@@ -45492,15 +45492,10 @@
       "title": "Run one local GitHub event forwarder so agents react to webhooks instead of polling"
     },
     "github-incident-4764": {
-      "claim": {
-        "expires_at": "2026-12-29T18:03:17Z",
-        "generation": "0d8e1285cf8e4976a6730b069095725d",
-        "renewals": 0,
-        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Resolve soundness gap #4764 with commit-specific evidence"
     },
     "github-incident-5008": {
