@@ -70261,10 +70261,10 @@
     },
     "tpcdi-sf3-evidence-runs-once-20261226": {
       "claim": {
-        "expires_at": "2026-12-27T22:57:34Z",
-        "generation": "dbbaf67f85d943988d685dfb6e5676c3",
+        "expires_at": "2026-12-29T01:26:51Z",
+        "generation": "d3886775173842d7917348a97d27a4e6",
         "renewals": 0,
-        "worker": "release-simplification-20261222"
+        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
       },
       "needs": [],
       "priority": "high",
