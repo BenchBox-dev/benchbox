@@ -277,7 +277,11 @@ def run_audit(
     appendix = load_appendix_sql("audit", profile=runtime.profile)
     executed = audit_statements(runtime.profile, appendix)
     session = runtime.hooks.audit_session(connection)
-    fetched = [runtime.hooks.execute(session, statement).fetchall() for statement in executed]
+    try:
+        fetched = [runtime.hooks.execute(session, statement).fetchall() for statement in executed]
+    finally:
+        if session is not connection:
+            session.close()
     if runtime.profile.split_audit:
         rows = list(dict.fromkeys(tuple(row) for part in fetched for row in part))
     else:

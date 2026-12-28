@@ -30,7 +30,8 @@ class _SharedCatalogSession(DataFusionConnectionCompat):
         for name, value in settings.items():
             config = config.set(name, value)
         context = SessionContext(config, writer.runtime)
-        context.register_catalog_provider("datafusion", writer.catalog())
+        for name in writer.catalog_names():
+            context.register_catalog_provider(name, writer.catalog(name))
         super().__init__(context, config, writer.runtime)
 
     def close(self) -> None:

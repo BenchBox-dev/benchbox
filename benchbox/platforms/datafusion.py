@@ -209,7 +209,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     _process_working_dir_lock_guard = threading.Lock()
 
     def effective_config_values(self) -> dict[str, bool]:
-        return {PLAIN_STRING_TYPES_SETTING: False}
+        return {PLAIN_STRING_TYPES_SETTING: False, DECIMAL_LITERALS_SETTING: True}
 
     @property
     def platform_name(self) -> str:
@@ -480,14 +480,14 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         config = config.with_information_schema(True)
 
         config = config.with_batch_size(self.batch_size)
-        config = config.set(PLAIN_STRING_TYPES_SETTING, "false")
-        config = config.set(DECIMAL_LITERALS_SETTING, "true")
+        sql_settings = self.effective_config_values()
+        for name, enabled in sql_settings.items():
+            config = config.set(name, str(enabled).lower())
 
         config_applied = [
             f"target_partitions={self.target_partitions}",
             f"batch_size={self.batch_size}",
-            f"{PLAIN_STRING_TYPES_SETTING}=false",
-            f"{DECIMAL_LITERALS_SETTING}=true",
+            *(f"{name}={str(enabled).lower()}" for name, enabled in sql_settings.items()),
             f"parquet_pruning={'enabled' if self.parquet_pushdown else 'disabled'}",
             f"repartition_joins={'enabled' if self.repartition_joins else 'disabled'}",
         ]
