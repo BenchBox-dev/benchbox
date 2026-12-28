@@ -27,6 +27,14 @@
       "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
       "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-16",
       "text": "Policy or key readiness not yet confirmed. Require evidence before credentialed pilot probes; ordinary approved Claude handoffs may continue."
+    },
+    {
+      "actor": "codex-cloud-parity-20261228",
+      "id": 3,
+      "kind": "question",
+      "recorded_at": "2026-12-28T15:03:21Z",
+      "session": "ea512a5ed2c7495e81c812aeabab39f0",
+      "text": "May we enable the normal independent local review for new Codex Cloud PRs after verifying the restricted network grants and dedicated credential readiness, or keep Codex uncredentialed for existing PR updates and use the standard trusted publisher to open new PRs?"
     }
   ],
   "description": "On 2026-11-19 the owner removed `tag:oracle-cloud` from the tailnet policy (tagOwners, grant, test) while retiring oracle infrastructure names. That tag was in use by the cloud builder TS_AUTHKEY and its grant was the only path from cloud sessions to the review gateway on tcp:4000, so cloud sessions cannot reach the gateway and the existing key likely no longer authenticates. Current BenchBox docs (docs/agent/cloud-builder.md:26,86-88; docs/internal/review-gateway-host.md:49,406-423) already describe the cloud auth key as tagged `tag:review-ci`, the same tag the hosted review runner uses; no live doc names `tag:oracle-cloud`. The original plan was a separate `tag:review-cloud` (tagOwners, a grant to the gateway host on tcp:4000 only, and a tests block accepting :4000 and denying :22) with a newly minted reusable, ephemeral, pre-approved key. The tag choice, the tailnet policy edit and the key are owner console actions.",
@@ -102,6 +110,14 @@
       "op": "update",
       "op_id": "132bf7a15d21c6233936967a1589c82a",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "codex-cloud-parity-20261228",
+      "at": "2026-12-28T15:03:21Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "411e1ead1755ede10c0a2ca7b3fc3e2c",
+      "session_id": "ea512a5ed2c7495e81c812aeabab39f0"
     }
   ]
 }
