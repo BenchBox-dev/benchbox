@@ -147,8 +147,14 @@ def test_a_direct_open_table_request_writes_only_the_tables_and_matches_the_conv
     manifest = _manifest(direct)
     assert manifest["formats"] == [table_format]
     table_directories = [direct / data["formats"][table_format][0]["path"] for data in manifest["tables"].values()]
+    ownership = direct / SUPERSEDED_TABLES_FILENAME
+    recorded = json.loads(ownership.read_bytes())
+    assert set(recorded) == {directory.relative_to(direct).as_posix() for directory in table_directories}
+    for directory in table_directories:
+        members = recorded[directory.relative_to(direct).as_posix()]["files"]
+        assert set(members) == {p.relative_to(directory).as_posix() for p in directory.rglob("*") if p.is_file()}
     for path in direct.rglob("*"):
-        if path.is_file() and path.name != MANIFEST_FILENAME:
+        if path.is_file() and path not in (direct / MANIFEST_FILENAME, ownership):
             assert any(path.is_relative_to(directory) for directory in table_directories), path
     actual = _tables(direct, table_format)
     assert actual.keys() == expected.keys()
