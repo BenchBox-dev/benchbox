@@ -1,6 +1,6 @@
 {
-  "blocked_reason": "Owner decision: evidence-backed GitHub disposition and scope of fixes. Never treat a missing review as proof of a defect or a green run as proof of correction.",
-  "context": "Owner decision: evidence-backed GitHub disposition and scope of fixes. Never treat a missing review as proof of a defect or a green run as proof of correction.",
+  "blocked_reason": "Owner decision on #2807: may evidence of default-branch-only behavior replace the old explicit release/pin condition, or is a new independent retarget rule required?",
+  "context": "Owner decision: evidence-backed GitHub disposition and scope of fixes. Never treat a missing review as proof of a defect or a green run as proof of correction.\n\nOwner decision on #2807: may evidence of default-branch-only behavior replace the old explicit release/pin condition, or is a new independent retarget rule required?",
   "description": "Owner decision: evidence-backed GitHub disposition and scope of fixes. Never treat a missing review as proof of a defect or a green run as proof of correction.",
   "sessions": [
     {
@@ -17,6 +17,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d33c0c254d684c1db8d9bbc7946a1d37",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T17:56:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fe23ce861ce8427ba3294ca931640ee6",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
