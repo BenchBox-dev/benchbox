@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "For each affected route record a real or recorded producer-to-export reproduction. Verify both platform and parser identity, canonical alias resolution, mode and declared vs unknown fields; no implied verification by parser reuse.",
+    "Extend test_additional_engine_plans_survive_public_export_and_comparison so all corrected cases pass check_plans; reject a substituted sibling engine or wrong mode even if the parser matches.",
+    "New companion reload, tree, MCP and same-platform comparison agree; v2/v3 remain incomparable. Record exact test commands, merged PR and hosted review. Never publish rejected evidence."
+  ],
+  "description": "Recorded ClickHouse Local, ClickHouse Server and LakeSail plans carry the parser name rather than the capture platform. At 02d775c27f the files reload and compare, but check_plans refuses them. Trace each actual adapter and its emitted primary display name, canonical ID, execution mode and variant before changing the producer. Include DuckDB/PostgreSQL derivatives and Spark/Presto variants, not unverified inherited fields. Keep stored historical plans and strict seed checks unchanged. Separate from display and v0.6.1; stop for an owner decision if identity would alter the fingerprint scheme, require rewriting old files or expanding paid coverage.",
+  "links": [
+    "plan-fields-missing-for-unpublished-engines-20261224"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T01:20:45Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "29438e6f161841d4a781be7359433a2e",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    }
+  ]
+}

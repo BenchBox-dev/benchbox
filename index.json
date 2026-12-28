@@ -53358,6 +53358,13 @@
       "status": "done",
       "title": "Plan reviews must reconcile recorded decisions, not only code claims"
     },
+    "plan-shared-parser-engine-identity-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Preserve the engine identity of plans built by shared parsers"
+    },
     "plans-export-anonymize-text-fields-20261108": {
       "claim": null,
       "needs": [
