@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import pytest
 
 from benchbox.core.tuning.interface import PlatformOptimizationConfiguration, UnifiedTuningConfiguration
-from benchbox.core.vector_search import VectorSearchBenchmark
+from benchbox.core.vector_search import VectorSearchBenchmark, pgvector
 from benchbox.platforms.postgresql import PostgreSQLAdapter
 
 from .conftest import skip_unless_docker_service
@@ -38,6 +40,23 @@ def test_q5_runs_up_to_the_index_limit_and_is_skipped_above_it(tmp_path, dimensi
         assert "at most 2,000 dimensions; the vectors have 2,001" in str(rows["Q5"])
 
 
+def test_failed_index_setup_recovers_before_the_next_query(tmp_path):
+    adapter = _adapter("benchbox_vector_setup_error")
+    benchmark = VectorSearchBenchmark(0.01, output_dir=tmp_path, quiet=True)
+    benchmark.generate_data()
+
+    def fail(connection, _tuning):
+        connection.execute("SELECT 1 / 0")
+
+    with patch.object(pgvector, "verify_pgvector_settings", side_effect=fail) as check:
+        result = adapter.run_benchmark(benchmark)
+    assert check.call_count == 1
+    rows = {row["query_id"]: row for row in result.query_results}
+    assert rows["Q5"]["status"] == "FAILED"
+    assert "division by zero" in rows["Q5"]["error"]
+    assert all(rows[q]["status"] == "SUCCESS" for q in ("Q1", "Q2", "Q3", "Q4", "Q6"))
+
+
 def test_changing_only_ef_search_keeps_the_loaded_database(tmp_path):
     import psycopg
 
@@ -57,6 +76,8 @@ def test_changing_only_ef_search_keeps_the_loaded_database(tmp_path):
         adapter = _adapter(database, tuning_enabled=True, tuning_config=tuning)
         result = adapter.run_benchmark(benchmark)
         [q5] = {row["status"] for row in result.query_results if row["query_id"] == "Q5"}
+        assert result.tuning_validation_status == "applied_verified"
+        assert result.applied_tuning_ledger["receipt"]["entries"][-1]["evidence"] == {"ef_search": ef_search}
         statements = [entry.statement for entry in adapter._applied_tuning_ledger.tuning_statements]
         with psycopg.connect(**server) as connection:
             [(oid,)] = connection.execute("SELECT oid FROM pg_database WHERE datname = %s", (database,)).fetchall()

@@ -81,13 +81,13 @@ def pgvector_version(connection: Any) -> str:
 
 
 def verify_pgvector_settings(connection: Any, tuning: HnswTuning) -> None:
-    if not tuning.settings:
-        return
-    options, ef_search = connection.execute(
-        "SELECT reloptions, current_setting('hnsw.ef_search', true) FROM pg_class "
-        "WHERE oid = 'pg_temp.benchbox_vector_hnsw'::regclass"
+    options, ef_search, default_search = connection.execute(
+        "SELECT reloptions, current_setting('hnsw.ef_search'), boot_val FROM pg_class CROSS JOIN pg_settings "
+        "WHERE pg_class.oid = 'pg_temp.benchbox_vector_hnsw'::regclass AND pg_settings.name = 'hnsw.ef_search'"
     ).fetchone()
-    tuning.require({**dict(option.split("=", 1) for option in options or ()), "ef_search": ef_search})
+    reported = dict(option.split("=", 1) for option in options or ())
+    reported["ef_search"] = ef_search
+    tuning.require(reported, default_search=int(default_search))
 
 
 @contextmanager
@@ -105,8 +105,12 @@ def pgvector_index(connection: Any, tuning: HnswTuning = UNTUNED) -> Iterator[tu
         connection.execute(create_index)
         connection.execute("ANALYZE pg_temp.benchbox_vector_ann")
         build_seconds = elapsed_seconds(start)
-        if tuning.ef_search is not None:
-            connection.execute(f"SET hnsw.ef_search = {tuning.ef_search}")
+        previous, default_search = connection.execute(
+            "SELECT setting::int, boot_val::int FROM pg_settings WHERE name = 'hnsw.ef_search'"
+        ).fetchone()
+        search = default_search if tuning.ef_search is None else tuning.ef_search
+        if search != previous or tuning.ef_search is not None:
+            connection.execute(f"SET hnsw.ef_search = {search}")
     if build_options:
         tuning.record(create_index, PHASE_POST_LOAD)
     if tuning.ef_search is not None:
@@ -119,8 +123,8 @@ def pgvector_index(connection: Any, tuning: HnswTuning = UNTUNED) -> Iterator[tu
 
         if not connection.closed and connection.info.transaction_status != TransactionStatus.INERROR:
             connection.execute("DROP TABLE IF EXISTS pg_temp.benchbox_vector_ann")
-            if tuning.ef_search is not None:
-                connection.execute("RESET hnsw.ef_search")
+            if search != previous or tuning.ef_search is not None:
+                connection.execute(f"SET hnsw.ef_search = {previous}")
 
 
 @contextmanager

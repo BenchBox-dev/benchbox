@@ -751,15 +751,19 @@ def _attested_sort_columns(statement_text: str) -> tuple[str, ...]:
     return ()
 
 
+def _state_error(state: IntrospectedState | None) -> str | None:
+    if state is None:
+        return "introspection unavailable (no state)"
+    if state.error:
+        return state.error
+    if state.truncated:
+        return "introspection truncated (catalog row bound hit)"
+    return None
+
+
 def corroborate(ledger: AppliedTuningLedger, introspected_state: IntrospectedState | None) -> IntrospectionReceipt:
     platform = introspected_state.platform if introspected_state else "unknown"
-    state_error = None
-    if introspected_state is None:
-        state_error = "introspection unavailable (no state)"
-    elif introspected_state.error:
-        state_error = introspected_state.error
-    elif introspected_state.truncated:
-        state_error = "introspection truncated (catalog row bound hit)"
+    state_error = _state_error(introspected_state)
 
     entries: list[ReceiptEntry] = []
     for stmt in (s for s in ledger.statements if s.status != HARNESS_DEFAULT and s.mechanism != HARNESS_DEFAULT):
@@ -781,6 +785,19 @@ def corroborate(ledger: AppliedTuningLedger, introspected_state: IntrospectedSta
                     verdict=TRANSIENT if is_transient_failure else UNVERIFIABLE,
                     table=stmt.table,
                     reason=reason,
+                )
+            )
+            continue
+
+        if stmt.live_readback:
+            entries.append(
+                ReceiptEntry(
+                    statement=stmt.statement,
+                    phase=stmt.phase,
+                    verdict=CORROBORATED,
+                    table=stmt.table,
+                    evidence=stmt.live_readback,
+                    reason="settings read back while the temporary index was in use",
                 )
             )
             continue
