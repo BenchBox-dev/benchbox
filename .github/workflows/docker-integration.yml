@@ -445,9 +445,31 @@ jobs:
     env:
       CLICKHOUSE_IMAGE: ghcr.io/benchbox-dev/clickhouse:26.8@sha256:e49863ded96abdc0545bcd0320c1b99c979c18f27915eb6519a5546760d24cb9
       CLICKHOUSE_MEMORY_LIMIT: 4g
+    services: &sql-compatibility
+      questdb:
+        image: ghcr.io/benchbox-dev/questdb@sha256:0f76204aadafb6ce23a82807a272f219ad56a5685e78d6dbca71ef7478e85d00
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+        ports:
+          - 8812:8812
     steps:
-      - name: Checkout code
+      - &checkout-consumer
+        name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - &checkout-fork
+        name: Check out the exact SQLGlot source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: BenchBox-dev/benchbox-sqlglot
+          ref: 33e95695e2a64ccda46e9e3764ea5928d2d707e4
+          path: sqlglot-candidate
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -466,6 +488,18 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+
+      - &check-fork
+        name: Verify the exact SQLGlot wheel against live compatibility cases
+        env:
+          BENCHBOX_QUESTDB_DSN: postgresql://admin:quest@127.0.0.1:8812/qdb
+        run: |
+          (cd sqlglot-candidate && uv run --no-project -- python -m downstream.build --out-dir "$RUNNER_TEMP/wheels")
+          uv run -- python -m scripts.adopt_sqlglot_wheel \
+            --wheel "$RUNNER_TEMP/wheels/benchbox_sqlglot-30.41.0.11-py3-none-any.whl" \
+            --sha256 9bdc6703306210dc4d424c87561933f74851f9440f0b373dfc510bdb944d1afc \
+            --version 30.41.0.11 --fork-sha 33e95695e2a64ccda46e9e3764ea5928d2d707e4 \
+            --upstream-sha b967a18dfc29786c331e213fef24ef124690e51a
 
       - name: Bring up ClickHouse compose stack
         run: docker compose -f docker/clickhouse/docker-compose.yml up -d --wait
@@ -712,9 +746,10 @@ jobs:
       packages: read
     env:
       CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb@sha256:f3b000b1fab79779c114e8bbd3b2b2bb7f6d0a3cbedcb70e8e98a04642ae6950
+    services: *sql-compatibility
     steps:
-      - name: Checkout code
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - *checkout-consumer
+      - *checkout-fork
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -731,6 +766,8 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+
+      - *check-fork
 
       - name: Bring up CedarDB compose stack
         run: docker compose -f docker/cedardb/docker-compose.yml up -d --wait --wait-timeout 300
