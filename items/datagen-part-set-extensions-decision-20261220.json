@@ -24,6 +24,15 @@
       "session": "b666214c8eae4093bcf4a67b18f70a3c",
       "source": "Owner clarification on plain Parquet, 2026-12-28 UTC. Supersedes the earlier repair and load proof for plain Parquet: only compare datagen outputs.",
       "text": "this still seems like too much. we only need to be satisfied that the datagen output is identical"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T03:26:31Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "source": "Owner choice dialogs on multipart generation, 2026-12-28 UTC.",
+      "text": "Qualify all native TPC-H Skew presets for independent slices.\nSupport native Vector Search dimensions with per-file wide-row cap and option checks.\nQualify native TSBS generation options for independent slices.\nKeep FlightData parts synthetic below 0.1 only; never silently replace BTS downloads.\nKeep NYC Taxi downloads outside independent part generation."
     }
   ],
   "description": "## Problem\n--datagen-part (BenchBox #5167) is qualified for twelve native benchmarks with default options and uncompressed delimited files only. It refuses: non-default benchmark options (tpch_skew presets other than moderate, vector_search widths other than 128, TSBS settings), compressed output, Parquet output, NYC Taxi, FlightData at scale 0.1 and above (both download source files), TPC-DI and the TPC-DS OBT. Each refusal is explicit and tested; none is a defect. No user has asked for any of them yet.\n\n## Outcome\nThe owner chooses which combinations are worth supporting. Each chosen one is delivered with the same proof as the qualified matrix; the rest stay refused, with the reason in the user guide.\n\n## Decision gates\n- Ask the owner (choice dialog, one question per combination) before any code. No answer means no work.\n- Downloaded sources: only if the source data itself can be divided without re-downloading per part; otherwise keep refused.\n- Parquet: Spark-managed Parquet already has a documented recipe; add generator-owned Parquet parts only if the library can promise byte-identical files per part.\n\nGuardrails: work in a preflighted worktree; heavy runs only through make heavy-run with data under ~/Developer/benchmark_runs, deleted before close; no paid or cloud resources; published part-set behaviour for the qualified matrix (BenchBox #5167) must not change; merge only with required CI and hosted review.",
@@ -58,6 +67,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "d2dfd40209564a69b79c97383a84c826",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T03:26:31Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "add62274f0af4327965877bfa99a0855",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
