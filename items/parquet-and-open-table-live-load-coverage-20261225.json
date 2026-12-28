@@ -7,7 +7,7 @@
     "A table here names every platform with run, mocked or untested.",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
-  "context": "Mocked tests: tests/unit/platforms/test_parquet_registration_loaders.py. A DuckDB and HardCharger test for directly written tables is committed on chore/organized-datagen-evidence (b9d7671bf6), not merged. Managed Spark platforms list Delta and Iceberg and were never run with direct tables: see managed-spark-table-format-over-parquet.\n\nOpened #5536 at 864704cec3. Preflight review concern about optional generator does not apply to the Ubuntu x86_64 CPython jobs: the runtime is a normal dependency (pyproject.toml:40); verify by actual job outcome, do not skip. No managed-cloud runs authorized.",
+  "context": "Mocked tests: tests/unit/platforms/test_parquet_registration_loaders.py. A DuckDB and HardCharger test for directly written tables is committed on chore/organized-datagen-evidence (b9d7671bf6), not merged. Managed Spark platforms list Delta and Iceberg and were never run with direct tables: see managed-spark-table-format-over-parquet.\n\nOpened #5536 at 864704cec3. Preflight review concern about optional generator does not apply to the Ubuntu x86_64 CPython jobs: the runtime is a normal dependency (pyproject.toml:40); verify by actual job outcome, do not skip. No managed-cloud runs authorized.\n\nHosted evidence on f34e06bc88: https://github.com/BenchBox-dev/BenchBox/actions/runs/52370715486 CedarDB job 161992049726 and SingleStore 161987725900 passed TPC-H; GizmoSQL 161987726010 passed TPC-H and TPC-DS. QuestDB TPC-H passed via 52370715495 job 161988660394. Presto rejected the current_catalog expression; 7ac7ab30ef uses a real unqualified table lookup. Native required sets are now derived independently from the benchmark schema. Await final jobs; no local container proof claimed.",
   "decisions": [
     {
       "actor": "native-datagen-money",
@@ -77,6 +77,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3bb420146fe640e79db6400a71e34149",
+      "session_id": "aba8cf81a4c5475d8431a29094c66145"
+    },
+    {
+      "actor": "native-datagen-live-formats",
+      "at": "2026-12-28T20:06:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b07e3c97b4a845149137a89a5b332c36",
       "session_id": "aba8cf81a4c5475d8431a29094c66145"
     }
   ]
