@@ -103,7 +103,7 @@ class IcebergCurrentFiles:
         return [*graph, *(relative for relative, _, _ in self.manifests), *self.data_files]
 
 
-def _contained_file(table_path: Path, location: str, recorded: str) -> str:
+def _contained_file(table_path: Path, location: str, recorded: str, kind: str = "file") -> str:
     relative = recorded[len(location) + 1 :]
     member = Path(relative)
     if (
@@ -112,7 +112,7 @@ def _contained_file(table_path: Path, location: str, recorded: str) -> str:
         or ".." in member.parts
         or not (table_path / member).is_file()
     ):
-        raise ValueError(f"Iceberg table {table_path} refers to a file it does not contain: {recorded}")
+        raise ValueError(f"Iceberg table {table_path} refers to a {kind} it does not contain: {recorded}")
     return relative
 
 
@@ -144,7 +144,7 @@ def read_iceberg_current_files(table_dir: str | Path) -> IcebergCurrentFiles:
             for entry in entries:
                 if entry.data_file.content == DataFileContent.POSITION_DELETES:
                     raise ValueError(f"Iceberg table {table_path} has position delete files, which cannot be moved")
-                data_files.add(_contained_file(table_path, location, entry.data_file.file_path))
+                data_files.add(_contained_file(table_path, location, entry.data_file.file_path, "data file"))
             manifests.append((relative, manifest, entries))
 
     return IcebergCurrentFiles(
