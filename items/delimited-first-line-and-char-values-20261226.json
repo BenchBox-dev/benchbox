@@ -7,7 +7,7 @@
   "acceptance_met": [
     "Unit tests for CHAR values with leading spaces and only spaces on the INSERT path of delimited files; they fail on develop."
   ],
-  "context": "Found 2026-12-26. The column-count half of the original item is fixed in #5382.\n\n2026-12-27: fixed locally, held until 0.6.1 is released. Branch fix/trino-char-spaces, worktree BenchBox.wt-fix-trino-char-spaces, not pushed. json_cell treats CHAR like VARCHAR. Gate passed: only TPC-H and SSB at SF 0.01 are published for Trino and nothing for Presto; the 16 TPC-H CHAR columns hold no leading-space or blank value, and SSB has no CHAR column. Five new cases fail on develop; 317 Trino, Presto and Starburst tests pass. Left: live parity test in CI, pull request.\n\n2026-12-27: rebased onto develop with #5458; head f3e0db0f8c, 32 tests pass. Still held until 0.6.1 is released, not pushed.\n\nOwner authorised the handoff and the release coordinator confirmed safe corrections can proceed. Merged develop including #5481 locally into trino-char-spaces; preparing the focused live insert cases. PARQ retains work while closing the #5410 receipt.\n\nCHAR branch 18d6f26ec6 has real Trino and Presto INSERT checks: reversed field order, an asymmetric value and significant CHAR trailing spaces. 228 focused tests passed, Ruff and comment policy clean. Cloud job requested for both live paths. PARQ retains landing.\n\nResponded to the bulk CHAR review in c6ac37f2ef: use the same bounded text conversion for bulk and row loads. 258 focused tests, Ruff and comment policy passed. The earlier head passed Trino and Presto. Checking hosted runs for the extended bulk coverage before landing; PARQ retains delivery.",
+  "context": "Found 2026-12-26. The column-count half of the original item is fixed in #5382.\n\n2026-12-27: fixed locally, held until 0.6.1 is released. Branch fix/trino-char-spaces, worktree BenchBox.wt-fix-trino-char-spaces, not pushed. json_cell treats CHAR like VARCHAR. Gate passed: only TPC-H and SSB at SF 0.01 are published for Trino and nothing for Presto; the 16 TPC-H CHAR columns hold no leading-space or blank value, and SSB has no CHAR column. Five new cases fail on develop; 317 Trino, Presto and Starburst tests pass. Left: live parity test in CI, pull request.\n\n2026-12-27: rebased onto develop with #5458; head f3e0db0f8c, 32 tests pass. Still held until 0.6.1 is released, not pushed.\n\nOwner authorised the handoff and the release coordinator confirmed safe corrections can proceed. Merged develop including #5481 locally into trino-char-spaces; preparing the focused live insert cases. PARQ retains work while closing the #5410 receipt.\n\nCHAR branch 18d6f26ec6 has real Trino and Presto INSERT checks: reversed field order, an asymmetric value and significant CHAR trailing spaces. 228 focused tests passed, Ruff and comment policy clean. Cloud job requested for both live paths. PARQ retains landing.\n\nResponded to the bulk CHAR review in c6ac37f2ef: use the same bounded text conversion for bulk and row loads. 258 focused tests, Ruff and comment policy passed. The earlier head passed Trino and Presto. Checking hosted runs for the extended bulk coverage before landing; PARQ retains delivery.\n\nCurrent head 338ae08387 checks the stored CHAR values directly (matching the passing INSERT assertions). The earlier test compared three spaces to a padded CHAR(8) literal and failed on Trino job 161512085393; Presto passed. 258 focused tests, Ruff, formatting and comment policy passed. Await current live proof.",
   "description": "Problem: json_cell (benchbox/platforms/presto_trino_utils.py) strips CHAR values that come from delimited files, so leading spaces are lost and an all-space value becomes NULL. Outcome: the INSERT path keeps the file's values.\nDecision gates: check first that no published Trino or Presto result has a CHAR value that starts with a space; if one does, ask the owner before merging.\nGuardrails: preflighted worktree from current develop. Failing test first. No change to quoted files, bulk loads or tolerances. No live cloud run.",
   "sessions": [
     {
@@ -127,6 +127,14 @@
       "generation": "983624ff123749939dd8ba6c64b135ac",
       "op": "take",
       "op_id": "7f27cb7127684e129271a1aef49c64c9",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T05:11:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "46fc3a6272e34c3280d29625758ef0ff",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
