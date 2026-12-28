@@ -50086,12 +50086,17 @@
       "title": "Stop native loads that skip a missing listed source file"
     },
     "native-manifest-builder-single-path-20261221": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T05:16:24Z",
+        "generation": "158b0c438ec44f4ca29faa5f8b6df3f3",
+        "renewals": 0,
+        "worker": "parq-five-part-delivery"
+      },
       "needs": [
         "native-part-contract-compatibility-20261228"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Build native manifests in one place for generators and part-set verification"
     },
     "native-no-digest-reuse-and-single-evaluator-20261226": {
