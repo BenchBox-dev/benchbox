@@ -4,7 +4,11 @@
     "Verify real MCP create/read/update/claim/finish on isolated test store. Only unclaimed routine episodes with proven trusted recovery may finish automatically; never close review, unresolved, disputed, deferred, stale or contradictory cases. Prove safe failure and resumption.",
     "Verify scheduled six-hour and manual trusted entry points, least permissions, fixed branches and pinned runtime. Test report-only and live inventory with idempotent reconciliation; report overdue first responses. Merge reviewed PR, verify latest open issue coverage and no unauthorized writes."
   ],
-  "context": "Owner decision: select incident inventory, write authority, recurrence and recovery handling, and frequency for automated ownership.",
+  "acceptance_met": [
+    "Exercise pagination, duplicate and concurrent invocation, reopening, mixed labels, unknowns, spoofing, transient/partial reads, permission failures, claimed and blocked tasks and linked existing work. Demonstrate no duplicates or overwritten owners.",
+    "Verify real MCP create/read/update/claim/finish on isolated test store. Only unclaimed routine episodes with proven trusted recovery may finish automatically; never close review, unresolved, disputed, deferred, stale or contradictory cases. Prove safe failure and resumption."
+  ],
+  "context": "Owner decision: select incident inventory, write authority, recurrence and recovery handling, and frequency for automated ownership.\n\nCommit 10837b04827a602bbd33f5a706ef77b2e4042721. 213 relevant tests, actionlint, Ruff, ty, comment policy and docs inventory passed. Isolated real pinned MCP + bare local store verified create, second-pass reuse, take/finish, re-opening and repeat idempotency. Read-only production reconciliation kept the existing tasks for #4985, #5488 and #5531. The prior PAT-backed #5525 is owned and tracked explicitly; future duration alarms use github.token. Hosted apply and reviewed merge not yet verified.",
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -57,6 +61,14 @@
       "generation": "d727da74fd3347f79b331eb216cd8b1b",
       "op": "take",
       "op_id": "98b22648767c457096ef7c88303f4753",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T18:22:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e5dfaa4ab4e54024bc57c152c15b708b",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
