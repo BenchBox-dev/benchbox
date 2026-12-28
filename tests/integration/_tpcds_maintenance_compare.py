@@ -22,7 +22,6 @@ FACT_TABLES = (
     "web_returns",
     "inventory",
 )
-DECIMAL_TOLERANCE = Decimal("0.01")
 
 
 def build_duckdb(root: Path, generated: dict[str, Any]) -> Path:
@@ -86,22 +85,7 @@ def fact_rows(fetch: Callable[[str], Any], table: str) -> list[tuple[str, ...]]:
     return sorted(tuple(normalise(value) for value in row) for row in fetch(f"SELECT * FROM {table}"))
 
 
-def _decimal_close(left: str, right: str) -> bool:
-    if "." not in left or "." not in right:
-        return False
-    try:
-        return abs(Decimal(left) - Decimal(right)) <= DECIMAL_TOLERANCE
-    except ArithmeticError:
-        return False
-
-
 def assert_same_rows(table: str, reference: list[tuple[str, ...]], actual: list[tuple[str, ...]]) -> None:
     assert len(reference) == len(actual), f"{table}: {len(reference)} reference rows, {len(actual)} actual rows"
-    if reference == actual:
-        return
-    mismatches = [
-        (left, right)
-        for left, right in zip(reference, actual, strict=True)
-        if left != right and not all(a == b or _decimal_close(a, b) for a, b in zip(left, right, strict=True))
-    ]
+    mismatches = [(left, right) for left, right in zip(reference, actual, strict=True) if left != right]
     assert not mismatches, f"{table}: {len(mismatches)} rows differ, first {mismatches[0]}"

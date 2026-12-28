@@ -21,13 +21,28 @@
       "details": [
         "Earlier runs left changed prices in the Write Primitives staging table. The staging tables rebuild themselves once on the next run, so there is nothing to do."
       ],
-      "benchmarks": ["write_primitives"]
+      "benchmarks": [
+        "write_primitives"
+      ]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DS data maintenance on ClickHouse Local now stores the same tax amounts as DuckDB. About half of them were one cent low.",
+      "platforms": [
+        "clickhouse-local"
+      ],
+      "benchmarks": [
+        "tpcds"
+      ]
     },
     {
       "category": "documentation",
       "breaking": false,
       "text": "On ClickHouse, a money amount multiplied by a fractional number is still calculated in floating point: TPC-H, TPC-H Skew and Data Vault Q11 and Q14, TPC-Havoc 11 and 14 variants, TPC-DS and TPC-DS OBT Q58, and Read Primitives list_transform. The platform workaround index lists them.",
-      "platforms": ["clickhouse"]
+      "platforms": [
+        "clickhouse"
+      ]
     }
   ]
 }
