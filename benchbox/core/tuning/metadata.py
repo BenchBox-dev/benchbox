@@ -30,7 +30,7 @@ _COLUMN_TUNING_TYPE_VALUES = frozenset(
 )
 
 
-_RUN_SCOPED_OPTIMIZATIONS = frozenset({"spark", "hnsw_settings"})
+_RUN_SCOPED_OPTIMIZATIONS = frozenset({"spark", "hnsw_settings", "clickhouse_settings", "clickhouse_query_settings"})
 _PLATFORM_KEY_ALIASES = {
     "apache_doris": "doris",
     "azure_synapse": "synapse",

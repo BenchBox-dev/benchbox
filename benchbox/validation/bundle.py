@@ -553,7 +553,6 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
     "starrocks": frozenset(["8_v1"]),
     "datafusion": frozenset(
         [
-            "12_v1",
             "14_v8",
             "16_v10",
             "16_v7",
@@ -595,7 +594,27 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
             "9_v1",
         ]
     ),
-    "clickhouse": frozenset(
+    "clickhouse-local": frozenset(
+        [
+            "10_v1",
+            "11_v4",
+            "13_v8",
+            "14_v8",
+            "16_v1",
+            "17_v10",
+            "17_v7",
+            "1_v10",
+            "3_v1",
+            "3_v10",
+            "3_v9",
+            "4_v10",
+            "4_v7",
+            "5_v1",
+            "5_v10",
+            "5_v4",
+        ]
+    ),
+    "clickhouse-server": frozenset(
         [
             "10_v1",
             "11_v4",
@@ -635,8 +654,8 @@ def _tpchavoc_documented_skips(platform_name: Any) -> frozenset[str]:
     if not isinstance(platform_name, str):
         return frozenset()
     platform = re.sub(r"[^a-z0-9]+", "-", platform_name.lower()).strip("-")
-    if platform in {"clickhouse-local", "clickhouse-server", "clickhouse-cloud"}:
-        return TPCHAVOC_DOCUMENTED_SKIPS["clickhouse"]
+    if platform in {"clickhouse", "clickhouse-cloud"}:
+        return TPCHAVOC_DOCUMENTED_SKIPS["clickhouse-server"]
     if platform in {"pg-duckdb", "pg-mooncake", "timescaledb"}:
         return TPCHAVOC_DOCUMENTED_SKIPS["postgres-extensions"]
     return TPCHAVOC_DOCUMENTED_SKIPS.get(platform, frozenset())
@@ -3999,6 +4018,34 @@ def _validate_manifest_hash(manifest_path: Path, bundle_dir: Path, vr: Validatio
 
     for comp_name, comp_expected in companion_hashes.items():
         _validate_manifest_companion(comp_name, comp_expected, bundle_dir, vr)
+
+
+def changed_companion_rejections(changed_paths: list[str]) -> list[str]:
+    bound_suffixes = (".plans.json", ".tuning.json", ".applied.json")
+    rejections: list[str] = []
+    for changed in changed_paths:
+        suffixes = (*COMPANION_SUFFIXES, SUBMISSION_MANIFEST_SUFFIX)
+        suffix = next((suffix for suffix in suffixes if changed.endswith(suffix)), None)
+        if suffix is None:
+            continue
+        path = Path(changed)
+        owner = path.with_name(f"{path.name[: -len(suffix)]}.json")
+        if not owner.is_file():
+            continue
+        manifest_path = _find_manifest_path(owner)
+        result = ValidationResult(str(owner))
+        if manifest_path is not None:
+            _validate_manifest_hash(manifest_path, owner.parent, result)
+        if not result.errors:
+            manifest = {} if manifest_path is None else json.loads(manifest_path.read_text(encoding="utf-8"))
+            recorded = manifest.get("companion_hashes") or {}
+            for bound in bound_suffixes:
+                companion = owner.with_name(f"{owner.stem}{bound}")
+                if suffix in (bound, SUBMISSION_MANIFEST_SUFFIX) and companion.is_file():
+                    if companion.name not in recorded:
+                        result.error(f"no manifest records the hash of {companion.name}")
+        rejections.extend(f"{changed}: {error}" for error in result.errors)
+    return rejections
 
 
 def _validate_manifest_companion(

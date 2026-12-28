@@ -26,11 +26,16 @@ if TYPE_CHECKING:
 from ..utils.dependencies import check_platform_dependencies, get_dependency_error_message
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_registered_platform_config_builder
-from .base.data_loading import NO_BENCHMARK, DataSource, resolve_adapter_data_source, resolve_csv_dialect
-from .base.dataset_upload import upload_benchmark_tables
+from .base.data_loading import (
+    NO_BENCHMARK,
+    DataSource,
+    normalize_table_paths,
+    resolve_adapter_data_source,
+    resolve_csv_dialect,
+)
+from .base.dataset_upload import table_source_files, upload_benchmark_tables
 from .base.remote_work import StartedRemoteWork
 from .base.tuning import make_informational_constraint_applier
-from .presto_trino_utils import normalize_existing_files
 
 SYNAPSE_DIALECT = "tsql"
 
@@ -686,8 +691,6 @@ class AzureSynapseAdapter(PlatformAdapter):
             for name, column_type in external_columns(benchmark, table_name, "Azure Synapse")
         )
 
-    _normalize_existing_files = staticmethod(normalize_existing_files)
-
     def _resolve_data_files(self, benchmark: Any, data_dir: Path) -> DataSource:
         return resolve_adapter_data_source(self, benchmark, data_dir)
 
@@ -840,22 +843,20 @@ class AzureSynapseAdapter(PlatformAdapter):
             data_source = self._resolve_data_files(benchmark, data_dir)
             self.refuse_to_replace_real_tables(connection, data_source.tables)
             self._refuse_foreign_external_sources(cursor, {name.lower() for name in data_source.tables})
-            data_source_name, file_format_name = self._setup_external_table_primitives(cursor)
             files: dict[str, list[tuple[Path, str]]] = {}
             for table_name, file_paths in data_source.tables.items():
                 table_name_lower = table_name.lower()
-                files[table_name_lower] = [
-                    (path, path.name)
-                    for path in self._normalize_existing_files(file_paths)
-                    if path.suffix.lower() == ".parquet"
-                ]
-                if not files[table_name_lower]:
+                file_format, files[table_name_lower], _ = table_source_files(
+                    table_name_lower, normalize_table_paths(file_paths)
+                )
+                if file_format != "parquet" or not files[table_name_lower]:
                     raise ValueError(
                         f"Azure Synapse external mode requires Parquet files for table '{table_name_lower}'. "
                         "No Parquet sources were found."
                     )
 
             self.record_external_format("parquet")
+            data_source_name, file_format_name = self._setup_external_table_primitives(cursor)
             for table_name_lower, location in self._upload_external_tables(benchmark, files, data_dir).items():
                 columns = self._build_external_column_definitions(benchmark, table_name_lower)
                 qualified_table = f"[{self.schema}].[{table_name_lower}]"

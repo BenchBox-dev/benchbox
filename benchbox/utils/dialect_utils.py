@@ -1521,7 +1521,7 @@ def create_table_shape(ddl: str, source_dialect: str = "standard") -> tuple[str,
     return tree.this.this.name.lower(), columns, key
 
 
-def split_ranking_clauses(sql: str, column_names: list[str]) -> tuple[int | None, list[str], list[str]]:
+def split_ranking_clauses(sql: str, column_names: list[str]) -> tuple[int | None, list[str]]:
     from benchbox._vendor import sqlglot
     from benchbox._vendor.sqlglot import exp
 
@@ -1530,14 +1530,12 @@ def split_ranking_clauses(sql: str, column_names: list[str]) -> tuple[int | None
     if isinstance(tree, exp.Subquery) or any(inner is not limit for inner in tree.find_all(exp.Limit)):
         raise ValueError("Unsupported pinned statement shape")
     order = tree.args.get("order")
-    keys: list[str] = []
     terms: list[str] = []
     for ordered in order.expressions if order is not None else ():
         term = ordered.copy()
         term.set("this", _output_column_term(ordered.this.copy(), column_names, tree.selects))
-        keys.append(term.this.sql("duckdb"))
         terms.append(term.sql("duckdb"))
-    return None if limit is None else int(limit.expression.name), keys, terms
+    return None if limit is None else int(limit.expression.name), terms
 
 
 def _output_column_term(node: Any, names: list[str], projections: list[Any]) -> Any:

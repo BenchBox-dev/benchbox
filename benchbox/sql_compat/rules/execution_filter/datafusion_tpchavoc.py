@@ -11,7 +11,6 @@ DATAFUSION_TPCHAVOC_SKIPS: dict[str, str] = {
     "7_v1": "DataFusion physical planning does not support the scalar sub-query in this variant shape.",
     "8_v1": "DataFusion `scalar_subquery_to_join` optimizer rule fails to resolve a sub-query field for this variant.",
     "9_v1": "DataFusion physical planning does not support the scalar sub-query in this variant shape.",
-    "12_v1": "DataFusion `scalar_subquery_to_join` optimizer rule reports an ambiguous `count(*)` for this variant.",
     "14_v8": "DataFusion physical planning does not support EXISTS in this variant shape.",
     "16_v7": "DataFusion physical planning does not support the IN sub-query in this variant shape.",
     "16_v10": "DataFusion physical planning does not support the IN sub-query in this variant shape.",
