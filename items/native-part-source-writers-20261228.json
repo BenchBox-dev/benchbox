@@ -13,6 +13,15 @@
       "op": "create",
       "op_id": "50bd9d86fe864d64b7098bbb136f689c",
       "session_id": "b125ca96c1dc41288a9fba1e8b60a00a"
+    },
+    {
+      "actor": "parq-source-writers-20261228",
+      "at": "2026-12-28T14:05:55Z",
+      "client": "omp-coding-agent",
+      "generation": "6321cdd3c7194a52907a15d33e80b3f4",
+      "op": "take",
+      "op_id": "c37cea9cbf7a4a02a00997ea3f7a61a4",
+      "session_id": "b125ca96c1dc41288a9fba1e8b60a00a"
     }
   ]
 }
