@@ -51244,12 +51244,17 @@
       "title": "Open Table Format Smoke Tests"
     },
     "open-table-sources-read-in-batches-20261225": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T12:58:29Z",
+        "generation": "320d093a0f5e43d29b6d332636660570",
+        "renewals": 0,
+        "worker": "parq-five-part-delivery"
+      },
       "needs": [
         "native-shared-open-table-readers-and-resolver-20261226"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Read Delta and Iceberg sources in batches in Data Vault, Write Primitives and Read Primitives"
     },
     "operate-results-platform-security-observability-and-abuse-controls": {
