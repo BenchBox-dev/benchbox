@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Verify both snapshots offline with synthetic diagnostics; record admission, final guards, retained counts and no actual publication.",
+    "Exercise public and private export, marked and unmarked publish staging including final validation, local submit staging, legacy mapping and mixed/failed-only diagnostics. Require no synthetic markers, unchanged safe identity, scope, counts and reason; private source bytes unchanged.",
+    "Require independent privacy review, focused tests, preflight, green required CI and hosted SHIP at the final head; record PR and merge SHA. Stop for unresolved privacy risk, a schema change, historical writes or any need for hosted data. No release action or bypass."
+  ],
+  "context": "2026-12-28: release coordinator requested the narrow public message correction only. Both revisions passed publish_admission including the default label, _validate_source_bundle_for_publication and, with the 22-query fixture, classify_loaded_result and submit validation. No copies or submissions dispatched. v0.6.0: 33 companions, 966 plans; cb1679e567: 17 companions, 605 plans. Both contain zero plan diagnostics. Keep #5500 and #5465 unarmed until the replacement cut.",
+  "description": "Reproduced on v0.6.0 and develop cb1679e567: synthetic capture errors retain endpoint, address and bearer markers after public export and final publication and submission validation. This release-safe correction is independent of the broader #5500 plan work. Replace free text at the shared public plan boundary with a fixed message and prevent an anonymized marker from bypassing it. Keep private details and historical reading unchanged.",
+  "links": [
+    "plan-legacy-polars-public-export-20261228",
+    "plan-capture-failure-accounting-20261228"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T05:20:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9059f9fc808446cc95e552e928c8f467",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    }
+  ]
+}
