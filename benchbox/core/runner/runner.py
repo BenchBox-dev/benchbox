@@ -1370,6 +1370,7 @@ def _file_layout_identity(
     layout: dict[str, Any] = {}
     organization = None
     output_dir = getattr(benchmark, "output_dir", None)
+    source = None
     if output_dir is not None:
         try:
             manifest = _load_manifest_data(output_dir, None)
@@ -1389,9 +1390,15 @@ def _file_layout_identity(
     if organization:
         layout["data_organization"] = organization
     if table_format:
-        layout["table_format"] = table_format
-        layout["compression"] = options.get("table_format_compression") or DEFAULT_OUTPUT_COMPRESSION_TYPE
-        layout["partition_cols"] = _parse_partition_cols(options.get("table_format_partition_cols"))
+        codec = options.get("table_format_compression") or DEFAULT_OUTPUT_COMPRESSION_TYPE
+        shapes = layout.get("files", {})
+        if table_format != _resolve_effective_table_format({}, source) or any(
+            codecs != [codec] for fmt, _, codecs in shapes.values() if fmt == table_format
+        ):
+            layout["table_format"] = table_format
+            layout["compression"] = codec
+    if partition_cols := _parse_partition_cols(options.get("table_format_partition_cols")):
+        layout["partition_cols"] = partition_cols
     return hashlib.sha256(json.dumps(layout, sort_keys=True, default=str).encode()).hexdigest()
 
 
