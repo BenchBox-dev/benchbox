@@ -50336,12 +50336,17 @@
       "title": "Write TPC-DS OBT in multiple native files on request"
     },
     "native-part-source-tpcdi-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T15:12:06Z",
+        "generation": "adcc4c3880a0465dbc54fad7b72192fa",
+        "renewals": 0,
+        "worker": "parq-source-writers-20261228"
+      },
       "needs": [
         "native-part-source-writers-20261228"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Write large TPC-DI sources in parts in one native call"
     },
     "native-part-source-writers-20261228": {
