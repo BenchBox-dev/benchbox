@@ -64,6 +64,15 @@
       "session": "a46397d59fb74119bc66378509f829a5",
       "source": "Joe Harris, choice dialog, native data session, 2026-12-28",
       "text": "TPC-DI audit on DataFusion, option A: \"Use the default setting in a private audit session, only if the proof below passes. The load, the timed queries, your own session and the audit's text and limits don't change. It is recorded openly as a temporary exception and removed once a DataFusion version passes without it. Proof before merging: all 258 audit results compared with DuckDB through the normal audit path, plus planted errors at, just inside and just beyond each limit. If any check fails, I switch to B without asking again.\" Option B: \"No special setting. Add a named rule that lines up the decimal sizes in the audit's SQL for DataFusion.\""
+    },
+    {
+      "actor": "native-datagen-money",
+      "id": 7,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T16:10:19Z",
+      "session": "a46397d59fb74119bc66378509f829a5",
+      "source": "Joe Harris, native data session choice dialog on per-row unit prices and interrupted schema setup, 2026-12-28",
+      "text": "Use bounded decimal arithmetic. Preserve exact terminating benchmark values, including half cents. For recurring unit prices keep at least 16 fractional places, truncate toward zero and disclose that rule. Require bounds or an independent exact comparison before aggregating or ranking. Report overflow instead of losing digits. Never use binary floats."
     }
   ],
   "description": "Money stays decimal from text or native Parquet through storage, sums, differences and products on ALL engines, including pandas and Dask (decision 4 supersedes 3). Use typed zeroes, native exact unions and sufficient product scale. No silent float fallback or tolerated differences. Fail visibly on precision overflow. Verify malformed/excess scale and exponent notation before registration including lazy readers. Preserve predicate pushdown and row-group skipping. Only named owner-approved exceptions in exact-money-everywhere-20261227; final ratios use exact totals first. Unverified engines must refuse unsupported paths.\n\nProve Read Primitives unit prices on actual callers: signed cancellation to .01, .01/2, recurring quotients, zero, maximum, overflow, native ordering and nonmonetary controls. Preserve supported query counts and historical bundles. Require independent review, exact-head quotient and audit proof, required CI and hosted review before #5506 arms. Close proof items after the shared merge, then this item. Use focused regression coverage, lock and resource limits; no raised budgets, skipped cases or new live cloud spend. Keep #5384 unchanged. Publish TPC-DI digest changes with SF3 proof in the same PR.",
@@ -259,6 +268,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2e1e05b0ba334747a57d882e473b7ebd",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T16:10:19Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5bf9f337071448b39c70ad6e5cbfece7",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
