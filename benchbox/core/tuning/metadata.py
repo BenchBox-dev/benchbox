@@ -229,7 +229,7 @@ class TuningMetadataManager:
     _ANY_TABLE_REFRESHED = "refresh_state"
     _TUNING_TYPE_LOAD_LAYOUT = "load_layout"
     _ALL_TABLES_LOADED = "__all_tables__"
-    DEFAULT_LOAD_LAYOUT = "default"
+    UNRECORDED_LOAD_LAYOUT = "unrecorded"
 
     _METADATA_SCHEMA_VERSION = 3
 
@@ -590,14 +590,14 @@ class TuningMetadataManager:
     def loaded_layouts(self) -> set[str]:
         records = self._load_layout_records()
         return {
-            records.get(table, (0, self.DEFAULT_LOAD_LAYOUT))[1]
+            records.get(table, (0, self.UNRECORDED_LOAD_LAYOUT))[1]
             for table in self._benchmark_tables() or {self._ALL_TABLES_LOADED}
         }
 
     def write_load_layout(self, layout: str) -> bool:
         records = self._load_layout_records()
         stale = {
-            table: records.get(table, (0, self.DEFAULT_LOAD_LAYOUT))
+            table: records.get(table, (0, self.UNRECORDED_LOAD_LAYOUT))
             for table in self._benchmark_tables() or {self._ALL_TABLES_LOADED}
         }
         stale = {table: record for table, record in stale.items() if record[1] != layout}

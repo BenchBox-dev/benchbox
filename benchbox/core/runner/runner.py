@@ -61,7 +61,6 @@ from benchbox.core.schemas import (
     SystemProfile,
 )
 from benchbox.core.tpch.schema import TABLES as TPCH_TABLES
-from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.core.validation import ValidationResult
 from benchbox.core.validation.expected_tables import expected_table_names
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
@@ -100,6 +99,7 @@ from benchbox.utils.dialect_utils import (
     sql_translation_context,
     summarize_sql_translation_outcomes,
 )
+from benchbox.utils.file_format import detect_compression
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
 from benchbox.utils.native_datagen import recorded_parquet_output, validate_generation_layout
@@ -1345,33 +1345,71 @@ def _resolve_verbosity_settings(
     return VerbositySettings.from_mapping(options_map)
 
 
-def _file_layout_identity(benchmark: Any, options: Mapping[str, Any], table_format: str | None) -> str:
+def _loaded_file_shapes(source: Any, listed: Mapping[str, tuple[str, dict[str, Any]]]) -> dict[str, list[Any]]:
+    from benchbox.platforms.base.data_loading import normalize_table_paths
+
+    shapes = {}
+    for table, value in source.tables.items():
+        paths = normalize_table_paths(value)
+        codecs = set()
+        for path in paths:
+            entry = listed.get(os.path.abspath(path), (table, {}))[1]
+            codec = (entry.get("metadata") or {}).get("compression", entry.get("compression"))
+            codecs.add(str(codec or detect_compression(path)))
+        shapes[str(table).lower()] = [source.table_formats.get(table), len(paths), sorted(codecs)]
+    return shapes
+
+
+def _file_layout_identity(
+    benchmark: Any,
+    options: Mapping[str, Any],
+    table_format: str | None,
+    platform_name: str | None,
+    platform_config: Mapping[str, Any] | None,
+) -> str:
+    layout: dict[str, Any] = {}
     organization = None
     output_dir = getattr(benchmark, "output_dir", None)
     if output_dir is not None:
         try:
-            organization = (_load_manifest_data(output_dir, None) or {}).get("data_organization")
+            manifest = _load_manifest_data(output_dir, None)
         except (OSError, ValueError) as exc:
             logger.debug("could not read the layout of the loaded data: %s", exc)
+            manifest = None
+        if manifest:
+            organization = manifest.get("data_organization")
+            source = _resolve_loader_source(benchmark, output_dir, options, platform_name, platform_config, manifest)
+            if source is not None:
+                layout["files"] = _loaded_file_shapes(source, _listed_entries(manifest, output_dir))
+            else:
+                layout["parts"] = manifest.get("native_parts", 1)
+                layout["compression"] = manifest.get("compression")
     if not layout_requested(organization):
-        organization = options.get("data_organization")
-    layout: dict[str, Any] = {"data_organization": organization} if organization else {}
+        organization = {k: v for k, v in (options.get("data_organization") or {}).items() if k != "parts"}
+    if organization:
+        layout["data_organization"] = organization
     if table_format:
         layout["table_format"] = table_format
         layout["compression"] = options.get("table_format_compression") or DEFAULT_OUTPUT_COMPRESSION_TYPE
         layout["partition_cols"] = _parse_partition_cols(options.get("table_format_partition_cols"))
-    if not layout:
-        return TuningMetadataManager.DEFAULT_LOAD_LAYOUT
     return hashlib.sha256(json.dumps(layout, sort_keys=True, default=str).encode()).hexdigest()
 
 
 def _bind_load_file_layout(
-    adapter: Any | None, benchmark: Any, options: Mapping[str, Any], table_format: str | None, loads: bool
+    adapter: Any | None,
+    benchmark: Any,
+    options: Mapping[str, Any],
+    table_format: str | None,
+    loads: bool,
+    platform_config: Mapping[str, Any] | None,
 ) -> None:
     if adapter is None:
         return
-    layout = _file_layout_identity(benchmark, options, table_format)
-    adapter.load_file_layout = None if not loads and layout == TuningMetadataManager.DEFAULT_LOAD_LAYOUT else layout
+    adapter.load_file_layout = _file_layout_identity(
+        benchmark, options, table_format, getattr(adapter, "platform_name", None), platform_config
+    )
+    adapter.load_layout_requested = bool(table_format or options.get("data_organization"))
+    adapter.load_layout_checked = loads or adapter.load_layout_requested
 
 
 def _parse_partition_cols(raw: Any) -> list[str]:
@@ -2130,7 +2168,8 @@ def run_benchmark_lifecycle(
         )
 
     load_started_at = datetime.now().astimezone()
-    _bind_load_file_layout(adapter, benchmark, options_map, table_format, phases.load or test_type == "load_only")
+    loads = phases.load or test_type == "load_only"
+    _bind_load_file_layout(adapter, benchmark, options_map, table_format, loads, platform_config)
 
     def identity_established() -> bool:
         return dataset_identity_established and not _adapter_reused_database(adapter)

@@ -135,18 +135,19 @@ the database also holds other tables it is not marked, so each reload there need
 
 ## Changing the file layout needs an explicit reload
 
-**Warning:** regenerating files does not reload a database. If you change the part count, sorting, partitioning, table
-format or table compression for a database that is already loaded, the run stops before any query runs and leaves the
-database unchanged. It stops again on every retry, even though the new files already exist. To load the new files, add
-`--platform-option force_recreate=true`, which keeps the generated files and applies the same checks as a forced run
-above. `--force datagen` also reloads, after generating the files again. A run that repeats the loaded layout reuses the
-database.
+**Warning:** regenerating files does not reload a database. If the files to load differ in number, compression, sorting,
+partitioning or table format from those a database was loaded with, the run stops before any query runs and leaves the
+database unchanged. The number of files also depends on generation parallelism. The run stops again on every retry, even
+though the new files already exist. To load the new files, add `--platform-option force_recreate=true`, which keeps the
+generated files and applies the same checks as a forced run above. `--force datagen` also reloads, after generating the
+files again. A run with the same files reuses the database.
 
-A run that only executes queries and names no layout uses the database as it is. BenchBox records a non-default layout
-in the `benchbox_tuning_metadata` table of the target. A database without that record counts as loaded with the default
-layout, so one loaded by an earlier version with `--file-layout`, sorted files or `--table-format` needs one explicit
-reload. Athena cannot store the record, so every run there that requests a layout needs the reload. Databases that
-BenchBox does not drop, including managed ones, must be removed or reset by you, as the error message says.
+A run that only executes queries, with no `--file-layout`, sorting or `--table-format`, uses the database as it is.
+BenchBox records the loaded layout in the `benchbox_tuning_metadata` table of the target. A database without that record,
+such as one an earlier version loaded, is reused only by a run that names no layout; otherwise it needs one explicit
+reload. Athena, DataFusion, Polars and InfluxDB cannot store the record, so on them every reuse by a run that names a
+layout is refused, and a change the run does not name is not detected. Databases that BenchBox does not drop, including
+managed ones, must be removed or reset by you, as the error message says.
 
 ## Generation time estimate
 

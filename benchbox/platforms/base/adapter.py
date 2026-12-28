@@ -179,6 +179,9 @@ class PlatformAdapter(
             cls.from_config = classmethod(_rejecting_removed_keywords(declared.__func__))
 
     load_file_layout: str | None = None
+    load_layout_requested = False
+    load_layout_checked = True
+    stores_load_layout = True
 
     def __init__(self, **config):
         reject_removed_adapter_keywords(type(self), config)
@@ -1315,7 +1318,6 @@ class PlatformAdapter(
             data_loading_phase = self._create_enhanced_data_loading_phase(schema_only_stats, 0.0, {})
             data_loading_phase.status = "SKIPPED"
             self._last_per_table_timings = {}
-            self.record_loaded_file_layout(connection)
             return schema_time, schema_creation_phase, 0.0, schema_only_stats, data_loading_phase, tuning_metadata_saved
 
         quiet_console.print("Loading benchmark data...")

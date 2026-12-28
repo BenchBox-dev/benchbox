@@ -9,19 +9,23 @@ from typing import Any
 import pytest
 
 from benchbox.clickbench import ClickBench
-from benchbox.core.runner.runner import _file_layout_identity
+from benchbox.core.runner.runner import _bind_load_file_layout
 from benchbox.platforms.sqlite import SQLiteAdapter
 from tests.unit.platforms.test_server_database_marker import _ServerAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
+ONE_FILE = ("hits.tbl",)
+TWO_FILES = ("hits.tbl.1", "hits.tbl.2")
 SORTED = {"tables": {"hits": {"sort": [{"name": "eventdate"}]}}}
 CHANGES = {
-    "part_count": ({"data_organization": {"parts": 2}}, None, None),
-    "manifest_sort": ({}, None, SORTED),
-    "partition": ({"data_organization": {"partition": ["eventdate"]}}, None, None),
-    "table_format": ({}, "parquet", None),
-    "codec": ({"table_format_compression": "gzip"}, "parquet", None),
+    "part_count": {"files": TWO_FILES, "options": {"data_organization": {"parts": 2}}},
+    "parallel_shards": {"files": TWO_FILES},
+    "text_compression": {"files": ("hits.tbl.zst",)},
+    "sort": {"organization": SORTED},
+    "partition": {"options": {"data_organization": {"partition": ["eventdate"]}}},
+    "table_format": {"table_format": "parquet"},
+    "codec": {"table_format": "parquet", "options": {"table_format_compression": "gzip"}},
 }
 
 
@@ -35,12 +39,28 @@ class _Target:
     def run(
         self,
         rows: str,
+        files: tuple[str, ...] = ONE_FILE,
         options: dict[str, Any] | None = None,
         table_format: str | None = None,
         organization: dict[str, Any] | None = None,
+        loads: bool = True,
+        record: bool = True,
+        schema_only: bool = False,
+        stores: bool = True,
         **config: Any,
     ) -> bool:
-        manifest = {"version": 2, "tables": {}, **({"data_organization": organization} if organization else {})}
+        for name in files:
+            (self.data / name).write_text(rows)
+        entries = [{"path": name, "size_bytes": len(rows), "row_count": 1} for name in files]
+        if table_format:
+            tables = {"hits": {"formats": {table_format: entries}}}
+        else:
+            tables = {"hits": {"formats": {"tbl": entries}}}
+        manifest = {"version": 2, "benchmark": "clickbench", "scale_factor": 0.01, "tables": tables}
+        if len(files) > 1:
+            manifest["native_parts"] = len(files)
+        if organization:
+            manifest["data_organization"] = organization
         (self.data / "_datagen_manifest.json").write_text(json.dumps(manifest))
         benchmark = ClickBench(scale_factor=0.01, output_dir=self.data)
         if self.kind == "file":
@@ -48,6 +68,9 @@ class _Target:
         else:
             adapter = _ServerAdapter(self.storage, **config)
         adapter.benchmark = adapter.benchmark_instance = benchmark
+        adapter.stores_load_layout = stores
+        if schema_only:
+            adapter._benchmark_schema_loader = lambda benchmark: lambda connection: {}
 
         def create_schema(benchmark: Any, connection: Any) -> float:
             connection.execute("CREATE TABLE hits (v TEXT)")
@@ -59,7 +82,8 @@ class _Target:
 
         adapter.create_schema = create_schema
         adapter.load_data = load_data
-        adapter.load_file_layout = _file_layout_identity(benchmark, options or {}, table_format)
+        if record:
+            _bind_load_file_layout(adapter, benchmark, options or {}, table_format, loads, None)
         connection = adapter.create_connection()
         try:
             if adapter.database_was_reused:
@@ -78,21 +102,56 @@ class _Target:
 
 @pytest.mark.parametrize("change", CHANGES)
 @pytest.mark.parametrize("kind", ["file", "server"])
-def test_changed_file_layout_needs_an_explicit_reload(tmp_path: Path, kind: str, change: str) -> None:
-    options, table_format, organization = CHANGES[change]
-    baseline_format = "parquet" if change == "codec" else None
+def test_changed_files_need_an_explicit_reload(tmp_path: Path, kind: str, change: str) -> None:
+    changed = CHANGES[change]
+    baseline = {"table_format": "parquet"} if change == "codec" else {}
     target = _Target(kind, tmp_path)
-    assert target.run("old", table_format=baseline_format) is False
-    assert target.run("old", table_format=baseline_format) is True
+    assert target.run("old", **baseline) is False
+    assert target.run("old", **baseline) is True
 
     for _ in range(2):
         with pytest.raises(RuntimeError, match="left unchanged.*--platform-option force_recreate=true"):
-            target.run("new", options, table_format, organization)
+            target.run("new", **changed)
         assert target.loaded() == [("old",)]
 
-    assert target.run("new", options, table_format, organization, force_recreate=True) is False
+    assert target.run("new", **changed, force_recreate=True) is False
     assert target.loaded() == [("new",)]
-    assert target.run("new", options, table_format, organization) is True
+    assert target.run("new", **changed) is True
     with pytest.raises(RuntimeError, match="force_recreate=true"):
-        target.run("old", table_format=baseline_format)
+        target.run("old", **baseline)
     assert target.loaded() == [("new",)]
+
+
+def test_a_load_without_layout_options_records_the_files_it_loaded(tmp_path: Path) -> None:
+    target = _Target("file", tmp_path)
+    assert target.run("old", files=TWO_FILES) is False
+    assert target.run("old", files=TWO_FILES) is True
+
+    with pytest.raises(RuntimeError, match="force_recreate=true"):
+        target.run("new")
+
+
+def test_execute_only_checks_the_target_only_when_it_names_a_layout(tmp_path: Path) -> None:
+    target = _Target("file", tmp_path)
+    target.run("old", files=TWO_FILES)
+
+    assert target.run("new", organization=SORTED, loads=False) is True
+    with pytest.raises(RuntimeError, match="force_recreate=true"):
+        target.run("new", options={"data_organization": {"parts": 2}}, loads=False)
+
+
+@pytest.mark.parametrize("unrecorded", [{"record": False}, {"schema_only": True}, {"stores": False}])
+def test_a_database_without_a_layout_record_is_reused_only_without_a_layout_request(
+    tmp_path: Path, unrecorded: dict[str, bool]
+) -> None:
+    target = _Target("file", tmp_path)
+    target.run("old", **unrecorded)
+    with closing(sqlite3.connect(target.storage)) as connection:
+        assert not connection.execute("SELECT 1 FROM sqlite_master WHERE name = 'benchbox_tuning_metadata'").fetchall()
+
+    if unrecorded.get("schema_only"):
+        return
+    stores = unrecorded.get("stores", True)
+    assert target.run("old", stores=stores) is True
+    with pytest.raises(RuntimeError, match="force_recreate=true"):
+        target.run("old", options={"data_organization": {"parts": 2}}, stores=stores)
