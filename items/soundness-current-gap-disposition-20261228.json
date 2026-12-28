@@ -1,0 +1,13 @@
+{
+  "description": "Owner decision: evidence-backed GitHub disposition and scope of fixes. Never treat a missing review as proof of a defect or a green run as proof of correction.",
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T16:24:22Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6fc1413804624b81aab64f9f16ae8a22",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    }
+  ]
+}

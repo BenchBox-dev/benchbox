@@ -64110,6 +64110,13 @@
       "status": "done",
       "title": "SOUNDNESS_PREFIXES matches exact-file entries by prefix so sibling files are gated"
     },
+    "soundness-current-gap-disposition-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Adjudicate soundness gaps #2807, #4764, #5008, #5299 and #5351 against current develop"
+    },
     "soundness-dead-exception-report-20261022": {
       "claim": null,
       "needs": [
