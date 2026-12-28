@@ -1,8 +1,8 @@
 {
   "acceptance": [
-    "A run that asks for another file layout, table format or codec than the loaded database was built from loads it again, or stops and names the option that reloads it (test on a file-based and a server engine).",
-    "A run with an unchanged request still reuses the database.",
-    "The guide on organized data no longer needs its warning, or the warning matches the new behaviour."
+    "File and server paths: a changed part count, sorting, partitioning, format or compression stops before destructive work or a misleading benchmark. The message names a supported explicit reload command. A retry without forcing still refuses.",
+    "An explicit safe reload loads current files, then the same request reuses; new targets load normally. No automatic drop, changes to unowned objects, new full-data scans or second identity system.",
+    "Update the organized data warning and cover the reload boundary with focused tests, required checks and merged PR."
   ],
   "decisions": [
     {
@@ -15,7 +15,7 @@
       "text": "When the requested file layout, format or codec changes on an existing loaded target, stop before replacing anything and show the exact explicit reload command. Keep ordinary new loads and unchanged reuse; never delete unowned data."
     }
   ],
-  "description": "Problem: after a run with one file layout, a run that asks for another layout regenerates the files but reuses the loaded database, so the requested layout is never loaded. BenchBox prints that the database is reused and the result records database_reused=true and no layout, so no result is wrong, but a user comparing layouts measures the first one twice. Workaround: --force datagen. 0.6.0 behaves the same way.",
+  "description": "Regenerating files can leave an older database in use. Compare the effective layout, format and compression against the loaded target, not only the newest files. Respect the recorded explicit-reload decision and existing database ownership checks.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5271"
   ],
@@ -34,6 +34,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "a1bee30ceb384ab3bb50f3dd8f2802a6",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T13:47:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "849229abf98a492fbebbeb3fffa73bda",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]

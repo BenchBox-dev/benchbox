@@ -58526,9 +58526,9 @@
     "reload-database-after-file-layout-change": {
       "claim": null,
       "needs": [],
-      "priority": "medium",
+      "priority": "high",
       "status": "open",
-      "title": "Reload a database when the requested file layout, format or codec changed"
+      "title": "Require explicit reload when a loaded database has a different file layout"
     },
     "relocate-cli-hook-registries": {
       "claim": null,
