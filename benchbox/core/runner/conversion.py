@@ -43,6 +43,7 @@ from benchbox.utils.native_datagen import (
     written_by_benchbox,
 )
 from benchbox.utils.organized_publication import owned_table_paths, publishing_files
+from benchbox.utils.source_files import refuse_repeated_sources
 
 logger = logging.getLogger(__name__)
 
@@ -159,6 +160,7 @@ class FormatConversionOrchestrator:
         results = {}
         tables_list = list(manifest.tables.keys())
         total_tables = len(tables_list)
+        refuse_repeated_sources({name: self._get_source_files(manifest, name, output_dir) for name in tables_list})
 
         logger.info(f"Converting {total_tables} tables to {target_format}")
 

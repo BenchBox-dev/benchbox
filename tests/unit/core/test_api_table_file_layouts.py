@@ -171,6 +171,21 @@ def test_partly_missing_shards_are_refused(tmp_path: Path) -> None:
         benchmark.setup_database(_wrapped(duckdb.connect()))
 
 
+@pytest.mark.parametrize("name", list(LOADERS))
+def test_a_repeated_file_is_refused_before_anything_loads(tmp_path: Path, name: str) -> None:
+    benchmark = _benchmark(name, tmp_path)
+    benchmark.tables = _write_tables(benchmark, name, tmp_path, "sharded")
+    table = next(iter(benchmark.tables))
+    benchmark.tables[table].append(benchmark.tables[table][0])
+    native = duckdb.connect()
+    connection = native if LOADERS[name][1] == "load_data_to_database" else _wrapped(native)
+
+    with pytest.raises(ValueError, match=rf"'{table}'.*{benchmark.tables[table][0].name}.*more than once"):
+        _load(benchmark, name, connection)
+
+    assert native.execute("SHOW TABLES").fetchall() == []
+
+
 def test_header_only_file_loads_an_empty_table(tmp_path: Path) -> None:
     benchmark = _benchmark("tsbs_devops", tmp_path)
     benchmark.tables = _write_tables(benchmark, "tsbs_devops", tmp_path, "gzip")

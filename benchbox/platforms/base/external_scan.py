@@ -10,8 +10,6 @@ from benchbox.platforms.base.data_loading import (
     DataSource,
     DataSourceResolver,
     escape_sql_string_literal,
-    is_table_format_dir,
-    normalize_table_paths,
     resolve_csv_dialect,
 )
 from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_list, duckdb_path_literal
@@ -38,29 +36,6 @@ def is_ducklake_dir(path: Path) -> bool:
     return (path / "metadata.ducklake").exists()
 
 
-def external_table_sources_from_data_source(
-    source: Any, *, platform_label: str, allow_ducklake: bool = False
-) -> dict[str, list[Path]]:
-    if source is None:
-        return {}
-
-    table_sources: dict[str, list[Path]] = {}
-    for table_name, raw_paths in source.tables.items():
-        paths = normalize_table_paths(raw_paths)
-        if not paths:
-            raise ValueError(f"{platform_label} external table {table_name!r} has no source paths")
-        for path in paths:
-            if not path.exists():
-                raise FileNotFoundError(f"{platform_label} external table {table_name!r} is missing source {path}")
-            if len(paths) > 1 and is_table_format_dir(path):
-                raise ValueError(f"{platform_label} external table {table_name!r} requires a single table root: {path}")
-            if not allow_ducklake and is_ducklake_dir(path):
-                raise ValueError(f"{platform_label} external table {table_name!r} cannot scan DuckLake table {path}")
-        table_sources[table_name] = paths
-
-    return table_sources
-
-
 def delta_scan_expression(source_paths: list[Path]) -> str | None:
     if len(source_paths) != 1 or not source_paths[0].is_dir() or not (source_paths[0] / "_delta_log").is_dir():
         return None
@@ -75,11 +50,13 @@ def iceberg_scan_expression(source_paths: list[Path]) -> str | None:
 
 
 def parquet_scan_expression(source_paths: list[Path]) -> str | None:
+    from benchbox.utils.file_format import detect_data_format
+
     parquet_paths: list[Path] = []
     for path in source_paths:
         if path.is_dir():
             parquet_paths.extend(sorted(path.glob("*.parquet")))
-        elif path.suffix.lower() == ".parquet":
+        elif detect_data_format(path) == "parquet":
             parquet_paths.append(path)
     if not parquet_paths:
         return None
@@ -122,7 +99,9 @@ def text_scan(
 
 
 def _hive_scan_expression(source_paths: list[Path], table_name: str | None, benchmark: Any | None) -> str | None:
-    if not all(path.suffix == ".parquet" for path in source_paths) or not hive_partition_keys(source_paths[0]):
+    from benchbox.utils.file_format import detect_data_format
+
+    if detect_data_format(source_paths[0]) != "parquet" or not hive_partition_keys(source_paths[0]):
         return None
     schemas = {name.casefold(): columns for name, columns in get_benchmark_schema_columns(benchmark).items()}
     columns = {column["name"]: column["type"] for column in schemas.get((table_name or "").casefold(), [])}

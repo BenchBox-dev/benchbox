@@ -21,6 +21,7 @@ from scripts.publication.check_tpcdi_digest_acceptance import (
     review_problems,
 )
 from scripts.tpcdi.compare_cross_engine import compared_engines
+from scripts.tpcdi.evidence_rules import changed_paths, engines_for_paths
 
 
 def _git(root: Path, *args: str) -> str:
@@ -70,7 +71,7 @@ def required_ci_runs_it(before_text: str, after_text: str, current: Mapping[str,
 
 
 def select_engines(
-    changed: list[str],
+    changed: list[str] | None,
     catalogue: tuple[str, str] | None,
     *,
     advisory: bool,
@@ -78,13 +79,19 @@ def select_engines(
     current: Mapping[str, str],
     published: set[str],
 ) -> list[str]:
+    platforms = [cell.run_platform for cell in cells]
+    shared = sorted({platform for platform in platforms if platforms.count(platform) > 1})
+    if shared:
+        raise ValueError(f"two admitted cells share the run platform {', '.join(shared)}, so one mode would be lost")
     everything = compared_engines(cells)
-    if catalogue is None:
+    if changed is None:
         return everything
-    if advisory and required_ci_runs_it(*catalogue, current, published):
-        print("This pull request adds a digest, so required CI runs its evidence.", file=sys.stderr)
-        return []
-    if changed != [DATA_PATH]:
+    if advisory:
+        if catalogue and required_ci_runs_it(*catalogue, current, published):
+            print("This pull request adds a digest, so required CI runs its evidence.", file=sys.stderr)
+            return []
+        return engines_for_paths(changed, everything)
+    if catalogue is None or changed != [DATA_PATH]:
         return everything
     selected = digest_only_engines(*catalogue, current, cells)
     return everything if selected is None else selected
@@ -99,11 +106,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=CHECKOUT_ROOT, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
-        changed: list[str] = []
+        changed: list[str] | None = None
         catalogue = None
         if args.base:
-            listed = _git(args.root, "diff", "--no-renames", "--name-only", "-z", args.base, "HEAD")
-            changed = [path for path in listed.split("\0") if path]
+            changed = changed_paths(args.base, str(args.root))
             if DATA_PATH in changed:
                 before = _git(args.root, "show", f"{args.base}:{DATA_PATH}")
                 catalogue = (before, (args.root / DATA_PATH).read_text(encoding="utf-8"))
