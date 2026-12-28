@@ -53579,7 +53579,7 @@
         "query-plan-windows-selection-20261228"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Preserve the engine identity of plans built by shared parsers"
     },
     "plans-export-anonymize-text-fields-20261108": {
