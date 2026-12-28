@@ -621,6 +621,7 @@ def _pressure(level: int, available_gib: float) -> HostPressure:
         disks=(),
         vms=None,
         load_average_5m=9.0,
+        cpu_count=10,
     )
 
 
