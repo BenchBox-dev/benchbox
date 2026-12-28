@@ -287,18 +287,21 @@ class DatabendAdapter(PlatformAdapter):
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
             for statement in self._translate_schema_ddl(schema_sql):
+                statement = re.sub(r"\b(CREATE\s+TABLE)\s+IF\s+NOT\s+EXISTS\b", r"\1", statement, flags=re.IGNORECASE)
                 try:
                     connection.exec(statement)
                     self.logger.debug(f"Executed schema statement: {statement[:100]}...")
                 except Exception as e:
                     if "already exists" in str(e).lower():
                         table_name = self._extract_table_name(statement)
-                        if table_name:
-                            self.require_ownership_to_drop(connection, table_name)
-                            connection.exec(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
-                            connection.exec(statement)
+                        if not table_name:
+                            raise
+                        self.require_ownership_to_drop(connection, table_name)
+                        connection.exec(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
+                        connection.exec(statement)
                     else:
                         raise
+                self.remember_created_table(statement)
 
             self.logger.info("Schema created")
 
@@ -326,13 +329,7 @@ class DatabendAdapter(PlatformAdapter):
         try:
             connection.exec(f"USE {self._quote_identifier(self.database)}")
             data_source = self._resolve_data_files(benchmark, data_dir)
-            self.require_ownership_to_overwrite(
-                connection,
-                data_source.tables,
-                lambda name: self.fetch_rows(
-                    connection, f"SELECT COUNT(*) FROM {self._quote_identifier(name.lower())}"
-                )[0][0],
-            )
+            self.require_ownership_to_overwrite(connection, data_source.tables)
 
             for table_name, file_paths in data_source.tables.items():
                 if not isinstance(file_paths, list):

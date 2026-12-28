@@ -911,6 +911,9 @@ class BigQueryAdapter(PlatformAdapter):
             for statement in statements:
                 query_job = connection.query(statement)
                 query_job.result()
+                self.remember_created_table(
+                    statement, created=lambda job=query_job: getattr(job, "ddl_operation_performed", None) == "CREATE"
+                )
 
                 self.logger.debug(f"Executed schema statement: {statement[:100]}...")
 
@@ -943,9 +946,7 @@ class BigQueryAdapter(PlatformAdapter):
             data_source = self._resolve_data_files(benchmark, data_dir)
             if not isinstance(data_source, DataSource):
                 data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
-            self.require_ownership_to_overwrite(
-                connection, data_source.tables, lambda name: self._get_table_row_count(connection, name)
-            )
+            self.require_ownership_to_overwrite(connection, data_source.tables)
             self._validate_compression_support(data_source.tables, benchmark)
 
             if self.storage_bucket:

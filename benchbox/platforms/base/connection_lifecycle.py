@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import inspect
 import logging
+import re
 import sys
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Iterator
 
 from benchbox.core.validation.expected_tables import created_table_names
+from benchbox.platforms.cloud_shared import split_leading_sql_comments
 from benchbox.utils.printing import quiet_console
 
 if TYPE_CHECKING:
@@ -17,6 +19,10 @@ DATABASE_MARKER = "benchbox_database_marker"
 BOOKKEEPING_TABLES = frozenset({"benchbox_tuning_metadata", "__benchbox_refresh_state__", DATABASE_MARKER})
 _NO_SERVER_MARKER = (
     f"it has no BenchBox marker (a table named {DATABASE_MARKER}; benchbox_tuning_metadata does not count)"
+)
+_CREATED_TABLE_RE = re.compile(
+    r"CREATE\s+(?:OR\s+REPLACE\s+)?TABLE\s+(IF\s+NOT\s+EXISTS\s+)?(?:[`\"\[]?[\w-]+[`\"\]]?\.)*[`\"\[]?(\w+)",
+    re.IGNORECASE,
 )
 
 
@@ -34,6 +40,7 @@ class ConnectionLifecycleMixin:
     _load_source: Any = None
     database_marker_write_sql: str | None = None
     database_marker_replaceable_sql: str | None = None
+    _session_created_tables: frozenset[str] = frozenset()
     marks_server_database = False
     guards_unmarked_tables = False
     resets_tables_in_place = False
@@ -555,28 +562,37 @@ class ConnectionLifecycleMixin:
             )
             if unmarked_mode and not self.is_dry_run:
                 existing = {name.lower() for name in self._get_existing_tables(connection)}
-                for table_name in self._tables_of_this_benchmark(existing):
-                    self.require_ownership_to_drop(connection, table_name, existing)
+                self.require_ownership(connection, self._tables_of_this_benchmark(existing), existing)
         finally:
             self.benchmark_instance = previous
 
-    def require_ownership_to_drop(self, connection: Any, table_name: str, existing: set[str] | None = None) -> None:
+    def remember_created_table(self, statement: str, *, created: Callable[[], bool] | None = None) -> None:
+        match = _CREATED_TABLE_RE.match(split_leading_sql_comments(statement)[1].lstrip())
+        if match and (not match[1] or (created is not None and created())):
+            self.remember_created_table_name(match[2])
+
+    def remember_created_table_name(self, name: str) -> None:
+        self._session_created_tables |= {name.lower()}
+
+    def require_ownership(self, connection: Any, table_names: Iterable[str], existing: set[str] | None = None) -> None:
         if getattr(self, "force_recreate", False):
+            return
+        unproven = {name.strip('"`').lower() for name in table_names} - self._session_created_tables
+        if not unproven:
             return
         if existing is None:
             existing = {name.lower() for name in self._get_existing_tables(connection)}
         if not self._proves_ownership(connection, existing):
-            self._refuse_to_replace({table_name.strip('"`').lower()})
+            self._refuse_to_replace(unproven)
 
-    def require_ownership_to_overwrite(
-        self, connection: Any, table_names: Iterable[str], count_rows: Callable[[str], int]
-    ) -> None:
+    def require_ownership_to_drop(self, connection: Any, table_name: str, existing: set[str] | None = None) -> None:
+        self.require_ownership(connection, (table_name,), existing)
+
+    def require_ownership_to_overwrite(self, connection: Any, table_names: Iterable[str]) -> None:
         if self.is_dry_run:
             return
         existing = {name.lower() for name in self._get_existing_tables(connection)}
-        for name in table_names:
-            if name.lower() in existing and count_rows(name):
-                self.require_ownership_to_drop(connection, name, existing)
+        self.require_ownership(connection, {name.lower() for name in table_names} & existing, existing)
 
     @staticmethod
     def _commit_if_supported(connection: Any) -> None:

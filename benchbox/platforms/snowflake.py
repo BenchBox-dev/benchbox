@@ -1021,6 +1021,10 @@ class SnowflakeAdapter(PlatformAdapter):
         finally:
             cursor.close()
 
+    def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
+        self._guard_greybeam_database_write()
+        super()._staging_ownership_claim(benchmark, connection)
+
     def create_schema(self, benchmark, connection: Any) -> float:
         self._guard_greybeam_database_write()
         self.log_operation_start("Snowflake schema creation")
@@ -1058,9 +1062,14 @@ class SnowflakeAdapter(PlatformAdapter):
 
             self.log_verbose(f"Executing {len(statements)} schema statements")
 
+            def created_table() -> bool:
+                row = cursor.fetchone()
+                return bool(row and str(row[0]).endswith(" successfully created."))
+
             for i, statement in enumerate(statements, 1):
                 self.log_very_verbose(f"Executing statement {i}/{len(statements)}: {statement[:100]}...")
                 cursor.execute(statement)
+                self.remember_created_table(statement, created=created_table)
 
             self.log_verbose("Schema created successfully")
 
@@ -1093,14 +1102,7 @@ class SnowflakeAdapter(PlatformAdapter):
 
             data_source = self._resolve_data_files(benchmark, data_dir)
 
-            def count_rows(table_name: str) -> int:
-                try:
-                    cursor.execute(f"SELECT COUNT(*) FROM {table_name.upper()}")
-                except Exception:
-                    cursor.execute(f'SELECT COUNT(*) FROM "{table_name}"')
-                return cursor.fetchone()[0]
-
-            self.require_ownership_to_overwrite(connection, data_source.tables, count_rows)
+            self.require_ownership_to_overwrite(connection, data_source.tables)
             self._create_load_file_formats(cursor)
 
             def load_one(table_name: str, valid_files: list[Path]) -> int:

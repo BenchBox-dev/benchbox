@@ -218,6 +218,8 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
     _staging_tables = STAGING_TABLES
     DATAFRAME_WORKLOAD_USES_PLATFORM_ENGINE = False
 
+    _STAGING_TABLE_NAMES = tuple(STAGING_TABLES)
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -594,14 +596,15 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         return status
 
     def setup(self, connection: DatabaseConnection, force: bool = False, dialect: str = "standard") -> dict[str, Any]:
-        self._setup_dialect = dialect
+        dialect = self._adopt_dialect(connection, dialect)
         self._manifest_verified_connection = None
         self.log_verbose("Setting up Write Primitives benchmark...")
 
         required_tables = ["orders", "lineitem"]
         for table in required_tables:
             try:
-                probe_res = connection.execute(f"SELECT 1 FROM {table} LIMIT 1")
+                source = self._quote_identifier(table) if dialect.lower() == "bigquery" else table
+                probe_res = connection.execute(f"SELECT 1 FROM {source} LIMIT 1")
                 if (err := failed_platform_error(probe_res)) is not None:
                     raise RuntimeError(f"Source table check failed: {err}")
             except Exception as e:
@@ -619,7 +622,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             )
 
         try:
-            rebuild = self._prepare_staging_tables(connection, STAGING_TABLES, required_tables, force)
+            rebuild = self._prepare_staging_tables(connection, required_tables, force)
 
             replace_in_place = rebuild and replaces_tables_in_place(dialect)
             if rebuild:
@@ -689,11 +692,12 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             self._release_setup_lock(connection, dialect=dialect)
 
     def teardown(self, connection: DatabaseConnection) -> None:
+        self._adopt_dialect(connection)
         self.log_verbose("Tearing down Write Primitives benchmark...")
         self._manifest_verified_connection = None
 
-        if not self._staging_ownership_recorded(connection):
-            self._require_adoptable_staging_tables(connection, STAGING_TABLES)
+        if self._remove_nothing_unless_owned(connection):
+            return
 
         for table_name in STAGING_TABLES:
             try:
@@ -703,7 +707,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             except Exception as e:
                 self.log_verbose(f"Warning: Could not drop {table_name}: {e}")
 
-        self._release_staging_ownership(connection, STAGING_TABLES)
+        self._release_staging_ownership(connection)
 
         self.log_verbose("Teardown complete")
 
@@ -722,8 +726,9 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         return self.setup(connection, force=False, dialect=kwargs.get("dialect", "standard"))
 
     def reset(self, connection: DatabaseConnection) -> None:
+        self._adopt_dialect(connection)
         self.log_verbose("Resetting Write Primitives staging tables...")
-        self._claim_staging_tables_for_reset(connection, STAGING_TABLES)
+        self.require_staging_ownership(connection)
 
         reset_map = {
             "update_ops_orders": "orders",
@@ -756,6 +761,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         return f"SELECT 1 FROM {quoted_table} LIMIT 1"
 
     def is_setup(self, connection: DatabaseConnection) -> bool:
+        self._adopt_dialect(connection)
         try:
             required_tables = [
                 "update_ops_orders",

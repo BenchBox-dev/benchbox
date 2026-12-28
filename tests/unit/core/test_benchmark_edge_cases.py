@@ -44,7 +44,7 @@ class _StatefulConn:
         if m:
             table = m.group(1)
             if table not in self.counts:
-                raise RuntimeError("table does not exist")
+                raise RuntimeError(f"table {table} does not exist")
             return SimpleNamespace(fetchone=lambda: (1,), fetchall=lambda: [(1,)])
 
         m = re.search(r"SELECT 1 FROM ([a-zA-Z0-9_]+) LIMIT 1", sql_clean)
@@ -53,6 +53,9 @@ class _StatefulConn:
             if self.counts.get(table, 0) <= 0:
                 raise RuntimeError("table does not exist")
             return SimpleNamespace(fetchone=lambda: (1,), fetchall=lambda: [(1,)])
+
+        if sql_clean.startswith("SELECT source_digest, scale, spec_version FROM"):
+            return SimpleNamespace(fetchone=lambda: ("unfinished", "0.01", "1"))
 
         m = re.search(r"SELECT COUNT\(\*\) FROM \"?([a-zA-Z0-9_]+)\"?", sql_clean)
         if m:
@@ -307,8 +310,7 @@ def test_transaction_primitives_reset_and_setup_checks(tmp_path):
 
     with pytest.raises(RuntimeError, match="txn_orders"):
         bench.load_data(conn)
-    with pytest.raises(RuntimeError, match="txn_orders"):
-        bench.teardown(conn)
+    bench.teardown(conn)
     assert not any(sql.startswith("DROP") for sql in conn.executed)
 
 

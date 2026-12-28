@@ -15,6 +15,7 @@ from benchbox.core.operations import OperationExecutor
 from benchbox.core.primitives_benchmark_utils import (
     failed_platform_error,
     fetch_count_probe,
+    probe_table,
     quote_identifier_for_dialect,
     table_exists,
 )
@@ -25,17 +26,6 @@ from benchbox.sql_compat.local_exemptions import compat_local
 from benchbox.utils.dialect_utils import translate_sql_query
 
 SCRIPT_SOURCE_DIALECT = "duckdb"
-_MISSING_TABLE_PHRASES = (
-    "does not exist",
-    "doesn't exist",
-    "no such table",
-    "unknown table",
-    "unknown_table",
-    "not found",
-    "cannot be found",
-    "table_or_view_not_found",
-    "invalid object name",
-)
 ResultT = TypeVar("ResultT")
 _SQL_ROLLBACK_AFTER_ERROR_DIALECTS = frozenset({"databricks"})
 _STARROCKS_BETWEEN_RE = re.compile(r"(?P<column>\w+)\s+BETWEEN\s+(?P<lo>\S+)\s+AND\s+(?P<hi>\S+)", re.IGNORECASE)
@@ -250,6 +240,7 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
                 self.log_verbose(f"SQL ROLLBACK after operation error was not needed or failed: {exc}")
 
     _STAGING_MANIFEST_TABLE = "benchbox_staging_manifest_v3"
+    _STAGING_TABLE_NAMES: tuple[str, ...] = ()
 
     _LEGACY_STAGING_MANIFEST_TABLES: tuple[str, ...] = (
         "benchbox_staging_manifest_v2",
@@ -263,29 +254,16 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         return table_exists(connection, table_name, self.log_verbose, getattr(self, "_setup_dialect", None))
 
     def _staging_table_present(self, connection: DatabaseConnection, table_name: str) -> bool:
-        quoted_table = self._quote_identifier(table_name)
-        by_catalog = (getattr(self, "_setup_dialect", None) or "").lower() in ("postgres", "postgresql")
-        probe = (
-            f"SELECT to_regclass('{quoted_table}') IS NOT NULL"
-            if by_catalog
-            else f"SELECT 1 FROM {quoted_table} LIMIT 0"
-        )
         try:
-            cursor = connection.execute(probe)
-            if (error := failed_platform_error(cursor)) is not None:
-                raise RuntimeError(error)
-            if not by_catalog:
-                return True
-            row = cursor.fetchone()
-            return bool(row and row[0])
+            return probe_table(connection, table_name, getattr(self, "_setup_dialect", None))
         except Exception as e:
-            message = str(e).partition(" | Query:")[0].lower()
-            if table_name.lower() in message and any(phrase in message for phrase in _MISSING_TABLE_PHRASES):
-                return False
             raise RuntimeError(
                 f"refusing to replace table {table_name}: BenchBox could not check whether it exists ({e}). "
                 "Nothing was changed. Fix the problem and run again."
             ) from e
+
+    def _present_staging_tables(self, connection: DatabaseConnection) -> list[str]:
+        return [name for name in self._STAGING_TABLE_NAMES if self._staging_table_present(connection, name)]
 
     def _legacy_manifest_rows(self, connection: DatabaseConnection, manifest: str) -> tuple[int, int]:
         if not self._table_exists(connection, manifest):
@@ -380,7 +358,7 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
             return None
         benchmark_id, _scale, _spec = self._staging_provenance_key()
         cursor = connection.execute(
-            "SELECT scale, spec_version, source_digest FROM "
+            "SELECT source_digest, scale, spec_version FROM "
             f"{self._quote_identifier(self._STAGING_MANIFEST_TABLE)} "
             f"WHERE benchmark = '{_sql_escape(benchmark_id)}' ORDER BY created_at DESC LIMIT 1"
         )
@@ -389,71 +367,54 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         row = cursor.fetchone()
         return tuple(row) if row else None
 
+    def _adopt_dialect(self, connection: DatabaseConnection, dialect: str = "standard") -> str:
+        if dialect == "standard":
+            found = getattr(connection, "dialect", None)
+            dialect = found if isinstance(found, str) and found else self._setup_dialect
+        self._setup_dialect = dialect
+        return dialect
+
     def _staging_ownership_recorded(self, connection: DatabaseConnection) -> bool:
-        if self._keeps_manifest_history() and (row := self._newest_manifest_row(connection)) is not None:
-            return row[2] != "released"
-        if any(self._legacy_manifest_rows(connection, legacy)[0] for legacy in self._LEGACY_STAGING_MANIFEST_TABLES):
-            return True
-        if not self._table_exists(connection, self._STAGING_MANIFEST_TABLE):
-            return False
-        if self._keeps_manifest_history():
-            return False
-        benchmark_id, _scale, _spec = self._staging_provenance_key()
-        quoted_table = self._quote_identifier(self._STAGING_MANIFEST_TABLE)
-        try:
-            return bool(
-                fetch_count_probe(
-                    connection,
-                    f"SELECT COUNT(*) FROM {quoted_table} WHERE benchmark = '{_sql_escape(benchmark_id)}'",
-                )
-            )
-        except Exception as e:
-            self.log_verbose(f"Staging manifest not readable ({e})")
-            return False
+        if (row := self._newest_manifest_row(connection)) is not None:
+            return row[0] != "released"
+        return any(self._legacy_manifest_rows(connection, legacy)[0] for legacy in self._LEGACY_STAGING_MANIFEST_TABLES)
 
-    def _require_adoptable_staging_tables(
-        self, connection: DatabaseConnection, staging_tables: Mapping[str, Mapping[str, Any]]
-    ) -> bool:
-        found = False
-        for table_name, definition in staging_tables.items():
-            if not self._staging_table_present(connection, table_name):
-                continue
-            found = True
-            quoted_table = self._quote_identifier(table_name)
-            columns = ", ".join(column["name"] for column in definition["columns"])
-            try:
-                if fetch_count_probe(connection, f"SELECT COUNT(*) FROM {quoted_table}"):
-                    reason = "holds rows"
-                else:
-                    res = connection.execute(
-                        f"SELECT * FROM {quoted_table} WHERE 1 = 0 "
-                        f"UNION ALL SELECT {columns} FROM {quoted_table} WHERE 1 = 0"
-                    )
-                    if failed_platform_error(res) is None:
-                        continue
-                    reason = "has other columns than BenchBox's table"
-            except Exception as e:
-                reason = f"could not be matched against BenchBox's table ({e})"
+    def require_staging_ownership(self, connection: DatabaseConnection) -> None:
+        if not self._staging_ownership_recorded(connection):
+            self._refuse_existing_staging_tables(connection)
+            raise RuntimeError("No staging ownership record found. Run setup() before resetting staged data.")
+
+    def _refuse_existing_staging_tables(self, connection: DatabaseConnection) -> None:
+        if present := self._present_staging_tables(connection):
             raise RuntimeError(
-                f"refusing to replace table {table_name}: it {reason}, and the staging manifest "
-                f"({self._STAGING_MANIFEST_TABLE}) does not record that BenchBox made it. It was left unchanged. "
-                "Use another database or schema, rename the table, or call setup(force=True) to replace it."
+                f"refusing to replace table(s) {', '.join(present)}: the staging manifest "
+                f"({self._STAGING_MANIFEST_TABLE}) does not record that BenchBox made them. They were left unchanged. "
+                "Use another database or schema, rename the tables, or call setup(force=True) to replace them."
             )
-        return found
 
-    def _claim_staging_tables_for_reset(
-        self, connection: DatabaseConnection, staging_tables: Mapping[str, Mapping[str, Any]]
-    ) -> None:
+    def record_staging_ownership(self, connection: DatabaseConnection, dialect: str, force: bool = False) -> bool:
+        self._adopt_dialect(connection, dialect)
         if self._staging_ownership_recorded(connection):
-            return
-        if self._require_adoptable_staging_tables(connection, staging_tables):
-            self._record_staging_manifest(connection, "unfinished")
+            return True
+        if not force and self._present_staging_tables(connection):
+            return False
+        self._record_staging_manifest(connection, "unfinished")
+        return True
 
-    def _release_staging_ownership(
-        self, connection: DatabaseConnection, staging_tables: Mapping[str, Mapping[str, Any]]
-    ) -> None:
+    def _remove_nothing_unless_owned(self, connection: DatabaseConnection) -> bool:
+        if self._staging_ownership_recorded(connection):
+            return False
+        present = self._present_staging_tables(connection)
+        self.logger.warning(
+            f"Teardown removed nothing: the staging manifest ({self._STAGING_MANIFEST_TABLE}) does not record that "
+            f"BenchBox made the staging tables{' (' + ', '.join(present) + ')' if present else ''}. "
+            "To replace them, call setup(force=True) first."
+        )
+        return True
+
+    def _release_staging_ownership(self, connection: DatabaseConnection) -> None:
         try:
-            if any(self._staging_table_present(connection, table_name) for table_name in staging_tables):
+            if self._present_staging_tables(connection):
                 return
         except RuntimeError as e:
             self.log_verbose(f"Keeping the staging manifest entry: {e}")
@@ -464,16 +425,10 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         elif self._table_exists(connection, self._STAGING_MANIFEST_TABLE):
             self._invalidate_staging_manifest(connection)
 
-    def _prepare_staging_tables(
-        self,
-        connection: DatabaseConnection,
-        staging_tables: Mapping[str, Mapping[str, Any]],
-        source_tables: list[str],
-        force: bool,
-    ) -> bool:
+    def _prepare_staging_tables(self, connection: DatabaseConnection, source_tables: list[str], force: bool) -> bool:
         owned = force or self._staging_ownership_recorded(connection)
         if not owned:
-            self._require_adoptable_staging_tables(connection, staging_tables)
+            self._refuse_existing_staging_tables(connection)
         elif not force and self._staging_manifest_matches(connection, source_tables):
             return False
         self._record_staging_manifest(connection, "unfinished")
@@ -517,7 +472,7 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         quoted_table = self._quote_identifier(self._STAGING_MANIFEST_TABLE)
         try:
             if self._keeps_manifest_history():
-                return self._newest_manifest_row(connection) == (scale, spec_version, source_digest)
+                return self._newest_manifest_row(connection) == (source_digest, scale, spec_version)
             if not self._table_exists(connection, self._STAGING_MANIFEST_TABLE):
                 return False
             query = (

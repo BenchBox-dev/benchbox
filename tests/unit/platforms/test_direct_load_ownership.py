@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -10,6 +12,7 @@ from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
 from benchbox.platforms.base.data_loading import DataSource
 from benchbox.platforms.bigquery import BigQueryAdapter
 from benchbox.platforms.databend.adapter import DatabendAdapter
+from benchbox.platforms.fabric_warehouse import FabricWarehouseAdapter
 from benchbox.platforms.snowflake import SnowflakeAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -28,8 +31,20 @@ class _Server:
     def close(self) -> None:
         pass
 
+    def dataset(self, *_: Any, **__: Any) -> None:
+        return None
+
+    def get_dataset(self, _: Any) -> None:
+        return None
+
+    def query(self, sql: str, **_: Any) -> Any:
+        self.execute(sql)
+        return SimpleNamespace(result=lambda: self._result)
+
     def execute(self, sql: str, params: Any = None) -> None:
         words = sql.split()
+        if created := re.match(r"CREATE (?:OR REPLACE )?TABLE (?:IF NOT EXISTS )?([^\s(]+)", sql.strip()):
+            self.tables[self._name(created[1])] = []
         if words[0] in {"CREATE", "DROP", "TRUNCATE", "COPY", "PUT", "INSERT", "DELETE"}:
             self.changes.append(sql)
         if sql.startswith("SELECT COUNT(*) FROM"):
@@ -56,7 +71,10 @@ class _Server:
 
     @staticmethod
     def _name(identifier: str) -> str:
-        return identifier.strip('"`').lower()
+        return re.sub(r"[\"`\[\]]", "", identifier).split(".")[-1].lower()
+
+
+_DDL = "CREATE TABLE orders (o_orderkey INTEGER)"
 
 
 def _bigquery(monkeypatch: pytest.MonkeyPatch, server: _Server) -> Any:
@@ -86,21 +104,41 @@ def _databend(monkeypatch: pytest.MonkeyPatch, server: _Server) -> Any:
     return adapter
 
 
-@pytest.fixture(params=[_bigquery, _snowflake, _databend], ids=["bigquery", "snowflake", "databend"])
+def _fabric(monkeypatch: pytest.MonkeyPatch, server: _Server) -> Any:
+    adapter = FabricWarehouseAdapter(workspace="ws", database="wh")
+
+    def append(connection: Any, table_name: str, *_: Any, **__: Any) -> int:
+        server.tables[table_name.lower()].append("loaded")
+        return 1
+
+    monkeypatch.setattr(adapter, "_load_data_via_onelake", append)
+    return adapter
+
+
+@pytest.fixture(params=[_bigquery, _snowflake, _databend, _fabric], ids=["bigquery", "snowflake", "databend", "fabric"])
 def load(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Any:
     data_file = tmp_path / "orders.tbl"
     data_file.write_text("1|\n")
 
-    def run(server: _Server) -> None:
-        for module in ("bigquery", "snowflake", "databend.adapter"):
-            monkeypatch.setattr(
-                f"benchbox.platforms.{module}.check_platform_dependencies", lambda *a, **k: (True, []), raising=False
-            )
-        adapter = request.param(monkeypatch, server)
-        monkeypatch.setattr(adapter, "_get_existing_tables", lambda _: list(server.tables))
-        data = DataSource(source_type="test", tables={"orders": [data_file]})
-        monkeypatch.setattr(adapter, "_resolve_data_files", lambda *_: data)
-        adapter.load_data(SimpleNamespace(), server, tmp_path)
+    for module in ("bigquery", "snowflake", "databend.adapter", "fabric_warehouse"):
+        monkeypatch.setattr(
+            f"benchbox.platforms.{module}.check_platform_dependencies", lambda *a, **k: (True, []), raising=False
+        )
+    monkeypatch.setattr("benchbox.platforms.bigquery.bigquery", MagicMock())
+    built: list[Any] = []
+
+    def run(server: _Server, *, create: bool = False, new_session: bool = False, force: bool = False) -> None:
+        if new_session or not built:
+            adapter = request.param(monkeypatch, server)
+            monkeypatch.setattr(adapter, "_get_existing_tables", lambda _: list(server.tables))
+            data = DataSource(source_type="test", tables={"orders": [data_file]})
+            monkeypatch.setattr(adapter, "_resolve_data_files", lambda *_: data)
+            monkeypatch.setattr(adapter, "_create_schema_with_tuning", lambda *a, **k: _DDL)
+            built[:] = [adapter]
+        built[0].force_recreate = force
+        if create:
+            built[0].create_schema(SimpleNamespace(get_schema=lambda: {"orders": {}}), server)
+        built[0].load_data(SimpleNamespace(), server, tmp_path)
 
     return run
 
@@ -124,10 +162,35 @@ def test_benchbox_tables_load_a_second_time(load: Any) -> None:
     assert "loaded" in server.tables["orders"]
 
 
-def test_empty_tables_in_an_unmarkable_database_are_loaded(load: Any) -> None:
-    server = _Server({"orders": [], "someone_elses": ["row"]})
+@pytest.mark.parametrize("rows", [[], ["a user's row"]], ids=["empty", "filled"])
+def test_a_users_table_is_refused_whether_or_not_it_holds_rows(load: Any, rows: list[str]) -> None:
+    server = _Server({"orders": list(rows), "someone_elses": ["row"]})
 
-    load(server)
+    with pytest.raises(RuntimeError, match="refusing to replace.*orders"):
+        load(server)
+
+    assert server.tables["orders"] == rows
+    assert server.changes == []
+
+
+def test_force_loads_over_an_unproven_table(load: Any) -> None:
+    server = _Server({"orders": []})
+
+    load(server, force=True)
 
     assert server.tables["orders"] == ["loaded"]
+
+
+def test_tables_created_in_a_shared_database_load_again_in_the_same_session_only(load: Any) -> None:
+    server = _Server({"someone_elses": ["row"]})
+
+    load(server, create=True)
+    load(server)
+
+    assert DATABASE_MARKER not in server.tables
+    assert "loaded" in server.tables["orders"]
+    server.changes.clear()
+    with pytest.raises(RuntimeError, match="refusing to replace.*orders"):
+        load(server, new_session=True)
+    assert server.changes == []
     assert server.tables["someone_elses"] == ["row"]

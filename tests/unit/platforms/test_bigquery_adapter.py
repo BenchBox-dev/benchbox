@@ -2311,7 +2311,7 @@ class TestBigQueryCreateSemanticsStagingAndManifest:
         conn.execute(create_sql)
 
         last_query = conn.executed_queries[-1]
-        assert "CREATE TABLE IF NOT EXISTS `my-project`.my_ds.UPDATE_OPS_ORDERS" in last_query
+        assert "CREATE TABLE IF NOT EXISTS `my-project`.my_ds.`UPDATE_OPS_ORDERS`" in last_query
         assert "OR REPLACE" not in last_query
 
         assert len(conn.tables[target_table]) == 3

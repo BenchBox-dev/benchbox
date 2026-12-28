@@ -1624,6 +1624,7 @@ class TestSnowflakeSchemaDdl:
         with patch("benchbox.platforms.snowflake.snowflake"):
             adapter = SnowflakeAdapter(account="a", username="u", password="p", compute_resource="WH", database="DB")
         cursor = Mock()
+        cursor.fetchone.return_value = ("Table DIMDATE successfully created.",)
         connection = Mock()
         connection.cursor.return_value = cursor
         with (

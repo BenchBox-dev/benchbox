@@ -689,6 +689,7 @@ class TestSetup:
 class TestTeardown:
     def test_drops_all_staging_tables(self, wp):
         conn = MagicMock()
+        conn.execute.return_value.fetchone.return_value = ("unfinished", "0.01", "1")
         wp.teardown(conn)
         calls = [str(c) for c in conn.execute.call_args_list]
         drop_calls = [c for c in calls if "DROP TABLE" in c]

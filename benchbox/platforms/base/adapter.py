@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import functools
+import inspect
 import logging
 import threading
 import uuid
@@ -27,6 +28,7 @@ from benchbox.core.tuning.applied_ledger import (
     PHASE_SESSION,
     SESSION_CONFIG_MECHANISM,
     AppliedTuningLedger,
+    RecordingConnection,
     is_schema_tuning_statement,
     recording_connection,
 )
@@ -135,6 +137,16 @@ class _ManifestStreamCapability:
         return capability
 
 
+def _recording_staging_ownership(create_schema: Callable[..., float]) -> Callable[..., float]:
+    @functools.wraps(create_schema)
+    def wrapper(self: Any, benchmark: Any, connection: Any, *args: Any, **kwargs: Any) -> float:
+        self._staging_ownership_claim(benchmark, connection)
+        return create_schema(self, benchmark, connection, *args, **kwargs)
+
+    wrapper.__dict__["records_staging_ownership"] = True
+    return wrapper
+
+
 class PlatformAdapter(
     ExecutionEngineHook,
     ConnectionLifecycleMixin,
@@ -170,6 +182,22 @@ class PlatformAdapter(
     def effective_config_values(self) -> dict[str, Any]:
         return {}
 
+    def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
+        from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
+
+        target = getattr(benchmark, "_impl", benchmark)
+        if not isinstance(target, TransactionalBenchmarkBase) or self.is_dry_run:
+            return
+        if isinstance(connection, RecordingConnection):
+            connection = connection._conn
+        self.claim_database_for_schema(benchmark, connection)
+        wrapped = connection if hasattr(connection, "execute") else PlatformAdapterConnection(connection, self)
+        dialect = getattr(self, "operation_platform_key", None) or self.get_target_dialect()
+
+        if not target.record_staging_ownership(wrapped, dialect, force=self.force_recreate):
+            target.require_staging_ownership(wrapped)
+        self._commit_if_supported(connection)
+
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         declared = next(
@@ -177,6 +205,15 @@ class PlatformAdapter(
         )
         if isinstance(declared, classmethod) and not getattr(declared.__func__, "rejects_removed_keywords", False):
             cls.from_config = classmethod(_rejecting_removed_keywords(declared.__func__))
+        schema = next(
+            (klass.__dict__["create_schema"] for klass in cls.__mro__ if "create_schema" in klass.__dict__), None
+        )
+        if (
+            inspect.isfunction(schema)
+            and not getattr(schema, "__isabstractmethod__", False)
+            and not getattr(schema, "records_staging_ownership", False)
+        ):
+            cls.create_schema = _recording_staging_ownership(schema)
 
     def __init__(self, **config):
         reject_removed_adapter_keywords(type(self), config)

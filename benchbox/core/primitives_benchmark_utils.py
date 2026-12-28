@@ -78,6 +78,38 @@ def fetch_count_probe(connection: DatabaseConnection, sql: str) -> int:
 
 
 _CATALOG_PROBE_DIALECTS = frozenset({"postgres", "postgresql"})
+_MISSING_TABLE_PHRASES = (
+    "does not exist",
+    "doesn't exist",
+    "no such table",
+    "unknown table",
+    "unknown_table",
+    "not found",
+    "cannot be found",
+    "table_or_view_not_found",
+    "invalid object name",
+)
+
+
+def probe_table(connection: DatabaseConnection, table_name: str, dialect: str | None = None) -> bool:
+    quoted_table = quote_identifier_for_dialect(table_name, dialect)
+    by_catalog = (dialect or "").lower() in _CATALOG_PROBE_DIALECTS
+    probe = (
+        f"SELECT to_regclass('{quoted_table}') IS NOT NULL" if by_catalog else f"SELECT 1 FROM {quoted_table} LIMIT 0"
+    )
+    try:
+        cursor = connection.execute(probe)
+        if (error := failed_platform_error(cursor)) is not None:
+            raise RuntimeError(error)
+        if not by_catalog:
+            return True
+        row = cursor.fetchone()
+        return bool(row and row[0])
+    except Exception as exc:
+        message = str(exc).partition(" | Query:")[0].lower()
+        if table_name.lower() in message and any(phrase in message for phrase in _MISSING_TABLE_PHRASES):
+            return False
+        raise
 
 
 def table_exists(
@@ -87,36 +119,8 @@ def table_exists(
     dialect: str | None = None,
 ) -> bool:
     try:
-        quoted_table = quote_identifier_for_dialect(table_name, dialect)
-        if (dialect or "").lower() in _CATALOG_PROBE_DIALECTS:
-            cursor = connection.execute(f"SELECT to_regclass('{quoted_table}') IS NOT NULL")
-            if (error := failed_platform_error(cursor)) is not None:
-                log_verbose(f"Unexpected error checking table '{table_name}': {error}")
-                return False
-            row = cursor.fetchone()
-            return bool(row and row[0])
-        cursor = connection.execute(f"SELECT 1 FROM {quoted_table} LIMIT 0")
-        if (error := failed_platform_error(cursor)) is not None:
-            error_msg = error.lower()
-            if any(
-                phrase in error_msg
-                for phrase in ["does not exist", "doesn't exist", "no such table", "unknown table", "not found"]
-            ):
-                return False
-            log_verbose(f"Unexpected error checking table '{table_name}': {error}")
-            return False
-        return True
-    except ValueError as exc:
-        log_verbose(f"Invalid table name '{table_name}': {exc}")
-        return False
+        return probe_table(connection, table_name, dialect)
     except Exception as exc:
-        error_msg = str(exc).lower()
-        if any(
-            phrase in error_msg
-            for phrase in ["does not exist", "doesn't exist", "no such table", "unknown table", "not found"]
-        ):
-            return False
-
         log_verbose(f"Unexpected error checking table '{table_name}': {type(exc).__name__}: {exc}")
         return False
 

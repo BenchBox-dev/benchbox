@@ -10,6 +10,7 @@ import pytest
 
 from benchbox.core.transaction_primitives.benchmark import TransactionPrimitivesBenchmark
 from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
+from benchbox.platforms.duckdb import DuckDBAdapter
 from tests.unit.core.transactional.test_staging_provenance import _grow_tpch_source, _minimal_tpch_conn, _rows
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.duckdb, pytest.mark.database]
@@ -36,28 +37,61 @@ def _columns(conn: duckdb.DuckDBPyConnection, table: str) -> list[str]:
     return [row[0] for row in conn.execute(f"DESCRIBE {table}").fetchall()]
 
 
-@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
-@pytest.mark.parametrize("call", ["load_data", "teardown", "reset"])
-def test_a_users_rows_are_named_and_left_intact(conn: Any, benchmark_class: type, table: str, call: str) -> None:
-    _user_table(conn, table)
-
-    with pytest.raises(RuntimeError, match=table):
-        getattr(benchmark_class(scale_factor=0.01), call)(conn)
-
-    assert conn.execute(f"SELECT * FROM {table}").fetchall() == [("mine",)]
+def _schema(benchmark_class: type) -> Any:
+    return importlib.import_module(f"{benchmark_class.__module__.rsplit('.', 1)[0]}.schema")
 
 
-@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
-@pytest.mark.parametrize("call", ["load_data", "teardown", "reset"])
-def test_a_users_empty_table_with_other_columns_is_named_and_kept(
-    conn: Any, benchmark_class: type, table: str, call: str
-) -> None:
+def _empty_table(conn: duckdb.DuckDBPyConnection, benchmark_class: type, table: str) -> None:
+    conn.execute(_schema(benchmark_class).get_create_table_sql(table, dialect="duckdb"))
+
+
+def _other_columns(conn: duckdb.DuckDBPyConnection, _: type, table: str) -> None:
     conn.execute(f"CREATE TABLE {table} (note VARCHAR)")
 
-    with pytest.raises(RuntimeError, match=table):
+
+def _filled_table(conn: duckdb.DuckDBPyConnection, _: type, table: str) -> None:
+    _user_table(conn, table)
+
+
+def _snapshot(conn: duckdb.DuckDBPyConnection, table: str) -> tuple[list[str], list[Any]]:
+    return _columns(conn, table), conn.execute(f"SELECT * FROM {table}").fetchall()
+
+
+_USER_TABLES = [
+    pytest.param(_empty_table, id="empty"),
+    pytest.param(_filled_table, id="filled"),
+    pytest.param(_other_columns, id="other-columns"),
+]
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+@pytest.mark.parametrize("make", _USER_TABLES)
+@pytest.mark.parametrize("call", ["setup", "load_data", "reset"])
+def test_a_users_table_is_named_and_left_intact(
+    conn: Any, benchmark_class: type, table: str, make: Any, call: str
+) -> None:
+    make(conn, benchmark_class, table)
+    before = _snapshot(conn, table)
+
+    with pytest.raises(RuntimeError, match=rf"refusing to replace.*{table}"):
         getattr(benchmark_class(scale_factor=0.01), call)(conn)
 
-    assert _columns(conn, table) == ["note"]
+    assert _snapshot(conn, table) == before
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+@pytest.mark.parametrize("make", _USER_TABLES)
+def test_teardown_without_a_record_removes_nothing_and_says_so(
+    conn: Any, caplog: pytest.LogCaptureFixture, benchmark_class: type, table: str, make: Any
+) -> None:
+    make(conn, benchmark_class, table)
+    before = _snapshot(conn, table)
+
+    benchmark_class(scale_factor=0.01).teardown(conn)
+
+    assert _snapshot(conn, table) == before
+    assert "removed nothing" in caplog.text
+    assert table in caplog.text
 
 
 @pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
@@ -86,19 +120,6 @@ def test_force_replaces_an_unproven_table(conn: Any, benchmark_class: type, tabl
 
 
 @pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
-def test_empty_tables_from_the_benchmark_schema_are_filled(conn: Any, benchmark_class: type, table: str) -> None:
-    benchmark = benchmark_class(scale_factor=0.01)
-    schema = importlib.import_module(f"{benchmark_class.__module__.rsplit('.', 1)[0]}.schema")
-    for name in schema.STAGING_TABLES:
-        conn.execute(schema.get_create_table_sql(name, dialect="duckdb"))
-
-    benchmark.load_data(conn)
-
-    assert _rows(conn, table) == 3
-    assert benchmark.is_setup(conn)
-
-
-@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
 def test_an_interrupted_setup_rebuilds(
     conn: Any, monkeypatch: pytest.MonkeyPatch, benchmark_class: type, table: str
 ) -> None:
@@ -118,6 +139,60 @@ def test_an_interrupted_setup_rebuilds(
     assert _rows(conn, table) == 3
 
 
+class _InterruptedConnection:
+    def __init__(self, conn: duckdb.DuckDBPyConnection, table: str) -> None:
+        self.conn = conn
+        self.pattern = re.compile(rf'INSERT INTO "?{table}\b')
+
+    def execute(self, sql: str, *args: Any) -> Any:
+        if self.pattern.search(sql):
+            raise KeyboardInterrupt
+        return self.conn.execute(sql, *args)
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+def test_a_setup_interrupted_while_filling_rebuilds(conn: Any, benchmark_class: type, table: str) -> None:
+    with pytest.raises(KeyboardInterrupt):
+        benchmark_class(scale_factor=0.01).setup(_InterruptedConnection(conn, table))
+    assert _rows(conn, table) == 0
+
+    benchmark_class(scale_factor=0.01).load_data(conn)
+
+    assert _rows(conn, table) == 3
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+def test_a_benchbox_run_records_the_staging_tables_its_schema_creates(
+    tmp_path: Any, benchmark_class: type, table: str
+) -> None:
+    benchmark = benchmark_class(scale_factor=0.01, output_dir=tmp_path / "data")
+    benchmark.generate_data()
+    adapter = DuckDBAdapter(database_path=str(tmp_path / "run.duckdb"))
+    connection = adapter.create_connection(database_path=str(tmp_path / "run.duckdb"))
+    try:
+        adapter._setup_fresh_database_phases(benchmark, connection, None)
+        assert _rows(connection, table) == 0
+
+        benchmark_class(scale_factor=0.01).setup(connection)
+
+        assert _rows(connection, table) > 0
+    finally:
+        adapter.close_connection(connection)
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+def test_a_run_does_not_record_tables_it_found(benchmark_class: type, table: str) -> None:
+    connection = _minimal_tpch_conn()
+    _user_table(connection, table)
+
+    assert benchmark_class(scale_factor=0.01).record_staging_ownership(connection, "duckdb") is False
+    with pytest.raises(RuntimeError, match=table):
+        benchmark_class(scale_factor=0.01).setup(connection)
+
+    assert connection.execute(f"SELECT * FROM {table}").fetchall() == [("mine",)]
+    connection.close()
+
+
 @pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
 def test_a_complete_setup_reloads_and_tears_down(conn: Any, benchmark_class: type, table: str) -> None:
     benchmark_class(scale_factor=0.01).load_data(conn)
@@ -135,10 +210,8 @@ def test_a_complete_setup_reloads_and_tears_down(conn: Any, benchmark_class: typ
 def test_reset_refills_recorded_tables_and_a_later_setup_still_works(
     conn: Any, benchmark_class: type, table: str
 ) -> None:
-    schema = importlib.import_module(f"{benchmark_class.__module__.rsplit('.', 1)[0]}.schema")
-    for name in schema.STAGING_TABLES:
-        conn.execute(schema.get_create_table_sql(name, dialect="duckdb"))
-
+    benchmark_class(scale_factor=0.01).load_data(conn)
+    conn.execute(f"DELETE FROM {table}")
     benchmark_class(scale_factor=0.01).reset(conn)
     assert _rows(conn, table) == 3
 
@@ -164,7 +237,7 @@ class _FaultyConnection:
 
 
 @pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
-@pytest.mark.parametrize("call", ["load_data", "teardown", "reset"])
+@pytest.mark.parametrize("call", ["setup", "load_data", "teardown", "reset"])
 @pytest.mark.parametrize("raises", [True, False], ids=["raised", "failed-result"])
 def test_an_unreadable_table_is_named_and_left_intact(
     conn: Any, benchmark_class: type, table: str, call: str, raises: bool
@@ -328,3 +401,164 @@ def test_questdb_teardown_gives_up_ownership(conn: Any, benchmark_class: type, t
         benchmark.setup(questdb, dialect="questdb")
 
     assert conn.execute(f"SELECT * FROM {table}").fetchall() == [("mine",)]
+
+
+class _BigQueryNames:
+    dialect = "bigquery"
+
+    def __init__(self, conn: duckdb.DuckDBPyConnection, names: list[str]) -> None:
+        self.conn = conn
+        self.names = {name.upper(): f"{name}__upper" for name in names}
+
+    def execute(self, sql: str, *args: Any) -> Any:
+        return self.conn.execute(re.sub(r"`(\w+)`", lambda m: self.names.get(m[1], m[1].lower()), sql), *args)
+
+
+def test_bigquery_setup_creates_the_same_tables_used_by_reset(conn: Any) -> None:
+    names = list(_schema(TransactionPrimitivesBenchmark).STAGING_TABLES)
+    bigquery = _BigQueryNames(conn, names)
+
+    TransactionPrimitivesBenchmark(scale_factor=0.01).setup(bigquery)
+    TransactionPrimitivesBenchmark(scale_factor=0.01).reset(bigquery)
+
+    assert _rows(conn, "txn_orders__upper") == 3
+
+
+@pytest.mark.parametrize("call", ["teardown", "reset"])
+def test_only_the_table_that_was_checked_is_emptied_or_dropped(conn: Any, call: str) -> None:
+    names = list(_schema(TransactionPrimitivesBenchmark).STAGING_TABLES)
+    bigquery = _BigQueryNames(conn, names)
+    assert TransactionPrimitivesBenchmark(scale_factor=0.01).record_staging_ownership(bigquery, "bigquery")
+    for name in names:
+        _empty_table(conn, TransactionPrimitivesBenchmark, name)
+        conn.execute(f"ALTER TABLE {name} RENAME TO {name}__upper")
+        _user_table(conn, name)
+
+    getattr(TransactionPrimitivesBenchmark(scale_factor=0.01), call)(bigquery)
+
+    for name in names:
+        assert conn.execute(f"SELECT * FROM {name}").fetchall() == [("mine",)]
+    if call == "reset":
+        assert _rows(conn, "txn_orders__upper") == 3
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+@pytest.mark.parametrize("call", ["teardown", "reset", "load_data"])
+def test_a_released_questdb_record_proves_nothing_to_a_fresh_benchmark(
+    conn: Any, benchmark_class: type, table: str, call: str
+) -> None:
+    questdb = _QuestDBConnection(conn)
+    owner = benchmark_class(scale_factor=0.01)
+    owner.setup(questdb, dialect="questdb")
+    owner.teardown(questdb)
+    _user_table(conn, table)
+
+    fresh = benchmark_class(scale_factor=0.01)
+    if call == "teardown":
+        fresh.teardown(questdb)
+    else:
+        with pytest.raises(RuntimeError, match=table):
+            getattr(fresh, call)(questdb)
+
+    assert conn.execute(f"SELECT * FROM {table}").fetchall() == [("mine",)]
+
+
+class _PostgresTransaction:
+    dialect = "postgres"
+
+    def __init__(self, conn: duckdb.DuckDBPyConnection) -> None:
+        self.conn = conn
+        self.aborted = False
+
+    def execute(self, sql: str, *args: Any) -> Any:
+        if self.aborted:
+            raise RuntimeError("current transaction is aborted")
+        if probe := re.fullmatch(r"""SELECT to_regclass\('"(\w+)"'\) IS NOT NULL""", sql):
+            sql = f"SELECT COUNT(*) > 0 FROM information_schema.tables WHERE table_name = '{probe[1]}'"
+        try:
+            return self.conn.execute(sql, *args)
+        except duckdb.Error:
+            self.aborted = True
+            raise
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+def test_a_fresh_benchmark_resets_and_tears_down_its_postgres_tables(
+    conn: Any, benchmark_class: type, table: str
+) -> None:
+    conn.execute("CREATE TABLE supplier (s_suppkey INTEGER)")
+    benchmark_class(scale_factor=0.01).load_data(conn)
+    conn.execute(f"DELETE FROM {table}")
+
+    benchmark_class(scale_factor=0.01).reset(_PostgresTransaction(conn))
+    assert _rows(conn, table) == 3
+
+    postgres = _PostgresTransaction(conn)
+    benchmark_class(scale_factor=0.01).teardown(postgres)
+
+    assert not postgres.aborted
+    assert not benchmark_class(scale_factor=0.01)._table_exists(conn, table)
+    assert not benchmark_class(scale_factor=0.01)._staging_ownership_recorded(conn)
+
+
+def _direct_adapter(tmp_path: Any, benchmark_class: type) -> tuple[Any, Any, Any]:
+    benchmark = benchmark_class(scale_factor=0.01, output_dir=tmp_path / "data")
+    benchmark.generate_data()
+    path = str(tmp_path / "direct.duckdb")
+    adapter = DuckDBAdapter(database_path=path)
+    return benchmark, adapter, adapter.create_connection(database_path=path)
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+def test_direct_create_schema_then_setup_needs_no_force(tmp_path: Any, benchmark_class: type, table: str) -> None:
+    benchmark, adapter, connection = _direct_adapter(tmp_path, benchmark_class)
+    try:
+        adapter.create_schema(benchmark, connection)
+        adapter.load_data(benchmark, connection, benchmark.output_dir)
+
+        benchmark.setup(connection)
+
+        assert _rows(connection, table) > 0
+    finally:
+        adapter.close_connection(connection)
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+def test_an_interrupted_direct_create_schema_can_be_set_up(tmp_path: Any, benchmark_class: type, table: str) -> None:
+    benchmark, adapter, connection = _direct_adapter(tmp_path, benchmark_class)
+
+    class _Interrupted:
+        def execute(self, sql: str, *args: Any) -> Any:
+            result = connection.execute(sql, *args)
+            if re.search(rf"CREATE TABLE[^(]*\b{table}\b", sql):
+                raise KeyboardInterrupt
+            return result
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(connection, name)
+
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            adapter.create_schema(benchmark, _Interrupted())
+        assert _columns(connection, table)
+
+        benchmark_class(scale_factor=0.01).teardown(connection)
+        assert not benchmark_class(scale_factor=0.01)._table_exists(connection, table)
+    finally:
+        adapter.close_connection(connection)
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+def test_direct_create_schema_does_not_claim_a_users_empty_table(
+    tmp_path: Any, benchmark_class: type, table: str
+) -> None:
+    benchmark, adapter, connection = _direct_adapter(tmp_path, benchmark_class)
+    try:
+        _empty_table(connection, benchmark_class, table)
+        with pytest.raises(RuntimeError, match=rf"refusing to replace.*{table}.*setup\(force=True\)"):
+            adapter.create_schema(benchmark, connection)
+
+        assert _rows(connection, table) == 0
+        assert not benchmark_class(scale_factor=0.01)._staging_ownership_recorded(connection)
+    finally:
+        adapter.close_connection(connection)

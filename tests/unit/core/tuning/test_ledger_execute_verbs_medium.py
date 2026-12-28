@@ -32,6 +32,7 @@ class TestAdapterCreateSchema:
             logger=logging.getLogger("test"),
             _remove_orphaned_table_location=lambda *a, **k: None,
             claim_database_for_schema=lambda *a, **k: None,
+            _staging_ownership_claim=lambda *a, **k: None,
             require_ownership_to_drop=lambda *a, **k: None,
         )
 

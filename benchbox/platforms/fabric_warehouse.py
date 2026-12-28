@@ -389,6 +389,10 @@ class FabricWarehouseAdapter(PlatformAdapter):
 
         return info
 
+    def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
+        self._refuse_force_recreate()
+        super()._staging_ownership_claim(benchmark, connection)
+
     def create_schema(self, benchmark: Any, connection: Any) -> float:
         self._refuse_force_recreate()
         self.log_operation_start("Fabric Warehouse schema creation")
@@ -414,6 +418,7 @@ class FabricWarehouseAdapter(PlatformAdapter):
 
                 self.log_verbose(f"Creating table: {table_name}")
                 cursor.execute(statement)
+                self.remember_created_table_name(table_name)
 
         except pyodbc.Error as e:
             error_msg = str(e)
@@ -637,6 +642,7 @@ class FabricWarehouseAdapter(PlatformAdapter):
         start_time = mono_time()
         table_stats: dict[str, int] = {}
         data_source = self._resolve_data_files(benchmark, data_dir)
+        self.require_ownership_to_overwrite(connection, data_source.tables)
 
         use_onelake = getattr(self, "use_onelake", True)
 
