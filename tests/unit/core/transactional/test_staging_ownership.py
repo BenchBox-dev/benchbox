@@ -616,8 +616,11 @@ def test_datafusion_write_loader_leaves_staging_to_setup(tmp_path, conn):
         conn.execute(f"COPY {name} TO '{path}' (FORMAT PARQUET)")
         benchmark.tables[name] = path
     adapter.load_data(benchmark, connection, tmp_path)
+    assert not benchmark._table_exists(connection, "update_ops_orders")
 
     benchmark.setup(connection, dialect="datafusion")
+
+    assert _rows(connection, "update_ops_orders") == _rows(conn, "orders")
 
 
 @pytest.mark.parametrize("dialect", ["duckdb", "questdb", "bigquery"])
