@@ -41735,15 +41735,10 @@
       "title": "Measure the DuckDB tuned templates at SF1 and SF10, separating constraints from sort order and counting load time"
     },
     "duckdb-vector-evidence-accepts-wrong-engine-20261227": {
-      "claim": {
-        "expires_at": "2026-12-29T03:28:28Z",
-        "generation": "9ad531a147b7431e8a915c5a5a45f09e",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Reject DuckDB Vector Search evidence that names another engine or an unknown Q5 revision"
     },
     "duckdb-version-isolation-0-9-2-untested-20261112": {
