@@ -7,7 +7,7 @@
     "A many-row sum of nonterminating quotients is compared with a high-precision total. Any query that cannot meet it is named in an owner decision; the published formula is not changed.",
     "The proof runs through DataFusionAdapter.execute_query. The shared SQL gate runs the engine directly, so a green gate does not count as proof here."
   ],
-  "context": "At local 9571bef625 with DataFusion 55.0.0, DECIMAL(18,2) a from strings 90071992547409.93 and -90071992547409.92, BIGINT b=c=1. SUM(a/b), SUM(a*b/c) each returned Decimal('0.010000') directly, but 0.0 via DataFusionAdapter.execute_query. SUM(a)/SUM(b)=0.005; SUM(a)=0.01; SUM(a*1.1)=0.011. The TPC-DS and OBT Q66 exception is not a blanket permission. Not the separate audit fallback.",
+  "context": "At local 9571bef625 with DataFusion 55.0.0, DECIMAL(18,2) a from strings 90071992547409.93 and -90071992547409.92, BIGINT b=c=1. SUM(a/b), SUM(a*b/c) each returned Decimal('0.010000') directly, but 0.0 via DataFusionAdapter.execute_query. SUM(a)/SUM(b)=0.005; SUM(a)=0.01; SUM(a*1.1)=0.011. The TPC-DS and OBT Q66 exception is not a blanket permission. Not the separate audit fallback.\n\nQ49 candidate (SQLGlot 8ffec096e1 and BenchBox b302ba4bf0): independent DataFusion 55 proof through adapter with untouched SQL, 20/20 exact ordered oracle cases and 16/16 preserved overflow errors. Baseline 602c4651f4 returned 36 rather than 33 rows. Both TPC-DS forms, all three channels, near-boundary cents and counts, ties, denominators and 100-row cutoff. Direct, enumerated and official stream controls passed, PostgreSQL unchanged. Not yet released or pinned.",
   "decisions": [
     {
       "actor": "native-datagen-money",
@@ -87,6 +87,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "3a531e7f85ca4fdfb317177253a328f9",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T16:32:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "51b18c2233724ead8c9008b683e96025",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
