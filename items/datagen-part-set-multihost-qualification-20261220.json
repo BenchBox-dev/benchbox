@@ -13,6 +13,15 @@
       "session": "b666214c8eae4093bcf4a67b18f70a3c",
       "source": "Owner choice dialogs on multipart generation, 2026-12-28 UTC.",
       "text": "Single-host evidence is enough. Document the shared-filesystem requirements without claiming multi-host qualification or speedup."
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T04:03:58Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "source": "Owner release boundary choice dialog 2026-12-28 UTC; limited exception to release-v0-6-1-decision-20261220 decision 13.",
+      "text": "Allow the approved multipart changes, including the CLI and Iceberg compatibility changes, to merge to develop as ready before the 0.6.1 cut. Do not make unfinished features release prerequisites or publish a release."
     }
   ],
   "description": "Single-host evidence is sufficient per owner. Make the shared-directory, cross-host lock and atomic rename preconditions explicit in docs/operations/part-set-datagen.md. State exactly what #5167 proved. Do not imply multi-host performance or certification.\nGuardrails: preflighted linked worktree; reuse native writer and existing checks. No live cloud, spending, release, unowned file changes, skipped gates or relaxed budgets. Use locked entrypoints and private test outputs; clean only owned artifacts. Required CI and hosted review on the final head, user-facing changes noted in changelog.d, merge to develop before closing.",
@@ -47,6 +56,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fbabce3093a34fe18a29168ebcf72480",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T04:03:58Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b3290608ee9e421e8b6982c1d89965af",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
