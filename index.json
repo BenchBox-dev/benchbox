@@ -48419,9 +48419,9 @@
     },
     "manifest-and-file-ownership-evidence-20261228": {
       "claim": {
-        "expires_at": "2026-12-29T18:38:06Z",
-        "generation": "0e50a051dc37439bb9de84f6aa580cd0",
-        "renewals": 0,
+        "expires_at": "2026-12-29T18:42:20Z",
+        "generation": "b0cd35174cf544c3bdf9339f4f4bec76",
+        "renewals": 1,
         "worker": "native-datagen-file-ownership"
       },
       "needs": [],

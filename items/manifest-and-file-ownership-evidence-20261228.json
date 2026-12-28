@@ -25,6 +25,15 @@
       "op": "take",
       "op_id": "e5388f25166c4d65a9f8e7d00342f7be",
       "session_id": "e8e746697cd04b589ab23962a916dcd8"
+    },
+    {
+      "actor": "native-datagen-file-ownership",
+      "at": "2026-12-28T18:42:20Z",
+      "client": "omp-coding-agent",
+      "generation": "b0cd35174cf544c3bdf9339f4f4bec76",
+      "op": "take",
+      "op_id": "dba8390d31a04c37aaa8c0bf83991280",
+      "session_id": "630f82d389c04f50b9ba5309bdec5b33"
     }
   ]
 }
