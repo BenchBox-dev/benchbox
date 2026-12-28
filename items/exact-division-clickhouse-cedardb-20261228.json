@@ -7,7 +7,7 @@
     "CedarDB is proven on a live server. If none can run, the item stays open and says so.",
     "Independent review, merged pull request, changelog fragment, and release lead told."
   ],
-  "context": "Gate: if a change to the SQL translation library is needed, session 968 reviews and releases it; send a tested commit first. Guardrails: do not change what a published query calculates, do not loosen a comparison tolerance, do not turn a failing query into a skip.",
+  "context": "Gate: if a change to the SQL translation library is needed, session 968 reviews and releases it; send a tested commit first. Guardrails: do not change what a published query calculates, do not loosen a comparison tolerance, do not turn a failing query into a skip.\n\nLive proof https://github.com/BenchBox-dev/benchbox/actions/runs/52333821429 passed on SQLGlot #304 head 33e95695e2 using consumer 31181d3771. ClickHouse job 161859809736 and CedarDB 161859917161 include Q4/Q66 both standalone and OBT. 568 control statements unchanged including 192 PostgreSQL; eight intended changes. Release lead notified. Awaiting conditional fork publication and verified BenchBox adoption.",
   "decisions": [
     {
       "actor": "native-datagen-money",
@@ -69,6 +69,14 @@
       "generation": "a99fe3a045c04463a8051139898b2296",
       "op": "take",
       "op_id": "cef1d8c314c043b5b20131949798fab0",
+      "session_id": "fcad41651d8b45fc9b21e2c3ab35356e"
+    },
+    {
+      "actor": "native-datagen-server-division",
+      "at": "2026-12-28T16:32:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0f0bb296a8514d29a4b6b651a06e9a66",
       "session_id": "fcad41651d8b45fc9b21e2c3ab35356e"
     }
   ]
