@@ -7,6 +7,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.dataframe.pandas_ops import mean
+
 if TYPE_CHECKING:
     pass
 
@@ -136,7 +138,7 @@ def expand_rollup_pandas(
                 if func == "sum":
                     val = col_data.sum()
                 elif func == "mean":
-                    val = col_data.mean()
+                    val = mean(col_data)
                 elif func == "count":
                     val = col_data.count()
                 elif func == "min":

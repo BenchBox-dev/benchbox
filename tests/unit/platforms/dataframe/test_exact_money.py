@@ -314,9 +314,14 @@ class _Lines:
 
 
 @pytest.mark.parametrize("engine", ["pandas", "dask"])
-def test_a_missing_quantity_in_text_does_not_turn_a_product_into_a_float(engine: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize("source", ["text", "parquet"])
+def test_a_missing_quantity_does_not_turn_a_product_into_a_float(engine: str, source: str, tmp_path: Path) -> None:
     path = tmp_path / "lines.tbl"
     path.write_text(f"3|{LARGE}\n|0.01\n", encoding="utf-8")
+    if source == "parquet":
+        path = tmp_path / "lines.parquet"
+        price = pa.array([LARGE, Decimal("0.01")], pa.decimal128(16, 2))
+        pq.write_table(pa.table({"quantity": pa.array([3, None], pa.int32()), "price": price}), path)
     adapter = _adapter(engine)
     ctx = adapter.create_context()
 

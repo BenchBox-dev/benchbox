@@ -88,42 +88,13 @@ def ratio(numerator: Any, denominator: Any) -> Any:
     return numerator / denominator
 
 
-def _scalar_average(total: Any, count: int) -> Any:
-    import pandas as pd
-
-    return float(total) / count if count else pd.NA
-
-
-def round_half_up(values: Any, decimals: int) -> Any:
-    if not is_decimal(values):
-        return values.round(decimals)
-    if is_lazy_frame(values):
-        return values.map_partitions(round_half_up, decimals)
-    import pandas as pd
-    import pyarrow as pa
-    import pyarrow.compute as pc
-
-    rounded = pc.round(pa.array(values.array), ndigits=decimals, round_mode="half_towards_infinity")
-    return pd.Series(rounded, index=values.index, name=values.name, dtype=values.dtype)
-
-
-def narrow_decimal(values: Any) -> Any:
-    if not is_decimal(values) or values.dtype.pyarrow_dtype.precision <= _SQL_DECIMAL_DIGITS:
-        return values
-    import pandas as pd
-    import pyarrow as pa
-
-    return values.astype(pd.ArrowDtype(pa.decimal256(_SQL_DECIMAL_DIGITS, values.dtype.pyarrow_dtype.scale)))
-
-
 def mean(values: Any) -> Any:
     if not is_decimal(values):
         return values.mean()
-    if not is_lazy_frame(values):
-        return _scalar_average(values.sum(), values.count())
-    import dask
+    import pandas as pd
 
-    return dask.delayed(_scalar_average)(values.sum(), values.count())
+    total, count = materialize(values.sum(), values.count())
+    return float(total) / count if count else pd.NA
 
 
 def _averages(totals: Any, counts: Any) -> Any:
@@ -131,7 +102,7 @@ def _averages(totals: Any, counts: Any) -> Any:
 
 
 def group_mean(groups: Any, *, transform: bool = False) -> Any:
-    if not is_decimal(groups.obj):
+    if not is_decimal(groups.sum() if is_lazy_frame(groups.obj) else groups.obj):
         return groups.transform("mean") if transform else groups.mean()
     if transform:
         return _averages(groups.transform("sum"), groups.transform("count"))
