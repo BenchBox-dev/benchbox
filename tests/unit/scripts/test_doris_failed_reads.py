@@ -91,6 +91,32 @@ def test_planner_error_preceding_the_query_id_is_bounded_redacted_and_thread_spe
 
 
 @posix_only
+def test_interleaved_failures_keep_both_planner_and_wrapper_stacks_separate(tmp_path):
+    (tmp_path / "fe.audit.log").write_text(
+        record("aaa-1", "SELECT x FROM a", EMPTY) + record("bbb-2", "SELECT x FROM b", EMPTY),
+        encoding="utf-8",
+    )
+    prefix = "RuntimeLogger 2026-12-26 01:00:00,000 WARN"
+    a = f"{prefix} (mysql-nio-pool-1|101)"
+    b = f"{prefix} (mysql-nio-pool-2|102)"
+    planner = "[StmtExecutor.executeByNereids():751] Nereids plan query failed:"
+    wrapper = "[StmtExecutor.execute():552] failed stmt"
+    (tmp_path / "fe.log").write_text(
+        f"{a} {planner}\njava.lang.FirstPlannerException\n"
+        f"{b} {planner}\njava.lang.SecondPlannerException\n"
+        f"{a} {wrapper}[1, aaa-1]\njava.lang.FirstWrapperException\n"
+        f"{b} {wrapper}[2, bbb-2]\njava.lang.SecondWrapperException\n",
+        encoding="utf-8",
+    )
+
+    output = capture(tmp_path)
+    for query, own, other in (("aaa-1", "First", "Second"), ("bbb-2", "Second", "First")):
+        trace = output.split(f"=== {query}\n")[1].split("=== ")[0]
+        assert trace.index(f"{own}PlannerException") < trace.index(f"{own}WrapperException")
+        assert other not in trace
+
+
+@posix_only
 def test_reused_worker_does_not_attach_an_earlier_planner_error(tmp_path):
     (tmp_path / "fe.audit.log").write_text(record("bbb-2", "SELECT count(*) FROM exchanged", EMPTY), encoding="utf-8")
     header = "RuntimeLogger 2026-12-26 01:00:00,000 WARN (mysql-nio-pool-4|263)"

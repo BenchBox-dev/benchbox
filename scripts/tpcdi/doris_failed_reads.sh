@@ -73,40 +73,35 @@ filter() {
   mode == "trace" {
     safe = substr(trace_line($0), 1, 400)
     if ($0 ~ /^(RuntimeLogger )?[0-9][0-9][0-9][0-9]-/) {
-      planner = ""
-      cause = ""
-      if (match(safe, /\(mysql-nio-pool-[0-9]+\|[0-9]+\)/)) {
-        thread = substr(safe, RSTART, RLENGTH)
-        if (safe ~ /\[StmtExecutor.execute\(\):[0-9]+\]$/ && thread in prior)
-          cause = prior[thread]
-        delete prior[thread]
-        if (safe ~ /\[StmtExecutor.executeByNereids\(\):[0-9]+\]$/ && index($0, "Nereids plan query failed")) {
-          planner = thread
-          frames = 0
+      worker = ""
+      if (match(safe, /\(mysql-nio-pool-[0-9]+\|[0-9]+\)/))
+        worker = substr(safe, RSTART, RLENGTH)
+      query = 0
+      for (i = 1; i <= count; i++) {
+        if (index($0, wanted[i])) {
+          query = i
+          break
         }
       }
-    }
-    if (planner && safe != "" && frames < 40) {
-      prior[planner] = prior[planner] safe "\n"
-      frames++
-    }
-    for (i = 1; i <= count; i++) {
-      if (index($0, wanted[i])) {
-        if (cause && !reported[i]) {
-          block[i] = cause block[i]
-          reported[i] = 1
+      if (worker != "") {
+        if (safe ~ /\[StmtExecutor\.execute\(\):[0-9]+\]$/ && query && worker in prior && !reported[query]) {
+          block[query] = prior[worker] block[query]
+          reported[query] = 1
         }
-        left[i] = 61
-      }
-      if (left[i] > 0) {
-        if (safe != "" && kept[i] < 120) {
-          block[i] = block[i] safe "\n"
-          kept[i]++
-        }
-        left[i]--
+        delete prior[worker]
+        delete frames[worker]
+        if (safe ~ /\[StmtExecutor\.executeByNereids\(\):[0-9]+\]$/ && index($0, "Nereids plan query failed"))
+          frames[worker] = 0
       }
     }
-    cause = ""
+    if (safe != "" && worker in frames && frames[worker] < 40) {
+      prior[worker] = prior[worker] safe "\n"
+      frames[worker]++
+    }
+    if (safe != "" && query && kept[query] < 120) {
+      block[query] = block[query] safe "\n"
+      kept[query]++
+    }
     next
   }
   (safe = trace_line($0)) != "" { print substr(safe, 1, 400) }
