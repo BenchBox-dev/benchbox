@@ -336,8 +336,8 @@ def write_native_tables(
         compression = validate_parquet_codec(compression)
     if selected_parts is not None and layout:
         raise DatagenBackendError("Organized layout cannot be combined with part selection.")
-    if selected_parts is not None and table_format not in {"tbl", "parquet"}:
-        raise DatagenBackendError(f"Part selection requires delimited or Parquet files, not {table_format!r}")
+    if selected_parts is not None and table_format != "tbl":
+        raise DatagenBackendError(f"Part selection requires the delimited format, not {table_format!r}")
     output_dir.mkdir(parents=True, exist_ok=True)
     stats = module.write_tables(
         benchmark_key,
@@ -1168,8 +1168,11 @@ class NativeDatagenMixin(DatagenBackendBinding):
 
     def native_parts(self) -> int:
         config = self.native_organization_config()
-        if config is not None and not getattr(config, "has_sorting", True):
-            return config.parts
+        if config is not None:
+            return 1 if getattr(config, "has_sorting", True) else config.parts
+        return self._default_text_parts() if self.native_table_format() == "tbl" else 1
+
+    def _default_text_parts(self) -> int:
         return 1
 
     @staticmethod
@@ -1242,7 +1245,8 @@ class NativeDatagenMixin(DatagenBackendBinding):
         if not self.uses_native_datagen:
             return manifest.get("data_organization") is None and not data_organization_in_effect(self)
         self.validate_native_organization()
-        if "part_set" in manifest and getattr(self, "_data_organization_config", None) is None:
+        assembled = "part_set" in manifest and getattr(self, "_data_organization_config", None) is None
+        if assembled:
             expected_layout = None
         else:
             config = self.native_organization_config()
@@ -1410,8 +1414,8 @@ class NativeDatagenMixin(DatagenBackendBinding):
         if not isinstance(file.layout_hash, str) or not file.layout_hash:
             raise DatagenBackendError(f"Organized table '{table}' is missing its required layout_hash stamp.")
         if output_format == "parquet":
-            layouts = self._organized_parquet_table_layouts({table: file}, config)
             for part in file.parts:
+                layouts = self._organized_parquet_table_layouts({table: part}, config)
                 metadata = {
                     "parquet_writer": part.parquet_writer,
                     "layout_hash": file.layout_hash,
@@ -1663,11 +1667,15 @@ def _organization_components(benchmark: Any) -> tuple[Any, ...]:
     )
 
 
+def native_organization_configs(benchmark: Any) -> Iterator[Any]:
+    for component in _organization_components(benchmark):
+        config = _instance_component(component, "_data_organization_config")
+        if config is not None:
+            yield config
+
+
 def data_organization_in_effect(benchmark: Any) -> bool:
-    return _environment_data_organization_in_effect() or any(
-        _instance_component(component, "_data_organization_config") is not None
-        for component in _organization_components(benchmark)
-    )
+    return _environment_data_organization_in_effect() or next(native_organization_configs(benchmark), None) is not None
 
 
 def validate_generation_layout(benchmark: Any) -> None:

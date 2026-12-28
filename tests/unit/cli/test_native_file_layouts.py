@@ -49,9 +49,28 @@ def _assert_same_tables(left: Path, right: Path) -> None:
         connection.execute(f"ATTACH '{first}' AS a (READ_ONLY)")
         connection.execute(f"ATTACH '{second}' AS b (READ_ONLY)")
         for table in TABLES:
+            assert (
+                connection.execute(f"DESCRIBE a.{table}").fetchall()
+                == connection.execute(f"DESCRIBE b.{table}").fetchall()
+            )
             for one, other in (("a", "b"), ("b", "a")):
                 query = f"SELECT count(*) FROM (FROM {one}.{table} EXCEPT ALL FROM {other}.{table})"
                 assert connection.execute(query).fetchone() == (0,), table
+
+
+def test_plain_parquet_parts_load_the_unsplit_data(tmp_path: Path) -> None:
+    plain, split = tmp_path / "plain", tmp_path / "split"
+    _run(plain, "--table-format", "parquet")
+    _run(split, "--table-format", "parquet", "--file-layout", "parts=2")
+    manifest = _manifest(split)
+    assert manifest["native_parts"] == 2
+    files = {table: data["formats"]["parquet"] for table, data in manifest["tables"].items()}
+    assert [entry["path"] for entry in files["orders"]] == ["orders.1.parquet", "orders.2.parquet"]
+    assert [entry["path"] for entry in files["nation"]] == ["nation.parquet"]
+    assert {entry["path"] for group in files.values() for entry in group} == {
+        path.name for path in split.rglob("*.parquet")
+    }
+    _assert_same_tables(plain, split)
 
 
 @pytest.mark.parametrize(

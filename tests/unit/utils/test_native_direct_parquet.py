@@ -195,6 +195,21 @@ def _row_groups(path: Path) -> list[int]:
     return [metadata.row_group(index).num_rows for index in range(metadata.num_row_groups)]
 
 
+def test_sorted_vector_part_layouts_match_their_own_footer(tmp_path: Path) -> None:
+    organization = DataOrganizationConfig(table_configs={"vectors": [SortColumn("category")]}, parts=2)
+    options = {"dimensions": 1536, "data_organization": organization.to_dict()}
+    _generate(_config("vector_search", 0.54, parquet=True, options=options), tmp_path)
+    manifest = _manifest(tmp_path)
+    entries = manifest["tables"]["vectors"]["formats"]["parquet"]
+    assert len(entries) == 2
+    groups = []
+    for entry in entries:
+        sizes = _row_groups(tmp_path / entry["path"])
+        assert entry["metadata"]["row_group_rows"] == sizes
+        groups.extend(sizes)
+    assert manifest["parquet_table_layouts"]["vectors"]["row_group_rows"] == groups
+
+
 def test_vector_search_records_the_physical_row_groups_without_reading_them(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -634,6 +649,27 @@ def test_converting_into_another_directory_writes_the_files_there(tmp_path: Path
     assert _convert(source, "parquet", "zstd", output_dir=target)
     assert {path.name for path in target.glob("*.parquet")} == {path.name for path in source.glob("*.parquet")}
     assert (source / MANIFEST_FILENAME).read_bytes() == before
+
+
+def test_changing_codec_preserves_plain_parts_and_their_file_metadata(tmp_path: Path) -> None:
+    options = {"data_organization": {"parts": 2}}
+    _generate(_config("tpch", 0.01, parquet=True, options=options), tmp_path)
+    original = set(tmp_path.glob("*.parquet"))
+    assert tmp_path / "orders.2.parquet" in original
+    assert _convert(tmp_path, "parquet", "snappy")
+    assert set(tmp_path.glob("*.parquet")) == original
+    manifest = _manifest(tmp_path)
+    assert manifest["native_parts"] == 2
+    for entry in manifest["tables"]["orders"]["formats"]["parquet"]:
+        path = tmp_path / entry["path"]
+        footer = pq.read_metadata(path)
+        assert entry["size_bytes"] == path.stat().st_size
+        assert entry["row_count"] == footer.num_rows
+        assert entry["sha256"] == _sha256(path)
+        assert entry["metadata"]["row_groups"] == footer.num_row_groups
+        assert footer.row_group(0).column(0).compression == "SNAPPY"
+    config = _config("tpch", 0.01, parquet=True, codec="snappy", options=options)
+    assert _generate(config, tmp_path) == (False, True)
 
 
 def test_a_converted_codec_is_reused_by_the_next_run(tmp_path: Path) -> None:

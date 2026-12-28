@@ -44,17 +44,12 @@ from benchbox.utils.datagen_manifest import (
 )
 from benchbox.utils.native_datagen import (
     DELIMITED_EXTENSIONS,
-    PARQUET_ROW_GROUP_ROWS,
     NativeLibraryRequest,
     NativeTableFile,
     PartRequest,
     add_native_file_entry,
     load_benchbox_datagen,
     native_source_metadata,
-    parquet_part_name,
-    validate_parquet_codec,
-    vector_row_group_layout,
-    vector_table_layouts,
     write_native_tables,
 )
 from benchbox.utils.part_publication import (
@@ -85,7 +80,7 @@ SUPPORTED_PART_SETS = frozenset(
     }
 )
 OUTPUT_STAMP_FIELDS = (ENTRIES_FIELD, EVIDENCE_CLASS_FIELD)
-TABLE_STAMP_FIELDS = ("table_format", "compression", "parquet_codec")
+TABLE_STAMP_FIELDS = ("table_format", "compression")
 OPTIONAL_STAMP_FIELDS = (*OUTPUT_STAMP_FIELDS, *TABLE_STAMP_FIELDS)
 AGREEMENT_FIELDS = (
     "benchmark",
@@ -159,11 +154,6 @@ def _identity(
         from benchbox.core.vector_search.generator import DEFAULT_DIMENSIONS
 
         options = {"dimensions": DEFAULT_DIMENSIONS}
-    output = {}
-    if table_format == "parquet":
-        output = {"parquet_codec": validate_parquet_codec(compression)}
-    elif table_format is not None:
-        output = {"table_format": table_format, "compression": compression}
     return {
         "stamp_version": PART_STAMP_VERSION,
         "benchmark": key,
@@ -175,7 +165,7 @@ def _identity(
         "parts": parts,
         "boundary_case": _boundary_case(module, key, parts, scale),
         **new_output_stamp(key, scale),
-        **output,
+        **({"table_format": table_format, "compression": compression} if table_format else {}),
     }
 
 
@@ -191,12 +181,7 @@ def _file_plan(module: Any, identity: dict[str, Any]) -> dict[int, dict[str, dic
         for part, (start, end) in enumerate(bounds, 1):
             if not split and part != 1:
                 continue
-            if table_format:
-                name = table
-            elif "parquet_codec" in identity:
-                name = parquet_part_name(table, part if split else 0)
-            else:
-                name = table + DELIMITED_EXTENSIONS[key] + (f".{part}" if split else "")
+            name = table if table_format else table + DELIMITED_EXTENSIONS[key] + (f".{part}" if split else "")
             plan[part][name] = {"table": table, "part": part, "range": [start, end]}
     return plan
 
@@ -274,18 +259,11 @@ def _generate_missing(
         if names:
             groups[tuple(sorted(plan[part][name]["table"] for name in names))].append(part)
     result = {}
-    codec = identity.get("parquet_codec")
-    request = NativeLibraryRequest(
-        identity["benchmark"],
-        identity["scale_factor"],
-        identity["options"],
-        identity["seed"],
-        table_format="parquet" if codec else "tbl",
-        compression=codec,
-    )
     for tables, selected in groups.items():
         generation = write_native_tables(
-            request,
+            NativeLibraryRequest(
+                identity["benchmark"], identity["scale_factor"], identity["options"], identity["seed"]
+            ),
             staging,
             tables=tables,
             parts=PartRequest(identity["parts"], selected),
@@ -303,7 +281,6 @@ def _generate_missing(
                     "rows": segment.rows,
                     "bytes": segment.size_bytes,
                     "sha256": segment.sha256,
-                    **({"parquet_writer": segment.parquet_writer, "row_groups": segment.row_groups} if codec else {}),
                 }
     if set(result) != {name for names in missing.values() for name in names}:
         raise PartSetError("Generator did not produce the requested part files")
@@ -345,7 +322,7 @@ def generate_part_slice(
 ) -> Path:
     if pop_data_organization_config({}, __name__) is not None:
         raise PartUsageError("--datagen-part cannot guarantee global order; generate the full organized table instead")
-    if table_format not in (None, "parquet"):
+    if table_format is not None:
         compression = compression or DEFAULT_OUTPUT_COMPRESSION_TYPE
         check_table_request(table_format, compression)
     key = benchmark.strip().lower()
@@ -354,7 +331,6 @@ def generate_part_slice(
         raise PartUsageError(f"--datagen-part requires the native datagen backend, but {key} resolves to {backend}")
     module = load_benchbox_datagen()
     identity = _identity(module, key, float(scale_factor), selection.parts, seed, table_format, compression)
-    table_format = identity.get("table_format")
     plan = _file_plan(module, identity)
     if table_format is not None:
         check_table_types(identity, sorted({table for part in plan.values() for table in part}))
@@ -589,8 +565,8 @@ def _verification_identity(module: Any, reference: dict[str, Any]) -> dict[str, 
         scale,
         reference["parts"],
         reference.get("seed"),
-        "parquet" if "parquet_codec" in reference else reference.get("table_format"),
-        reference.get("parquet_codec", reference.get("compression")),
+        reference.get("table_format"),
+        reference.get("compression"),
     )
     writer = reference["generator_backend_version"]
     installed = expected["generator_backend_version"]
@@ -663,19 +639,12 @@ def _manifest_document(
     version = reference["generator_backend_version"]
     output_stamp = {name: reference[name] for name in OUTPUT_STAMP_FIELDS if name in reference}
     table_format = reference.get("table_format")
-    codec = reference.get("parquet_codec")
     entries = sorted(
         (entry for _, stamp in stamps for entry in stamp["files"]),
         key=lambda entry: (entry["table"], entry["part"]),
     )
     tables = committed_tables(output_dir, table_format, entries) if table_format else {}
     options = reference["options"]
-    layouts = {}
-    if codec and benchmark == "vector_search":
-        layouts = vector_table_layouts(
-            ((entry["rows"], entry["row_groups"]) for entry in entries if entry["table"] == "vectors"),
-            options["dimensions"],
-        )
     configuration = {"seed": seed} if seed is not None else {}
     if options:
         configuration["options"] = options
@@ -688,8 +657,6 @@ def _manifest_document(
         extra_metadata={
             "row_counts_source": "measured",
             "native_parts": parts,
-            **({"parquet_compression": codec} if codec else {}),
-            **({"parquet_table_layouts": layouts} if layouts else {}),
             "part_set": {
                 "parts": parts,
                 "stamps_digest": stamps_digest,
@@ -701,9 +668,7 @@ def _manifest_document(
                 benchmark, scale, version, output_stamp, configuration, options_in_identity=benchmark != "tpch_skew"
             ),
         },
-        formats=[table_format or ("parquet" if codec else "tbl")],
-        parquet_writer=entries[0]["parquet_writer"] if codec else None,
-        parquet_row_group_size=PARQUET_ROW_GROUP_ROWS if codec else None,
+        formats=[table_format or "tbl"],
         generator_backend=NATIVE_BACKEND_NAME,
         generator_backend_version=version,
     )
@@ -718,22 +683,11 @@ def _manifest_document(
         )
     if not table_format:
         for entry in entries:
-            metadata = None if codec else native_entry_metadata(benchmark, entry["part"])
-            if entry["table"] in layouts:
-                metadata = vector_row_group_layout(entry["rows"], entry["row_groups"], options["dimensions"])
             add_native_file_entry(
                 manifest,
                 entry["table"],
-                NativeTableFile(
-                    output_dir / entry["file"],
-                    entry["rows"],
-                    entry["bytes"],
-                    sha256=entry["sha256"],
-                    parquet_writer=entry.get("parquet_writer"),
-                    row_groups=entry.get("row_groups"),
-                ),
-                metadata=metadata,
-                parquet_codec=codec,
+                NativeTableFile(output_dir / entry["file"], entry["rows"], entry["bytes"], sha256=entry["sha256"]),
+                metadata=native_entry_metadata(benchmark, entry["part"]),
             )
     return manifest.to_dict()
 

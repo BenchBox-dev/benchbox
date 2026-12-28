@@ -1,8 +1,22 @@
 <!-- Copyright 2026 Joe Harris / BenchBox Project. Licensed under the MIT License. -->
 
-# Generating a dataset with independent workers
+# Generating a dataset in multiple files
 
-On one machine, start with ordinary `benchbox datagen`. Use `--datagen-part` when you want to assign
+To split large tables and load them in one run, set the file count:
+
+```bash
+benchbox run --platform duckdb --benchmark tpch --scale 0.01 --phases generate,load \
+  --table-format parquet --file-layout parts=2 --output ./data
+```
+
+Omit `--table-format parquet` for native delimited files. BenchBox loads the files listed in
+the manifest. No separate verification step is needed. Small reference tables such as `nation`
+and `region` stay whole. With a sort or partition layout, the count applies to organized tables
+only. Omit `--file-layout` to keep the usual file counts.
+
+## Independent workers
+
+Use `--datagen-part` when you want to assign
 work independently or retry just one slice. You or your scheduler start the workers. BenchBox does
 not start them for you.
 
@@ -81,15 +95,7 @@ among four workers by assigning `1-8/32`, `9-16/32`, `17-24/32` and `25-32/32`. 
 benchbox datagen --benchmark tpcds --scale 1000 --datagen-part 9-16/32 --output ./data/tpcds_sf1000
 ```
 
-For plain Parquet, add `--format parquet` to each worker command. Run `--verify-parts` on
-the assembled directory as for delimited files. Workers do not sort or partition the data.
-
-To write all parts locally, use `benchbox run --benchmark tpch --scale 100 --phases generate
---file-layout parts=8 --table-format parquet --output ./data`. Omit `--table-format parquet`
-for native delimited files. Without `--file-layout`, the usual file counts apply.
-
-With the same generator, inputs, codec and part count, both approaches write the same data
-files, byte for byte. The workers also write their individual completion stamps.
+The union of all nodes' output is the single-machine `N`-part run, byte for byte.
 
 ## Delta Lake and Iceberg parts
 

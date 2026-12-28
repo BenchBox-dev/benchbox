@@ -37,9 +37,11 @@ from benchbox.utils.native_datagen import (
     NATIVE_ORGANIZATION_VERSION,
     PARQUET_ROW_GROUP_ROWS,
     NativeLibraryRequest,
+    NativeTableFile,
     publish_native_tables,
     validate_native_parquet_request,
     vector_row_group_layout,
+    vector_table_layouts,
     written_by_benchbox,
 )
 from benchbox.utils.organized_publication import owned_table_paths, publishing_files
@@ -90,6 +92,13 @@ def _parquet_table_layouts(manifest: ManifestV2) -> dict[str, dict[str, Any]]:
             }
             if physical_options := entry.conversion_options.get("physical_options"):
                 layouts[table]["physical_options"] = physical_options
+        elif table == "vectors" and len(entries) > 1 and manifest.benchmark == "vector_search":
+            layouts.update(
+                vector_table_layouts(
+                    ((entry.row_count, entry.row_groups) for entry in entries if entry.row_count is not None),
+                    manifest.extra_fields["native_options"]["dimensions"],
+                )
+            )
         elif "row_group_bytes" in metadata:
             layouts[table] = {key: metadata[key] for key in ("row_group_size", "row_group_bytes", "row_group_rows")}
     return layouts
@@ -423,7 +432,8 @@ class FormatConversionOrchestrator:
         options: ConversionOptions,
     ) -> dict[str, ConversionResult]:
         target_dir = options.output_dir or output_dir
-        names = [f"{table}.parquet" for table in manifest.tables]
+        parts = manifest.extra_fields.get("native_parts", 1)
+        names = [f"{table}.parquet" for table in manifest.tables] if parts == 1 else []
         generation = publish_native_tables(
             NativeLibraryRequest(
                 manifest.benchmark,
@@ -436,16 +446,19 @@ class FormatConversionOrchestrator:
             target_dir,
             _owned_files(target_dir, names),
             tables=manifest.extra_fields.get("native_table_selection"),
+            parts=parts,
             expected=names,
         )
         results: dict[str, ConversionResult] = {}
         dimensions = (manifest.extra_fields.get("native_options") or {}).get("dimensions")
+
+        def file_metadata(table: str, part: NativeTableFile) -> dict[str, Any]:
+            metadata: dict[str, Any] = {"row_groups": part.row_groups, "sha256": part.sha256}
+            if table == "vectors" and manifest.benchmark == "vector_search" and part.row_groups is not None:
+                metadata.update(vector_row_group_layout(part.rows, part.row_groups, int(dimensions)) or {})
+            return metadata
+
         for table_name, table_file in generation.files.items():
-            group_layout = {}
-            if manifest.benchmark == "vector_search" and table_name == "vectors" and table_file.row_groups is not None:
-                layout = vector_row_group_layout(table_file.rows, table_file.row_groups, int(dimensions))
-                if layout is not None:
-                    group_layout = {key: layout[key] for key in ("row_group_bytes", "row_group_rows")}
             if options.validate_row_count:
                 expected_rows = options.expected_row_count
                 if expected_rows is None:
@@ -456,24 +469,30 @@ class FormatConversionOrchestrator:
                         f"found {table_file.rows} in Parquet"
                     )
             source_entries = self._get_source_entries(manifest, table_name)
+            files = table_file.parts
+            metadata: dict[str, Any] = {
+                "compression": options.compression,
+                "partitioned": False,
+                "parquet_writer": files[0].parquet_writer,
+            }
+            if table_file.segments:
+                metadata["parts"] = [
+                    {"size_bytes": part.size_bytes, "row_count": part.rows, **file_metadata(table_name, part)}
+                    for part in files
+                ]
+            else:
+                metadata.update(file_metadata(table_name, table_file))
             results[table_name] = ConversionResult(
-                output_files=[table_file.path],
+                output_files=[part.path for part in files],
                 row_count=table_file.rows,
                 source_size_bytes=sum(entry.size_bytes for entry in source_entries),
                 output_size_bytes=table_file.size_bytes,
-                metadata={
-                    "row_groups": table_file.row_groups,
-                    "compression": options.compression,
-                    "partitioned": False,
-                    "parquet_writer": table_file.parquet_writer,
-                    "sha256": table_file.sha256,
-                    **group_layout,
-                },
+                metadata=metadata,
                 converted_at=datetime.now(timezone.utc).isoformat(),
                 conversion_options={
                     "compression": options.compression,
                     "row_group_size": PARQUET_ROW_GROUP_ROWS,
-                    "merge_shards": True,
+                    "merge_shards": len(files) == 1,
                     "partition_cols": [],
                     "validate_row_count": options.validate_row_count,
                 },
@@ -608,7 +627,9 @@ class FormatConversionOrchestrator:
                 manifest.tables[table_name] = table_formats
 
             converted_files = []
-            for output_file in result.output_files:
+            parts = result.metadata.get("parts")
+            for index, output_file in enumerate(result.output_files):
+                facts = parts[index] if parts else result.metadata
                 try:
                     relative_path = output_file.relative_to(output_dir)
                 except ValueError:
@@ -616,26 +637,21 @@ class FormatConversionOrchestrator:
 
                 file_entry = ConvertedFileEntry(
                     path=str(relative_path),
-                    size_bytes=result.output_size_bytes,
-                    row_count=result.row_count,
+                    size_bytes=facts.get("size_bytes", result.output_size_bytes),
+                    row_count=facts.get("row_count", result.row_count),
                     converted_from=result.source_format,
                     converted_at=result.converted_at,
                     compression=result.conversion_options.get("compression"),
-                    row_groups=result.metadata.get("row_groups"),
+                    row_groups=facts.get("row_groups"),
                     is_directory=output_file.is_dir(),
-                    sha256=result.metadata.get("sha256")
-                    or (file_sha256(output_file) if output_file.is_file() else None),
+                    sha256=facts.get("sha256") or (file_sha256(output_file) if output_file.is_file() else None),
                     conversion_options=result.conversion_options,
                     metadata={
                         "parquet_writer": result.metadata["parquet_writer"],
                         "row_group_size": result.conversion_options.get("row_group_size"),
-                        "row_groups": result.metadata.get("row_groups"),
+                        "row_groups": facts.get("row_groups"),
                         "compression": result.conversion_options.get("compression"),
-                        **{
-                            key: result.metadata[key]
-                            for key in ("row_group_bytes", "row_group_rows")
-                            if key in result.metadata
-                        },
+                        **{key: facts[key] for key in ("row_group_bytes", "row_group_rows") if key in facts},
                     }
                     if target_format.lower() == "parquet" and "parquet_writer" in result.metadata
                     else {},
