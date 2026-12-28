@@ -8,7 +8,7 @@
     "Owner decision recorded.",
     "Each affected live page checked; IDs recorded."
   ],
-  "blocked_reason": "Owner-only archive merge after normal attribution succeeds; no live result changes pending.",
+  "blocked_reason": "Ready for the owner to manually merge #5308. All checks pass; no agent auto-merge or bypass. Record archive merge SHA and verify final nine removals afterwards.",
   "context": "PR mapping: #5309 closed as superseded; its nine withdrawals are in #5326. #5322 (guard exception) merges separately. Then withdraw the last three on develop: datafusion sf0.01 40093193, datafusion sf0.1 680c7bdb, trino sf0.01 96acf4b3, with their companion_hashes entries, the corpus inventory and the nine-removed wording. Gate: #5322 merged first, because the guard runs from develop. #5308 (published-results) waits for the owner to merge it by hand.\n\n#5322 merged as 6429ede6ec. The last three withdrawals (40093193, 680c7bdb, 96acf4b3) are committed on the #5326 branch as 4a5124c70e, so #5326 withdraws all twelve on develop and no follow-up PR is needed. Left: #5326 merges, the owner merges #5308, then check on benchbox.dev that all twelve results stay listed with timings and without plans.\n\n#5326 merged as 6d28b5705f on 2026-12-25; hosted review SHIP, no open findings. It withdraws all twelve on develop. #5308 verified on 2026-12-25 at 125cc3cf1b: one commit, nine deletions identical to develop, ready for the owner to merge. Live before deploy: 12 of 12 listed, all still with plans.\n\nLive check 2026-12-25 after the deploy with 6d28b5705f: 12 of 12 results listed, 0 flagged with plans, 0 plan files served. Left before closing: the owner merges #5308 into published-results.\n\n2026-12-28: #5308 is still open against published-results at 125cc3cf1b. The attribution job in run 51637337762, job 159611167444, exits 2 because scripts/check_pr_attribution.py is absent on that archive branch. This is a workflow failure, not a finding about the files or an authorization to bypass it. Owner controls archive disposition. Preserve the successful live withdrawal on develop and do not re-cut or republish data.\n\nMerged #5513 as 956842c29ed97dbecfa55bf8c7726500df60047c, hosted SHIP at 8dc5d4ed2, read-only pull_request_target pinned to github.workflow_sha. 17 workflow/checker/ledger tests and clean and prohibited synthetic events on both bases passed. Updated stale summary of the three live-only withdrawals to trigger an ordinary edited event. #5308 kept head 125cc3cf1ba685dee5bcf3399c840746d91918ee: nine plan deletions, one manifest and one inventory only. Attribution passed in run 52312519884 job 161786413547; gh pr checks 5308 passed. No merge, arm or bypass on the archive.",
   "decisions": [
     {
@@ -152,6 +152,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8d42c319b4fb4100a9c254e1b2b8f003",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T14:15:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4100534d0d7c417e91e29b70918edafb",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
