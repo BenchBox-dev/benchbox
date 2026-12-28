@@ -55777,7 +55777,9 @@
         "renewals": 0,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:da35d91393835ee53593cae9"
       },
-      "needs": [],
+      "needs": [
+        "pvm22-fresh-quiet-harness"
+      ],
       "priority": "medium-high",
       "status": "active",
       "title": "Qualify and measure the matched Polars 2.2.0 upgrade on four SF10 workloads"
