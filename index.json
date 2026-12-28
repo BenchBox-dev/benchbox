@@ -37465,6 +37465,13 @@
       "status": "open",
       "title": "Handle data folders whose names contain [, ? or * on DataFusion"
     },
+    "datafusion-preserve-decimal-quotients-in-aggregates-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Stop DataFusion SQL losing cents by converting divisions inside aggregates to double"
+    },
     "datafusion-select-var-quantile-aggregate-routing-20261117": {
       "claim": null,
       "needs": [],
