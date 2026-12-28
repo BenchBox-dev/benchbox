@@ -4,6 +4,7 @@
     "All existing published IDs are unchanged, with the command recorded.",
     "Labels say external and name the file format."
   ],
+  "context": "Resolved the develop overlap on #5410 at a5cc8bcf9c. The three identity and comparison files passed all 46 cases, including historical native IDs, platform comparison, label separation, trend, regression and vector cohorts. Changed-file Ruff passed. SESS will compose !external-parquet before =float. Awaiting CI/hosted review; independent site rollout remains separate. PARQ retains integration while its worker slot handles the next branch.",
   "description": "## Problem\n`ExecutionVariant.comparison_key` and `published_variant_id` leave out table mode, so external and native runs share rankings, trends and regression baselines. Only `benchbox compare` tells them apart.\n\n## Change\nAdd table mode to ExecutionVariant and carry it through storage, reports, published IDs and labels. The local rankings and trends then keep external runs separate.\n\n## Decision gates\n- Decided by the owner: external results get their own ranking.\n- Native IDs and existing published results must not change.\n- A result with no recorded table mode counts as native.\n- If a new result schema version seems necessary, stop and ask.\n\n## Verification rubric\nPass: a native and an external run of the same benchmark get different keys, IDs and labels, and separate local rankings, trends and regression baselines; every published bundle keeps its ID, checked before and after.\nFail: any existing published ID changes, or the two modes are pooled anywhere in core.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "sessions": [
     {
@@ -41,6 +42,14 @@
       "op": "takeover",
       "op_id": "850deeee497149b49455bcfc62e1906b",
       "reason": "The previous PARQ worker session ended after handing this branch to the owner-assigned delivery session. The owner requested completion, and coordinating sessions confirm no concurrent owner.",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T04:12:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "554bfd502bdf4a78ab34a99e6cd7827e",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
