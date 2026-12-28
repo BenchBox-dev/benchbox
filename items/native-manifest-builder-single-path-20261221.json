@@ -14,6 +14,15 @@
       "session": "b666214c8eae4093bcf4a67b18f70a3c",
       "source": "Joe Harris, PARQ manifest compatibility dialog, 28 December 2026",
       "text": "Preserve both stored formats. Share manifest construction and verify unchanged ordinary bytes, unchanged existing verified part sets, and matching data and applicable metadata across all twelve. Explain how parallel output and file counts work for the other ten benchmarks. Do not force layouts to match by invalidating existing data."
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T04:04:07Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "source": "Owner release boundary choice dialog 2026-12-28 UTC; limited exception to release-v0-6-1-decision-20261220 decision 13.",
+      "text": "Allow the approved multipart changes, including the CLI and Iceberg compatibility changes, to merge to develop as ready before the 0.6.1 cut. Do not make unfinished features release prerequisites or publish a release."
     }
   ],
   "description": "Share native manifest construction and per-file metadata instead of rebuilding it in native_parts.py. Extend _add_native_manifest_entry and preserve separate stored envelopes and table commit semantics. Gate: do not weaken exact path and provenance checks or rewrite existing caches. A separate approved change governs new CoffeeShop Iceberg output only.\nGuardrails: preflighted linked worktree; reuse native writer and existing checks. No live cloud, spending, release, unowned file changes, skipped gates or relaxed budgets. Use locked entrypoints and private test outputs; clean only owned artifacts. Required CI and hosted review on the final head, user-facing changes noted in changelog.d, merge to develop before closing.",
@@ -56,6 +65,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5f362d07245849e2b7fbb419b4a6ad84",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T04:04:07Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e9b68a86c7664d00b0f9e00504eea3bf",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
