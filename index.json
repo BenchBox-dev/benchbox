@@ -34732,7 +34732,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Return exit 4 for different scale factors with benchbox compare --fail-on-regression"
     },
     "compare-interactive-file-selection": {
