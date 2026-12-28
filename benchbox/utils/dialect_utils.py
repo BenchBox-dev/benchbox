@@ -1044,6 +1044,12 @@ def sql_expressions():
     return exp
 
 
+def sql_query_scopes(expression: Any) -> list[Any]:
+    from benchbox._vendor.sqlglot.optimizer.scope import traverse_scope
+
+    return traverse_scope(expression)
+
+
 def parse_sql_statements(sql: str, dialect: str) -> list[Any]:
     from benchbox._vendor import sqlglot
 

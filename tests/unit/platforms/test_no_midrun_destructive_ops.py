@@ -23,6 +23,7 @@ from typing import Any, Callable, Iterator
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from deltalake import write_deltalake
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.platform_registry import PlatformRegistry
@@ -847,6 +848,7 @@ class Spec:
     connection_sites: tuple[str, ...] = ()
     no_positive_control: str = ""
     region_schema: dict[str, Any] = field(default_factory=lambda: {"r_regionkey": "INTEGER", "r_name": "VARCHAR(25)"})
+    source: str = "data/region.tbl"
 
 
 def finishes_with(submit: str, state: str) -> Callable[[Any], None]:
@@ -858,11 +860,15 @@ def finishes_with(submit: str, state: str) -> Callable[[Any], None]:
 
 
 def finishes_quanton_jobs(adapter: Any) -> None:
-    adapter._client.wait_for_job = lambda *args, **kwargs: None
+    adapter._client.wait_for_job = lambda *args, **kwargs: SimpleNamespace(duration_seconds=1.0)
+    adapter._client.get_job_results = one_counted_row
+
+
+def one_counted_row(*args: Any, **kwargs: Any) -> list[dict[str, int]]:
+    return [{"row_count": 1}]
 
 
 def holds_an_earlier_external_glue_table(adapter: Any) -> None:
-    pq.write_table(pa.table({"r_regionkey": pa.array([0], pa.int32())}), Path("data") / "region.parquet")
     table = {
         "TableType": "EXTERNAL_TABLE",
         "StorageDescriptor": {"Location": "s3://bench-bucket/earlier/"},
@@ -883,6 +889,8 @@ GCP = {
     "gcs_staging_dir": "gs://bench-bucket/benchbox",
 }
 ROLE_ARN = "arn:aws:iam::123456789012:role/bench"
+PARQUET_SOURCE = "parquet/region.parquet"
+DELTA_SOURCE = "delta/region"
 FABRIC = {"workspace": "00000000-0000-0000-0000-000000000000"}
 DUCKLAKE = {
     "catalog": "duckdb",
@@ -909,7 +917,9 @@ DATABRICKS = Spec(
 SPECS: dict[str, Spec] = {
     "athena": Spec(config=AWS),
     "athena-spark": Spec(
-        config={**AWS, "compute_resource": "spark-wg"}, patches={"_wait_for_session_ready": lambda *a, **k: None}
+        config={**AWS, "compute_resource": "spark-wg"},
+        patches={"_wait_for_session_ready": lambda *a, **k: None},
+        source=PARQUET_SOURCE,
     ),
     "bigquery": Spec(config={"project_id": "bench-project", "dataset_id": CATALOG_NAME}),
     "clickhouse-cloud": Spec(),
@@ -924,26 +934,44 @@ SPECS: dict[str, Spec] = {
     "databricks": DATABRICKS,
     "databricks-df": DATABRICKS,
     "datafusion": Spec(config={"working_dir": "{world}/db/dir_db"}),
-    "dataproc": Spec(config=GCP, prepare=finishes_with("_submit_spark_sql_job", "DONE")),
-    "dataproc-serverless": Spec(config=GCP, prepare=finishes_with("_submit_spark_sql_batch", "SUCCEEDED")),
+    "dataproc": Spec(
+        config=GCP,
+        patches={"_retrieve_results": one_counted_row},
+        prepare=finishes_with("_submit_spark_sql_job", "DONE"),
+        source=PARQUET_SOURCE,
+    ),
+    "dataproc-serverless": Spec(
+        config=GCP,
+        patches={"_retrieve_results": one_counted_row},
+        prepare=finishes_with("_submit_spark_sql_batch", "SUCCEEDED"),
+        source=PARQUET_SOURCE,
+    ),
     "ducklake": Spec(config=DUCKLAKE, scripted={r"version\(\)": [("v1.4.0",)]}),
     "emr-serverless": Spec(
         config={**AWS, "execution_role_arn": ROLE_ARN, "compute_resource": "app-1"},
         patches={
             "_ensure_application_started": lambda *a, **k: None,
             "_wait_for_job_run": lambda *a, **k: ("SUCCESS", {}),
+            "_retrieve_results": one_counted_row,
         },
+        source=PARQUET_SOURCE,
     ),
     "fabric-lakehouse": Spec(config=FABRIC, connection_sites=("get_platform_info",)),
     "fabric-spark": Spec(
         config={"workspace_id": FABRIC["workspace"], "lakehouse_id": FABRIC["workspace"]},
         patches={"_ensure_session": lambda *a, **k: 1},
+        source=PARQUET_SOURCE,
     ),
     "fabric_dw": Spec(
         config=FABRIC, connection_sites=("test_connection", "check_server_database_exists", "get_platform_info")
     ),
     "firebolt": Spec(),
-    "glue": Spec(config={**AWS, "job_role": ROLE_ARN}, prepare=holds_an_earlier_external_glue_table),
+    "glue": Spec(
+        config={**AWS, "job_role": ROLE_ARN},
+        patches={"_wait_for_job": lambda *a, **k: "SUCCEEDED", "_retrieve_results": one_counted_row},
+        prepare=holds_an_earlier_external_glue_table,
+        source=PARQUET_SOURCE,
+    ),
     "influxdb": Spec(),
     "gizmosql": Spec(
         patches={"_detect_backend": lambda *a, **k: ("duckdb", "1.5.5")},
@@ -969,7 +997,9 @@ SPECS: dict[str, Spec] = {
     "motherduck": Spec(config={"token": "tok"}, connection_sites=("execute_query", "test_connection")),
     "polars": Spec(config={"working_dir": "{world}/db/dir_db"}),
     "pyspark": Spec(),
-    "quanton": Spec(config={**AWS, "api_key": "key"}, prepare=finishes_quanton_jobs),
+    "quanton": Spec(
+        config={**AWS, "api_key": "key", "table_format": "delta"}, prepare=finishes_quanton_jobs, source=DELTA_SOURCE
+    ),
     "snowflake": Spec(
         config={"account": "acct"},
         patches={"benchmark_instance": SimpleNamespace(get_schema=lambda: {"region": {}})},
@@ -986,6 +1016,7 @@ SPECS: dict[str, Spec] = {
             "storage_container": "bench",
         },
         patches={"_ensure_session": lambda *a, **k: 1},
+        source=PARQUET_SOURCE,
     ),
     "velox": Spec(config={"gluten_jar_path": "{world}/db/bench.db"}),
 }
@@ -1178,6 +1209,10 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, remembered_uploads: N
     (root / "db" / "dir_db" / "region.parquet").write_bytes(b"stub")
     (root / "data").mkdir()
     (root / "data" / "region.tbl").write_text("0|AFRICA|comment|\n")
+    region = pa.table({"r_regionkey": pa.array([0], pa.int32()), "r_name": ["AFRICA"]})
+    (root / PARQUET_SOURCE).parent.mkdir()
+    pq.write_table(region, root / PARQUET_SOURCE)
+    write_deltalake(root / DELTA_SOURCE, region)
     monkeypatch.chdir(root)
     monkeypatch.setenv("JAVA_HOME", os.environ.get("JAVA_HOME", str(root)))
     return root
@@ -1316,15 +1351,15 @@ def make_adapter(case: Case, world: Path, ledger: Ledger, *, force_recreate: boo
     return adapter
 
 
-def make_benchmark(world: Path, region_schema: dict[str, Any]) -> Any:
-    data_dir = world / "data"
+def make_benchmark(world: Path, spec: Spec) -> Any:
+    source = world / spec.source
     return SimpleNamespace(
-        output_dir=data_dir,
+        output_dir=source.parent,
         scale_factor=0.01,
-        tables={"region": data_dir / "region.tbl"},
+        tables={"region": source},
         _name="tpch",
         get_table_names=lambda: ["region"],
-        get_schema=lambda: {"region": region_schema},
+        get_schema=lambda: {"region": spec.region_schema},
         get_create_tables_sql=lambda *a, **k: "CREATE TABLE region (r_regionkey INTEGER, r_name VARCHAR(25));",
         get_data_source_benchmark=lambda: None,
     )
@@ -1447,7 +1482,7 @@ def describe(events: list[Event]) -> str:
 
 def run_case(case: Case, world: Path, ledger: Ledger, *, force_recreate: bool = True) -> tuple[Any, Outcome]:
     adapter = make_adapter(case, world, ledger, force_recreate=force_recreate)
-    return adapter, drive_lifecycle(adapter, make_benchmark(world, case.spec.region_schema), ledger)
+    return adapter, drive_lifecycle(adapter, make_benchmark(world, case.spec), ledger)
 
 
 @pytest.mark.parametrize("case", CASE_PARAMS)
@@ -1533,7 +1568,7 @@ def refusal_params() -> list[Any]:
 
 
 def list_a_missing_file(case: Case, world: Path) -> Any:
-    benchmark = make_benchmark(world, case.spec.region_schema)
+    benchmark = make_benchmark(world, case.spec)
     folder = benchmark.output_dir
     present, missing = (folder / f"region_{part}.parquet" for part in (1, 2))
     pq.write_table(pa.table({"r_regionkey": pa.array([0], pa.int32())}), present)
@@ -1608,7 +1643,7 @@ def test_listed_cloud_files_are_loaded_or_refused(case, mixed, world, ledger, mo
     adapter.check_database_exists = lambda **_: False
     if case.key in CLOUD_FOLDERS:
         monkeypatch.setattr(adapter, "_get_existing_tables", lambda connection: [])
-    benchmark = make_benchmark(world, case.spec.region_schema)
+    benchmark = make_benchmark(world, case.spec)
     uris = [f"{CLOUD_FOLDERS.get(case.key, 's3://bucket/data')}/region_{part}.parquet" for part in (1, 2)]
     local = benchmark.output_dir / "region_1.parquet"
     pq.write_table(pa.table({"r_regionkey": pa.array([0], pa.int32())}), local)

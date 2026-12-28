@@ -2,6 +2,10 @@
   "bundle_file": "ssb_sf10_databricks_sql_20261003_214042_3ee6078e.json",
   "bundle_hash": "e8157037ee2a2122ed30e24e050a39278b01b2d7a70eada3f58a520a05e53b19",
   "funding": "unspecified",
+  "known_defect_reason": "Generated with older SSB data (part table 2,000,000 rows; current formula 800,000), so not comparable with current SSB results.",
+  "known_defects": [
+    "superseded-data-generator"
+  ],
   "manifest_version": "1.0",
   "result_source": "internal",
   "submitted_by": "maintainer"

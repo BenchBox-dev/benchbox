@@ -9,9 +9,11 @@ import pytest
 from benchbox.utils.iceberg_layout import (
     is_iceberg_directory,
     local_iceberg_location,
+    read_iceberg_current_files,
     relocate_iceberg_table,
     resolve_iceberg_metadata_file,
 )
+from tests.unit.platforms._open_tables import write_open_table
 
 pytestmark = [
     pytest.mark.unit,
@@ -118,6 +120,34 @@ def test_relocate_rewrites_graph_for_new_location(tmp_path):
     for staged in relocated.graph_files.values():
         if staged.suffix == ".json":
             assert local_iceberg_location(src / "t") not in staged.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("content", ["POSITION_DELETES", "EQUALITY_DELETES"])
+def test_relocate_refuses_live_delete_files(content, tmp_path):
+    pytest.importorskip("pyiceberg", reason="relocation needs pyiceberg")
+    pytest.importorskip("pyarrow", reason="relocation needs pyarrow")
+    from pyiceberg.io.pyarrow import PyArrowFileIO
+    from pyiceberg.manifest import DataFileContent, write_manifest
+
+    table_dir, _ = write_open_table(tmp_path / "orders", "iceberg", rows=[[1, 2]])
+    current = read_iceberg_current_files(table_dir)
+    [(relative, manifest, entries)] = current.manifests
+    with write_manifest(
+        current.metadata.format_version,
+        current.metadata.specs()[manifest.partition_spec_id],
+        current.metadata.schema(),
+        PyArrowFileIO().new_output(str(table_dir / relative)),
+        current.snapshot.snapshot_id,
+        "null",
+    ) as writer:
+        for entry in entries:
+            entry.data_file[0] = DataFileContent[content]
+            writer.add(entry)
+
+    with pytest.raises(ValueError, match="has delete files"):
+        relocate_iceberg_table(table_dir, "s3://bucket/prefix", tmp_path / "staging")
+
+    assert not (tmp_path / "staging").exists()
 
 
 def test_relocate_rejects_non_table(tmp_path):

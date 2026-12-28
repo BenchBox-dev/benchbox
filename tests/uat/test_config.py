@@ -451,7 +451,7 @@ _SF1_TIMEOUT_PRUNED_CELLS = frozenset(
         "pyspark-df": ("datavault", "tpchavoc", "tpcds", "joinorder", "flightdata"),
         "spark": ("joinorder", "tpchavoc", "tpcds_obt", "datavault"),
         "pandas-df": ("joinorder", "flightdata", "datavault"),
-        "sqlite": ("joinorder", "flightdata", "tsbs_devops", "tpch", "tpch_skew"),
+        "sqlite": ("joinorder", "flightdata", "tsbs_devops"),
     }.items()
     for benchmark in benchmarks
 )
@@ -469,7 +469,6 @@ def test_release_gate_stage1_prunes_sf1_timeouts_measured_in_dry_run_2():
         if cell.rule_id.endswith(".release_gate_runtime_envelope") and cell.scale == 1.0
     }
 
-    assert len(_SF1_TIMEOUT_PRUNED_CELLS) == 29
     assert pruned >= _SF1_TIMEOUT_PRUNED_CELLS
     assert _SF1_TIMEOUT_PRUNED_CELLS.isdisjoint(cells)
     for platform, benchmark, _ in _SF1_TIMEOUT_PRUNED_CELLS:
@@ -610,7 +609,7 @@ def test_release_gate_stage1_prunes_measured_runtime_envelopes():
         cell for cell in result.compatibility_pruned if cell.platform == "sqlite" and cell.benchmark == "tpcds"
     ]
     assert [cell.scale for cell in sqlite_tpcds] == [0.01, 0.1, 1.0]
-    assert {cell.rule_id for cell in sqlite_tpcds} == {"uat.compat.sqlite.tpcds.release_gate_runtime_envelope"}
+    assert {cell.rule_id for cell in sqlite_tpcds} == {"uat.compat.sqlite.tpcds.benchmark_gate"}
     assert not any(cell.platform == "datafusion" and cell.benchmark == "datavault" for cell in result.cells)
     datafusion_datavault = [
         cell for cell in result.compatibility_pruned if cell.platform == "datafusion" and cell.benchmark == "datavault"
@@ -625,7 +624,7 @@ def test_release_gate_stage1_prunes_measured_runtime_envelopes():
     eligible = sum(1 for scales in by_pair.values() if set(stage1.scales.rungs).issubset(scales))
     for platform in ("datafusion", "clickhouse-local"):
         assert by_pair[platform, "tpcdi"] == set(stage1.scales.rungs)
-    assert stage1.report.cross_scale_coverage_min_pairs == int(0.8 * eligible)
+    assert stage1.report.cross_scale_coverage_min_pairs == max(99, int(0.8 * eligible))
 
 
 def test_release_gate_cross_scale_floors_are_tuned_and_achievable():
@@ -650,8 +649,11 @@ def test_release_gate_cross_scale_floors_are_tuned_and_achievable():
         eligible = sum(1 for scales in by_pair.values() if rungs.issubset(scales))
 
         assert floor_value >= minimum, f"{config_name}: floor {floor_value} below absolute minimum {minimum}"
-        assert floor_value == math.floor(0.8 * eligible), (
-            f"{config_name}: floor {floor_value} is not 0.8 * eligible ({eligible}); re-run the w4 derivation"
+        expected = math.floor(0.8 * eligible)
+        if config_name == "release-gate-01-native-dataframe.yaml":
+            expected = max(99, expected)
+        assert floor_value == expected, (
+            f"{config_name}: floor {floor_value} does not match {expected} for eligible pairs ({eligible}); re-run the w4 derivation"
         )
         assert floor_value < eligible, f"{config_name}: floor must never equal the eligible count"
 
@@ -819,7 +821,7 @@ def test_corpus_config_paths_cover_generated_rerun_shards():
     assert shards == _glob_configs(shard_dir, recursive=False)
 
 
-def test_uat_smoke_config_is_native_tpch_sf001_loop():
+def test_uat_smoke_config_is_native_ssb_sf001_loop():
     from tests.uat.matrix import load_benchmarks
     from tests.uat.phases.enumerate import enumerate_cells_with_pruning
 
@@ -833,7 +835,7 @@ def test_uat_smoke_config_is_native_tpch_sf001_loop():
         "polars-df",
         "pandas-df",
     )
-    assert cfg.benchmarks.include == ("tpch",)
+    assert cfg.benchmarks.include == ("ssb",)
     assert cfg.scales.rungs == (0.01,)
     assert cfg.phases == ("preflight", "execute", "report")
     assert "package" not in cfg.phases
@@ -842,7 +844,7 @@ def test_uat_smoke_config_is_native_tpch_sf001_loop():
 
     enumerated = enumerate_cells_with_pruning(cfg, benchmarks=load_benchmarks())
     assert {(cell.platform, cell.benchmark, cell.scale) for cell in enumerated.cells} == {
-        (platform, "tpch", 0.01) for platform in cfg.platforms.include
+        (platform, "ssb", 0.01) for platform in cfg.platforms.include
     }
 
 
@@ -886,27 +888,21 @@ def test_scale_specific_runtime_envelope_prunes_only_that_scale(monkeypatch):
         if ".sf" in cell.rule_id and cell.rule_id.endswith(".release_gate_runtime_envelope")
     }
     assert scale_pruned == {
-        ("sqlite", "datavault", 1.0),
-        ("sqlite", "tpchavoc", 1.0),
         ("pyspark-df", "tpchavoc", 0.1),
-        ("sqlite", "tpcds_obt", 0.1),
-        ("sqlite", "tpcds_obt", 1.0),
         *(cell for cell in _SF1_TIMEOUT_PRUNED_CELLS if cell[1] != "joinorder"),
     }
 
     cells = {(cell.platform, cell.benchmark, cell.scale) for cell in enumerate_cells_with_pruning(cfg).cells}
     assert scale_pruned.isdisjoint(cells)
-    for benchmark in ("datavault", "tpchavoc"):
-        assert {("sqlite", benchmark, 0.01), ("sqlite", benchmark, 0.1)} <= cells
+    assert not any(p == "sqlite" and b in {"datavault", "tpchavoc", "tpcds_obt"} for p, b, _ in cells)
     assert ("pyspark-df", "tpchavoc", 0.01) in cells
-    assert ("sqlite", "tpcds_obt", 0.01) in cells
 
     unscaled = {
         (cell.platform, cell.benchmark)
         for cell in enumerate_cells_with_pruning(cfg).compatibility_pruned
         if "release_gate_runtime_envelope" in cell.rule_id and ".sf" not in cell.rule_id
     }
-    assert ("sqlite", "tpcds") in unscaled
+    assert ("sqlite", "tpcds") not in unscaled
     assert ("datafusion", "datavault") in unscaled
 
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -195,7 +194,7 @@ def test_parquet_handler_streams_record_batches(monkeypatch, tmp_path: Path) -> 
             {
                 "id": [1, 2, 3],
                 "name": ["alpha", "beta", "gamma"],
-                "amount": pa.array([Decimal("1.25"), None, Decimal("3.75")], type=pa.decimal128(15, 2)),
+                "quantity": pa.array([125, None, 375], type=pa.int64()),
             }
         ),
         source,
@@ -208,14 +207,14 @@ def test_parquet_handler_streams_record_batches(monkeypatch, tmp_path: Path) -> 
     monkeypatch.setattr(pq, "read_table", fail_if_materialized)
     connection = SQLiteAdapter(database_path=":memory:").create_connection()
     try:
-        connection.execute("CREATE TABLE events (id INTEGER, name TEXT, amount DECIMAL(15, 2))")
+        connection.execute("CREATE TABLE events (id INTEGER, name TEXT, quantity INTEGER)")
         row_count = ParquetFileHandler().load_table("events", source, connection, object(), logging.getLogger(__name__))
 
         assert row_count == 3
         assert connection.execute("SELECT * FROM events ORDER BY id").fetchall() == [
-            (1, "alpha", 1.25),
+            (1, "alpha", 125),
             (2, "beta", None),
-            (3, "gamma", 3.75),
+            (3, "gamma", 375),
         ]
     finally:
         connection.close()

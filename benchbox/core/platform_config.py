@@ -77,7 +77,7 @@ def get_platform_config(
 ) -> dict[str, Any]:
     platform_config = {}
 
-    db_config_dict = database_config.model_dump(exclude_none=False)
+    db_config_dict = database_config.model_dump(exclude_none=True)
 
     for field in ["type", "name", "connection_string"]:
         db_config_dict.pop(field, None)

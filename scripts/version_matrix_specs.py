@@ -3,8 +3,10 @@ from __future__ import annotations
 import random
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from typing import Any
+
+from benchbox.utils.resource_limits import AdmissionPolicy
 
 PRERELEASE_RE = re.compile(r"\.(?:dev\d+|rc\d+|a\d+|b\d+)$", re.IGNORECASE)
 
@@ -73,6 +75,9 @@ class MatrixSpec:
     study: str | None = None
     qualification_commit_bound: bool = False
     compare_previous_version: bool = False
+    quiet_host: AdmissionPolicy | None = None
+    quiet_wait_s: float = 0.0
+    quiet_sample_s: float = 15.0
 
     @property
     def key(self) -> str:
@@ -177,6 +182,12 @@ class MatrixSpec:
         }
         if self.qualification_commit_bound:
             snapshot["qualification_commit_bound"] = True
+        if self.quiet_host is not None:
+            snapshot["quiet_host"] = {
+                **asdict(self.quiet_host),
+                "wait_s": self.quiet_wait_s,
+                "sample_s": self.quiet_sample_s,
+            }
         return snapshot
 
     def accepts_without_evidence(self, validation: str | None) -> bool:
@@ -253,6 +264,8 @@ POLARS_22 = replace(
     qualification_sha256=None,
     qualification_commit_bound=True,
     compare_previous_version=True,
+    quiet_host=AdmissionPolicy(need_gib=8.0, max_load_ratio=0.2, hold_seconds=300.0),
+    quiet_wait_s=3600.0,
 )
 
 SPECS: dict[str, MatrixSpec] = {spec.key: spec for spec in (DUCKDB, POLARS, POLARS_22)}

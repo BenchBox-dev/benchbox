@@ -692,10 +692,17 @@ class PlatformAdapter(
         return probe_elapsed_s + elapsed_seconds(paired_start), report
 
     def _check_benchmark_support(self, benchmark: Any) -> None:
+        from benchbox.core.run_service import RunRefusedError, decimal_refusal
+
+        reason = decimal_refusal(self.platform_name, benchmark)
+        if reason:
+            raise RunRefusedError(reason)
         if get_benchmark_id_for_class_name(type(benchmark).__name__) == "vector_search":
             from benchbox.core.run_service import refuse_unsupported_run
 
-            refuse_unsupported_run("vector_search", platform=self.canonical_platform_type, mode="sql")
+            refuse_unsupported_run(
+                "vector_search", platform=self.canonical_platform_type, mode="sql", table_mode=self.table_mode
+            )
 
     def _run_queries_and_diagnostics(
         self, benchmark: Any, connection: Any, run_config: dict[str, Any], paired: bool, benchmark_id: str

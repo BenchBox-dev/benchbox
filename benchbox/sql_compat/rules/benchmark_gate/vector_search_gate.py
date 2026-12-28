@@ -68,7 +68,9 @@ def _resolve_route(platform: str, mode: str | None) -> tuple[str | None, str, st
     return canonical, resolved_mode or PlatformRegistry.get_default_mode(canonical), None
 
 
-def vector_search_admission(platform: str, mode: str | None = None) -> VectorSearchAdmission:
+def vector_search_admission(
+    platform: str, mode: str | None = None, *, table_mode: str | None = None
+) -> VectorSearchAdmission:
     from benchbox.core.platform_registry import PlatformRegistry
 
     canonical, resolved_mode, error = _resolve_route(platform, mode)
@@ -81,6 +83,13 @@ def vector_search_admission(platform: str, mode: str | None = None) -> VectorSea
         return VectorSearchAdmission(canonical, resolved_mode, False, blocked)
     capabilities = PlatformRegistry.get_platform_capabilities(canonical)
     if resolved_mode == "sql" and capabilities is not None and capabilities.supports_sql:
+        if canonical in {"duckdb", "motherduck"} and (table_mode or "").lower() == "external":
+            return VectorSearchAdmission(
+                canonical,
+                resolved_mode,
+                False,
+                "External tables do not preserve fixed-width vectors. Use --table-mode native.",
+            )
         return VectorSearchAdmission(canonical, resolved_mode, True, "No known Vector Search failure.")
     return VectorSearchAdmission(
         canonical, resolved_mode, False, f"vector_search has no {resolved_mode} implementation on {canonical}."

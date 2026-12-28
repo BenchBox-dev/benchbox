@@ -33,7 +33,8 @@ filter() {
     return head statement(s)
   }
   function trace_line(s,    head, rest) {
-    if (s ~ /^[ \t]+at [A-Za-z0-9_$.\/<>]+\([A-Za-z0-9_$. :]*\)/ || s ~ /^[ \t]+\.\.\. [0-9]+ more/) return s
+    if (match(s, /^[ \t]+at [A-Za-z0-9_$.\/<>]+\([A-Za-z0-9_$. :]*\)|^[ \t]+\.\.\. [0-9]+ more/))
+      return substr(s, 1, RLENGTH)
     if (s ~ /^(RuntimeLogger )?[0-9][0-9][0-9][0-9]-/ && match(s, /\[[A-Za-z0-9_$.<>]+\(\):[0-9]+\]/))
       return substr(s, 1, RSTART + RLENGTH - 1)
     if (match(s, /^(Caused by: )?([A-Za-z_$][A-Za-z0-9_$]*\.)+[A-Za-z0-9_$]*(Exception|Error)/)) {
@@ -70,16 +71,36 @@ filter() {
     next
   }
   mode == "trace" {
-    safe = trace_line($0)
-    for (i = 1; i <= count; i++) {
-      if (index($0, wanted[i])) left[i] = 61
-      if (left[i] > 0) {
-        if (safe != "" && kept[i] < 120) {
-          block[i] = block[i] substr(safe, 1, 400) "\n"
-          kept[i]++
+    safe = substr(trace_line($0), 1, 400)
+    if ($0 ~ /^(RuntimeLogger )?[0-9][0-9][0-9][0-9]-/) {
+      worker = ""
+      if (match(safe, /\(mysql-nio-pool-[0-9]+\|[0-9]+\)/))
+        worker = substr(safe, RSTART, RLENGTH)
+      query = 0
+      for (i = 1; i <= count; i++) {
+        if (index($0, wanted[i])) {
+          query = i
+          break
         }
-        left[i]--
       }
+      if (worker != "") {
+        if (safe ~ /\[StmtExecutor\.execute\(\):[0-9]+\]$/ && query && worker in prior && !reported[query]) {
+          block[query] = prior[worker] block[query]
+          reported[query] = 1
+        }
+        delete prior[worker]
+        delete frames[worker]
+        if (safe ~ /\[StmtExecutor\.executeByNereids\(\):[0-9]+\]$/ && index($0, "Nereids plan query failed"))
+          frames[worker] = 0
+      }
+    }
+    if (safe != "" && worker in frames && frames[worker] < 40) {
+      prior[worker] = prior[worker] safe "\n"
+      frames[worker]++
+    }
+    if (safe != "" && query && kept[query] < 120) {
+      block[query] = block[query] safe "\n"
+      kept[query]++
     }
     next
   }

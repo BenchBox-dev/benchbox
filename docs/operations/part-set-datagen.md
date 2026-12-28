@@ -1,8 +1,22 @@
 <!-- Copyright 2026 Joe Harris / BenchBox Project. Licensed under the MIT License. -->
 
-# Generating a dataset with independent workers
+# Generating a dataset in multiple files
 
-On one machine, start with ordinary `benchbox datagen`. Use `--datagen-part` when you want to assign
+To split large tables and load them in one run, set the file count:
+
+```bash
+benchbox run --platform duckdb --benchmark tpch --scale 0.01 --phases generate,load \
+  --table-format parquet --file-layout parts=2 --output ./data
+```
+
+Omit `--table-format parquet` for native delimited files. BenchBox loads the files listed in
+the manifest. No separate verification step is needed. Small reference tables such as `nation`
+and `region` stay whole. With a sort or partition layout, the count applies to organized tables
+only. Omit `--file-layout` to keep the usual file counts.
+
+## Independent workers
+
+Use `--datagen-part` when you want to assign
 work independently or retry just one slice. You or your scheduler start the workers. BenchBox does
 not start them for you.
 
@@ -41,6 +55,26 @@ copy each worker's files and stamps into one directory before verification.
 
 A directory that holds part stamps without a manifest from `--verify-parts` is refused by `benchbox run` with an error
 that names the missing verification, so a half-assembled set is never loaded or regenerated over.
+
+## If a worker stops unexpectedly
+
+Retry the interrupted assignment and verify the assembled set. A killed worker may leave a hidden
+`.part-attempt-*` directory. Verification ignores it, but `replace-part-set` refuses to switch
+datasets while any such directory exists.
+
+Workers release the publication lock while they generate files. An idle lock, directory age or
+a process ID on one machine cannot tell you whether another worker is using the directory.
+BenchBox therefore leaves it alone.
+
+1. Stop readers, workers and scheduled retries on every host.
+2. Check the exact directory named in the refusal. If you cannot confirm it belongs to the
+   interrupted attempt, leave it in place. Never follow a link or use a wildcard to move files.
+3. Move only that directory to a private location outside all datasets and backups. Leave the
+   replacement journal, manifest, stamps, lock files and published table directories in place.
+4. If a replacement was interrupted, resume it with `replace-part-set --recover` now. Recovery
+   also refuses leftover staging. If it reports another attempt, repeat the checks above.
+5. Verify the resulting datasets with `benchbox datagen --verify-parts DIR`. If no replacement
+   had started, verify both sets before trying the replacement again.
 
 ## Syntax
 
@@ -94,6 +128,20 @@ directory in that case.
 Replaced files and older table versions stay on disk, because earlier snapshots still refer to them. BenchBox does not
 delete them. Allow for the extra space when you repair parts, and do not vacuum or expire snapshots in a directory you
 intend to repair again.
+
+## Moving converted CoffeeShop Iceberg data to a typed `order_time`
+
+CoffeeShop Iceberg data now stores `order_time` in `order_lines` as `time` (microseconds). Earlier versions converted it
+from delimited files and stored it as a string. BenchBox reuses such a converted dataset as it is and does not migrate
+it. To get the typed column, generate into another directory, so that the original stays available:
+
+```bash
+benchbox run --platform duckdb --benchmark coffeeshop --scale 1 --phases generate --table-format iceberg \
+  --output ./data/coffeeshop_typed
+```
+
+Do not use `--force` on the old directory. Check any query or tool that reads `order_time` as a string before you switch
+to the new directory. Delta Lake has no time-of-day type, so ordinary Delta data is still converted as before.
 
 ## What is refused
 

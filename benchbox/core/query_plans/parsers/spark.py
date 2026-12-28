@@ -90,7 +90,7 @@ class SparkQueryPlanParser(QueryPlanParser):
 
     _PHYSICAL_HEADER = "== Physical Plan =="
     _PREFIX_RE = re.compile(r"^((?:\+- |:- |:  |   )*)(.*)$")
-    _CODEGEN_RE = re.compile(r"^\*(?:\(\d+\))?\s*")
+    _CODEGEN_RE = re.compile(r"^[*^](?:\(\d+\))?\s*")
     _TREE_MARKER_RE = re.compile(r"^(?:[+:]- |:  )", re.MULTILINE)
     _PART_FILE_RE = re.compile(r"^(?:part|chunk|data|file|\d+)(?:[-_.].*)?$|^[0-9a-f]{8}-[0-9a-f]{4}-", re.IGNORECASE)
     _FILE_GROUPS_RE = re.compile(r"file_groups=\{[^\[]*\[\[([^\],]+)")
@@ -105,18 +105,17 @@ class SparkQueryPlanParser(QueryPlanParser):
         super().__init__("spark")
 
     def _parse_impl(self, query_id: str, explain_output: str) -> QueryPlanDAG:
-        if not explain_output or not explain_output.strip():
-            raise ValueError("Empty EXPLAIN output")
-        if explain_output.lstrip().startswith(("Failed to get query plan", "Could not get query plan")):
-            raise ValueError("EXPLAIN returned an error message, not a plan")
+        self._require_plan_text(explain_output)
 
         physical_text = self._extract_physical_section(explain_output)
+        if physical_text.lstrip().startswith(("Error occurred during query planning", "org.apache.spark.sql.")):
+            raise ValueError("Spark returned a planning error")
         parsed_nodes = self._parse_lines(physical_text)
         if not parsed_nodes:
             raise ValueError("No operators found in Spark physical plan")
 
         self._prepare_references(parsed_nodes, physical_text, explain_output)
-        root = self._build_tree(parsed_nodes)
+        root = self._tree_under_first_root(parsed_nodes, "depth", self._convert_to_logical_operator)
         self._name_file_scans(root, self._logical_table_names(explain_output))
         return QueryPlanDAG(
             query_id=query_id,
@@ -137,6 +136,8 @@ class SparkQueryPlanParser(QueryPlanParser):
         for raw_line in physical_text.splitlines():
             if not raw_line.strip():
                 continue
+            if re.match(r"^\(\d+\) ", raw_line):
+                break
             prefix, rest = self._PREFIX_RE.match(raw_line).groups()
             rest = rest.strip()
             if rest.startswith("==") and rest.endswith("=="):
@@ -152,7 +153,9 @@ class SparkQueryPlanParser(QueryPlanParser):
     def _prepare_references(self, parsed_nodes: list[dict[str, Any]], physical_text: str, explain_output: str) -> None:
         self._aliases: dict[str, str] = {}
         self._attribute_names: set[str] = set()
-        self._flavor_is_datafusion = any(node["name"].endswith("Exec") for node in parsed_nodes)
+        self._flavor_is_datafusion = any(
+            node["name"].endswith("Exec") and node["details"].startswith(node["name"] + ":") for node in parsed_nodes
+        )
         if not self._flavor_is_datafusion:
             for names in self._ATTRIBUTE_LIST_RE.findall(physical_text):
                 self._attribute_names.update(re.findall(r"(\w+)#\d+", names))
@@ -218,27 +221,6 @@ class SparkQueryPlanParser(QueryPlanParser):
             if equals and key.isidentifier():
                 fields.setdefault(key, value)
         return fields
-
-    def _build_tree(self, parsed_nodes: list[dict[str, Any]]) -> LogicalOperator:
-        stack: list[tuple[int, LogicalOperator]] = []
-        root: LogicalOperator | None = None
-
-        for node in parsed_nodes:
-            logical_op = self._convert_to_logical_operator(node)
-            while stack and stack[-1][0] >= node["depth"]:
-                stack.pop()
-            if not stack:
-                if root is None:
-                    root = logical_op
-                else:
-                    root.children.append(logical_op)
-            else:
-                stack[-1][1].children.append(logical_op)
-            stack.append((node["depth"], logical_op))
-
-        if root is None:
-            raise ValueError("Could not determine root operator")
-        return root
 
     def _convert_to_logical_operator(self, node: dict[str, Any]) -> LogicalOperator:
         name = node["name"]

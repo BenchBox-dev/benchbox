@@ -194,6 +194,20 @@ def test_unverified_index_skips_every_q5_call_once_prepared():
     assert benchmark.ann_metrics is None
 
 
+def test_setup_failure_survives_warmup_without_another_build():
+    plan = [("Q5", Q5, "warmup"), ("Q5", Q5, "measurement"), ("Q1", Q1, "measurement")]
+    with patch.object(ann, "prepare_ann", side_effect=ValueError("index setup failed")) as prepare:
+        benchmark, rows = _execute(plan, prepare)
+    assert prepare.call_count == 1
+    assert [(row["run_type"], row["status"]) for row in rows] == [
+        ("warmup", "FAILED"),
+        ("measurement", "FAILED"),
+        ("measurement", "SUCCESS"),
+    ]
+    assert rows[0]["error"] == rows[1]["error"] == "index setup failed"
+    assert benchmark.ann_metrics is None
+
+
 def test_q5_sql_differing_from_the_verified_plan_is_refused():
     @contextmanager
     def prepare(_connection, candidate, _exact, _tuning):

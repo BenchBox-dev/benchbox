@@ -12,6 +12,7 @@ from benchbox.core.tuning.interface import PlatformOptimizationConfiguration, Un
 from benchbox.core.tuning.reconciliation import applied_tuning_counts
 from benchbox.core.vector_search import VectorSearchBenchmark, ann, pgvector
 from benchbox.core.vector_search.ann import HnswTuning
+from benchbox.platforms.base.tuning_trust import read_back_applied_ledger
 from benchbox.platforms.duckdb import DuckDBAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -53,6 +54,9 @@ def test_unknown_names_and_non_positive_integers_are_refused_when_the_file_loads
     [
         ("duckdb", SETTINGS, None),
         ("postgresql", SETTINGS, None),
+        ("duckdb", {"ef_search": 1}, None),
+        ("postgresql", {"ef_search": 9}, "range 10 to 1000; Q5 needs 10 neighbors"),
+        ("postgresql", {"ef_search": 10}, None),
         ("duckdb", {"ef_search": 10_000}, None),
         ("duckdb", {"ef_search": 10_001}, "ef_search=10001"),
         ("duckdb", {"m": 1}, "m=1"),
@@ -116,10 +120,14 @@ class _Engine:
             ddl = f"... WITH (metric = 'cosine', {build}, ef_construction = {self.reported.get('ef_construction')} );"
             return _Rows((ddl,))
         if "duckdb_settings()" in sql:
-            return _Rows((str(self.reported.get("ef_search")),))
+            if not any(s.startswith("SET hnsw_ef_search") for s in self.statements):
+                return _Rows((None,))
+            return _Rows((str(self.reported["ef_search"]),))
+        if "setting::int" in sql:
+            return _Rows((121, 40))
         if "reloptions" in sql:
             build = [f"{name}={self.reported[name]}" for name in ("ef_construction", "m") if name in self.reported]
-            return _Rows((build, str(self.reported.get("ef_search"))))
+            return _Rows((build, str(self.reported.get("ef_search", 40)), "40"))
         return _Rows(None)
 
 
@@ -137,14 +145,14 @@ ENGINES = [
         PGVECTOR_INDEX,
         PGVECTOR_INDEX + " WITH (ef_construction = 200, m = 32)",
         "SET hnsw.ef_search = 512",
-        "RESET hnsw.ef_search",
+        "SET hnsw.ef_search = 121",
         id="postgresql",
     ),
 ]
 
 
 @pytest.mark.parametrize(("index", "default_ddl", "tuned_ddl", "set_search", "reset_search"), ENGINES)
-def test_settings_reach_the_engine_and_the_ledger_and_untuned_statements_do_not_change(
+def test_settings_reach_the_engine_and_the_ledger_excludes_defaults(
     index, default_ddl, tuned_ddl, set_search, reset_search
 ):
     recorded: list[tuple[str, str]] = []
@@ -152,7 +160,9 @@ def test_settings_reach_the_engine_and_the_ledger_and_untuned_statements_do_not_
     with index(untuned, HnswTuning({}, lambda *entry: recorded.append(entry))):
         pass
     assert default_ddl in untuned.statements
-    assert not any("ef_search" in sql or "reloptions" in sql or "duckdb_indexes" in sql for sql in untuned.statements)
+    if index is pgvector.pgvector_index:
+        assert "SET hnsw.ef_search = 40" in untuned.statements
+        assert untuned.statements[-1] == reset_search
     assert recorded == []
 
     tuned = _Engine(SETTINGS)
@@ -204,7 +214,8 @@ def _run_q5(settings, tmp_path, connection) -> tuple[VectorSearchBenchmark, Duck
     return benchmark, adapter, results
 
 
-def test_duckdb_applies_reads_back_and_restores_the_settings(tmp_path):
+@contextmanager
+def _vss_connection():
     extension_dir = os.environ.get("DUCKDB_EXTENSION_DIRECTORY")
     config = {"extension_directory": extension_dir} if extension_dir else {}
     with duckdb.connect(config=config) as connection:
@@ -213,6 +224,11 @@ def test_duckdb_applies_reads_back_and_restores_the_settings(tmp_path):
         except QuerySkippedError as exc:
             pytest.skip(str(exc))
         _load_vectors(connection)
+        yield connection
+
+
+def test_duckdb_applies_reads_back_and_restores_the_settings(tmp_path):
+    with _vss_connection() as connection:
         recalls = {}
         for ef_search in (10, 1000):
             settings = {"ef_construction": 40, "ef_search": ef_search, "m": 4}
@@ -225,12 +241,69 @@ def test_duckdb_applies_reads_back_and_restores_the_settings(tmp_path):
         assert reported == (None,)
 
 
+@pytest.mark.parametrize("settings", [{"m": 16}, {"ef_search": 100}, SETTINGS])
+def test_q5_corroborates_only_live_settings_even_after_teardown(tmp_path, settings):
+    with _vss_connection() as connection:
+        connection.execute("SET hnsw_ef_search = 200")
+        _, adapter, rows = _run_q5(settings, tmp_path, connection)
+        assert all(row["status"] == "SUCCESS" for row in rows)
+        assert ann._duckdb_search(connection) == "200"
+        status, _, _, receipt = read_back_applied_ledger(adapter, connection, "applied_unverified", True)
+        assert status == "applied_verified"
+        assert {k: v for entry in receipt["entries"] for k, v in entry["evidence"].items()} == settings
+        adapter._applied_tuning_ledger.record("CREATE INDEX missing ON vectors (id)", "post_load")
+        status, _, _, receipt = read_back_applied_ledger(adapter, connection, "applied_unverified", True)
+        assert status == "applied_unverified"
+        assert receipt["entries"][-1]["verdict"] == "absent"
+
+
+def test_live_readback_without_a_catalog_does_not_verify_other_physical_statements():
+    from benchbox.platforms.postgresql import PostgreSQLAdapter
+
+    adapter = PostgreSQLAdapter(tuning_enabled=True)
+    adapter._start_applied_tuning_ledger()
+    ledger = adapter._applied_tuning_ledger
+    ledger.record("SET work_mem = '32MB'", "session", mechanism="session_config")
+    ledger.record("SET hnsw.ef_search = 128", "session", mechanism="hnsw_settings")
+    ledger.statements[-1].live_readback = {"ef_search": 128}
+    status, _, _, receipt = read_back_applied_ledger(adapter, None, "applied_unverified", True)
+    assert status == "applied_verified"
+    assert [entry["verdict"] for entry in receipt["entries"]] == ["transient", "corroborated"]
+    ledger.record("CREATE INDEX missing ON vectors (id)", "post_load")
+    status, _, _, receipt = read_back_applied_ledger(adapter, None, "applied_unverified", True)
+    assert status == "applied_unverified"
+    assert receipt["entries"][-1]["verdict"] == "unverifiable"
+
+
+def test_failed_setup_is_not_retried_or_verified(tmp_path):
+    with (
+        duckdb.connect(":memory:") as connection,
+        patch.object(ann, "prepare_ann", side_effect=ValueError("build failed")) as prepare,
+    ):
+        _, adapter, rows = _run_q5({"ef_search": 128}, tmp_path, connection)
+        assert prepare.call_count == 1
+        assert [(row["status"], row["error"]) for row in rows] == [("FAILED", "build failed")] * 2
+        assert adapter._applied_tuning_ledger.dropped[0].reason == "build failed"
+        assert read_back_applied_ledger(adapter, connection, "applied_unverified", True)[0] != "applied_verified"
+
+
+def test_mismatched_readback_leaves_no_verified_receipt_and_restores_caller(tmp_path):
+    with _vss_connection() as connection:
+        connection.execute("SET hnsw_ef_search = 121")
+        with patch.object(ann, "_duckdb_search", side_effect=["121", "101"]):
+            _, adapter, rows = _run_q5({"ef_search": 100}, tmp_path, connection)
+        assert all(row["status"] == "FAILED" and "engine reports 101" in row["error"] for row in rows)
+        assert ann._duckdb_search(connection) == "121"
+        assert read_back_applied_ledger(adapter, connection, "applied_unverified", True)[0] == "applied_unverified"
+
+
 def test_a_skipped_q5_records_its_settings_as_dropped(tmp_path):
     def unavailable(*_args):
         raise QuerySkippedError("VSS is not installed")
 
     with duckdb.connect(":memory:") as connection, patch.object(ann, "prepare_ann", unavailable):
         _, adapter, results = _run_q5({"ef_search": 100}, tmp_path, connection)
+        assert read_back_applied_ledger(adapter, connection, "applied_unverified", True)[0] != "applied_verified"
     assert {row["status"] for row in results} == {"SKIPPED"}
     assert [(d.intent, d.reason) for d in adapter._applied_tuning_ledger.dropped] == [
         ("hnsw_settings:ef_search", "VSS is not installed")

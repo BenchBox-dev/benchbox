@@ -20,7 +20,7 @@ from benchbox.core.manifest import (
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.datagen_contract import recorded_output_stamp
-from benchbox.utils.datagen_manifest import file_sha256, layout_requested, read_source_manifest
+from benchbox.utils.datagen_manifest import file_sha256, forget_replaced_files, layout_requested, read_source_manifest
 from benchbox.utils.datagen_version import native_source_staleness
 from benchbox.utils.format_converters import (
     ConversionOptions,
@@ -37,12 +37,19 @@ from benchbox.utils.native_datagen import (
     NATIVE_ORGANIZATION_VERSION,
     PARQUET_ROW_GROUP_ROWS,
     NativeLibraryRequest,
+    NativeTableFile,
     publish_native_tables,
     validate_native_parquet_request,
     vector_row_group_layout,
+    vector_table_layouts,
     written_by_benchbox,
 )
-from benchbox.utils.organized_publication import owned_table_paths, publishing_files
+from benchbox.utils.organized_publication import (
+    owned_table_paths,
+    publishing_files,
+    refuse_unlisted_files,
+    remove_replaced_files,
+)
 from benchbox.utils.source_files import refuse_repeated_sources
 
 logger = logging.getLogger(__name__)
@@ -90,6 +97,13 @@ def _parquet_table_layouts(manifest: ManifestV2) -> dict[str, dict[str, Any]]:
             }
             if physical_options := entry.conversion_options.get("physical_options"):
                 layouts[table]["physical_options"] = physical_options
+        elif table == "vectors" and len(entries) > 1 and manifest.benchmark == "vector_search":
+            layouts.update(
+                vector_table_layouts(
+                    ((entry.row_count, entry.row_groups) for entry in entries if entry.row_count is not None),
+                    manifest.extra_fields["native_options"]["dimensions"],
+                )
+            )
         elif "row_group_bytes" in metadata:
             layouts[table] = {key: metadata[key] for key in ("row_group_size", "row_group_bytes", "row_group_rows")}
     return layouts
@@ -423,7 +437,15 @@ class FormatConversionOrchestrator:
         options: ConversionOptions,
     ) -> dict[str, ConversionResult]:
         target_dir = options.output_dir or output_dir
-        names = [f"{table}.parquet" for table in manifest.tables]
+        previous = read_source_manifest(target_dir)
+        owned = owned_table_paths(target_dir, previous)
+        existing: dict[str, set[str]] = {}
+        for path in target_dir.glob("*.parquet"):
+            table, _, suffix = path.stem.partition(".")
+            if table in manifest.tables and (path.stem == table or suffix.isdecimal()):
+                existing.setdefault(table, set()).add(path.name)
+        for table, names in existing.items():
+            refuse_unlisted_files(target_dir, names, owned.get(table, ()))
         generation = publish_native_tables(
             NativeLibraryRequest(
                 manifest.benchmark,
@@ -434,18 +456,25 @@ class FormatConversionOrchestrator:
                 compression=options.compression or "none",
             ),
             target_dir,
-            _owned_files(target_dir, names),
+            owned,
             tables=manifest.extra_fields.get("native_table_selection"),
-            expected=names,
+            parts=manifest.extra_fields.get("native_parts", 1),
         )
+        for table, file in generation.files.items():
+            if table in existing:
+                remove_replaced_files(target_dir, table, existing[table], (part.path for part in file.parts))
+        if existing and _exports_elsewhere(options, output_dir):
+            forget_replaced_files(target_dir, previous)
         results: dict[str, ConversionResult] = {}
         dimensions = (manifest.extra_fields.get("native_options") or {}).get("dimensions")
+
+        def file_metadata(table: str, part: NativeTableFile) -> dict[str, Any]:
+            metadata: dict[str, Any] = {"row_groups": part.row_groups, "sha256": part.sha256}
+            if table == "vectors" and manifest.benchmark == "vector_search" and part.row_groups is not None:
+                metadata.update(vector_row_group_layout(part.rows, part.row_groups, int(dimensions)) or {})
+            return metadata
+
         for table_name, table_file in generation.files.items():
-            group_layout = {}
-            if manifest.benchmark == "vector_search" and table_name == "vectors" and table_file.row_groups is not None:
-                layout = vector_row_group_layout(table_file.rows, table_file.row_groups, int(dimensions))
-                if layout is not None:
-                    group_layout = {key: layout[key] for key in ("row_group_bytes", "row_group_rows")}
             if options.validate_row_count:
                 expected_rows = options.expected_row_count
                 if expected_rows is None:
@@ -456,24 +485,30 @@ class FormatConversionOrchestrator:
                         f"found {table_file.rows} in Parquet"
                     )
             source_entries = self._get_source_entries(manifest, table_name)
+            files = table_file.parts
+            metadata: dict[str, Any] = {
+                "compression": options.compression,
+                "partitioned": False,
+                "parquet_writer": files[0].parquet_writer,
+            }
+            if table_file.segments:
+                metadata["parts"] = [
+                    {"size_bytes": part.size_bytes, "row_count": part.rows, **file_metadata(table_name, part)}
+                    for part in files
+                ]
+            else:
+                metadata.update(file_metadata(table_name, table_file))
             results[table_name] = ConversionResult(
-                output_files=[table_file.path],
+                output_files=[part.path for part in files],
                 row_count=table_file.rows,
                 source_size_bytes=sum(entry.size_bytes for entry in source_entries),
                 output_size_bytes=table_file.size_bytes,
-                metadata={
-                    "row_groups": table_file.row_groups,
-                    "compression": options.compression,
-                    "partitioned": False,
-                    "parquet_writer": table_file.parquet_writer,
-                    "sha256": table_file.sha256,
-                    **group_layout,
-                },
+                metadata=metadata,
                 converted_at=datetime.now(timezone.utc).isoformat(),
                 conversion_options={
                     "compression": options.compression,
                     "row_group_size": PARQUET_ROW_GROUP_ROWS,
-                    "merge_shards": True,
+                    "merge_shards": len(files) == 1,
                     "partition_cols": [],
                     "validate_row_count": options.validate_row_count,
                 },
@@ -608,7 +643,9 @@ class FormatConversionOrchestrator:
                 manifest.tables[table_name] = table_formats
 
             converted_files = []
-            for output_file in result.output_files:
+            parts = result.metadata.get("parts")
+            for index, output_file in enumerate(result.output_files):
+                facts = parts[index] if parts else result.metadata
                 try:
                     relative_path = output_file.relative_to(output_dir)
                 except ValueError:
@@ -616,26 +653,21 @@ class FormatConversionOrchestrator:
 
                 file_entry = ConvertedFileEntry(
                     path=str(relative_path),
-                    size_bytes=result.output_size_bytes,
-                    row_count=result.row_count,
+                    size_bytes=facts.get("size_bytes", result.output_size_bytes),
+                    row_count=facts.get("row_count", result.row_count),
                     converted_from=result.source_format,
                     converted_at=result.converted_at,
                     compression=result.conversion_options.get("compression"),
-                    row_groups=result.metadata.get("row_groups"),
+                    row_groups=facts.get("row_groups"),
                     is_directory=output_file.is_dir(),
-                    sha256=result.metadata.get("sha256")
-                    or (file_sha256(output_file) if output_file.is_file() else None),
+                    sha256=facts.get("sha256") or (file_sha256(output_file) if output_file.is_file() else None),
                     conversion_options=result.conversion_options,
                     metadata={
                         "parquet_writer": result.metadata["parquet_writer"],
                         "row_group_size": result.conversion_options.get("row_group_size"),
-                        "row_groups": result.metadata.get("row_groups"),
+                        "row_groups": facts.get("row_groups"),
                         "compression": result.conversion_options.get("compression"),
-                        **{
-                            key: result.metadata[key]
-                            for key in ("row_group_bytes", "row_group_rows")
-                            if key in result.metadata
-                        },
+                        **{key: facts[key] for key in ("row_group_bytes", "row_group_rows") if key in facts},
                     }
                     if target_format.lower() == "parquet" and "parquet_writer" in result.metadata
                     else {},
@@ -755,18 +787,12 @@ class FormatConversionOrchestrator:
             def count_rows(path: Path) -> int:
                 return pq.ParquetFile(path).metadata.num_rows
         elif target_format == "delta":
-            from deltalake import DeltaTable
-
-            def count_rows(path: Path) -> int:
-                return DeltaTable(str(path)).to_pyarrow_dataset().count_rows()
+            from benchbox.utils.open_table_files import delta_row_count as count_rows
         elif target_format == "iceberg":
-            from benchbox.utils.iceberg_layout import open_static_iceberg_table, resolve_iceberg_metadata_file
+            from benchbox.utils.iceberg_layout import open_iceberg_directory
 
             def count_rows(path: Path) -> int:
-                metadata = resolve_iceberg_metadata_file(path)
-                if metadata is None:
-                    raise FileNotFoundError(f"No Iceberg metadata in {path}")
-                return open_static_iceberg_table(metadata).scan().count()
+                return open_iceberg_directory(path).scan().count()
         else:
             raise RuntimeError(
                 f"Cannot validate existing {target_format} files for {table_name} without delimited source files"

@@ -794,6 +794,7 @@ jobs:
           password: ${{ github.token }}
         ports:
           - 8812:8812
+          - 19000:9000
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -817,6 +818,14 @@ jobs:
       - name: Install dependencies
         run: |
           uv sync --group dev
+
+      - name: Check QuestDB table ownership and compare TPC-H money with DuckDB
+        id: guard-questdb-money
+        continue-on-error: true
+        run: |
+          report="$RUNNER_TEMP/questdb-money.xml"
+          uv run -- python -m pytest tests/integration/platforms/test_questdb_database_marker.py tests/integration/platforms/test_questdb_exact_money.py -m live_questdb -n 0 -q --junitxml="$report"
+          uv run -- python -c 'import sys, xml.etree.ElementTree as ET; cases = ET.parse(sys.argv[1]).findall(".//testcase"); assert cases and not any(c.find("skipped") is not None for c in cases)' "$report"
 
       - name: Validate uv.lock revision against the PR base
         id: guard-uv-lock-revision
