@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import pytest
 
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.databricks import DatabricksAdapter
 
 pytestmark = [
@@ -98,8 +99,8 @@ def test_copy_into_from_uc_volume(adapter):
 
     b = B()
     b.tables = {
-        "lineitem": Path("lineitem.tbl"),
-        "orders": Path("orders.csv"),
+        "lineitem": "dbfs:/Volumes/workspace/raw/source/tpch_sf01/lineitem.tbl",
+        "orders": "dbfs:/Volumes/workspace/raw/source/tpch_sf01/orders.csv",
     }
 
     conn = DummyConnection()
@@ -130,6 +131,23 @@ def test_listed_remote_files_are_not_redirected_to_a_uc_volume(adapter, root, na
     ensure_volume.assert_not_called()
     copies = [sql for sql in connection.cursor_obj.executed if sql.startswith("COPY INTO")]
     assert [sql.split("'")[1] for sql in copies] == sources
+
+
+@pytest.mark.parametrize("scheme", ["az", "azure", "abfs", "gcs"])
+@pytest.mark.parametrize("stage_root", ["dbfs:/Volumes/main/raw/inputs", "s3://staging/data"])
+def test_unsupported_remote_sources_fail_before_any_database_or_volume_write(adapter, scheme, stage_root, tmp_path):
+    adapter.staging_root = stage_root
+    source = f"{scheme}://bucket/path/orders.tbl"
+    connection = DummyConnection()
+    benchmark = SimpleNamespace(tables={"orders": [source]})
+    with (
+        patch.object(adapter, "_ensure_uc_volume_exists") as ensure_volume,
+        pytest.raises(ConfigurationError, match=rf"orders.*{source}"),
+    ):
+        adapter.load_data(benchmark, connection, tmp_path)
+
+    ensure_volume.assert_not_called()
+    assert not connection.cursor_obj.executed
 
 
 def test_copy_into_requires_staging(adapter):

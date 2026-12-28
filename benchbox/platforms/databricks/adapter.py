@@ -1964,11 +1964,20 @@ class DatabricksAdapter(PlatformAdapter):
 
     def _require_upload_files(self, data_files: dict, stage_root: str) -> bool:
         listed = {table: self._normalize_table_file_inputs(files) for table, files in data_files.items()}
-        if all(self._is_cloud_uri(str(path)) for paths in listed.values() for path in paths):
-            return False
-        if stage_root.startswith("dbfs:/Volumes/") and any(
-            Path(path).exists() for paths in listed.values() for path in paths if not is_cloud_path(path)
-        ):
+        has_local = False
+        for table, paths in listed.items():
+            for path in paths:
+                if self._is_cloud_uri(str(path)):
+                    continue
+                if is_cloud_path(path):
+                    from benchbox.core.exceptions import ConfigurationError
+
+                    raise ConfigurationError(
+                        f"Table '{table}' lists a cloud file Databricks cannot load: {path}. "
+                        "Use s3://, gs://, abfss:// or dbfs:/."
+                    )
+                has_local = True
+        if has_local and stage_root.startswith("dbfs:/Volumes/"):
             for table, paths in listed.items():
                 require_native_sources(
                     table,
@@ -1977,11 +1986,13 @@ class DatabricksAdapter(PlatformAdapter):
                     loads_cloud_files=False,
                     remedy="List only cloud files, or only local files, for the whole dataset.",
                 )
-        return True
+        return has_local
 
     def _maybe_upload_to_uc_volume(self, data_files: dict, stage_root: str, data_dir: Path, connection: Any) -> dict:
         from benchbox.utils.cloud_storage import DatabricksPath
 
+        if not self._require_upload_files(data_files, stage_root):
+            return data_files
         data_is_local = isinstance(data_dir, DatabricksPath) or not self._is_cloud_uri(str(data_dir))
 
         def _is_complete_uc_volume_path(p: str) -> bool:
@@ -1992,8 +2003,6 @@ class DatabricksAdapter(PlatformAdapter):
             return len(parts) >= 5
 
         if data_is_local and stage_root.startswith("dbfs:/Volumes/") and _is_complete_uc_volume_path(stage_root):
-            if not self._require_upload_files(data_files, stage_root):
-                return data_files
             self.log_verbose(f"Uploading local data to UC Volume: {stage_root}")
             self._ensure_uc_volume_exists(stage_root, connection)
             force_upload = getattr(self, "force_upload", False)
