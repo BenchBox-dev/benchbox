@@ -475,6 +475,10 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         refuse_ignored_sources(table, source[0], [path for path in (*local_paths, *listed_uris) if path not in read])
         return source
 
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, Any]:
+        scheme = "s3" if self.s3_staging_url else "gs"
+        return {name.lower(): self._external_view_source(name.lower(), paths, scheme) for name, paths in tables.items()}
+
     def _create_external_views(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -500,9 +504,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         data_files = resolve_adapter_data_source(self, benchmark, data_dir).tables
         bucket, prefix = (self._parse_s3_url if use_s3 else self._parse_gcs_url)(staging_url)
         root = posixpath.join(f"{scheme}://{bucket}", prefix.strip("/"), "datasets")
-        sources = {
-            name.lower(): self._external_view_source(name.lower(), paths, scheme) for name, paths in data_files.items()
-        }
+        sources = self._select_external_sources(benchmark, data_files)
         self._refuse_unreplaceable_views(connection, {table: source[2] for table, source in sources.items()}, root)
 
         key_variable, secret_variable = (

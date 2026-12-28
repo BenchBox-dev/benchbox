@@ -327,6 +327,22 @@ def test_databricks_setup_refuses_overlapping_folders(tmp_path, orders, lineitem
     assert not any(sql.startswith(("DROP", "CREATE")) for sql in cursor.statements)
 
 
+@pytest.mark.parametrize("root", ["s3://b", "gs://b", "abfss://b@a.dfs.core.windows.net", _VOLUME])
+def test_databricks_rejects_shards_in_unrelated_folders_before_ddl(tmp_path, root):
+    cursor = RecordingCursor([])
+    files = [f"{root}/a/orders_0_1.parquet", f"{root}/c/orders_0_2.parquet"]
+    with pytest.raises(ValueError, match=r"orders.*orders_0_1\.parquet.*orders_0_2\.parquet"):
+        _databricks_setup_on(cursor, tmp_path, {"orders": files})
+    assert not cursor.statements
+
+
+def test_databricks_registers_the_parent_of_all_listed_hive_partitions(tmp_path):
+    files = [f"s3://b/orders/region={n}/orders_0_{n}.parquet" for n in (1, 2)]
+    cursor = RecordingCursor([("_metadata.file_path", [(path,) for path in files])])
+    statements = _databricks_setup_on(cursor, tmp_path, {"orders": files})
+    assert "CREATE TABLE ORDERS USING PARQUET LOCATION 's3://b/orders'" in statements
+
+
 def test_databricks_setup_accepts_folders_that_only_share_a_prefix(tmp_path):
     tables = {name: f"{_VOLUME}/{name}/{name}.parquet" for name in ("part", "partsupp")}
     statements = _databricks_setup_on(RecordingCursor([]), tmp_path, tables)

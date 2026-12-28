@@ -19,7 +19,10 @@ class _LifecycleBenchmark:
     def __init__(self, output_dir: Path) -> None:
         self.output_dir = output_dir
         self.scale_factor = 0.01
-        self.tables = {"lineitem": [{"l_orderkey": 1}]}
+        output_dir.mkdir(parents=True, exist_ok=True)
+        source = output_dir / "lineitem.tbl"
+        source.write_text("1|\n", encoding="utf-8")
+        self.tables = {"lineitem": [source]}
         self.results: list[SimpleNamespace] = []
 
     def get_table_names(self) -> list[str]:
