@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 from collections import Counter
 from decimal import Decimal
@@ -10,18 +9,17 @@ from types import SimpleNamespace
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from benchbox_datagen import __version__ as datagen_version
 
 from benchbox.core.ai_primitives.benchmark import AIPrimitivesBenchmark
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn, SortOrder
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import _manifest_identity_matches
-from benchbox.core.tpcds.constants import TPCDS_TABLE_NAMES
 from benchbox.core.tpcds.generator.manager import TPCDSDataGenerator
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.core.tpch_skew.generator import TPCHSkewDataGenerator
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.datagen_contract import recorded_output_stamp
-from benchbox.utils.datagen_manifest import file_sha256
 from benchbox.utils.datagen_version import (
     PARQUET_WRITER,
     compute_datagen_identity_hash,
@@ -29,151 +27,43 @@ from benchbox.utils.datagen_version import (
 )
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.native_datagen import bind_datagen_backend, build_library_layout, read_parquet_writer
-from tests.native_contract_stub import registry_contract_manifest
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 EXPECTED_PARQUET_WRITER = "benchbox-datagen-0"
-TPCH_TABLES = ("customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier")
-ROWS = ["2|A|second|", "1|B|first|", "3|B||", "2|A|second|"]
 
 
-def _table_from_rows(table_name: str, table_rows: list[str]) -> pa.Table:
-    if table_name == "region":
-        cols = ("r_regionkey", "r_name", "r_comment")
-    elif table_name == "reason":
-        cols = ("r_reason_sk", "r_reason_id", "r_reason_desc")
-    elif table_name == "customer_address":
-        cols = (
-            "ca_address_sk",
-            "ca_address_id",
-            "ca_street_number",
-            "ca_street_name",
-            "ca_street_type",
-            "ca_suite_number",
-            "ca_city",
-            "ca_county",
-            "ca_state",
-            "ca_zip",
-            "ca_country",
-            "ca_gmt_offset",
-            "ca_location_type",
-        )
-    else:
-        cols = ("key",)
-    parsed = [row.rstrip("|").split("|") for row in table_rows]
-    arrays: dict[str, pa.Array] = {}
-    for idx, col in enumerate(cols):
-        raw_vals = [r[idx] if idx < len(r) else "" for r in parsed]
-        if idx == 0:
-            arrays[col] = pa.array([int(v) if v else None for v in raw_vals], type=pa.int64())
-        elif col == "ca_gmt_offset":
-            arrays[col] = pa.array([Decimal(v) if v else None for v in raw_vals], type=pa.decimal128(5, 2))
-        else:
-            arrays[col] = pa.array([v if v != "" else None for v in raw_vals], type=pa.string())
-    return pa.table(arrays)
-
-
-def _install_input(monkeypatch, table, extra_table=None, *, rows=ROWS):
-    writes: list[dict] = []
-
-    def write_tables(benchmark, scale, output_dir, **kwargs):
-        writes.append({"benchmark": benchmark, "kwargs": dict(kwargs)})
-        inputs = {table: rows}
-        if extra_table is not None:
-            inputs[extra_table] = ["7|", "8|", "7|", "9|"]
-        selected = kwargs.get("tables")
-        if selected is not None:
-            inputs = {k: v for k, v in inputs.items() if k in selected}
-        requested = selected if selected is not None else (TPCDS_TABLE_NAMES if benchmark == "tpcds" else TPCH_TABLES)
-        for name in requested:
-            inputs.setdefault(name, ["1|"])
-        table_format = kwargs.get("format", "tbl")
-        layout = kwargs.get("layout") or {}
-        stats = []
-        for name, table_rows in inputs.items():
-            if table_format == "parquet":
-                pa_table = _table_from_rows(name, table_rows)
-                table_layout = layout.get(name, {})
-                sort_keys: list[tuple[str, str]] = []
-                for pcol in table_layout.get("partition_by") or []:
-                    col_name = pcol["column"] if isinstance(pcol, dict) else pcol
-                    sort_keys.append((col_name, "ascending"))
-                cluster = table_layout.get("clustering")
-                if cluster:
-                    for ccol in cluster.get("columns") or []:
-                        sort_keys.append((ccol, "ascending"))
-                for scol in table_layout.get("sort") or []:
-                    direction = "descending" if scol.get("direction") == "desc" else "ascending"
-                    sort_keys.append((scol["column"], direction))
-                if sort_keys:
-                    pa_table = pa_table.sort_by(sort_keys)
-                spec_bytes = json.dumps(table_layout, sort_keys=True).encode()
-                layout_hash = hashlib.sha256(spec_bytes).hexdigest()
-                rg_rows = (table_layout.get("parquet") or {}).get("row_group_rows") or 122_880
-                metadata = {
-                    b"benchbox.parquet_writer": EXPECTED_PARQUET_WRITER.encode(),
-                    b"benchbox.parquet_row_group_rows": str(rg_rows).encode(),
-                    b"benchbox.layout_hash": layout_hash.encode(),
-                }
-                pa_table = pa_table.replace_schema_metadata(metadata)
-                codec = kwargs.get("compression") or "none"
-                pq_codec = "NONE" if codec == "none" else codec.upper()
-                path = output_dir / f"{name}.parquet"
-                pq.write_table(pa_table, path, row_group_size=rg_rows, compression=pq_codec)
-                stats.append(
-                    SimpleNamespace(
-                        table=name,
-                        path=path,
-                        rows=pa_table.num_rows,
-                        bytes=path.stat().st_size,
-                        layout_hash=layout_hash,
-                        row_groups=pq.read_metadata(path).num_row_groups,
-                        sha256=file_sha256(path),
-                        parquet_writer=EXPECTED_PARQUET_WRITER,
-                    )
-                )
-            else:
-                path = output_dir / f"{name}.tbl"
-                path.write_bytes(("\n".join(table_rows) + "\n").encode())
-                stats.append(
-                    SimpleNamespace(
-                        table=name,
-                        path=path,
-                        rows=len(table_rows),
-                        bytes=path.stat().st_size,
-                        layout_hash=None,
-                        row_groups=None,
-                        sha256=None,
-                        parquet_writer=None,
-                    )
-                )
-        return stats
-
-    fake_module = SimpleNamespace(
-        __version__="0.4.7", write_tables=write_tables, output_contract_manifest=registry_contract_manifest
+def _region_table() -> pa.Table:
+    return pa.table(
+        {"r_regionkey": [2, 1, 3, 2], "r_name": ["A", "B", "B", "A"], "r_comment": ["second", "first", None, "second"]}
     )
-    monkeypatch.setattr("benchbox.utils.native_datagen.load_benchbox_datagen", lambda: fake_module)
-    return writes
+
+
+def _delimited_rows(path: Path) -> list[list[str]]:
+    return [line.split("|") for line in path.read_text(encoding="utf-8").splitlines()]
 
 
 @pytest.mark.parametrize(
-    ("generator_type", "table", "key", "group"),
+    ("generator_type", "table", "key", "group", "untreated", "untreated_key", "untreated_keys"),
     [
-        (TPCHDataGenerator, "region", "r_regionkey", "r_name"),
-        (TPCDSDataGenerator, "reason", "r_reason_sk", "r_reason_id"),
+        (TPCHDataGenerator, "nation", "n_nationkey", "n_regionkey", "region", "r_regionkey", range(5)),
+        (
+            TPCDSDataGenerator,
+            "ship_mode",
+            "sm_ship_mode_sk",
+            "sm_type",
+            "income_band",
+            "ib_income_band_sk",
+            range(1, 21),
+        ),
     ],
 )
 def test_native_organization_preserves_rows_and_reuses_effective_layout(
-    tmp_path, monkeypatch, generator_type, table, key, group
+    tmp_path, generator_type, table, key, group, untreated, untreated_key, untreated_keys
 ):
-    untreated = "nation" if table == "region" else "income_band"
-    writes = _install_input(monkeypatch, table, untreated)
-
     def generator_for(config):
         generator = generator_type(scale_factor=0.01, output_dir=tmp_path, data_organization=config)
         generator.datagen_binding = BoundDatagenBackend("native", "0.4.7")
-        generator.validator.table_expectations.clear()
         return generator
 
     def generate(config):
@@ -182,42 +72,53 @@ def test_native_organization_preserves_rows_and_reuses_effective_layout(
 
     manifest_path = tmp_path / "_datagen_manifest.json"
     raw = generate(None)
-    assert raw.read_text(encoding="utf-8").splitlines() == ROWS
+    raw_content = raw.read_bytes()
+    raw_rows = _delimited_rows(raw)
 
     config = DataOrganizationConfig(
         table_configs={table: [SortColumn(key, SortOrder.DESC)]},
         table_partition_configs={table: [group]},
         compression="none",
-        row_group_size=2,
+        row_group_size=10,
     )
     organized = generate(config.to_dict())
     first_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     result = pq.read_table(organized)
     assert first_manifest["parquet_data_generation_identity_hash"] != first_manifest["data_generation_identity_hash"]
-    assert result.column(key).to_pylist() == [2, 2, 3, 1]
-    assert result.column(group).to_pylist() == ["A", "A", "B", "B"]
-    assert result.column(2).to_pylist() == ["second", "second", None, "first"]
-    assert pq.read_metadata(organized).num_row_groups == 2
+    key_index, group_index = (result.schema.get_field_index(name) for name in (key, group))
+    expected = sorted(raw_rows, key=lambda row: (row[group_index], -int(row[key_index])))
+    assert [["" if value is None else str(value) for value in row.values()] for row in result.to_pylist()] == expected
+    assert pq.read_metadata(organized).num_row_groups == -(-len(raw_rows) // 10)
     assert not raw.exists()
     assert first_manifest["generator_backend"] == "benchbox-datagen"
-    assert first_manifest["generator_backend_version"] == "0.4.7"
+    assert first_manifest["generator_backend_version"] == datagen_version
 
-    writes_after_first_org = len(writes)
+    organized_mtime = organized.stat().st_mtime_ns
     assert generate(config) == organized
-    assert len(writes) == writes_after_first_org
+    assert organized.stat().st_mtime_ns == organized_mtime
     assert json.loads(manifest_path.read_text(encoding="utf-8")) == first_manifest
 
     untreated_raw = tmp_path / f"{untreated}{raw.suffix}"
     raw_bytes = {untreated_raw: untreated_raw.read_bytes()}
     converter = FormatConversionOrchestrator()
-    schemas = {untreated: {"name": untreated, "columns": [{"name": "key", "type": "INTEGER"}]}}
+    columns = pa.schema(
+        [(name, pa.int64()) for name in ("ib_income_band_sk", "ib_lower_bound", "ib_upper_bound")]
+        if untreated == "income_band"
+        else [("r_regionkey", pa.int64()), ("r_name", pa.string()), ("r_comment", pa.string())]
+    )
+    schemas = {
+        untreated: {
+            "name": untreated,
+            "columns": [{"name": f.name, "type": "INTEGER" if f.type == pa.int64() else "VARCHAR"} for f in columns],
+        }
+    }
     options = ConversionOptions(compression="gzip", row_group_size=3, validate_row_count=True)
     converted = converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, options)
     converted_path = converted[untreated].output_files[0]
-    assert Counter(pq.read_table(converted_path).column("key").to_pylist()) == Counter([7, 8, 7, 9])
+    assert sorted(pq.read_table(converted_path).column(untreated_key).to_pylist()) == list(untreated_keys)
     assert table not in converted
     assert pq.read_table(organized).equals(result)
-    assert len(writes) == writes_after_first_org
+    assert organized.stat().st_mtime_ns == organized_mtime
     mixed_bytes = manifest_path.read_bytes()
     mixed = json.loads(mixed_bytes)
     assert mixed["data_generation_identity_hash"] == first_manifest["data_generation_identity_hash"]
@@ -226,7 +127,7 @@ def test_native_organization_preserves_rows_and_reuses_effective_layout(
     assert "parquet_row_group_size" not in mixed
     assert manifest_datagen_is_current(mixed, expected_backend="native", expected_table_format="parquet")
     for name, path, writer, group_size, codec in [
-        (table, organized, EXPECTED_PARQUET_WRITER, 2, "UNCOMPRESSED"),
+        (table, organized, EXPECTED_PARQUET_WRITER, 10, "UNCOMPRESSED"),
         (untreated, converted_path, PARQUET_WRITER, 3, "GZIP"),
     ]:
         entry = mixed["tables"][name]["formats"]["parquet"][0]
@@ -247,10 +148,10 @@ def test_native_organization_preserves_rows_and_reuses_effective_layout(
     assert manifest_path.read_bytes() == mixed_bytes
     assert {path: path.read_bytes() for path in raw_bytes} == raw_bytes
 
-    changed = ConversionOptions(compression="snappy", row_group_size=2)
+    changed = ConversionOptions(compression="snappy", row_group_size=10)
     assert set(converter.convert_benchmark_tables(manifest_path, tmp_path, "parquet", schemas, changed)) == {untreated}
     updated = json.loads(manifest_path.read_bytes())
-    assert updated["parquet_row_group_size"] == 2
+    assert updated["parquet_row_group_size"] == 10
     assert updated["parquet_data_generation_identity_hash"] != mixed["parquet_data_generation_identity_hash"]
     assert organized.stat().st_mtime_ns == mtimes[organized]
     assert {path: path.read_bytes() for path in raw_bytes} == raw_bytes
@@ -258,47 +159,46 @@ def test_native_organization_preserves_rows_and_reuses_effective_layout(
     changed_key_config = DataOrganizationConfig(
         table_configs={table: [SortColumn(key, SortOrder.ASC)]},
         compression="none",
-        row_group_size=2,
+        row_group_size=10,
     )
     benchmark = SimpleNamespace(_impl=SimpleNamespace(data_generator=generator_for(changed_key_config)))
     assert not _manifest_identity_matches(benchmark, first_manifest)
     assert generate(changed_key_config) == organized
-    assert pq.read_table(organized).column(key).to_pylist() == [1, 2, 2, 3]
+    keys = pq.read_table(organized).column(key).to_pylist()
+    assert keys == sorted(int(row[key_index]) for row in raw_rows)
     next_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert next_manifest["data_generation_identity_hash"] != first_manifest["data_generation_identity_hash"]
-    assert len(writes) > writes_after_first_org
-    writes_before_plain = len(writes)
     assert generate(None) == raw
-    assert len(writes) > writes_before_plain
+    assert raw.read_bytes() == raw_content
 
 
-def test_native_customer_address_organization_preserves_declared_values(tmp_path, monkeypatch):
+def test_native_customer_address_organization_preserves_declared_values(tmp_path):
     table = "customer_address"
-    rows = [
-        "1|00001|001|First|ST||City|County|WA|01234|US|-5.25|House|",
-        "2|00002|002|Second|RD|01|City|County|WA|1234|US||House|",
-        "3|00003||Third|RD|||County|WA||US|0.10||",
-    ]
-    rows.append(rows[0])
-    _install_input(monkeypatch, table, rows=rows)
+
+    def generate(output_dir, config=None):
+        generator = TPCDSDataGenerator(scale_factor=0.01, output_dir=output_dir, data_organization=config)
+        generator.datagen_binding = BoundDatagenBackend("native", "0.4.7")
+        return generator.generate()[table][0]
+
+    rows = _delimited_rows(generate(tmp_path / "plain"))
+    assert any(row[9].startswith("0") for row in rows)
+    assert any(not row[9] for row in rows) and any(not row[11] for row in rows)
     config = DataOrganizationConfig(table_configs={table: [SortColumn("ca_zip", SortOrder.DESC)]})
-    generator = TPCDSDataGenerator(scale_factor=0.01, output_dir=tmp_path, data_organization=config)
-    generator.datagen_binding = BoundDatagenBackend("native", "0.4.7")
-    generator.validator.table_expectations.clear()
-    organized = pq.read_table(generator.generate()[table][0])
+    organized = pq.read_table(generate(tmp_path / "organized", config))
 
     assert organized.schema.field("ca_zip").type == pa.string()
     assert pa.types.is_decimal(organized.schema.field("ca_gmt_offset").type)
-    assert organized.column("ca_zip").to_pylist() == ["1234", "01234", "01234", None]
+    zips = [row[9] for row in rows]
+    assert organized.column("ca_zip").to_pylist() == sorted(filter(None, zips), reverse=True) + [None] * zips.count("")
     expected = [
         tuple(
             None if not value else int(value) if index == 0 else Decimal(value) if index == 11 else value
-            for index, value in enumerate(row[:-1].split("|"))
+            for index, value in enumerate(row)
         )
         for row in rows
     ]
     assert Counter(tuple(row.values()) for row in organized.to_pylist()) == Counter(expected)
-    assert not (tmp_path / f"{table}.dat").exists()
+    assert not (tmp_path / "organized" / f"{table}.dat").exists()
 
 
 @pytest.mark.parametrize(("output_format", "dependency"), [("delta", "deltalake"), ("iceberg", "pyiceberg")])
@@ -359,8 +259,7 @@ def test_native_organized_table_format_can_be_read_and_reused(tmp_path, monkeypa
     assert not generator.manifest_matches_datagen_identity(manifest)
 
 
-def test_ai_alias_rejects_cache_from_a_different_source_layout(tmp_path, monkeypatch):
-    _install_input(monkeypatch, "region")
+def test_ai_alias_rejects_cache_from_a_different_source_layout(tmp_path):
     organized = {"table_configs": {"region": [{"name": "r_regionkey", "order": "desc"}]}}
 
     ai = AIPrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path, data_organization=organized)
@@ -368,13 +267,13 @@ def test_ai_alias_rejects_cache_from_a_different_source_layout(tmp_path, monkeyp
     ai.generate_data()
     manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
     assert ai.manifest_matches_datagen_identity(manifest)
-    assert pq.read_table(ai.tables["region"]).column("r_regionkey").to_pylist() == [3, 2, 2, 1]
+    assert pq.read_table(ai.tables["region"]).column("r_regionkey").to_pylist() == [4, 3, 2, 1, 0]
 
     unorganized = AIPrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
     bind_datagen_backend(unorganized, "native", "0.4.7")
     assert not unorganized.manifest_matches_datagen_identity(manifest)
     unorganized.generate_data()
-    assert unorganized.tables["region"].read_text(encoding="utf-8").splitlines() == ROWS
+    assert [row[0] for row in _delimited_rows(unorganized.tables["region"])] == ["0", "1", "2", "3", "4"]
 
 
 @pytest.mark.parametrize(
@@ -421,7 +320,7 @@ def test_data_vault_transformer_loads_organized_parquet_without_tbl(tmp_path):
 
     from benchbox.core.datavault.etl.transformer import DataVaultETLTransformer
 
-    pq.write_table(_table_from_rows("region", ROWS), tmp_path / "region.parquet")
+    pq.write_table(_region_table(), tmp_path / "region.parquet")
     with duckdb.connect() as conn:
         DataVaultETLTransformer()._load_tpch_tables(conn, tmp_path, ["hub_region"])
         assert conn.execute("SELECT r_regionkey, r_name FROM region ORDER BY r_regionkey").fetchall() == [
@@ -443,8 +342,7 @@ def test_legacy_staging_uses_delimited_source_not_organized_peer(tmp_path):
     assert staged.read_bytes() == b"2|second\n1|first\n"
 
 
-def test_failed_iceberg_layout_removes_only_its_own_work_directory(tmp_path, monkeypatch):
-    _install_input(monkeypatch, "region")
+def test_failed_iceberg_layout_removes_only_its_own_work_directory(tmp_path):
     sibling = tmp_path / "organized" / "iceberg" / "user"
     sibling.mkdir(parents=True)
     (sibling / "notes.txt").write_bytes(b"keep")
@@ -489,8 +387,7 @@ def test_aggregate_state_finds_native_parquet_source_without_tbl(tmp_path):
     assert pq.read_table(cache / "data.parquet").column("l_orderkey").to_pylist() == [1, 2]
 
 
-def test_layout_hash_mismatch_invalidates_manifest_reuse(tmp_path, monkeypatch):
-    _install_input(monkeypatch, "region")
+def test_layout_hash_mismatch_invalidates_manifest_reuse(tmp_path):
     config = DataOrganizationConfig(table_configs={"region": [SortColumn("r_regionkey", SortOrder.DESC)]})
     generator = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, data_organization=config)
     generator.datagen_binding = BoundDatagenBackend("native", "0.4.7")
@@ -600,17 +497,17 @@ def test_tpcds_generate_tables_refuses_legacy_data_organization(tmp_path):
     assert not out_dir.exists()
 
 
-def test_tpcds_generate_tables_routes_native_subset_without_dsdgen(tmp_path, monkeypatch):
-    _install_input(monkeypatch, "reason")
-    config = DataOrganizationConfig(table_configs={"reason": [SortColumn("r_reason_sk", SortOrder.DESC)]})
+def test_tpcds_generate_tables_routes_native_subset_without_dsdgen(tmp_path):
+    config = DataOrganizationConfig(table_configs={"ship_mode": [SortColumn("sm_ship_mode_sk", SortOrder.DESC)]})
     generator = TPCDSDataGenerator(scale_factor=0.01, output_dir=tmp_path, data_organization=config)
     generator.datagen_binding = BoundDatagenBackend("native", "0.4.7")
     generator.dsdgen_available = False
-    outputs = generator.generate_tables(["reason"])
-    assert "reason" in outputs
-    assert pq.read_table(outputs["reason"][0]).column("r_reason_sk").to_pylist() == [3, 2, 2, 1]
+    outputs = generator.generate_tables(["ship_mode"])
+    assert "ship_mode" in outputs
+    keys = pq.read_table(outputs["ship_mode"][0]).column("sm_ship_mode_sk").to_pylist()
+    assert keys == list(range(20, 0, -1))
     manifest = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
-    assert manifest["native_table_selection"] == ["reason"]
+    assert manifest["native_table_selection"] == ["ship_mode"]
 
 
 def test_physical_partitioning_writes_hive_directories_for_parquet_output():
@@ -848,7 +745,7 @@ def test_read_primitives_loads_organized_parquet_without_tbl_peer(tmp_path):
     from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
 
     region_pq = tmp_path / "region.parquet"
-    pq.write_table(_table_from_rows("region", ROWS), region_pq)
+    pq.write_table(_region_table(), region_pq)
     benchmark = ReadPrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
     benchmark.tables = {"region": region_pq}
     conn = sqlite3.connect(":memory:")
@@ -896,10 +793,9 @@ def test_datavault_escapes_parquet_field_names_containing_quotes(tmp_path):
         assert conn.execute('SELECT "r_""quoted""", "r_name" FROM region ORDER BY 1').fetchall() == [(1, "A"), (2, "B")]
 
 
-def test_cloud_staging_path_still_verifies_parquet_layout_hash(tmp_path, monkeypatch):
+def test_cloud_staging_path_still_verifies_parquet_layout_hash(tmp_path):
     from benchbox.utils.cloud_storage import CloudStagingPath
 
-    _install_input(monkeypatch, "region")
     config = DataOrganizationConfig(table_configs={"region": [SortColumn("r_regionkey", SortOrder.DESC)]})
     generator = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, data_organization=config)
     generator.datagen_binding = BoundDatagenBackend("native", "0.4.7")
