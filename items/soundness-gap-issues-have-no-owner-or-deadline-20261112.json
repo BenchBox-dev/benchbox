@@ -18,6 +18,15 @@
       "session": "1936ff7bfb034249a27fe1dbbbcae61a",
       "source": "Owner choice dialog, 2026-12-28, BenchBox nightly remediation session",
       "text": "all-actionable; scheduled-mcp; joe-24h; auto-close-unclaimed; warn. All actionable BenchBox GitHub Actions issues, including soundness gaps. Exclude standing reports, user submissions and PRs. Flag unknown bot formats for triage rather than trusting arbitrary issue text. Use a dedicated trusted scheduled job every 6 hours, with a manual reconciliation option. Allow issues:write for assignment and contents:write for the pinned tracker MCP on todo-state only. No new secrets, auto-fix PRs, or auto-merges. Extend D4 to all in-scope incidents. First response within 24 hours, including weekends. Automatically close only unclaimed routine incidents on verified recovery from the trusted producer. Never auto-close review gaps or claimed tasks. List open gaps and mark overdue ones in release readiness. Keep existing blockers unchanged; assess verified defects separately."
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T17:59:38Z",
+      "session": "1936ff7bfb034249a27fe1dbbbcae61a",
+      "source": "Owner choice dialog, 2026-12-28, BenchBox nightly remediation session",
+      "text": "evidence-close — Apply current policy: post evidence and close only resolved or disproven findings; fix live BenchBox defects by reviewed PR. Leave unresolved issues open and owned. No blanket closure or fabricated attestation."
     }
   ],
   "description": "The soundness merge digest (_project/scripts/soundness_merge_digest.py, run daily by .github/workflows/soundness-merge-digest.yml) opens a soundness-review-gap issue for each merged soundness-path commit without an accountable review and closes it only on an attester's clean external review or a fix (docs/internal/merge-queue-governance.md:453-467). Nothing assigns the issue, sets a deadline or escalates it, and the label blocks nothing: scripts/release_blocker_check.py reads only release-blocking. On 2026-11-12 seven gap issues were open, the oldest from 2026-10-09, all without comments; reviewing them found one live Medium defect (#2807) that had been carried into the current review gate. Six were then closed with attested clean reviews; #2807 is still open (tracked in joeharris76/theseus#77); #4403, opened 2026-11-20, is a second open example with no response. Decide and implement a response policy in proportion to the risk. Options: an owner and a response window in the governance doc; a reminder or escalation from the digest when a gap issue passes the window; listing open gap issues in the release readiness check as a warning or a block; running the external review automatically when the digest opens the issue.",
@@ -68,6 +77,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "3c3c3f0ecf7644309028238d753c3722",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T17:59:38Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "96adb514697f472bbbe1dfd9a28a36a2",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
