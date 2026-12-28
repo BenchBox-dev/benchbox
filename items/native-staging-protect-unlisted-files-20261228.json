@@ -8,6 +8,7 @@
     "Before count-driven or other staging replacement, compare each existing relative name and size to a valid staging manifest. Reject foreign files, symlinks, path escapes, malformed evidence and changed sizes before any deletion. Verify an unlisted Batch1/keep.txt and existing staging both survive refusal.",
     "An interrupted nonempty directory without evidence is preserved. Error guidance tells the user how to choose a fresh directory or clear it manually. Remove the old manifest last; preserve the generation marker. Known, owned staging still regenerates when the scale or contract changes."
   ],
+  "closing_note": "BenchBox #5514 merged as efa60910791e964ad56fcf0698cc20336a7fc258. TPC-DI and downsample generation now precheck all recorded paths and sizes and preserve unrelated files and interrupted outputs. Files, root and marker symlinks, invalid records and missing manifests refuse safely. 144 focused cases, static and policy checks, cloud preflight and hosted SHIP passed.",
   "context": "Verified 20a53c28b66a4308b411cbac06814209df9c2f84 on fix/tpcdi-staging-ownership: all 144 native source and downsample tests passed. Staging root, marker and member links, duplicate or malformed records, interruption, nested unlisted files and changed sizes covered. Scoped type, lint, format, changelog and comment policy passed. Await publication and review.",
   "description": "A familiar Batch1 directory does not prove ownership of its contents. Replace the recursive deletion by a complete, fail-closed ownership check before allowing split-count changes to trigger regeneration. Reuse manifest entry fields and shared prepare_output_dir; no new stamping system.",
   "sessions": [
@@ -34,6 +35,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8a170904e5af49e981c782e3fd31c917",
+      "session_id": "9a777b6dbae5462ba1c59566749485df"
+    },
+    {
+      "actor": "parq-stage-owner-20261228",
+      "at": "2026-12-28T15:13:15Z",
+      "client": "omp-coding-agent",
+      "generation": "e1f915c9ac144001bc730814d0aedcae",
+      "op": "finish",
+      "op_id": "2baff57b836c4c049a16fa626360f94e",
       "session_id": "9a777b6dbae5462ba1c59566749485df"
     }
   ]
