@@ -50072,12 +50072,17 @@
       "title": "Reconcile all published layouts changed by native output defaults"
     },
     "native-load-skips-missing-listed-files-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T04:19:50Z",
+        "generation": "fd8da1f32af64b7396e5dc68efda6a6e",
+        "renewals": 0,
+        "worker": "parq-five-part-delivery"
+      },
       "needs": [
         "duckdb-duplicate-source-file-loaded-twice-20261226"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Stop native loads that skip a missing listed source file"
     },
     "native-manifest-builder-single-path-20261221": {
