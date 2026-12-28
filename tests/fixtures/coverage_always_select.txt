@@ -217,6 +217,7 @@ tests/unit/test_xdist_safety.py
 tests/unit/utils/test_footprint.py
 tests/unit/utils/test_heavy_sentinel.py
 tests/unit/utils/test_heavy_watchdog.py
+tests/unit/utils/test_never_replaces_user_files.py
 tests/unit/utils/test_process_group_term_ignoring_children.py
 tests/unit/utils/test_run_deadline.py
 tests/unit/utils/test_staged_output.py

@@ -13,7 +13,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
 from benchbox.core.query_plans.insights import compute_complexity_score
-from benchbox.core.query_plans.visualization import render_plan
+from benchbox.core.query_plans.visualization import VisualizationOptions, render_plan
 from benchbox.core.results import analytics as _core_analytics
 from benchbox.core.results.loader import (
     _index_plan_entries,
@@ -247,7 +247,9 @@ def _summarize_plan(plan: QueryPlanDAG) -> dict[str, Any]:
     return summary
 
 
-def _format_plan_response(query_plan: dict, format_lower: str, normalized_id: str, runtime_ms: Any) -> dict[str, Any]:
+def _format_plan_response(
+    query_plan: dict, format_lower: str, normalized_id: str, runtime_ms: Any, platform: str | None = None
+) -> dict[str, Any]:
     response: dict[str, Any] = {
         "status": "success",
         "query_id": normalized_id,
@@ -263,7 +265,7 @@ def _format_plan_response(query_plan: dict, format_lower: str, normalized_id: st
         if format_lower == "summary":
             response["summary"] = _summarize_plan(plan)
         else:
-            tree = render_plan(plan)
+            tree = render_plan(plan, VisualizationOptions(source_platform=platform))
             if plan.truncated_at_depth is not None:
                 tree += (
                     f"\n\n[plan truncated at depth {plan.truncated_at_depth}: "
@@ -414,7 +416,14 @@ def _get_query_plan_impl(
         }
 
     runtime_ms = _plan_runtime_ms(data, plan_entries, query_plan_entry, query_exec.get("ms"))
-    response = _format_plan_response(query_plan_entry["plan"], format_lower, normalized_id, runtime_ms)
+    platform = data.get("platform")
+    response = _format_plan_response(
+        query_plan_entry["plan"],
+        format_lower,
+        normalized_id,
+        runtime_ms,
+        platform.get("name") if isinstance(platform, dict) else platform,
+    )
     if run_variants and response.get("status") == "success":
         response["available_variants"] = run_variants
     return response

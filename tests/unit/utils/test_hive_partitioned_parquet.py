@@ -78,6 +78,17 @@ OUTPUTS = {
 }
 
 
+@pytest.mark.parametrize("output", OUTPUTS)
+def test_every_layout_can_be_written_twice_through_a_symlinked_folder(tmp_path: Path, output: str) -> None:
+    (tmp_path / "volume").mkdir()
+    (tmp_path / "tpch").symlink_to(tmp_path / "volume", target_is_directory=True)
+
+    for _ in range(2):
+        _, paths = OUTPUTS[output](tmp_path / "tpch")
+
+    assert all(path.is_file() for table in ROWS for path in as_list(paths[table]))
+
+
 @pytest.mark.parametrize("through_symlink", [False, True])
 @pytest.mark.parametrize("after", OUTPUTS)
 @pytest.mark.parametrize("before", OUTPUTS)
@@ -610,15 +621,29 @@ def test_an_unlisted_parquet_file_that_benchbox_wrote_is_replaced(tmp_path, conf
     assert (tmp_path / "orders.parquet").is_file()
 
 
+@pytest.mark.parametrize("partitioned", [False, True])
+def test_a_text_run_removes_the_sorted_files_of_an_interrupted_mixed_run(tmp_path, monkeypatch, partitioned):
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(native_datagen, "publish_native_tables", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            generate(tmp_path, layout() if partitioned else SINGLE_FILE, table_format="parquet")
+    assert list(tmp_path.glob("orders*"))
+
+    generate(tmp_path, None, ROWS)
+
+    assert [path.name for path in tmp_path.glob("orders*")] == ["orders.tbl"]
+
+
 def test_an_interrupted_mixed_parquet_run_can_be_repeated(tmp_path, monkeypatch):
     write = native_datagen.write_native_tables
 
     def interrupted(request, output_dir, **kwargs):
-        generation = write(request, output_dir, **kwargs)
-        if output_dir == tmp_path:
-            (tmp_path / "nation.parquet").write_bytes(b"partial")
-            raise KeyboardInterrupt
-        return generation
+        write(request, output_dir, **kwargs)
+        (output_dir / "nation.parquet").write_bytes(b"partial")
+        raise KeyboardInterrupt
 
     monkeypatch.setattr(native_datagen, "write_native_tables", interrupted)
     with pytest.raises(KeyboardInterrupt):

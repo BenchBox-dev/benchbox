@@ -523,16 +523,16 @@ class TestDuckDBPlanCapture:
 
             adapter.capture_query_plan(connection, "SELECT * FROM notice_test", "notice_q1")
             first_output = capsys.readouterr().out
-            assert "re-executes each query" in first_output, "Expected the analyze_plans notice on first capture"
+            assert "EXPLAIN ANALYZE can re-execute read queries" in first_output
 
             adapter.capture_query_plan(connection, "SELECT * FROM notice_test", "notice_q2")
             second_output = capsys.readouterr().out
-            assert "re-executes each query" not in second_output, "Notice must print only once per run"
+            assert "EXPLAIN ANALYZE" not in second_output
 
             adapter._reset_plan_capture_stats()
             adapter.capture_query_plan(connection, "SELECT * FROM notice_test", "notice_q3")
             third_output = capsys.readouterr().out
-            assert "re-executes each query" in third_output, "Notice must reprint after a stats reset (new run)"
+            assert "EXPLAIN ANALYZE" in third_output
         finally:
             adapter.close_connection(connection)
 
@@ -548,7 +548,7 @@ class TestDuckDBPlanCapture:
 
             adapter.capture_query_plan(connection, "SELECT * FROM no_notice_test", "no_notice_q1")
             output = capsys.readouterr().out
-            assert "re-executes each query" not in output
+            assert "EXPLAIN ANALYZE" not in output
         finally:
             adapter.close_connection(connection)
 

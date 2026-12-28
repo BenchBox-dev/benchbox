@@ -94,6 +94,16 @@ def test_download_failure_errors_at_real_scales_without_opt_in(tmp_path, bts_unr
     assert not (tmp_path / MANIFEST_FILENAME).exists()
 
 
+def test_the_fallback_can_be_turned_on_in_the_folder_of_a_failed_download(tmp_path, bts_unreachable):
+    with pytest.raises(BtsSourceUnavailable):
+        FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path).generate_data()
+    assert (tmp_path / "airlines.csv").is_file()
+
+    FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True).generate_data()
+
+    assert _row_count(tmp_path / "flights.csv") == benchbox_datagen.row_counts("flightdata", 0.1)["flights"]
+
+
 def test_opt_in_routes_a_failed_download_to_the_library_and_never_mixes_months(tmp_path, bts_unreachable):
     benchmark = FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True)
 
@@ -115,6 +125,16 @@ def test_fallback_output_is_not_reused_so_a_reachable_source_is_retried(tmp_path
     FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True).generate_data()
 
     assert os.stat(flights).st_mtime_ns != stamp
+
+
+def test_a_retried_fallback_removes_its_earlier_output_in_another_codec(tmp_path, bts_unreachable):
+    options = {"scale_factor": 0.1, "output_dir": tmp_path, "allow_synthetic_fallback": True}
+    FlightDataBenchmark(**options, compress_data=True, compression_type="gzip").generate_data()
+    (tmp_path / "flights-notes.csv.gz").write_bytes(b"written by the user")
+
+    FlightDataBenchmark(**options).generate_data()
+
+    assert sorted(path.name for path in tmp_path.glob("flights*")) == ["flights-notes.csv.gz", "flights.csv"]
 
 
 def test_fallback_is_refused_above_the_verified_scale_so_the_download_error_surfaces(tmp_path, bts_unreachable):
