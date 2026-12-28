@@ -57155,7 +57155,9 @@
     },
     "query-plan-windows-selection-20261228": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "windows-test-child-process-hang-guard-20261124"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Identify the Windows stall and pass the entire selected test lane for #5500"
