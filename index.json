@@ -30091,10 +30091,15 @@
       "title": "Capture BigQuery per-region on-demand prices to replace derived values"
     },
     "bigquery-reservation-metadata-invalid-columns-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T14:53:13Z",
+        "generation": "5196f07b41ee445db5d2a2a50878bfba",
+        "renewals": 0,
+        "worker": "sqlglot-fork-session"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Correct the BigQuery reservation and commitment metadata queries"
     },
     "bigquery-setup-application-default-credentials": {
