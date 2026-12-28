@@ -11,6 +11,7 @@
     "One table is read by ci_wheel_budget_verdict.py, measure_datagen_wheel_options.py and organized_datagen_cases.py, and equals the decision record (test).",
     "A replay of run 51922894131 fails only Vector Search SF 10 text; ClickBench SF 1 Parquet at 600 MiB fails; an unknown row fails (tests).",
     "Organized limits are unchanged (test).",
+    "One hosted run on develop with all eleven benchmarks and the vector_search, nyctaxi and flightdata groups is recorded. Every row passes except Vector Search SF 10 text, if it still misses.",
     "uv.lock resolves 0.4.11, cached plain data stays valid, and row counts and values match 0.4.10 for all eleven benchmarks at SF 0.01.",
     "Pull request merged with required CI and hosted review."
   ],
@@ -241,6 +242,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "d142f08a0a5f29abff87ac369360c18b",
+      "session_id": "7c5eeb503ee9464794e7fca2ab65e4ee"
+    },
+    {
+      "actor": "native-datagen-adopt",
+      "at": "2026-12-28T00:38:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3e4adadab5505b7f45c7e74624d5cc92",
       "session_id": "7c5eeb503ee9464794e7fca2ab65e4ee"
     }
   ]
