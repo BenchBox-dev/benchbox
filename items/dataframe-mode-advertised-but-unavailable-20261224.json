@@ -5,7 +5,7 @@
     "Docs table checked against the registry."
   ],
   "blocked_reason": "Deferred by owner on 2026-12-28 UTC. Keep registry unchanged until the owner explicitly resumes this correction. Root-cause investigation may continue.",
-  "context": "At 8ad17e63b9 only 7 of 18 advertised DataFrame modes reach a registered runner. All 11 in the description fail routing after accounting for optional drivers. DatabricksDataFrameAdapter is not a complete DataFrame runner: suffix routing strips -df, no family/is_dataframe_adapter, SQL run_benchmark. Dry-run fallback masks this. Owner question: stop advertising all 11 as runnable DataFrame modes, keeping SQL modes and existing implementation paths, or retain the preview listings as explicitly unavailable? Do not remove the Databricks platform key or enable paid execution. Test the registry in both directions against _DATAFRAME_PLATFORM_ROWS; cover explicit and default modes, driver errors, and dry-run parity.\n\nOwner reply 2026-12-28 UTC: “Leave the registry unchanged and defer the mode correction.” Root cause investigation only. Do not change registration, docs claims, SQL support, or enable paid routes.",
+  "context": "At 8ad17e63b9 only 7 of 18 advertised DataFrame modes reach a registered runner. All 11 in the description fail routing after accounting for optional drivers. DatabricksDataFrameAdapter is not a complete DataFrame runner: suffix routing strips -df, no family/is_dataframe_adapter, SQL run_benchmark. Dry-run fallback masks this. Owner question: stop advertising all 11 as runnable DataFrame modes, keeping SQL modes and existing implementation paths, or retain the preview listings as explicitly unavailable? Do not remove the Databricks platform key or enable paid execution. Test the registry in both directions against _DATAFRAME_PLATFORM_ROWS; cover explicit and default modes, driver errors, and dry-run parity.\n\nOwner reply 2026-12-28 UTC: “Leave the registry unchanged and defer the mode correction.” Root cause investigation only. Do not change registration, docs claims, SQL support, or enable paid routes.\n\nIndependent root cause at 8ad17e63b9: the manifest advertises 18 DataFrame routes but _DATAFRAME_PLATFORM_ROWS registers 7. The alignment test checks factory → manifest only; the reverse misses exactly these 11. All 11 were already advertised in v0.1.1. Driver checks precede route lookup, and dryrun.py:211-222 falls back to SQL (#3127), hiding the missing route. Normal runs stop before workload execution; no native DataFrame plans or tuning from these modes. Snowpark Connect and databricks-df default to the missing mode. Snowpark helpers have no runner; Databricks suffix resolution, adapter classification and (spark,tables) vs (ctx) call contract all differ. Registering a class alone cannot fix it. The other nine have SQL routes. On resumption prove CLI/MCP and dry-run behavior in both directions including missing drivers, and test the adapter actually satisfies the runner contract. No changes authorized by this investigation.",
   "decisions": [
     {
       "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
@@ -57,6 +57,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f2e4419b7ad7472e89e5a2c3f384ccdf",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T01:22:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7d74fbec14ee4c3b9078aef9de024dea",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
