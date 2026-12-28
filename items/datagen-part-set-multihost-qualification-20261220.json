@@ -6,6 +6,17 @@
   ],
   "blocked_reason": "Waits on the owner naming hosts and a shared filesystem, or declining multi-host qualification.",
   "context": "Source: multipart delivery, 2026-12-20. Owner chose local-only Spark evidence for #5167 (dialog 2026-12-20, proof=local).",
+  "decisions": [
+    {
+      "actor": "parq-five-part-delivery",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T03:26:38Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "source": "Owner choice dialogs on multipart generation, 2026-12-28 UTC.",
+      "text": "Single-host evidence is enough. Document the shared-filesystem requirements without claiming multi-host qualification or speedup."
+    }
+  ],
   "description": "## Problem\nPart sets rely on advisory locks that work across hosts and on atomic renames. All evidence so far is from one machine: unit tests, a 12-case exact-output comparison at SF 1 and SF 10, and 69 Spark checks on two local executor JVMs (BenchBox #5167). Lock and rename behaviour on NFS, SMB or a cluster filesystem is untested, and no speed claim across hosts exists. The guide says so.\n\n## Outcome\nEither a recorded run on at least two hosts sharing one filesystem shows the same guarantees, or the owner decides the single-host evidence is enough and the limitation stays documented.\n\n## Decision gates\n- Blocked until the owner names the hosts and filesystem, or declines. Do not provision cloud or paid infrastructure without that answer.\n- If a filesystem fails the lock or rename check, stop and report; do not weaken verification. Record the filesystem as unsupported in the guide.\n\nGuardrails: work in a preflighted worktree; heavy runs only through make heavy-run with data under ~/Developer/benchmark_runs, deleted before close; no paid or cloud resources; published part-set behaviour for the qualified matrix (BenchBox #5167) must not change; merge only with required CI and hosted review.",
   "sessions": [
     {
@@ -23,6 +34,14 @@
       "op": "update",
       "op_id": "5974deb8bbec4045a8e58c24cfdf772a",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T03:26:39Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "397bf5e7d91f4173aca98ea055615e66",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
 }
