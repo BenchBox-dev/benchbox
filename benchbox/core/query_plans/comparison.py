@@ -239,11 +239,37 @@ def _truncation_caveat(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> Ope
     )
 
 
-def _not_comparable_reason(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> str:
-    return (
-        f"Plans are not comparable: fingerprint version {getattr(plan_left, 'fingerprint_version', None)} "
-        f"vs {getattr(plan_right, 'fingerprint_version', None)}; capture both runs with the same BenchBox version"
-    )
+def _missing_nested_plan(node: LogicalOperator) -> bool:
+    physical = node.physical_operator
+    if physical and physical.properties.get("nested_plan_omitted", physical.operator_type.startswith("Custom Scan")):
+        return True
+    return any(_missing_nested_plan(child) for child in node.children)
+
+
+def _not_comparable_reason(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> str | None:
+    left = getattr(plan_left, "fingerprint_version", None)
+    right = getattr(plan_right, "fingerprint_version", None)
+    if left != right:
+        return (
+            f"Plans are not comparable: fingerprint version {left} vs {right}; "
+            "capture both runs with the same BenchBox version"
+        )
+    for plan in (plan_left, plan_right):
+        if not isinstance(plan, QueryPlanDAG) or not plan.logical_root:
+            continue
+        if plan.platform.lower().replace("-", "_") not in {
+            "postgresql",
+            "postgres",
+            "pg_duckdb",
+            "pg_mooncake",
+            "citus",
+            "paradedb",
+            "timescaledb",
+        }:
+            continue
+        if _missing_nested_plan(plan.logical_root):
+            return "Plans are not comparable: a PostgreSQL custom scan may omit nested execution steps"
+    return None
 
 
 def _root_operator_id(plan: QueryPlanDAG) -> str:
@@ -257,8 +283,8 @@ class QueryPlanComparator:
         plan_left: QueryPlanDAG,
         plan_right: QueryPlanDAG,
     ) -> PlanComparison:
-        if getattr(plan_left, "fingerprint_version", None) != getattr(plan_right, "fingerprint_version", None):
-            return self._create_incomparable_comparison(plan_left, plan_right)
+        if reason := _not_comparable_reason(plan_left, plan_right):
+            return self._create_incomparable_comparison(plan_left, plan_right, reason)
 
         left_trusted = plan_left.is_fingerprint_trusted()
         right_trusted = plan_right.is_fingerprint_trusted()
@@ -316,6 +342,7 @@ class QueryPlanComparator:
         self,
         plan_left: QueryPlanDAG,
         plan_right: QueryPlanDAG,
+        reason: str,
     ) -> PlanComparison:
         similarity = SimilarityScore(
             overall_similarity=0.0,
@@ -336,7 +363,7 @@ class QueryPlanComparator:
             plans_identical=False,
             fingerprints_match=False,
             similarity=similarity,
-            summary=_not_comparable_reason(plan_left, plan_right),
+            summary=reason,
             comparable=False,
         )
 
@@ -750,14 +777,14 @@ def generate_plan_comparison_summary(
         if not baseline_plan or not current_plan:
             continue
 
-        if getattr(baseline_plan, "fingerprint_version", None) != getattr(current_plan, "fingerprint_version", None):
+        if reason := _not_comparable_reason(baseline_plan, current_plan):
             plans_not_comparable += 1
             structural_differences.append(
                 QueryPlanChange(
                     query_id=query_id,
                     change_type="not_comparable",
                     similarity=None,
-                    details=_not_comparable_reason(baseline_plan, current_plan),
+                    details=reason,
                 )
             )
             continue
@@ -796,10 +823,7 @@ def generate_plan_comparison_summary(
         performance_correlations.append(correlation)
 
     if plans_not_comparable:
-        logger.warning(
-            "%d query plans are not comparable: the runs use different plan fingerprint versions",
-            plans_not_comparable,
-        )
+        logger.warning("%d query plans are not comparable", plans_not_comparable)
 
     return PlanComparisonSummary(
         plans_not_comparable=plans_not_comparable,

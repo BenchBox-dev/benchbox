@@ -96,29 +96,10 @@ class DuckDBQueryPlanParser(QueryPlanParser):
 
         logical_root = self._parse_json_node(root_node)
 
-        estimated_cost = None
-        estimated_rows = None
-        if "timing" in data:
-            estimated_cost = data["timing"]
-        elif data.get("latency"):
-            estimated_cost = data["latency"]
-        if "cardinality" in data:
-            try:
-                estimated_rows = int(data["cardinality"])
-            except (ValueError, TypeError):
-                pass
-        elif "rows_returned" in data:
-            try:
-                estimated_rows = int(data["rows_returned"])
-            except (ValueError, TypeError):
-                pass
-
         return QueryPlanDAG(
             query_id=query_id,
             platform=self.platform_name,
             logical_root=logical_root,
-            estimated_cost=estimated_cost,
-            estimated_rows=estimated_rows,
             raw_explain_output=explain_output,
         )
 

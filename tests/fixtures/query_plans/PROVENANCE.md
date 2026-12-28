@@ -42,9 +42,22 @@ different shapes remain distinguishable. They do not establish field-level
 coverage for those parsers. The independent field expectations live in
 `test_captured_plan_semantics.py` and `test_captured_plan_content.py`.
 
-Do not publish companions where the plan names the parser instead of the
-engine. The recorded ClickHouse Local, ClickHouse Server and LakeSail
-cases reload and compare but fail strict seed intake for this reason.
+Use the capturing engine's identity, not the parser's, when checking
+companions. The ClickHouse Local, ClickHouse Server and LakeSail tests
+exercise that boundary. A related engine or different mode is not a match.
+
+PostgreSQL custom scans can omit execution below a wrapper. The stored
+properties now distinguish known omitted steps from ordinary visible child
+plans. Older custom scans without that evidence are not comparable. This
+does not establish coverage of the remote tasks or embedded plans.
+
+The Firebolt field cases in `test_firebolt_parser.py` are constructed from
+the [documented logical plan grammar](https://docs.firebolt.io/performance-and-observability/query-planning/inspecting-query-plans).
+The Velox formatted-plan test uses the prefixes and scan form in
+[Apache Gluten's Spark 4 plan](https://github.com/apache/gluten/blob/fbf5495c58bc04a2cc5be4aa68fee3ca9d696912/gluten-ut/spark40/src/test/resources/backends-velox/gluten-tpch-plan-stability/q1/explain.txt).
+Neither is a live BenchBox capture. The Azure Synapse, BigQuery, Fabric
+Warehouse, Firebolt, MotherDuck, Snowflake and Velox sample files have
+no attributable live capture; treat them as illustrative only.
 
 For analyzed steps, DuckDB and local GizmoSQL provide operator seconds
 summed over threads. PostgreSQL reports inclusive milliseconds per loop.

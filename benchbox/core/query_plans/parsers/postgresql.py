@@ -166,6 +166,11 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
             },
         )
 
+        if "DuckDB Execution Plan" in node or "Distributed Query" in node:
+            physical_op.properties["nested_plan_omitted"] = True
+        elif node_type == "Custom Scan" and children:
+            physical_op.properties["nested_plan_omitted"] = False
+
         operator = self._create_logical_operator(
             operator_type=logical_type,
             children=children,

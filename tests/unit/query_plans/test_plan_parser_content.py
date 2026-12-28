@@ -14,6 +14,7 @@ from benchbox.core.query_plans.comparison import compare_query_plans, generate_p
 from benchbox.core.query_plans.parsers.databend import DatabendQueryPlanParser
 from benchbox.core.query_plans.parsers.datafusion import DataFusionQueryPlanParser
 from benchbox.core.query_plans.parsers.duckdb import DuckDBQueryPlanParser, extract_explain_json
+from benchbox.core.query_plans.parsers.postgresql import PostgreSQLQueryPlanParser
 from benchbox.core.query_plans.parsers.presto_trino import PrestoTrinoQueryPlanParser
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.query_plan_models import (
@@ -248,6 +249,45 @@ def _results(plan: QueryPlanDAG, milliseconds: float) -> BenchmarkResults:
     results.run_id = "run"
     results.query_results = [{"query_id": "q1", "execution_time_ms": milliseconds, "query_plan": plan}]
     return results
+
+
+@pytest.mark.parametrize("embedded", ["duckdb", "citus"])
+def test_unparsed_nested_plan_is_not_an_identical_plan(embedded, capsys):
+    def captured(table):
+        child = {"Node Type": "Seq Scan", "Relation Name": table}
+        scan = {"Node Type": "Custom Scan"}
+        if embedded == "duckdb":
+            scan["DuckDB Execution Plan"] = child
+        else:
+            scan["Distributed Query"] = {"Job": {"Tasks": [{"Remote Plan": child}]}}
+        raw = json.dumps([{"Plan": {"Node Type": "Limit", "Plans": [scan]}}])
+        saved = _parse(PostgreSQLQueryPlanParser(), raw).to_dict()
+        saved.pop("raw_explain_output")
+        return QueryPlanDAG.from_dict(saved)
+
+    left, right = captured("orders"), captured("lineitem")
+    comparison = compare_query_plans(left, right)
+    assert not comparison.comparable and not comparison.plans_identical and not comparison.fingerprints_match
+    report = _compare_plans(_results(left, 10), _results(right, 100), 0.0)
+    assert (report["plans_not_comparable"], report["plans_compared"], report["regressions"]) == (1, 0, [])
+    assert "nested execution" in capsys.readouterr().err
+
+
+def test_legacy_custom_scan_is_unknown_but_visible_native_children_remain_comparable():
+    raw = json.dumps([{"Plan": {"Node Type": "Custom Scan", "Plans": [{"Node Type": "Seq Scan"}]}}])
+    plan = _parse(PostgreSQLQueryPlanParser(), raw)
+    legacy = plan.to_dict()
+    legacy["logical_root"]["physical_operator"]["properties"] = {}
+    assert not compare_query_plans(QueryPlanDAG.from_dict(legacy), plan).comparable
+    assert compare_query_plans(plan, plan).plans_identical
+
+
+def test_duckdb_runtime_observations_are_not_optimizer_estimates():
+    node = {"operator_name": "TABLE_SCAN", "operator_timing": 0.001, "operator_cardinality": 10}
+    raw = json.dumps({"latency": 0.01, "rows_returned": 10, "children": [node]})
+    plan = _parse(DuckDBQueryPlanParser(), raw)
+    assert plan.estimated_cost is None and plan.estimated_rows is None
+    assert plan.logical_root.physical_operator.properties["cardinality"] == 10
 
 
 def test_plans_from_different_fingerprint_versions_are_not_comparable():

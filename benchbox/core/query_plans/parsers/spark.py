@@ -90,7 +90,7 @@ class SparkQueryPlanParser(QueryPlanParser):
 
     _PHYSICAL_HEADER = "== Physical Plan =="
     _PREFIX_RE = re.compile(r"^((?:\+- |:- |:  |   )*)(.*)$")
-    _CODEGEN_RE = re.compile(r"^\*(?:\(\d+\))?\s*")
+    _CODEGEN_RE = re.compile(r"^[*^](?:\(\d+\))?\s*")
     _TREE_MARKER_RE = re.compile(r"^(?:[+:]- |:  )", re.MULTILINE)
     _PART_FILE_RE = re.compile(r"^(?:part|chunk|data|file|\d+)(?:[-_.].*)?$|^[0-9a-f]{8}-[0-9a-f]{4}-", re.IGNORECASE)
     _FILE_GROUPS_RE = re.compile(r"file_groups=\{[^\[]*\[\[([^\],]+)")
@@ -111,6 +111,8 @@ class SparkQueryPlanParser(QueryPlanParser):
             raise ValueError("EXPLAIN returned an error message, not a plan")
 
         physical_text = self._extract_physical_section(explain_output)
+        if physical_text.lstrip().startswith(("Error occurred during query planning", "org.apache.spark.sql.")):
+            raise ValueError("Spark returned a planning error")
         parsed_nodes = self._parse_lines(physical_text)
         if not parsed_nodes:
             raise ValueError("No operators found in Spark physical plan")
@@ -137,6 +139,8 @@ class SparkQueryPlanParser(QueryPlanParser):
         for raw_line in physical_text.splitlines():
             if not raw_line.strip():
                 continue
+            if re.match(r"^\(\d+\) ", raw_line):
+                break
             prefix, rest = self._PREFIX_RE.match(raw_line).groups()
             rest = rest.strip()
             if rest.startswith("==") and rest.endswith("=="):
@@ -152,7 +156,9 @@ class SparkQueryPlanParser(QueryPlanParser):
     def _prepare_references(self, parsed_nodes: list[dict[str, Any]], physical_text: str, explain_output: str) -> None:
         self._aliases: dict[str, str] = {}
         self._attribute_names: set[str] = set()
-        self._flavor_is_datafusion = any(node["name"].endswith("Exec") for node in parsed_nodes)
+        self._flavor_is_datafusion = any(
+            node["name"].endswith("Exec") and node["details"].startswith(node["name"] + ":") for node in parsed_nodes
+        )
         if not self._flavor_is_datafusion:
             for names in self._ATTRIBUTE_LIST_RE.findall(physical_text):
                 self._attribute_names.update(re.findall(r"(\w+)#\d+", names))

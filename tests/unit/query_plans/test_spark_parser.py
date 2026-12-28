@@ -31,6 +31,22 @@ def parser():
 
 
 class TestSparkPhysicalPlan:
+    def test_velox_codegen_scan_survives_formatted_explain(self, parser):
+        text = (
+            "== Physical Plan ==\nVeloxColumnarToRow (3)\n"
+            "+- ^ FilterExecTransformer (2)\n"
+            "   +- ^ FileSourceScanExecTransformer parquet spark_catalog.default.lineitem (1)\n\n"
+            "(1) FileSourceScanExecTransformer parquet spark_catalog.default.lineitem\n"
+            "Output [1]: [l_quantity#1]"
+        )
+        plan = parser.parse_explain_output("q1", text)
+        root, predicate, scan = _collect(plan.logical_root)
+        assert root.physical_operator.operator_type == "VeloxColumnarToRow"
+        assert predicate.operator_type == LogicalOperatorType.FILTER
+        assert scan.table_name == "spark_catalog.default.lineitem"
+        other = parser.parse_explain_output("q1", text.replace("lineitem", "orders"))
+        assert plan.plan_fingerprint != other.plan_fingerprint
+
     def test_parses_to_valid_dag(self, parser):
         dag = parser.parse_explain_output("q1", _load("spark_explain_sample.txt"))
         assert dag is not None

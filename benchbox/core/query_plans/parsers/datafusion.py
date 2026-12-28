@@ -132,6 +132,9 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         if not plan_lines:
             raise ValueError("No plan found in EXPLAIN output")
 
+        if plan_lines[0].lstrip().startswith(("Error:", "DataFusion error:", "Failed to get query plan")):
+            raise ValueError("DataFusion returned a planning error")
+
         parsed_nodes = self._parse_lines(plan_lines)
 
         if not parsed_nodes:

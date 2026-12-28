@@ -64,6 +64,29 @@ class TestFireboltParserBasics:
 
 
 class TestFireboltParserDetailExtraction:
+    def test_documented_logical_fields_survive_round_trip(self, parser):
+        text = (
+            "[0] [Projection] k, total\n"
+            " \\_[1] [Sort] OrderBy: [total Descending First]\n"
+            "    \\_[2] [Aggregate] GroupBy: [k] Aggregates: [total: sum(v)]\n"
+            "       \\_[3] [Filter] (v > 1)\n"
+            "          \\_[4] [Join] Mode: Left [(x.l_quantity = y.n)]\n"
+            '             \\_[5] [StoredTable] Name: "x"\n'
+            '             \\_[6] [StoredTable] Name: "y"'
+        )
+        dag = parser.parse_explain_output("q", text)
+        restored = type(dag).from_dict(dag.to_dict())
+        project, sort, aggregate, predicate, join, left, right = _collect(restored.logical_root)
+        assert project.projection_expressions == ["k", "total"]
+        assert sort.sort_keys == [{"expr": "total", "direction": "DESC", "nulls": "FIRST"}]
+        assert aggregate.group_by_keys == ["k"] and aggregate.aggregation_functions == ["total: sum(v)"]
+        assert predicate.filter_expressions == ["(v > 1)"]
+        assert join.join_conditions == ["(x.l_quantity = y.n)"] and join.join_type == JoinType.LEFT
+        assert (left.table_name, right.table_name) == ("x", "y")
+        assert dag.plan_fingerprint == parser.parse_explain_output("q", text).plan_fingerprint
+        for old, new in [("Left", "Inner"), ("[k]", "[k, v]"), ("v > 1", "v > 2"), ('"x"', '"z"')]:
+            assert parser.parse_explain_output("q", text.replace(old, new)).plan_fingerprint != dag.plan_fingerprint
+
     def test_join_condition_with_nested_parens_not_truncated(self, parser):
         text = (
             "Join [type=inner] [condition: lower(o_comment) = lower(l_comment)]\n"
