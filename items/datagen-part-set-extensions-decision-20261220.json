@@ -6,6 +6,17 @@
   ],
   "blocked_reason": "Waits on the owner's choice of which unsupported part-set combinations to add (ask through the choice dialog, one question per combination).",
   "context": "Source: adversarial review and delivery of multipart generation, 2026-12-20. Related: datagen-bb-legacy-only-options-native (options on ordinary native runs), bts-archive-mirror-benchbox-datagen-20261210 (FlightData archives).",
+  "decisions": [
+    {
+      "actor": "parq-five-part-delivery",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T03:26:23Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "source": "Owner choice dialogs on multipart generation, 2026-12-28 UTC.",
+      "text": "Enable native plain Parquet slices after same-N byte, repair and load proof. Keep Spark support.\nAllow explicit local parts=N for unsorted native plain files; retain existing defaults, first-only tables and ordering semantics.\nAdd opt-in Zstandard for independent delimited parts after byte, retry and loader qualification; keep the current uncompressed default.\nKeep global sorting, clustering and physical partitioning coordinated; worker slices preserve generator order only."
+    }
+  ],
   "description": "## Problem\n--datagen-part (BenchBox #5167) is qualified for twelve native benchmarks with default options and uncompressed delimited files only. It refuses: non-default benchmark options (tpch_skew presets other than moderate, vector_search widths other than 128, TSBS settings), compressed output, Parquet output, NYC Taxi, FlightData at scale 0.1 and above (both download source files), TPC-DI and the TPC-DS OBT. Each refusal is explicit and tested; none is a defect. No user has asked for any of them yet.\n\n## Outcome\nThe owner chooses which combinations are worth supporting. Each chosen one is delivered with the same proof as the qualified matrix; the rest stay refused, with the reason in the user guide.\n\n## Decision gates\n- Ask the owner (choice dialog, one question per combination) before any code. No answer means no work.\n- Downloaded sources: only if the source data itself can be divided without re-downloading per part; otherwise keep refused.\n- Parquet: Spark-managed Parquet already has a documented recipe; add generator-owned Parquet parts only if the library can promise byte-identical files per part.\n\nGuardrails: work in a preflighted worktree; heavy runs only through make heavy-run with data under ~/Developer/benchmark_runs, deleted before close; no paid or cloud resources; published part-set behaviour for the qualified matrix (BenchBox #5167) must not change; merge only with required CI and hosted review.",
   "sessions": [
     {
@@ -23,6 +34,14 @@
       "op": "update",
       "op_id": "6367decf8b0548a6a242050a84b9cbea",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T03:26:23Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "22ee0c081bf54c65b210038692c8190e",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
 }
