@@ -34,6 +34,15 @@
       "op": "decide",
       "op_id": "eb1c23e8ae0c41daae760e403be29c5d",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T18:03:50Z",
+      "client": "omp-coding-agent",
+      "generation": "eabc18073fb24ebbae8f266b0b3e48dd",
+      "op": "take",
+      "op_id": "364a5dc7a3a646de8350d68b5a1c6070",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
 }
