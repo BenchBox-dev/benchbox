@@ -12,6 +12,15 @@
       "session": "b666214c8eae4093bcf4a67b18f70a3c",
       "source": "Owner choice dialogs on multipart generation, 2026-12-28 UTC.",
       "text": "Add independent TPC-DS OBT generation with source-file identity and parity proof.\nComplete the existing writer integration first, then implement the separate TPC-DI and OBT source APIs in BenchBox-dev/benchbox-datagen and integrate them in BenchBox with the requested parity checks. Do not publish a release."
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T04:04:31Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "source": "Owner release boundary choice dialog 2026-12-28 UTC; limited exception to release-v0-6-1-decision-20261220 decision 13.",
+      "text": "Allow the approved multipart changes, including the CLI and Iceberg compatibility changes, to merge to develop as ready before the 0.6.1 cut. Do not make unfinished features release prerequisites or publish a release."
     }
   ],
   "description": "TPC-DS OBT write_source_files lacks a selection API. After existing writer integration, extend the native source writer and bindings with deterministic ownership, selection and output statistics. Keep the ordinary API and output unchanged. Reuse the same source plan for whole and selected generation. Gate: selected work must be bounded to its assignments; no full generation and discard. Preserve existing contract cases.\n\nGuardrails: BenchBox-dev/benchbox-datagen only, use a dedicated linked worktree and the repository’s required checks, human identity, review and merge via PR. No publication of a wheel or release, no edits to goldens to mask differences, no repeated full generation per worker, cloud spend or installed-package modification. Record the merged commit and use it in the BenchBox integration item.",
@@ -35,6 +44,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "6d77d50e7eab4004a2142fb8e392df3d",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T04:04:31Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "86525e6912a047d7a44d29752c578d28",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
