@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Identify the active node, process or scheduling condition from a Windows trace. Do not infer a culprit from percent, order or the fact that a child-sleep probe reproduced a symptom.",
+    "Correct the narrow cause and exercise its normal and failure paths. Preserve test selection, coverage, worker isolation, all job limits and mandatory checks; do not reroll unchanged failures or skip tests.",
+    "Reconcile #5465 and #5504 on the candidate head, run focused tests, and record Windows, core, review and preflight evidence for the full selection. Report both release SHAs; never treat a focused run as equivalent."
+  ],
+  "description": "Windows terminated with no test name at 95% on c543a0cf52 in run 52241324587 attempts 1 and 2. All 532 isolated query-plan tests passed separately, which does not clear the PR. Use the Windows diagnosis item for a bounded reproducer; keep the actual lane fix scoped to observed evidence.",
+  "links": [
+    "windows-test-child-process-hang-guard-20261124",
+    "plan-fields-missing-for-unpublished-engines-20261224",
+    "delete-unused-query-plan-code-20261224"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T13:13:16Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "05cffd65a68e43fb9fa953456082328d",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    }
+  ]
+}

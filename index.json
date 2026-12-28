@@ -57138,6 +57138,13 @@
       "status": "done",
       "title": "Show join conditions in the query-plan tree view"
     },
+    "query-plan-windows-selection-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Identify the Windows stall and pass the entire selected test lane for #5500"
+    },
     "query-test-configure-visible-columns-failures": {
       "claim": null,
       "needs": [],
