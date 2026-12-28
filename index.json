@@ -57696,10 +57696,15 @@
       "title": "Never delete tables BenchBox does not own unless explicitly told to"
     },
     "recreate-succeeds-or-stops-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T14:52:49Z",
+        "generation": "a8df3becfec749b7b742696d7e988497",
+        "renewals": 0,
+        "worker": "sqlglot-fork-session"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Forced recreation must rebuild the intended database or stop"
     },
     "red-develop-draft-has-no-documented-ready-path-20261205": {
