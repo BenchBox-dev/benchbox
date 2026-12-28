@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Ordinary-file and symlink collisions on the temporary and final manifest names are safe in all three writers (tests; fail on develop).",
+    "An interrupted manifest write keeps the old manifest (test).",
+    "An edited Parquet copy that keeps the metadata key survives and is named (test; fails on develop).",
+    "A NYC Taxi file without evidence survives a run, a failed download and the synthetic fallback, and unrelated sidecars survive (tests; fail on develop).",
+    "Pull request merged with required CI, hosted review and a changelog fragment."
+  ],
+  "context": "Part of 0.6.1: file safety. Found by the independent review of 2026-12-28. Branch fix/manifest-and-ownership-evidence. Merges before the money work; it shares no files with it except NYC Taxi.",
+  "description": "## Problem\n#5475 left three gaps, reproduced on 2026-12-28.\n1. Manifests are written to a predictable temporary name, or in place. A symlink there overwrites a file outside the dataset.\n2. A Parquet file counts as BenchBox's because of a metadata key inside it. A user's edited copy is replaced.\n3. NYC Taxi overwrites a file it has just reported as having no evidence, deletes it if the download fails, and deletes every source sidecar in the folder.\n\n## Outcome\nA file is replaced or removed only with a manifest, a replacement journal or a matching source sidecar. Manifests appear complete or not at all.\n\n## Decision gates\n- Metadata inside a file is never proof of ownership.\n- If a complete, untouched 0.6.0 dataset could no longer be regenerated, stop and ask before merging.\n- Extend the existing JSON publication helper. Do not add another publication scheme.\n\n## Verification rubric\nPass: every collision case leaves the user's file byte-identical and names it. Fail: a test covers only the intended workflow.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier.\n- Never raise a limit or tolerance, and never skip, xfail or loosen a test to pass. Never bypass the heavy-work lock or a memory or disk floor. No live cloud spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- Arm only when required CI and the hosted review pass on the exact head.",
+  "sessions": [
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:30:01Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b5d86ce9a32017c88c77073758b8ab61",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    }
+  ]
+}
