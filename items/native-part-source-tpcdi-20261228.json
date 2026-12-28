@@ -1,9 +1,8 @@
 {
   "acceptance": [
-    "Unordered worker output is identical to coordinated generation by relative source member, bytes, digests, inventory and provenance. Preserve historical and both incremental batches, deterministic seed, and unchanged source reuse. Full ETL and audit parity must pass in native-part-source-integration-20261228 before enabling the feature in BenchBox.",
-    "Exercise non-owner and invalid selections and a retry. Prove no foreign source files are written, missing or conflicting members cannot form a complete set, and default API compatibility remains. Record the exact usable build for integration."
+    "The existing write_source_files call accepts an optional positive parts count; no count preserves ordinary DIGen names and data. The split writer never emits half a record or a redundant unsplit copy.",
+    "On a small deterministic fixture, ordered records across parts match existing output, including line endings and audit totals. No whole-file reread or extra generation. Protect other files, keep default contracts unchanged, and merge upstream with focused writer evidence."
   ],
-  "blocked_reason": "For TPC-DI, use the existing generator chunk ranges for large producers and assemble their fragments in order, or assign each producer and its output files to one worker to avoid the extra disk pass? Both preserve ordinary output and audit parity.",
   "context": "Owner question: For TPC-DI, use the existing generator chunk ranges for large producers and assemble their fragments in order, or assign each producer and its output files to one worker to avoid the extra disk pass? Both preserve ordinary output and audit parity.",
   "decisions": [
     {
@@ -43,7 +42,7 @@
       "text": "The requirement is simply and only to enable native datagen to output large files in multiple parts and enable BenchBox to request this split and load it when requested. No worker assignment or recombination decision is needed."
     }
   ],
-  "description": "TPC-DI write_source_files lacks a selection API. After existing writer integration, extend the native source writer and bindings with deterministic ownership, selection and output statistics. Keep the ordinary API and output unchanged. Reuse the same source plan for whole and selected generation. Gate: selected work must be bounded to its assignments; no full generation and discard. Preserve existing contract cases.\n\nGuardrails: BenchBox-dev/benchbox-datagen only, use a dedicated linked worktree and the repository’s required checks, human identity, review and merge via PR. No publication of a wheel or release, no edits to goldens to mask differences, no repeated full generation per worker, cloud spend or installed-package modification. Record the merged commit and use it in the BenchBox integration item.",
+  "description": "Extend the existing ordered TPC-DI source output writer to split large historical row files directly on record boundaries on request. Match BenchBox’s existing Batch1 ingest filenames. Preserve small reference tables, audit files, XML, existing multi-file FINWIRE, and the two increments; do not introduce source workers, a scheduler, replicas or file assembly.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-datagen",
     "crates/benchbox-datagen-core/src/tpcdi",
@@ -96,6 +95,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "625fa6216ee1498c9869293412ba7d84",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T13:06:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "20a66d8de6a044cdbc23a10888c24acb",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]

@@ -50269,15 +50269,10 @@
     },
     "native-part-source-tpcdi-20261228": {
       "claim": null,
-      "needs": [
-        "native-part-zstd-20261228",
-        "native-part-generator-options-20261228",
-        "native-coffeeshop-iceberg-time-20261228",
-        "native-part-cli-formats-20261228"
-      ],
+      "needs": [],
       "priority": "high",
-      "status": "blocked",
-      "title": "Support independent TPC-DI source-file assignments in the Rust generator"
+      "status": "open",
+      "title": "Write large TPC-DI sources in parts in one native call"
     },
     "native-part-zstd-20261228": {
       "claim": null,
