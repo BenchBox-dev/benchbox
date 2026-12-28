@@ -51,6 +51,10 @@ def test_questdb_decimal_literal_follows_schema_through_aggregate():
     "sql",
     [
         "SELECT SUM(ps_supplycost * ps_availqty) * 0.0001 FROM partsupp",
+        "SELECT SUM(l_extendedprice) OVER (PARTITION BY l_orderkey) * 0.0001 FROM lineitem",
+        "SELECT (SELECT MAX(l_extendedprice) AS high FROM lineitem) * 0.0001",
+        "SELECT MAX(l_extendedprice) OVER () * 0.0001 FROM lineitem",
+        "SELECT 0.0001 * (SELECT SUM(o_totalprice) FROM orders)",
         "SELECT ABS(COALESCE(SUM(l_extendedprice), 0)) * 0.0001 FROM lineitem",
         "SELECT x.net * 0.0001 FROM (SELECT SUM(ps_supplycost * ps_availqty) AS net FROM partsupp) x",
         "WITH v AS (SELECT l_extendedprice AS amt FROM lineitem) SELECT amt * 0.0001 FROM v",
@@ -72,6 +76,8 @@ def test_transaction_scripts_keep_insert_and_update_literals_exact():
     assert "0.10m" in result and "1000.0m * n" in result and "-1.25m" in result
     unrelated = "INSERT INTO weather SELECT temperature * 1.8 FROM stations"
     assert rewrite_questdb_operation_sql(unrelated) == unrelated
+    for expression in ("ROW_NUMBER() OVER (ORDER BY l_extendedprice)", "(SELECT COUNT(l_extendedprice) FROM lineitem)"):
+        assert "0.0001m" not in rewrite_query(f"SELECT {expression} * 0.0001 FROM lineitem")
 
 
 def test_adapters_refuse_schema_not_in_registry(tmp_path):

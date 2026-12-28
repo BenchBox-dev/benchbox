@@ -35,8 +35,15 @@ def _is_decimal(node: exp.Expr) -> bool:
         return any(_is_decimal(branch.args["true"]) for branch in node.args["ifs"]) or _is_decimal(
             node.args.get("default")
         )
-    if isinstance(node, exp.Coalesce):
+    if isinstance(node, exp.Subquery):
+        projections = node.this.selects
+        return len(projections) == 1 and _is_decimal(projections[0])
+    if isinstance(node, (exp.Window, exp.Alias, exp.Filter, exp.IgnoreNulls, exp.RespectNulls)):
+        return _is_decimal(node.this)
+    if isinstance(node, (exp.Coalesce, exp.Greatest, exp.Least)):
         return _is_decimal(node.this) or any(_is_decimal(value) for value in node.expressions)
+    if isinstance(node, (exp.Lag, exp.Lead, exp.FirstValue, exp.LastValue, exp.NthValue)):
+        return _is_decimal(node.this)
     if isinstance(node, (exp.Sum, exp.Avg, exp.Min, exp.Max, exp.Abs, exp.Neg, exp.Round)):
         return _is_decimal(node.this)
     if isinstance(node, exp.Paren):
@@ -130,6 +137,6 @@ def transform(expression: exp.Expr) -> exp.Expr:
             outputs[scope] = {
                 item.alias_or_name.lower()
                 for item in scope.expression.selects
-                if item.alias_or_name and _is_decimal(item.this if isinstance(item, exp.Alias) else item)
+                if item.alias_or_name and _is_decimal(item)
             }
     return expression.transform(_rewrite)
