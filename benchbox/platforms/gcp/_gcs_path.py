@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from benchbox.core.exceptions import ConfigurationError
@@ -52,6 +53,6 @@ def read_gcs_json_lines(client: Any, bucket_name: str, prefix: str) -> list[dict
             content = blob.download_as_string()
             for line in content.decode().strip().split("\n"):
                 if line:
-                    results.append(json.loads(line))
+                    results.append(json.loads(line, parse_float=Decimal))
 
     return results

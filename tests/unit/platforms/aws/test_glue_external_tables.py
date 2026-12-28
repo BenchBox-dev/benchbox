@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import runpy
+import sys
 from datetime import date, datetime
 from decimal import Decimal
 from types import SimpleNamespace
@@ -258,15 +260,54 @@ class TestRunnerFormat:
 
 
 class TestJobScript:
-    def test_script_resolves_job_run_id(self, adapter):
+    @pytest.mark.parametrize("case", ["rows", "ddl", "denied"])
+    def test_uploaded_script_serializes_only_nonempty_schemas(self, adapter, monkeypatch, tmp_path, case):
+        s3 = MagicMock()
+        spark = MagicMock()
+        job = MagicMock()
+        frame = spark.sql.return_value
+        frame.columns = [] if case == "ddl" else ["value"]
+        frame.write.mode.return_value = frame.write
+        if case == "denied":
+            frame.write.json.side_effect = PermissionError("write denied")
+        query = "INSERT INTO t VALUES (7)" if case == "ddl" else "SELECT 7 AS value"
+        args = {
+            "JOB_NAME": "job",
+            "JOB_RUN_ID": "run",
+            "database": "benchbox",
+            "output_path": "s3://bucket/results/",
+            "query": query,
+        }
+        resolve = MagicMock(return_value=args)
+        modules = {
+            "awsglue": SimpleNamespace(),
+            "awsglue.transforms": SimpleNamespace(),
+            "awsglue.utils": SimpleNamespace(getResolvedOptions=resolve),
+            "awsglue.context": SimpleNamespace(GlueContext=lambda sc: SimpleNamespace(spark_session=spark)),
+            "awsglue.job": SimpleNamespace(Job=lambda context: job),
+            "pyspark": SimpleNamespace(),
+            "pyspark.context": SimpleNamespace(SparkContext=object),
+        }
+        for name, module in modules.items():
+            monkeypatch.setitem(sys.modules, name, module)
 
-        mock_s3 = MagicMock()
-        with patch.object(adapter, "_get_s3_client", return_value=mock_s3):
+        with patch.object(adapter, "_get_s3_client", return_value=s3):
             adapter._upload_job_script()
-
-        body = mock_s3.put_object.call_args[1]["Body"].decode("utf-8")
-        assert "'JOB_RUN_ID'" in body
-        assert "args['JOB_RUN_ID']" in body
+        script = tmp_path / "driver.py"
+        script.write_bytes(s3.put_object.call_args.kwargs["Body"])
+        if case == "denied":
+            with pytest.raises(PermissionError, match="write denied"):
+                runpy.run_path(str(script))
+            job.commit.assert_not_called()
+        else:
+            runpy.run_path(str(script))
+            job.commit.assert_called_once_with()
+        assert [call.args[0] for call in spark.sql.call_args_list] == ["USE benchbox", query]
+        assert "JOB_RUN_ID" in resolve.call_args.args[1]
+        if case == "ddl":
+            frame.write.mode.assert_not_called()
+        else:
+            frame.write.json.assert_called_once_with("s3://bucket/results/run/")
 
 
 class TestCreateExternalTables:

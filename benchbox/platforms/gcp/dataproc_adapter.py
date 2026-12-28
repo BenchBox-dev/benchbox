@@ -308,7 +308,9 @@ class DataprocAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkTableRegistr
         create_db_query = f"CREATE DATABASE IF NOT EXISTS {database}"
 
         self._ensure_cluster_exists()
-        self._submit_spark_sql_job(create_db_query, wait_for_completion=True)
+        _, state = self._submit_spark_sql_job(create_db_query, select_database=False)
+        if state != DataprocJobState.DONE:
+            raise RuntimeError(f"Dataproc database setup failed with state: {state}")
         logger.info(f"Database '{database}' created or already exists")
         return elapsed_seconds(start_time)
 
@@ -316,8 +318,11 @@ class DataprocAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkTableRegistr
         self,
         query: str,
         wait_for_completion: bool = True,
+        *,
+        select_database: bool = True,
     ) -> tuple[str, str]:
         client = self._get_job_client()
+        database_preamble = f'spark.sql("USE {self.database}")' if select_database else ""
 
         job_id = f"benchbox-{uuid.uuid4().hex[:12]}"
         results_path = f"{self.gcs_staging_dir}/results/{job_id}"
@@ -330,10 +335,11 @@ spark = SparkSession.builder \\
     .enableHiveSupport() \\
     .getOrCreate()
 
-spark.sql("USE {self.database}")
+{database_preamble}
 
 result = spark.sql("""{query}""")
-result.write.mode("overwrite").json("{results_path}")
+if result.columns:
+    result.write.mode("overwrite").json("{results_path}")
 
 spark.stop()
 '''

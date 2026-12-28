@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import runpy
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -337,29 +339,30 @@ def test_get_calculation_result_falls_back_to_stdout() -> None:
     mock_fetch.assert_called_once_with("s3://bucket/stdout/calc.txt")
 
 
-def test_get_calculation_result_returns_empty_on_exception() -> None:
+def test_get_calculation_result_propagates_permission_error() -> None:
     adapter = _adapter()
     client = MagicMock()
-    client.get_calculation_execution.side_effect = RuntimeError("boom")
+    client.get_calculation_execution.side_effect = PermissionError("metadata denied")
 
-    with patch.object(adapter, "_get_athena_client", return_value=client):
-        results = adapter._get_calculation_result("calc-1")
-
-    assert results == []
+    with (
+        patch.object(adapter, "_get_athena_client", return_value=client),
+        pytest.raises(PermissionError, match="metadata denied"),
+    ):
+        adapter._get_calculation_result("calc-1")
 
 
 def test_fetch_results_from_s3_parses_json_lines() -> None:
     adapter = _adapter()
     s3 = MagicMock()
-    s3.get_object.return_value = {"Body": MagicMock(read=lambda: b'{"a": 1}\n{"b": 2}\n')}
+    s3.get_object.return_value = {"Body": MagicMock(read=lambda: b'BENCHBOX_ROW {"a": 1}\nBENCHBOX_ROW {"b": 2}\n')}
 
     with patch.object(adapter, "_get_s3_client", return_value=s3):
         results = adapter._fetch_results_from_s3("s3://bucket/key/data.json")
 
-    assert len(results) == 2
+    assert results == [{"a": 1}, {"b": 2}]
 
 
-def test_fetch_results_from_s3_handles_plain_text() -> None:
+def test_fetch_results_from_s3_ignores_stdout_noise() -> None:
     adapter = _adapter()
     s3 = MagicMock()
     s3.get_object.return_value = {"Body": MagicMock(read=lambda: b"not json\n")}
@@ -367,18 +370,66 @@ def test_fetch_results_from_s3_handles_plain_text() -> None:
     with patch.object(adapter, "_get_s3_client", return_value=s3):
         results = adapter._fetch_results_from_s3("s3://bucket/key/data.txt")
 
-    assert results[0]["output"] == "not json"
+    assert results == []
 
 
-def test_fetch_results_from_s3_returns_empty_on_error() -> None:
+def test_fetch_results_from_s3_propagates_permission_error() -> None:
     adapter = _adapter()
     s3 = MagicMock()
-    s3.get_object.side_effect = RuntimeError("no such key")
+    s3.get_object.side_effect = PermissionError("stdout denied")
 
-    with patch.object(adapter, "_get_s3_client", return_value=s3):
-        results = adapter._fetch_results_from_s3("s3://bucket/key/missing.json")
+    with (
+        patch.object(adapter, "_get_s3_client", return_value=s3),
+        pytest.raises(PermissionError, match="stdout denied"),
+    ):
+        adapter._fetch_results_from_s3("s3://bucket/key/stdout")
 
-    assert results == []
+
+@pytest.mark.parametrize("case", ["rows", "ddl", "read-denied"])
+def test_execute_query_decodes_uploaded_calculation_stdout(case, capsys, tmp_path) -> None:
+    adapter = _adapter()
+    adapter._session_id = "sess-1"
+    athena = MagicMock()
+    s3 = MagicMock()
+    spark = MagicMock()
+    frame = spark.sql.return_value
+    frame.columns = [] if case == "ddl" else ["value"]
+    frame.toJSON.return_value.toLocalIterator.return_value = iter(['{"value":9007199254740992.17}'] * 101)
+    athena.get_calculation_execution_status.return_value = {"Status": {"State": "COMPLETED"}}
+    athena.get_calculation_execution.return_value = {
+        "Result": {"StdOutS3Uri": "s3://bucket/stdout", "ResultS3Uri": "s3://bucket/summary"}
+    }
+
+    def start_calculation(**kwargs):
+        script = tmp_path / "calculation.py"
+        script.write_text(kwargs["CodeBlock"], encoding="utf-8")
+        runpy.run_path(str(script), init_globals={"spark": spark})
+        return {"CalculationExecutionId": "calc-1", "State": "COMPLETED"}
+
+    def get_object(**kwargs):
+        assert kwargs["Key"] == "stdout"
+        if case == "read-denied":
+            raise PermissionError("stdout denied")
+        return {"Body": MagicMock(read=lambda: capsys.readouterr().out.encode())}
+
+    athena.start_calculation_execution.side_effect = start_calculation
+    s3.get_object.side_effect = get_object
+    query = "CREATE TABLE t (value DECIMAL(20,2))" if case == "ddl" else "SELECT value FROM t"
+    with (
+        patch.object(adapter, "_get_athena_client", return_value=athena),
+        patch.object(adapter, "_get_s3_client", return_value=s3),
+    ):
+        result = adapter.execute_query(None, query, "q1")
+
+    assert spark.sql.call_args.args == (query,)
+    if case == "read-denied":
+        assert result["status"] == "FAILED"
+        assert "stdout denied" in result["error"]
+    else:
+        assert result["status"] == "SUCCESS"
+        assert result["results"] == ([] if case == "ddl" else [{"value": Decimal("9007199254740992.17")}] * 101)
+    if case == "ddl":
+        frame.toJSON.assert_not_called()
 
 
 def test_load_data_returns_counted_rows_and_uploaded_uris(tmp_path) -> None:

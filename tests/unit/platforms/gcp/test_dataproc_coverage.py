@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import runpy
+import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -321,17 +323,38 @@ def test_delete_cluster_skips_when_not_created_by_us() -> None:
     client.delete_cluster.assert_not_called()
 
 
-def test_create_schema_submits_spark_sql_job() -> None:
+@pytest.mark.parametrize("state", ["DONE", "ERROR"])
+def test_create_schema_bootstraps_without_selecting_database(state: str, monkeypatch, tmp_path) -> None:
     adapter = _adapter()
+    adapter.database = "my_db"
+    client = MagicMock()
+    frame = MagicMock(columns=[])
+    spark = MagicMock()
+    spark.builder.appName.return_value = spark.builder
+    spark.builder.enableHiveSupport.return_value = spark.builder
+    spark.builder.getOrCreate.return_value = spark
+    spark.sql.return_value = frame
+    monkeypatch.setitem(sys.modules, "pyspark", SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "pyspark.sql", SimpleNamespace(SparkSession=spark))
+    client.submit_job_as_operation.return_value.result.return_value = SimpleNamespace(
+        status=SimpleNamespace(state=SimpleNamespace(name=state))
+    )
     with (
         patch.object(adapter, "_ensure_cluster_exists"),
-        patch.object(adapter, "_submit_spark_sql_job", return_value=("job-1", "DONE")) as mock_submit,
+        patch.object(adapter, "_get_job_client", return_value=client),
+        patch.object(adapter, "_upload_to_gcs") as upload,
     ):
-        adapter.database = "my_db"
-        adapter.create_schema(_benchmark(), None)
+        if state == "ERROR":
+            with pytest.raises(RuntimeError, match="database setup failed"):
+                adapter.create_schema(_benchmark(), None)
+        else:
+            adapter.create_schema(_benchmark(), None)
 
-    mock_submit.assert_called_once()
-    assert "my_db" in mock_submit.call_args[0][0]
+    script = tmp_path / "driver.py"
+    script.write_text(upload.call_args.args[1], encoding="utf-8")
+    runpy.run_path(str(script))
+    spark.sql.assert_called_once_with("CREATE DATABASE IF NOT EXISTS my_db")
+    frame.write.mode.assert_not_called()
 
 
 def test_submit_spark_sql_job_with_wait() -> None:

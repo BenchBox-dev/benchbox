@@ -120,13 +120,16 @@ def test_marker_save_failure_does_not_print_metadata_saved(postgres_adapter, con
     class MarkerFailureManager(FakeMetadataManager):
         marker_save_failed = True
 
+        def save_unified_tunings(self, config):
+            return False
+
     monkeypatch.setattr("benchbox.core.tuning.metadata.TuningMetadataManager", MarkerFailureManager)
 
     run_fresh_setup(adapter, config, tmp_path)
 
     lines = printed(console)
     assert not any("✅ Tuning metadata saved" in line for line in lines)
-    assert any("saved without section markers" in line for line in lines)
+    assert any("cannot be reused" in line for line in lines)
 
 
 def test_successful_metadata_save_still_prints_saved(postgres_adapter, console, monkeypatch, tmp_path):
@@ -154,6 +157,9 @@ def test_marker_flag_resets_between_saves(postgres_adapter, monkeypatch):
 
     class MarkerFailureManager(FakeMetadataManager):
         marker_save_failed = True
+
+        def save_unified_tunings(self, config):
+            return False
 
     monkeypatch.setattr("benchbox.core.tuning.metadata.TuningMetadataManager", MarkerFailureManager)
     adapter.save_tuning_metadata(Mock())

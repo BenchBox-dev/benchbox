@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 import re
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
+import duckdb
 import pytest
 
 import benchbox.platforms.questdb as questdb_module
 from benchbox import TPCH
+from benchbox.core.tuning.interface import UnifiedTuningConfiguration
 from benchbox.platforms.questdb import QuestDBAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -54,7 +57,7 @@ class _Database:
 
 @pytest.fixture(autouse=True)
 def _driver(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(questdb_module, "psycopg", MagicMock(__version__="3.1.0"))
+    monkeypatch.setattr(questdb_module, "psycopg", SimpleNamespace(__version__="3.1.0", Error=RuntimeError))
 
 
 @pytest.fixture()
@@ -79,7 +82,7 @@ def test_managed_questdb_reuse_checks_tuning_evidence(monkeypatch, metadata_stat
     statements = []
     interrupted = metadata_state == "interrupted"
 
-    def connect(**params):
+    def connect():
         connection = MagicMock()
         cursor = connection.cursor.return_value
         cursor.__enter__.return_value = cursor
@@ -119,7 +122,7 @@ def test_managed_questdb_reuse_checks_tuning_evidence(monkeypatch, metadata_stat
         cursor.execute.side_effect = execute
         return connection
 
-    monkeypatch.setattr(questdb_module.psycopg, "connect", connect)
+    monkeypatch.setattr(adapter, "_open_connection", connect)
 
     if error:
         with pytest.raises(RuntimeError, match=f"Refusing to reuse the managed database: .*{error}"):
@@ -132,6 +135,103 @@ def test_managed_questdb_reuse_checks_tuning_evidence(monkeypatch, metadata_stat
     assert statements.count('SELECT 1 FROM "orders" LIMIT 1') == 1
     assert len(connections) == 2
     assert all(connection.close.call_count == 1 for connection in connections)
+
+
+class _ManagedConnection:
+    def __init__(self, database):
+        self.database = database
+        self.fail_on = None
+
+    def close(self):
+        pass
+
+    def commit(self):
+        pass
+
+    def cursor(self):
+        cursor = MagicMock()
+        cursor.__enter__.return_value = cursor
+
+        def execute(sql, params=None):
+            if self.fail_on and self.fail_on in sql:
+                raise OSError("interrupted replacement")
+            if sql == "SELECT table_name FROM tables()":
+                sql = "SELECT table_name FROM duckdb_tables()"
+            if params is not None:
+                sql = sql.replace("%s", "?")
+            cursor.fetchall.return_value = self.database.execute(sql, params).fetchall()
+            cursor.fetchone.return_value = next(iter(cursor.fetchall.return_value), None)
+
+        cursor.execute.side_effect = execute
+        return cursor
+
+
+@pytest.mark.parametrize("with_unrelated", [False, True])
+def test_managed_reload_invalidates_previous_tuning(monkeypatch, with_unrelated):
+    with closing(duckdb.connect()) as database:
+        connection = _ManagedConnection(database)
+
+        def adapter(tuned, *, force=False, table="orders", with_primary_key=False):
+            result = QuestDBAdapter(force_recreate=force)
+            result.benchmark_instance = SimpleNamespace(tables={table: None})
+            result.tuning_enabled = tuned
+            result.unified_tuning_configuration = UnifiedTuningConfiguration()
+            result.unified_tuning_configuration.primary_keys.enabled = with_primary_key
+            monkeypatch.setattr(result, "_open_connection", lambda: connection)
+            monkeypatch.setattr(result, "_check_load_source", lambda _benchmark: None)
+            monkeypatch.setattr(
+                result, "_create_schema_with_tuning", lambda *_args, **_kw: f"CREATE TABLE {table} (id INT)"
+            )
+            return result
+
+        def load(result, table="orders", *, complete=True):
+            result.handle_existing_database()
+            assert not result.database_was_reused
+            result.write_database_marker(connection)
+            if result.tuning_enabled:
+                result._prepare_tuned_schema(result.benchmark_instance, connection)
+            result.create_schema(result.benchmark_instance, connection)
+            database.execute(f"INSERT INTO {table} VALUES (1)")
+            if result.tuning_enabled and complete:
+                assert result.save_tuning_metadata(connection)
+
+        def check(tuned, table="orders", *, with_primary_key=False):
+            result = adapter(tuned, table=table, with_primary_key=with_primary_key)
+            result.handle_existing_database()
+            return result.database_was_reused
+
+        load(adapter(True, force=True))
+        assert check(True)
+        if with_unrelated:
+            load(adapter(True, force=True, table="invoices"), "invoices")
+
+        load(adapter(False, force=True))
+        assert check(False)
+        with pytest.raises(RuntimeError, match="Refusing to reuse"):
+            check(True)
+
+        load(adapter(True, force=True, with_primary_key=True))
+        assert check(True, with_primary_key=True)
+        with pytest.raises(RuntimeError, match="Refusing to reuse"):
+            check(True)
+        if with_unrelated:
+            assert check(True, "invoices")
+            assert database.execute("SELECT * FROM invoices").fetchall() == [(1,)]
+
+        connection.fail_on = "TRUNCATE TABLE" if not with_unrelated else "UPDATE benchbox_tuning_metadata"
+        with pytest.raises(OSError, match="interrupted replacement"):
+            load(adapter(False, force=True))
+        connection.fail_on = None
+        assert not check(True)
+        assert not check(False)
+
+        load(adapter(True, force=True), complete=False)
+        with pytest.raises(RuntimeError, match="Refusing to reuse"):
+            check(True)
+        with pytest.raises(RuntimeError, match="Refusing to reuse"):
+            check(False)
+        if with_unrelated:
+            assert check(True, "invoices")
 
 
 def test_direct_schema_creation_keeps_a_users_unmarked_tables(tpch: TPCH) -> None:

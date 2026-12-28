@@ -161,16 +161,43 @@ def test_column_save_replaces_unified_settings(
     assert not manager.validate_unified_tunings(original).is_valid
 
 
+@pytest.mark.parametrize("remaining", ["legacy", "completed", "pair"])
 def test_lone_completed_fingerprint_is_not_settings_evidence(
-    manager: TuningMetadataManager, connection: sqlite3.Connection
+    manager: TuningMetadataManager, connection: sqlite3.Connection, remaining: str
 ) -> None:
     connection.set_authorizer(None)
     settings = UnifiedTuningConfiguration()
     assert manager.save_unified_tunings(settings)
-    connection.execute(
-        "DELETE FROM benchbox_tuning_metadata WHERE tuning_type <> 'tuned_table' OR configuration_hash = 'tuned'"
-    )
+    connection.execute("DELETE FROM benchbox_tuning_metadata WHERE tuning_type <> 'tuned_table'")
+    if remaining != "pair":
+        connection.execute("DELETE FROM benchbox_tuning_metadata WHERE configuration_hash = 'tuned'")
+    if remaining == "legacy":
+        connection.execute("UPDATE benchbox_tuning_metadata SET column_order = 0")
     assert not manager.validate_unified_tunings(settings).is_valid
+
+
+def test_managed_query_mapping_rows_preserve_tuning_and_layout(connection: sqlite3.Connection) -> None:
+    def execute_query(_connection, sql, _query_id):
+        cursor = connection.execute(sql)
+        fields = [field[0] for field in cursor.description or ()]
+        rows = [dict(zip(reversed(fields), reversed(row), strict=True)) for row in cursor]
+        return {"status": "SUCCESS", "results": rows}
+
+    adapter = SimpleNamespace(
+        platform_name="sqlite",
+        execute_query=execute_query,
+        _current_benchmark=lambda: SimpleNamespace(get_schema=lambda: {"orders": {}}),
+    )
+    manager = TuningMetadataManager(adapter, connection={"session_id": "s"})
+    settings = _sorted_settings("orders", "price")
+    assert manager.write_tuned_run_marker()
+    assert not manager.validate_unified_tunings(settings).is_valid
+    assert manager.save_unified_tunings(settings)
+    assert manager.validate_unified_tunings(settings).is_valid
+    assert not manager.validate_unified_tunings(_sorted_settings("orders", "id")).is_valid
+    assert manager.write_load_layout("sorted")
+    assert manager.loaded_layouts() == {"sorted"}
+    assert manager.get_metadata_summary()["unique_tables"] == 2
 
 
 @pytest.mark.parametrize("backdated", [False, True])

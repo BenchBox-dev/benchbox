@@ -9,6 +9,7 @@ import logging
 import time
 import uuid
 from collections.abc import Mapping, Sequence
+from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -565,12 +566,9 @@ spark.sql(f"USE {database}")
 result_df = spark.sql(query)
 
 # Write results to S3 as JSON
-output_path = args['output_path'] + args['JOB_RUN_ID'] + "/"
-result_df.write.mode("overwrite").json(output_path)
-
-# Also write row count for validation
-row_count = result_df.count()
-glueContext.get_logger().info(f"Query returned {row_count} rows")
+if result_df.columns:
+    output_path = args['output_path'] + args['JOB_RUN_ID'] + "/"
+    result_df.write.mode("overwrite").json(output_path)
 
 job.commit()
 """
@@ -648,7 +646,7 @@ job.commit()
 
                 for line in content.strip().split("\n"):
                     if line:
-                        results.append(json.loads(line))
+                        results.append(json.loads(line, parse_float=Decimal))
 
         return results
 

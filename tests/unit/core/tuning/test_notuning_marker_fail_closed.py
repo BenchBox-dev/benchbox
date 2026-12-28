@@ -208,6 +208,24 @@ def test_external_tuned_path_writes_marker_first(tmp_path):
     assert rows[0] == 1
 
 
+def test_completed_external_load_can_register_again_but_cannot_certify_native_tables(tmp_path):
+    db = _db_path(tmp_path)
+    settings = _column_tuned_config()
+    tuned = _tuned_adapter(db, settings)
+    tuned.table_mode = "external"
+    tuned.supports_external_tables = True
+    tuned.create_external_tables = lambda benchmark, connection, data_dir: ({"orders": 5}, 0.0, None)
+    conn = tuned.create_connection()
+    try:
+        for _ in range(2):
+            *_, saved = tuned._setup_fresh_database_phases(_fresh_benchmark(tmp_path), conn, settings)
+            assert saved
+    finally:
+        tuned.close_connection(conn)
+    assert not _tuned_adapter(db, settings)._validate_database_tunings(database_path=db).is_valid
+    assert not _notuning_adapter(db)._validate_database_tunings(database_path=db).is_valid
+
+
 def test_external_tuned_path_marker_failure_blocks_run(tmp_path):
     db = _db_path(tmp_path)
     tuned = _tuned_adapter(db, _column_tuned_config())
@@ -244,7 +262,7 @@ def test_constraints_only_config_refused_when_section_markers_swallowed(tmp_path
             return False
 
         monkeypatch.setattr(TuningMetadataManager, "_save_section_markers", _fail_section_markers)
-        assert tuned.save_tuning_metadata(conn) is True
+        assert tuned.save_tuning_metadata(conn) is False
     finally:
         tuned.close_connection(conn)
 

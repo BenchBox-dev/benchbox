@@ -285,6 +285,7 @@ class TestEnsureJobExists:
 
         with (
             patch.object(adapter, "_get_glue_client", return_value=mock_glue),
+            patch.object(adapter, "_get_s3_client", return_value=MagicMock()),
         ):
             job_name = adapter._ensure_job_exists()
 

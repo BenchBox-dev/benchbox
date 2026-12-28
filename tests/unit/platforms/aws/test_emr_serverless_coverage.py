@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import ast
 import json
+import runpy
+import sys
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -70,7 +73,7 @@ class TestEMRServerlessCoverage:
         adapter.spark_submit_parameters = "--conf a=b"
         adapter._spark_config = {"spark.sql.shuffle.partitions": "8"}
 
-        job_id = adapter._submit_job_run("SELECT 1")
+        job_id, _ = adapter._submit_job_run("SELECT 1")
 
         assert job_id == "job-1"
         assert s3_client.put_object.called
@@ -110,13 +113,73 @@ class TestEMRServerlessCoverage:
         s3_client.get_object.return_value = {"Body": MagicMock(read=lambda: b'{"a":1}\n{"a":2}\n')}
         adapter._s3_client = s3_client
 
-        rows = adapter._retrieve_results("job-1")
+        rows = adapter._retrieve_results("prefix/results/job-1/")
         assert rows == [{"a": 1}, {"a": 2}]
+
+    @pytest.mark.parametrize("case", ["rows", "ddl", "write-denied", "read-denied"])
+    def test_execute_query_uses_submitted_script_results(self, adapter, monkeypatch, tmp_path, case):
+        s3 = MagicMock()
+        emr = MagicMock()
+        adapter._s3_client = s3
+        adapter._emr_serverless_client = emr
+        emr.start_job_run.return_value = {"jobRunId": "service-job-id"}
+        spark = MagicMock()
+        spark.builder.appName.return_value = spark.builder
+        spark.builder.enableHiveSupport.return_value = spark.builder
+        spark.builder.config.return_value = spark.builder
+        spark.builder.getOrCreate.return_value = spark
+        frame = spark.sql.return_value
+        frame.columns = [] if case == "ddl" else ["value"]
+        frame.write.mode.return_value = frame.write
+        monkeypatch.setitem(sys.modules, "pyspark", SimpleNamespace())
+        monkeypatch.setitem(sys.modules, "pyspark.sql", SimpleNamespace(SparkSession=spark))
+        objects = {}
+
+        def write_rows(uri):
+            if case == "write-denied":
+                raise PermissionError("write denied")
+            objects[uri.removeprefix(f"s3://{adapter.s3_bucket}/") + "part.json"] = b'{"value":7}\n'
+
+        def complete_job(**kwargs):
+            assert kwargs["jobRunId"] == "service-job-id"
+            script = tmp_path / "driver.py"
+            script.write_bytes(s3.put_object.call_args.kwargs["Body"])
+            try:
+                runpy.run_path(str(script))
+            except PermissionError as exc:
+                return {"jobRun": {"state": "FAILED", "stateDetails": str(exc)}}
+            return {"jobRun": {"state": "SUCCESS"}}
+
+        frame.write.json.side_effect = write_rows
+        emr.get_job_run.side_effect = complete_job
+        s3.list_objects_v2.side_effect = lambda **kw: {
+            "Contents": [{"Key": key} for key in objects if key.startswith(kw["Prefix"])]
+        }
+
+        def get_object(**kwargs):
+            if case == "read-denied":
+                raise PermissionError("read denied")
+            return {"Body": MagicMock(read=lambda: objects[kwargs["Key"]])}
+
+        s3.get_object.side_effect = get_object
+        query = "CREATE TABLE t (value INT)" if case == "ddl" else "SELECT 7 AS value"
+        with patch.object(adapter, "_ensure_application_started"):
+            result = adapter.execute_query(None, query, "q1")
+
+        assert spark.sql.call_args.args == (query,)
+        if case.endswith("denied"):
+            assert result["status"] == "FAILED"
+            assert case.replace("-", " ") in result["error"]
+        else:
+            assert result["status"] == "SUCCESS"
+            assert result["results"] == ([] if case == "ddl" else [{"value": 7}])
+        if case == "ddl":
+            frame.write.mode.assert_not_called()
 
     def test_execute_query_updates_metrics(self, adapter):
         with (
             patch.object(adapter, "_ensure_application_started"),
-            patch.object(adapter, "_submit_job_run", return_value="job-2"),
+            patch.object(adapter, "_submit_job_run", return_value=("job-2", "results/run/")),
             patch.object(
                 adapter, "_wait_for_job_run", return_value=("SUCCESS", {"vCPUHour": 0.5, "memoryGBHour": 0.25})
             ),

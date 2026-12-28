@@ -18,12 +18,15 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
         ("native", "missing"),
         ("native", "complete"),
         ("loader", "interrupted"),
+        ("loader", "missing"),
         ("loader", "complete"),
         ("hook", "interrupted"),
         ("hook", "complete"),
         ("materialize", "interrupted"),
         ("materialize", "complete"),
         ("external", "interrupted"),
+        ("external", "missing"),
+        ("external", "complete"),
     ],
 )
 def test_tuning_snapshot_follows_successful_load(mode, outcome, tmp_path, monkeypatch):
@@ -79,15 +82,16 @@ def test_tuning_snapshot_follows_successful_load(mode, outcome, tmp_path, monkey
         manager = TuningMetadataManager(adapter, connection=connection)
         if outcome == "complete":
             _, _, duration, _, phase, saved = adapter._setup_fresh_database_phases(benchmark, connection, config)
-            skipped = mode != "native"
+            skipped = mode not in {"native", "external"}
             assert saved
             assert (duration, phase.status, adapter._last_per_table_timings) == (
                 (0.0, "SKIPPED", {}) if skipped else (0.5, "SUCCESS", timings)
             )
             assert manager.validate_unified_tunings(config).is_valid
-            load_report = (
-                "Benchmark uses schema only; skipping data loading" if skipped else "✅ Data loading completed in 0.50s"
-            )
+            load_report = {
+                "native": "✅ Data loading completed in 0.50s",
+                "external": "✅ External tables created in 0.50s",
+            }.get(mode, "Benchmark uses schema only; skipping data loading")
             assert messages.count(load_report) == 1
             assert messages.count("Saving tuning metadata...") == 1
             assert messages.count("✅ Tuning metadata saved") == 1

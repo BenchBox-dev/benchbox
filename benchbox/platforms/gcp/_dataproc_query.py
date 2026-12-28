@@ -10,9 +10,11 @@ def main() -> None:
 
     database_query, query, results_path = sys.argv[1:]
     spark = SparkSession.builder.appName("BenchBox Query").enableHiveSupport().getOrCreate()
-    spark.sql(database_query)
+    if database_query:
+        spark.sql(database_query)
     result = spark.sql(query)
-    result.write.mode("overwrite").json(results_path)
+    if result.columns:
+        result.write.mode("overwrite").json(results_path)
     spark.stop()
 
 

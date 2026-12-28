@@ -798,7 +798,7 @@ def test_get_metadata_summary_formats_query_result(monkeypatch):
     monkeypatch.setattr(
         manager,
         "_fetch_one",
-        lambda _conn, _sql: (10, 2, 3, 1, datetime(2026, 1, 1), datetime(2026, 2, 1)),
+        lambda _conn, _sql, _columns: (10, 2, 3, 1, datetime(2026, 1, 1), datetime(2026, 2, 1)),
     )
 
     summary = manager.get_metadata_summary()
@@ -866,13 +866,13 @@ def test_load_tunings_paths(monkeypatch):
     assert manager.load_tunings() is None
 
     monkeypatch.setattr(manager, "_table_exists_check", lambda: True)
-    monkeypatch.setattr(manager, "_fetch_all", lambda _conn, _sql: [])
+    monkeypatch.setattr(manager, "_fetch_all", lambda _conn, _sql, _columns: [])
     assert manager.load_tunings() is None
 
     rows = [
         ("orders", TuningType.SORTING.value, "o_orderkey", 1, "h", datetime.now(), "duckdb"),
     ]
-    monkeypatch.setattr(manager, "_fetch_all", lambda _conn, _sql: rows)
+    monkeypatch.setattr(manager, "_fetch_all", lambda _conn, _sql, _columns: rows)
     loaded = manager.load_tunings("tpch")
     assert loaded is not None
     assert loaded.get_table_tuning("orders") is not None
@@ -896,7 +896,7 @@ def test_validate_tunings_reports_missing_and_success(monkeypatch):
 def test_get_metadata_summary_handles_no_data_and_errors(monkeypatch):
     manager = TuningMetadataManager(_Adapter("duckdb"))
     monkeypatch.setattr(manager, "_table_exists_check", lambda: True)
-    monkeypatch.setattr(manager, "_fetch_one", lambda _conn, _sql: None)
+    monkeypatch.setattr(manager, "_fetch_one", lambda _conn, _sql, _columns: None)
     assert manager.get_metadata_summary() == {"table_exists": True, "no_data": True}
 
     monkeypatch.setattr(manager, "_table_exists_check", lambda: (_ for _ in ()).throw(RuntimeError("boom")))
@@ -1152,7 +1152,7 @@ def test_marker_write_failure_is_nonfatal_but_observable(monkeypatch):
         lambda _records: (_ for _ in ()).throw(RuntimeError("marker write failed")),
     )
 
-    assert manager.save_unified_tunings(UnifiedTuningConfiguration()) is True
+    assert manager.save_unified_tunings(UnifiedTuningConfiguration()) is False
     assert manager.marker_save_failed is True
 
 

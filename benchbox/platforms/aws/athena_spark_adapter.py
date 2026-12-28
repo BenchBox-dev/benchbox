@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -328,7 +329,9 @@ class AthenaSparkAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExternalT
             execution_code = f"""
 spark.sql("USE {self.database}")
 result = spark.sql({code_literal})
-result.show(100, truncate=False)
+if result.columns:
+    for row in result.toJSON().toLocalIterator():
+        print("BENCHBOX_ROW " + row)
 """
         else:
             execution_code = code
@@ -369,26 +372,10 @@ result.show(100, truncate=False)
         raise RuntimeError(f"Calculation timed out after {timeout}s")
 
     def _get_calculation_result(self, calculation_id: str) -> list[dict[str, Any]]:
-        client = self._get_athena_client()
-
-        try:
-            response = client.get_calculation_execution(CalculationExecutionId=calculation_id)
-
-            result = response.get("Result", {})
-            result_s3_uri = result.get("ResultS3Uri")
-
-            if result_s3_uri:
-                return self._fetch_results_from_s3(result_s3_uri)
-
-            stdout = result.get("StdOutS3Uri")
-            if stdout:
-                return self._fetch_results_from_s3(stdout)
-
-            return []
-
-        except Exception as e:
-            logger.warning(f"Could not get calculation results: {e}")
-            return []
+        response = self._get_athena_client().get_calculation_execution(CalculationExecutionId=calculation_id)
+        result = response.get("Result", {})
+        result_uri = result.get("StdOutS3Uri") or result.get("ResultS3Uri")
+        return self._fetch_results_from_s3(result_uri) if result_uri else []
 
     def _fetch_results_from_s3(self, s3_uri: str) -> list[dict[str, Any]]:
         s3_client = self._get_s3_client()
@@ -397,22 +384,14 @@ result.show(100, truncate=False)
             s3_uri = s3_uri[5:]
         bucket, key = s3_uri.split("/", 1)
 
-        try:
-            response = s3_client.get_object(Bucket=bucket, Key=key)
-            content = response["Body"].read().decode("utf-8")
-
-            results = []
-            for line in content.strip().split("\n"):
-                if line:
-                    try:
-                        results.append(json.loads(line))
-                    except json.JSONDecodeError:
-                        results.append({"output": line})
-            return results
-
-        except Exception as e:
-            logger.debug(f"Could not fetch results from {s3_uri}: {e}")
-            return []
+        response = s3_client.get_object(Bucket=bucket, Key=key)
+        content = response["Body"].read().decode("utf-8")
+        prefix = "BENCHBOX_ROW "
+        return [
+            json.loads(line[len(prefix) :], parse_float=Decimal)
+            for line in content.splitlines()
+            if line.startswith(prefix)
+        ]
 
     def load_data(
         self,

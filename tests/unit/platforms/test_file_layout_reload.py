@@ -156,6 +156,7 @@ class _Target:
         adapter.benchmark = adapter.benchmark_instance = benchmark
         adapter.stores_load_layout = stores
         if schema_only:
+            benchmark.SKIP_DATA_LOADING = True
             adapter._benchmark_schema_loader = lambda benchmark: lambda connection: {}
 
         def create_schema(benchmark: Any, connection: Any) -> float:

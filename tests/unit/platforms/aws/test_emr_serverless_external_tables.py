@@ -50,7 +50,7 @@ class TestRunSparkDdl:
     def test_submits_and_waits(self, adapter):
         with (
             patch.object(adapter, "_ensure_application_started") as ensure,
-            patch.object(adapter, "_submit_job_run", return_value="job-1") as submit,
+            patch.object(adapter, "_submit_job_run", return_value=("job-1", "results/run/")) as submit,
             patch.object(adapter, "_wait_for_job_run", return_value=("SUCCESS", {})) as wait,
         ):
             adapter._run_spark_ddl("DROP TABLE benchbox.lineitem")
@@ -62,7 +62,7 @@ class TestRunSparkDdl:
     def test_wait_failure_propagates(self, adapter):
         with (
             patch.object(adapter, "_ensure_application_started"),
-            patch.object(adapter, "_submit_job_run", return_value="job-1"),
+            patch.object(adapter, "_submit_job_run", return_value=("job-1", "results/run/")),
             patch.object(adapter, "_wait_for_job_run", side_effect=RuntimeError("FAILED")),
         ):
             with pytest.raises(RuntimeError, match="FAILED"):
@@ -85,7 +85,7 @@ class TestCreateExternalTables:
 
         with (
             patch.object(adapter, "_ensure_application_started"),
-            patch.object(adapter, "_submit_job_run", return_value="job-1"),
+            patch.object(adapter, "_submit_job_run", return_value=("job-1", "results/run/")),
             patch.object(adapter, "_wait_for_job_run", return_value=("SUCCESS", {})),
             patch.object(adapter, "create_schema", return_value=0.0),
             patch.object(adapter, "execute_query", side_effect=_execute),

@@ -528,10 +528,13 @@ class ConnectionLifecycleMixin:
     def _tables_of_this_benchmark(self, existing: set[str]) -> set[str]:
         return (existing - BOOKKEEPING_TABLES) & (created_table_names(self._current_benchmark()) or existing)
 
-    def _clear_tuning_records_statements(self, qualified_name: str, existing: set[str]) -> list[str]:
+    def _clear_tuning_records_statements(
+        self, qualified_name: str, existing: set[str], *, reset_tables: set[str] | None = None
+    ) -> list[str]:
         from benchbox.core.tuning.metadata import TuningMetadataManager
 
-        reset_tables = self._tables_to_reset()
+        if reset_tables is None:
+            reset_tables = self._tables_to_reset()
         if kept_tables := existing - BOOKKEEPING_TABLES - reset_tables:
             return TuningMetadataManager(self).forget_tunings_statements(qualified_name, reset_tables, kept_tables)
         return [f"TRUNCATE TABLE {qualified_name}"]

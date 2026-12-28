@@ -700,12 +700,12 @@ class TestAdapterValidationGaps:
                 pass
 
             def save_unified_tunings(self, config):
-                return True
+                return False
 
         monkeypatch.setattr("benchbox.core.tuning.metadata.TuningMetadataManager", FakeMetadataManager)
 
-        assert adapter.save_tuning_metadata(Mock()) is True
-        assert any("section markers were not saved" in warning for warning in adapter._drift_validation_result.warnings)
+        assert adapter.save_tuning_metadata(Mock()) is False
+        assert any("cannot be reused" in warning for warning in adapter._drift_validation_result.warnings)
 
     def test_validate_row_counts_success(self, adapter, monkeypatch):
         class FakeValidator:

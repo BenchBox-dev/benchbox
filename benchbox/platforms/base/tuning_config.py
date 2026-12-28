@@ -188,9 +188,7 @@ class TuningConfigMixin:
                 from benchbox.core.tuning.metadata import MetadataValidationResult
 
                 marker_result = MetadataValidationResult()
-                marker_result.add_warning(
-                    "Tuning metadata section markers were not saved; future drift checks will report reduced coverage"
-                )
+                marker_result.add_warning("Tuning metadata is incomplete; the database cannot be reused")
                 self._drift_validation_result = marker_result
             return saved
 

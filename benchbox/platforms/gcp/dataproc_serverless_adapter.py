@@ -191,7 +191,9 @@ class DataprocServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkEx
         database = self.database
 
         create_db_query = f"CREATE DATABASE IF NOT EXISTS {database}"
-        self._submit_spark_sql_batch(create_db_query, wait_for_completion=True)
+        _, state = self._submit_spark_sql_batch(create_db_query, select_database=False)
+        if state not in DataprocBatchState.SUCCESS_STATES:
+            raise RuntimeError(f"Dataproc Serverless database setup failed with state: {state}")
         logger.info(f"Database '{database}' created or already exists")
         return elapsed_seconds(start_time)
 
@@ -199,8 +201,11 @@ class DataprocServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkEx
         self,
         query: str,
         wait_for_completion: bool = True,
+        *,
+        select_database: bool = True,
     ) -> tuple[str, str]:
         client = self._get_batch_client()
+        database_preamble = f"USE {self.database}" if select_database else ""
 
         batch_id = f"benchbox-{uuid.uuid4().hex[:12]}"
         results_path = f"{self.gcs_staging_dir}/results/{batch_id}"
@@ -213,7 +218,7 @@ class DataprocServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkEx
         batch = {
             "pyspark_batch": {
                 "main_python_file_uri": script_path,
-                "args": [_script_argument(f"USE {self.database}"), query, _script_argument(results_path)],
+                "args": [_script_argument(database_preamble), query, _script_argument(results_path)],
             },
             "runtime_config": {
                 "version": self.runtime_version,

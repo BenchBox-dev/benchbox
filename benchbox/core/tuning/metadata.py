@@ -6,7 +6,7 @@ import hashlib
 import json
 import logging
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -21,6 +21,7 @@ from .interface import BenchmarkTunings, TableTuning, TuningColumn, TuningType, 
 logger = logging.getLogger(__name__)
 
 NO_TUNING_METADATA_ERROR = "No tuning metadata found in database"
+_TABLE_STATE_COLUMNS = ("column_name", "column_order", "configuration_hash")
 
 _COLUMN_TUNING_TYPE_VALUES = frozenset(
     {
@@ -422,7 +423,7 @@ class TuningMetadataManager:
             return True
         except Exception as e:
             self.marker_save_failed = True
-            self.logger.warning(f"Failed to save tuning section markers (non-fatal): {e}")
+            self.logger.warning(f"Failed to complete tuning metadata; database reuse is unsafe: {e}")
             return False
 
     def write_tuned_run_marker(self) -> bool:
@@ -494,6 +495,8 @@ class TuningMetadataManager:
         sections = self._build_section_marker_records(unified_config, self._platform_key(), datetime.now())
         settings = {record.tuning_type: record.configuration_hash for record in sections}
         settings["tables"] = self._as_benchmark_tunings(unified_config).get_configuration_hash()
+        if getattr(self.platform_adapter, "table_mode", None) == "external":
+            settings["table_mode"] = "external"
         return self._hash_section(settings)
 
     def _tuned_table_states(self) -> dict[str, tuple[int, str]]:
@@ -503,7 +506,7 @@ class TuningMetadataManager:
             f"AND tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}'"
         )
         with self._managed_connection() as conn:
-            return self._latest_tuned_states(self._fetch_all(conn, query_sql))
+            return self._latest_tuned_states(self._fetch_all(conn, query_sql, _TABLE_STATE_COLUMNS))
 
     def _latest_tuned_states(self, rows: Iterable[tuple[str, int, str]]) -> dict[str, tuple[int, str]]:
         latest: dict[str, tuple[int, list[str]]] = {}
@@ -653,9 +656,15 @@ class TuningMetadataManager:
             f"WHERE tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' AND column_order > 0 "
             f"AND column_name NOT IN ({reset}, '{self._UNSCOPED_TUNED_RUN}')"
         )
+        retire = (
+            f"UPDATE {qualified_name} SET table_name = '{self._REFRESH_STATE_TABLE}', tuning_type = 'discarded'"
+            if self._platform_key() == "questdb"
+            else f"DELETE FROM {qualified_name}"
+        )
         forget = (
-            f"DELETE FROM {qualified_name} WHERE NOT ("
-            f"(tuning_type IN ('{self._TUNING_TYPE_REFRESH_STATE}', '{self._TUNING_TYPE_TUNED_TABLE}') "
+            f"{retire} WHERE NOT ("
+            f"(tuning_type IN ('{self._TUNING_TYPE_REFRESH_STATE}', '{self._TUNING_TYPE_TUNED_TABLE}', "
+            f"'{self._TUNING_TYPE_LOAD_LAYOUT}') "
             f"AND column_name NOT IN ({reset})) OR "
             f"CASE WHEN table_name = '{self._SECTION_MARKER_TABLE}' "
             f"AND (column_order < 0 OR tuning_type = '{self._TUNING_TYPE_RUN_KIND}') THEN 'g:' || ABS(column_order) "
@@ -719,7 +728,7 @@ class TuningMetadataManager:
         )
         records: dict[str, tuple[int, str]] = {}
         with self._managed_connection() as conn:
-            for row in self._fetch_all(conn, query_sql):
+            for row in self._fetch_all(conn, query_sql, _TABLE_STATE_COLUMNS):
                 table, sequence, layout = str(row[0]).lower(), int(row[1]), str(row[2])
                 if table not in records or sequence > records[table][0]:
                     records[table] = (sequence, layout)
@@ -744,7 +753,7 @@ class TuningMetadataManager:
         if not self._table_exists_check():
             return {}
 
-        generation, _ = self._applicable_tuned_state(self._tuned_table_states())
+        generation, settings = self._applicable_tuned_state(self._tuned_table_states())
         section_order = (
             f"(column_order = {-generation} OR "
             f"(column_order = {generation} AND tuning_type = '{self._TUNING_TYPE_RUN_KIND}'))"
@@ -758,7 +767,9 @@ class TuningMetadataManager:
         AND tuning_type <> '{self._TUNING_TYPE_TUNED_TABLE}'
         """
         with self._managed_connection() as conn:
-            rows = self._fetch_all(conn, query_sql)
+            rows = self._fetch_all(
+                conn, query_sql, ("tuning_type", "configuration_hash", "column_order", "column_name")
+            )
 
         markers = {}
         writers = set()
@@ -773,7 +784,7 @@ class TuningMetadataManager:
                 raise ValueError("Conflicting tuning metadata section markers; database reuse is unsafe")
         if generation and len(writers) != 1:
             raise ValueError("Unmatched tuning attempt; database reuse is unsafe")
-        if generation and not {
+        if (generation or settings != self._TUNED_RUN_VALUE) and not {
             self._TUNING_TYPE_RUN_KIND,
             self._TUNING_TYPE_SCHEMA_VERSION,
             self._TUNING_TYPE_CONSTRAINTS_HASH,
@@ -971,7 +982,7 @@ class TuningMetadataManager:
     def save_tunings(self, benchmark_tunings: BenchmarkTunings) -> bool:
         if not isinstance(benchmark_tunings, BenchmarkTunings):
             return False
-        return self.save_unified_tunings(self._as_unified_tunings(benchmark_tunings)) and not self.marker_save_failed
+        return self.save_unified_tunings(self._as_unified_tunings(benchmark_tunings))
 
     def _save_column_tunings(self, benchmark_tunings: BenchmarkTunings, config_hash: str) -> None:
         platform = self._platform_key()
@@ -1016,8 +1027,7 @@ class TuningMetadataManager:
             elif not self._owns_tuning_attempt(attempt):
                 return False
             self._save_column_tunings(self._as_benchmark_tunings(unified_config), f"g:{attempt[0]}")
-            self._save_section_markers(unified_config, attempt)
-            return True
+            return self._save_section_markers(unified_config, attempt)
         except Exception as e:
             self.logger.error(f"Failed to save unified tunings: {e}")
             return False
@@ -1129,7 +1139,19 @@ class TuningMetadataManager:
             """
 
             with self._managed_connection() as conn:
-                results = self._fetch_all(conn, query_sql)
+                results = self._fetch_all(
+                    conn,
+                    query_sql,
+                    (
+                        "table_name",
+                        "tuning_type",
+                        "column_name",
+                        "column_order",
+                        "configuration_hash",
+                        "created_at",
+                        "platform",
+                    ),
+                )
             if not results:
                 return None
 
@@ -1352,7 +1374,18 @@ class TuningMetadataManager:
             """
 
             with self._managed_connection() as conn:
-                result = self._fetch_one(conn, summary_sql)
+                result = self._fetch_one(
+                    conn,
+                    summary_sql,
+                    (
+                        "total_records",
+                        "unique_tables",
+                        "unique_tuning_types",
+                        "unique_platforms",
+                        "oldest_record",
+                        "newest_record",
+                    ),
+                )
             if result:
                 return {
                     "table_exists": True,
@@ -1407,7 +1440,7 @@ class TuningMetadataManager:
             hasattr(connection, name) for name in ("cursor", "execute", "query", "exec")
         )
 
-    def _fetch_all(self, connection, sql: str) -> list[tuple]:
+    def _fetch_all(self, connection, sql: str, columns: tuple[str, ...] = ()) -> list[tuple]:
         if hasattr(connection, "cursor"):
             return self._run_on_cursor(connection, sql).fetchall()
         if hasattr(connection, "execute"):
@@ -1420,17 +1453,19 @@ class TuningMetadataManager:
         if self._is_spark_session(connection):
             return [tuple(row) for row in connection.sql(sql).collect()]
         if callable(fetch_rows := getattr(self.platform_adapter, "fetch_rows", None)):
-            return fetch_rows(connection, sql)
-        if callable(getattr(self.platform_adapter, "execute_query", None)):
+            rows = fetch_rows(connection, sql)
+        elif callable(getattr(self.platform_adapter, "execute_query", None)):
             rows = self._execute_sql(connection, sql)
-            if rows is not None:
-                return list(rows)
-        raise TypeError(f"Cannot read tuning metadata through a {type(connection).__name__}")
+        else:
+            rows = None
+        if rows is None:
+            raise TypeError(f"Cannot read tuning metadata through a {type(connection).__name__}")
+        return [tuple(row[key] for key in columns or row) if isinstance(row, Mapping) else row for row in rows]
 
-    def _fetch_one(self, connection, sql: str) -> Optional[tuple]:
+    def _fetch_one(self, connection, sql: str, columns: tuple[str, ...] = ()) -> Optional[tuple]:
         if hasattr(connection, "cursor"):
             return self._run_on_cursor(connection, sql).fetchone()
-        return next(iter(self._fetch_all(connection, sql)), None)
+        return next(iter(self._fetch_all(connection, sql, columns)), None)
 
     def _run_on_cursor(self, connection, sql: str) -> Any:
         cursor = connection.cursor()

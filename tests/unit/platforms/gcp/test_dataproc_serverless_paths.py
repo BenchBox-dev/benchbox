@@ -177,10 +177,21 @@ class TestGcsIO:
 
 
 class TestLoadAndExecute:
-    def test_create_schema_submits_database_batch(self, adapter):
-        with patch.object(adapter, "_submit_spark_sql_batch", return_value=("b-1", "SUCCEEDED")) as submit:
-            adapter.create_schema(_benchmark(), None)
-        submit.assert_called_once_with("CREATE DATABASE IF NOT EXISTS benchbox", wait_for_completion=True)
+    @pytest.mark.parametrize("state", ["SUCCEEDED", "FAILED"])
+    def test_create_schema_bootstraps_without_selecting_database(self, adapter, state):
+        adapter.database = "my_db"
+        client = MagicMock()
+        client.create_batch.return_value.result.return_value = SimpleNamespace(state=SimpleNamespace(name=state))
+        adapter._batch_client = client
+        with patch.object(adapter, "_upload_to_gcs"):
+            if state == "FAILED":
+                with pytest.raises(RuntimeError, match="database setup failed"):
+                    adapter.create_schema(_benchmark(), None)
+            else:
+                adapter.create_schema(_benchmark(), None)
+
+        args = client.create_batch.call_args.kwargs["request"]["batch"]["pyspark_batch"]["args"]
+        assert args[:2] == ["", "CREATE DATABASE IF NOT EXISTS my_db"]
 
     def test_load_data_registers_tables(self, adapter, tmp_path):
         source = tmp_path / "data"
@@ -316,18 +327,22 @@ class TestImportFallback:
             importlib.reload(mod)
 
 
-@pytest.mark.parametrize("failure", [None, "query", "write"])
-def test_uploaded_driver_runs_arguments_and_preserves_failure_order(monkeypatch, failure):
+@pytest.mark.parametrize("failure", [None, "query", "write", "empty"])
+@pytest.mark.parametrize("database_query", ["", 'USE quoted"database'])
+def test_uploaded_driver_runs_arguments_and_preserves_failure_order(monkeypatch, failure, database_query):
     import sys
 
     from benchbox.platforms.gcp import _dataproc_query
 
-    database_query = 'USE quoted"database'
     query = "SELECT 'literal\\value'"
     results_path = 'gs://bucket/quoted"prefix/results/batch'
     result = MagicMock()
+    result.columns = [] if failure == "empty" else ["literal"]
     spark = MagicMock()
-    spark.sql.side_effect = [MagicMock(), RuntimeError("query failed") if failure == "query" else result]
+    setup_queries = [database_query] if database_query else []
+    spark.sql.side_effect = [MagicMock() for _ in setup_queries] + [
+        RuntimeError("query failed") if failure == "query" else result
+    ]
     result.write.mode.return_value = result.write
     if failure == "write":
         result.write.json.side_effect = RuntimeError("write failed")
@@ -339,11 +354,14 @@ def test_uploaded_driver_runs_arguments_and_preserves_failure_order(monkeypatch,
     monkeypatch.setitem(sys.modules, "pyspark.sql", SimpleNamespace(SparkSession=SimpleNamespace(builder=builder)))
     monkeypatch.setattr(sys, "argv", ["driver.py", database_query, query, results_path])
 
-    if failure is None:
+    if failure in (None, "empty"):
         _dataproc_query.main()
         spark.stop.assert_called_once_with()
-        result.write.mode.assert_called_once_with("overwrite")
-        result.write.json.assert_called_once_with(results_path)
+        if failure == "empty":
+            result.write.mode.assert_not_called()
+        else:
+            result.write.mode.assert_called_once_with("overwrite")
+            result.write.json.assert_called_once_with(results_path)
     else:
         with pytest.raises(RuntimeError, match=f"{failure} failed"):
             _dataproc_query.main()
@@ -352,6 +370,6 @@ def test_uploaded_driver_runs_arguments_and_preserves_failure_order(monkeypatch,
             result.write.mode.assert_not_called()
         else:
             result.write.json.assert_called_once_with(results_path)
-    assert [args[0][0] for args in spark.sql.call_args_list] == [database_query, query]
+    assert [args[0][0] for args in spark.sql.call_args_list] == [*setup_queries, query]
     builder.appName.assert_called_once_with("BenchBox Query")
     builder.enableHiveSupport.assert_called_once_with()
