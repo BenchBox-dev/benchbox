@@ -84,8 +84,8 @@ Other benchmarks are available: SSB, ClickBench, AMPLab, H2ODB, JoinOrder, ReadP
 from benchbox.platforms.duckdb import DuckDBAdapter
 adapter = DuckDBAdapter(database_path=":memory:")
 
-from benchbox.platforms.sqlite import SQLiteAdapter
-adapter = SQLiteAdapter(database_path="./db.sqlite")
+from benchbox.platforms.datafusion import DataFusionAdapter
+adapter = DataFusionAdapter()
 
 from benchbox.platforms.clickhouse import ClickHouseAdapter
 adapter = ClickHouseAdapter(host="localhost", port=9000)
@@ -141,7 +141,7 @@ The first group of lines reads the overall metrics, the loop iterates over the q
 ### 1. Batch Execution
 
 ```python
-platforms = ["duckdb", "sqlite"]
+platforms = ["duckdb", "datafusion"]
 results = {}
 
 for platform in platforms:

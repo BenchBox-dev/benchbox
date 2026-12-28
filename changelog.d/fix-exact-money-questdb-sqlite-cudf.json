@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "Use DuckDB for decimal benchmarks and start a new QuestDB baseline.",
+      "text": "SQLite and cuDF now stop before generating data for any benchmark with DECIMAL columns, including TPC-H and TPC-DS. Use --platform duckdb instead. SSB and ClickBench still work on SQLite. QuestDB now stores money as DECIMAL rather than DOUBLE. Reload your QuestDB tables and compare new results separately from earlier floating-point runs.",
+      "platforms": ["sqlite", "cudf-df", "questdb"]
+    }
+  ]
+}

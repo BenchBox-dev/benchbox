@@ -694,7 +694,9 @@ class PlatformRegistry:
 
     @classmethod
     def get_benchmark_block_reason(cls, platform_name: str, benchmark: str) -> str | None:
-        return cls.get_unsupported_benchmarks(platform_name).get(benchmark)
+        from benchbox.core.run_service import decimal_refusal
+
+        return decimal_refusal(platform_name, benchmark) or cls.get_unsupported_benchmarks(platform_name).get(benchmark)
 
     @classmethod
     def is_benchmark_supported(cls, platform_name: str, benchmark: str) -> bool:

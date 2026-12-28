@@ -117,11 +117,7 @@ class PrestoAdapter(PrestoTrinoAdapterBase):
         return params
 
     def drop_database(self, **connection_config) -> None:
-        schema = connection_config.get("schema", self.schema)
-        catalog = connection_config.get("catalog", self.catalog)
-
-        if not self._validate_identifier(catalog) or not self._validate_identifier(schema):
-            raise ValueError(f"Invalid catalog or schema identifier: {catalog}.{schema}")
+        catalog, schema = self._drop_target(connection_config)
 
         if not self.check_server_database_exists(**{**connection_config, "schema": schema, "catalog": catalog}):
             self.log_verbose(f"Schema {catalog}.{schema} does not exist - nothing to drop")

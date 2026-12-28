@@ -4,7 +4,9 @@
 
 import os
 import uuid
+from contextlib import closing
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
 import trino
@@ -228,6 +230,45 @@ def _trino_port() -> int:
     port = int(os.getenv("TRINO_HOST_PORT", "18080"))
     skip_unless_docker_service("localhost", port, platform="Trino")
     return port
+
+
+@pytest.mark.timeout(900)
+def test_command_line_load_uses_the_generated_schema(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from click.testing import CliRunner
+
+    from benchbox.cli.main import cli
+
+    port = _trino_port()
+    schema = "tpch_sf001_notuning_noconstraints"
+    monkeypatch.setenv("HOME", str(tmp_path))
+    data_root = Path(os.getenv("BENCHBOX_DATA_DIR", str(tmp_path)))
+    with (
+        TemporaryDirectory(dir=data_root) as output,
+        closing(trino.dbapi.connect(host="localhost", port=port, user="benchbox", catalog="iceberg")) as connection,
+    ):
+        Path(output).chmod(0o755)
+        monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", output)
+        assert (schema,) not in fetch_rows(connection, "SHOW SCHEMAS FROM iceberg")
+        args = [
+            "run",
+            "--platform",
+            "trino",
+            "--benchmark",
+            "tpch",
+            "--scale",
+            "0.01",
+            "--phases",
+            "generate,load",
+            "--non-interactive",
+        ]
+        for option in (f"port={port}", "catalog=iceberg", "source_catalog=hive"):
+            args.extend(["--platform-option", option])
+        try:
+            result = CliRunner().invoke(cli, args)
+            assert result.exit_code == 0, result.output
+            assert fetch_rows(connection, f"SELECT count(*) FROM iceberg.{schema}.orders") == [(15000,)]
+        finally:
+            fetch_rows(connection, f"DROP SCHEMA IF EXISTS iceberg.{schema} CASCADE")
 
 
 @pytest.fixture
