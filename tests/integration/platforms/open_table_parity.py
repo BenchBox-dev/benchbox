@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import shutil
 import uuid
+from collections.abc import Callable
 from contextlib import ExitStack
 from decimal import Decimal
 from pathlib import Path
@@ -83,51 +84,69 @@ def assert_insert_values(adapter: Any, tmp_path: Path) -> None:
         adapter.close_connection(connection)
 
 
-def assert_parquet_matches_delimited(adapter: Any, connection: Any, benchmark: Any, tmp_path: Path) -> None:
-    source = Path(benchmark.output_dir)
+def assert_parquet_matches_delimited(
+    adapter: Any,
+    connection: Any,
+    benchmark: Any,
+    tmp_path: Path,
+    *,
+    wait_for_rows: Callable[[str, int], None] | None = None,
+) -> None:
+    import pyarrow.parquet as pq
+
     schemas = get_table_schemas_from_benchmark(benchmark)
-    files = benchmark.tables
-    tables = sorted(files)
+    tables = sorted(benchmark.tables)
+    name = type(benchmark).__name__.lower()
+    config = BenchmarkConfig(
+        name=name,
+        display_name=name.upper(),
+        scale_factor=benchmark.scale_factor,
+        options={"datagen_backend": "native", "table_format": "parquet"},
+    )
+    parquet = get_benchmark_instance(
+        config, benchmark_class=get_core_benchmark_class(name), output_dir=tmp_path / "parquet"
+    )
+    _ensure_data_generated(parquet, config)
+    assert set(parquet.tables) == set(tables)
+    expected = {}
+    for table in tables:
+        paths = normalize_table_paths(parquet.tables[table])
+        assert paths and all(path.suffix == ".parquet" for path in paths)
+        expected[table] = sum(pq.read_metadata(path).num_rows for path in paths)
     decimal_columns = {
         table: [column["name"] for column in schemas[table]["columns"] if column["type"].lower().startswith("decimal")]
         for table in tables
     }
 
-    def load(directory: Path) -> dict[str, tuple[Any, ...]]:
-        adapter.create_schema(benchmark, connection)
-        stats, _, _ = adapter.load_data(benchmark, connection, directory)
+    def load(dataset: Any) -> dict[str, tuple[Any, ...]]:
+        adapter.create_schema(dataset, connection)
+        stats, _, _ = adapter.load_data(dataset, connection, Path(dataset.output_dir))
+        assert stats == expected, (stats, expected)
         totals = {}
         for table in tables:
+            if wait_for_rows is not None:
+                wait_for_rows(table, stats[table])
             columns = decimal_columns[table]
             expressions = ", ".join(["count(*)", *(f"sum({column})" for column in columns)])
             (row,) = _rows(connection, f"SELECT {expressions} FROM {table}")
             assert all(value is None or isinstance(value, Decimal) for value in row[1:]), (table, row)
             totals[table] = tuple(row)
-        assert stats == {table: row[0] for table, row in totals.items()}
+        observed = {table: row[0] for table, row in totals.items()}
+        assert observed == expected, (observed, expected)
         assert any(value is not None for row in totals.values() for value in row[1:])
         return totals
 
-    output = tmp_path / "parquet"
-    shutil.copytree(source, output)
-    results = FormatConversionOrchestrator().convert_benchmark_tables(
-        manifest_path=output / "_datagen_manifest.json",
-        output_dir=output,
-        target_format="parquet",
-        schemas=schemas,
-        options=ConversionOptions(compression="snappy", merge_shards=True, validate_row_count=True),
-    )
-    assert set(results) == set(tables)
+    def clear_schema() -> None:
+        for table in reversed(schemas):
+            _rows(connection, f"DROP TABLE IF EXISTS {table}")
+
     try:
-        text = load(source)
-        for table in tables:
-            _rows(connection, f"DROP TABLE IF EXISTS {table}")
-        benchmark._impl.tables = {table: list(result.output_files) for table, result in results.items()}
+        text = load(benchmark)
+        clear_schema()
         adapter.requested_table_format = "parquet"
-        assert load(output) == text
+        assert load(parquet) == text
     finally:
-        benchmark._impl.tables = files
-        for table in tables:
-            _rows(connection, f"DROP TABLE IF EXISTS {table}")
+        clear_schema()
 
 
 def assert_open_tables_match_delimited(adapter: Any, tmp_path: Path) -> None:

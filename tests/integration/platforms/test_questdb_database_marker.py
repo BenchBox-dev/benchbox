@@ -87,4 +87,10 @@ def test_parquet_load_matches_delimited_tpch(empty_questdb: tuple[QuestDBAdapter
     adapter, connection = empty_questdb
     benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path / "text")
     benchmark.generate_data()
-    assert_parquet_matches_delimited(adapter, connection, benchmark, tmp_path)
+    assert_parquet_matches_delimited(
+        adapter,
+        connection,
+        benchmark,
+        tmp_path,
+        wait_for_rows=lambda table, rows: adapter._await_ilp_row_count(table, rows, rows),
+    )

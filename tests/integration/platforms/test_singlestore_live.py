@@ -51,21 +51,17 @@ def singlestore_adapter():
     yield adapter
 
 
-def test_parquet_load_matches_delimited_tpch(singlestore_adapter: SingleStoreAdapter, tmp_path: Path) -> None:
+@pytest.mark.parametrize("refresh_databases", [("parity",)], indirect=True)
+def test_parquet_load_matches_delimited_tpch(refresh_databases: dict, tmp_path: Path) -> None:
     from benchbox import TPCH
 
     from .open_table_parity import assert_parquet_matches_delimited
 
     benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path / "text")
     benchmark.generate_data()
-    connection = singlestore_adapter.create_connection()
-    try:
-        with connection.cursor() as cursor:
-            cursor.execute("SHOW TABLES")
-            assert not (set(benchmark.tables) & {row[0] for row in cursor.fetchall()})
-        assert_parquet_matches_delimited(singlestore_adapter, connection, benchmark, tmp_path)
-    finally:
-        singlestore_adapter.close_connection(connection)
+    assert_parquet_matches_delimited(
+        refresh_databases["adapters"]["parity"], refresh_databases["connections"]["parity"], benchmark, tmp_path
+    )
 
 
 class TestLiveSingleStoreConnection:
@@ -218,7 +214,7 @@ class TestLiveSingleStoreDDL:
 
 
 @pytest.fixture
-def refresh_databases():
+def refresh_databases(request: pytest.FixtureRequest):
     import uuid
 
     import singlestoredb as s2
@@ -231,7 +227,7 @@ def refresh_databases():
     opened: list = []
     admin_cursor = admin.cursor()
     try:
-        for role in ("native", "values", "atomic"):
+        for role in getattr(request, "param", ("native", "values", "atomic")):
             database = f"rf1_{role}_{suffix}"
             admin_cursor.execute(f"CREATE DATABASE `{database}`")
             adapter = SingleStoreAdapter(
