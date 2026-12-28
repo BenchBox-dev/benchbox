@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import json
 import logging
 import os
 import time
@@ -97,6 +99,7 @@ from benchbox.utils.dialect_utils import (
     sql_translation_context,
     summarize_sql_translation_outcomes,
 )
+from benchbox.utils.file_format import detect_compression
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
 from benchbox.utils.native_datagen import recorded_parquet_output, validate_generation_layout
@@ -986,10 +989,15 @@ def _run_load_only_table_phase(
     schema_time = 0.0
     per_table_timings = None
     tuning_metadata_saved = False
+    require_layout = getattr(adapter, "require_loaded_file_layout", None)
+    if callable(require_layout) and _adapter_reused_database(adapter):
+        require_layout(connection)
     if table_mode == "external":
         table_stats, load_time, per_table_timings = as_external_table_loader(adapter).create_external_tables(
             benchmark, connection, data_dir
         )
+        if callable(record_layout := getattr(adapter, "record_loaded_file_layout", None)):
+            record_layout(connection)
         schema_phase = {
             "status": "SKIPPED",
             "duration_ms": 0,
@@ -1335,6 +1343,91 @@ def _resolve_verbosity_settings(
     if isinstance(stored, Mapping):
         return VerbositySettings.from_mapping(stored)
     return VerbositySettings.from_mapping(options_map)
+
+
+def _loaded_file_shapes(source: Any, listed: Mapping[str, tuple[str, dict[str, Any]]]) -> dict[str, list[Any]]:
+    from benchbox.platforms.base.data_loading import normalize_table_paths
+
+    shapes = {}
+    for table, value in source.tables.items():
+        count = 0
+        codecs = set()
+        for path in normalize_table_paths(value):
+            entry = listed.get(os.path.abspath(path), (table, {}))[1]
+            metadata = entry.get("metadata") or {}
+            if "files" in metadata:
+                count += len(metadata["files"])
+            elif "directory_files" in metadata:
+                count += sum(
+                    name.endswith(".parquet") and not name.startswith(("_delta_log/", "metadata/"))
+                    for name in metadata["directory_files"]
+                )
+            else:
+                count += 1
+            codec = metadata.get("compression", entry.get("compression"))
+            codecs.add(str(codec or detect_compression(path)))
+        shapes[str(table).lower()] = [source.table_formats.get(table), count, sorted(codecs)]
+    return shapes
+
+
+def _file_layout_identity(
+    benchmark: Any,
+    options: Mapping[str, Any],
+    table_format: str | None,
+    platform_name: str | None,
+    platform_config: Mapping[str, Any] | None,
+) -> str:
+    layout: dict[str, Any] = {}
+    organization = None
+    output_dir = getattr(benchmark, "output_dir", None)
+    source = None
+    if output_dir is not None:
+        try:
+            manifest = _load_manifest_data(output_dir, None)
+        except (OSError, ValueError) as exc:
+            logger.debug("could not read the layout of the loaded data: %s", exc)
+            manifest = None
+        if manifest:
+            organization = manifest.get("data_organization")
+            source = _resolve_loader_source(benchmark, output_dir, options, platform_name, platform_config, manifest)
+            if source is not None:
+                layout["files"] = _loaded_file_shapes(source, _listed_entries(manifest, output_dir))
+            else:
+                layout["compression"] = manifest.get("compression")
+            if source is None or "native_parts" in manifest:
+                layout["parts"] = manifest.get("native_parts", 1)
+    if not layout_requested(organization):
+        organization = {k: v for k, v in (options.get("data_organization") or {}).items() if k != "parts"}
+    if organization:
+        layout["data_organization"] = organization
+    if table_format:
+        codec = options.get("table_format_compression") or DEFAULT_OUTPUT_COMPRESSION_TYPE
+        shapes = layout.get("files", {})
+        if table_format != _resolve_effective_table_format({}, source) or any(
+            codecs != [codec] for fmt, _, codecs in shapes.values() if fmt == table_format
+        ):
+            layout["table_format"] = table_format
+            layout["compression"] = codec
+    if partition_cols := _parse_partition_cols(options.get("table_format_partition_cols")):
+        layout["partition_cols"] = partition_cols
+    return hashlib.sha256(json.dumps(layout, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _bind_load_file_layout(
+    adapter: Any | None,
+    benchmark: Any,
+    options: Mapping[str, Any],
+    table_format: str | None,
+    loads: bool,
+    platform_config: Mapping[str, Any] | None,
+) -> None:
+    if adapter is None:
+        return
+    adapter.load_file_layout = _file_layout_identity(
+        benchmark, options, table_format, getattr(adapter, "platform_name", None), platform_config
+    )
+    adapter.load_layout_requested = bool(table_format or options.get("data_organization"))
+    adapter.load_layout_checked = loads or adapter.load_layout_requested
 
 
 def _parse_partition_cols(raw: Any) -> list[str]:
@@ -1691,15 +1784,14 @@ def _build_setup_only_result(
         phases={"setup": {"status": "COMPLETED"}},
         execution_metadata={"mode": "setup_only"},
     )
-    result_obj = _finalize_validation_metadata(result_obj, validation_records)
-    result_obj = _enrich_driver_runtime_metadata(result_obj, adapter=adapter, database_config=database_config)
-    result_obj = _enrich_normalized_runtime_metadata(
+    result_obj = _finalize_lifecycle_result(
         result_obj,
+        validation_records,
         adapter=adapter,
+        database_config=database_config,
         platform_config=platform_config,
+        execution_context=execution_context,
     )
-    if execution_context is not None:
-        result_obj.execution_context = execution_context.model_dump()
     return _attach_datagen_version(
         result_obj,
         benchmark,
@@ -1907,8 +1999,8 @@ def _finalize_lifecycle_result(
     adapter: Any | None,
     database_config: DatabaseConfig | None,
     platform_config: Mapping[str, Any] | None,
-    monitor: PerformanceMonitor | None,
-    resource_monitor: ResourceMonitor | None,
+    monitor: PerformanceMonitor | None = None,
+    resource_monitor: ResourceMonitor | None = None,
     execution_context: ExecutionContext | None,
 ) -> BenchmarkResults:
     if resource_monitor is not None:
@@ -2096,13 +2188,13 @@ def run_benchmark_lifecycle(
         )
 
     load_started_at = datetime.now().astimezone()
+    load_only = test_type == "load_only"
+    _bind_load_file_layout(adapter, benchmark, options_map, table_format, phases.load or load_only, platform_config)
 
     def identity_established() -> bool:
         return dataset_identity_established and not _adapter_reused_database(adapter)
 
-    should_run_load_only = test_type == "load_only" or (phases.load and not phases.execute and adapter is not None)
-
-    if should_run_load_only:
+    if load_only or (phases.load and not phases.execute and adapter is not None):
         enter_run_phase("load")
         try:
             with sql_translation_context(strict=strict_translation) as translation_outcomes:
@@ -2135,15 +2227,14 @@ def run_benchmark_lifecycle(
                 )
             raise
         result_obj = _attach_qualification(result_obj, qualification, load_started_at)
-        result_obj = _finalize_validation_metadata(result_obj, validation_records)
-        result_obj = _enrich_driver_runtime_metadata(result_obj, adapter=adapter, database_config=database_config)
-        result_obj = _enrich_normalized_runtime_metadata(
+        result_obj = _finalize_lifecycle_result(
             result_obj,
+            validation_records,
             adapter=adapter,
+            database_config=database_config,
             platform_config=platform_config,
+            execution_context=execution_context,
         )
-        if execution_context is not None:
-            result_obj.execution_context = execution_context.model_dump()
         result_obj = _attach_run_metadata(
             result_obj, benchmark, benchmark_config, translation_outcomes, strict_translation
         )

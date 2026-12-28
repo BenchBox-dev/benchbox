@@ -142,7 +142,7 @@ def _run_q6(make_adapter, tmp_path, session, *, table_mode="external"):
     _seed_tables(session)
 
     def connect(**_):
-        adapter.database_was_reused = table_mode == "native"
+        adapter.database_was_reused = True
         return session
 
     with (
@@ -158,7 +158,11 @@ def _run_q6(make_adapter, tmp_path, session, *, table_mode="external"):
                 scale_factor=0.01,
                 test_execution_type="power",
                 queries=["6"],
-                options={"table_mode": table_mode, "seed": 42},
+                options={
+                    "table_mode": table_mode,
+                    "seed": 42,
+                    **({"data_organization": {"parts": 2}} if table_mode == "external" else {}),
+                },
             ),
             None,
             None,
