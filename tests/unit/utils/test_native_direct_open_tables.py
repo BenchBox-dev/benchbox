@@ -443,6 +443,27 @@ def test_live_benchmark_keeps_previous_generation_until_it_exits(tmp_path: Path)
     assert _generations(tmp_path) == _current(tmp_path, "iceberg")
 
 
+def test_a_missing_unused_format_does_not_prevent_a_live_reader(tmp_path: Path) -> None:
+    from benchbox.core.runner.runner import _populate_tables_from_manifest
+
+    config = _config("ssb", "delta")
+    _generate(config, tmp_path)
+    manifest = _manifest(tmp_path)
+    old = _current(tmp_path, "delta")
+    manifest["tables"]["customer"]["formats"]["iceberg"] = [
+        {"path": "organized/iceberg/absent/customer", "is_directory": True}
+    ]
+    manifest["format_preference"] = ["iceberg", "delta"]
+    reader = _benchmark(config, tmp_path)
+    with pytest.raises(DatagenBackendError, match="Table folder changed"):
+        _populate_tables_from_manifest(reader, manifest, table_format="iceberg")
+
+    assert _populate_tables_from_manifest(reader, manifest, table_format="delta")
+    _generate(_config("ssb", "iceberg"), tmp_path)
+    assert old <= _generations(tmp_path)
+    assert _read(next(path for path in old if path.name == "customer"), "delta").num_rows == 300
+
+
 def test_read_only_reader_protects_a_generation_when_writes_resume(tmp_path: Path) -> None:
     from benchbox.utils.organized_publication import hold_generations, remove_superseded_tables
 

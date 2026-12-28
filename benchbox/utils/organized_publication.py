@@ -20,6 +20,7 @@ from benchbox.utils.datagen_manifest import (
     file_entries,
     file_sha256,
     forget_replaced_files,
+    get_table_files,
     manifest_entry_path,
     recorded_entry_files,
     verify_file_digests,
@@ -572,10 +573,11 @@ class GenerationLeases:
         raise DatagenBackendError(f"Table folder changed before it could be locked: {folder}. Retry the run.")
 
 
-def hold_generations(owner: Any, output_dir: Path, manifest: Mapping[str, Any]) -> None:
+def hold_generations(owner: Any, output_dir: Path, manifest: dict[str, Any], table_format: str | None = None) -> None:
     folders = {
         output_dir / entry["path"]
-        for entry in file_entries(dict(manifest), None)
+        for table in manifest.get("tables", {})
+        for entry in get_table_files(manifest, table, table_format) or get_table_files(manifest, table)
         if entry.get("is_directory")
         and (
             _is_generation_name(entry["path"])

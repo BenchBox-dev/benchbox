@@ -1084,8 +1084,9 @@ def _execute_load_only_mode(
             data_dir = _resolve_output_dir_handler(benchmark, None)
         if data_dir is None:
             raise RuntimeError("Benchmark output directory not configured; cannot perform load-only operations")
-        if isinstance(data_dir, Path):
-            hold_generations(benchmark, data_dir, read_source_manifest(data_dir))
+        if isinstance(data_dir, Path) and getattr(benchmark, "_generation_leases", None) is None:
+            requested = _requested_table_format(adapter, benchmark_config.options or {})
+            hold_generations(benchmark, data_dir, read_source_manifest(data_dir), requested)
 
         (
             table_stats,
@@ -2442,7 +2443,7 @@ def evaluate_dataset_reuse(
     summary = None
     if valid:
         requested_format = str(options.get("table_format") or "").lower() or None
-        summary = _populate_tables_from_manifest(probe, manifest, table_format=requested_format)
+        summary = _populate_tables_from_manifest(probe, manifest, table_format=requested_format, acquire_leases=False)
     if tables and (not valid or _normalize_table_mapping(tables) != _normalize_table_mapping(probe.tables)):
         if external:
             return ReuseDecision(True, "caller supplied external tables", presence)
@@ -2483,9 +2484,10 @@ def _ensure_data_generated(
         platform_config=platform_config,
     )
     populated = bool(getattr(benchmark, "tables", None))
+    requested_format = _requested_table_format(None, options)
     if decision.valid:
         if isinstance(output_dir, Path) and decision.manifest:
-            hold_generations(benchmark, output_dir, decision.manifest)
+            hold_generations(benchmark, output_dir, decision.manifest, requested_format)
         if not populated and decision.resolved_tables:
             target = getattr(benchmark, "__dict__", {}).get("_impl", benchmark)
             target.tables = decision.resolved_tables
@@ -2519,7 +2521,7 @@ def _ensure_data_generated(
     if replaced:
         remove_replaced_tables(output_dir, replaced, load_manifest(output_dir / MANIFEST_FILENAME))
     if isinstance(output_dir, Path):
-        hold_generations(benchmark, output_dir, read_source_manifest(output_dir))
+        hold_generations(benchmark, output_dir, read_source_manifest(output_dir), requested_format)
     if native_backend and config.name == "tpcdi":
         from benchbox.core.tpcdi.phases import check_staging
 
@@ -2594,7 +2596,7 @@ def _normalize_table_mapping(value: Any) -> Any:
 
 
 def _populate_tables_from_manifest(
-    benchmark: Any, manifest: dict | None = None, *, table_format: str | None = None
+    benchmark: Any, manifest: dict | None = None, *, table_format: str | None = None, acquire_leases: bool = True
 ) -> dict[str, Any] | None:
     try:
         from benchbox.utils.datagen_manifest import get_table_files
@@ -2607,8 +2609,8 @@ def _populate_tables_from_manifest(
             return None
     except Exception:
         return None
-    if isinstance(output_dir, Path):
-        hold_generations(benchmark, output_dir, manifest_data)
+    if acquire_leases and isinstance(output_dir, Path):
+        hold_generations(benchmark, output_dir, manifest_data, table_format)
     try:
         tbl_map: dict[str, Any] = {}
         total_files = 0
@@ -2864,7 +2866,7 @@ def _validate_manifest_if_present(
         cached_fallback = not config_options.get("datagen_backend_explicit") and holds_synthetic_fallback(manifest)
         probe = SimpleNamespace(output_dir=output_dir, tables=None)
         requested_format = str(config_options.get("table_format") or "").lower() or None
-        _populate_tables_from_manifest(probe, manifest, table_format=requested_format)
+        _populate_tables_from_manifest(probe, manifest, table_format=requested_format, acquire_leases=False)
         source = _resolve_loader_source(probe, output_dir, config_options, platform_name, platform_config, manifest)
         expected_table_format = _resolve_effective_table_format(config_options, source)
         reason = describe_datagen_staleness(
