@@ -1,7 +1,8 @@
 {
   "acceptance": [
     "Workflow pin and incident tests pass and the current head merges on green CI and hosted review.",
-    "Notify the release driver. Verify six executed shards including the five Spark and three Parquet cases via JUnit on a run containing the fix; report a skipped or failing required case immediately."
+    "Notify the release driver. Verify six executed shards including the five Spark and three Parquet cases via JUnit on a run containing the fix; report a skipped or failing required case immediately.",
+    "The DuckLake Write Primitives live test that ended with exit -15 in run 52205843935 has a named cause and passes, or has its own item. A green run counts only if this test ran."
   ],
   "acceptance_met": [
     "Workflow pin and incident tests pass and the current head merges on green CI and hosted review."
@@ -45,6 +46,14 @@
       "op": "release",
       "op_id": "a6678083104a4c94bb689f6405b12543",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:56:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "34b29cb4020b49c7a9d152beca46f344",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
 }
