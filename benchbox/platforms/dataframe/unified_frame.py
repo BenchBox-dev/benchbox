@@ -231,7 +231,12 @@ def exact_average(value: Any, average: UnifiedExpr, total: UnifiedExpr, count: U
 
 
 def _decimal_average(total: UnifiedExpr, count: UnifiedExpr) -> UnifiedExpr:
-    quotient = total.cast_float64()._expr / count.cast_float64()._expr
+    divisor = count.cast_float64()._expr
+    if _is_pyspark_column(divisor):
+        from pyspark.sql import functions as F
+
+        divisor = F.when(divisor > 0, divisor)
+    quotient = total.cast_float64()._expr / divisor
     average = UnifiedExpr(quotient.fill_nan(None) if _is_polars_expr(quotient) else quotient)
     average._average_parts = (total, count)
     return average

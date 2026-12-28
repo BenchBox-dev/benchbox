@@ -255,7 +255,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
 
         platform = self._adapter.platform_name
 
-        if platform in {"PySpark", "LakeSail"}:
+        if platform in SPARK_ENGINES:
             return UnifiedWhen(cond, platform="PySpark")
 
         if platform == "DataFusion":
@@ -284,7 +284,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
             else:
                 native_cols.append(c)
 
-        if platform == "PySpark":
+        if platform in SPARK_ENGINES:
             from pyspark.sql import functions as F
 
             return UnifiedExpr(F.struct(*native_cols))
@@ -319,7 +319,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
 
         native_keys, native_values = native(keys), native(values)
 
-        if platform == "PySpark":
+        if platform in SPARK_ENGINES:
             from pyspark.sql import functions as F
 
             return UnifiedExpr(F.map_from_arrays(native_keys, native_values))
@@ -340,7 +340,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
     def count(self, column: str | None = None) -> UnifiedExpr:
         platform = self._adapter.platform_name
 
-        if platform == "PySpark":
+        if platform in SPARK_ENGINES:
             from pyspark.sql import functions as F
 
             if column:
@@ -363,7 +363,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
     def len(self) -> UnifiedExpr:
         platform = self._adapter.platform_name
 
-        if platform == "PySpark":
+        if platform in SPARK_ENGINES:
             from pyspark.sql import functions as F
 
             return UnifiedExpr(F.count(F.lit(1)))
@@ -380,7 +380,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
     def sum(self, column: str) -> UnifiedExpr:
         platform = self._adapter.platform_name
 
-        if platform == "PySpark":
+        if platform in SPARK_ENGINES:
             from pyspark.sql import functions as F
 
             return UnifiedExpr(F.sum(column))
@@ -400,7 +400,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
     def std(self, column: str) -> UnifiedExpr:
         platform = self._adapter.platform_name
 
-        if platform == "PySpark":
+        if platform in SPARK_ENGINES:
             from pyspark.sql import functions as F
 
             return UnifiedExpr(F.stddev(column))
@@ -417,7 +417,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
     def max_(self, column: str) -> UnifiedExpr:
         platform = self._adapter.platform_name
 
-        if platform == "PySpark":
+        if platform in SPARK_ENGINES:
             from pyspark.sql import functions as F
 
             return UnifiedExpr(F.max(column))
@@ -440,7 +440,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
             if isinstance(e, UnifiedExpr):
                 unwrapped.append(e._expr)
             elif isinstance(e, str):
-                if platform == "PySpark":
+                if platform in SPARK_ENGINES:
                     from pyspark.sql import functions as F
 
                     unwrapped.append(F.col(e))
@@ -453,7 +453,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
             else:
                 unwrapped.append(e)
 
-        if platform == "PySpark":
+        if platform in SPARK_ENGINES:
             from pyspark.sql import functions as F
 
             return UnifiedExpr(F.coalesce(*unwrapped))
@@ -470,7 +470,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
     def create_dataframe(self, data: dict[str, list]) -> UnifiedLazyFrame:
         platform = self._adapter.platform_name
 
-        if platform == "PySpark":
+        if platform in SPARK_ENGINES:
             from pyspark.sql.types import NullType, StructField, StructType, _infer_type
 
             spark = self._adapter._spark
