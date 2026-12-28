@@ -731,14 +731,11 @@ class MatrixDeadlineReached(RuntimeError):
 
 
 def admit_quiet_host(
-    spec: MatrixSpec,
-    admit: Callable[..., AdmissionResult] = admit_heavy_work,
-    *,
-    wait_s: float | None = None,
+    spec: MatrixSpec, admit: Callable[..., AdmissionResult] = admit_heavy_work
 ) -> dict[str, Any] | None:
     if spec.quiet_host is None:
         return None
-    window = spec.quiet_wait_s if wait_s is None else min(spec.quiet_wait_s, wait_s)
+    window = spec.quiet_wait_s
     result = admit(spec.quiet_host, retry_window_seconds=window, retry_interval_seconds=spec.quiet_sample_s)
     pressure = result.pressure
     admission = {
@@ -765,6 +762,23 @@ def check_invocation(spec: MatrixSpec, read: Callable[[], HostPressure] = read_h
         "available_gib": pressure.available_gib,
         "pressure_level": pressure.pressure_level,
     }
+
+
+def dataset_layout(datagen_dir: Path) -> list[dict[str, Any]]:
+    import pyarrow.parquet as pq
+
+    entries: list[dict[str, Any]] = []
+    for path in sorted(item for item in datagen_dir.rglob("*") if item.is_file()):
+        entry: dict[str, Any] = {"path": path.relative_to(datagen_dir).as_posix(), "bytes": path.stat().st_size}
+        if path.suffix == ".parquet":
+            metadata = pq.ParquetFile(path).metadata
+            entry["rows"] = metadata.num_rows
+            entry["row_groups"] = metadata.num_row_groups
+            entry["compression"] = metadata.row_group(0).column(0).compression if metadata.num_row_groups else None
+        elif path.suffix == ".json":
+            entry["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        entries.append(entry)
+    return entries
 
 
 def _record_stop(manifest: dict[str, Any], where: Mapping[str, Any], reason: str) -> None:
@@ -961,7 +975,7 @@ def run_polars_matrix(
     resume: bool = False,
     deadline_s: float | None = None,
 ) -> dict[str, Any]:
-    started = mono_time()
+    opened = mono_time()
     if output_dir == repo_root or repo_root in output_dir.parents:
         raise ValueError(f"output directory must be outside the checkout: {output_dir}")
     resumed = (
@@ -995,6 +1009,9 @@ def run_polars_matrix(
         status, _, _ = _run_logged(prime_command(spec, name, scale), cwd=repo_root, env=env, log_path=log_path)
         if status:
             raise RuntimeError(f"Parquet conversion failed for {name}; see {log_path}")
+    _write_json(output_dir / "layout.json", {"files": dataset_layout(output_dir / "datagen")})
+    timing = {"setup_s": round(elapsed_seconds(opened), 3), "quiet_wait_s": 0.0, "cells_s": 0.0}
+    started = mono_time()
 
     pins = current_pins(repo_root, output_dir / "datagen", spec)
     if resumed is not None:
@@ -1033,15 +1050,16 @@ def run_polars_matrix(
             }
             _write_json(output_dir / MANIFEST_NAME, manifest)
             try:
-                remaining = None if deadline_s is None else deadline_s - elapsed_seconds(started)
-                if remaining is not None and remaining <= 0:
-                    raise MatrixDeadlineReached(f"deadline of {deadline_s:g}s reached before this cell")
+                timing["cells_s"] = round(elapsed_seconds(started) - timing["quiet_wait_s"], 3)
+                manifest["timing"] = timing
+                if deadline_s is not None and timing["cells_s"] >= deadline_s:
+                    raise MatrixDeadlineReached(f"deadline of {deadline_s:g}s of cell time reached before this cell")
                 if round_admission is None:
-                    round_admission = admit_quiet_host(spec, wait_s=remaining)
-                    if deadline_s is not None and elapsed_seconds(started) >= deadline_s:
-                        raise MatrixDeadlineReached(
-                            f"deadline of {deadline_s:g}s reached while waiting for a quiet host"
-                        )
+                    waiting = mono_time()
+                    try:
+                        round_admission = admit_quiet_host(spec)
+                    finally:
+                        timing["quiet_wait_s"] = round(timing["quiet_wait_s"] + elapsed_seconds(waiting), 3)
                 record = run_cell(
                     spec,
                     cell,
@@ -1067,6 +1085,8 @@ def run_polars_matrix(
                 _record_stop(manifest, where, f"after the cell: {type(exc).__name__}: {exc}")
                 _write_json(output_dir / MANIFEST_NAME, manifest)
                 raise
+    timing["cells_s"] = round(elapsed_seconds(started) - timing["quiet_wait_s"], 3)
+    manifest["timing"] = timing
     manifest["complete"] = True
     _write_json(output_dir / MANIFEST_NAME, manifest)
     return manifest

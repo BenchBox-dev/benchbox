@@ -4,7 +4,7 @@ set -u
 usage() {
   echo "usage: $0 prep|main|tpcds RUN_ROOT" >&2
   echo "  prep needs a RUN_ROOT that does not exist; main and tpcds need the RUN_ROOT that prep created." >&2
-  echo "  RESUME=1 continues an interrupted matrix group; TPCDS_DEADLINE_S bounds the tpcds stage (default 2400)." >&2
+  echo "  TPCDS_DEADLINE_S bounds measured TPC-DS cell time (default 2400); MIN_FREE_GIB is the free disk main and tpcds need (default 80)." >&2
   exit 2
 }
 
@@ -38,6 +38,8 @@ case "$stage" in
   main|tpcds)
     [ -s "$root/qualification.json" ] || { echo "study stop: $root has no qualification; run prep first" >&2; exit 1; }
     [ "$(cat "$root/commit")" = "$commit" ] || stop "checkout is at $commit but $root was prepared at $(cat "$root/commit")"
+    free_gib=$(df -g "$root" | awk 'NR == 2 {print $4}')
+    [ "$free_gib" -ge "${MIN_FREE_GIB:-80}" ] || stop "only $free_gib GiB free under $root; need ${MIN_FREE_GIB:-80} GiB (the 50 GiB gate floor plus generated data)"
     ;;
   *) usage ;;
 esac
@@ -95,15 +97,11 @@ matrix() {
   group=$1
   deadline=$2
   shift 2
-  resume=""
-  if [ -e "$root/$group" ]; then
-    [ "${RESUME:-0}" = 1 ] || stop "$root/$group already exists; set RESUME=1 to continue it"
-    resume="--resume"
-  fi
+  [ -e "$root/$group" ] && stop "$root/$group already exists; this study never resumes, so start a new run root"
   args=""
   for b in "$@"; do args="$args --benchmark $b"; done
   [ -n "$deadline" ] && args="$args --deadline-s $deadline"
-  make heavy-run CMD="uv run --no-sync -- python scripts/run_polars_version_matrix.py --study polars-22 $args --shuffle-seed 22 --qualification $root/qualification.json --output-dir $root/$group $resume" > "$root/matrix-$group.log" 2>&1
+  make heavy-run CMD="uv run --no-sync -- python scripts/run_polars_version_matrix.py --study polars-22 $args --shuffle-seed 22 --qualification $root/qualification.json --output-dir $root/$group" > "$root/matrix-$group.log" 2>&1
   rc=$?
   echo "study matrix $group exit $rc: $(tail -1 "$root/matrix-$group.log")" | tee -a "$root/study.log"
   return $rc
@@ -112,6 +110,11 @@ matrix() {
 case "$stage" in
   prep) gate; reference; assemble ;;
   main) matrix ssb-clickbench "" ssb clickbench || exit 1; matrix tpch "" tpch || exit 1 ;;
-  tpcds) matrix tpcds "${TPCDS_DEADLINE_S:-2400}" tpcds ;;
+  tpcds)
+    for group in ssb-clickbench tpch; do
+      grep -q '"complete": true' "$root/$group/matrix-manifest.json" 2>/dev/null || stop "main is not complete in $root ($group)"
+    done
+    matrix tpcds "${TPCDS_DEADLINE_S:-2400}" tpcds
+    ;;
 esac
 echo "study stage $stage done" | tee -a "$root/study.log"

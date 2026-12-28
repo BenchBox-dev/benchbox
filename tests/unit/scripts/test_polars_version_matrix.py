@@ -530,35 +530,58 @@ def test_a_pin_change_after_a_cell_is_recorded_as_a_stop(monkeypatch: pytest.Mon
     assert stop["reason"].startswith("after the cell: RuntimeError")
 
 
-def test_a_quiet_host_wait_that_outlasts_the_deadline_does_not_start_the_cell(
+def test_quiet_host_waits_do_not_count_against_the_cell_deadline(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     spec, qualification, ran = _resumable(monkeypatch, tmp_path)
-    elapsed = iter([10.0, 200.0])
-    monkeypatch.setattr(run_version_matrix, "elapsed_seconds", lambda start: next(elapsed))
-    waits: list[float | None] = []
+    clock = [0.0]
+    monkeypatch.setattr(run_version_matrix, "mono_time", lambda: clock[0])
+    monkeypatch.setattr(run_version_matrix, "elapsed_seconds", lambda start: clock[0] - start)
 
-    def admit(spec: Any, *, wait_s: float | None = None) -> dict[str, Any]:
-        waits.append(wait_s)
+    def admit(spec: Any) -> dict[str, Any]:
+        clock[0] += 1000.0
         return {"admitted": True}
 
     monkeypatch.setattr(run_version_matrix, "admit_quiet_host", admit)
-    output_dir = tmp_path / "out"
 
-    with pytest.raises(run_version_matrix.MatrixDeadlineReached, match="waiting for a quiet host"):
-        run_version_matrix.run_polars_matrix(
-            spec,
-            output_dir=output_dir,
-            repo_root=tmp_path / "repo",
-            shuffle_seed=7,
-            first_round=1,
-            rounds=1,
-            qualification=qualification,
-            deadline_s=100.0,
-        )
+    manifest = run_version_matrix.run_polars_matrix(
+        spec,
+        output_dir=tmp_path / "out",
+        repo_root=tmp_path / "repo",
+        shuffle_seed=7,
+        first_round=1,
+        rounds=2,
+        qualification=qualification,
+        deadline_s=100.0,
+    )
 
-    assert waits == [90.0]
-    assert ran == []
+    assert manifest["complete"] is True
+    assert len(ran) == 2 * len(spec.cells())
+    assert manifest["timing"] == {"setup_s": 0.0, "quiet_wait_s": 2000.0, "cells_s": 0.0}
+
+
+def test_dataset_layout_records_parquet_row_groups_compression_and_manifest_digests(tmp_path: Path) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    table_dir = tmp_path / "tpch_sf10" / "lineitem"
+    table_dir.mkdir(parents=True)
+    pq.write_table(pa.table({"a": list(range(10))}), table_dir / "part-1.parquet", row_group_size=4, compression="zstd")
+    (table_dir / "part-2.tbl").write_text("1|\n", encoding="utf-8")
+    manifest = tmp_path / "tpch_sf10" / "_datagen_manifest.json"
+    manifest.write_text("{}", encoding="utf-8")
+
+    layout = {entry["path"]: entry for entry in run_version_matrix.dataset_layout(tmp_path)}
+
+    assert set(layout) == {
+        "tpch_sf10/_datagen_manifest.json",
+        "tpch_sf10/lineitem/part-1.parquet",
+        "tpch_sf10/lineitem/part-2.tbl",
+    }
+    parquet = layout["tpch_sf10/lineitem/part-1.parquet"]
+    assert (parquet["rows"], parquet["row_groups"], parquet["compression"]) == (10, 3, "ZSTD")
+    assert layout["tpch_sf10/_datagen_manifest.json"]["sha256"] == hashlib.sha256(b"{}").hexdigest()
+    assert layout["tpch_sf10/lineitem/part-2.tbl"]["bytes"] == 3
 
 
 def test_the_quiet_host_gate_runs_once_per_round_not_per_invocation(
@@ -567,7 +590,7 @@ def test_the_quiet_host_gate_runs_once_per_round_not_per_invocation(
     spec, qualification, ran = _resumable(monkeypatch, tmp_path)
     admissions: list[int] = []
 
-    def admit(spec: Any, *, wait_s: float | None = None) -> dict[str, Any]:
+    def admit(spec: Any) -> dict[str, Any]:
         admissions.append(len(ran))
         return {"admitted": True}
 
@@ -692,9 +715,8 @@ def test_a_quiet_host_study_waits_for_admission_and_records_it() -> None:
         return _admission(True)
 
     admission = run_version_matrix.admit_quiet_host(spec, admit)
-    run_version_matrix.admit_quiet_host(spec, admit, wait_s=5.0)
 
-    assert calls == [60.0, 5.0]
+    assert calls == [60.0]
     assert admission is not None
     assert admission["admitted"] is True
     assert admission["load_average_5m"] == 1.0
