@@ -271,7 +271,7 @@ def test_committed_clear_plus_failed_section_markers_rewrites_marker(tmp_path, m
             return False
 
         monkeypatch.setattr(TuningMetadataManager, "_save_section_markers", _fail_section_markers)
-        assert tuned.save_tuning_metadata(conn) is True
+        assert tuned.save_tuning_metadata(conn) is False
         assert manager.has_tuned_run_marker() is True
     finally:
         tuned.close_connection(conn)

@@ -57,6 +57,7 @@ def run_fresh_setup(adapter, config, tmp_path):
 
 class FakeMetadataManager:
     marker_save_failed = False
+    pending_generation = 1
 
     def __init__(self, adapter, **_kwargs):
         pass

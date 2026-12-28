@@ -179,6 +179,15 @@ class ConnectionLifecycleMixin:
         if tables_exist is True:
             self.log_verbose("Managed database has required benchmark tables")
             self._require_unrefreshed_managed_database(**connection_config)
+        if self.tuning_metadata_unsupported_reason() is None:
+            with self.non_destructive_connection_context():
+                tuning_result = self._validate_database_tunings(**connection_config)
+            if not tuning_result.is_valid:
+                issues = "; ".join(tuning_result.errors)
+                raise RuntimeError(
+                    f"Refusing to reuse the managed database: {issues}. "
+                    "BenchBox does not drop managed databases; fix the reported problem or use another database."
+                )
         self.database_was_reused = True
 
     def handle_existing_database(self, **connection_config) -> None:
@@ -191,7 +200,8 @@ class ConnectionLifecycleMixin:
 
         if getattr(self, "skip_database_management", False):
             self.log_verbose("Database management skipped (managed cloud database)")
-            self._check_managed_database(**connection_config)
+            if not getattr(self, "_validating_database", False):
+                self._check_managed_database(**connection_config)
             return
 
         if getattr(self, "_validating_database", False) or getattr(self, "_existing_db_decided", False):

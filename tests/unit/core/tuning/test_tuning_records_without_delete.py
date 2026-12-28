@@ -83,6 +83,96 @@ def _sorted_settings(table: str, column: str, *, keys: bool = False) -> UnifiedT
     return settings
 
 
+@pytest.mark.parametrize("same_generation", [False, True])
+def test_an_interrupted_writer_cannot_borrow_another_completion(
+    manager: TuningMetadataManager,
+    connection: sqlite3.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    same_generation: bool,
+) -> None:
+    settings = UnifiedTuningConfiguration()
+    other = TuningMetadataManager(manager.platform_adapter, connection=connection)
+    assert manager.write_tuned_run_marker()
+    if same_generation:
+        with monkeypatch.context() as patch:
+            patch.setattr(other, "_tuned_table_states", dict)
+            assert not other.write_tuned_run_marker()
+    else:
+        assert not other.write_tuned_run_marker()
+        assert not other.save_unified_tunings(settings)
+        assert not other.validate_unified_tunings(settings).is_valid
+    assert manager.save_unified_tunings(settings) is not same_generation
+    assert other.validate_unified_tunings(settings).is_valid is not same_generation
+
+
+def test_delayed_writer_cannot_claim_a_superseded_generation(
+    manager: TuningMetadataManager, connection: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = UnifiedTuningConfiguration()
+    assert manager.save_unified_tunings(settings)
+    assert manager.save_unified_tunings(settings)
+    stale = TuningMetadataManager(manager.platform_adapter, connection=connection)
+    monkeypatch.setattr(stale, "_tuned_table_states", dict)
+    assert not stale.write_tuned_run_marker()
+    assert manager.validate_unified_tunings(settings).is_valid
+
+
+def test_completion_cannot_attach_to_a_reused_generation_number(
+    manager: TuningMetadataManager, connection: sqlite3.Connection
+) -> None:
+    connection.set_authorizer(None)
+    settings = UnifiedTuningConfiguration()
+    assert manager.write_tuned_run_marker()
+    connection.execute("DELETE FROM benchbox_tuning_metadata")
+    next_writer = TuningMetadataManager(manager.platform_adapter, connection=connection)
+    assert next_writer.write_tuned_run_marker()
+    assert not manager.save_unified_tunings(settings)
+    assert not manager.save_unified_tunings(settings)
+    assert not next_writer.validate_unified_tunings(settings).is_valid
+    assert next_writer.save_unified_tunings(settings)
+    assert next_writer.validate_unified_tunings(settings).is_valid
+
+
+def test_third_generation_ignores_the_legacy_version_number(
+    manager: TuningMetadataManager, connection: sqlite3.Connection
+) -> None:
+    assert manager.create_metadata_table()
+    connection.execute(
+        "INSERT INTO benchbox_tuning_metadata VALUES "
+        "('__benchbox_tuning_sections__', 'schema_version', 'schema_version', 3, '3', '2026-01-01', 'sqlite')"
+    )
+    settings = UnifiedTuningConfiguration()
+    for _ in range(3):
+        assert manager.save_unified_tunings(settings)
+    assert manager.validate_unified_tunings(settings).is_valid
+
+
+@pytest.mark.parametrize("append_only", [True, False])
+def test_column_save_replaces_unified_settings(
+    manager: TuningMetadataManager, connection: sqlite3.Connection, append_only: bool
+) -> None:
+    if not append_only:
+        connection.set_authorizer(None)
+    original = _sorted_settings("orders", "id")
+    changed = _sorted_settings("orders", "price")
+    assert manager.save_unified_tunings(original)
+    assert manager.save_tunings(manager._as_benchmark_tunings(changed))
+    assert manager.validate_unified_tunings(changed).is_valid
+    assert not manager.validate_unified_tunings(original).is_valid
+
+
+def test_lone_completed_fingerprint_is_not_settings_evidence(
+    manager: TuningMetadataManager, connection: sqlite3.Connection
+) -> None:
+    connection.set_authorizer(None)
+    settings = UnifiedTuningConfiguration()
+    assert manager.save_unified_tunings(settings)
+    connection.execute(
+        "DELETE FROM benchbox_tuning_metadata WHERE tuning_type <> 'tuned_table' OR configuration_hash = 'tuned'"
+    )
+    assert not manager.validate_unified_tunings(settings).is_valid
+
+
 @pytest.mark.parametrize("backdated", [False, True])
 @pytest.mark.parametrize("store", ["normal", "append_only", "truncate_only"])
 def test_completed_tuning_snapshots_survive_clock_ties_and_interruptions(
@@ -126,6 +216,7 @@ def test_completed_tuning_snapshots_survive_clock_ties_and_interruptions(
 
     if backdated:
         Clock.current = datetime(2026, 1, 1)
+    committed = connection.serialize()
     assert orders.write_tuned_run_marker()
 
     def interrupt_columns(*_args) -> None:
@@ -136,7 +227,10 @@ def test_completed_tuning_snapshots_survive_clock_ties_and_interruptions(
         with pytest.raises(KeyboardInterrupt):
             orders.save_unified_tunings(first)
     assert not select("orders").validate_unified_tunings(first).is_valid
+    assert not select("orders").save_unified_tunings(changed)
 
+    connection.deserialize(committed)
+    orders = select("orders")
     insert = orders._batch_insert_records
 
     def interrupt_completion(records) -> None:
@@ -152,6 +246,10 @@ def test_completed_tuning_snapshots_survive_clock_ties_and_interruptions(
     fresh = select("orders")
     assert not fresh.validate_unified_tunings(first).is_valid
     assert not fresh.validate_unified_tunings(changed).is_valid
+    assert not fresh.save_unified_tunings(changed)
+
+    connection.deserialize(committed)
+    fresh = select("orders")
     assert fresh.save_unified_tunings(changed)
     assert fresh.save_unified_tunings(changed)
     assert fresh.validate_unified_tunings(changed).errors == []

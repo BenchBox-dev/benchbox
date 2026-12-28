@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -59,6 +60,78 @@ def _driver(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture()
 def tpch(tmp_path: Path) -> TPCH:
     return TPCH(scale_factor=0.01, output_dir=tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("metadata_state", "error"),
+    [
+        ("absent", None),
+        ("empty", None),
+        ("interrupted", "Refusing to reuse a tuned database for a notuning run"),
+        ("unreadable", "permission denied for metadata"),
+    ],
+)
+def test_managed_questdb_reuse_checks_tuning_evidence(monkeypatch, metadata_state, error):
+    adapter = QuestDBAdapter()
+    adapter.benchmark_instance = SimpleNamespace(tables={"orders": None})
+    adapter.tuning_enabled = False
+    connections = []
+    statements = []
+    interrupted = metadata_state == "interrupted"
+
+    def connect(**params):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value
+        cursor.__enter__.return_value = cursor
+        connections.append(connection)
+
+        def execute(sql):
+            sql = " ".join(sql.split())
+            statements.append(sql)
+            if sql == "SELECT table_name FROM tables()":
+                rows = [("orders",)]
+            elif sql in {'SELECT 1 FROM "orders" LIMIT 1', "SELECT 1"}:
+                rows = [(1,)]
+            elif sql.startswith("SELECT COUNT(*) FROM benchbox_tuning_metadata"):
+                if metadata_state == "absent":
+                    raise RuntimeError("table does not exist [table=benchbox_tuning_metadata]")
+                if metadata_state == "unreadable":
+                    raise RuntimeError("permission denied for metadata")
+                rows = [(2 if interrupted else 0,)]
+            elif sql.startswith("SELECT table_name, tuning_type, column_name"):
+                rows = (
+                    [
+                        ("__benchbox_tuning_sections__", kind, name, 1, "tuned", None, "questdb")
+                        for kind, name in [("run_kind", "run_kind"), ("tuned_table", "orders")]
+                    ]
+                    if interrupted
+                    else []
+                )
+            elif "tuning_type = 'run_kind'" in sql:
+                rows = [(1,)] if interrupted else []
+            elif "tuning_type = 'tuned_table'" in sql:
+                rows = [("orders", 1, "tuned")] if interrupted else []
+            else:
+                pytest.fail(f"Unexpected SQL during managed reuse: {sql}")
+            cursor.fetchall.return_value = rows
+            cursor.fetchone.return_value = rows[0] if rows else None
+
+        cursor.execute.side_effect = execute
+        return connection
+
+    monkeypatch.setattr(questdb_module.psycopg, "connect", connect)
+
+    if error:
+        with pytest.raises(RuntimeError, match=f"Refusing to reuse the managed database: .*{error}"):
+            adapter.handle_existing_database()
+        assert not adapter.database_was_reused
+    else:
+        adapter.handle_existing_database()
+        assert adapter.database_was_reused
+
+    assert statements.count('SELECT 1 FROM "orders" LIMIT 1') == 1
+    assert len(connections) == 2
+    assert all(connection.close.call_count == 1 for connection in connections)
 
 
 def test_direct_schema_creation_keeps_a_users_unmarked_tables(tpch: TPCH) -> None:

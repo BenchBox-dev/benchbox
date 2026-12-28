@@ -159,7 +159,9 @@ class TuningConfigMixin:
             from benchbox.core.tuning.metadata import TuningMetadataManager
 
             metadata_manager = TuningMetadataManager(self, connection=connection)
-            return bool(metadata_manager.write_tuned_run_marker())
+            marked = metadata_manager.write_tuned_run_marker()
+            self._pending_tuning_generation = metadata_manager.pending_generation if marked else None
+            return bool(marked)
 
         except Exception as e:
             self.logger.error(f"Failed to write tuned-run marker: {e}")
@@ -177,6 +179,7 @@ class TuningConfigMixin:
             from benchbox.core.tuning.metadata import TuningMetadataManager
 
             metadata_manager = TuningMetadataManager(self, connection=connection)
+            metadata_manager.pending_generation = vars(self).pop("_pending_tuning_generation", None)
             saved = metadata_manager.save_unified_tunings(effective_config)
             self._tuning_marker_save_failed = bool(metadata_manager.marker_save_failed)
             if metadata_manager.marker_save_failed:

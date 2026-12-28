@@ -275,7 +275,7 @@ class TestMetadataPersistsCanonicalKey:
 
         captured: dict[str, Any] = {"records": None}
         manager.create_metadata_table = lambda: True
-        manager.clear_tunings = lambda _bn=None: True
+        manager._tuned_table_states = dict
         manager._batch_insert_records = lambda records: captured.__setitem__("records", records)
 
         assert manager.save_tunings(tunings) is True

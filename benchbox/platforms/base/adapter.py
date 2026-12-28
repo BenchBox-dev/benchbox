@@ -258,6 +258,7 @@ class PlatformAdapter(
 
     def _reset_run_scoped_state(self) -> None:
         self.database_was_reused = False
+        self._pending_tuning_generation = None
         self._existing_db_decided = False
         self._load_source = None
         self._last_power_test_result = None
@@ -1276,7 +1277,6 @@ class PlatformAdapter(
             schema_time = self.create_schema(benchmark, schema_connection)
         schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, schema_time)
 
-        tuning_metadata_saved = False
         if tuned:
             quiet_console.print("Applying unified tuning configuration...")
             apply_ledger = self._applied_tuning_ledger or AppliedTuningLedger()
@@ -1284,6 +1284,33 @@ class PlatformAdapter(
             self.apply_unified_tuning(effective_tuning_config, connection)
             quiet_console.print(apply_ledger.describe_apply_step(ledger_before_apply))
 
+        skip_load = benchmark_schema_stats is not None or is_data_loading_skipped(benchmark)
+        if skip_load:
+            quiet_console.print("Benchmark uses schema only; skipping data loading")
+            if benchmark_schema_stats is not None:
+                table_stats = benchmark_schema_stats
+            else:
+                run_skipped_load = getattr(type(benchmark), "run_skipped_data_load", None)
+                if callable(run_skipped_load):
+                    table_stats = run_skipped_load(benchmark, self, connection)
+                else:
+                    table_stats = self.materialize_schema_only_tables(benchmark, connection)
+            loading_time, per_table_timings = 0.0, {}
+        else:
+            quiet_console.print("Loading benchmark data...")
+            with loading_from(checked_source):
+                table_stats, loading_time, per_table_timings = self.load_data(benchmark, connection, data_dir)
+            require_loaded_tables(benchmark, table_stats)
+            loading_time, per_table_timings = self.exclude_post_load_maintenance(loading_time, per_table_timings)
+            quiet_console.print(f"✅ Data loading completed in {loading_time:.2f}s")
+
+        data_loading_phase = self._create_enhanced_data_loading_phase(table_stats, loading_time, per_table_timings)
+        if skip_load:
+            data_loading_phase.status = "SKIPPED"
+        self._last_per_table_timings = per_table_timings
+
+        tuning_metadata_saved = False
+        if tuned:
             quiet_console.print("Saving tuning metadata...")
             tuning_metadata_saved = self.save_tuning_metadata(connection)
             if not tuning_metadata_saved and self.tuning_metadata_unsupported_reason() is not None:
@@ -1299,29 +1326,6 @@ class PlatformAdapter(
             else:
                 quiet_console.print("✅ Tuning metadata saved")
 
-        if benchmark_schema_stats is not None or is_data_loading_skipped(benchmark):
-            quiet_console.print("Benchmark uses schema only; skipping data loading")
-            if benchmark_schema_stats is not None:
-                schema_only_stats = benchmark_schema_stats
-            else:
-                run_skipped_load = getattr(type(benchmark), "run_skipped_data_load", None)
-                if callable(run_skipped_load):
-                    schema_only_stats = run_skipped_load(benchmark, self, connection)
-                else:
-                    schema_only_stats = self.materialize_schema_only_tables(benchmark, connection)
-            data_loading_phase = self._create_enhanced_data_loading_phase(schema_only_stats, 0.0, {})
-            data_loading_phase.status = "SKIPPED"
-            self._last_per_table_timings = {}
-            return schema_time, schema_creation_phase, 0.0, schema_only_stats, data_loading_phase, tuning_metadata_saved
-
-        quiet_console.print("Loading benchmark data...")
-        with loading_from(checked_source):
-            table_stats, loading_time, per_table_timings = self.load_data(benchmark, connection, data_dir)
-        require_loaded_tables(benchmark, table_stats)
-        loading_time, per_table_timings = self.exclude_post_load_maintenance(loading_time, per_table_timings)
-        quiet_console.print(f"✅ Data loading completed in {loading_time:.2f}s")
-        data_loading_phase = self._create_enhanced_data_loading_phase(table_stats, loading_time, per_table_timings)
-        self._last_per_table_timings = per_table_timings
         return schema_time, schema_creation_phase, loading_time, table_stats, data_loading_phase, tuning_metadata_saved
 
     def cancel_remote_work(self) -> None:

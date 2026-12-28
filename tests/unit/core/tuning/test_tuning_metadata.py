@@ -827,8 +827,8 @@ def test_execute_sql_prefers_platform_adapter_execute_query_path():
     assert rows == [("adapter",)]
 
 
-def test_save_tunings_builds_and_batches_records(monkeypatch):
-    manager = TuningMetadataManager(_Adapter("duckdb"))
+def test_save_tunings_preserves_both_column_tunings():
+    manager = TuningMetadataManager(_FakeAdapter("duckdb"))
     tunings = BenchmarkTunings("tpch")
     tunings.add_table_tuning(
         TableTuning(
@@ -838,18 +838,12 @@ def test_save_tunings_builds_and_batches_records(monkeypatch):
         )
     )
 
-    captured = {"records": None}
-    monkeypatch.setattr(manager, "create_metadata_table", lambda: True)
-    monkeypatch.setattr(manager, "_table_exists_check", lambda: False)
-    monkeypatch.setattr(manager, "_batch_insert_records", lambda records: captured.__setitem__("records", records))
-
-    assert manager.save_tunings(tunings) is True
-    assert captured["records"] is not None
-    assert len(captured["records"]) == 2
-    assert {r.tuning_type for r in captured["records"]} == {
-        TuningType.PARTITIONING.value,
-        TuningType.SORTING.value,
-    }
+    assert manager.save_tunings(tunings)
+    loaded = manager.load_tunings()
+    assert loaded is not None
+    orders = loaded.table_tunings["orders"]
+    assert [column.name for column in orders.partitioning] == ["o_orderdate"]
+    assert [column.name for column in orders.sorting] == ["o_orderkey"]
 
 
 def test_save_tunings_short_circuits_when_metadata_table_fails(monkeypatch):
@@ -1150,7 +1144,7 @@ def test_connection_kwargs_uses_database_under_validation():
 
 def test_marker_write_failure_is_nonfatal_but_observable(monkeypatch):
     manager = TuningMetadataManager(_Adapter("duckdb"))
-    monkeypatch.setattr(manager, "_begin_tuned_generation", lambda: 1)
+    monkeypatch.setattr(manager, "_begin_tuned_generation", lambda: (1, "writer"))
     monkeypatch.setattr(manager, "create_metadata_table", lambda: True)
     monkeypatch.setattr(
         manager,
@@ -1183,11 +1177,17 @@ class _FakeCursor:
             self._result = [(row[2], row[3], row[4]) for row in self._table if row[1] == "tuned_table"]
         elif upper.startswith("SELECT TUNING_TYPE, CONFIGURATION_HASH"):
             marker_table = sql.split("'")[1]
-            order = int(sql.rsplit("column_order ", 1)[1].split()[1])
+            generation = int(sql.split("column_order = -")[1].split()[0]) if "column_order = -" in sql else 0
             self._result = [
-                (row[1], row[4], row[3])
+                (row[1], row[4], row[3], row[2])
                 for row in self._table
-                if row[0] == marker_table and row[1] != "tuned_table" and (row[3] == order if order else row[3] >= 0)
+                if row[0] == marker_table
+                and row[1] != "tuned_table"
+                and (
+                    row[3] == -generation or (row[3] == generation and row[1] == "run_kind")
+                    if generation
+                    else row[3] >= 0
+                )
             ]
         elif "WHERE TABLE_NAME =" in upper:
             self._result = [(1,)] if any(row[1] == "run_kind" for row in self._table) else []
