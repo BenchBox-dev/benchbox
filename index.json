@@ -50337,6 +50337,13 @@
       "status": "active",
       "title": "Write large TPC-DI sources in parts in one native call"
     },
+    "native-part-source-writers-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Deliver one optional file count on the native source writer"
+    },
     "native-part-zstd-20261228": {
       "claim": null,
       "needs": [

@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Both writer tasks share one binding. Small split versus unsplit proof preserves OBT rows and ordered TPC-DI records and report totals; no filename-based cleanup. Collision tests preserve unlisted files.",
+    "Rust and Python targeted tests, formatting, lint, upstream review and CI pass. Keep the PR separate from the SESS release cut. Record merged commit and candidate revision for the BenchBox consumer."
+  ],
+  "context": "Source feature owner for native-part-source-obt-20261228 and native-part-source-tpcdi-20261228. The individual tasks retain their writer-specific acceptance criteria; BenchBox integration waits on both.",
+  "description": "One feature PR in BenchBox-dev/benchbox-datagen for the OBT and TPC-DI source tasks. One optional positive parts argument to write_source_files; no distributed workers. Keep the existing public entry points and defaults. No 0.5.0 release content, version changes, artifact uploads or release.",
+  "sessions": [
+    {
+      "actor": "parq-source-writers-20261228",
+      "at": "2026-12-28T14:05:03Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "50bd9d86fe864d64b7098bbb136f689c",
+      "session_id": "b125ca96c1dc41288a9fba1e8b60a00a"
+    }
+  ]
+}
