@@ -443,6 +443,102 @@ def test_live_benchmark_keeps_previous_generation_until_it_exits(tmp_path: Path)
     assert _generations(tmp_path) == _current(tmp_path, "iceberg")
 
 
+def test_format_switch_keeps_converted_iceberg_until_the_reader_exits(tmp_path: Path) -> None:
+    from benchbox.core.runner.runner import _populate_tables_from_manifest
+
+    config = _config("ssb")
+    _generate(config, tmp_path)
+    _convert("ssb", tmp_path, "iceberg")
+    reader = _benchmark(config, tmp_path)
+    assert _populate_tables_from_manifest(reader, _manifest(tmp_path), table_format="iceberg")
+    customer = tmp_path / "customer"
+    paths = set(customer.rglob("*.parquet"))
+    assert paths
+
+    replacement = _config("ssb", "delta")
+    _generate(replacement, tmp_path)
+    assert _read(customer, "iceberg").num_rows == 300
+    del reader
+    _generate(replacement, tmp_path)
+    assert not any(path.exists() for path in paths)
+
+
+def test_external_reader_protects_an_older_generation_before_cleanup(tmp_path: Path) -> None:
+    config = _config("ssb", "delta")
+    original = _benchmark(config, tmp_path)
+    _ensure_data_generated(original, config)
+    old = _current(tmp_path, "delta")
+    _generate(_config("ssb", "iceberg"), tmp_path)
+    del original
+
+    config.options["table_mode"] = "external"
+    reader = _benchmark(config, tmp_path)
+    reader.tables = {folder.name: folder for folder in old}
+    assert _ensure_data_generated(reader, config) == (False, False)
+    _generate(_config("ssb", "iceberg"), tmp_path)
+    assert _read(reader.tables["customer"], "delta").num_rows == 300
+    del reader
+    _generate(_config("ssb", "iceberg"), tmp_path)
+    assert not old & _generations(tmp_path)
+
+
+@pytest.mark.parametrize("spelling", ["relative", "absolute", "windows", "ancestor", "member"])
+def test_cleanup_protects_equivalent_listed_paths(tmp_path: Path, spelling: str) -> None:
+    from benchbox.utils.organized_publication import record_generation, remove_superseded_tables
+
+    folder = tmp_path / "organized" / "delta" / "generation" / "orders"
+    folder.mkdir(parents=True)
+    member = folder / "data.parquet"
+    member.write_bytes(b"live")
+    record_generation(tmp_path, folder, [member.name])
+    relative = folder.relative_to(tmp_path).as_posix()
+    path = {
+        "relative": f"./{relative}",
+        "absolute": str(folder),
+        "windows": relative.replace("/", "\\"),
+        "ancestor": str(folder.parent),
+        "member": str(member),
+    }[spelling]
+    manifest = {"tables": {"orders": [{"path": path}]}}
+    (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+    remove_superseded_tables(tmp_path)
+    assert member.read_bytes() == b"live"
+
+
+@pytest.mark.parametrize("replacement", ["file", "link"])
+def test_cleanup_preserves_a_replacement_during_retirement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, replacement: str
+) -> None:
+    from benchbox.utils.organized_publication import record_generation, remove_superseded_tables
+
+    folder = tmp_path / "organized" / "delta" / "generation" / "orders"
+    data = folder / "data"
+    data.mkdir(parents=True)
+    member = data / "part.parquet"
+    member.write_bytes(b"old")
+    record_generation(tmp_path, folder, ["data/part.parquet"])
+    manifest = {"tables": {"orders": [{"path": "new.tbl"}]}}
+    (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+    rename = Path.rename
+
+    def replace_before_move(source: Path, target: Path) -> Path:
+        if source == folder:
+            if replacement == "link":
+                outside = tmp_path / "outside"
+                rename(data, outside)
+                data.symlink_to(outside, target_is_directory=True)
+            else:
+                member.write_bytes(b"mine")
+        return rename(source, target)
+
+    monkeypatch.setattr(Path, "rename", replace_before_move)
+    remove_superseded_tables(tmp_path)
+    if replacement == "link":
+        assert (tmp_path / "outside" / member.name).read_bytes() == b"old"
+    else:
+        assert member.read_bytes() == b"mine"
+
+
 def test_a_missing_unused_format_does_not_prevent_a_live_reader(tmp_path: Path) -> None:
     from benchbox.core.runner.runner import _populate_tables_from_manifest
 
@@ -606,6 +702,30 @@ def test_repeat_conversion_replaces_without_accumulating_or_rehashing(
     assert foreign.is_dir()
     assert set(directory.rglob("*.parquet")) == {directory / "key=new" / "part.parquet"}
     assert hashes[directory / "key=old" / "part.parquet"] == 1
+
+
+def test_interrupted_iceberg_publication_never_exposes_an_empty_member(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.utils.organized_publication import converting_table
+
+    directory = tmp_path / "customer"
+    directory.mkdir()
+    link = os.link
+
+    def interrupt(source: Path, target: Path) -> None:
+        link(source, target)
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "link", interrupt)
+        with pytest.raises(KeyboardInterrupt), converting_table(directory, "iceberg") as (work, _):
+            (work / "part.parquet").write_bytes(b"complete")
+    assert (directory / "part.parquet").read_bytes() == b"complete"
+    with converting_table(directory, "iceberg") as (work, _):
+        (work / "other.parquet").write_bytes(b"replacement")
+    assert not (directory / "part.parquet").exists()
+    assert (directory / "other.parquet").read_bytes() == b"replacement"
 
 
 def test_repeating_iceberg_conversion_discards_previous_snapshot_files(tmp_path: Path) -> None:

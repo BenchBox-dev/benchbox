@@ -161,7 +161,7 @@ def test_a_damaged_table_is_replaced_and_unproven_files_stay(tmp_path: Path, tab
     assert replacement != root
     live = _live_files(tmp_path, table_format)
     _assert_globally_sorted(live)
-    assert root.exists() == (damage == "truncated")
+    assert root.exists() and first.exists() and last.exists()
     assert _keys(_read(replacement, table_format)) == expected
     assert repaired.manifest_matches_datagen_identity(_manifest(tmp_path))
 
@@ -182,7 +182,7 @@ def test_an_interrupted_repair_still_keeps_the_healthy_files(
             _generator(tmp_path, table_format).generate()
     assert first.exists() and last.exists()
     assert _generator(tmp_path, table_format).generate()["orders"] != root
-    assert not root.exists()
+    assert first.exists() and last.exists()
 
 
 def test_a_retouched_neighbour_does_not_block_a_repair(tmp_path: Path, table_format: str) -> None:

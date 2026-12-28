@@ -555,8 +555,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      alone. A layout change also creates new directories.
      After publishing the manifest and at the start of a run, BenchBox removes
      a superseded directory only if the current manifest no longer names it,
-     no reader holds a lease on it and every remaining file matches its own
-     entry in `_datagen_superseded_tables.json`. Without a readable manifest
+     no reader holds a lease on it and the complete folder matches its
+     inventory in `_datagen_superseded_tables.json`. Without a readable manifest
      or proof of ownership, BenchBox keeps the directory.
    - **Hive readers.** Partition columns exist only in directory names, so a
      loader must supply their declared types and column order. DuckDB, Polars

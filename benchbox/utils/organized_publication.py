@@ -8,7 +8,7 @@ import shutil
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, ExitStack, contextmanager
 from pathlib import Path, PurePosixPath
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 from typing import Any
 from weakref import finalize
 
@@ -248,10 +248,6 @@ def _publish_conversion(
             if not _unchanged(target, stamps.get(name)):
                 raise _unowned_file_error(target)
             os.replace(outputs[name], target)
-        elif table_format == "iceberg":
-            with target.open("xb"):
-                pass
-            os.replace(outputs[name], target)
         else:
             os.link(outputs[name], target)
     with ExitStack() as locks:
@@ -463,6 +459,24 @@ def _remove_stale(
     output_dir: Path, table: str, stale: set[str], *, before_unlink: Callable[[Path], None] | None = None
 ) -> None:
     directory = output_dir / table
+    receipt = directory / _CONVERSION_RECORDS["iceberg"]
+    marker = f"{table}/{receipt.name}"
+    with ExitStack() as locks:
+        if marker in stale and receipt.exists() and not _lock_generation(locks, directory, exclusive=True):
+            members = _conversion_files(directory, "iceberg")
+            with _publication(output_dir):
+                records = _read_generations(output_dir)
+                if records is None:
+                    raise _unowned_file_error(output_dir / SUPERSEDED_TABLES_FILENAME)
+                records[marker] = {"iceberg": _stamp(receipt)}
+                publish_json(output_dir / SUPERSEDED_TABLES_FILENAME, records)
+            stale.difference_update(f"{table}/{name}" for name in members)
+            stale.remove(marker)
+        _unlink_stale(output_dir, table, stale, before_unlink)
+
+
+def _unlink_stale(output_dir: Path, table: str, stale: set[str], before_unlink: Callable[[Path], None] | None) -> None:
+    directory = output_dir / table
     records = {f"{table}/{record}": fmt for fmt, record in _CONVERSION_RECORDS.items()}
     for name in stale & records.keys():
         _conversion_files(directory, records[name])
@@ -622,20 +636,48 @@ class GenerationLeases:
 
 
 def hold_generations(owner: Any, output_dir: Path, manifest: dict[str, Any], table_format: str | None = None) -> None:
-    folders = {
-        output_dir / entry["path"]
-        for table in manifest.get("tables", {})
-        for entry in get_table_files(manifest, table, table_format) or get_table_files(manifest, table)
-        if entry.get("is_directory")
-        and (
-            _is_generation_name(entry["path"])
-            or _CONVERSION_RECORDS["iceberg"] in (entry.get("metadata") or {}).get("directory_files", ())
-        )
-    }
+    root = output_dir.resolve()
+    folders = set()
+    for table in manifest.get("tables", {}):
+        for entry in get_table_files(manifest, table, table_format) or get_table_files(manifest, table):
+            if not entry.get("is_directory"):
+                continue
+            relative = _listed_path(root, entry["path"])
+            members = (entry.get("metadata") or {}).get("directory_files", ())
+            if _is_generation_name(relative.as_posix()) or _CONVERSION_RECORDS["iceberg"] in members:
+                folders.add(root / relative)
+    _hold_folders(owner, root, folders)
+
+
+def _listed_path(root: Path, name: str) -> Path:
+    if not isinstance(name, str) or not name:
+        raise ValueError("the manifest does not list valid table paths")
+    return (root / name.replace("\\", "/")).resolve().relative_to(root)
+
+
+def hold_external_generations(owner: Any, output_dir: Path, tables: Mapping[str, Any]) -> None:
+    root = output_dir.resolve()
+    folders = set()
+    for value in tables.values():
+        for path in value if isinstance(value, (list, tuple, set)) else (value,):
+            if not isinstance(path, (str, Path)) or "://" in str(path):
+                continue
+            local = Path(path).resolve()
+            if not local.is_relative_to(root):
+                continue
+            relative = Path(*local.relative_to(root).parts[:4])
+            if _is_generation_name(relative.as_posix()):
+                folders.add(root / relative)
+            elif (local / _CONVERSION_RECORDS["iceberg"]).is_file():
+                folders.add(local)
+    _hold_folders(owner, root, folders)
+
+
+def _hold_folders(owner: Any, root: Path, folders: set[Path]) -> None:
     if folders:
         leases = GenerationLeases()
         for folder in folders:
-            leases.hold(output_dir, folder)
+            leases.hold(root, folder)
         owner._generation_leases = leases
 
 
@@ -697,11 +739,55 @@ def record_generation(output_dir: Path, folder: Path, files: Iterable[str] = ())
             publish_json(output_dir / SUPERSEDED_TABLES_FILENAME, {**record, name: entry})
 
 
+def deferred_iceberg_table(directory: Path) -> bool:
+    receipt = directory / _CONVERSION_RECORDS["iceberg"]
+    if directory.is_symlink() or not receipt.is_file() or receipt.is_symlink():
+        return False
+    record = _read_generations(directory.parent)
+    entry = (record or {}).get(f"{directory.name}/{receipt.name}")
+    if not isinstance(entry, dict) or list(_stamp(receipt)) != entry.get("iceberg"):
+        return False
+    files = _read_json(receipt).get("files")
+    if not isinstance(files, dict):
+        return False
+    return all(
+        not path.is_symlink() and (path.is_dir() or path == receipt or path.relative_to(directory).as_posix() in files)
+        for path in directory.rglob("*")
+    )
+
+
+def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Path]) -> None:
+    for name, entry in tuple(record.items()):
+        marker = Path(name)
+        if (
+            len(marker.parts) != 2
+            or marker.parts[0] == ".."
+            or marker.name != _CONVERSION_RECORDS["iceberg"]
+            or marker.is_absolute()
+            or not isinstance(entry, dict)
+            or "iceberg" not in entry
+        ):
+            continue
+        directory = output_dir / marker.parent
+        receipt = output_dir / marker
+        if not receipt.exists() or marker.parent in listed or list(_stamp(receipt)) != entry["iceberg"]:
+            del record[name]
+            continue
+        with ExitStack() as locks:
+            if directory.is_symlink() or not _lock_generation(locks, directory, exclusive=True):
+                continue
+            members = _conversion_files(directory, "iceberg")
+            stale = {f"{marker.parent}/{member}" for member in members}
+            if listed.isdisjoint(map(Path, stale)):
+                _unlink_stale(output_dir, marker.parent.name, stale | {name}, None)
+                del record[name]
+
+
 def remove_superseded_tables(output_dir: Path) -> None:
     candidates = [
         folder for table_format in _GENERATION_FORMATS for folder in output_dir.glob(f"organized/{table_format}/*/*")
     ]
-    if not candidates:
+    if not candidates and not (output_dir / SUPERSEDED_TABLES_FILENAME).exists():
         return
     try:
         with _publication(output_dir):
@@ -711,14 +797,17 @@ def remove_superseded_tables(output_dir: Path) -> None:
                     "Keeping organized tables in %s: restore a readable manifest before cleanup.", output_dir
                 )
                 return
-            listed = {entry["path"] for entry in file_entries(manifest, None)}
-            if not listed or any(not isinstance(name, str) or not name for name in listed):
+            root = output_dir.resolve()
+            listed = {_listed_path(root, entry["path"]) for entry in file_entries(manifest, None)}
+            if not listed:
                 raise ValueError("the manifest does not list valid table paths")
+            protected = {Path(*path.parts[:4]) for path in listed}
             record = _read_generations(output_dir)
             for folder in candidates:
-                name = folder.relative_to(output_dir).as_posix()
-                if any(path == name or path.startswith(f"{name}/") or name.startswith(f"{path}/") for path in listed):
+                relative = folder.relative_to(output_dir)
+                if relative in protected or any(parent in listed for parent in relative.parents):
                     continue
+                name = relative.as_posix()
                 with ExitStack() as locks:
                     if (
                         not folder.is_dir()
@@ -746,6 +835,7 @@ def remove_superseded_tables(output_dir: Path) -> None:
                     or (output_dir / name).exists()
                     or (output_dir / name).is_symlink()
                 }
+                _retire_conversions(output_dir, kept, listed)
                 if kept != record:
                     publish_json(output_dir / SUPERSEDED_TABLES_FILENAME, kept)
     except (DatagenBackendError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
@@ -762,24 +852,60 @@ def _remove_proven(output_dir: Path, folder: Path, entry: Any) -> bool:
         or not files
     ):
         return False
-    folders = {parent.as_posix() for name in files for parent in PurePosixPath(name).parents}
-    members = list(folder.rglob("*"))
-    for member in members:
-        name = member.relative_to(folder).as_posix()
-        if member.is_symlink():
+    identity = folder.lstat()
+    members = {Path(name) for name in files}
+    parents = {parent for path in members for parent in path.parents if parent.parts}
+    expected = members | parents
+    if not _inventory_matches(folder, files, expected):
+        return False
+    quarantine = Path(mkdtemp(prefix=".benchbox-retiring-", dir=output_dir))
+    moved = quarantine / folder.name
+    try:
+        folder.rename(moved)
+        if not os.path.samestat(identity, moved.lstat()) or not _inventory_matches(moved, files, expected):
             return False
-        if member.is_dir():
-            if name not in folders:
+        root = moved.resolve()
+        unlinked = set()
+        for path in members:
+            target = moved / path
+            stamp = _stamp(target)
+            expected_stamp = files[path.as_posix()]
+            if target.resolve() != root / path or list(stamp[:4]) != expected_stamp[:4]:
                 return False
-        elif not member.is_file() or files.get(name) != list(_stamp(member)):
+            if stamp[1] not in unlinked and stamp[4] != expected_stamp[4]:
+                return False
+            target.unlink()
+            unlinked.add(stamp[1])
+        for path in sorted(parents, reverse=True):
+            (moved / path).rmdir()
+        moved.rmdir()
+        return True
+    finally:
+        if moved.exists() or moved.is_symlink():
+            if folder.exists() or folder.is_symlink():
+                logger.warning("Keeping retired table in %s: %s has been replaced", moved, folder)
+            else:
+                moved.rename(folder)
+        if not any(quarantine.iterdir()):
+            quarantine.rmdir()
+
+
+def _inventory_matches(folder: Path, files: dict[str, Any], expected: set[Path]) -> bool:
+    if folder.is_symlink() or not folder.is_dir():
+        return False
+    observed = 0
+    for member in folder.rglob("*"):
+        relative = member.relative_to(folder)
+        if member.is_symlink() or relative not in expected:
             return False
-    for member in sorted(members, reverse=True):
-        if member.is_dir():
-            member.rmdir()
-        else:
-            member.unlink()
-    folder.rmdir()
-    return True
+        stamp = files.get(relative.as_posix())
+        if stamp is None:
+            if not member.is_dir():
+                return False
+        elif not member.is_file() or stamp != list(_stamp(member)):
+            return False
+        observed += 1
+    return observed == len(expected)
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -795,6 +921,8 @@ def _read_json(path: Path) -> dict[str, Any]:
 __all__ = [
     "GenerationLeases",
     "converting_table",
+    "deferred_iceberg_table",
+    "hold_external_generations",
     "hold_generations",
     "matches_digest",
     "owned_table_paths",

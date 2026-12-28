@@ -105,6 +105,8 @@ from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, gene
 from benchbox.utils.native_datagen import recorded_parquet_output, validate_generation_layout
 from benchbox.utils.organized_publication import (
     GenerationLeases,
+    deferred_iceberg_table,
+    hold_external_generations,
     hold_generations,
     owned_table_paths,
     record_replaceable_files,
@@ -1061,8 +1063,12 @@ def _load_only_data_dir(benchmark: Any, adapter: object, config: BenchmarkConfig
     if data_dir is None:
         raise RuntimeError("Benchmark output directory not configured; cannot perform load-only operations")
     if isinstance(data_dir, Path) and getattr(benchmark, "_generation_leases", None) is None:
-        requested = _requested_table_format(adapter, getattr(config, "options", None) or {})
-        hold_generations(benchmark, data_dir, read_source_manifest(data_dir), requested)
+        options = getattr(config, "options", None) or {}
+        if options.get("table_mode") == "external" and getattr(benchmark, "tables", None):
+            hold_external_generations(benchmark, data_dir, benchmark.tables)
+        else:
+            requested = _requested_table_format(adapter, options)
+            hold_generations(benchmark, data_dir, read_source_manifest(data_dir), requested)
     return data_dir
 
 
@@ -2577,6 +2583,8 @@ def _ensure_data_generated(
     recorded = (read_source_manifest(output_dir) or None) if isinstance(output_dir, Path) else None
     part_set = _guard_part_set(output_dir, force_regenerate_flag, recorded)
     if isinstance(output_dir, Path):
+        if str(options.get("table_mode")).lower() == "external" and getattr(benchmark, "tables", None):
+            hold_external_generations(benchmark, output_dir, benchmark.tables)
         remove_superseded_tables(output_dir)
 
     decision = evaluate_dataset_reuse(
@@ -2842,7 +2850,7 @@ def _check_table_directory_collisions(output_dir: Any, tables: dict) -> bool:
         if not any(
             str(e.get("path", "")).rstrip("/") == table_name or str(e.get("path", "")).startswith(recorded_prefix)
             for e in all_entries
-        ):
+        ) and not deferred_iceberg_table(table_dir):
             logger.warning(
                 "Datagen cache rejected: directory '%s/' collides with table "
                 "name but is not recorded in manifest. Regenerating.",
