@@ -58246,10 +58246,15 @@
       "title": "Add comprehensive unit tests for release automation (fingerprinting, timestamps, content validation, size checks, scripts)"
     },
     "release-canary-5488-recovery-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T20:48:29Z",
+        "generation": "9e21cb8ccc234babbd507977f2e656b1",
+        "renewals": 0,
+        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Restore release canary after #5488 without losing coverage"
     },
     "release-canary-green-after-0-5-0": {
