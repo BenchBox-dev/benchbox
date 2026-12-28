@@ -571,7 +571,7 @@ def _validation(
         result = {"invalid_layout": str(exc)}
     except (OSError, ValueError, KeyError, MemoryError, duckdb.Error, pa.ArrowException) as exc:
         return {"failure": "crash", "detail": f"validation failed: {type(exc).__name__}: {exc}"}
-    evidence = {"method": "full", "memory_limit_mib": _validation_memory_mib(), "spill_directory": str(scratch)}
+    evidence = {"method": "full", "spill_directory": str(scratch)}
     return {"validation": result | evidence | {"seconds": elapsed_seconds(start)}}
 
 
@@ -755,7 +755,6 @@ def _sample(
         "arm": arm,
         "repetition": repetition,
         "command": command,
-        "clock": "benchbox.utils.clock.mono_time",
         "loadavg_start": os.getloadavg(),
         "free_disk_before_bytes": shutil.disk_usage(root).free,
         "entries_before_run": len(os.listdir(root)),
@@ -929,7 +928,6 @@ def _run_cell(
     workdir: Path,
     cache: Path,
     samples: list[dict[str, Any]],
-    evidence: Mapping[str, Any],
     save: Callable[[], None],
 ) -> None:
     wheel_root = Path(wheel["module"]).parent.parent if wheel else None
@@ -946,7 +944,6 @@ def _run_cell(
                     if (sample["backend_version"], sample["backend_module"]) != (wheel["version"], wheel["module"]):
                         sample.update(failure="crash", detail="worker did not import the verified released wheel")
                 columns[arm] = sample.pop("columns", None)
-                sample["evidence"] = {**evidence, "workers": sample.get("cpu_scope", {}).get("available_cpus")}
                 if "failure" not in sample:
                     sample["sha256"] = _digests(Path(directory) / arm / sample["data"])
                 pair[arm] = sample
@@ -1280,6 +1277,7 @@ def _new_report(
         ],
         "settings": {
             "codec": CODEC,
+            "clock": "benchbox.utils.clock.mono_time",
             "row_group_rows": PARQUET_ROW_GROUP_ROWS,
             "runs": args.runs,
             "worker_timeout_s": args.timeout,
@@ -1317,7 +1315,7 @@ def _measure_cells(
             if case_name not in warmed:
                 report["warmup_failures"] += _warm(case_name, args.timeout, cache, wheel_root, workdir)
                 warmed.add(case_name)
-            _run_cell(case_name, scale, args, wheel, workdir, cache, samples, report["evidence"], save)
+            _run_cell(case_name, scale, args, wheel, workdir, cache, samples, save)
             _judge_cell(result, args.runs, report["settings"]["diagnostic_reason"], report["host"]["key"])
             if wheel:
                 _recheck_checkout(report, head, f"{case_name} SF {scale:g}")
