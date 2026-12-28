@@ -76097,6 +76097,13 @@
       "status": "done",
       "title": "Fix three Windows-only unit failures blocking the nightly-v2 Windows leg"
     },
+    "windows-xdist-stall-cause-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Identify the intermittent Windows xdist stall if it recurs"
+    },
     "wire-plan-capture-for-dataframe-execution-path-in-benchbox-c": {
       "claim": null,
       "needs": [],

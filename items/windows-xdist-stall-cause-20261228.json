@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Obtain evidence from a failing instrumented job. Inspect psutil 7.2.2 open_files on Windows (upstream #2894) only if the trace implicates it. Do not infer causality from scheduling order or version alone.",
+    "With a bounded A/B reproducer, show the identified condition stalls before and completes after, or that it emits a named actionable failure. Keep coverage, global timeouts, worker limits and checks intact.",
+    "Run the affected Windows selection without filtering, check CI and record PR, review and merge evidence. No repeated full dispatches just to induce a failure."
+  ],
+  "description": "No reproducible failure remains after the integrated Windows run. Do not claim a root cause. Prior jobs 161552076815 and 161574121841 timed out at 95%, without a traceback. Controller monitoring merged in #5512. On the next recurrence, retain the redacted node name and worker evidence, distinguish native lock contention from child processes and teardown, and address the proved cause only.",
+  "links": [
+    "query-plan-windows-selection-20261228",
+    "windows-test-child-process-hang-guard-20261124"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T15:12:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8edfa9780403474ba3dd27bf219deec8",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    }
+  ]
+}
