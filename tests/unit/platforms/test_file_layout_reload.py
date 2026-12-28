@@ -111,6 +111,7 @@ class _Target:
         rows: str,
         files: tuple[str, ...] = ONE_FILE,
         members: tuple[str, ...] = (),
+        part_set: int | None = None,
         options: dict[str, Any] | None = None,
         table_format: str | None = None,
         organization: dict[str, Any] | None = None,
@@ -125,7 +126,11 @@ class _Target:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(rows)
         if members:
-            metadata = {"directory_files": [str(Path(name).relative_to("hits")) for name in members]}
+            metadata = (
+                {"compression": "zstd"}
+                if part_set
+                else {"directory_files": [str(Path(name).relative_to("hits")) for name in members]}
+            )
             size = len(rows) * len(members)
             entries = [{"path": "hits", "is_directory": True, "metadata": metadata, "size_bytes": size}]
         else:
@@ -135,7 +140,10 @@ class _Target:
         else:
             tables = {"hits": {"formats": {"tbl": entries}}}
         manifest = {"version": 2, "benchmark": "clickbench", "scale_factor": 0.01, "tables": tables}
-        if len(files) > 1:
+        if part_set:
+            manifest["native_parts"] = part_set
+            manifest["part_set"] = {"parts": part_set, "table_format": table_format}
+        elif len(files) > 1:
             manifest["native_parts"] = len(files)
         if organization:
             manifest["data_organization"] = organization
@@ -208,6 +216,17 @@ def test_a_partitioned_table_counts_data_files_instead_of_directories(tmp_path: 
 
     with pytest.raises(RuntimeError, match="force_recreate=true"):
         target.run("new", table_format="parquet", members=(*first, "hits/day=1/b.parquet"))
+    assert target.loaded() == [("old",)]
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_a_changed_assembled_part_count_needs_a_reload(tmp_path: Path, table_format: str) -> None:
+    target = _Target("file", tmp_path)
+    files = ("hits/data/a.parquet", "hits/data/b.parquet")
+    assert not target.run("old", table_format=table_format, members=files, part_set=2)
+    assert target.run("old", table_format=table_format, members=files, part_set=2)
+    with pytest.raises(RuntimeError, match="force_recreate=true"):
+        target.run("new", table_format=table_format, members=(*files, "hits/data/c.parquet"), part_set=3)
     assert target.loaded() == [("old",)]
 
 

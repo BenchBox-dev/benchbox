@@ -1393,8 +1393,9 @@ def _file_layout_identity(
             if source is not None:
                 layout["files"] = _loaded_file_shapes(source, _listed_entries(manifest, output_dir))
             else:
-                layout["parts"] = manifest.get("native_parts", 1)
                 layout["compression"] = manifest.get("compression")
+            if source is None or "native_parts" in manifest:
+                layout["parts"] = manifest.get("native_parts", 1)
     if not layout_requested(organization):
         organization = {k: v for k, v in (options.get("data_organization") or {}).items() if k != "parts"}
     if organization:
