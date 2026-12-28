@@ -55043,15 +55043,10 @@
       "title": "pr-preflight can write a 'passed' receipt with no test step when the run is cut short"
     },
     "preflight-receipt-passes-when-killed-20261125": {
-      "claim": {
-        "expires_at": "2026-12-29T18:16:07Z",
-        "generation": "e27914818dc34cd885cbb8997d7774bc",
-        "renewals": 0,
-        "worker": "codex-cloud-parity-20261228"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "pr-preflight writes a passed receipt when the target is killed before the test steps"
     },
     "preflight-receipt-step-accepted-exit-code-20261122": {
