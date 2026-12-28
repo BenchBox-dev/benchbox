@@ -4,6 +4,11 @@
     "A test shows that an unreadable base or malformed digest data fails the workflow instead of skipping the evidence.",
     "The first merged-code pull request that adds a digest and touches evidence paths shows exactly one SF3 matrix; its run IDs are recorded here."
   ],
+  "acceptance_met": [
+    "Tests cover: digest only, one required run; digest plus evidence paths, one required run; evidence paths only, one advisory run; neither, no run; manual SF3, SF5 and SF10 dispatch, unchanged.",
+    "A test shows that an unreadable base or malformed digest data fails the workflow instead of skipping the evidence.",
+    "The first merged-code pull request that adds a digest and touches evidence paths shows exactly one SF3 matrix; its run IDs are recorded here."
+  ],
   "context": "2026-12-26: the TPC-DI session (4672) will include this in ci/tpcdi-digest-only-evidence, stacked on fix/ci-tested-merge-parent, with the five expected results as tests. This item closes on that merge plus the observed single run.\n\nSingle-run change merged in #5438 and preserved by #5479/#5480. #5432 (93c453e31d) mixed source + digest: required workflow 52166380079 passed all 18 SF3 comparisons; 52166379480 selected no advisory jobs. Checked the SF3 workflow entry point at bcc0c9b22: manual scale list step with empty base selected all 18 for 3/5/10, no benchmark dispatch. Missing SHA (40 zeroes) failed standalone path screen, advisory and required selectors with exit 1 and no selected output. Malformed catalogue refused by both selectors; 21 focused selection and CLI tests passed including digest-only, mixed, evidence-only and unrelated paths.",
   "decisions": [
     {
@@ -71,6 +76,14 @@
       "generation": "d3886775173842d7917348a97d27a4e6",
       "op": "take",
       "op_id": "48147d0c102242b0b606e7bfd75d1bf6",
+      "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-28T01:27:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cb98b63a08bb4887b71ad322f0ee3ad1",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
     }
   ]
