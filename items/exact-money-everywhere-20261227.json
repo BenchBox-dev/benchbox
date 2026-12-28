@@ -99,6 +99,15 @@
       "session": "a46397d59fb74119bc66378509f829a5",
       "source": "Joe Harris, native data generation session, choice dialogs (forms 1 and 2), 2026-12-28",
       "text": "Statistics over exact amounts may be floating point for these five queries by name: Read Primitives statistical_variance_stddev, statistical_correlation, timeseries_trend_analysis and statistical_percentiles, and H2ODB Q9. The docs and the release note say so."
+    },
+    {
+      "actor": "native-datagen-money",
+      "id": 11,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T13:59:27Z",
+      "session": "a46397d59fb74119bc66378509f829a5",
+      "source": "Owner dialog, 2026-12-28 13:55 UTC, questions 5 and 6",
+      "text": "#5506, file safety, table safety, result labels and the generator adoption may merge, and generator 0.5.0 may be published, once tests, a review by a non-author and required checks pass. Not BenchBox 0.6.1 itself. All sessions resume; 1324 does the audit proof, 1420 finishes #5501 after #5506."
     }
   ],
   "description": "## Rule from the owner\nMoney is exact on every platform and in every benchmark. Stored amounts, sums, differences and products stay exact decimals. Averages and ratios add up exactly and divide once, as DuckDB does.\n\n## Problem\nEach item this one needs fixes one part. Nothing else proves the whole rule, or stops a later change from breaking it.\n\n## Outcome\nA permanent test and one table show, for every registered platform and benchmark, that money is exact, refused, or not present.\n\n## Change\n- Limit the guard test's exceptions to decisions 4 to 10. Generate the platform list from the registry and link existing evidence; keep no second list by hand.\n- Search queries, loaders, rewrites, result capture and TPC-DI for casts of money to a float. Keep only the final division of an average or ratio.\n\n## Decision gates\n- A platform that cannot be shown to be exact is refused, or listed as not run with the reason. It is never listed as exact.\n- A new fault becomes its own item, and this item stays open until it is fixed.\n\n## Verification rubric\nPass: the guard has only the exceptions named in decisions 4 to 10, and every platform has evidence. Fail: a claim rests on a type name without a load or a test.\n\n## Guardrails\n- Repository rules in AGENTS.md apply (worktree, identity, arming, heavy-work lock).\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
@@ -237,6 +246,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2dfd034f38094dd28efdde38af8856be",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:59:27Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "583497b01b1b460490a2e650dd6a3cf3",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
