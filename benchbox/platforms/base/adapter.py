@@ -45,7 +45,7 @@ from benchbox.platforms.base.connection_wrappers import (
     require_throughput_stream_capability as require_throughput_stream_capability,
     resolve_stream_connection_capability,
 )
-from benchbox.platforms.base.data_loading import SchemaHelpersMixin
+from benchbox.platforms.base.data_loading import DataSource, DataSourceResolver, SchemaHelpersMixin, loading_from
 from benchbox.platforms.base.dialect_translation import DialectTranslationMixin
 from benchbox.platforms.base.execution import TestDriversMixin
 from benchbox.platforms.base.external_objects import ExternalObjectGuardMixin
@@ -66,6 +66,7 @@ from benchbox.platforms.base.timing_contract import TimingContractMixin
 from benchbox.platforms.base.tuning import TuningHooksMixin
 from benchbox.platforms.base.tuning_config import TuningConfigMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time, utc_now
+from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.query_generation import QUERY_GENERATOR_KEY, resolve_query_generator_provenance
 from benchbox.utils.run_deadline import (
@@ -258,6 +259,7 @@ class PlatformAdapter(
     def _reset_run_scoped_state(self) -> None:
         self.database_was_reused = False
         self._existing_db_decided = False
+        self._load_source = None
         self._last_power_test_result = None
         self._last_throughput_test_result = None
         self._last_maintenance_test_result = None
@@ -1169,12 +1171,6 @@ class PlatformAdapter(
     def _setup_fresh_external_phases(
         self, benchmark, connection: Any, effective_tuning_config, data_dir: Path
     ) -> tuple:
-        if not self.supports_external_tables:
-            raise RuntimeError(f"Platform '{self.platform_name}' does not support --table-mode external")
-        validate_fn = getattr(self, "validate_external_table_requirements", None)
-        if callable(validate_fn):
-            validate_fn()
-
         if self.tuning_enabled and effective_tuning_config and not self.ensure_tuned_run_marker(connection):
             raise RuntimeError(
                 "Failed to write the tuned-run marker; refusing to proceed with a tuned run "
@@ -1194,14 +1190,57 @@ class PlatformAdapter(
         self._last_per_table_timings = per_table_timings
         return 0.0, schema_creation_phase, loading_time, table_stats, data_loading_phase, False
 
+    def _resolve_load_source(self, benchmark: Any, data_dir: Path) -> DataSource | None:
+        return DataSourceResolver(
+            platform_name=self.platform_name,
+            table_mode=self.table_mode,
+            platform_config=self.platform_config,
+            requested_format=self.requested_table_format,
+        ).resolve(benchmark, data_dir)
+
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> Any:
+        return None
+
+    def _check_load_source(self, benchmark: Any) -> None:
+        external = self.table_mode == "external"
+        if external:
+            self._require_external_support()
+            reads_files = getattr(self, "attaches_external_tables", False) is not True
+        else:
+            reads_files = not is_data_loading_skipped(benchmark)
+        if not reads_files or is_cloud_path(getattr(benchmark, "output_dir", "")):
+            return
+        data_dir = self._load_directory(benchmark)
+        checked = self._load_source
+        if checked is not None and checked[0] is benchmark and checked[1] == data_dir:
+            return
+        source = self._resolve_load_source(benchmark, data_dir)
+        if external and source is not None:
+            self._select_external_sources(benchmark, source.tables)
+        self._load_source = None if source is None else (benchmark, data_dir, source)
+
+    def _require_external_support(self) -> None:
+        if not self.supports_external_tables:
+            raise RuntimeError(f"Platform '{self.platform_name}' does not support --table-mode external")
+        validate_fn = getattr(self, "validate_external_table_requirements", None)
+        if callable(validate_fn):
+            validate_fn()
+
+    @staticmethod
+    def _load_directory(benchmark: Any) -> Path:
+        return Path(benchmark.output_dir) if hasattr(benchmark, "output_dir") else Path(".")
+
     def _setup_fresh_database_phases(self, benchmark, connection: Any, effective_tuning_config) -> tuple:
+        self._check_load_source(benchmark)
+        checked_source, self._load_source = self._load_source, None
         benchmark_schema_loader = self._benchmark_schema_loader(benchmark)
-        data_dir = Path(benchmark.output_dir) if hasattr(benchmark, "output_dir") else Path(".")
+        data_dir = self._load_directory(benchmark)
 
         self.write_database_marker(connection)
 
         if self.table_mode == "external":
-            return self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)
+            with loading_from(checked_source):
+                return self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)
 
         quiet_console.print("Creating database schema...")
         benchmark_schema_stats = None
@@ -1270,7 +1309,8 @@ class PlatformAdapter(
             return schema_time, schema_creation_phase, 0.0, schema_only_stats, data_loading_phase, tuning_metadata_saved
 
         quiet_console.print("Loading benchmark data...")
-        table_stats, loading_time, per_table_timings = self.load_data(benchmark, connection, data_dir)
+        with loading_from(checked_source):
+            table_stats, loading_time, per_table_timings = self.load_data(benchmark, connection, data_dir)
         require_loaded_tables(benchmark, table_stats)
         loading_time, per_table_timings = self.exclude_post_load_maintenance(loading_time, per_table_timings)
         quiet_console.print(f"✅ Data loading completed in {loading_time:.2f}s")

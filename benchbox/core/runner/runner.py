@@ -607,7 +607,7 @@ def _resolve_loader_source(
             platform_config=platform_config,
             requested_format=config_options.get("table_format"),
         )
-        return resolver.resolve(benchmark, data_dir, manifest)
+        return resolver.locate(benchmark, data_dir, manifest)
     except Exception as exc:
         logger.debug("could not resolve the files the platform loads: %s", exc)
         return None
@@ -1057,13 +1057,12 @@ def _execute_load_only_mode(
 ) -> tuple[BenchmarkResults, ValidationResult | None]:
 
     connection = None
-    table_stats: dict[str, int] = {}
-    load_time = 0.0
-    schema_time = 0.0
     postload_result: ValidationResult | None = None
 
     connection_lifecycle = as_connection_lifecycle(adapter)
+    adapter.benchmark = adapter.benchmark_instance = benchmark
     adapter._existing_db_decided = False
+    adapter._load_source = None
     full_lifecycle, effective_tuning_config, tuned_run = _resolve_load_only_tuning(adapter, benchmark)
     if full_lifecycle:
         adapter._start_applied_tuning_ledger()
@@ -1085,7 +1084,6 @@ def _execute_load_only_mode(
             data_dir = _resolve_output_dir_handler(benchmark, None)
         if data_dir is None:
             raise RuntimeError("Benchmark output directory not configured; cannot perform load-only operations")
-        tuning_metadata_saved = False
 
         (
             table_stats,

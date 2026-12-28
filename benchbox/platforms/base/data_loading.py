@@ -18,6 +18,7 @@ import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from importlib import metadata as importlib_metadata
 from pathlib import Path
@@ -25,8 +26,10 @@ from typing import Any, Protocol
 
 from benchbox.core.loaded_tables import is_data_loading_skipped
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata, partition_files_by_header
+from benchbox.platforms.base.dataset_upload import require_native_sources
 from benchbox.platforms.base.format_capabilities import normalize_platform_key
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, compute_entry_size, get_table_files
 from benchbox.utils.duckdb_extensions import fetch_duckdb_arrow_table, finish_unfinished_result
 from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_list, duckdb_path_literal
@@ -517,6 +520,19 @@ class ManifestFileSource:
             return {}
 
 
+CheckedSource = tuple[Any, Path, DataSource]
+_CHECKED_SOURCE: ContextVar[CheckedSource | None] = ContextVar("benchbox_checked_source", default=None)
+
+
+@contextmanager
+def loading_from(checked: CheckedSource | None) -> Iterator[None]:
+    token = _CHECKED_SOURCE.set(checked)
+    try:
+        yield
+    finally:
+        _CHECKED_SOURCE.reset(token)
+
+
 class DataSourceResolver:
     def __init__(
         self,
@@ -617,6 +633,19 @@ class DataSourceResolver:
         return DataSource(source_type="parquet_loader", tables=tables) if tables else None
 
     def resolve(self, benchmark: Any, data_dir: Path, manifest_data: dict[str, Any] | None = None) -> DataSource | None:
+        checked = _CHECKED_SOURCE.get()
+        if checked is not None and checked[0] is benchmark and checked[1] == Path(data_dir):
+            source = checked[2]
+        else:
+            source = self.locate(benchmark, data_dir, manifest_data)
+        platform = str(self._manifest_source._platform_name or "")
+        key = normalize_platform_key(platform)
+        if source is not None and self._manifest_source._table_mode != "external" and key != "databricks":
+            for table, listed in source.tables.items():
+                require_native_sources(table, listed, platform=platform, loads_cloud_files=key == "bigquery")
+        return source
+
+    def locate(self, benchmark: Any, data_dir: Path, manifest_data: dict[str, Any] | None = None) -> DataSource | None:
         source = self._parquet_loader_source(benchmark, data_dir)
         for provider in self.providers:
             if source:
@@ -2444,7 +2473,6 @@ def run_staged_table_loads(
 
 class SchemaHelpersMixin:
     def _calculate_data_size(self, benchmark: Any) -> float:
-        from benchbox.utils.cloud_storage import is_cloud_path
 
         data_dir = getattr(benchmark, "output_dir", None)
         if data_dir is None or is_cloud_path(str(data_dir)):

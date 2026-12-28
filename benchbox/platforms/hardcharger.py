@@ -422,11 +422,13 @@ class HardchargerAdapter(PlatformAdapter):
                 "WHERE catalog_name = current_database() AND schema_name = ?",
                 parameters=(self.schema,),
             ):
+                self._check_pending_load()
                 self._rows(connection=connection, sql=f"CREATE SCHEMA IF NOT EXISTS {_quoted(name=self.schema)}")
         if not self._existing_db_decided:
             self._existing_db_decided = True
             self.handle_existing_database(**connection_config)
             if self.force_recreate:
+                self._check_pending_load()
                 self._drop_benchmark_tables()
         connection = self._connect(schema=self.schema)
         self.log_operation_complete(
@@ -523,16 +525,17 @@ class HardchargerAdapter(PlatformAdapter):
         ((rows,),) = self._rows(connection=connection, sql=f"SELECT count(*) FROM {_quoted(name=table)}")
         return int(rows)
 
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[Path]]:
+        return exact_local_sources(
+            tables, platform="hardcharger", formats=FILE_FORMATS | TABLE_FOLDER_FORMATS | {"ducklake"}
+        )
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         start = mono_time()
         source = resolve_external_data_source(benchmark, Path(data_dir), platform_name="hardcharger", adapter=self)
-        table_sources = exact_local_sources(
-            source.tables if source else {},
-            platform="hardcharger",
-            formats=FILE_FORMATS | TABLE_FOLDER_FORMATS | {"ducklake"},
-        )
+        table_sources = self._select_external_sources(benchmark, source.tables if source else {})
         if not table_sources:
             raise RuntimeError(f"No external source files found under {data_dir}")
         order = (
