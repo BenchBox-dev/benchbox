@@ -66,6 +66,17 @@
       "op": "update",
       "op_id": "1529efd064214aa68911dd62fca257c9",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T04:12:15Z",
+      "client": "omp-coding-agent",
+      "displaced": "external-tables-completion",
+      "generation": "7c63d635fde94eacba606da707ec216e",
+      "op": "takeover",
+      "op_id": "87822ce077b347ee9383f51680bacee1",
+      "reason": "The previous PARQ worker session ended after handing this branch to the owner-assigned delivery session. The owner requested completion, and coordinating sessions confirm no concurrent owner.",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
 }
