@@ -5,7 +5,7 @@
     "The site guide and CLI help describe the step; a merged PR with a changelog fragment, or a recorded decision to keep the manual procedure with the reason.",
     "Never infer liveness from age or PID on a shared filesystem. If a safe operative lock cannot distinguish legacy attempts, document a stopped-worker procedure; do not delete automatically. Record retry scope for interrupted ranges without serializing writer batches."
   ],
-  "context": "Source: Spark qualification and offline-replacement work, 2026-12-20.\n\nOperator instructions in BenchBox here; native-site-guide-accuracy-20261226 mirrors them after merge. Do not gate CLI delivery on that downstream PR.\n\nManual procedure selected per the safety gate. generate_part_slice releases publication_lock while writing the range and legacy .part-attempt-* directories carry no owner lock. Neither an idle lock nor a PID proves a directory is dead. Never delete automatically. Commit d3c8f835e8: crash at part publication left an attempt, replacement refused, offline quarantine preserved every file digest and mtime, replacement then worked. Existing staging and symlink guards remain intact. Focused 121 passed, CLI help, Ruff, comment policy and docs validation passed. Public guide mirrors this after merge. PARQ retains landing coordination.\n\nAddressed recovery order at 9563f15308. Stop workers, quarantine the exact abandoned attempt, recover any journal, then verify. 23 focused cases and docs validation passed. #5496 in hosted review.\n\nIntegrated #5494 and #5498 at f2fcb1808e. Recomputed each CLI surface digest against the combined tree; no mismatch. Combined tests for the native part flow and actual CLI snapshot: 69 passed. Hosted review SHIP, awaiting merge.",
+  "context": "Source: Spark qualification and offline-replacement work, 2026-12-20.\n\nOperator instructions in BenchBox here; native-site-guide-accuracy-20261226 mirrors them after merge. Do not gate CLI delivery on that downstream PR.\n\nManual procedure selected per the safety gate. generate_part_slice releases publication_lock while writing the range and legacy .part-attempt-* directories carry no owner lock. Neither an idle lock nor a PID proves a directory is dead. Never delete automatically. Commit d3c8f835e8: crash at part publication left an attempt, replacement refused, offline quarantine preserved every file digest and mtime, replacement then worked. Existing staging and symlink guards remain intact. Focused 121 passed, CLI help, Ruff, comment policy and docs validation passed. Public guide mirrors this after merge. PARQ retains landing coordination.\n\nAddressed recovery order at 9563f15308. Stop workers, quarantine the exact abandoned attempt, recover any journal, then verify. 23 focused cases and docs validation passed. #5496 in hosted review.\n\nIntegrated #5494 and #5498 at f2fcb1808e. Recomputed each CLI surface digest against the combined tree; no mismatch. Combined tests for the native part flow and actual CLI snapshot: 69 passed. Hosted review SHIP, awaiting merge.\n\nCI job 161713624946 found the new process-interruption test needed registration in coverage_always_select. Registered the actual test module without changing selection or skipping cases. Focused shadow guard and interruption checks: 11 passed, one existing shadow-mode skip; comment policy clean. Resubmitting the corrected head.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -110,6 +110,14 @@
       "generation": "32738fd0b5d44295acdb522fba1e37eb",
       "op": "take",
       "op_id": "b3a83e8716404c10ba09059358da2bc4",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T12:20:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fcf5d99df23d4a25b7f19be51c14b2ef",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
