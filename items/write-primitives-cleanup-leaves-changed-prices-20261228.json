@@ -32,6 +32,15 @@
       "op": "update",
       "op_id": "99c530afdd13458eb6ea8c3bf6311379",
       "session_id": "c3f021f354154b7985e5568abd93dec7"
+    },
+    {
+      "actor": "native-datagen-write-cleanup",
+      "at": "2026-12-28T18:42:56Z",
+      "client": "omp-coding-agent",
+      "generation": "bd40d14f8f7149ec80f84684fbff1c3b",
+      "op": "take",
+      "op_id": "a388ff535bed4965b163a8ba9ffa1f59",
+      "session_id": "cc4f5169547340fcbb3f00c6210ebf20"
     }
   ]
 }
