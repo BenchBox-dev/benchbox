@@ -53206,7 +53206,9 @@
     },
     "pgvector-inherited-ef-search-not-recorded-20261227": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "vector-search-q5-run-evidence-20261228"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Record or fix the ef_search PostgreSQL really uses when a Vector Search run does not set it"
