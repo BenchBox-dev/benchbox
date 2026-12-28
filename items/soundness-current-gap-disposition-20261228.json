@@ -3,6 +3,10 @@
     "All five issue records link evidence or a merged correction; no outstanding live finding was silently closed.",
     "Re-read GitHub and tracker, distinguish new incidents from the original five, and record residual limitations."
   ],
+  "acceptance_met": [
+    "All five issue records link evidence or a merged correction; no outstanding live finding was silently closed.",
+    "Re-read GitHub and tracker, distinguish new incidents from the original five, and record residual limitations."
+  ],
   "context": "Owner decision: evidence-backed GitHub disposition and scope of fixes. Never treat a missing review as proof of a defect or a green run as proof of correction.\n\nOwner decision on #2807: may evidence of default-branch-only behavior replace the old explicit release/pin condition, or is a new independent retarget rule required?",
   "decisions": [
     {
@@ -64,6 +68,14 @@
       "generation": "e7ae2726df66465f95e5866e6373e464",
       "op": "take",
       "op_id": "d3021d9c509a4706981b4f61d070cc1a",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T18:04:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b6664ce779c34783a504aa0cfd6000dc",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
