@@ -10,7 +10,7 @@
     "The built Explorer database keeps an otherwise identical float and exact result in separate groups, and the site reads that field without its own rule (tests).",
     "BenchBox and benchbox-site pull requests merged with required CI, hosted review and a changelog fragment."
   ],
-  "context": "Round trip probed 2026-12-25: only table_mode survived. The DataFrame part was read. Code: benchbox/platforms/dataframe/benchmark_mixin.py:260-272; core/runner/runner.py:1507-1515, :2183; core/results/loader.py:286-295; core/results/execution_variant.py:308-313.",
+  "context": "Round trip probed 2026-12-25: only table_mode survived. The DataFrame part was read. Code: benchbox/platforms/dataframe/benchmark_mixin.py:260-272; core/runner/runner.py:1507-1515, :2183; core/results/loader.py:286-295; core/results/execution_variant.py:308-313.\n\nbenchbox-site #568 merged into next only at 08024ffa0c91427ae47089e356326198978ce8fc. Independent review approved 1bfe9d9; CI 52334670163 passed, including Explorer browser and legacy schema checks. No main, deployment, pin, data refresh or #340 change. BenchBox producer still requires integration and verification before closing.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -79,6 +79,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "ca306303abbd4d4284cced7d473924f0",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T16:30:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d0a6555dde574f9dba3105e8f2a33742",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
