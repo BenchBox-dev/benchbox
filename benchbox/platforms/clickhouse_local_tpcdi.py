@@ -35,6 +35,7 @@ _SQL_TYPES = {
     "TIMESTAMP": "DateTime64(6)",
 }
 WIDE_DECIMAL_PRECISION = 18
+REBUILD_SUFFIX = "__rebuilt"
 _DECIMAL = re.compile(r"^DECIMAL\((\d+),\s*(\d+)\)$")
 
 
@@ -124,6 +125,8 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
 
     @staticmethod
     def _run(client: Any, sql: str, bound: dict[str, Any] | None) -> Any:
+        if REBUILD_SUFFIX in sql:
+            return client.execute(sql, bound)
         result = None
         dropping_table = _DROP_TABLE.match(sql)
         if dropping_table or _CREATE_TABLE.match(sql):
@@ -217,6 +220,7 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
     def drop_table(self, connection: Any, table: str) -> None:
         client = _client(connection)
         client.execute(f"DROP TABLE IF EXISTS {table}")
+        client.execute(f"DROP TABLE IF EXISTS {table}{REBUILD_SUFFIX}")
 
     def export_arrow(self, connection: Any, table: str) -> Any:
         client = _client(connection)

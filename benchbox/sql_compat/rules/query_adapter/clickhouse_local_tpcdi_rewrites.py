@@ -42,6 +42,7 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         ("alias_qualified_projections", {"top_level": True}),
         ("lowercase_identifiers", {"patterns": [r"^.*$"]}),
         ("type_placeholders", {"types": PLACEHOLDER_TYPES, "default": "VARCHAR"}),
+        ("rebuild_table_keeping_definition", {"dialect": "clickhouse"}),
     ),
     visibility_modifications=("statement_timestamp_microseconds",),
     appendix_modifications=(

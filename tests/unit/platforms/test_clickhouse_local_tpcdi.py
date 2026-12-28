@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from threading import Event
@@ -389,3 +390,68 @@ def test_publication_refuses_a_null_in_a_column_declared_not_null(warehouse, set
 
     assert connection.execute("SELECT st_name FROM statustype").fetchall() == [("old",)]
     assert connection.execute("EXISTS TABLE statustype__shadow__declared").fetchone()[0] == 0
+
+
+def declare_tax_rate(connection):
+    connection.execute("DROP TABLE taxrate")
+    connection.execute(
+        "CREATE TABLE taxrate (tx_id Decimal(8, 2), tx_name Nullable(Decimal(10, 2)), tx_rate Decimal(6, 5)) "
+        "ENGINE = ReplacingMergeTree ORDER BY tx_id"
+    )
+    connection.execute("INSERT INTO taxrate VALUES (1, NULL, 0.1), (2, 3, 0.2)")
+    return connection.execute("SHOW CREATE TABLE taxrate").fetchall()
+
+
+def tax_rate_state(connection):
+    return (
+        connection.execute("SHOW CREATE TABLE taxrate").fetchall(),
+        connection.execute("SELECT toString(tx_id), toString(tx_rate) FROM taxrate ORDER BY tx_id").fetchall(),
+        connection.execute("SHOW TABLES ILIKE '%taxrate_%'").fetchall(),
+    )
+
+
+def update_tax_rate(connection, runtime, sql):
+    apply.run(connection, sql, apply.render_sql(sql, runtime.profile), runtime, {})
+
+
+@pytest.mark.parametrize("visibility_active", [True, False], ids=["shadow", "direct"])
+def test_an_update_keeps_the_declared_definition(warehouse, visibility_active):
+    _, connection, runtime = warehouse
+    runtime = replace(runtime, visibility_active=visibility_active)
+    run_initialization(connection, runtime=runtime)
+    declared = declare_tax_rate(connection)
+    scratch = "TaxRate__shadow__rebuilt" if visibility_active else "taxrate__rebuilt"
+    connection.execute(f"CREATE TABLE {scratch} (leftover String) ENGINE = MergeTree ORDER BY tuple()")
+
+    update_tax_rate(connection, runtime, "UPDATE TaxRate SET TX_RATE = 0.5 WHERE TX_ID = 1")
+
+    assert tax_rate_state(connection) == (declared, [("1", "0.5"), ("2", "0.2")], [])
+
+
+@pytest.mark.parametrize("visibility_active", [True, False], ids=["shadow", "direct"])
+def test_an_update_that_breaks_a_constraint_leaves_the_table_unchanged(warehouse, visibility_active):
+    _, connection, runtime = warehouse
+    runtime = replace(runtime, visibility_active=visibility_active)
+    run_initialization(connection, runtime=runtime)
+    declare_tax_rate(connection)
+    before = tax_rate_state(connection)
+
+    with pytest.raises(Exception, match="NULL"):
+        update_tax_rate(connection, runtime, "UPDATE TaxRate SET TX_RATE = NULL WHERE TX_ID = 1")
+
+    assert tax_rate_state(connection)[:2] == before[:2]
+    if visibility_active:
+        assert tax_rate_state(connection)[2] == []
+    runtime.hooks.drop_table(connection, "taxrate")
+    assert connection.execute("SHOW TABLES ILIKE '%taxrate%'").fetchall() == []
+
+
+@pytest.mark.parametrize("platform", ["clickhouse-local", "clickhouse-server"])
+def test_the_rebuild_is_written_after_retargeting_to_the_shadow_table(warehouse, platform):
+    _, _, runtime = warehouse
+    runtime = replace(runtime, profile=profile_for(platform))
+
+    _, statements = apply.shadow_statements("UPDATE TaxRate SET TX_RATE = 0.5 WHERE TX_ID = 1", runtime)
+
+    assert statements[1] == "CREATE TABLE TaxRate__shadow__rebuilt AS TaxRate__shadow"
+    assert statements[3] == "EXCHANGE TABLES TaxRate__shadow AND TaxRate__shadow__rebuilt"
