@@ -614,11 +614,13 @@ def test_partitioning_a_table_keeps_unlisted_delimited_files(tmp_path):
 
 
 @pytest.mark.parametrize("config", [None, SINGLE_FILE], ids=["plain", "sorted"])
-def test_an_unlisted_parquet_file_that_benchbox_wrote_is_replaced(tmp_path, config):
+def test_an_unlisted_parquet_file_is_kept_even_if_benchbox_wrote_it(tmp_path, config):
     generate(tmp_path, None, ROWS, table_format="parquet")
     (tmp_path / MANIFEST_FILENAME).unlink()
-    generate(tmp_path, config, ROWS, table_format="parquet" if config is None else None)
-    assert (tmp_path / "orders.parquet").is_file()
+    before = {path.name: path.read_bytes() for path in tmp_path.glob("*.parquet")}
+    with pytest.raises(DatagenBackendError, match="[.]parquet: this dataset's manifest does not list it"):
+        generate(tmp_path, config, ROWS, table_format="parquet" if config is None else None)
+    assert {path.name: path.read_bytes() for path in tmp_path.glob("*.parquet")} == before
 
 
 @pytest.mark.parametrize("partitioned", [False, True])

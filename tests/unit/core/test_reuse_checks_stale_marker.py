@@ -59,7 +59,7 @@ def _nyctaxi_reuses(tmp_path: Path) -> bool:
     downloader._read_persisted_contract_id = lambda path: CONTRACT_ID
     downloader.source_contract_id = lambda: CONTRACT_ID
     downloader._restore_persisted_provenance = lambda path: None
-    downloader._write_contract_sidecar = lambda path: None
+    downloader._write_contract_sidecar(tmp_path / "trips.csv")
 
     def process(url, writer, start_trip_id):
         downloads.append(url)

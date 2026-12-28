@@ -178,6 +178,11 @@ class PlatformAdapter(
         if isinstance(declared, classmethod) and not getattr(declared.__func__, "rejects_removed_keywords", False):
             cls.from_config = classmethod(_rejecting_removed_keywords(declared.__func__))
 
+    load_file_layout: str | None = None
+    load_layout_requested = False
+    load_layout_checked = True
+    stores_load_layout = True
+
     def __init__(self, **config):
         reject_removed_adapter_keywords(type(self), config)
         self.platform_config = config
@@ -1247,7 +1252,9 @@ class PlatformAdapter(
 
         if self.table_mode == "external":
             with loading_from(checked_source):
-                return self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)
+                phases = self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)
+            self.record_loaded_file_layout(connection)
+            return phases
 
         quiet_console.print("Creating database schema...")
         benchmark_schema_stats = None
@@ -1323,6 +1330,7 @@ class PlatformAdapter(
         quiet_console.print(f"✅ Data loading completed in {loading_time:.2f}s")
         data_loading_phase = self._create_enhanced_data_loading_phase(table_stats, loading_time, per_table_timings)
         self._last_per_table_timings = per_table_timings
+        self.record_loaded_file_layout(connection)
         return schema_time, schema_creation_phase, loading_time, table_stats, data_loading_phase, tuning_metadata_saved
 
     def cancel_remote_work(self) -> None:
