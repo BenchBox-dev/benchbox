@@ -1,10 +1,18 @@
 <!-- Copyright 2026 Joe Harris / BenchBox Project. Licensed under the MIT License. -->
 
-# Generating a dataset in parts on several nodes
+# Generating a dataset with independent workers
 
-`benchbox datagen --datagen-part` writes one slice of a native dataset, the way `dsdgen -PARALLEL n -CHILD k` and
-`dbgen -C n -S k` do. Run it on as many nodes as you like into one shared directory, check the assembled set with
-`benchbox datagen --verify-parts`, then load that directory like any single-machine dataset.
+On one machine, start with ordinary `benchbox datagen`. Use `--datagen-part` when you want to assign
+work independently or retry just one slice. You or your scheduler start the workers. BenchBox does
+not start them for you.
+
+The measurements used one machine. In a TPC-H scale 10 run with four parts and benchbox-datagen 0.4.6,
+the ordinary writer took 20.6 seconds. Four workers took 24.1 seconds plus 3.6 seconds for verification.
+These results do not establish a speedup or verify that locks work across machines.
+
+If workers share a directory, its filesystem must support advisory locks visible to every worker and
+atomic renames. An object-store prefix is not a shared directory. For delimited data you can instead
+copy each worker's files and stamps into one directory before verification.
 
 ## Workflow
 
@@ -18,7 +26,8 @@
    Parts write delimited files (`lineitem.tbl.3`, ...) into the same directory `benchbox run --output` reads: the
    `--output` path, with `<benchmark>_sf<scale>` appended unless it already ends with that name. The command prints the
    directory it wrote.
-3. Gather every node's files into one directory (a shared mount, or copy the files; stamps travel with them) and verify:
+3. When every worker finishes, verify the assembled directory once. For Delta Lake and Iceberg, keep
+   the original shared path; do not copy the files.
 
    ```bash
    benchbox datagen --verify-parts ./data/tpch_sf100
@@ -43,12 +52,10 @@ that names the missing verification, so a half-assembled set is never loaded or 
 `N` is at least 2 and `1 <= A <= B <= N`. Tables the library cannot split (for example the TPC-H `nation` and `region`
 tables) are written whole by whichever run includes part 1.
 
-## Using every core on a node
+## Assigning ranges
 
-With `n` nodes of `c` cores each, split into `N = n * c` parts and let node `k` (1-based) write parts
-`(k-1)*c + 1` through `k*c`:
-
-Node 2 of 4 with 8 cores each uses `N = 32` and parts 9 through 16:
+The number of parts need not equal the number of cores or workers. For example, split 32 parts
+among four workers by assigning `1-8/32`, `9-16/32`, `17-24/32` and `25-32/32`. Start the second worker with:
 
 ```bash
 benchbox datagen --benchmark tpcds --scale 1000 --datagen-part 9-16/32 --output ./data/tpcds_sf1000
@@ -94,15 +101,15 @@ intend to repair again.
 files rather than tables (TPC-DI, TPC-DS OBT), for invalid specs, for a seed on unseeded benchmarks, and with any
 `--phases` other than `generate`. It requires `--output`, and it is not a dry-run option.
 
-Use a shared filesystem with cross-node advisory locks and atomic renames, not an object-store prefix.
 Supported benchmarks are `tpch`, `tpcds`, `ssb`, `tpch_skew` (moderate), `h2odb`, `vector_search`
 (128 dimensions), `coffeeshop`, `clickbench`, `joinorder_synthetic`, `amplab`, `tsbs_devops` and
 synthetic `flightdata` below scale 0.1. Only `tsbs_devops` and `flightdata` accept a generation seed.
 NYC Taxi and larger FlightData runs normally download source files. Part mode does not substitute synthetic
 data for downloads. Use the default benchmark options. Delimited output is uncompressed.
 
-Finish writing before
-verification and loading. A range produces one stamp per part, so a retry of `3/8` after `1-4/8` works independently.
+Workers stage a range before publishing its parts. Only a published stamp records completed work.
+After an interruption, retry the missing parts or repeat the original range. For example, `3/8` can
+be retried independently after `1-4/8`. Finish writing before verification and loading.
 Given the same inputs, library and part count, the names, lengths and bytes are identical across assignments.
 A retry compares SHA-256 as well as size. It leaves matching files and timestamps alone, stages missing or
 damaged files and replaces them only if they match the recorded output. Verify the assembled directory again.
@@ -147,5 +154,9 @@ Spark chooses the file names and layout. Compare rows, not Parquet bytes. Do not
 
 To reproduce the local qualification with Java 17 and PySpark, run
 `make heavy-run CMD='uv run -- python _project/scripts/qualify_part_set_spark.py'` from the BenchBox checkout.
-It uses two local executor JVMs, injects failures and compares Parquet with delimited output using DuckDB.
-This does not establish multi-host filesystem behavior.
+The two local executor JVMs exercised task failure and retry. DuckDB compared all eight TPC-H tables
+at scale 0.01 in both directions, including duplicate rows. This was not a multi-host test.
+
+Run this check and `_project/scripts/measure_part_sets.py` manually when you need local evidence.
+The Spark check starts multiple JVMs, and the measurement writes and rereads full datasets. Neither
+is needed to generate or verify your own data.

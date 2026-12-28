@@ -719,6 +719,7 @@ class GizmoSQLAdapter(PlatformAdapter):
                         f"Schema '{self.schema}' does not exist on the read-only GizmoSQL server. Set the schema "
                         "option to the schema that holds the preloaded benchmark tables (for example main)."
                     )
+                self._check_pending_load()
                 target = self._namespace_target()
                 self._run_statement(connection, f"CREATE SCHEMA IF NOT EXISTS {target}")
                 connection.commit()

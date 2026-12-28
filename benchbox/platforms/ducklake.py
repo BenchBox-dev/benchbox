@@ -17,6 +17,7 @@ from typing import Any
 
 from benchbox.core.config_inheritance import resolve_dialect_for_query_translation
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION, deployment_class, select_adapter_deployment
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.connection_lifecycle import _in_benchmark_runs_dir
 from benchbox.platforms.base.data_loading import escape_sql_string_literal
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
@@ -484,13 +485,6 @@ class DuckLakeAdapter(DuckDBAdapter):
         return resolve_dialect_for_query_translation("ducklake")
 
     def handle_existing_database(self, **connection_config) -> None:
-        if self.catalog == "postgres":
-            self.log_very_verbose(
-                "DuckLake postgres catalog: deferring the reuse/force decision to the post-ATTACH "
-                "check (a local metadata_path describes no part of a server-side catalog)"
-            )
-            return
-
         if getattr(self, "_validating_database", False) or getattr(self, "_existing_db_decided", False):
             self.log_very_verbose("DuckLake catalog decision already made for this run (or validating) - skipping.")
             return
@@ -499,13 +493,24 @@ class DuckLakeAdapter(DuckDBAdapter):
             self.log_verbose("DuckLake catalog validation skipped (dry run mode)")
             return
 
+        if self.catalog == "postgres":
+            if self.force_recreate:
+                self._check_pending_load()
+            self.log_very_verbose(
+                "DuckLake postgres catalog: deferring the reuse/force decision to the post-ATTACH "
+                "check (a local metadata_path describes no part of a server-side catalog)"
+            )
+            return
+
         self._existing_db_decided = True
 
         if not self.metadata_path.exists():
+            self._check_pending_load()
             self.log_very_verbose("DuckLake catalog does not exist yet - nothing to handle")
             return
 
         if self.force_recreate:
+            self._check_pending_load()
             self._refuse_to_delete_unrelated_tables(self._unrelated_in_local_catalog())
             self.log_verbose(f"Force recreate enabled - removing existing DuckLake catalog: {self.metadata_path}")
             self._reset_ducklake_catalog()
@@ -710,6 +715,7 @@ class DuckLakeAdapter(DuckDBAdapter):
 
         existing = self._existing_lake_tables(setup_conn)
         if not existing:
+            self._check_pending_load()
             self.log_very_verbose("DuckLake postgres catalog holds no tables yet - treating as a fresh run")
             return
 
@@ -718,6 +724,7 @@ class DuckLakeAdapter(DuckDBAdapter):
             (schema, table) for schema, table in existing if str(table).strip('"').casefold() != identity_name
         ]
         if not user_tables and not self.force_recreate:
+            self._check_pending_load()
             self.log_very_verbose("DuckLake catalog contains only its identity marker - treating as a fresh run")
             return
         if (
@@ -735,6 +742,7 @@ class DuckLakeAdapter(DuckDBAdapter):
             self._verify_run_identity(setup_conn)
 
         if self.force_recreate:
+            self._check_pending_load()
             self._refuse_to_delete_unrelated_tables(self._unrelated_in_postgres_catalog(setup_conn, set(existing)))
             self.log_verbose(
                 f"Force recreate enabled - dropping {len(existing)} table(s) from the DuckLake "
@@ -754,14 +762,18 @@ class DuckLakeAdapter(DuckDBAdapter):
         )
         self.database_was_reused = True
 
+    @staticmethod
+    def _close_base_connection(setup_conn: Any) -> None:
+        try:
+            setup_conn.close()
+        except Exception:
+            logger.debug("Failed to close the base connection after a DuckLake failure", exc_info=True)
+
     def _require_ducklake_version(self, setup_conn: Any) -> str | None:
         live_version = self.driver_version_actual or getattr(self._duckdb_module, "__version__", None)
         if _duckdb_version_supports_ducklake(live_version):
             return live_version
-        try:
-            setup_conn.close()
-        except Exception:
-            logger.debug("Failed to close base connection on DuckLake version-guard reject", exc_info=True)
+        self._close_base_connection(setup_conn)
         raise RuntimeError(
             "DuckLake requires DuckDB >= 1.3 (the 'ducklake' extension is not "
             f"available on earlier releases). Detected DuckDB version: "
@@ -835,11 +847,11 @@ class DuckLakeAdapter(DuckDBAdapter):
             setup_conn.execute("USE lake")
             if self.catalog == "postgres":
                 self._resolve_postgres_catalog_reuse(setup_conn)
+        except ConfigurationError:
+            self._close_base_connection(setup_conn)
+            raise
         except Exception as e:
-            try:
-                setup_conn.close()
-            except Exception:
-                logger.debug("Failed to close base connection after DuckLake ATTACH failure", exc_info=True)
+            self._close_base_connection(setup_conn)
             holds_secret_material = bool(
                 self.pg_password
                 or self.s3_secret

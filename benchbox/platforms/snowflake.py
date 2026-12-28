@@ -907,6 +907,10 @@ class SnowflakeAdapter(PlatformAdapter):
         if not self.database_was_reused:
             self._guard_greybeam_database_write()
 
+    def _check_pending_load(self) -> None:
+        self._guard_greybeam_database_write()
+        super()._check_pending_load()
+
     def _remove_database(self, is_file_based: bool, db_path: str, **connection_config) -> None:
         self._guard_greybeam_database_write()
         super()._remove_database(is_file_based, db_path, **connection_config)
@@ -1081,8 +1085,8 @@ class SnowflakeAdapter(PlatformAdapter):
             self.log_very_verbose(f"Setting query tag: {self.query_tag}_data_loading")
             cursor.execute(f"ALTER SESSION SET QUERY_TAG = '{self.query_tag}_data_loading'")
 
-            self._create_load_file_formats(cursor)
             data_source = self._resolve_data_files(benchmark, data_dir)
+            self._create_load_file_formats(cursor)
 
             def load_one(table_name: str, valid_files: list[Path]) -> int:
                 return self._load_table_from_stage(

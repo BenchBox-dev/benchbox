@@ -188,17 +188,39 @@ def test_impossible_or_undersampled_statistics_are_refused(mutate) -> None:
         SchemaV2Validator().validate(payload)
 
 
-def test_duckdb_evidence_cannot_claim_the_pgvector_revision_or_pair() -> None:
-    mislabeled = _payload("DuckDB", DUCKDB_EVIDENCE)
-    mislabeled["benchmark"]["query_revisions"]["Q5"] = VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW
-    with pytest.raises(SchemaV2ValidationError):
-        SchemaV2Validator().validate(mislabeled)
-    with pytest.raises(Exception, match="vector_search"):
-        reconstruct_benchmark_results(json.loads(json.dumps(mislabeled)))
-    wrong_operator = _payload("DuckDB", DUCKDB_EVIDENCE)
-    wrong_operator["benchmark"]["vector_search"]["operator"] = "Index Scan"
-    with pytest.raises(SchemaV2ValidationError):
-        SchemaV2Validator().validate(wrong_operator)
+@pytest.mark.parametrize(
+    ("platform", "revision", "operator"),
+    [
+        ("Trino", "duckdb-hnsw", "HNSW_INDEX_SCAN"),
+        ("MotherDuck", "duckdb-hnsw", "HNSW_INDEX_SCAN"),
+        ("PostgreSQL", "duckdb-hnsw", "HNSW_INDEX_SCAN"),
+        ("DuckDB", "duckdb-hnsw", "Index Scan"),
+        ("DuckDB", "postgresql-pgvector-hnsw", "HNSW_INDEX_SCAN"),
+        ("DuckDB", "exact-scan", "HNSW_INDEX_SCAN"),
+        ("DuckDB", "duckdb-hnsw-banana", "HNSW_INDEX_SCAN"),
+        ("DuckDB", None, "HNSW_INDEX_SCAN"),
+    ],
+)
+def test_duckdb_evidence_requires_matching_platform_revision_and_scan(platform, revision, operator):
+    payload = _payload("DuckDB", DUCKDB_EVIDENCE)
+    payload["platform"]["name"] = platform
+    payload["benchmark"]["query_revisions"]["Q5"] = revision
+    payload["benchmark"]["vector_search"]["operator"] = operator
+    with pytest.raises(SchemaV2ValidationError, match="vector_search"):
+        SchemaV2Validator().validate(payload)
+    with pytest.raises(ValueError, match="vector_search"):
+        reconstruct_benchmark_results(payload)
+    assert not Draft202012Validator(json.loads(DEFAULT_OUTPUT.read_text(encoding="utf-8"))).is_valid(payload)
+
+
+@pytest.mark.parametrize("version", ["2.13", "2.16"])
+def test_unversioned_duckdb_probe_from_legacy_and_direct_runs_loads(version):
+    payload = _legacy_payload() if version == "2.13" else _payload("DuckDB", DUCKDB_EVIDENCE)
+    payload["version"] = payload["result_schema_version"] = version
+    del payload["benchmark"]["query_revisions"]
+    SchemaV2Validator().validate(payload)
+    assert Draft202012Validator(json.loads(DEFAULT_OUTPUT.read_text(encoding="utf-8"))).is_valid(payload)
+    assert reconstruct_benchmark_results(payload).vector_search == payload["benchmark"]["vector_search"]
 
 
 def test_pgvector_cannot_be_backdated_to_duckdb_only_schema() -> None:
@@ -270,12 +292,15 @@ def test_hnsw_settings_survive_the_round_trip_and_never_share_a_cohort(platform,
     ("version", "suffix"),
     [("2.15", "-ef_search-512"), ("2.16", "-ef_search-0"), ("2.16", "-m-32-ef_search-512"), ("2.16", "-tuned")],
 )
-def test_postgresql_settings_need_schema_2_16_and_the_canonical_form(version, suffix) -> None:
-    payload = _payload("PostgreSQL", POSTGRESQL_EVIDENCE)
+@pytest.mark.parametrize(("platform", "evidence"), [("DuckDB", DUCKDB_EVIDENCE), ("PostgreSQL", POSTGRESQL_EVIDENCE)])
+def test_hnsw_settings_need_schema_2_16_and_the_canonical_form(version, suffix, platform, evidence) -> None:
+    payload = _payload(platform, evidence)
     payload["version"] = payload["result_schema_version"] = version
     payload["benchmark"]["query_revisions"]["Q5"] += suffix
     with pytest.raises(SchemaV2ValidationError, match="vector_search"):
         SchemaV2Validator().validate(payload)
+    with pytest.raises(ValueError, match="vector_search"):
+        reconstruct_benchmark_results(payload)
     assert not Draft202012Validator(json.loads(DEFAULT_OUTPUT.read_text(encoding="utf-8"))).is_valid(payload)
 
 

@@ -423,6 +423,7 @@ class TestPrestoAdapter:
         mock_connection.cursor.return_value = mock_cursor
 
         adapter = PrestoAdapter(catalog="hive", schema="analytics", staging_root="s3://benchbox/staging")
+        adapter.table_mode = "external"
 
         benchmark = Mock()
         benchmark.tables = {"orders": [Path("/tmp/orders.parquet")]}
