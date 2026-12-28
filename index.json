@@ -50348,12 +50348,17 @@
       "title": "Fix the native data faults that can give a wrong result, and stop repair and hashing waste"
     },
     "native-shared-open-table-readers-and-resolver-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T04:20:58Z",
+        "generation": "7f76b6102a134cf8b82a640e9db68f10",
+        "renewals": 0,
+        "worker": "parq-live-files-20261228"
+      },
       "needs": [
         "native-load-skips-missing-listed-files-20261226"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Upload only the files a Delta or Iceberg table uses"
     },
     "native-site-guide-accuracy-20261226": {
