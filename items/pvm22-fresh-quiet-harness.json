@@ -55,7 +55,7 @@
       "text": "The 2400 s TPC-DS deadline counts measured cell time only: it starts after data generation and excludes quiet-host waits; setup, wait and cell seconds are recorded."
     }
   ],
-  "description": "Branch feat/polars-22-fresh-quiet-study (worktree BenchBox.wt-feat-polars-22-fresh-quiet-study). Versions the study driver as scripts/run_polars_22_study.sh and extends scripts/run_version_matrix.py, scripts/analyze_version_matrix.py and scripts/version_matrix_specs.py so a measurement is a fresh experiment on a quiet host with every stop recorded, and so version comparisons stay within one engine.\n\n## Decision gates\n- Owner decisions 2026-12-27 on pvm-current-22-qualify-and-measure govern thresholds, revision and interruption handling. Any change to them needs a new owner decision.\n- Standard close-out: cloud or local preflight, local review clear of Critical/High, hosted SHIP, required CI, merged. If findings do not fall after two review rounds, stop and report to the owner instead of growing the change.\n\n## Guardrails\n- Study thresholds live only in the polars-22 spec; do not change benchbox/utils/resource_limits.py defaults or the heavy-work lock.\n- December replay digests (tests/unit/scripts/test_december_polars_replay.py) must stay unchanged; the polars study spec snapshot must not change.\n- No multipart, Decimal, publication-architecture or Explorer changes in this item.",
+  "description": "Branch feat/polars-22-fresh-quiet-study (worktree BenchBox.wt-feat-polars-22-fresh-quiet-study). Versions the study driver as scripts/run_polars_22_study.sh and extends scripts/run_version_matrix.py, scripts/analyze_version_matrix.py and scripts/version_matrix_specs.py so a measurement is a fresh experiment on a quiet host with every stop recorded, and so version comparisons stay within one engine.\n\n## Decision gates\n- Decisions 1-5 here and 12-15 on pvm-current-22-qualify-and-measure govern thresholds, revision and interruption handling; any change needs a new owner decision.\n- Standard close-out: cloud or local preflight, local review clear of Critical/High, hosted SHIP, required CI, merged. If findings do not fall after two review rounds, stop and report to the owner instead of growing the change.\n\n## Guardrails\n- Study thresholds live only in the polars-22 spec; do not change benchbox/utils/resource_limits.py defaults or the heavy-work lock.\n- December replay digests (tests/unit/scripts/test_december_polars_replay.py) must stay unchanged; the polars study spec snapshot must not change.\n- No multipart, Decimal, publication-architecture or Explorer changes in this item.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5064"
   ],
@@ -114,6 +114,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "bbed0cf12fd24177bff4e3aa74bf7273",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-28T03:29:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "28850e7af8f14f21bf9005ca80423f9f",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
