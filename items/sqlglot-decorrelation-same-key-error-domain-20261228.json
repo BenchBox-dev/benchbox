@@ -4,7 +4,8 @@
     "Protect different-key, NULL, rejected rows, empty INNER/ANTI join, explicit cast, nonempty, and normal typed inputs; compare exact rows, exceptions, residual correlations and DataFusion planning for <= and JOIN ON. No masking of exceptions even if an allowlist accepts the syntax.",
     "Run #266 locality and #281 termination tests, real engine suite, fixed-seed comparison with at least 4,000 finishing queries, and shipped TPC-DI and translation outputs. Keep changed cases distinct from errors and timeouts. Get owner decision on output differences, interface changes or release."
   ],
-  "context": "Owner explicitly chose ship-proven for .10 and separate tracking on 2026-12-28. Independent DuckDB 2.0.1 review found errors in five-filter fixtures. Example: compare t.k (text) to o.k (int), using MIN(t.v) WHERE t.f=0, COUNT(t.v) WHERE t.f<>1 and COUNT(*) WHERE t.f<>2 and more siblings. Different issue from sqlglot-decorrelation-small-mixed-keys-20261228. No affected shipped query known. Reconfirm main versus .9 before attributing introduction.\n\nDo not remove the bounded pass unconditionally. tests/test_benchbox_tpcdi_engines.py:1191–1220 needs five/six key relations and execution on DuckDB, DataFusion and chDB, including a correlated JOIN ON rejected by DataFusion if left unchanged. Check two siblings as well: rejected keys with SUM overflow or conversion errors can surface before the budget. The five-sibling public entrypoint, not a forced strategy, is the regression oracle.\n\nDec 28 public-entrypoint confirmation on DuckDB 2.0.1, one thread: five predicates o.v < (SELECT MAX(t.v) FROM t WHERE t.k=o.k AND t.f=i), i=0..4. o(k,v)=(1,100),(2,100),(3,100). t.k VARCHAR 1..3 crossed with f, value 5, plus (abc,6,4). Optimized: original returns no rows, rewritten raises ConversionException. Disabled: both raise. For overflow, integer keys, o.v=0 on keys 1 and 2, t.h HUGEINT 5 plus two maximum values on key 3 f=4; use SUM(t.h) for the last predicate. With either optimizer setting original returns keys 1,2 and current rewrite raises OutOfRangeException. Confirmed using decorrelate_aggregate_scalar_subqueries, not by forcing a fallback.",
+  "blocked_reason": "Owner hold on sibling-filter decorrelation and growth until explicit resumption. Not in .11. Preserve current gates and reproducers.",
+  "context": "Owner explicitly chose ship-proven for .10 and separate tracking on 2026-12-28. Independent DuckDB 2.0.1 review found errors in five-filter fixtures. Example: compare t.k (text) to o.k (int), using MIN(t.v) WHERE t.f=0, COUNT(t.v) WHERE t.f<>1 and COUNT(*) WHERE t.f<>2 and more siblings. Different issue from sqlglot-decorrelation-small-mixed-keys-20261228. No affected shipped query known. Reconfirm main versus .9 before attributing introduction.\n\nDo not remove the bounded pass unconditionally. tests/test_benchbox_tpcdi_engines.py:1191–1220 needs five/six key relations and execution on DuckDB, DataFusion and chDB, including a correlated JOIN ON rejected by DataFusion if left unchanged. Check two siblings as well: rejected keys with SUM overflow or conversion errors can surface before the budget. The five-sibling public entrypoint, not a forced strategy, is the regression oracle.\n\nDec 28 public-entrypoint confirmation on DuckDB 2.0.1, one thread: five predicates o.v < (SELECT MAX(t.v) FROM t WHERE t.k=o.k AND t.f=i), i=0..4. o(k,v)=(1,100),(2,100),(3,100). t.k VARCHAR 1..3 crossed with f, value 5, plus (abc,6,4). Optimized: original returns no rows, rewritten raises ConversionException. Disabled: both raise. For overflow, integer keys, o.v=0 on keys 1 and 2, t.h HUGEINT 5 plus two maximum values on key 3 f=4; use SUM(t.h) for the last predicate. With either optimizer setting original returns keys 1,2 and current rewrite raises OutOfRangeException. Confirmed using decorrelate_aggregate_scalar_subqueries, not by forcing a fallback.\n\nSame SQL as test_filters_on_many_sibling_subqueries_do_not_multiply: DuckDB 2.0.1, o.f=1 and all v0..v4=100 on three rows. With INT keys, original and rewrite return no rows. With VARCHAR inner keys and abc on f=4, optimized original returns no rows, rewrite raises ConversionException; disabled optimizer both raise. The SQL alone cannot distinguish the schema-dependent error.",
   "decisions": [
     {
       "actor": "sqlglot-fork-session",
@@ -52,6 +53,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "cf5a9ff07e1242df857431d8df8def88",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-28T15:24:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "aeb5f8f58b9940379dae976cb660f120",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]

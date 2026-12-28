@@ -65011,7 +65011,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Keep implicit conversions and overflow inside the original five-filter evaluation domain"
     },
     "sqlglot-decorrelation-small-mixed-keys-20261228": {
