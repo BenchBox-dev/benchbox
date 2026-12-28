@@ -4,6 +4,11 @@
     "A tracked file that is missing or unreadable still fails the guard.",
     "Untracked files that still exist are checked as before."
   ],
+  "acceptance_met": [
+    "An untracked file that disappears after it was listed does not fail the guard, and a test covers this.",
+    "A tracked file that is missing or unreadable still fails the guard.",
+    "Untracked files that still exist are checked as before."
+  ],
   "context": "Guardrails: this guard protects against committing TPC material, so do not stop checking untracked files, do not catch all OSErrors, and do not add a retry loop. If a test writes inside the repository tree, prefer to fix that test as well.",
   "description": "scripts/check_tpcdi_copy_guard.py lists tracked and untracked files with git ls-files --cached --others, then reads each one in file_digests. If another test deletes an untracked file in between, the guard stops with 'cannot run: FileNotFoundError'. Seen once in CI on 2026-12-26: PR 5424 at 52f7350d21, job test (ubuntu-latest, 3.14), test_provenance_guard.py::test_script_reports_ok_on_the_real_tree. The cause was found by reading the code; the race was not reproduced.",
   "sessions": [
@@ -22,6 +27,14 @@
       "generation": "569b20df77ea4ab08b0f532ebe273489",
       "op": "take",
       "op_id": "6d1d7d2056714dcf927db75c29da4674",
+      "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-28T01:26:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cbb811b565d449b39308aa39d9abee26",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
     }
   ]
