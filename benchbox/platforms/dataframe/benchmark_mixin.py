@@ -1674,7 +1674,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     def _report_unsupported_plan_capture(self, row: dict[str, Any], query_id: str) -> None:
         message = f"{self.platform_name} is an eager DataFrame engine with no query plan to capture"
         row["plan_capture_error"] = message
-        self._record_dataframe_plan_capture_failure(query_id, message)
+        self._record_dataframe_plan_capture_failure(query_id, message, reason="unsupported")
         if getattr(self, "strict_plan_capture", False):
             raise PlanCaptureError(
                 reason="unsupported",
@@ -1683,10 +1683,10 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 details=message,
             )
 
-    def _record_dataframe_plan_capture_failure(self, query_id: str, message: str) -> None:
+    def _record_dataframe_plan_capture_failure(self, query_id: str, message: str, *, reason: str) -> None:
         if not hasattr(self, "plan_capture_errors"):
             self.plan_capture_errors: list[dict[str, Any]] = []
-        self.plan_capture_errors.append({"query_id": query_id, "error": message})
+        self.plan_capture_errors.append({"query_id": query_id, "error": message, "reason": reason})
 
         if not getattr(self, "_plan_capture_warning_emitted", False):
             self._plan_capture_warning_emitted = True

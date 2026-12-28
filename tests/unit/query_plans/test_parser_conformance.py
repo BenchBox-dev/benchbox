@@ -385,7 +385,7 @@ def _capture(
 
 @pytest.mark.parametrize("after_measurement", [False, True], ids=["per-query", "after-measurement"])
 @pytest.mark.parametrize("engine", [_duckdb, _sqlite], ids=["duckdb", "sqlite"])
-def test_capture_saves_plans_and_the_real_explain_failure(engine, after_measurement, tmp_path):
+def test_public_capture_saves_plans_and_withholds_engine_diagnostics(engine, after_measurement, tmp_path):
     adapter, connection = engine()
     connection.execute("CREATE TABLE orders(o_id INTEGER)")
 
@@ -398,7 +398,8 @@ def test_capture_saves_plans_and_the_real_explain_failure(engine, after_measurem
     (error,) = companion["errors"]
     assert error["query_id"] == "2"
     assert error["reason"] == "explain_failed"
-    assert "absent_table" in error["error"]
+    assert "absent_table" not in json.dumps(companion)
+    assert error["error"] == "Plan capture failed; details withheld."
 
 
 class _NoPlanCapture(DuckDBAdapter):
@@ -419,7 +420,7 @@ def test_platform_without_plan_capture_records_not_supported(calls_capture, tmp_
     assert companion["queries"] == {}
     (error,) = companion["errors"]
     assert error["reason"] == "not_supported"
-    assert error["error"].startswith("not supported")
+    assert error["error"] == "Plan capture failed; details withheld."
 
 
 def test_warmup_executions_are_not_captured_or_saved(tmp_path):
