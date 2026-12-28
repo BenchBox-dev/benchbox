@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 
 import pytest
@@ -176,12 +177,30 @@ def test_max_cli_requires_explicit_confirmation(monkeypatch, capsys):
     calls: list[tuple[str, ...]] = []
     monkeypatch.setattr(docker_assets, "run_docker_command", _runner(calls))
     args = ["docker-cleanup", "--engine", "container", "--mode", "max", "--apply"]
+    stream = io.StringIO("DELETE ALL\n")
+    monkeypatch.setattr("sys.stdin", stream)
+    monkeypatch.setenv("CONFIRM_MAX", "1")
     assert _cli.main(args) == 2
-    assert "uat-docker-cleanup-confirm-max" in capsys.readouterr().err
+    assert "external-ctr" in capsys.readouterr().err
     assert _cli.main([*args, "--confirm"]) == 2
     assert _cli.main(["docker-cleanup", "--apply", "--confirm-max"]) == 2
     assert all(cmd[:3] in _LIST_CALL_PREFIXES for cmd in calls)
     assert _cli.main([*args, "--confirm-max"]) == 0
+    assert ("container", "prune") in calls
+
+
+def test_interactive_max_confirmation_requires_the_exact_phrase(monkeypatch, capsys):
+    calls: list[tuple[str, ...]] = []
+    monkeypatch.setattr(docker_assets, "run_docker_command", _runner(calls))
+    stream = io.StringIO("yes\nDELETE ALL\n")
+    monkeypatch.setattr(stream, "isatty", lambda: True)
+    monkeypatch.setattr("sys.stdin", stream)
+    args = ["docker-cleanup", "--engine", "container", "--mode", "max", "--apply"]
+    assert _cli.main(args) == 2
+    assert all(cmd[:3] in _LIST_CALL_PREFIXES for cmd in calls)
+    capsys.readouterr()
+    assert _cli.main(args) == 0
+    assert "unrelated and in-use" in capsys.readouterr().err
     assert ("container", "prune") in calls
 
 

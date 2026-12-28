@@ -114,7 +114,7 @@ def reclaim_container_usage(
     if apply and mode == "max" and confirm_max is not True:
         commands = "\n".join(f"  {shlex.join(argv)}" for argv in planned)
         raise ContainerCleanupError(
-            "Refusing max cleanup without --confirm-max (Make target: uat-docker-cleanup-confirm-max). "
+            "Refusing max cleanup. Type DELETE ALL at the terminal prompt or pass --confirm-max to the CLI. "
             "This removes unrelated and in-use containers, volumes, networks and images, "
             f"prunes the host and deletes the image builder. Planned commands:\n{commands}"
         )

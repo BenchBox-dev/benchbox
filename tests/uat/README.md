@@ -168,8 +168,8 @@ For Apple containers, preview with `make uat-docker-cleanup ENGINE=container MOD
 before considering host-wide cleanup. This mode removes unrelated and in-use
 containers, volumes, networks and images, prunes the host and deletes the image
 builder. The project prefix does not limit it. Applying it requires both
-`APPLY=1` and the separate `uat-docker-cleanup-confirm-max` target with
-`ENGINE=container MODE=max` (or `--apply --confirm-max` in the Python CLI).
+`APPLY=1` and typing `DELETE ALL` at the terminal prompt. Noninteractive Make
+calls cannot confirm. The Python CLI accepts `--apply --confirm-max`.
 Use `owned` for routine cleanup. `images` also removes shared images.
 
 ## Config lifecycle

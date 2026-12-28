@@ -645,9 +645,18 @@ def _handle_docker_cleanup(args: argparse.Namespace) -> int:
     if args.confirm_max and not (args.engine == "container" and args.mode == "max" and args.apply):
         print("--confirm-max requires --engine container --mode max --apply", file=sys.stderr)
         return 2
-    if args.mode == "max" and args.apply and args.engine != "container":
-        print("Applying max cleanup requires --engine container and --confirm-max", file=sys.stderr)
-        return 2
+    if args.mode == "max" and args.apply:
+        if args.engine != "container":
+            print("Applying max cleanup requires --engine container and --confirm-max", file=sys.stderr)
+            return 2
+        if not args.confirm_max and sys.stdin.isatty():
+            print(
+                "This removes unrelated and in-use containers, volumes, networks and images, "
+                "prunes the host and deletes the image builder. Type DELETE ALL to confirm:",
+                file=sys.stderr,
+                flush=True,
+            )
+            args.confirm_max = sys.stdin.readline().rstrip("\r\n") == "DELETE ALL"
     if args.engine == "container":
         return _handle_container_cleanup(args)
 

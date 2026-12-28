@@ -91,14 +91,14 @@ uat-prepull:
 		$(if $(PREPULL_TIMEOUT_S),--prepull-timeout-s "$${PREPULL_TIMEOUT_S:-}",) \
 		"$$@"
 
-.PHONY: uat-docker-cleanup uat-docker-cleanup-confirm-max
-uat-docker-cleanup uat-docker-cleanup-confirm-max:
+.PHONY: uat-docker-cleanup
+uat-docker-cleanup:
 	@set --; $(call uat_switch,APPLY,--apply); \
 	uv run --no-sync -- python -m tests.uat._cli docker-cleanup \
 		$(if $(ENGINE),--engine "$${ENGINE:-}",) \
 		$(if $(MODE),--mode "$${MODE:-}",) \
 		$(if $(PREFIX),--prefix $(call shell_quote,$(PREFIX)),) \
-		$(if $(filter uat-docker-cleanup-confirm-max,$@),--confirm-max,) "$$@"
+		"$$@"
 
 .PHONY: uat-sweep
 uat-sweep:

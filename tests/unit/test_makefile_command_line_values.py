@@ -68,11 +68,9 @@ def test_max_confirmation_cannot_be_inherited(tmp_path, monkeypatch):
     monkeypatch.setenv("CONFIRM_MAX", "1")
     args = ("ENGINE=container", "MODE=max", "APPLY=1", "PREFIX=benchbox-uat-test")
     ordinary = _make("uat-docker-cleanup", *args, fake_bin=fake_bin)
-    confirmed = _make("uat-docker-cleanup-confirm-max", *args, fake_bin=fake_bin)
-    assert ordinary.returncode == confirmed.returncode == 0
+    assert ordinary.returncode == 0
     assert "--apply" in ordinary.stdout and "--prefix\nbenchbox-uat-test" in ordinary.stdout
     assert "--confirm-max" not in ordinary.stdout
-    assert "--confirm-max" in confirmed.stdout
 
 
 @pytest.mark.parametrize("name", ["ZZZ", "PR", "TITLE", "name", "MAKEFILE_LIST", "MAKEOVERRIDES"])
