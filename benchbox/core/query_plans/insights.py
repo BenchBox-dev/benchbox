@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from benchbox.core.results.query_plan_models import (
@@ -40,38 +40,6 @@ class PlanComplexityScore:
             "sort_count": self.sort_count,
             "overall_score": self.overall_score,
             "complexity_level": self.complexity_level,
-        }
-
-
-@dataclass
-class PlanInsight:
-    category: str
-    title: str
-    description: str
-    operator_id: str | None = None
-    severity: str = "medium"
-
-    def to_dict(self) -> dict:
-        return {
-            "category": self.category,
-            "title": self.title,
-            "description": self.description,
-            "operator_id": self.operator_id,
-            "severity": self.severity,
-        }
-
-
-@dataclass
-class PlanAnalysisResult:
-    query_id: str
-    complexity: PlanComplexityScore
-    insights: list[PlanInsight] = field(default_factory=list)
-
-    def to_dict(self) -> dict:
-        return {
-            "query_id": self.query_id,
-            "complexity": self.complexity.to_dict(),
-            "insights": [i.to_dict() for i in self.insights],
         }
 
 
@@ -136,106 +104,3 @@ def compute_complexity_score(plan: QueryPlanDAG) -> PlanComplexityScore:
     score.complexity_level = _classify_complexity_level(score.overall_score)
 
     return score
-
-
-def detect_antipatterns(plan: QueryPlanDAG) -> list[PlanInsight]:
-    insights: list[PlanInsight] = []
-
-    if not plan.logical_root:
-        return insights
-
-    tables_scanned: dict[str, list[str]] = {}
-
-    def check_node(op: LogicalOperator, depth: int) -> None:
-        if op.operator_type == LogicalOperatorType.JOIN:
-            if op.join_type == JoinType.CROSS:
-                insights.append(
-                    PlanInsight(
-                        category="warning",
-                        title="Cross Join Detected",
-                        description="Cross join may produce large intermediate result. "
-                        "Ensure this is intentional and not a missing join condition.",
-                        operator_id=op.operator_id,
-                        severity="high",
-                    )
-                )
-
-            if not op.join_conditions and op.join_type != JoinType.CROSS:
-                insights.append(
-                    PlanInsight(
-                        category="info",
-                        title="Join Without Visible Condition",
-                        description="Join operator has no visible join condition. "
-                        "This may be normal if condition is handled by filter operator.",
-                        operator_id=op.operator_id,
-                        severity="low",
-                    )
-                )
-
-        if op.operator_type == LogicalOperatorType.SCAN and op.table_name:
-            if op.table_name not in tables_scanned:
-                tables_scanned[op.table_name] = []
-            tables_scanned[op.table_name].append(op.operator_id)
-
-        if depth > 8:
-            insights.append(
-                PlanInsight(
-                    category="info",
-                    title="Deep Plan Nesting",
-                    description=f"Plan has depth of {depth}+ levels. Very deep plans may indicate complex subqueries.",
-                    operator_id=op.operator_id,
-                    severity="low",
-                )
-            )
-
-        for child in op.children:
-            check_node(child, depth + 1)
-
-    check_node(plan.logical_root, 0)
-
-    for table_name, scan_ops in tables_scanned.items():
-        if len(scan_ops) > 1:
-            insights.append(
-                PlanInsight(
-                    category="optimization",
-                    title=f"Multiple Scans on {table_name}",
-                    description=f"Table {table_name} is scanned {len(scan_ops)} times. "
-                    "Consider rewriting query to scan table once.",
-                    operator_id=scan_ops[0],
-                    severity="medium",
-                )
-            )
-
-    return insights
-
-
-def analyze_plan(plan: QueryPlanDAG) -> PlanAnalysisResult:
-    complexity = compute_complexity_score(plan)
-    insights = detect_antipatterns(plan)
-
-    if complexity.complexity_level == "very_high":
-        insights.append(
-            PlanInsight(
-                category="warning",
-                title="Very High Complexity",
-                description=f"Query has complexity score of {complexity.overall_score}/100. "
-                "Consider breaking into smaller queries or reviewing join strategy.",
-                severity="high",
-            )
-        )
-
-    if complexity.join_count > 5:
-        insights.append(
-            PlanInsight(
-                category="info",
-                title="Many Joins",
-                description=f"Query has {complexity.join_count} join operations. Verify join order is optimal.",
-                severity="medium",
-            )
-        )
-
-    return PlanAnalysisResult(
-        query_id=plan.query_id,
-        complexity=complexity,
-        insights=insights,
-    )

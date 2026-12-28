@@ -205,15 +205,17 @@ def test_a_damaged_direct_table_is_repaired_without_rewriting_the_others(tmp_pat
 
 
 @pytest.mark.parametrize("table_format", ["delta", "iceberg"])
-def test_a_table_with_a_time_column_is_converted_while_the_others_are_written_directly(
-    tmp_path: Path, table_format: str
-) -> None:
+def test_only_delta_converts_the_coffeeshop_time_column(tmp_path: Path, table_format: str) -> None:
     config = _config("coffeeshop", table_format)
     _generate(config, tmp_path)
-    assert [path.name.split(".")[0] for path in tmp_path.glob("*.csv*")] == ["order_lines"]
+    converted = [path.name.split(".")[0] for path in tmp_path.glob("*.csv*")]
+    assert converted == (["order_lines"] if table_format == "delta" else [])
     _convert("coffeeshop", tmp_path, table_format)
-    order_lines = _tables(tmp_path, table_format)["order_lines"]
-    assert order_lines.schema.field("order_time").type in (pa.string(), pa.large_string())
+    time_type = _tables(tmp_path, table_format)["order_lines"].schema.field("order_time").type
+    if table_format == "delta":
+        assert time_type in (pa.string(), pa.large_string())
+    else:
+        assert time_type == pa.time64("us")
     assert not _generate(config, tmp_path)[0]
 
 

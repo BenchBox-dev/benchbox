@@ -70,10 +70,7 @@ class DorisQueryPlanParser(QueryPlanParser):
         super().__init__("doris")
 
     def _parse_impl(self, query_id: str, explain_output: str) -> QueryPlanDAG:
-        if not explain_output or not explain_output.strip():
-            raise ValueError("Empty EXPLAIN output")
-        if explain_output.lstrip().startswith(("Failed to get query plan", "Could not get query plan")):
-            raise ValueError("EXPLAIN returned an error message, not a plan")
+        self._require_plan_text(explain_output)
 
         if self._FRAGMENT_RE.search(explain_output):
             root = self._parse_fragments(explain_output)
