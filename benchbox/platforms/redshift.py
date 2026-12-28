@@ -1210,7 +1210,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     table_name = self._extract_table_name(statement)
                     if table_name:
                         table_name_lower = table_name.strip('"').lower()
-                        if self.force_recreate or table_name_lower in existing:
+                        if table_name_lower in existing:
                             self.require_ownership_to_drop(connection, table_name_lower, existing)
                             drop_statement = f"DROP TABLE IF EXISTS {table_name_lower}"
                             self.log_notice(f"Executing destructive schema reset: {drop_statement}")

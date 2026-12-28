@@ -524,8 +524,8 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
         self.claim_database_for_schema(benchmark, connection)
         schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
         statements = self._schema_ddl(schema_sql)
-        if self._marker_is_pending(connection):
-            statements = [self.nonreplacing_schema_statement(statement) for statement in statements]
+        if not self.may_replace_schema_tables(connection):
+            statements = self.schema_statements(statements)
         execute_schema_statements(
             statements=statements,
             connection=connection,

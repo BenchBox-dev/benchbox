@@ -270,6 +270,23 @@ def test_hidden_schema_collision_is_not_destroyed(adapter: Any, conditional: boo
     assert DATABASE_MARKER not in server.tables
 
 
+@pytest.mark.parametrize("adapter", ["databend", "redshift", "synapse", "bigquery", "snowflake"], indirect=True)
+def test_unowned_schema_cannot_discard_unlisted_rows(adapter: Any, monkeypatch) -> None:
+    monkeypatch.setattr(
+        adapter,
+        "_create_schema_with_tuning",
+        lambda *a, **kw: "/* reset */ DROP TABLE IF EXISTS orders; " + _DDL,
+    )
+    server = _Server({"orders": list(_USER_ROWS)})
+    server.unlisted = {"orders"}
+
+    with pytest.raises(RuntimeError, match="orders"):
+        adapter.create_schema(_BENCHMARK, server)
+
+    assert server.tables["orders"] == _USER_ROWS
+    assert DATABASE_MARKER not in server.tables
+
+
 @pytest.mark.parametrize("adapter", ["databend"], indirect=True)
 def test_interrupted_schema_does_not_publish_a_database_marker(adapter: Any) -> None:
     server = _Server({"orders": list(_USER_ROWS)})

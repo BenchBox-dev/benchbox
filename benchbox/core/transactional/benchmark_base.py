@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import sqlite3
 from abc import abstractmethod
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
@@ -502,7 +503,9 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
             self._refuse_existing_staging_tables(connection, owned)
             if owned and self._staging_manifest_matches(connection, source_tables):
                 return False, False
-        rebuild = owned == set(self._STAGING_TABLE_NAMES)
+        row = self._newest_manifest_row(connection) if owned and not force else None
+        recovering = bool(row and row[0].startswith("created:") and row[1:] == self._staging_provenance_key()[1:])
+        rebuild = owned == set(self._STAGING_TABLE_NAMES) and not recovering
         if not owned or rebuild:
             self._record_staging_manifest(connection, "unfinished")
         if rebuild:
@@ -512,6 +515,15 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
     def _require_existing_staging_table(self, connection: DatabaseConnection, table_name: str) -> None:
         if table_name not in self._owned_staging_tables(connection):
             self._refuse_staging_names([table_name])
+
+    def _clear_owned_staging_table(self, connection: DatabaseConnection, table_name: str) -> None:
+        quoted = self._quote_identifier(table_name)
+        if self._setup_dialect.lower() == "questdb":
+            sql = f"TRUNCATE TABLE {quoted}"
+        else:
+            sql = f"DELETE FROM {quoted} WHERE 1 = 1"
+        if (error := failed_platform_error(connection.execute(sql))) is not None:
+            raise RuntimeError(f"Failed to clear {table_name}: {error}")
 
     def _staging_names_digest(self) -> str:
         return hashlib.sha256(",".join(sorted(self._STAGING_TABLE_NAMES)).encode()).hexdigest()
@@ -550,13 +562,34 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         _benchmark_id, scale, spec_version = self._staging_provenance_key()
         try:
             row = self._newest_manifest_row(connection)
-            return bool(
-                row
-                and row[1:] == (scale, spec_version)
-                and row[0] == self._staging_source_digest(connection, source_tables)
-            )
+            if not row or row[1:] != (scale, spec_version) or not re.fullmatch(r"[0-9a-f]{64}", row[0]):
+                return False
+            if isinstance(connection, sqlite3.Connection) and not connection.in_transaction:
+                return self._sqlite_staging_digest_matches(connection, source_tables, row[0])
+            return row[0] == self._staging_source_digest(connection, source_tables)
         except Exception:
             return False
+
+    def _sqlite_staging_digest_matches(
+        self, connection: sqlite3.Connection, source_tables: list[str], expected: str
+    ) -> bool:
+        if any(name not in {"main", "temp"} for _, name, _ in connection.execute("PRAGMA database_list")):
+            return expected == self._staging_source_digest(connection, source_tables)
+        key = (
+            tuple(source_tables),
+            expected,
+            connection.total_changes,
+            connection.execute("PRAGMA main.data_version").fetchone()[0],
+            connection.execute("PRAGMA main.schema_version").fetchone()[0],
+            connection.execute("PRAGMA temp.schema_version").fetchone()[0],
+        )
+        cache = getattr(self, "_sqlite_staging_digest_match", None)
+        if cache is not None and cache[0] is connection and cache[1] == key:
+            return True
+        if expected != self._staging_source_digest(connection, source_tables):
+            return False
+        self._sqlite_staging_digest_match = (connection, key)
+        return True
 
     def run_benchmark(
         self,

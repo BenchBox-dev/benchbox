@@ -45,6 +45,7 @@ from .base.drop_scope import unlisted_postgres_relations
 from .base.vector_search import VectorSearchExecutionMixin
 
 POSTGRES_DIALECT = "postgres"
+_IN_FAILED_SQL_TRANSACTION = "25P02"
 
 try:
     import psycopg
@@ -450,6 +451,12 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
             cursor.close()
 
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        try:
+            return unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
+        except Exception as exc:
+            if getattr(exc, "sqlstate", None) != _IN_FAILED_SQL_TRANSACTION:
+                raise
+            connection.rollback()
         return unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
 
     def drop_database(

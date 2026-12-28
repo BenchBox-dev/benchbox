@@ -628,29 +628,10 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
             if not self.is_dry_run and not getattr(self, "database_was_reused", False):
                 self.benchmark = self.benchmark_instance = benchmark
                 self.write_database_marker(connection, defer=True)
-                benchmark_tables = getattr(benchmark, "tables", None)
-                candidates = list(benchmark_tables) if isinstance(benchmark_tables, dict) else []
-                candidates.extend(name for stmt in statements for name in [self._extract_table_name(stmt)] if name)
-                droppable = list(
-                    dict.fromkeys(
-                        name for name in candidates if isinstance(name, str) and self._validate_identifier(name.lower())
-                    )
-                )
-                if droppable:
-                    self.log_notice(
-                        f"Pre-dropping {len(droppable)} benchmark table(s) before schema creation: "
-                        f"{', '.join(droppable)}"
-                    )
-                existing = set(self._get_existing_tables(connection))
-                for table_name in droppable:
-                    if not self.force_recreate and table_name.lower() not in existing:
-                        continue
-                    self.require_ownership_to_drop(connection, table_name, existing)
-                    try:
-                        self.log_notice(f'Dropping table if it exists: "{table_name}"')
-                        cursor.execute(f'DROP TABLE IF EXISTS "{table_name}"')
-                    except Exception as drop_err:
-                        self.logger.warning(f"Pre-create DROP TABLE {table_name} skipped: {drop_err}")
+                self._pre_drop_schema_tables(benchmark, connection, cursor, statements)
+
+            if statements and not self.may_replace_schema_tables(connection):
+                statements = self.schema_statements(statements)
 
             for stmt in statements:
                 stmt_upper = stmt.upper()
@@ -698,6 +679,31 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
         duration = elapsed_seconds(start_time)
         self.log_operation_complete("Schema creation", duration, "Schema and tables created")
         return duration
+
+    def _pre_drop_schema_tables(self, benchmark: Any, connection: Any, cursor: Any, statements: list[str]) -> None:
+        benchmark_tables = getattr(benchmark, "tables", None)
+        candidates = list(benchmark_tables) if isinstance(benchmark_tables, dict) else []
+        candidates.extend(name for stmt in statements if (name := self._extract_table_name(stmt)))
+        valid_names = dict.fromkeys(
+            name for name in candidates if isinstance(name, str) and self._validate_identifier(name.lower())
+        )
+        if not valid_names:
+            return
+
+        existing = set(self._get_existing_tables(connection))
+        droppable = [name for name in valid_names if name.lower() in existing]
+        if not droppable:
+            return
+        self.require_ownership(connection, droppable, existing)
+        self.log_notice(
+            f"Pre-dropping {len(droppable)} benchmark table(s) before schema creation: {', '.join(droppable)}"
+        )
+        for table_name in droppable:
+            try:
+                self.log_notice(f'Dropping table if it exists: "{table_name}"')
+                cursor.execute(f'DROP TABLE IF EXISTS "{table_name}"')
+            except Exception as drop_err:
+                self.logger.warning(f"Pre-create DROP TABLE {table_name} skipped: {drop_err}")
 
     def _questdb_table_layout(self, stmt: str) -> dict[str, Any]:
         table_name = self._extract_table_name(stmt)

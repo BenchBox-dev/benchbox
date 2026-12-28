@@ -547,8 +547,8 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             statements = spark_schema_statements(
                 schema_sql, table_format=fmt, strip_constraints=spark_format_strips_constraints(fmt)
             )
-            if self._marker_is_pending(spark):
-                statements = [self.nonreplacing_schema_statement(statement) for statement in statements]
+            if not self.may_replace_schema_tables(spark):
+                statements = self.schema_statements(statements)
             run_spark_schema_creation_loop(
                 spark,
                 statements,

@@ -643,19 +643,28 @@ class ConnectionLifecycleMixin:
         )
 
     @staticmethod
-    def nonreplacing_schema_statement(statement: str) -> str:
-        prefix, sql = split_leading_sql_comments(statement)
-        return prefix + re.sub(
-            r"^(\s*CREATE)(?:\s+OR\s+REPLACE)?(\s+TABLE\b)(?:\s+IF\s+NOT\s+EXISTS\b)?",
-            r"\1\2",
-            sql,
-            flags=re.IGNORECASE,
-        )
+    def schema_statements(statements: Iterable[str], *, replace: bool = False) -> list[str]:
+        selected = []
+        for statement in statements:
+            prefix, sql = split_leading_sql_comments(statement)
+            if not sql.strip():
+                continue
+            if not replace:
+                if re.match(r"\s*(?:DROP|TRUNCATE)\b", sql, flags=re.IGNORECASE):
+                    continue
+                sql = re.sub(
+                    r"^(\s*CREATE)(?:\s+OR\s+REPLACE)?(\s+(?:EXTERNAL\s+)?TABLE\b)(?:\s+IF\s+NOT\s+EXISTS\b)?",
+                    r"\1\2",
+                    sql,
+                    flags=re.IGNORECASE,
+                )
+            selected.append(prefix + sql)
+        return selected
 
     def nonreplacing_schema_sql(self, sql: str, dialect: str) -> str:
         from benchbox.utils.dialect_utils import split_sql_statements
 
-        return ";\n".join(self.nonreplacing_schema_statement(stmt) for stmt in split_sql_statements(sql, dialect))
+        return ";\n".join(self.schema_statements(split_sql_statements(sql, dialect)))
 
     def may_replace_schema_tables(self, connection: Any) -> bool:
         if self.force_recreate:

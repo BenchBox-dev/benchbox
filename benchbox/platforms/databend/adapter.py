@@ -287,8 +287,8 @@ class DatabendAdapter(PlatformAdapter):
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
-            for statement in self._translate_schema_ddl(schema_sql):
-                statement = re.sub(r"\b(CREATE\s+TABLE)\s+IF\s+NOT\s+EXISTS\b", r"\1", statement, flags=re.IGNORECASE)
+            statements = self._translate_schema_ddl(schema_sql)
+            for statement in self.schema_statements(statements, replace=self.may_replace_schema_tables(connection)):
                 try:
                     connection.exec(statement)
                     self.logger.debug(f"Executed schema statement: {statement[:100]}...")

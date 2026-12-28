@@ -605,6 +605,8 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 probe_res = connection.execute(f"SELECT 1 FROM {source} LIMIT 1")
                 if (err := failed_platform_error(probe_res)) is not None:
                     raise RuntimeError(f"Source table check failed: {err}")
+                if fetchone := getattr(probe_res, "fetchone", None):
+                    fetchone()
             except Exception as e:
                 raise RuntimeError(
                     f"Required TPC-H table '{table}' not found. "
@@ -620,7 +622,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             )
 
         try:
-            rebuild, _refresh_partial = self._prepare_staging_tables(connection, required_tables, force)
+            rebuild, refresh_partial = self._prepare_staging_tables(connection, required_tables, force)
 
             replace_in_place = rebuild and replaces_tables_in_place(dialect)
             if rebuild:
@@ -638,6 +640,8 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 table_existed = self._staging_table_present(connection, table_name)
                 if table_existed and not replace_in_place:
                     self._require_existing_staging_table(connection, table_name)
+                    if refresh_partial:
+                        self._clear_owned_staging_table(connection, table_name)
                     continue
                 create_sql = (
                     replace_table_sql(get_create_table_sql(table_name, dialect=dialect))

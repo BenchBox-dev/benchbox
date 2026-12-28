@@ -705,10 +705,8 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             self.claim_database_for_schema(benchmark, connection)
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
-            pending_marker = self._marker_is_pending(connection)
-            for statement in self._translate_schema_ddl(schema_sql):
-                if pending_marker:
-                    statement = self.nonreplacing_schema_statement(statement)
+            statements = self._translate_schema_ddl(schema_sql)
+            for statement in self.schema_statements(statements, replace=self.may_replace_schema_tables(connection)):
                 try:
                     cursor.execute(statement)
                     self.logger.debug(f"Executed schema statement: {statement[:100]}...")

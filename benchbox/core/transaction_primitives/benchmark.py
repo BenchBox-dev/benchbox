@@ -297,6 +297,8 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
                 probe_res = connection.execute(f"SELECT 1 FROM {source} LIMIT 1")
                 if (err := failed_platform_error(probe_res)) is not None:
                     raise RuntimeError(f"Source table check failed: {err}")
+                if fetchone := getattr(probe_res, "fetchone", None):
+                    fetchone()
             except Exception as e:
                 raise RuntimeError(
                     f"Required TPC-H table '{table}' not found. "
@@ -332,15 +334,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
                 if table_existed and not replace_in_place:
                     self._require_existing_staging_table(connection, table_name)
                     if refresh_partial:
-                        quoted = self._quote_identifier(table_name)
-                        clear = (
-                            f"TRUNCATE TABLE {quoted}"
-                            if dialect.lower() == "questdb"
-                            else f"DELETE FROM {quoted} WHERE 1 = 1"
-                        )
-                        result = connection.execute(clear)
-                        if (error := failed_platform_error(result)) is not None:
-                            raise RuntimeError(f"Failed to clear {table_name}: {error}")
+                        self._clear_owned_staging_table(connection, table_name)
                     status[table_name] = self._ensure_staging_table_populated(connection, table_name)
                     continue
 

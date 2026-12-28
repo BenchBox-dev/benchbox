@@ -663,13 +663,16 @@ class FabricWarehouseAdapter(PlatformAdapter):
         start_time = mono_time()
         table_stats: dict[str, int] = {}
         data_source = self._resolve_data_files(benchmark, data_dir)
-        self.require_ownership_to_overwrite(connection, data_source.tables)
+        files_by_table = {
+            table_name: self._normalize_existing_files(file_paths)
+            for table_name, file_paths in data_source.tables.items()
+        }
+        if load_targets := [name for name, paths in files_by_table.items() if paths]:
+            self.require_ownership_to_overwrite(connection, load_targets)
 
         use_onelake = getattr(self, "use_onelake", True)
 
-        for table_name, file_paths in data_source.tables.items():
-            data_files = self._normalize_existing_files(file_paths)
-
+        for table_name, data_files in files_by_table.items():
             if not data_files:
                 self.logger.warning(f"No data files found for table {table_name}")
                 table_stats[table_name] = 0

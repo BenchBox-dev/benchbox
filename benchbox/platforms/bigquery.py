@@ -900,18 +900,15 @@ class BigQueryAdapter(PlatformAdapter):
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
-            from benchbox.platforms.cloud_shared import split_leading_sql_comments
-
             replace = self.may_replace_schema_tables(connection)
-            statements = [
-                statement if replace else self.nonreplacing_schema_statement(statement)
-                for statement in translate_ddl(
+            statements = self.schema_statements(
+                translate_ddl(
                     schema_sql,
                     self.get_target_dialect(),
                     **(self._ddl_options() | {"or_replace": replace}),
-                )
-                if split_leading_sql_comments(statement)[1].strip()
-            ]
+                ),
+                replace=replace,
+            )
 
             self._scope_created_tables(connection)
             for statement in statements:

@@ -1302,7 +1302,7 @@ class DatabricksAdapter(PlatformAdapter):
                 **(self._schema_ddl_options(schema_sql) | {"or_replace": replace}),
             )
             if not replace:
-                statements = [self.nonreplacing_schema_statement(statement) for statement in statements]
+                statements = self.schema_statements(statements)
 
             self.log_verbose(f"Parsed {len(statements)} CREATE TABLE statements from schema SQL")
             if not statements:
