@@ -62,6 +62,14 @@
       "op": "decide",
       "op_id": "b2bdb0d4924c46e4a74833555fb29afc",
       "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T14:00:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "22afc0a3430e4512bea6b6f195a2942a",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
 }

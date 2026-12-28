@@ -27453,7 +27453,9 @@
     },
     "adopt-benchbox-datagen-0-4-12-20261228": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "dataframe-loads-native-parquet-decimal-20261212"
+      ],
       "priority": "critical",
       "status": "open",
       "title": "Release benchbox-datagen 0.5.0 with decimal NYC Taxi money and adopt it in 0.6.1"
