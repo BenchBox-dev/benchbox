@@ -455,3 +455,13 @@ def test_the_rebuild_is_written_after_retargeting_to_the_shadow_table(warehouse,
 
     assert statements[1] == "CREATE TABLE TaxRate__shadow__rebuilt AS TaxRate__shadow"
     assert statements[3] == "EXCHANGE TABLES TaxRate__shadow AND TaxRate__shadow__rebuilt"
+
+
+def test_a_statement_that_only_mentions_the_scratch_suffix_is_prepared_as_usual(warehouse):
+    _, connection, runtime = warehouse
+
+    runtime.hooks.execute(connection, "CREATE TABLE Example (Value String DEFAULT '__rebuilt')")
+
+    assert connection.execute("EXISTS TABLE example").fetchone()[0] == 1
+    definition = connection.execute("SHOW CREATE TABLE example").fetchone()[0]
+    assert "ENGINE = MergeTree" in definition and "`value`" in definition

@@ -9,7 +9,13 @@ from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.hooks import TPCDIHooks
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
-from benchbox.platforms.clickhouse.statements import prepare_clickhouse_statements
+from benchbox.platforms.clickhouse.statements import (
+    CREATE_PLAIN,
+    CREATE_READY,
+    DROP,
+    prepare_clickhouse_statements,
+    table_lifecycle,
+)
 from benchbox.sql_compat.rules.ddl_optimize.clickhouse_ddl_rewrites import LOWERCASE_IDENTIFIERS
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.dialect_utils import apply_rewrite
@@ -125,7 +131,10 @@ class ClickHouseLocalTPCDIHooks(TPCDIHooks):
 
     @staticmethod
     def _run(client: Any, sql: str, bound: dict[str, Any] | None) -> Any:
-        if REBUILD_SUFFIX in sql:
+        if any(
+            event[0] in (CREATE_READY, CREATE_PLAIN, DROP) and event[1].endswith(REBUILD_SUFFIX)
+            for event in table_lifecycle(sql)
+        ):
             return client.execute(sql, bound)
         result = None
         dropping_table = _DROP_TABLE.match(sql)
