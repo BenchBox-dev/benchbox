@@ -55293,6 +55293,13 @@
       "status": "done",
       "title": "Keep the _project/scripts venv exact to its lock so retired packages do not linger"
     },
+    "primitives-bulk-decimal-prices-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Keep order prices exact in bulk-load files"
+    },
     "primitives-query-count-registry-20261111": {
       "claim": null,
       "needs": [

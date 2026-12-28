@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Verify all sizes, codecs, legacy cache handling and upsert prices with a boundary value and exact values read from files.",
+    "Verified change merged with evidence, or concrete proof the suspected fault cannot affect this contract."
+  ],
+  "context": "Parent: exact-money-everywhere-20261227. The owner requires exact monetary values on all platforms and benchmarks.",
+  "description": "Bulk Parquet stores o_totalprice as DOUBLE. Use the declared decimal price through every codec. Do not adopt unrelated files or a stale float cache.\n\nGuardrails: linked worktree only, human identity, repository locks. Record a failing consumer case before the correction, then rerun focused medium tests. Never add a float fallback, relax a gate or tolerance, skip tests, or change historical bundles or #5384. No paid cloud. Merge only after required CI and review on the same head.",
+  "sessions": [
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T17:57:50Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1a13d73776d745b6b40ffbc327b40071",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    }
+  ]
+}
