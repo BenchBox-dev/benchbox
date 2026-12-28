@@ -230,7 +230,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         super().__init__(scale_factor, quiet=quiet, **config)
 
         self._name = "Write Primitives Benchmark"
-        self._version = "2.0"
+        self._version = "2.1"
         self._description = "Write Primitives benchmark - Testing fundamental write operations using TPC-H schema"
 
         if output_dir is None:

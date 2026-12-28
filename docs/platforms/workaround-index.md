@@ -61,3 +61,23 @@ release notes a matching fix so the workaround does not linger past its need.
   drive-by inside unrelated ClickHouse work.
 - **Verify**: any future swap must show identical ORDER BY clauses for the
   primitives benchmarks and unchanged schema-test output for all others.
+
+## ClickHouse computes some amount arithmetic in floating point
+
+- **Symptom**: ClickHouse reads a fractional literal as `Float64`, so a money
+  amount multiplied by a fractional number is calculated in floating point.
+- **Affected queries**: TPC-H, TPC-H Skew and Data Vault Q11 and Q14;
+  TPC-Havoc `11_v1`, `11_v2`, `11_v3`, `11_v5`, `11_v6`, `11_v7`, `11_v8`,
+  `11_v9`, `11_v10`, `14_v1`, `14_v2`, `14_v3`, `14_v4`, `14_v5`, `14_v6`,
+  `14_v7`, `14_v9` and `14_v10`; TPC-DS and TPC-DS OBT Q58; Read Primitives
+  `list_transform`.
+- **Measured**: at scale factor 1 on chDB (not ClickHouse Server or Cloud),
+  no TPC-H row or amount changed; the largest effect was the last printed
+  digit of Q14.
+- **Published as floating point on every platform**: TPC-DS Q4, Q23 and Q66
+  divide before they add, as the published query text does, and the
+  approximate price quantile sketches are statistics.
+- **Not affected**: the four Write Primitives price updates, which have
+  ClickHouse text that stores the same cents as DuckDB.
+- **Verify**: remove this entry when the SQLGlot fork rewrites fractional
+  literals beside amounts to `Decimal` and the queries above return decimals.

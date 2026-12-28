@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Money stays exact on more SQL paths: external TBL and CSV tables on DuckDB, MotherDuck and Hardcharger, fractional literals on DataFusion, Data Vault generation, DataFrame write primitives, and two Read Primitives variants. Results of the affected queries from before and after this change are not comparable.",
+      "details": [
+        "External text tables read amounts with their declared DECIMAL types. A value that does not parse now fails the load instead of dropping the row."
+      ]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Data Vault datasets are regenerated, because earlier ones were built from floating-point amounts. Text output now writes cents (100.50, not 100.5), so satellite hashdiff values differ from earlier datasets and results are not comparable."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Write Primitives price updates store the same cents on ClickHouse as on DuckDB, and the cleanups of update_computed_column and update_conditional_multi_column restore the original prices. Results from before and after are not comparable.",
+      "details": [
+        "Earlier runs left changed prices in the Write Primitives staging table. The staging tables rebuild themselves once on the next run, so there is nothing to do."
+      ],
+      "benchmarks": ["write_primitives"]
+    },
+    {
+      "category": "documentation",
+      "breaking": false,
+      "text": "On ClickHouse, a money amount multiplied by a fractional number is still calculated in floating point: TPC-H, TPC-H Skew and Data Vault Q11 and Q14, TPC-Havoc 11 and 14 variants, TPC-DS and TPC-DS OBT Q58, and Read Primitives list_transform. The platform workaround index lists them.",
+      "platforms": ["clickhouse"]
+    }
+  ]
+}
