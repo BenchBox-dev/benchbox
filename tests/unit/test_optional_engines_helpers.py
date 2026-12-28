@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
+import threading
 import types
 
 import pytest
 
 from benchbox.platforms.clickhouse import _dependencies as clickhouse_dependencies
-from tests.fixtures.utility_fixtures import pyspark_test_environment
+from tests.fixtures.utility_fixtures import local_spark_gateway, pyspark_test_environment
 from tests.utilities import optional_engines
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -315,6 +317,43 @@ def test_spark_fixture_restores_environment_on_skip_or_failure(monkeypatch, fail
         fixture.close()
     assert "JAVA_HOME" not in os.environ
     assert "PYSPARK_PYTHON" not in os.environ
+
+
+@pytest.mark.parametrize("ownership", ["local", "preexisting", "external"])
+def test_spark_module_releases_only_its_own_gateway(monkeypatch, ownership):
+    from benchbox.platforms.pyspark import SparkSessionManager
+
+    context = types.SimpleNamespace(_gateway=None, _jvm=None, _lock=threading.Lock())
+    monkeypatch.setitem(sys.modules, "pyspark", types.SimpleNamespace(SparkContext=context))
+    stopped = []
+    monkeypatch.setattr(SparkSessionManager, "close", lambda: stopped.append("session"))
+    handler = signal.getsignal(signal.SIGINT)
+    with subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE) as proc:
+        gateway = types.SimpleNamespace(
+            proc=None if ownership == "external" else proc, shutdown=lambda: stopped.append("gateway")
+        )
+        if ownership == "preexisting":
+            context._gateway = gateway
+        fixture = local_spark_gateway.__wrapped__()
+        next(fixture)
+        context._gateway = gateway
+        context._jvm = object()
+        if ownership == "local":
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+        try:
+            with pytest.raises(StopIteration):
+                next(fixture)
+            if ownership == "local":
+                assert stopped == ["session", "gateway"]
+                assert proc.poll() == 0
+                assert context._gateway is context._jvm is None
+                assert signal.getsignal(signal.SIGINT) == handler
+            else:
+                assert stopped == []
+                assert context._gateway is gateway and context._jvm is not None
+                assert proc.poll() is None
+        finally:
+            signal.signal(signal.SIGINT, handler)
 
 
 def test_importing_optional_helpers_does_not_load_engines_or_change_environment():
