@@ -2,7 +2,10 @@
   "acceptance": [
     "The named pairs are removed or each has a recorded reason to stay; duplicate-check-delta does not increase; scoped tests pass; residuals doc updated; merged with benchbox-review SHIP."
   ],
-  "context": "2026-12-05 owner decision dup_candidates=\"file_items\": filed as a low-priority item, not started. dup_divergent_default=\"preserve_exactly\" applies.\n\n2026-12-28: #5465 at 09f23e8d43 has hosted SHIP, still unmerged pending the replacement 0.6.1 cut. docs/internal/duplication-residuals.md C-03 records the shared preamble and the two distinct root policies and keeps Doris and SingleStore tree assembly separate. PR evidence covers unchanged output, fingerprints and errors, including multiple roots. Recheck compatibility with the plan-integrity PR and record final-head review, checks and merge before closing.",
+  "acceptance_met": [
+    "The named pairs are removed or each has a recorded reason to stay; duplicate-check-delta does not increase; scoped tests pass; residuals doc updated; merged with benchbox-review SHIP."
+  ],
+  "context": "2026-12-05 owner decision dup_candidates=\"file_items\": filed as a low-priority item, not started. dup_divergent_default=\"preserve_exactly\" applies.\n\n2026-12-28: #5465 at 09f23e8d43 has hosted SHIP, still unmerged pending the replacement 0.6.1 cut. docs/internal/duplication-residuals.md C-03 records the shared preamble and the two distinct root policies and keeps Doris and SingleStore tree assembly separate. PR evidence covers unchanged output, fingerprints and errors, including multiple roots. Recheck compatibility with the plan-integrity PR and record final-head review, checks and merge before closing.\n\nMerged #5465 as 7008ec8521521488d86e8f8c3dd4c03f307a3f87 through pr-arm; 09f23e8d43 hosted SHIP, passing core, fast duration and required checks. Removed ten unused functions and support types after the reference audit. Preserved documented APIs. Two named parser root policies, exact validation semantics, intentional Doris and SingleStore differences and residuals documentation. +109/-949, net -840. Sent SHA to release lead for fresh qualification.",
   "decisions": [
     {
       "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
@@ -50,6 +53,14 @@
       "generation": "2ebb58e388bd4a78af1eea6a8df29c52",
       "op": "take",
       "op_id": "fedf709934e1498cbff8fc423b9349d5",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T13:16:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ef73c1d5ff3744fcb2a3281249b9490c",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
