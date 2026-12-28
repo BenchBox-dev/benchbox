@@ -237,6 +237,10 @@ aliases `sonnet` and `opus` mean the 5.6 models from Claude Code 2.1.354, and
 the 5.5 models in the versions just before it. Keep the local CLI current, and
 check the model in the final report.
 
+If a report already exists for this commit, a new handoff refuses to start.
+Run the printed `ACTION=wait` command to follow the existing session or
+read its final result. Retry only after the old report is gone.
+
 The target prints the session link and the wait command as soon as the session
 exists. If it then exits 2 because the first report could not be pushed, the
 session is still running: do not start another one. `ACTION=wait` still finds
@@ -253,8 +257,14 @@ refuses commit-status writes, while pushes work; no workflow runs on these
 branches.
 
 Run `make cloud-handoff ACTION=wait` from the branch that started the handoff.
-It polls the report branch, prints the final report, deletes the report branch,
-and exits 0 for success, 1 for failure, or 3 when no final report arrives
+It prints the commit before polling. If the branch is missing for five minutes,
+check the SHA and whether another wait already consumed the result. A failed
+read is not a missing branch. If the first report push failed, open the
+session link and repeat the wait rather than starting another session.
+
+The wait prints the final report and removes it only if the branch still
+points at that report. A failed removal warns without changing the result.
+The command exits 0 for success, 1 for failure, or 3 when no final report arrives
 within `TIMEOUT` minutes (default 90). On `success`, it reads the reported pull
 request and exits 1 if its branch or commit does not match, or if its title
 or body carries agent or service attribution. The cloud session must not edit

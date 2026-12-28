@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Sequence
+from contextvars import ContextVar
 from pathlib import Path
 from string import Template
 
@@ -20,6 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pr_open_rest import published_attribution_line, without_cloud_proxy_footer
 
 REPORT_REF = "refs/heads/cloud-handoff/{sha}"
+MISSING_REPORT_GRACE_SECONDS = 300
+_WAIT_DEADLINE: ContextVar[float | None] = ContextVar("wait_deadline", default=None)
 PROMPT = Path(__file__).resolve().parent / "cloud_handoff_prompt.txt"
 CLONE_ROOT_ENV = "BENCHBOX_CLOUD_HANDOFF_DIR"
 DEFAULT_CLONE_ROOT = Path.home() / ".cache" / "benchbox" / "cloud-handoff"
@@ -68,9 +71,23 @@ class HandoffError(Exception):
 
 
 def _run(cmd: Sequence[str], cwd: Path | None = None, stdin: str | None = None) -> str:
-    proc = subprocess.run(
-        list(cmd), cwd=cwd, input=stdin, capture_output=True, encoding="utf-8", errors="replace", check=False
-    )
+    deadline = _WAIT_DEADLINE.get()
+    timeout = None if deadline is None else deadline - time.monotonic()
+    if timeout is not None and timeout <= 0:
+        raise HandoffError("wait deadline reached")
+    try:
+        proc = subprocess.run(
+            list(cmd),
+            cwd=cwd,
+            input=stdin,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise HandoffError(f"{' '.join(cmd[:2])} exceeded the wait deadline") from exc
     if proc.returncode != 0:
         raise HandoffError(f"{' '.join(cmd[:3])} failed: {(proc.stderr or proc.stdout).strip()}")
     return proc.stdout.strip()
@@ -141,16 +158,17 @@ def final_exit(state: str) -> int | None:
 def push_report(sha: str, message: str) -> None:
     empty_tree = _run(["git", "hash-object", "-t", "tree", "--stdin"], stdin="")
     commit = _run(["git", "commit-tree", empty_tree, "-m", message])
-    _run(["git", "push", "--quiet", "--no-verify", "--force", "origin", f"{commit}:{REPORT_REF.format(sha=sha)}"])
+    ref = REPORT_REF.format(sha=sha)
+    _run(["git", "push", "--quiet", "--no-verify", f"--force-with-lease={ref}:", "origin", f"{commit}:{ref}"])
 
 
 def read_report(sha: str) -> tuple[str, str] | None:
     ref = REPORT_REF.format(sha=sha)
-    listed = _run(["git", "ls-remote", "origin", ref]).split()
-    if not listed:
+    oid = remote_head(ref)
+    if oid is None:
         return None
-    _run(["git", "fetch", "--quiet", "--no-tags", "origin", ref])
-    return listed[0], _run(["git", "log", "-1", "--format=%B", "FETCH_HEAD"])
+    _run(["git", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", oid])
+    return oid, _run(["git", "log", "-1", "--format=%B", oid])
 
 
 def prepare_clone(repo: str, branch: str, sha: str, root: Path) -> Path:
@@ -327,6 +345,11 @@ def start(dry_run: bool, model: str = "", effort: str = "") -> int:
     if dry_run:
         print(prompt)
         return 0
+    if remote_head(REPORT_REF.format(sha=sha)) is not None:
+        raise HandoffError(
+            f"a report already exists for {sha}; do not start a second session. "
+            f"Read it first with: make cloud-handoff ACTION=wait SHA={sha}"
+        )
     push_branch(branch, sha)
     remote = _run(["git", "ls-remote", "origin", f"refs/heads/{branch}"]).split()
     if not remote or remote[0] != sha:
@@ -383,15 +406,41 @@ def opened_pr_problem(description: str, sha: str, branch: str) -> str | None:
 def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
     if not SHA.fullmatch(sha):
         raise HandoffError(f"SHA must be a full 40-character commit hash, not {sha!r}")
+    print(f"cloud-handoff: waiting for the report for {sha}", flush=True)
     deadline = time.monotonic() + timeout_minutes * 60
+    token = _WAIT_DEADLINE.set(deadline if timeout_minutes > 0 else time.monotonic() + 30)
+    try:
+        return _wait_for_report(sha, deadline, timeout_minutes, interval_seconds)
+    finally:
+        _WAIT_DEADLINE.reset(token)
+
+
+def _wait_for_report(sha: str, deadline: float, timeout_minutes: float, interval_seconds: float) -> int:
     seen = ""
     link = ""
+    missing_until = None
     while True:
         try:
             report = read_report(sha)
         except HandoffError as exc:
             print(f"cloud-handoff: report read failed, retrying: {exc}", file=sys.stderr, flush=True)
+            missing_until = None
             report = None
+        else:
+            if report is None and not seen:
+                now = time.monotonic()
+                if missing_until is None:
+                    missing_until = min(now + MISSING_REPORT_GRACE_SECONDS, deadline)
+                if now >= missing_until:
+                    print(
+                        f"cloud-handoff: stalled: no report for {sha}. Check for a wrong commit or a report "
+                        "already consumed by another wait. If the initial push failed, check the session link "
+                        "and wait again; do not start another session.",
+                        flush=True,
+                    )
+                    return STALLED_EXIT
+            else:
+                missing_until = None
         if report is not None and report[0] != seen:
             seen, message = report
             link = link or next(
@@ -410,14 +459,23 @@ def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
                 if problem is not None:
                     print(f"cloud-handoff: failure: {problem}", flush=True)
                     code = 1
-                _run(["git", "push", "--quiet", "--no-verify", "origin", "--delete", REPORT_REF.format(sha=sha)])
+                ref = REPORT_REF.format(sha=sha)
+                try:
+                    lease = f"--force-with-lease={ref}:{seen}"
+                    _run(["git", "push", "--quiet", "--no-verify", lease, "origin", f":{ref}"])
+                except HandoffError as exc:
+                    print(
+                        f"cloud-handoff: warning: could not remove report for {sha}: {exc}", file=sys.stderr, flush=True
+                    )
                 return code
-        if time.monotonic() >= deadline:
+        now = time.monotonic()
+        if now >= deadline:
             print(
-                f"cloud-handoff: stalled: no final report after {timeout_minutes:g} minutes; open {link or 'the session'}"
+                f"cloud-handoff: stalled: no final report for {sha} after {timeout_minutes:g} minutes; "
+                f"open {link or 'the session'}"
             )
             return STALLED_EXIT
-        time.sleep(interval_seconds)
+        time.sleep(max(0, min(interval_seconds, (missing_until or deadline) - now)))
 
 
 def main(argv: Sequence[str] | None = None) -> int:
