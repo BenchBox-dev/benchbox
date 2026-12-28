@@ -40,6 +40,15 @@
       "session": "b666214c8eae4093bcf4a67b18f70a3c",
       "source": "Owner choice dialogs on multipart generation, 2026-12-28 UTC.",
       "text": "Add independent TPC-DI source generation only with full ETL and digest parity.\nAdd independent TPC-DS OBT generation with source-file identity and parity proof.\nComplete the existing writer integration first, then implement the separate TPC-DI and OBT source APIs in BenchBox-dev/benchbox-datagen and integrate them in BenchBox with the requested parity checks. Do not publish a release."
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T04:03:54Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "source": "Owner release boundary choice dialog 2026-12-28 UTC; limited exception to release-v0-6-1-decision-20261220 decision 13.",
+      "text": "Allow the approved multipart changes, including the CLI and Iceberg compatibility changes, to merge to develop as ready before the 0.6.1 cut. Do not make unfinished features release prerequisites or publish a release."
     }
   ],
   "description": "Use the existing Rust writer for selected plain Parquet files and explicit local unsorted parts=N, not a new generator. Reuse ordinary file publication, range and stamp rules; only Delta/Iceberg require transaction commits. Keep coordinated sorting, clustering and physical partitioning, first-only tables, default file counts and Spark support. Do not introduce a second resolver, automatic sizing, conversion, scheduler or validation suite. Gate: same-N datagen output must be identical. Other options and source APIs have separate delivery items.\nGuardrails: preflighted linked worktree; reuse native writer and existing checks. No live cloud, spending, release, unowned file changes, skipped gates or relaxed budgets. Use locked entrypoints and private test outputs; clean only owned artifacts. Required CI and hosted review on the final head, user-facing changes noted in changelog.d, merge to develop before closing.",
@@ -98,6 +107,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2f3deac90019459e8508941b47992e32",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T04:03:55Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d7483d4481d94f828e8398289e290178",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
