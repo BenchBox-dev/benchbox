@@ -19,7 +19,9 @@
     "Pass: an ordinary untuned run keeps the revision postgresql-pgvector-hnsw, so existing results stay comparable.",
     "Fail: a mismatch is only logged, or the default is hard-coded without a check against the installed pgvector version.",
     "Guardrails: no result schema bump and no new tuning setting. Check whether DuckDB can inherit hnsw_ef_search in the same way; record the answer and fix it here only if it can.",
-    "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution."
+    "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
+    "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
+    "Close when the PR is merged with a changelog fragment if users see the change, required CI and hosted review."
   ],
   "context": "Finding F5 of the external Vector Search review (vector-search-adversarial-review-20261226), checked by the implementing session. Found by reading the code; not reproduced on a live server. The code was still the same on develop 07cd1c13fe on 2026-12-27. It is not one of the fixes the owner is holding 0.6.1 for.\n\n2026-12-28: Two lock-taking live-probe admission windows of 60 minutes each ended with error 76 before any engine action. At the second refusal, free space was 44.41 GiB vs 50 required; memory pressure was 2 vs 1. Cached local pgvector 0.8.7-pg16 image available. No proof of inheritance or search floor from these attempts; rerun on a qualified host. Do not lower admission limits.\n\n2026-12-28 real gate on c5899f927d, benchbox-datagen 0.4.11, seed 123, SF 0.01 (10,000×128, 100 probes). Disposable PostgreSQL 16.16 / pgvector 0.8.7: DB default 200 vs boot 40. No map and m=16/ef_construction=64 both read 200, 95.3/94.6% mean recall. Explicit 10 read 10 (22.7%); on a raised exception RESET lost prior session value 121 and restored 200. DuckDB 2.0.1 VSS with inherited 200: default and build-only both read 200, explicit 128 lost prior value on exit (NULL). Effective-setting bug and restoration both reproduced.\n\nHosted case on a505381966 (52308278605) passed the untuned and build-only checks against boot_val despite an inherited 200, preserving that value on success. A new direct-use SQL failure case reproduced an aborted transaction that prevented cleanup. A Python exception alone did not cover this. Protect direct use with a psycopg transaction/savepoint, retaining adapter commit/rollback boundaries. Must pass the fifth case before merge.\n\n72414c41b4 on hosted PostgreSQL (52310006711) passed all five cases: boot default for omitted effort with and without build settings, explicit 128, restoration to 200 after success and server-side division by zero, and no leftover temporary table. Hosted review caught a further direct run_benchmark path that swallows SQL errors before the outer context can recover. Qualify both default and autocommit connections before merge.",
   "description": "Problem: a PostgreSQL administrator can set hnsw.ef_search for a server, database or role. When the tuning file does not set ef_search, Q5 inherits that value, but the result still carries the default revision postgresql-pgvector-hnsw. A file that sets only m or ef_construction has the same gap. Two results with different search effort can then be compared or ranked as equal.\n\nCause: verify_pgvector_settings in benchbox/core/vector_search/pgvector.py returns at once when no settings were requested, and otherwise checks only the requested ones.\n\nSecond, smaller point: after the run the setting is reset to the configured default, not to the value the session had before. The CLI opens its own connection, so this affects only callers who pass one in.\n\nOutcome: the Q5 revision always describes the search effort that was used.",
@@ -87,6 +89,14 @@
       "generation": "00c377697cfe4edea005525a30e32784",
       "op": "take",
       "op_id": "ffcfa55b25af4149b672de6b76e9d403",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T15:08:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d5ee258f910b459aa87176cd59fa75ba",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
