@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Vector Search now rejects imported DuckDB Q5 measurements attributed to another platform, paired with an invalid query revision, or labeled with tuning settings before result schema 2.16. Older results without query revisions still load."
+    }
+  ]
+}
