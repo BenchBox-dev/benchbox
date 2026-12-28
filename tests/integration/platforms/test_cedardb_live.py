@@ -2,6 +2,9 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 
+import uuid
+from pathlib import Path
+
 import pytest
 
 from .conftest import skip_unless_docker_service
@@ -12,6 +15,37 @@ pytestmark = [
     pytest.mark.live_integration,
     pytest.mark.live_cedardb,
 ]
+
+
+def test_parquet_load_matches_delimited_tpch(
+    live_cedardb_adapter, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox import TPCH
+
+    from .open_table_parity import assert_parquet_matches_delimited
+
+    benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path / "text")
+    benchmark.generate_data()
+    adapter = live_cedardb_adapter
+    schema = f"parity_{uuid.uuid4().hex}"
+    monkeypatch.setattr(adapter, "skip_database_management", True, raising=False)
+    monkeypatch.setattr(adapter, "requested_table_format", None)
+    connection = adapter.create_connection()
+    try:
+        monkeypatch.setattr(adapter, "schema", schema)
+        with connection.cursor() as cursor:
+            cursor.execute(f'CREATE SCHEMA "{schema}"')
+            cursor.execute(f'SET search_path TO "{schema}"')
+        connection.commit()
+        try:
+            assert_parquet_matches_delimited(adapter, connection, benchmark, tmp_path)
+        finally:
+            connection.rollback()
+            with connection.cursor() as cursor:
+                cursor.execute(f'DROP SCHEMA "{schema}" CASCADE')
+            connection.commit()
+    finally:
+        adapter.close_connection(connection)
 
 
 class TestLiveCedarDBConnection:
