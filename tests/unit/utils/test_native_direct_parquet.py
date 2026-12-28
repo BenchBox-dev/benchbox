@@ -651,6 +651,32 @@ def test_converting_into_another_directory_writes_the_files_there(tmp_path: Path
     assert (source / MANIFEST_FILENAME).read_bytes() == before
 
 
+def test_repeated_plain_exports_replace_only_prior_parquet_members(tmp_path: Path) -> None:
+    target = tmp_path / "export"
+    source = tmp_path / "source"
+    for parts in (1, 4, 2, 1):
+        options = {"data_organization": {"parts": parts}} if parts > 1 else {}
+        _generate(_config("tpch", 0.01, parquet=False, options=options), source)
+        assert _convert(source, "parquet", output_dir=target)
+        expected = {f"orders.{n}.parquet" for n in range(1, parts + 1)} if parts > 1 else {"orders.parquet"}
+        assert {path.name for path in target.glob("orders*.parquet")} == expected
+        assert sum(pq.read_metadata(target / name).num_rows for name in expected) == 15_000
+        assert list(source.glob("orders.tbl*"))
+
+
+@pytest.mark.parametrize("name", ["orders.parquet", "orders.3.parquet"])
+def test_split_export_refuses_an_unlisted_overlapping_file(tmp_path: Path, name: str) -> None:
+    source, target = tmp_path / "source", tmp_path / "target"
+    target.mkdir()
+    foreign = target / name
+    foreign.write_bytes(b"mine")
+    _generate(_config("tpch", 0.01, parquet=False, options={"data_organization": {"parts": 2}}), source)
+    with pytest.raises(DatagenBackendError, match="manifest does not list"):
+        _convert(source, "parquet", output_dir=target)
+    assert foreign.read_bytes() == b"mine"
+    assert list(target.glob("*.parquet")) == [foreign]
+
+
 def test_changing_codec_preserves_plain_parts_and_their_file_metadata(tmp_path: Path) -> None:
     options = {"data_organization": {"parts": 2}}
     _generate(_config("tpch", 0.01, parquet=True, options=options), tmp_path)

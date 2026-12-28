@@ -20,7 +20,7 @@ from benchbox.core.manifest import (
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.datagen_contract import recorded_output_stamp
-from benchbox.utils.datagen_manifest import file_sha256, layout_requested, read_source_manifest
+from benchbox.utils.datagen_manifest import file_sha256, forget_replaced_files, layout_requested, read_source_manifest
 from benchbox.utils.datagen_version import native_source_staleness
 from benchbox.utils.format_converters import (
     ConversionOptions,
@@ -44,7 +44,12 @@ from benchbox.utils.native_datagen import (
     vector_table_layouts,
     written_by_benchbox,
 )
-from benchbox.utils.organized_publication import owned_table_paths, publishing_files
+from benchbox.utils.organized_publication import (
+    owned_table_paths,
+    publishing_files,
+    refuse_unlisted_files,
+    remove_replaced_files,
+)
 from benchbox.utils.source_files import refuse_repeated_sources
 
 logger = logging.getLogger(__name__)
@@ -432,8 +437,15 @@ class FormatConversionOrchestrator:
         options: ConversionOptions,
     ) -> dict[str, ConversionResult]:
         target_dir = options.output_dir or output_dir
-        parts = manifest.extra_fields.get("native_parts", 1)
-        names = [f"{table}.parquet" for table in manifest.tables] if parts == 1 else []
+        previous = read_source_manifest(target_dir)
+        owned = owned_table_paths(target_dir, previous)
+        existing: dict[str, set[str]] = {}
+        for path in target_dir.glob("*.parquet"):
+            table, _, suffix = path.stem.partition(".")
+            if table in manifest.tables and (path.stem == table or suffix.isdecimal()):
+                existing.setdefault(table, set()).add(path.name)
+        for table, names in existing.items():
+            refuse_unlisted_files(target_dir, names, owned.get(table, ()))
         generation = publish_native_tables(
             NativeLibraryRequest(
                 manifest.benchmark,
@@ -444,11 +456,15 @@ class FormatConversionOrchestrator:
                 compression=options.compression or "none",
             ),
             target_dir,
-            _owned_files(target_dir, names),
+            owned,
             tables=manifest.extra_fields.get("native_table_selection"),
-            parts=parts,
-            expected=names,
+            parts=manifest.extra_fields.get("native_parts", 1),
         )
+        for table, file in generation.files.items():
+            if table in existing:
+                remove_replaced_files(target_dir, table, existing[table], (part.path for part in file.parts))
+        if existing and _exports_elsewhere(options, output_dir):
+            forget_replaced_files(target_dir, previous)
         results: dict[str, ConversionResult] = {}
         dimensions = (manifest.extra_fields.get("native_options") or {}).get("dimensions")
 
