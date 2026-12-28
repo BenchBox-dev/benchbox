@@ -41,10 +41,11 @@ from benchbox.utils.file_format import (
 )
 from benchbox.utils.hive_paths import hive_parquet_select, hive_partition_keys, require_hive_parquet_support
 from benchbox.utils.iceberg_layout import (
-    local_iceberg_properties,
+    open_iceberg_directory,
     open_static_iceberg_table,
     resolve_iceberg_metadata_file,
 )
+from benchbox.utils.open_table_files import delta_row_count
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.source_files import refuse_repeated_sources
 
@@ -1458,57 +1459,6 @@ class DuckDBDuckLakeHandler(FileFormatHandler):
                 pass
 
 
-@contextmanager
-def open_iceberg_table(file_path: Path, validated_table: str) -> Iterator[Any]:
-    try:
-        from pyiceberg.catalog.sql import SqlCatalog
-    except ImportError as e:
-        raise RuntimeError(
-            "Iceberg support requires the 'pyiceberg' package with SQL support. "
-            "Install it with: uv add 'pyiceberg[sql-sqlite,pyarrow]' --optional table-formats"
-        ) from e
-
-    import tempfile
-
-    warehouse_path = str(file_path.parent)
-    metadata_file = resolve_iceberg_metadata_file(file_path)
-    if metadata_file is None:
-        raise DataLoadingError(f"Table '{validated_table}': no Iceberg metadata found under {file_path}")
-    catalog_fd = None
-    catalog_db = None
-
-    try:
-        catalog_fd, catalog_db = tempfile.mkstemp(suffix=".db", prefix="benchbox_iceberg_")
-        os.close(catalog_fd)
-        catalog_fd = None
-
-        catalog = SqlCatalog(
-            "benchbox_catalog",
-            uri=f"sqlite:///{catalog_db}",
-            warehouse=warehouse_path,
-            **local_iceberg_properties(metadata_file),
-        )
-        try:
-            table_identifier = ("benchbox", validated_table)
-            catalog.create_namespace_if_not_exists(table_identifier[0])
-            catalog.register_table(table_identifier, str(metadata_file))
-            yield catalog.load_table(table_identifier)
-        finally:
-            catalog.engine.dispose()
-
-    finally:
-        if catalog_fd is not None:
-            try:
-                os.close(catalog_fd)
-            except Exception:
-                pass
-        if catalog_db and os.path.exists(catalog_db):
-            try:
-                os.unlink(catalog_db)
-            except Exception:
-                pass
-
-
 class IcebergFileHandler(FileFormatHandler):
     def get_delimiter(self) -> str:
         return ""
@@ -1516,14 +1466,12 @@ class IcebergFileHandler(FileFormatHandler):
     def load_table(self, table_name: str, file_path: Path, connection: Any, benchmark: Any, logger: Any) -> int:
         validated_table = validate_sql_identifier(table_name, "table name")
 
-        with open_iceberg_table(file_path, validated_table) as iceberg_table:
-            arrow_table = iceberg_table.scan().to_arrow()
-            row_count = arrow_table.num_rows
+        arrow_table = open_iceberg_directory(file_path).scan().to_arrow()
 
-            if row_count == 0:
-                return 0
+        if arrow_table.num_rows == 0:
+            return 0
 
-            return insert_arrow_table(connection, validated_table, arrow_table)
+        return insert_arrow_table(connection, validated_table, arrow_table)
 
 
 class VortexFileHandler(FileFormatHandler):
@@ -2120,6 +2068,8 @@ def _live_data_size(path: Path) -> int:
 def _source_row_count(path: Path, has_header: bool) -> tuple[int, bool] | None:
     try:
         if path.is_dir():
+            if (path / "_delta_log").is_dir():
+                return delta_row_count(path), True
             metadata_file = resolve_iceberg_metadata_file(path)
             if metadata_file is None:
                 return None

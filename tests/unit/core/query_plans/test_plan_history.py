@@ -13,7 +13,6 @@ from benchbox.core.query_plans.history import (
     PlanHistory,
     PlanHistoryEntry,
     _parse_history_timestamp,
-    create_plan_history,
 )
 from benchbox.core.results.query_plan_models import (
     FINGERPRINT_VERSION,
@@ -450,21 +449,6 @@ class TestPlanHistory:
             history.clear()
 
             assert history.get_run_count() == 0
-
-
-class TestCreatePlanHistory:
-    def test_creates_history_instance(self) -> None:
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            history = create_plan_history(tmpdir)
-            assert isinstance(history, PlanHistory)
-
-    def test_creates_directory_if_not_exists(self) -> None:
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            new_dir = Path(tmpdir) / "subdir" / "history"
-            create_plan_history(new_dir)
-            assert new_dir.exists()
 
 
 class TestAddRunEndToEndViaCLI:

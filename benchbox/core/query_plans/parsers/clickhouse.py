@@ -86,7 +86,7 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
         if not parsed_nodes:
             raise ValueError("No operators found in EXPLAIN output")
 
-        root = self._build_tree(parsed_nodes)
+        root = self._tree_under_first_root(parsed_nodes, "indent", self._convert_to_logical_operator)
         return QueryPlanDAG(
             query_id=query_id,
             platform=self.platform_name,
@@ -147,29 +147,6 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
                 {"indent": indent, "name": name, "details": details, "fields": {}, "aggregates": [], "functions": []}
             )
         return parsed
-
-    def _build_tree(self, parsed_nodes: list[dict[str, Any]]) -> LogicalOperator:
-        stack: list[tuple[int, LogicalOperator]] = []
-        root: LogicalOperator | None = None
-
-        for node in parsed_nodes:
-            logical_op = self._convert_to_logical_operator(node)
-            while stack and stack[-1][0] >= node["indent"]:
-                stack.pop()
-            if not stack:
-                if root is None:
-                    root = logical_op
-                else:
-                    root.children.append(logical_op)
-                    stack.append((node["indent"], logical_op))
-                    continue
-            else:
-                stack[-1][1].children.append(logical_op)
-            stack.append((node["indent"], logical_op))
-
-        if root is None:
-            raise ValueError("Could not determine root operator")
-        return root
 
     def _convert_to_logical_operator(self, node: dict[str, Any]) -> LogicalOperator:
         name = node["name"]

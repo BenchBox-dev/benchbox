@@ -73,6 +73,7 @@ def test_registration_follows_the_current_dataset_and_spares_managed_tables(tmp_
 
         large = registrar.load(tmp_path / "sf10", 10.0, {"lineitem": 100})
         assert registrar.count("lineitem") == 100
+        assert registrar._count_registered_tables(None, ["lineitem"]) == {"lineitem": 100}
         assert list(Path(small["lineitem"].removeprefix("file://")).glob("*.parquet"))
 
         registrar.lookup_fails = True

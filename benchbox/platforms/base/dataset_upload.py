@@ -16,6 +16,7 @@ from benchbox.core.exceptions import ConfigurationError
 from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256, load_manifest, recorded_sha256
 from benchbox.utils.iceberg_layout import is_iceberg_directory, relocate_iceberg_table
+from benchbox.utils.open_table_files import live_table_files
 
 logger = logging.getLogger(__name__)
 
@@ -300,14 +301,11 @@ def table_source_files(table: str, paths: Sequence[Path]) -> tuple[str, list[tup
         ignored = [path for path in paths if path.suffix.lower() != ".parquet"] if files else []
     else:
         file_format = "delta" if (directory / "_delta_log").is_dir() else "iceberg"
-        files = directory_files(directory)
         ignored = [path for path in paths if not path.is_relative_to(directory)]
     refuse_ignored_sources(table, file_format, ignored)
+    if directory is not None:
+        files = live_table_files(directory, file_format)
     return file_format, files, directory
-
-
-def directory_files(directory: Path) -> list[tuple[Path, str]]:
-    return [(path, path.relative_to(directory).as_posix()) for path in directory.rglob("*") if path.is_file()]
 
 
 def upload_benchmark_tables(
