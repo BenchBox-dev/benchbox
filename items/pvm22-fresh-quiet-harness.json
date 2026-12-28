@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Driver: refuses a relative root, an existing root for prep, main/tpcds without qualification, a root prepared at another commit, and an existing group without RESUME=1; uses its own UV_PROJECT_ENVIRONMENT inside the run root; captures the gate exit code through make (97 = wrong Polars version stops). Verified by running each refusal by hand.",
+    "Round gate: before each randomized round the runner waits for normal pressure, >= 8 GiB available, 5-minute load < 2.0 (ratio 0.2 on 10 CPUs), held 300 s, sampled every 15 s, within quiet_wait_s; refusal stops and is recorded. Per invocation: one pressure and available-memory check, recorded on the record; a failed check does not stop the run. Unit tests cover admitted, refused, wait bounded by the deadline, and per-invocation failure.",
+    "Analyzer: a record without round admission or with a failed per-invocation check does not qualify, with a stated reason. Unit test.",
+    "Stops: every runner stop (exception, deadline before a cell or after a quiet wait, stop outside the runner found on resume, pin change after a cell) is appended to manifest stops with round, position, cell and reason. Unit tests for each.",
+    "Comparisons: cross-setup fallback rows are never candidate movers; the previous-version frame compares only within one setup; the reference frame is dropped when it equals the oldest version. Unit tests, including a synthetic non-overlapping large cross-setup effect; December replay digests unchanged.",
+    "Checks green after the last edit: tests/unit/scripts -k 'version_matrix or polars', ruff, format, scripts.typecheck, make comment-policy-check, make changelog-check; PR merged and the merge SHA recorded here."
+  ],
+  "description": "Branch feat/polars-22-fresh-quiet-study (worktree BenchBox.wt-feat-polars-22-fresh-quiet-study). Versions the study driver as scripts/run_polars_22_study.sh and extends scripts/run_version_matrix.py, scripts/analyze_version_matrix.py and scripts/version_matrix_specs.py so a measurement is a fresh experiment on a quiet host with every stop recorded, and so version comparisons stay within one engine.\n\n## Decision gates\n- Owner decisions 2026-12-27 on pvm-current-22-qualify-and-measure govern thresholds, revision and interruption handling. Any change to them needs a new owner decision.\n- Standard close-out: cloud or local preflight, local review clear of Critical/High, hosted SHIP, required CI, merged. If findings do not fall after two review rounds, stop and report to the owner instead of growing the change.\n\n## Guardrails\n- Study thresholds live only in the polars-22 spec; do not change benchbox/utils/resource_limits.py defaults or the heavy-work lock.\n- December replay digests (tests/unit/scripts/test_december_polars_replay.py) must stay unchanged; the polars study spec snapshot must not change.\n- No multipart, Decimal, publication-architecture or Explorer changes in this item.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5064"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-28T03:17:02Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "488b95180d974bd6be1f87c14620d031",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

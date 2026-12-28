@@ -56031,6 +56031,13 @@
       "status": "dropped",
       "title": "Confirm the site delivered the owner-held Polars draft"
     },
+    "pvm22-fresh-quiet-harness": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Polars 2.2 study: fresh-run driver, quiet-host gate, stop records and comparison fixes"
+    },
     "pyarrow-open-csv-early-close-audit": {
       "claim": null,
       "needs": [],
