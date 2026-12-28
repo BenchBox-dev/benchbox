@@ -3,6 +3,10 @@
     "Check the original finding against the exact reviewed head and current develop, including rejected cases and any intervening corrections.",
     "If resolved or disproven, post the linked rationale and verify closure. For a live finding require focused regression coverage, reviewed merged fix and confirmed disposition. Leave unproven findings open with a named owner."
   ],
+  "acceptance_met": [
+    "Check the original finding against the exact reviewed head and current develop, including rejected cases and any intervening corrections.",
+    "If resolved or disproven, post the linked rationale and verify closure. For a live finding require focused regression coverage, reviewed merged fix and confirmed disposition. Leave unproven findings open with a named owner."
+  ],
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -42,6 +46,14 @@
       "generation": "49ee833e045f410dba91f19ee07d074d",
       "op": "take",
       "op_id": "6e9fa7e622f4460585ce321f791f7ce0",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T18:04:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "189aa20d33014c408189f790ffd388a8",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
