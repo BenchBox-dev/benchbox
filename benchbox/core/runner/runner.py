@@ -1350,13 +1350,23 @@ def _loaded_file_shapes(source: Any, listed: Mapping[str, tuple[str, dict[str, A
 
     shapes = {}
     for table, value in source.tables.items():
-        paths = normalize_table_paths(value)
+        count = 0
         codecs = set()
-        for path in paths:
+        for path in normalize_table_paths(value):
             entry = listed.get(os.path.abspath(path), (table, {}))[1]
-            codec = (entry.get("metadata") or {}).get("compression", entry.get("compression"))
+            metadata = entry.get("metadata") or {}
+            if "files" in metadata:
+                count += len(metadata["files"])
+            elif "directory_files" in metadata:
+                count += sum(
+                    name.endswith(".parquet") and not name.startswith(("_delta_log/", "metadata/"))
+                    for name in metadata["directory_files"]
+                )
+            else:
+                count += 1
+            codec = metadata.get("compression", entry.get("compression"))
             codecs.add(str(codec or detect_compression(path)))
-        shapes[str(table).lower()] = [source.table_formats.get(table), len(paths), sorted(codecs)]
+        shapes[str(table).lower()] = [source.table_formats.get(table), count, sorted(codecs)]
     return shapes
 
 

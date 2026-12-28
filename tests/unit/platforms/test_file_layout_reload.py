@@ -110,6 +110,7 @@ class _Target:
         self,
         rows: str,
         files: tuple[str, ...] = ONE_FILE,
+        members: tuple[str, ...] = (),
         options: dict[str, Any] | None = None,
         table_format: str | None = None,
         organization: dict[str, Any] | None = None,
@@ -119,9 +120,16 @@ class _Target:
         stores: bool = True,
         **config: Any,
     ) -> bool:
-        for name in files:
-            (self.data / name).write_text(rows)
-        entries = [{"path": name, "size_bytes": len(rows), "row_count": 1} for name in files]
+        for name in members or files:
+            path = self.data / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(rows)
+        if members:
+            metadata = {"directory_files": [str(Path(name).relative_to("hits")) for name in members]}
+            size = len(rows) * len(members)
+            entries = [{"path": "hits", "is_directory": True, "metadata": metadata, "size_bytes": size}]
+        else:
+            entries = [{"path": name, "size_bytes": len(rows), "row_count": 1} for name in files]
         if table_format:
             tables = {"hits": {"formats": {table_format: entries}}}
         else:
@@ -190,6 +198,17 @@ def test_changed_files_need_an_explicit_reload(tmp_path: Path, kind: str, change
     with pytest.raises(RuntimeError, match="force_recreate=true"):
         target.run("old", **baseline)
     assert target.loaded() == [("new",)]
+
+
+def test_a_partitioned_table_counts_data_files_instead_of_directories(tmp_path: Path) -> None:
+    target = _Target("file", tmp_path)
+    first = ("hits/day=1/a.parquet",)
+    assert not target.run("old", table_format="parquet", members=first)
+    assert target.run("old", table_format="parquet", members=(*first, "hits/.benchbox-parquet.json"))
+
+    with pytest.raises(RuntimeError, match="force_recreate=true"):
+        target.run("new", table_format="parquet", members=(*first, "hits/day=1/b.parquet"))
+    assert target.loaded() == [("old",)]
 
 
 def test_a_load_without_layout_options_records_the_files_it_loaded(tmp_path: Path) -> None:
