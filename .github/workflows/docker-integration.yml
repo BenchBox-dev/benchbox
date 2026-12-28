@@ -494,6 +494,7 @@ jobs:
         env:
           BENCHBOX_QUESTDB_DSN: postgresql://admin:quest@127.0.0.1:8812/qdb
         run: |
+          (cd sqlglot-candidate && uv run --no-project -- python -m downstream.build --fetch-upstream-tag)
           (cd sqlglot-candidate && uv run --no-project -- python -m downstream.build --out-dir "$RUNNER_TEMP/wheels")
           uv run -- python -m scripts.adopt_sqlglot_wheel \
             --wheel "$RUNNER_TEMP/wheels/benchbox_sqlglot-30.41.0.11-py3-none-any.whl" \
