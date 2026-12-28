@@ -450,14 +450,14 @@ def test_read_only_reader_protects_a_generation_when_writes_resume(tmp_path: Pat
     config = _config("ssb", "delta")
     _generate(config, root)
     old = _current(root, "delta")
-    readers = [_benchmark(config, root) for _ in range(2)]
+    readers = []
     lock = root.with_name(".shared.parts.lock")
     lock.chmod(0o444)
     root.chmod(0o555)
     try:
-        for reader in readers:
-            hold_generations(reader, root, _manifest(root))
-        del reader
+        for _ in range(2):
+            readers.append(_benchmark(config, root))
+            hold_generations(readers[-1], root, _manifest(root))
     finally:
         root.chmod(0o755)
         lock.chmod(0o644)

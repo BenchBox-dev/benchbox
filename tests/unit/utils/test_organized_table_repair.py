@@ -20,6 +20,7 @@ import pyarrow.parquet as pq
 from benchbox.core.clickbench.generator import ClickBenchDataGenerator
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
 from benchbox.core.tpch.generator import TPCHDataGenerator
+from benchbox.core.tpch_skew.generator import TPCHSkewDataGenerator
 from benchbox.utils import native_datagen
 from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256, verify_file_digests
@@ -123,6 +124,24 @@ def test_open_table_reuse_does_not_read_data_files(tmp_path: Path, table_format:
     generator.generate()
     assert victim not in _live_files(tmp_path, table_format)
     verify_file_digests(_manifest(tmp_path), tmp_path)
+
+
+def test_skew_regenerates_a_missing_table_folder(tmp_path: Path) -> None:
+    config = DataOrganizationConfig(output_format="delta", table_configs={"orders": [SortColumn("o_orderkey")]})
+
+    def generate() -> Path:
+        generator = TPCHSkewDataGenerator(scale_factor=SCALE, output_dir=tmp_path, data_organization=config)
+        generator.datagen_binding = BoundDatagenBackend("native", benchbox_datagen.__version__)
+        path = generator.generate()["orders"]
+        assert isinstance(path, Path)
+        return path
+
+    original = generate()
+    expected = _keys(_read(original, "delta"))
+    shutil.rmtree(original)
+    replacement = generate()
+    assert _keys(_read(replacement, "delta")) == expected
+    assert generate() == replacement
 
 
 @pytest.mark.parametrize("damage", ["missing", "truncated"])

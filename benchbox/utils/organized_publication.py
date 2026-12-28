@@ -522,6 +522,7 @@ def _lock_generation(locks: ExitStack, folder: Path, *, exclusive: bool) -> bool
     if os.name == "nt":
         from _winapi import CloseHandle, CreateFile
 
+        list_directory = 1
         delete_access = 0x10000
         share_read_write = 3
         share_delete = 4
@@ -530,7 +531,7 @@ def _lock_generation(locks: ExitStack, folder: Path, *, exclusive: bool) -> bool
         try:
             handle = CreateFile(
                 str(folder),
-                delete_access if exclusive else 0,
+                delete_access if exclusive else list_directory,
                 share_read_write | (share_delete if exclusive else 0),
                 0,
                 open_existing,

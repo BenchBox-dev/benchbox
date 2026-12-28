@@ -1338,7 +1338,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
         }
 
     def _native_table_paths_from_manifest(
-        self, output_dir: Path, manifest: dict[str, Any] | None = None
+        self, output_dir: Path, manifest: dict[str, Any] | None = None, *, acquire_leases: bool = True
     ) -> dict[str, Path | list[Path]] | None:
         if not self.uses_native_datagen or (
             self.native_organization_config() is None and self.native_table_format() != "parquet"
@@ -1346,7 +1346,8 @@ class NativeDatagenMixin(DatagenBackendBinding):
             return None
         if manifest is None:
             manifest = load_manifest(output_dir / MANIFEST_FILENAME)
-        hold_generations(self, output_dir, manifest)
+        if acquire_leases:
+            hold_generations(self, output_dir, manifest)
         return {
             table: single_or_list([output_dir / entry["path"] for entry in entries])
             for table in manifest["tables"]
@@ -1354,7 +1355,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
         }
 
     def _organized_tables_present(self, output_dir: Path, tables: Iterable[str]) -> bool:
-        recorded = self._native_table_paths_from_manifest(output_dir) or {}
+        recorded = self._native_table_paths_from_manifest(output_dir, acquire_leases=False) or {}
         return all(table in recorded and paths_exist(recorded[table]) for table in tables)
 
     @staticmethod
