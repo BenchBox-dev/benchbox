@@ -8,7 +8,7 @@
     "Use the recorded CSV and Parquet measurements and both-repository shared caller search; do not change query semantics, timing or the oracle.",
     "Fail before data generation on affected CLI, dry-run and API routes with a native-mode remedy. Preserve other workloads and native support."
   ],
-  "context": "One feature PR, with separate evidence and closure for each linked item: duckdb-external-vector-search-queries-fail-20261227, vector-search-remove-unused-shared-candidate-20261227.\n\nc733ecebe1: 647 focused tests passed, including CLI normal and dry runs on both platforms for CSV and Parquet, adapter and API admission, and earlier exact/Q5 checks. DuckDB Q5 SQL exactly 260 bytes before and after; unchanged SHA-256 a9a498ebf4c8e0d12b3898e60280750a49eb3762a48a82d11342a5b0967279e0. Site tracker notified via vector-search-external-table-refusal-20261228. Preflight pending.",
+  "context": "One feature PR, with separate evidence and closure for each linked item: duckdb-external-vector-search-queries-fail-20261227, vector-search-remove-unused-shared-candidate-20261227.\n\nc733ecebe1: 647 focused tests passed, including CLI normal and dry runs on both platforms for CSV and Parquet, adapter and API admission, and earlier exact/Q5 checks. DuckDB Q5 SQL exactly 260 bytes before and after; unchanged SHA-256 a9a498ebf4c8e0d12b3898e60280750a49eb3762a48a82d11342a5b0967279e0. Site tracker notified via vector-search-external-table-refusal-20261228. Preflight pending.\n\nPR #5519 opened for c733ecebe1. Cloud preflight and hosted review both returned SHIP, including CLI, direct adapter and dry-run boundaries. Waiting on required CI; no competing preflight. Site correction vector-search-external-table-refusal-20261228 stays blocked until merge.",
   "description": "Keep DuckDB and MotherDuck on native fixed-width vectors. Refuse an external route that would otherwise change the timed work. Remove the retired study path now that only the temporary Q5 query is used and explain the build-timer distinction in the matching example.",
   "sessions": [
     {
@@ -34,6 +34,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e1c1e1b5350a4c928110d4c0040f24e8",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T15:59:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cf08f825e5c44ba08868a5cdf97eb93f",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
