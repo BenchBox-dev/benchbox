@@ -39,7 +39,7 @@ def q14_v2_expression_impl(ctx: DataFrameContext) -> Any:
 
     return filtered.join(part, left_on="l_partkey", right_on="p_partkey").select(
         (
-            lit(100.0)
+            lit(100)
             * (col("l_extendedprice") * (lit(1) - col("l_discount")))
             .filter(col("p_type").str.starts_with("PROMO"))
             .sum()
@@ -88,7 +88,7 @@ def q14_v3_expression_impl(ctx: DataFrameContext) -> Any:
         .join(part.select("p_partkey", "p_type"), left_on="l_partkey", right_on="p_partkey")
         .select(
             (
-                lit(100.0)
+                lit(100)
                 * (col("l_extendedprice") * (lit(1) - col("l_discount")))
                 .filter(col("p_type").str.starts_with("PROMO"))
                 .sum()
@@ -139,7 +139,7 @@ def q14_v4_expression_impl(ctx: DataFrameContext) -> Any:
     step2 = step1.join(part, left_on="l_partkey", right_on="p_partkey")
     return step2.select(
         (
-            lit(100.0)
+            lit(100)
             * (col("l_extendedprice") * (lit(1) - col("l_discount")))
             .filter(col("p_type").str.starts_with("PROMO"))
             .sum()
@@ -169,7 +169,7 @@ def q14_v5_expression_impl(ctx: DataFrameContext) -> Any:
         )
         .select(
             (
-                lit(100.0) * col("revenue").filter(col("p_type").str.starts_with("PROMO")).sum() / col("revenue").sum()
+                lit(100) * col("revenue").filter(col("p_type").str.starts_with("PROMO")).sum() / col("revenue").sum()
             ).alias("promo_revenue")
         )
     )
@@ -210,7 +210,7 @@ def q14_v6_expression_impl(ctx: DataFrameContext) -> Any:
         .join(ctx.get_table("part"), left_on="l_partkey", right_on="p_partkey")
         .select(
             (
-                lit(100.0)
+                lit(100)
                 * (col("l_extendedprice") * (lit(1) - col("l_discount")))
                 .filter(col("p_type").str.starts_with("PROMO"))
                 .sum()
@@ -258,7 +258,7 @@ def q14_v7_expression_impl(ctx: DataFrameContext) -> Any:
         .filter((col("l_shipdate") >= lit(start_date)) & (col("l_shipdate") < lit(end_date)))
         .select(
             (
-                lit(100.0)
+                lit(100)
                 * (col("l_extendedprice") * (lit(1) - col("l_discount")))
                 .filter(col("p_type").str.starts_with("PROMO"))
                 .sum()
@@ -317,7 +317,7 @@ def q14_v8_expression_impl(ctx: DataFrameContext) -> Any:
     )
 
     return total_rev.join(promo_rev, how="cross").select(
-        (lit(100.0) * col("promo") / col("total")).alias("promo_revenue")
+        (lit(100) * col("promo") / col("total")).alias("promo_revenue")
     )
 
 
@@ -362,7 +362,7 @@ def q14_v9_expression_impl(ctx: DataFrameContext) -> Any:
         .join(part, left_on="l_partkey", right_on="p_partkey")
         .select(
             (
-                lit(100.0)
+                lit(100)
                 * (col("l_extendedprice") * (lit(1) - col("l_discount")))
                 .filter(col("p_type").str.starts_with("PROMO"))
                 .sum()
@@ -412,7 +412,7 @@ def q14_v10_expression_impl(ctx: DataFrameContext) -> Any:
         lineitem.filter((col("l_shipdate") >= lit(start_date)) & (col("l_shipdate") < lit(end_date)))
         .join(part, left_on="l_partkey", right_on="p_partkey")
         .select(
-            (lit(100.0) * rev_alt.filter(col("p_type").str.starts_with("PROMO")).sum() / rev_alt.sum()).alias(
+            (lit(100) * rev_alt.filter(col("p_type").str.starts_with("PROMO")).sum() / rev_alt.sum()).alias(
                 "promo_revenue"
             )
         )

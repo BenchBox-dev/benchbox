@@ -209,15 +209,17 @@ def _bind_arguments(operation: Callable[..., Any]) -> Callable[..., Any]:
     return apply
 
 
-def _is_decimal(frame: Any, expr: Any) -> bool:
+def _native_type(frame: Any, expr: Any) -> Any:
     column = frame.select(expr.alias("__type__"))
     if _is_polars_df(frame):
-        dtype = column.collect_schema().dtypes()[0]
-    elif _is_pyspark_df(frame):
-        dtype = column.schema[0].dataType
-    else:
-        dtype = column.schema()[0].type
-    return str(dtype).lower().startswith("decimal")
+        return column.collect_schema().dtypes()[0]
+    if _is_pyspark_df(frame):
+        return column.schema[0].dataType
+    return column.schema()[0].type
+
+
+def _is_decimal(frame: Any, expr: Any) -> bool:
+    return str(_native_type(frame, expr)).lower().startswith("decimal")
 
 
 def exact_average(value: Any, average: UnifiedExpr, total: UnifiedExpr, count: UnifiedExpr) -> UnifiedExpr:
@@ -1035,7 +1037,19 @@ class UnifiedExpr(_DeferredOperations):
             from datafusion import functions as df_f
 
             return UnifiedExpr(df_f.approx_percentile_cont(self._expr, q))
-        return UnifiedExpr(self._expr.quantile(q, interpolation=interpolation))
+        percentile = self._expr.quantile(q, interpolation=interpolation)
+
+        def resolve(frame: Any) -> UnifiedExpr:
+            import polars as pl
+
+            dtype = _native_type(frame, self._expr)
+            return UnifiedExpr(
+                percentile.cast(pl.Decimal(38, dtype.scale + 2)) if isinstance(dtype, pl.Decimal) else percentile
+            )
+
+        result = UnifiedExpr(percentile)
+        result._frame_resolver = resolve
+        return result
 
     def alias(self, name: str) -> UnifiedExpr:
         return UnifiedExpr(

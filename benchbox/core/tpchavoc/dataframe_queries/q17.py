@@ -127,7 +127,7 @@ def _make_q17_expression_impl(variant: int) -> VariantImpl:
                 .join(avg_table, left_on="p_partkey", right_on="l_partkey")
             )
             return joined.filter(col("l_quantity") < col("avg_qty")).select(
-                ((col("l_extendedprice") / lit(7.0)).sum()).alias("avg_yearly")
+                (col("l_extendedprice").sum() / lit(7.0)).alias("avg_yearly")
             )
 
         if variant == 9:
@@ -139,8 +139,8 @@ def _make_q17_expression_impl(variant: int) -> VariantImpl:
             )
             return (
                 joined.filter(col("l_quantity") < col("avg_qty"))
-                .with_columns((col("l_extendedprice") / lit(7.0)).alias("revenue"))
-                .select(col("revenue").sum().alias("avg_yearly"))
+                .with_columns(col("l_extendedprice").alias("revenue"))
+                .select((col("revenue").sum() / lit(7.0)).alias("avg_yearly"))
             )
 
         avg_table = lineitem.group_by("l_partkey").agg(_q17_expr_avg(col, lit))
@@ -236,31 +236,20 @@ def _make_q17_pandas_impl(variant: int) -> VariantImpl:
             return _q17_pandas_sum(joined[joined["l_quantity"] < joined["avg_qty"]])
 
         if variant == 8:
-            import pandas as pd
-
             avg_table = _q17_pandas_avg(lineitem)
             joined = (
                 part[mask]
                 .merge(lineitem, left_on="p_partkey", right_on="l_partkey")
                 .merge(avg_table, left_on="p_partkey", right_on="l_partkey")
             )
-            filtered = joined[joined["l_quantity"] < joined["avg_qty"]]
-            value = (filtered["l_extendedprice"] / 7.0).sum()
-            value = value.compute() if hasattr(value, "compute") else value
-            return pd.DataFrame({"avg_yearly": [value]})
+            return _q17_pandas_sum(joined[joined["l_quantity"] < joined["avg_qty"]])
 
         if variant == 9:
             avg_table = _q17_pandas_avg(lineitem)
             joined = (
                 part[mask].merge(lineitem, left_on="p_partkey", right_on="l_partkey").merge(avg_table, on="l_partkey")
             )
-            filtered = joined[joined["l_quantity"] < joined["avg_qty"]].copy()
-            filtered["revenue"] = filtered["l_extendedprice"] / 7.0
-            import pandas as pd
-
-            value = filtered["revenue"].sum()
-            value = value.compute() if hasattr(value, "compute") else value
-            return pd.DataFrame({"avg_yearly": [value]})
+            return _q17_pandas_sum(joined[joined["l_quantity"] < joined["avg_qty"]])
 
         avg_table = _q17_pandas_avg(lineitem)
         survivors = lineitem.merge(avg_table, on="l_partkey")

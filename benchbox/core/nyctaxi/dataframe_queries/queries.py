@@ -6,7 +6,7 @@ from typing import Any
 import numpy as np
 
 from benchbox.core.dataframe.context import DataFrameContext
-from benchbox.core.dataframe.pandas_ops import select as pandas_select, where as pandas_where
+from benchbox.core.dataframe.pandas_ops import mean, ratio, select as pandas_select, where as pandas_where
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 
 from .parameters import get_parameters
@@ -214,19 +214,19 @@ def _pandas_derive(frame: Any, names: str) -> Any:
             frame["day_of_week"] = (frame["pickup_datetime"].dt.dayofweek + 1) % 7
         elif name == "tip_pct_nonzero":
             frame["tip_pct"] = pandas_where(
-                frame["fare_amount"] != 0, frame["tip_amount"] / frame["fare_amount"] * 100, np.nan
+                frame["fare_amount"] != 0, ratio(frame["tip_amount"], frame["fare_amount"]) * 100, np.nan
             )
         elif name == "tip_pct_positive":
             frame["tip_pct"] = pandas_where(
-                frame["fare_amount"] > 0, frame["tip_amount"] / frame["fare_amount"] * 100, np.nan
+                frame["fare_amount"] > 0, ratio(frame["tip_amount"], frame["fare_amount"]) * 100, np.nan
             )
         elif name == "fare_bucket":
-            frame["fare_bucket"] = np.floor(frame["fare_amount"] / 5) * 5
+            frame["fare_bucket"] = np.floor(ratio(frame["fare_amount"], 5)) * 5
         elif name == "distance_miles":
             frame["distance_miles"] = np.floor(frame["trip_distance"])
         elif name == "fare_per_mile":
             frame["fare_per_mile"] = pandas_where(
-                frame["trip_distance"] != 0, frame["total_amount"] / frame["trip_distance"], np.nan
+                frame["trip_distance"] != 0, ratio(frame["total_amount"], frame["trip_distance"]), np.nan
             )
         elif name == "duration":
             frame["duration_sec"] = (frame["dropoff_datetime"] - frame["pickup_datetime"]).dt.total_seconds()
@@ -507,8 +507,8 @@ def q23_pandas_impl(ctx: DataFrameContext) -> Any:
             "trip_count": [len(trips)],
             "total_revenue": [trips["total_amount"].sum()],
             "avg_distance": [trips["trip_distance"].mean()],
-            "avg_fare": [trips["total_amount"].mean()],
-            "avg_tip": [trips["tip_amount"].mean()],
+            "avg_fare": [mean(trips["total_amount"])],
+            "avg_tip": [mean(trips["tip_amount"])],
             "first_trip": [trips["pickup_datetime"].min()],
             "last_trip": [trips["pickup_datetime"].max()],
         }

@@ -962,7 +962,7 @@ def q14_expression_impl(ctx: DataFrameContext) -> Any:
         col("revenue").count().alias("n"),
     ).select(
         ctx.when(col("n") > lit(0))
-        .then(col("promo_sum") * lit(100.0) / col("revenue_sum"))
+        .then(col("promo_sum") * lit(100) / col("revenue_sum"))
         .otherwise(lit(None))
         .alias("promo_revenue")
     )

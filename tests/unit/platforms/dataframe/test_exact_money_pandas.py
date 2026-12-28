@@ -47,6 +47,45 @@ def test_a_grouped_average_of_amounts_divides_the_exact_total_once(engine: str) 
     assert sorted(materialize_rows(grouped)) == [(1, 1.015), (2, float(LARGE + Decimal("0.01")) / 2), (3, None)]
 
 
+def test_the_obt_average_ticket_adds_exactly_before_it_divides() -> None:
+    from benchbox.core.tpcds_obt.dataframe_queries import OBT_TABLE, REGISTRY
+
+    amounts = [LARGE, *[Decimal("0.01")] * 9, -LARGE, *[Decimal("0.03")] * 5]
+    ctx = _context("pandas", _money([1] * len(amounts), amounts))
+    table = ctx.get_table("t").rename(columns={"k": "channel", "v": "net_paid"})
+    ctx.register_table(OBT_TABLE, table.assign(sale_id=range(len(amounts))))
+    query = next(query for query in REGISTRY.get_all_queries() if query.query_name == "obt_avg_ticket_by_channel")
+
+    assert materialize_rows(query.pandas_impl(ctx)) == [(1, 0.015, len(amounts))]
+
+
+@pytest.mark.parametrize("variant", range(2, 11))
+def test_every_q17_variant_adds_the_prices_before_it_divides(variant: int) -> None:
+    from benchbox.core.tpchavoc.dataframe_queries.q17 import _make_q17_pandas_impl
+
+    amounts = [LARGE, *[Decimal("0.01")] * 9, -LARGE, *[Decimal("0.03")] * 5, Decimal(5)]
+    ctx = _context("pandas", _money([1] * len(amounts), amounts))
+    prices = ctx.get_table("t").rename(columns={"k": "l_partkey", "v": "l_extendedprice"})
+    pd = pytest.importorskip("pandas")
+    ctx.register_table("lineitem", prices.assign(l_quantity=[1] * (len(amounts) - 1) + [1000]))
+    ctx.register_table(
+        "part", pd.DataFrame({"p_partkey": [1], "p_brand": ["Brand#23"], "p_container": ["MED BOX"], "p_size": [1]})
+    )
+
+    assert materialize_rows(_make_q17_pandas_impl(variant)(ctx)) == [(pytest.approx(0.24 / 7, rel=1e-12),)]
+
+
+def test_q58_keeps_an_item_exactly_ten_percent_above_the_others() -> None:
+    from benchbox.core.tpcds.dataframe_queries.queries import _q58_balance_pandas
+
+    pd = pytest.importorskip("pandas")
+    revenue = pd.ArrowDtype(pa.decimal256(30, 3))
+    amounts = {"ss_item_rev": Decimal("36.355"), "cs_item_rev": Decimal("33.050"), "ws_item_rev": Decimal("33.050")}
+    sales = pd.DataFrame({name: pd.array([amount], dtype=revenue) for name, amount in amounts.items()})
+
+    assert len(_q58_balance_pandas(sales)) == 1
+
+
 def test_a_shared_context_window_average_is_not_rounded_to_cents() -> None:
     from benchbox.core.dataframe.pandas_ops import group_mean
 

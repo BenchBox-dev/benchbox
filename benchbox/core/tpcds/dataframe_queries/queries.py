@@ -766,7 +766,7 @@ def _three_channel_return_ratio_pandas(ctx: DataFrameContext, query_id: int) -> 
             )
         )
         grouped["return_ratio"] = grouped["return_qty_sum"] / grouped["sales_qty_sum"]
-        grouped["currency_ratio"] = grouped["return_amt_sum"] / grouped["net_paid_sum"]
+        grouped["currency_ratio"] = ratio(grouped["return_amt_sum"], grouped["net_paid_sum"])
         grouped["return_rank"] = grouped["return_ratio"].rank(method="min")
         grouped["currency_rank"] = grouped["currency_ratio"].rank(method="min")
         filtered = grouped[(grouped["return_rank"] <= 10) | (grouped["currency_rank"] <= 10)]
@@ -1240,7 +1240,11 @@ def _q58_balance_pandas(result: Any) -> Any:
     for left in revenues:
         for right in revenues:
             if left != right:
-                mask = mask & (result[left] >= result[right] * 0.9) & (result[left] <= result[right] * 1.1)
+                mask = (
+                    mask
+                    & (result[left] >= result[right] * Decimal("0.9"))
+                    & (result[left] <= result[right] * Decimal("1.1"))
+                )
     return result[mask]
 
 
@@ -4972,15 +4976,10 @@ def q31_pandas_impl(ctx: DataFrameContext) -> Any:
     )
 
     result["d_year"] = year
-    result["web_q1_q2_increase"] = result["ws2_sales"] / result["ws1_sales"]
-    result["store_q1_q2_increase"] = result["ss2_sales"] / result["ss1_sales"]
-    result["web_q2_q3_increase"] = result["ws3_sales"] / result["ws2_sales"]
-    result["store_q2_q3_increase"] = result["ss3_sales"] / result["ss2_sales"]
-
-    result["web_q1_q2_increase"] = result["ws2_sales"].div(result["ws1_sales"]).where(result["ws1_sales"] > 0)
-    result["store_q1_q2_increase"] = result["ss2_sales"].div(result["ss1_sales"]).where(result["ss1_sales"] > 0)
-    result["web_q2_q3_increase"] = result["ws3_sales"].div(result["ws2_sales"]).where(result["ws2_sales"] > 0)
-    result["store_q2_q3_increase"] = result["ss3_sales"].div(result["ss2_sales"]).where(result["ss2_sales"] > 0)
+    result["web_q1_q2_increase"] = ratio(result["ws2_sales"], result["ws1_sales"])
+    result["store_q1_q2_increase"] = ratio(result["ss2_sales"], result["ss1_sales"])
+    result["web_q2_q3_increase"] = ratio(result["ws3_sales"], result["ws2_sales"])
+    result["store_q2_q3_increase"] = ratio(result["ss3_sales"], result["ss2_sales"])
     result = result.loc[
         (result["ws1_sales"] > 0)
         & (result["ss1_sales"] > 0)
@@ -7389,13 +7388,13 @@ def q18_expression_impl(ctx: DataFrameContext) -> Any:
     )
 
     agg_exprs = [
-        col("cs_quantity").cast_float64().mean().alias("agg1"),
-        col("cs_list_price").cast_float64().mean().alias("agg2"),
-        col("cs_coupon_amt").cast_float64().mean().alias("agg3"),
-        col("cs_sales_price").cast_float64().mean().alias("agg4"),
-        col("cs_net_profit").cast_float64().mean().alias("agg5"),
-        col("c_birth_year").cast_float64().mean().alias("agg6"),
-        col("cd_dep_count").cast_float64().mean().alias("agg7"),
+        col("cs_quantity").mean().alias("agg1"),
+        col("cs_list_price").mean().alias("agg2"),
+        col("cs_coupon_amt").mean().alias("agg3"),
+        col("cs_sales_price").mean().alias("agg4"),
+        col("cs_net_profit").mean().alias("agg5"),
+        col("c_birth_year").mean().alias("agg6"),
+        col("cd_dep_count").mean().alias("agg7"),
     ]
 
     group_cols = ["i_item_id", "ca_country", "ca_state", "ca_county"]
@@ -8294,7 +8293,7 @@ def q59_pandas_impl(ctx: DataFrameContext) -> Any:
     )
 
     for prefix, _ in _Q59_DAYS:
-        result[f"{prefix}_ratio"] = result[f"{prefix}_sales1"] / result[f"{prefix}_sales2"]
+        result[f"{prefix}_ratio"] = ratio(result[f"{prefix}_sales1"], result[f"{prefix}_sales2"])
 
     result = result[_Q59_RESULT_COLS]
     return (

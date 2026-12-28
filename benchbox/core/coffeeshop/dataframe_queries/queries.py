@@ -56,7 +56,7 @@ def _is_temporal_expression_column(frame: Any, name: str) -> bool:
 
 
 from benchbox.core.dataframe.context import DataFrameContext
-from benchbox.core.dataframe.pandas_ops import select as pandas_select, where as pandas_where
+from benchbox.core.dataframe.pandas_ops import ratio, select as pandas_select, where as pandas_where
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 
 from .parameters import get_parameters
@@ -111,7 +111,7 @@ def sa1_pandas_impl(ctx: DataFrameContext) -> Any:
         gross_revenue=("total_price", "sum"),
     )
     grouped["avg_order_value"] = pandas_where(
-        grouped["order_count"] != 0, grouped["gross_revenue"] / grouped["order_count"], np.nan
+        grouped["order_count"] != 0, ratio(grouped["gross_revenue"], grouped["order_count"]), np.nan
     )
     return grouped.sort_values(["order_date", "region"])
 
@@ -210,7 +210,9 @@ def sa3_pandas_impl(ctx: DataFrameContext) -> Any:
         items_sold=("quantity", "sum"),
         revenue=("total_price", "sum"),
     )
-    grouped["avg_order_value"] = pandas_where(grouped["orders"] != 0, grouped["revenue"] / grouped["orders"], np.nan)
+    grouped["avg_order_value"] = pandas_where(
+        grouped["orders"] != 0, ratio(grouped["revenue"], grouped["orders"]), np.nan
+    )
     grouped["avg_items_per_order"] = pandas_where(
         grouped["orders"] != 0, grouped["items_sold"] / grouped["orders"], np.nan
     )
@@ -264,7 +266,7 @@ def sa4_pandas_impl(ctx: DataFrameContext) -> Any:
     )
     total = grouped["revenue"].sum()
     total = total.compute() if hasattr(total, "compute") else total
-    grouped["revenue_share"] = grouped["revenue"] / total if total != 0 else 0
+    grouped["revenue_share"] = ratio(grouped["revenue"], total) if total != 0 else 0
     return grouped.sort_values("revenue", ascending=False)
 
 

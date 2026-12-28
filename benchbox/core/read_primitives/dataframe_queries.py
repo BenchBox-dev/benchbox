@@ -1112,7 +1112,7 @@ def decimal_arithmetic_pandas_impl(ctx: DataFrameContext) -> Any:
     filtered = ctx.get_table("lineitem")
     filtered = filtered[filtered["l_quantity"] > 0].copy()
     filtered["final_price"] = filtered["l_extendedprice"] * (1 - filtered["l_discount"]) * (1 + filtered["l_tax"])
-    filtered["unit_price"] = filtered["l_extendedprice"] / filtered["l_quantity"]
+    filtered["unit_price"] = ratio(filtered["l_extendedprice"], filtered["l_quantity"])
     return filtered[["l_orderkey", "final_price", "unit_price"]].head(1000)
 
 

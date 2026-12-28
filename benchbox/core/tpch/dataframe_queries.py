@@ -370,7 +370,7 @@ def q14_expression_impl(ctx: DataFrameContext) -> Any:
         .join(part, left_on="l_partkey", right_on="p_partkey")
         .select(
             (
-                lit(100.0)
+                lit(100)
                 * (col("l_extendedprice") * (lit(1) - col("l_discount")))
                 .filter(col("p_type").str.starts_with("PROMO"))
                 .sum()

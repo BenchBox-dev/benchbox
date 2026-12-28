@@ -91,6 +91,35 @@ def test_an_average_of_large_integers_does_not_overflow(sales: Any) -> None:
     assert materialize_rows(frame) == [(pytest.approx(9e18, rel=1e-12),)]
 
 
+@pytest.mark.parametrize("variant", range(2, 11))
+@pytest.mark.parametrize("engine", ["polars", "datafusion"])
+def test_every_q17_variant_adds_the_prices_before_it_divides(engine: str, variant: int) -> None:
+    from benchbox.core.tpchavoc.dataframe_queries.q17 import _make_q17_expression_impl
+
+    count = len(AMOUNTS)
+    lineitem = pa.table(
+        {
+            "l_partkey": [1] * (count + 1),
+            "l_quantity": pa.array([Decimal(1)] * count + [Decimal(1000)], pa.decimal128(15, 2)),
+            "l_extendedprice": pa.array([*AMOUNTS, Decimal(5)], pa.decimal128(18, 2)),
+        }
+    )
+    part = pa.table({"p_partkey": [1], "p_brand": ["Brand#23"], "p_container": ["MED BOX"], "p_size": [1]})
+    ctx = _context(engine, {"lineitem": lineitem, "part": part})
+
+    assert materialize_rows(_make_q17_expression_impl(variant)(ctx)) == [(pytest.approx(0.24 / 7, rel=1e-12),)]
+
+
+def test_a_percentile_of_amounts_stays_decimal() -> None:
+    amounts = [Decimal("0.01"), Decimal("0.03"), Decimal("2.30"), Decimal("10.05")]
+    ctx = _context("polars", {"t": pa.table({"k": [1] * len(amounts), "v": pa.array(amounts, pa.decimal128(15, 2))})})
+    percentile = ctx.col("v").quantile(0.95, interpolation="linear").alias("p95")
+    [(_, p95)] = materialize_rows(ctx.get_table("t").group_by("k").agg(percentile))
+
+    assert isinstance(p95, Decimal)
+    assert p95 == Decimal("8.8875")
+
+
 def test_a_ratio_divides_exact_totals_once(sales: Any) -> None:
     col = sales.col
     frame = sales.get_table("sales").filter(col("keep")).select((col("amount").sum() / sales.lit(7)).alias("ratio"))
