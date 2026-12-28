@@ -53320,9 +53320,9 @@
     },
     "plan-fields-missing-for-unpublished-engines-20261224": {
       "claim": {
-        "expires_at": "2026-12-29T00:57:02Z",
-        "generation": "231395b42738494fb12efa7c3d8b125b",
-        "renewals": 0,
+        "expires_at": "2026-12-29T01:29:37Z",
+        "generation": "8b3329aaf3e446a489d60c574ae2faca",
+        "renewals": 1,
         "worker": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3"
       },
       "needs": [],
