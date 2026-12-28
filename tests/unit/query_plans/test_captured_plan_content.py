@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from benchbox.core.query_plans.comparison import compare_query_plans
 from benchbox.core.query_plans.parsers.clickhouse import ClickHouseQueryPlanParser
 from benchbox.core.query_plans.parsers.databend import DatabendQueryPlanParser
 from benchbox.core.query_plans.parsers.spark import SparkQueryPlanParser
@@ -96,6 +97,14 @@ def test_printed_step_details_are_stored(engine, condition, predicate, group_key
     assert [aggregate] in _values(engine, "base", "aggregation_functions")
     assert [{"expr": sort_expr, "direction": "ASC"}] in _values(engine, "base", "sort_keys")
     assert 5 in _values(engine, "base", "limit_count")
+
+
+def test_clickhouse_action_plans_stay_comparable_after_reload():
+    plan = _parse("clickhouse", "base")
+    restored = QueryPlanDAG.from_dict(plan.to_dict())
+    assert compare_query_plans(plan, restored).plans_identical
+    changed = compare_query_plans(restored, _parse("clickhouse", "filter"))
+    assert changed.comparable and not changed.plans_identical
 
 
 def test_every_clickhouse_tpch_plan_has_a_scan():

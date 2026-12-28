@@ -1,0 +1,1 @@
+{"schema":1,"entries":[{"category":"fixed","breaking":false,"text":"Plan comparisons now preserve Photon grouping, filters, projections and top-K ordering, resolve LakeSail join aliases, and report ClickHouse plans without action details as incomparable rather than identical."}]}

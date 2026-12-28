@@ -163,6 +163,29 @@ def _missing_nested_plan(node: LogicalOperator) -> bool:
     return any(_missing_nested_plan(child) for child in node.children)
 
 
+def _missing_clickhouse_actions(root: LogicalOperator) -> bool:
+    pending = [root]
+    needs_actions = False
+    while pending:
+        node = pending.pop()
+        if (
+            node.filter_expressions
+            or node.join_type
+            or node.join_conditions
+            or node.group_by_keys
+            or node.aggregation_functions
+            or node.projection_expressions
+            or node.sort_keys
+            or node.limit_count is not None
+            or node.offset_count is not None
+        ):
+            return False
+        if node.operator_type in {"Project", "Filter", "Join", "Aggregate", "Window", "Sort", "Limit"}:
+            needs_actions = True
+        pending.extend(node.children)
+    return needs_actions
+
+
 def _not_comparable_reason(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> str | None:
     left = getattr(plan_left, "fingerprint_version", None)
     right = getattr(plan_right, "fingerprint_version", None)
@@ -174,7 +197,10 @@ def _not_comparable_reason(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) ->
     for plan in (plan_left, plan_right):
         if not isinstance(plan, QueryPlanDAG) or not plan.logical_root:
             continue
-        if plan.platform.lower().replace("-", "_") not in {
+        platform = plan.platform.lower().replace("-", "_")
+        if platform.partition("_")[0] == "clickhouse" and _missing_clickhouse_actions(plan.logical_root):
+            return "Plans are not comparable: ClickHouse omitted action details; recapture with EXPLAIN PLAN actions=1"
+        if platform not in {
             "postgresql",
             "postgres",
             "pg_duckdb",
