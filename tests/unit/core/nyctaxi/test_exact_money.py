@@ -168,7 +168,7 @@ def test_converted_synthetic_files_hold_every_amount_as_a_decimal(tmp_path) -> N
 
 
 @pytest.mark.parametrize("output_format", ["parquet", "delta"])
-def test_sorted_synthetic_data_is_refused_before_a_file_is_written(output_format: str, tmp_path) -> None:
+def test_sorted_synthetic_data_keeps_decimal_money(output_format: str, tmp_path) -> None:
     layout = DataOrganizationConfig(
         table_configs={"trips": [SortColumn("pickup_datetime")]}, output_format=output_format
     )
@@ -176,10 +176,16 @@ def test_sorted_synthetic_data_is_refused_before_a_file_is_written(output_format
         scale_factor=0.01, output_dir=tmp_path, allow_synthetic_fallback=True, data_organization=layout
     )
 
-    with pytest.raises(ValueError, match="floating point"):
-        benchmark._generate_synthetic_tables()
-
-    assert not list(tmp_path.iterdir())
+    if output_format == "delta":
+        deltalake = pytest.importorskip("deltalake")
+        trips = benchmark._generate_synthetic_tables()["trips"]
+        rows = deltalake.DeltaTable(str(trips)).to_pyarrow_table()
+    else:
+        rows = pq.read_table(benchmark._generate_synthetic_tables()["trips"])
+    for column in MONEY_COLUMNS["trips"]:
+        assert str(rows.schema.field(column).type) == "decimal128(10, 2)"
+    times = rows["pickup_datetime"].to_pylist()
+    assert times and times == sorted(times)
 
 
 @pytest.mark.parametrize("engine", ["expression", "datafusion"])

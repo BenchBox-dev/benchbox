@@ -65,12 +65,13 @@ class TestPySparkDataFrameAdapter:
 
     @pytest.mark.parametrize("allow_precision_loss", ["true", "false"])
     def test_fixed_quotient_retains_terminating_prices_and_truncates_recurring_prices(
-        self, adapter, allow_precision_loss
+        self, pyspark_test_environment, allow_precision_loss
     ):
         from pyspark.sql import functions
 
         from benchbox.platforms.dataframe.unified_frame import UnifiedExpr, wrap_dataframe
 
+        adapter = PySparkDataFrameAdapter(master="local[1]", driver_memory="512m")
         spark = adapter.spark
         config_key = "spark.sql.decimalOperations.allowPrecisionLoss"
         previous = spark.conf.get(config_key)
@@ -104,6 +105,7 @@ class TestPySparkDataFrameAdapter:
                     wrap_dataframe(excess, adapter).select(quotient).native.collect()
         finally:
             spark.conf.set(config_key, previous)
+            adapter.close()
 
     def test_initialization(self, adapter):
 

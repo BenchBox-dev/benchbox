@@ -6,10 +6,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from csv import reader
 from datetime import datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from pathlib import Path
+from statistics import stdev
 from typing import Any, Protocol
 
 import yaml
@@ -95,7 +97,11 @@ def _sum_or_null_expression(ctx: DataFrameContext, value: Any) -> Any:
 
 
 def _grouped_pandas_aggregates(
-    frame: Any, keys: str | list[str], aggregates: dict[str, tuple[str, str]], *, dropna: bool = True
+    frame: Any,
+    keys: str | list[str],
+    aggregates: Mapping[str, tuple[str, str | Callable[[Any], Any]]],
+    *,
+    dropna: bool = True,
 ) -> Any:
     non_null = {alias: f"_{alias}_non_null" for alias, (_, method) in aggregates.items() if method == "sum"}
     counts = {count: (aggregates[alias][0], "count") for alias, count in non_null.items()}
@@ -1948,6 +1954,7 @@ def q96_pandas_impl(ctx: DataFrameContext) -> Any:
 
 
 _Q25_FIRST_MONTH = 4
+_Q25_DEVIATION_PRECISION = 38
 _Q25_AGGREGATES = {"sum": "sum", "min": "min", "max": "max", "avg": "mean", "stddev_samp": "std"}
 
 
@@ -2010,6 +2017,14 @@ def q25_expression_impl(ctx: DataFrameContext) -> Any:
     ).limit(100)
 
 
+def _q25_decimal_sample_deviation(values: Any) -> Decimal | None:
+    non_null = values.dropna()
+    if len(non_null) < 2:
+        return None
+    with localcontext(prec=_Q25_DEVIATION_PRECISION, rounding=ROUND_HALF_EVEN):
+        return stdev(non_null)
+
+
 def q25_pandas_impl(ctx: DataFrameContext) -> Any:
     params = get_parameters(25)
     year = params.get("year", 2000)
@@ -2040,15 +2055,22 @@ def q25_pandas_impl(ctx: DataFrameContext) -> Any:
     )
     merged = merged.merge(d3[["d_date_sk"]], left_on="cs_sold_date_sk", right_on="d_date_sk")
 
+    aggregates: dict[str, tuple[str, str | Callable[[Any], Any]]] = {}
+    for alias, source in (
+        ("store_sales_profit", "ss_net_profit"),
+        ("store_returns_loss", "sr_net_loss"),
+        ("catalog_sales_profit", "cs_net_profit"),
+    ):
+        if agg == "std" and is_decimal(merged[source]):
+            merged[source] = merged[source].astype(object)
+            aggregates[alias] = (source, _q25_decimal_sample_deviation)
+        else:
+            aggregates[alias] = (source, agg)
     result = (
         _grouped_pandas_aggregates(
             merged,
             ["i_item_id", "i_item_desc", "s_store_id", "s_store_name"],
-            {
-                "store_sales_profit": ("ss_net_profit", agg),
-                "store_returns_loss": ("sr_net_loss", agg),
-                "catalog_sales_profit": ("cs_net_profit", agg),
-            },
+            aggregates,
             dropna=False,
         )
         .sort_values(["i_item_id", "i_item_desc", "s_store_id", "s_store_name"])
@@ -9703,6 +9725,16 @@ def _q24_amount_column(params: Any) -> str:
     return amount
 
 
+def _q24_threshold(total: Any, count: int) -> Any:
+    if not count:
+        return None
+    if isinstance(total, Decimal):
+        numerator, denominator = total.as_integer_ratio()
+        floor_cents = (100 * numerator) // (20 * count * denominator)
+        return Decimal(f"{floor_cents}e-2")
+    return total / (20 * count)
+
+
 def q24_expression_impl(ctx: DataFrameContext) -> Any:
     return _q24_expression(ctx, get_parameters(24).get("color", "orchid"))
 
@@ -9756,10 +9788,14 @@ def _q24_expression(ctx: DataFrameContext, color: str) -> Any:
         ]
     ).agg(ctx.when(col(amount).count() > lit(0)).then(col(amount).sum()).otherwise(lit(None)).alias("netpaid"))
 
-    avg_netpaid = ssales_agg.select(ctx.mean("netpaid").alias("avg_netpaid"))
-    avg_val = _double_from_decimal(avg_netpaid.scalar(0, 0))
-
-    threshold = 0.05 * avg_val if avg_val is not None else None
+    totals = ssales_agg.select(col("netpaid").sum().alias("total"), col("netpaid").count().alias("n")).collect()
+    if hasattr(totals, "row"):
+        total, count = totals.row(0)
+    elif hasattr(totals, "column"):
+        total, count = (column[0].as_py() for column in totals.columns)
+    else:
+        total, count = totals.first()
+    threshold = _q24_threshold(total, count)
 
     return _sort_null_largest_expression(
         ctx,
@@ -9826,10 +9862,8 @@ def _q24_pandas(ctx: DataFrameContext, color: str) -> Any:
     )
     ssales_agg["netpaid"] = ssales_agg["netpaid"].where(ssales_agg["_n"] > 0)
 
-    avg_val = mean(ssales_agg["netpaid"])
-    if hasattr(avg_val, "compute"):
-        avg_val = avg_val.compute()
-    threshold = 0.05 * avg_val
+    netpaid = ssales_agg["netpaid"]
+    threshold = _q24_threshold(*materialize(netpaid.sum(), netpaid.count()))
 
     color_data = ssales_agg.query("i_color == @_color", local_dict={"_color": color})
     result = ctx.groupby_agg(
@@ -9841,7 +9875,7 @@ def _q24_pandas(ctx: DataFrameContext, color: str) -> Any:
     )
     result["paid"] = result["paid"].where(result["_n"] > 0)
     result = result.drop(columns="_n")
-    result = ctx.filter_gt(result, "paid", threshold)
+    result = result[result["paid"].notna()] if threshold is None else ctx.filter_gt(result, "paid", threshold)
     return _none_for_null(
         result.sort_values(["c_last_name", "c_first_name", "s_store_name"]),
         ["c_last_name", "c_first_name", "s_store_name", "paid"],

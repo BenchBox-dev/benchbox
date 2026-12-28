@@ -351,6 +351,77 @@ Q24_TABLES = {
 }
 
 
+@pytest.mark.parametrize("family", ["datafusion", "polars", "pandas"])
+@pytest.mark.parametrize(
+    ("amounts", "expected"),
+    [
+        pytest.param("0.07, 0.07, 0.08, 0.08, 0.06, 0.06, 5.39, 5.39", [(2, "0.08"), (4, "5.39")], id="tie"),
+        pytest.param("-0.07, -0.07, -0.08, -0.08, NULL, NULL, -4.35, -4.35", [(1, "-0.07")], id="negative-fraction"),
+        pytest.param(", ".join(["NULL"] * 8), [], id="null-threshold"),
+    ],
+)
+def test_tpcds_q24_exact_threshold(tmp_path: Path, family: str, amounts: str, expected: list[tuple[int, str]]) -> None:
+    from benchbox.core.equivalence.dataframe_surface import materialize_rows
+    from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+
+    tables = Q24_TABLES | {
+        "store_sales": Q24_TABLES["store_sales"].replace(
+            "1.00, 1.00, 500.00, 500.00, 900.00, 2.00, 3.00, 700.00",
+            amounts,
+        ),
+    }
+    _write_tables(tmp_path, tables, "all_decimal")
+    adapter = {
+        "datafusion": DataFusionDataFrameAdapter,
+        "polars": PolarsDataFrameAdapter,
+        "pandas": PandasDataFrameAdapter,
+    }[family]()
+    context = adapter.create_context()
+    for table in tables:
+        adapter.load_table(context, table, [tmp_path / f"{table}.parquet"])
+    variants = (
+        (tpcds_queries.q24_pandas_impl, tpcds_queries.q24b_pandas_impl)
+        if family == "pandas"
+        else (tpcds_queries.q24_expression_impl, tpcds_queries.q24b_expression_impl)
+    )
+    for implementation in variants:
+        assert materialize_rows(implementation(context)) == [
+            (f"L{i}", f"F{i}", "S", Decimal(paid)) for i, paid in expected
+        ]
+
+
+@pytest.mark.parametrize("base", ["10.00", "90071992547409.92"])
+def test_tpcds_q25_pandas_computes_sample_deviations_from_decimal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, base: str
+) -> None:
+    from benchbox.core.equivalence.dataframe_surface import materialize_rows
+    from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+    tables = {
+        "store_sales": "SELECT 1::BIGINT ss_customer_sk, 1::BIGINT ss_item_sk, i::BIGINT ss_ticket_number, "
+        f"1::BIGINT ss_sold_date_sk, 1::BIGINT ss_store_sk, CAST({base} + 0.01 * i AS DECIMAL(17,2)) ss_net_profit "
+        "FROM range(3) t(i)",
+        "store_returns": "SELECT 1::BIGINT sr_customer_sk, 1::BIGINT sr_item_sk, i::BIGINT sr_ticket_number, "
+        "2::BIGINT sr_returned_date_sk, {money:CASE WHEN i < 2 THEN 20 + 4 * i END} sr_net_loss FROM range(3) t(i)",
+        "catalog_sales": "SELECT 1::BIGINT cs_bill_customer_sk, 1::BIGINT cs_item_sk, 2::BIGINT cs_sold_date_sk, "
+        "{money:NULL} cs_net_profit",
+        "date_dim": "SELECT i::BIGINT d_date_sk, 1999::BIGINT d_year, (i + 3)::BIGINT d_moy FROM range(1, 3) t(i)",
+        "store": "SELECT 1::BIGINT s_store_sk, 'S' s_store_id, 'Store' s_store_name",
+        "item": "SELECT 1::BIGINT i_item_sk, 'I' i_item_id, 'Item' i_item_desc",
+    }
+    _write_tables(tmp_path, tables, "all_decimal")
+    adapter = PandasDataFrameAdapter()
+    context = adapter.create_context()
+    for table in tables:
+        adapter.load_table(context, table, [tmp_path / f"{table}.parquet"])
+    monkeypatch.setattr(tpcds_queries, "get_parameters", lambda _: {"year": 1999, "agg": "stddev_samp"})
+
+    assert materialize_rows(tpcds_queries.q25_pandas_impl(context)) == [
+        ("I", "Item", "S", "Store", Decimal("0.01"), Decimal("2.8284271247461900976033774484193961571"), None),
+    ]
+
+
 def _q24_sql(color: str) -> str:
     return f"""
     WITH ssales AS (

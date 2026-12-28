@@ -827,7 +827,7 @@ def test_only_covered_native_benchmarks_take_a_parquet_request() -> None:
 
     request = {"table_format": "parquet", "table_format_partition_cols": ["x"], "datagen_backend": "legacy"}
     assert native_output_request("tpch", request) is None
-    for name in ("tpcdi", "tpcds_obt", "semi_structured", "nyctaxi"):
+    for name in ("tpcdi", "tpcds_obt", "semi_structured"):
         assert native_output_request(name, {**request, "datagen_backend": "native"}) is None
     assert native_output_request("tpch", {"table_format": "vortex", "datagen_backend": "native"}) is None
     for name in ("write_primitives", "transaction_primitives", "datavault"):
