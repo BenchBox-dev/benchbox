@@ -1201,7 +1201,7 @@ class TestTextPlanRoundTrip:
         assert row["plan_fingerprint"] == "b" * 64
         query_execution_from_legacy_dict(row)
 
-    def test_export_of_loaded_text_plan_result_anonymizes_plan_text(self, tmp_path):
+    def test_export_of_loaded_text_plan_result_withholds_unparsed_text(self, tmp_path):
         from benchbox.cli.output import ResultExporter
         from benchbox.core.results.anonymization import AnonymizationConfig
 
@@ -1220,7 +1220,9 @@ class TestTextPlanRoundTrip:
         plans = list(out.glob("*.plans.json"))
         assert plans
         payload = json.loads(plans[0].read_text(encoding="utf-8"))
-        assert payload["queries"]["1"]["plan"] == "SELECT [col(a)] FROM DF"
+        assert payload["queries"] == {}
+        assert (payload["plans_captured"], payload["capture_failures"]) == (0, 1)
+        assert [(error["query_id"], error["reason"]) for error in payload["errors"]] == [("1", "raw_plan_withheld")]
 
     def test_unknown_legacy_field_still_rejected(self):
         from benchbox.core.results.query_execution import (

@@ -97,6 +97,18 @@ except ImportError:
     PRODUCERS = ("ci", "manual")
 
 try:
+    from benchbox.core.results.platform_options import is_secret_option_key
+except ImportError:
+
+    def is_secret_option_key(key: str) -> bool:
+        normalized = re.sub(r"[^a-z0-9]", "", key.lower())
+        return any(
+            part in normalized
+            for part in ("password", "passwd", "pwd", "token", "secret", "credential", "apikey", "accesskey")
+        )
+
+
+try:
     from benchbox.utils.environment import EXECUTION_CLASSES
 except ImportError:
     EXECUTION_CLASSES = ("native", "container")
@@ -167,6 +179,32 @@ def _load_timing_field_helpers():
 
 
 REDACTED_PLACEHOLDER = "<redacted>"
+
+
+BEARER_TOKEN_RE = re.compile(r"\b(bearer)\s+[a-z0-9._~+/=-]{8,}", flags=re.IGNORECASE)
+_URL_PASSWORD_RE = re.compile(r"://[^/@\s:'\"]*:(?!\*)[^/@\s'\"]+@")
+_SECRET_ASSIGNMENT_RE = re.compile(r"\b([a-z0-9][a-z0-9_.-]*)=([^&\s,;)]*)", flags=re.IGNORECASE)
+
+
+def contains_public_credential(value: Any) -> bool:
+    if isinstance(value, dict):
+        return any(contains_public_credential(item) for item in value.values())
+    if isinstance(value, list):
+        return any(contains_public_credential(item) for item in value)
+    if not isinstance(value, str):
+        return False
+    if _URL_PASSWORD_RE.search(value) or BEARER_TOKEN_RE.search(value):
+        return True
+    for match in _SECRET_ASSIGNMENT_RE.finditer(value):
+        assigned = match.group(2).strip("'\"")
+        if (
+            assigned
+            and not assigned.startswith(("*", REDACTED_PLACEHOLDER, "[REDACTED]"))
+            and is_secret_option_key(match.group(1))
+        ):
+            return True
+    return False
+
 
 NEUTRAL_PLACEHOLDERS = frozenset({"/data", "/output"})
 
@@ -4258,6 +4296,7 @@ def unanonymized_plans_findings(data: Any) -> list[str]:
             if not isinstance(entry, dict):
                 continue
             plan = entry.get("plan")
+            findings.extend(_unsafe_plan_text_findings(query_id, entry, plan))
             if not isinstance(plan, dict):
                 continue
             if plan.get("raw_explain_output") is not None:
@@ -4265,7 +4304,42 @@ def unanonymized_plans_findings(data: Any) -> list[str]:
             findings.extend(
                 _unanonymized_operator_metadata_findings(plan.get("logical_root"), f"plans.queries[{query_id}].plan")
             )
+    for payload in (data, plans):
+        if isinstance(payload, dict) and contains_public_credential(payload.get("errors")):
+            findings.append("plans.errors exposes a credential")
     return findings
+
+
+def _unsafe_plan_text_findings(query_id: str, entry: dict[str, Any], plan: Any) -> list[str]:
+    fields = [entry.get(key) for key in ("plan_text", "plan_data", "optimization_hints")]
+    if isinstance(plan, dict):
+        fields += [plan.get(key) for key in ("plan_text", "plan_data", "optimization_hints")]
+    findings: list[str] = []
+    if contains_public_credential([plan if isinstance(plan, str) else None, *fields]):
+        findings.append(f"plans.queries[{query_id}].plan exposes a credential")
+    if entry.get("plan_format") != "text":
+        return findings
+    if not isinstance(plan, dict) or not _is_structural_polars_text(query_id, plan):
+        findings.append(f"plans.queries[{query_id}].plan holds unrecognised raw engine plan text")
+    return findings
+
+
+def _is_structural_polars_text(query_id: str, plan: dict[str, Any]) -> bool:
+    plan_data = plan.get("plan_data")
+    if plan_data is not None and not isinstance(plan_data, dict):
+        return False
+    from benchbox.core.errors import PlanParseError
+    from benchbox.core.query_plans.parsers.polars import PolarsQueryPlanParser
+
+    parser = PolarsQueryPlanParser()
+    for text in (plan.get("plan_text"), *(plan_data or {}).values()):
+        if not isinstance(text, str):
+            return False
+        try:
+            parser.parse_explain_output(query_id, text)
+        except PlanParseError:
+            return False
+    return True
 
 
 def export_anonymized_errors(payload: Any) -> list[str]:
