@@ -8,7 +8,7 @@
     "TPC-H time at SF 0.1 before and after is recorded here.",
     "Pull request merged with required CI, hosted review and a changelog fragment."
   ],
-  "context": "Measured 2026-12-27: 256-bit decimals leave 3 TPC-H differences (query 1 averages, query 8 precision, query 14 float literal) and 23 TPC-DS. One million rows: 32 to 56 ms for a query 1 shape. 256-bit was needed because products pass 38 digits.",
+  "context": "Measured 2026-12-27: 256-bit decimals leave 3 TPC-H differences (query 1 averages, query 8 precision, query 14 float literal) and 23 TPC-DS. One million rows: 32 to 56 ms for a query 1 shape. 256-bit was needed because products pass 38 digits.\n\nMeasured against DuckDB with the strict decimal check: pandas TPC-H 22 of 22, TPC-DS 103 of 103, TPC-H Skew 22 and NYC Taxi 25 with no difference. Dask from Parquet: TPC-DS Q14, 18, 28 and 53 fixed and equal; Q47 did not finish in 900 s and is being compared with develop. Modin is not run yet.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -62,6 +62,14 @@
       "op": "update",
       "op_id": "1573d3ce5bdd42e4b7c26245b6131be5",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T02:21:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "115d98b61c2d53ff0763025a72297018",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
 }
