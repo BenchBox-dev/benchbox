@@ -4,7 +4,6 @@
     "A test shows a caller-supplied tree is not changed.",
     "Before and after timings on the same input are in the PR."
   ],
-  "blocked_reason": "Release coordinator deferred performance PR #5451 until the actual 0.6.1 release cut. #5464 is not that cut. Recheck head, required CI and SHIP before using make pr-arm.",
   "context": "2026-12-27: PR #5451 is a draft, held until 0.6.1 is tagged. 22 TPC-H queries for Doris with nine rewrites: 89.7 ms to 30.8 ms. All recorded SQL is identical.\n\n2026-12-27: #5451 is open, hosted SHIP on 87aaffda287f and CI passed. Not armed: release coordinator deferred performance changes until the 0.6.1 release commit is cut. Recheck the exact head before arming.",
   "decisions": [
     {
@@ -57,6 +56,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "77471074e74549aba159c1898f834995",
+      "session_id": "6c4c915fc9da4ad6a7a514f6792341b8"
+    },
+    {
+      "actor": "sqlglot-review-closeout",
+      "at": "2026-12-28T00:53:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d4f3807003674a6a897e35cdb6222d60",
       "session_id": "6c4c915fc9da4ad6a7a514f6792341b8"
     }
   ]

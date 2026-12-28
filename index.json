@@ -71656,7 +71656,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "blocked",
+      "status": "open",
       "title": "Stop copying the parsed query for every rewrite in translate_sql_query"
     },
     "translation-runtime-unrecorded-for-unlogged-rewrites": {
