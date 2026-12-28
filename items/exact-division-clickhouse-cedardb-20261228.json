@@ -8,6 +8,17 @@
     "Independent review, merged pull request, changelog fragment, and release lead told."
   ],
   "context": "Gate: if a change to the SQL translation library is needed, session 968 reviews and releases it; send a tested commit first. Guardrails: do not change what a published query calculates, do not loosen a comparison tolerance, do not turn a failing query into a skip.",
+  "decisions": [
+    {
+      "actor": "native-datagen-money",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T13:54:41Z",
+      "session": "a46397d59fb74119bc66378509f829a5",
+      "source": "Owner dialog answers in the native data generation session, 2026-12-28 about 13:55 UTC, question 2",
+      "text": "0.6.1 waits: fix ClickHouse and CedarDB before 0.6.1. Exact sooner, although this probably needs a new release of the SQL translation library and makes 0.6.1 later."
+    }
+  ],
   "description": "BenchBox rewrites queries for ClickHouse and CedarDB with decimal_division_to_double (benchbox/platforms/clickhouse/query_rewrites.py, benchbox/platforms/cedardb.py). Amounts become floating point before SUM or AVG adds them, so cents can be lost. Measured on ClickHouse: 0.009765625 instead of 0.01 when large amounts cancel. Removing the rule is not enough on ClickHouse: its own division kept only 2 decimals. The rule was added so that TPC-DS results match DuckDB, which also divides in floating point.\n\nExpected result: money stays decimal until the final step of an average or ratio, on both platforms.",
   "sessions": [
     {
@@ -16,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "ce6c084927ae43e3a2279899d9dca8bb",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:54:42Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "504f4387fcc0414ba539c2eb1aa1f557",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
