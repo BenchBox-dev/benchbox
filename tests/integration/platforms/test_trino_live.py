@@ -16,7 +16,7 @@ from tests.utilities.tuning_life_cycle import assert_tuning_life_cycle
 
 from .common import SmokeBenchmark, connect_managing_database, create_one_row_table, fetch_rows
 from .conftest import skip_unless_docker_service
-from .open_table_parity import assert_open_tables_match_delimited
+from .open_table_parity import assert_insert_values, assert_open_tables_match_delimited
 
 pytestmark = [
     pytest.mark.integration,
@@ -102,6 +102,10 @@ def test_tuning_records_work_on_the_memory_connector(trino_adapter):
         trino_adapter.close_connection(connection)
 
 
+def test_insert_preserves_char_spaces_and_parquet_column_identity(trino_adapter, tmp_path):
+    assert_insert_values(trino_adapter, tmp_path)
+
+
 @pytest.mark.timeout(900)
 def test_delta_and_iceberg_folders_load_like_delimited_tpch(trino_adapter, tmp_path):
     assert_open_tables_match_delimited(trino_adapter, tmp_path)
@@ -184,10 +188,10 @@ class TestLiveTrinoBulkLoad:
         test_dir.mkdir(parents=True, exist_ok=True)
         csv_file = test_dir / "trino_char_tbl.csv"
         csv_file.write_text(
-            "1,BUILDING,MAIL,Brand#45\n2,AUTOMOBILE,SHIP,Brand#12\n3,BUILDING,TRUCK,Brand#23\n",
+            "1,BUILDING,MAIL,Brand#45, left\n2,AUTOMOBILE,SHIP,Brand#12,   \n3,BUILDING,TRUCK,Brand#23,null\n",
             encoding="utf-8",
         )
-        columns = "id INT, segment CHAR(10), shipmode CHAR(10), brand CHAR(10)"
+        columns = "id INT, segment CHAR(10), shipmode CHAR(10), brand CHAR(10), note CHAR(8)"
         benchmark = SmokeBenchmark(
             name="SmokeBenchmark",
             create_sql=f"CREATE TABLE trino_char_tbl ({columns})",
@@ -218,6 +222,8 @@ class TestLiveTrinoBulkLoad:
             assert ids("segment = 'BUILDING'") == [1, 3]
             assert ids("shipmode IN ('MAIL', 'SHIP')") == [1, 2]
             assert ids("brand <> 'Brand#45'") == [2, 3]
+            cursor.execute("SELECT rtrim(CAST(note AS VARCHAR)) FROM memory.default.trino_char_tbl ORDER BY id")
+            assert [row[0] for row in cursor.fetchall()] == [" left", "", "null"]
 
             cursor.execute("SELECT segment FROM memory.default.trino_char_tbl WHERE id = 1")
             assert cursor.fetchone()[0].rstrip() == "BUILDING"

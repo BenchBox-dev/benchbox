@@ -572,7 +572,6 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
 
         qualified_table = f"{target_catalog}.{target_schema}.{table_name_lower}"
         columns = fetch_columns(cursor, qualified_table)
-        column_types = [type_name for _, type_name in columns]
 
         if any(path.is_dir() for path in valid_files):
             if self.source_catalog:
@@ -612,9 +611,7 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
             file_dialect = dialect
             if dialect is not None and file_path.name in file_headers:
                 file_dialect = replace(dialect, has_header=file_headers[file_path.name])
-            rows_loaded += load_file_batches(
-                cursor, file_path, qualified_table, dialect=file_dialect, column_types=column_types
-            )
+            rows_loaded += load_file_batches(cursor, file_path, qualified_table, dialect=file_dialect, columns=columns)
 
         return rows_loaded, len(valid_files)
 
