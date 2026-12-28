@@ -74526,7 +74526,9 @@
     },
     "vector-index-setup-failure-repeats-per-query-20261227": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "vector-search-q5-run-evidence-20261228"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Do not rebuild the Vector Search index for every Q5 run after setup fails"
