@@ -46177,7 +46177,9 @@
     },
     "hnsw-tuning-receipt-says-unverified-20261227": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "vector-search-q5-run-evidence-20261228"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Report verified HNSW settings as verified in the tuning receipt"
