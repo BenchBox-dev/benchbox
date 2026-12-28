@@ -3,11 +3,11 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
+import stat
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 from xml.etree import ElementTree
 
@@ -27,6 +27,7 @@ from benchbox.utils.run_deadline import current_run_deadline, run_child
 BENCHMARK_ID = "tpcdi"
 NATIVE_PROVIDER = NATIVE_BACKEND_NAME
 NATIVE_DOWNSAMPLED_PROVIDER = f"{NATIVE_BACKEND_NAME}-downsampled"
+_OWNING_PROVIDERS = (NATIVE_PROVIDER, NATIVE_DOWNSAMPLED_PROVIDER, "digen", "digen-downsampled")
 
 REPORT_NAME = "digen_report.txt"
 BATCH_DATE_FILE = "BatchDate.txt"
@@ -471,24 +472,85 @@ def _reusable_staging(output_dir: Path, scale_factor: int) -> Mapping[str, Any] 
         return None
 
 
-def _is_generated_output(name: str) -> bool:
-    return name in REQUIRED_ENTRIES or name == MANIFEST_FILENAME or name.endswith("_audit.csv")
+def _unprovable(output_dir: Path, reason: str) -> StagingOutputError:
+    return StagingOutputError(
+        f"{output_dir} {reason}; refusing to write into it. Nothing was deleted. Use a new or empty output "
+        "directory, or check this one and clear it manually (an interrupted generation cannot be proven "
+        "to be generator output)."
+    )
+
+
+def _is_staging_path(name: Any) -> bool:
+    if not isinstance(name, str) or name in ("", ".", MANIFEST_FILENAME, GENERATION_IN_PROGRESS_MARKER):
+        return False
+    path = PurePosixPath(name)
+    return path.as_posix() == name and not path.is_absolute() and ".." not in path.parts
+
+
+def _recorded_sizes(output_dir: Path) -> dict[str, int]:
+    manifest_path = output_dir / MANIFEST_FILENAME
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise _unprovable(output_dir, f"holds files but no TPC-DI {MANIFEST_FILENAME}")
+    try:
+        manifest = load_manifest(manifest_path)
+        if manifest["benchmark"] != BENCHMARK_ID or manifest["source"]["provider"] not in _OWNING_PROVIDERS:
+            raise ValueError("wrong source")
+        sizes: dict[str, int] = {}
+        for table in manifest["tables"].values():
+            for entries in table["formats"].values():
+                for entry in entries:
+                    name, size = entry["path"], entry["size_bytes"]
+                    if not _is_staging_path(name) or name in sizes or type(size) is not int or size < 0:
+                        raise ValueError("invalid file record")
+                    sizes[name] = size
+        if not sizes:
+            raise ValueError("no file records")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise _unprovable(output_dir, f"has no valid TPC-DI generation evidence in {MANIFEST_FILENAME}") from exc
+    return sizes
+
+
+def staging_directory(output_dir: Path | str) -> Path:
+    path = Path(output_dir)
+    if path.is_symlink() or (path / GENERATION_IN_PROGRESS_MARKER).is_symlink():
+        raise _unprovable(path, "has a linked staging directory or generation marker")
+    return path.resolve()
 
 
 def prepare_output_dir(output_dir: Path) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
-    children = [child for child in output_dir.iterdir() if child.name != GENERATION_IN_PROGRESS_MARKER]
-    foreign = sorted(child.name for child in children if not _is_generated_output(child.name))
-    if foreign:
-        raise StagingOutputError(
-            f"{output_dir} holds files the generator did not write ({', '.join(foreign[:5])}); "
-            "refusing to write into it"
+    if all(child.name == GENERATION_IN_PROGRESS_MARKER for child in output_dir.iterdir()):
+        return
+    sizes = _recorded_sizes(output_dir)
+    listed_directories = {parent.as_posix() for name in sizes for parent in PurePosixPath(name).parents}
+    files: list[Path] = []
+    directories: list[Path] = []
+    unproven: list[str] = []
+    pending = [output_dir]
+    while pending:
+        for child in pending.pop().iterdir():
+            name = child.relative_to(output_dir).as_posix()
+            if name in (MANIFEST_FILENAME, GENERATION_IN_PROGRESS_MARKER):
+                continue
+            status = child.lstat()
+            if stat.S_ISDIR(status.st_mode) and name in listed_directories:
+                directories.append(child)
+                pending.append(child)
+            elif stat.S_ISREG(status.st_mode) and sizes.get(name) == status.st_size:
+                files.append(child)
+            else:
+                unproven.append(name)
+    if unproven:
+        raise _unprovable(
+            output_dir,
+            f"holds entries its {MANIFEST_FILENAME} does not prove the generator wrote "
+            f"({', '.join(sorted(unproven)[:5])})",
         )
-    for child in children:
-        if child.is_dir():
-            shutil.rmtree(child)
-        else:
-            child.unlink()
+    for path in files:
+        path.unlink()
+    for directory in reversed(directories):
+        directory.rmdir()
+    (output_dir / MANIFEST_FILENAME).unlink()
 
 
 def _read_report(output: Path, scale: int) -> SourceReport:
@@ -505,7 +567,7 @@ def _read_report(output: Path, scale: int) -> SourceReport:
 def generate(scale_factor: Any, output_dir: Path | str) -> StagingResult:
     started = mono_time()
     scale = validate_tpcdi_scale(scale_factor)
-    output = Path(output_dir).resolve()
+    output = staging_directory(output_dir)
     module = load_benchbox_datagen()
     library_version = str(module.__version__)
     reusable = _reusable_staging(output, scale)

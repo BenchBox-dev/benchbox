@@ -69,5 +69,13 @@ def test_direct_polars_sql_cannot_inherit_dataframe_admission(tmp_path):
         PolarsAdapter()._check_benchmark_support(VectorSearch(output_dir=tmp_path))
 
 
+@pytest.mark.parametrize("platform", ["duckdb", "motherduck"])
+def test_only_external_vector_route_is_refused(platform):
+    with pytest.raises(RunRefusedError, match="--table-mode native"):
+        refuse_unsupported_run("Vector Search", platform=platform, table_mode="external")
+    assert vector_search_admission(platform, "sql", table_mode="native").executable
+    refuse_unsupported_run("tpch", platform=platform, table_mode="external")
+
+
 def test_unknown_platform_is_refused():
     assert not vector_search_admission("no-such-engine", "sql").executable

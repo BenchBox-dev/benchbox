@@ -21,6 +21,7 @@ from benchbox.core.results.loader import (
     load_plans_companion,
     plan_entry_for_execution,
 )
+from benchbox.core.results.plan_diagnostics import describe_plan_failures, plan_failures
 from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.query_plan_models import QueryPlanDAG
 from benchbox.mcp.errors import ErrorCode, make_error, make_not_found_error
@@ -284,6 +285,32 @@ def _format_plan_response(
     return response
 
 
+def _requested_rows(
+    data: dict[str, Any], normalized_id: str, stream: str | None, test_type: str | None
+) -> list[dict[str, Any]]:
+    base_type, _, run = (test_type or "").lower().partition(":")
+    return [
+        row
+        for row in data.get("queries", [])
+        if normalize_query_id(row.get("id", "")) == normalized_id
+        and (stream is None or str(row.get("stream", 0)) == stream)
+        and (not base_type or str(row.get("test_type") or base_type).lower() == base_type)
+        and (not run or str(row.get("run") or 1) == run)
+    ]
+
+
+def _failed_plan_response(
+    normalized_id: str, query_info: dict[str, Any], failures: list[dict[str, Any]]
+) -> dict[str, Any]:
+    return {
+        "status": "no_plan",
+        "query_id": normalized_id,
+        "message": f"No query plan for this query: {describe_plan_failures(failures)}",
+        "capture_failures": failures,
+        "query_info": query_info,
+    }
+
+
 def _split_variant_key(key: str) -> tuple[str, str | None, int | None]:
     stream_id, sep, rest = key.partition(":")
     test_type, run_sep, _ = rest.partition(":")
@@ -386,6 +413,12 @@ def _get_query_plan_impl(
 
     stream_filter = None if stream is None else str(stream)
     plan_entries = _index_plan_entries(plans_data)
+    rows = _requested_rows(data, normalized_id, stream_filter, test_type)
+    failures = plan_failures(
+        plans_data.get("errors") or [],
+        normalized_id,
+        [row for row in rows if plan_entry_for_execution(plan_entries, row) is None],
+    )
     query_plan_entry = plan_entries.get(normalized_id)
     run_variants: list[str] = []
     if query_plan_entry is not None and "plan" not in query_plan_entry:
@@ -401,12 +434,16 @@ def _get_query_plan_impl(
                 suggestion="Pass stream and/or test_type matching one of `details.available_variants` (format 'stream', 'stream:test_type' or, for a second run, 'stream:test_type:2')",
             )
         if query_plan_entry is None and (stream_filter is not None or test_type is not None):
+            if failures:
+                return _failed_plan_response(normalized_id, query_info, failures)
             return make_not_found_error(
                 "query plan variant",
                 f"{normalized_id} (stream={stream_filter}, test_type={test_type})",
                 available=sorted(bucket),
                 suggestion="Use a stream/test_type matching one of `details.available`",
             )
+    if failures and not any(plan_entry_for_execution(plan_entries, row) is query_plan_entry for row in rows):
+        return _failed_plan_response(normalized_id, query_info, failures)
     if not query_plan_entry or "plan" not in query_plan_entry:
         return {
             "status": "no_plan",

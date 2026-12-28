@@ -97,6 +97,18 @@ except ImportError:
     PRODUCERS = ("ci", "manual")
 
 try:
+    from benchbox.core.results.platform_options import is_secret_option_key
+except ImportError:
+
+    def is_secret_option_key(key: str) -> bool:
+        normalized = re.sub(r"[^a-z0-9]", "", key.lower())
+        return any(
+            part in normalized
+            for part in ("password", "passwd", "pwd", "token", "secret", "credential", "apikey", "accesskey")
+        )
+
+
+try:
     from benchbox.utils.environment import EXECUTION_CLASSES
 except ImportError:
     EXECUTION_CLASSES = ("native", "container")
@@ -167,6 +179,32 @@ def _load_timing_field_helpers():
 
 
 REDACTED_PLACEHOLDER = "<redacted>"
+
+
+BEARER_TOKEN_RE = re.compile(r"\b(bearer)\s+[a-z0-9._~+/=-]+", flags=re.IGNORECASE)
+_URL_PASSWORD_RE = re.compile(r"://[^/@\s:'\"]*:(?!\*)[^/@\s'\"]+@")
+_SECRET_ASSIGNMENT_RE = re.compile(r"\b([a-z0-9][a-z0-9_.-]*)=([^&\s,;)]*)", flags=re.IGNORECASE)
+
+
+def contains_public_credential(value: Any) -> bool:
+    if isinstance(value, dict):
+        return any(contains_public_credential(item) for item in value.values())
+    if isinstance(value, list):
+        return any(contains_public_credential(item) for item in value)
+    if not isinstance(value, str):
+        return False
+    if _URL_PASSWORD_RE.search(value) or BEARER_TOKEN_RE.search(value):
+        return True
+    for match in _SECRET_ASSIGNMENT_RE.finditer(value):
+        assigned = match.group(2).strip("'\"")
+        if (
+            assigned
+            and not assigned.startswith(("*", REDACTED_PLACEHOLDER, "[REDACTED]"))
+            and is_secret_option_key(match.group(1))
+        ):
+            return True
+    return False
+
 
 NEUTRAL_PLACEHOLDERS = frozenset({"/data", "/output"})
 
@@ -4255,6 +4293,7 @@ _PLAN_FAILURE_REASONS = frozenset(
         "parser_unavailable",
         "parse_error",
         "serialization_error",
+        "raw_plan_withheld",
     }
 )
 
@@ -4297,6 +4336,26 @@ def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str) -> list[str]
     return []
 
 
+def _raw_plan_entry(entry: dict[str, Any]) -> bool:
+    plan = entry.get("plan")
+    if entry.get("plan_format") == "text" or isinstance(plan, str):
+        return True
+    return any(
+        container.get(key) is not None
+        for container in (entry, plan)
+        if isinstance(container, dict)
+        for key in ("plan_text", "plan_data")
+    )
+
+
+def contains_raw_plan_text(data: dict[str, Any]) -> bool:
+    for payload in (data, data.get("plans")):
+        queries = payload.get("queries") if isinstance(payload, dict) else None
+        if isinstance(queries, dict) and any(_raw_plan_entry(e) for e in queries.values() if isinstance(e, dict)):
+            return True
+    return False
+
+
 def unanonymized_plans_findings(data: Any) -> list[str]:
     if not isinstance(data, dict):
         return []
@@ -4313,6 +4372,7 @@ def unanonymized_plans_findings(data: Any) -> list[str]:
             if not isinstance(entry, dict):
                 continue
             plan = entry.get("plan")
+            findings.extend(_unsafe_plan_text_findings(query_id, entry, plan))
             if not isinstance(plan, dict):
                 continue
             if plan.get("raw_explain_output") is not None:
@@ -4321,6 +4381,48 @@ def unanonymized_plans_findings(data: Any) -> list[str]:
                 _unanonymized_operator_metadata_findings(plan.get("logical_root"), f"plans.queries[{query_id}].plan")
             )
     return findings
+
+
+def _unsafe_plan_text_findings(query_id: str, entry: dict[str, Any], plan: Any) -> list[str]:
+    fields = [entry.get(key) for key in ("plan_text", "plan_data", "optimization_hints")]
+    if isinstance(plan, dict):
+        fields += [plan.get(key) for key in ("plan_text", "plan_data", "optimization_hints")]
+    findings: list[str] = []
+    if contains_public_credential([plan if isinstance(plan, str) else None, *fields]):
+        findings.append(f"plans.queries[{query_id}].plan exposes a credential")
+    if not _raw_plan_entry(entry):
+        return findings
+    if (
+        entry.get("plan_format") != "text"
+        or entry.get("plan_text") is not None
+        or entry.get("plan_data") is not None
+        or not isinstance(plan, dict)
+        or plan.get("platform") != "polars"
+        or not _is_structural_polars_text(query_id, plan)
+    ):
+        findings.append(f"plans.queries[{query_id}].plan holds unrecognised raw engine plan text")
+    return findings
+
+
+def _is_structural_polars_text(query_id: str, plan: dict[str, Any]) -> bool:
+    plan_data = plan.get("plan_data")
+    if plan_data is not None and not isinstance(plan_data, dict):
+        return False
+    try:
+        from benchbox.core.errors import PlanParseError
+        from benchbox.core.query_plans.parsers.polars import PolarsQueryPlanParser
+    except ImportError:
+        return False
+
+    parser = PolarsQueryPlanParser()
+    for text in (plan.get("plan_text"), *(plan_data or {}).values()):
+        if not isinstance(text, str):
+            return False
+        try:
+            parser.parse_explain_output(query_id, text)
+        except PlanParseError:
+            return False
+    return True
 
 
 def export_anonymized_errors(payload: Any) -> list[str]:

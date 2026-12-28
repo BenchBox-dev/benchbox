@@ -36,7 +36,7 @@ REQUESTS = {
     "delta-sorted": _organization("delta"),
     "iceberg-sorted": _organization("iceberg"),
     "partitioned": _organization(table_partition_configs={"lineitem": ["l_returnflag"]}),
-    "parts": _organization(parts=2),
+    "sorted-parts": _organization(parts=2),
     "clustered": {"table_cluster_configs": {"lineitem": ["l_shipdate"]}, "output_format": "parquet"},
 }
 
@@ -212,8 +212,9 @@ def test_cached_parquet_dataset_is_not_loaded(tmp_path: Path, platform: str, pri
 
 
 @pytest.mark.parametrize("platform", ADAPTERS)
-def test_plain_run_still_succeeds(tmp_path: Path, platform: str) -> None:
-    result = _run(platform, TPCH(scale_factor=0.01, output_dir=tmp_path / "data"))
+@pytest.mark.parametrize("layout", [None, {"parts": 2}])
+def test_plain_run_still_succeeds(tmp_path: Path, platform: str, layout: dict[str, int] | None) -> None:
+    result = _run(platform, TPCH(scale_factor=0.01, output_dir=tmp_path / "data", data_organization=layout))
 
     assert result.validation_status != "FAILED"
     assert {query["status"] for query in result.query_results} == {"SUCCESS"}

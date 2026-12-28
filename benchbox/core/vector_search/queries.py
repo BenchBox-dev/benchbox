@@ -72,11 +72,10 @@ LIMIT {QUERIES["Q5"].k}"""
     return translate_sql_query(sql, "postgres", source_dialect="postgres", identify=False)
 
 
-def duckdb_candidate(*, shared: bool = False) -> str:
-    table = "main.benchbox_vector_ann" if shared else "temp.main.benchbox_vector_ann"
+def duckdb_candidate() -> str:
     return f"""WITH nearest AS (
     SELECT id, array_cosine_distance(embedding, getvariable('benchbox_vector_probe')) AS distance
-    FROM {table}
+    FROM temp.main.benchbox_vector_ann
     ORDER BY distance
     LIMIT {QUERIES["Q5"].k}
 )

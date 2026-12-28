@@ -1,6 +1,6 @@
 ---
 name: review-protocol
-description: "Use before any review, audit or investigation: it changes no files unless asked to fix. Also covers authorization scope, defect routing, solution-fit assessment, L1/L2/L3 planning-depth layers, local-only capture, and plan prior-decision reconciliation."
+description: "Use before any review, audit or investigation. Challenge completed work or a proposal with an independent reviewer, adjudicate findings and revise the plan. Covers authorization, defect routing, solution fit, blind spots, local-only capture and prior decisions."
 ---
 
 # Review Protocol
@@ -8,6 +8,9 @@ description: "Use before any review, audit or investigation: it changes no files
 Governs reviews, audits, research, comparisons, to-spec work, security reviews,
 and L1/L2/L3 planning. This file wins if a wrapper conflicts with it.
 
+For `challenge` (independent adversarial review followed by adjudication
+and a revised proposal), follow `references/challenge.md`. Ordinary reviews
+do not require this extra dispatch.
 For an adversarial review, also read
 `references/adversarial-review.md`. The selected domain wrapper supplies its
 own rubric.
@@ -126,6 +129,8 @@ Apply these layers before committing to a plan or interpretation:
 ## 4. L2 Audit Scope [REVIEW-L2-001]
 
 Layer 2 captures gaps in the review framework, not defects already found.
+For a blind-spot sweep, `challenge` or tracker reconciliation, use
+`references/blind-spots.md` for discovery, evidence and capture.
 
 - Critical/Required defects need an owner/action item even if L2 also captures a broader class.
 - New concrete defects found during L2 become Required action items, not blind-spots.
@@ -139,7 +144,8 @@ For projects without their own binding:
 
 1. Save `~/.tractable/finding-drafts/<project-id>/YYYY-MM-DD-HHMMSS-<slug>.md`.
 2. Add frontmatter: `id`, `date`, `status`, `finding_kind`, `review_context`, `related_paths`, `suggested_sweep`, and `todo_id`.
-3. Report the path. Promote through the tracker's deferral or finding flow when available.
+3. Report the path. Tracker promotion is a separate, explicitly authorized
+   action, never a side effect of local capture.
 
 ## 6. Solution Fit [REVIEW-FIT-001]
 

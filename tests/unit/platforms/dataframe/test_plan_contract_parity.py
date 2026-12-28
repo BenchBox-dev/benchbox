@@ -84,11 +84,19 @@ def test_spark_family_rows_promote_to_dag_with_fingerprints(platform):
 
     row = result.query_results[0]
     assert isinstance(row["query_plan"], QueryPlanDAG)
-    assert row["query_plan"].platform == "spark"
+    assert row["query_plan"].platform == platform.lower()
     assert row["plan_fingerprint"] == row["query_plan"].plan_fingerprint
     assert "plan_fingerprint_normalized" not in row
     assert row["plan_capture_time_ms"] > 0
     assert result.plan_capture_failures == 0
+
+
+def test_preparsed_spark_plan_records_the_executing_engine():
+    plan = get_parser_for_platform("spark").parse_explain_output("1", SPARK_EXTENDED_EXPLAIN)
+    fingerprint = plan.plan_fingerprint
+    bound = _Adapter("LakeSail")._structure_dataframe_plan(plan, "1")
+    assert bound.platform == "lakesail"
+    assert bound.plan_fingerprint == fingerprint
 
 
 def test_normalized_fingerprint_added_only_when_requested():
@@ -146,7 +154,7 @@ def test_unparsed_polars_plan_stays_raw_text_without_fabricated_dag_and_with_tex
 
 
 @pytest.mark.parametrize("platform", ["Pandas", "Dask", "cuDF"])
-def test_eager_engines_report_unsupported_without_a_plan(platform):
+def test_unsupported_engines_report_capture_capability_without_claiming_eagerness(platform):
     assert plan_capture_support(platform) is PlanCaptureSupport.UNSUPPORTED
     assert capture_query_plan(_EagerFrame(), platform) is None
 
@@ -155,10 +163,11 @@ def test_eager_engines_report_unsupported_without_a_plan(platform):
 
     row = result.query_results[0]
     assert row.get("query_plan") is None
-    assert "no query plan to capture" in row["plan_capture_error"]
+    assert "does not support plan capture" in row["plan_capture_error"]
+    assert "eager" not in row["plan_capture_error"]
     assert result.query_plans_captured == 0
     assert result.plan_capture_failures == 1
-    assert "no query plan to capture" in result.plan_capture_errors[0]["error"]
+    assert result.plan_capture_errors[0]["error"] == row["plan_capture_error"]
     assert result.plan_capture_errors[0]["reason"] == "unsupported"
 
 

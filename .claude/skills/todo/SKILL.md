@@ -1,11 +1,20 @@
 ---
 name: todo
-description: Use when the user asks to "ideate on an idea", "refine an idea", "brainstorm", "write a spec", "create a specification", "create a TODO", "show TODO items", "manage TODOs", "prioritize TODOs", "top N most important todos", "rank the backlog", "what should we work on", "what should I work on", "implement a TODO", "implement a batch of TODOs", "complete a TODO", "finish an item", "release my claim", "why did finish fail", "cleanup TODOs", "review TODO quality", "claim a TODO", "what's ready" / "ready queue", "block"/"unblock a TODO", "create TODOs from a spec", "create a batch handoff", or "close out a reviewed batch". Covers the lifecycle from idea to specification, implementation, and completion.
-version: 4.3.0
+description: "Manage persistent project work in the Tractable tracker, not a session checklist. Use for TODOs, tracker items, progress against goals with PRs and remaining work, reconciling findings and follow-ups, and resolving decisions to deliver a proposal. Includes ideation, brainstorming, specifications, backlog ranking, the ready queue, TODO quality review, claims, holds, implementation, batch handoff, completion and closeout."
+version: 4.4.0
 tools: Bash, Read, Edit, Write, Task
 ---
 
-# Todo — Idea to Done
+# TODO — Persistent project tracker and delivery workflow
+
+Use `progress` to report, `reconcile preview` to compare without writing,
+`reconcile` to maintain records, and `deliver` to decide, plan and implement.
+Read the matching guide below before acting. These are skill actions, not
+shell commands or the host's temporary task list.
+
+Only the user's current instruction can authorize writes. Asking about,
+reviewing or quoting an action does not invoke it. A narrower user constraint
+wins. If the requested action or scope is ambiguous, clarify before writing.
 
 The tracker is driven through **MCP tool calls** on the `tractable` server, not
 shell commands. Task state is JSON (`index.json` plus one `items/<id>.json`
@@ -194,6 +203,9 @@ For multi-step workflows, follow the dedicated reference guide. None is a tool.
 
 | Workflow | When to use it | Guide |
 |---|---|---|
+| `progress` | Report verified progress, PRs, remaining TODOs and percentage complete | `references/progress.md` |
+| `reconcile` | Match work, findings and blind spots to the tracker; `preview` makes no changes | `references/reconcile.md` |
+| `deliver` | Resolve decisions, plan and review the entire proposal, then implement it | `references/deliver.md` |
 | `ideate` | Refine a rough idea into an actionable problem statement | `references/ideate.md` |
 | `spec` | Structure a specification for ingestion by `create_item` | `references/spec.md` |
 | `implement` | Drive a claimed item through the working loop | `references/implement.md` |

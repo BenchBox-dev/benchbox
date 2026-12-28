@@ -23,13 +23,13 @@
   "catalog": {
     "repository": "https://github.com/joeharris76/skill-sync-skills",
     "canonical_branch": "main",
-    "merge_revision": "d4f0afb0a5804dd97799e264323ed05782f7d940",
-    "parent_revision": "056f1b9341467c53b7c38e72f9ee7a84edd40d2d",
+    "merge_revision": "e212c39b8470f19d066c016c9da01d79dcd10f92",
+    "parent_revision": "9c6776665e196b0fd4cbd05910818d3cbcb28bea",
     "canonical_path": "skills/todo",
     "pr": {
-      "number": 188,
-      "url": "https://github.com/joeharris76/skill-sync-skills/pull/188",
-      "merge_revision": "d4f0afb0a5804dd97799e264323ed05782f7d940"
+      "number": 192,
+      "url": "https://github.com/joeharris76/skill-sync-skills/pull/192",
+      "merge_revision": "e212c39b8470f19d066c016c9da01d79dcd10f92"
     }
   },
   "artifact": {
@@ -129,25 +129,28 @@
     }
   },
   "benchbox_pin": {
-    "before": "865e31173a897df811308e501b97b966539ee395",
-    "after": "d4f0afb0a5804dd97799e264323ed05782f7d940",
+    "before": "d4f0afb0a5804dd97799e264323ed05782f7d940",
+    "after": "e212c39b8470f19d066c016c9da01d79dcd10f92",
     "config": "skill-sync.conf",
     "apply": "./tools/skill-sync apply"
   },
   "mirrors": {
     "tracked_target": {
       "root": ".claude/skills/todo",
-      "receipt_revision": "d4f0afb0a5804dd97799e264323ed05782f7d940",
+      "receipt_revision": "e212c39b8470f19d066c016c9da01d79dcd10f92",
       "files": {
-        "SKILL.md": "9eca5a9226e9f831f46c1a520b8919c4197d7b4ccec79b9e6b687e0cc9de7b6e",
+        "SKILL.md": "2a4007a523e8f459f1a61f786a6167ac3f3677ecd2b577afd61fe3b20ade19e7",
         "references/batch.md": "0054498f684f50fc0e1445791d3dc68ca566016453d3e79bdbf3135d48de9d12",
         "references/bootstrap.md": "35af9661c59e11a1b12a76cc7ea1f038377f131c12631caa6c63ff107393f394",
         "references/closeout.md": "1aa4bc64ec76b338da606dfe8e1ebb0cf6d978641f0b2d48c154118226c59c2b",
+        "references/deliver.md": "30883d6f5d43ab5c028b7270ec3f4441d3a7897dd0db39be6c0fee788f28060c",
         "references/handoff.md": "585b160d8cd93fbf03f43a8f71a111f5fb187f3687d79cab2ad8a0c79f992ba8",
         "references/ideate.md": "cd849108e7950e6652b42249bb43bdab024005417c651d956ae0eaca9741233f",
         "references/implement.md": "b5256142aa56c8b1df1c5b4af26d59b94c43d155691071ade53cad506fe5b84a",
         "references/prioritize.md": "e51ee3251f29fc09de6b4b8c45f5f5247b269dd453ea037c542c14f69f293c94",
+        "references/progress.md": "9e064f8245b47f66c31aad056d6fc01e050525e1afdfcb610488d4a653a1324f",
         "references/queries.md": "99c3ac34fb85beeb522848efcc3837840db47b4333f7aac8cc3048a525d8fe1a",
+        "references/reconcile.md": "f93630be41702ea0c80d8a0c818fae8c25a26829a5fc5a2ad17356601012851a",
         "references/recovery.md": "a5496ec8f8a1c13b1492823cc71d7cc69d7ecfbefac984a5bd1a18898d22ef53",
         "references/review.md": "2c9330d95d4e34caa96b36faebde23c8cde51e15a192447e2577ea27db0af150",
         "references/spec.md": "fdc34d8f0c575dd58e06a6dfbfd5a107cee5f096124252151f03fa2d0581147a",
@@ -157,17 +160,20 @@
     "agents_target": {
       "root": ".agents/skills/todo",
       "materialized": true,
-      "receipt_revision": "d4f0afb0a5804dd97799e264323ed05782f7d940",
+      "receipt_revision": "e212c39b8470f19d066c016c9da01d79dcd10f92",
       "files": {
-        "SKILL.md": "9eca5a9226e9f831f46c1a520b8919c4197d7b4ccec79b9e6b687e0cc9de7b6e",
+        "SKILL.md": "2a4007a523e8f459f1a61f786a6167ac3f3677ecd2b577afd61fe3b20ade19e7",
         "references/batch.md": "0054498f684f50fc0e1445791d3dc68ca566016453d3e79bdbf3135d48de9d12",
         "references/bootstrap.md": "35af9661c59e11a1b12a76cc7ea1f038377f131c12631caa6c63ff107393f394",
         "references/closeout.md": "1aa4bc64ec76b338da606dfe8e1ebb0cf6d978641f0b2d48c154118226c59c2b",
+        "references/deliver.md": "30883d6f5d43ab5c028b7270ec3f4441d3a7897dd0db39be6c0fee788f28060c",
         "references/handoff.md": "585b160d8cd93fbf03f43a8f71a111f5fb187f3687d79cab2ad8a0c79f992ba8",
         "references/ideate.md": "cd849108e7950e6652b42249bb43bdab024005417c651d956ae0eaca9741233f",
         "references/implement.md": "b5256142aa56c8b1df1c5b4af26d59b94c43d155691071ade53cad506fe5b84a",
         "references/prioritize.md": "e51ee3251f29fc09de6b4b8c45f5f5247b269dd453ea037c542c14f69f293c94",
+        "references/progress.md": "9e064f8245b47f66c31aad056d6fc01e050525e1afdfcb610488d4a653a1324f",
         "references/queries.md": "99c3ac34fb85beeb522848efcc3837840db47b4333f7aac8cc3048a525d8fe1a",
+        "references/reconcile.md": "f93630be41702ea0c80d8a0c818fae8c25a26829a5fc5a2ad17356601012851a",
         "references/recovery.md": "a5496ec8f8a1c13b1492823cc71d7cc69d7ecfbefac984a5bd1a18898d22ef53",
         "references/review.md": "2c9330d95d4e34caa96b36faebde23c8cde51e15a192447e2577ea27db0af150",
         "references/spec.md": "fdc34d8f0c575dd58e06a6dfbfd5a107cee5f096124252151f03fa2d0581147a",

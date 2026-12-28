@@ -21,6 +21,19 @@ def plan_capture_in_scope(scope: str | None, phase: str | None) -> bool:
     return scope != PLAN_CAPTURE_SCOPE_POWER or phase == "power"
 
 
+def plan_error_matches(error: dict[str, Any], row: dict[str, Any]) -> bool:
+    if error.get("run_type") == "warmup" or row.get("run_type") == "warmup":
+        return False
+    stream = row.get("stream_id", row.get("stream")) or 0
+    if error.get("stream_id") is not None and str(error["stream_id"]) != str(stream):
+        return False
+    if error.get("iteration") is not None and str(error["iteration"]) != str(row.get("iteration", row.get("iter"))):
+        return False
+    if error.get("test_type") and str(error["test_type"]).lower() != str(row.get("test_type", "")).lower():
+        return False
+    return error.get("run") is None or str(error["run"]) == str(row.get("run") or 1)
+
+
 def _is_empty(value: Any) -> bool:
     return value is None or (isinstance(value, str | list | dict) and len(value) == 0)
 
