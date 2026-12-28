@@ -55569,10 +55569,15 @@
       "title": "Extend public drop list to alias path/host keys still empty-salt hashed"
     },
     "public-plan-diagnostics-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T05:20:58Z",
+        "generation": "fe7a4c1addb84a99a71685bbeae0ec2c",
+        "renewals": 0,
+        "worker": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Keep private plan failure messages out of public benchmark bundles"
     },
     "public-pseudonym-salt-automatic": {
