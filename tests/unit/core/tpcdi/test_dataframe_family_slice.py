@@ -42,7 +42,7 @@ def only_account_and_market_steps(monkeypatch):
         monkeypatch.setitem(FAMILY_TRANSFORMS, family, selected)
 
 
-def adapter_context(engine: str):
+def adapter_context(engine: str, *, partitions: int = SPREAD_PARTITIONS):
     if engine == "polars":
         from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 
@@ -54,7 +54,7 @@ def adapter_context(engine: str):
     if engine == "dask":
         from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
 
-        return DaskDataFrameAdapter(execution_engine="threaded").create_etl_context(partitions=SPREAD_PARTITIONS)
+        return DaskDataFrameAdapter(execution_engine="threaded").create_etl_context(partitions=partitions)
     from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 
     return DataFusionDataFrameAdapter().create_context()
@@ -123,7 +123,25 @@ def family_warehouse() -> tuple[Warehouse, list, list]:
 
 def family_run(engine: str, root: Path) -> tuple[dict[int, dict[str, pa.Table]], list, list]:
     warehouse, commits, emitted = family_warehouse()
-    run = FamilyRun(adapter_context(engine), warehouse, root, lambda tables, pending: commits.append(dict(pending)))
+    ctx = adapter_context(engine, partitions=4)
+    run = FamilyRun(ctx, warehouse, root, lambda tables, pending: commits.append(dict(pending)))
+    if engine == "dask":
+        account, market = run.transforms.historical
+
+        def check_partition_spread(view, inputs):
+            assert staging.CUSTOMER_MGMT.lower() in view.list_tables()
+            management = view.get_table(staging.CUSTOMER_MGMT).native
+            spanning = (
+                management.map_partitions(
+                    lambda part: part[["accountid"]].drop_duplicates(), meta=management._meta[["accountid"]]
+                )
+                .compute()["accountid"]
+                .value_counts()
+            )
+            assert (spanning > 1).any()
+            return account.run(view, inputs)
+
+        run.transforms = replace(run.transforms, historical=(replace(account, run=check_partition_spread), market))
     phases: dict[int, dict[str, pa.Table]] = {}
     run.historical()
     phases[1] = {name: warehouse.tables[name] for name in SLICE_TABLES}
@@ -290,25 +308,3 @@ def test_the_signed_ratio_rounds_half_away_from_zero(engine, numerator, denomina
     scaled = steps.half_away_quotient(ctx, ctx.col("n") * 10, ctx.col("d") * 10)
     table = pa.table({"n": [numerator], "d": [denominator]})
     assert ctx.to_arrow(ctx.from_arrow(table).select(scaled.alias("q")))["q"].to_pylist() == [expected]
-
-
-def test_the_dask_run_joins_and_windows_account_keys_that_span_partitions(staged, expected):
-    ctx = adapter_context("dask")
-    registered = list(
-        staging.register_batch(
-            ctx, staged / "Batch1", steps.HISTORICAL_BATCH, list(STEPS_BY_NAME.values()), {staging.CUSTOMER_MGMT}
-        )
-    )
-    management = ctx.get_table(staging.CUSTOMER_MGMT)
-    spanning = (
-        management.native.map_partitions(
-            lambda part: part[["accountid"]].drop_duplicates(), meta=management.native._meta[["accountid"]]
-        )
-        .compute()["accountid"]
-        .value_counts()
-    )
-    assert registered and (spanning > 1).any()
-    produced, _, _ = family_run("dask", staged)
-    for batch in (1, 2, 3):
-        for name in SLICE_TABLES:
-            assert ordered(produced[batch][name]).equals(ordered(expected[0][batch][name]))

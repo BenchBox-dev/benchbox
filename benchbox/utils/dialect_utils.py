@@ -60,7 +60,7 @@ def _eliminate_starrocks_qualify() -> None:
 
 def _prepare_starrocks_expression(expression):
     _eliminate_starrocks_qualify()
-    return apply_rewrite("date_column_integer_arithmetic", expression, "starrocks", suffix="_date")
+    return apply_rewrite("date_column_integer_arithmetic", expression, "starrocks", suffix="_date", copy=False)
 
 
 SCHEMA_DDL_SCOPE = "schema_ddl"
@@ -101,7 +101,7 @@ def _restore_rollup_row(expression, tgt: str):
     strategy = ROLLUP_EMPTY_INPUT_ROW_STRATEGIES.get(tgt)
     if strategy is None:
         return expression
-    return apply_rewrite("rollup_empty_input_row", expression, tgt, strategy=strategy)
+    return apply_rewrite("rollup_empty_input_row", expression, tgt, strategy=strategy, copy=False)
 
 
 NO_IDENTIFY_DIALECTS = frozenset(
@@ -651,10 +651,10 @@ def _adapt_expression_for_target(expression, tgt: str, date_columns: Iterable[st
     if tgt == "questdb":
         from benchbox.utils.questdb_subqueries import rewrite_subqueries
 
-        expression = rewrite_subqueries(expression.copy())
+        expression = rewrite_subqueries(expression)
 
     if tgt in QUALIFY_ELIMINATING_DIALECTS:
-        expression = apply_rewrite("hoist_qualify_outer_clauses", expression, tgt)
+        expression = apply_rewrite("hoist_qualify_outer_clauses", expression, tgt, copy=False)
     if tgt == "doris":
         _keep_full_outer_join("doris")
         for doris_rewrite, doris_args in (
@@ -662,14 +662,14 @@ def _adapt_expression_for_target(expression, tgt: str, date_columns: Iterable[st
             ("date_column_integer_arithmetic", {"suffix": "_date"}),
             ("rollup_empty_input_row", {}),
         ):
-            expression = apply_rewrite(doris_rewrite, expression, tgt, **doris_args)
+            expression = apply_rewrite(doris_rewrite, expression, tgt, copy=False, **doris_args)
     if tgt == "singlestore":
         _keep_full_outer_join("singlestore")
     expression = _restore_rollup_row(expression, tgt)
     if tgt == "sqlite":
-        expression = apply_rewrite("fold_between_literal_arithmetic", expression, tgt)
+        expression = apply_rewrite("fold_between_literal_arithmetic", expression, tgt, copy=False)
         if date_columns:
-            expression = apply_rewrite("mark_date_columns", expression, tgt, date_columns=date_columns)
+            expression = apply_rewrite("mark_date_columns", expression, tgt, date_columns=date_columns, copy=False)
     if tgt == "starrocks":
         expression = _prepare_starrocks_expression(expression)
     return expression
@@ -679,16 +679,19 @@ def _apply_presto_family_rewrites(expression, src: str, tgt: str, schema_columns
     if tgt not in PRESTO_FAMILY_DIALECTS:
         return expression
     if src in BACKSLASH_GROUP_REFERENCE_DIALECTS:
-        expression = apply_rewrite("backslash_group_references_to_dollar", expression, tgt)
+        expression = apply_rewrite("backslash_group_references_to_dollar", expression, tgt, copy=False)
     if schema_columns is None:
         return expression
-    expression = apply_rewrite("expand_group_by_aliases", expression, tgt, source_columns=schema_columns.tables)
+    expression = apply_rewrite(
+        "expand_group_by_aliases", expression, tgt, source_columns=schema_columns.tables, copy=False
+    )
     return apply_rewrite(
         "mark_date_columns",
         expression,
         tgt,
         date_columns=schema_columns.dates,
         timestamp_columns=schema_columns.timestamps,
+        copy=False,
     )
 
 
@@ -746,8 +749,8 @@ def translate_sql_query(
             if expression is None:
                 continue
             for rewrite_name, rewrite_args in rewrites or ():
-                rewrite_args = dict(rewrite_args)
-                expression = apply_rewrite(rewrite_name, expression, rewrite_args.pop("dialect", src), **rewrite_args)
+                rewrite_options = {"dialect": src, "copy": False, **rewrite_args}
+                expression = apply_rewrite(rewrite_name, expression, **rewrite_options)
             expression = _adapt_expression_for_target(expression, tgt, date_columns)
             expression = _apply_presto_family_rewrites(expression, src, tgt, schema_columns)
             statement_sql = _generate_sql(
@@ -958,9 +961,9 @@ def apply_rewrites(sql: str, dialect: str, rewrites: Sequence[tuple[str, dict]],
             raise ValueError("No SQL statement to rewrite")
         rewritten_statements = []
         for original in originals:
-            rewritten = original
+            rewritten = original.copy() if keep_unchanged and rewrites else original
             for name, args in rewrites:
-                rewritten = _rewrite_tree(name, rewritten, resolved, **args)
+                rewritten = _rewrite_tree(name, rewritten, resolved, **{"copy": False, **args})
             rewritten_statements.append(rewritten)
         if keep_unchanged and rewritten_statements == originals:
             result = sql
