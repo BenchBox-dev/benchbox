@@ -42,6 +42,47 @@ def test_q5_runs_up_to_the_index_limit_and_is_skipped_above_it(tmp_path, dimensi
         assert "at most 2,000 dimensions; the vectors have 2,001" in str(rows["Q5"])
 
 
+def test_q5_cli_floor_and_inherited_search_effort(tmp_path):
+    import psycopg
+
+    adapter = _adapter("benchbox_vector_search_effort")
+    tuning = _tuning_file(tmp_path, "pg", "platform_optimizations: {hnsw_settings: {ef_search: 10}}\n")
+    result, bundles = _run(
+        tmp_path,
+        "vector_search",
+        tuning,
+        platform="postgresql",
+        options=(
+            f"host={adapter.host}",
+            f"port={adapter.port}",
+            f"username={adapter.username}",
+            f"database={adapter.database}",
+        ),
+        env={"PGPASSWORD": adapter.password},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    [bundle] = bundles
+    assert bundle["benchmark"]["vector_search"]["recall_probes"] == 100
+    assert bundle["benchmark"]["query_revisions"]["Q5"] == "postgresql-pgvector-hnsw-ef_search-10"
+
+    with psycopg.connect(**adapter._get_connection_params()) as connection:
+        connection.execute("SET hnsw.ef_search = 200")
+        for settings in ({}, {"m": 16, "ef_construction": 64}):
+            with pgvector.pgvector_index(connection, HnswTuning(settings)):
+                current, default = connection.execute(
+                    "SELECT setting, boot_val FROM pg_settings WHERE name = 'hnsw.ef_search'"
+                ).fetchone()
+                assert current == default != "200"
+            assert connection.execute("SHOW hnsw.ef_search").fetchone() == ("200",)
+        with (
+            pytest.raises(psycopg.errors.DivisionByZero),
+            pgvector.pgvector_index(connection, HnswTuning({"ef_search": 128})),
+        ):
+            assert connection.execute("SHOW hnsw.ef_search").fetchone() == ("128",)
+            connection.execute("SELECT 1 / 0")
+        assert connection.execute("SHOW hnsw.ef_search").fetchone() == ("200",)
+
+
 def test_failed_index_setup_recovers_before_the_next_query(tmp_path):
     adapter = _adapter("benchbox_vector_setup_error")
     benchmark = VectorSearchBenchmark(0.01, output_dir=tmp_path, quiet=True)
