@@ -276,8 +276,14 @@ def test_verify_filters_both_streams_without_losing_step_results(tmp_path: Path,
     (bin_dir / "make").write_text(
         '#!/bin/sh\nprintf "%s\\n" "$TS_AUTHKEY" "$REVIEW_CLOUD_GATEWAY_TOKEN" "$TYPESAFE_API_KEY"\n'
         'echo "Authorization: Bearer fake-bearer-value" >&2\n'
+        'printf "access_token=%s %s\\n" "Bearer" "secondary-bearer-value" >&2\n'
+        'echo "password=$MULTIWORD_PASSWORD" >&2\n'
+        'printf "%s\\n" "$PGPASSWORD" "$JSON_CREDENTIALS" >&2\n'
+        'echo "connect postgres://demo:userinfo-value@127.0.0.1/db" >&2\n'
         'echo "[$SHORT_SECRET] token=$SHORT_SECRET" >&2\n'
         'echo "FAILED tests/test_demo.py::test_failure1[false-1]" >&2\n'
+        'echo "FAILED tests/test_demo.py::TestGetAccessToken::test_url[https://example.test/-false]" >&2\n'
+        'echo "child_umask=$(umask)" >&2\n'
         'echo "parallelism=false retries=1" >&2\n'
         'echo "1 failed, 2 passed" >&2\n'
         f"exit {status}\n",
@@ -289,22 +295,47 @@ def test_verify_filters_both_streams_without_losing_step_results(tmp_path: Path,
         BASE_REF=None,
         TS_AUTHKEY="z!9+",
         SHORT_SECRET="fail",
-        REQUIRE_AUTH="1",
+        REQUIRE_AUTH="false",
+        AUTH_KEY="1",
+        PGPASSWORD="database-value",
+        MULTIWORD_PASSWORD="fictional two-word passphrase",
+        JSON_CREDENTIALS='{"host":"https://example.test","key":"synthetic-json-private-value"}',
         TOKENIZERS_PARALLELISM="false",
         AUTH_RETRIES="1",
         REVIEW_CLOUD_GATEWAY_TOKEN="first-part\nsecond-part",
         TYPESAFE_API_KEY="fake.api+key",
     )
-    result = _run(VERIFY, "static", cwd=repo, env=env)
+    result = subprocess.run(
+        ["sh", "-c", 'umask 022; exec sh "$@"', "sh", str(VERIFY), "static"],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     assert result.returncode == int(status != 0)
     assert f"typecheck\t{status}\t" in result.stdout
     filtered = (log_dir / "typecheck.log").read_text(encoding="utf-8")
     assert "FAILED tests/test_demo.py::test_failure1[false-1]" in filtered
+    assert "FAILED tests/test_demo.py::TestGetAccessToken::test_url[https://example.test/-false]" in filtered
+    assert "child_umask=0022" in filtered
+    assert (log_dir / "typecheck.log").stat().st_mode & 0o777 == 0o600
     assert "parallelism=false retries=1" in filtered
     assert "1 failed, 2 passed" in filtered
     assert "[<redacted>] <redacted>" in filtered
     output = result.stdout + result.stderr + "".join(p.read_text(encoding="utf-8") for p in log_dir.iterdir())
-    for value in ("z!9+", "first-part", "second-part", "fake.api+key", "fake-bearer-value"):
+    for value in (
+        "z!9+",
+        "first-part",
+        "second-part",
+        "fake.api+key",
+        "fake-bearer-value",
+        "secondary-bearer-value",
+        "two-word passphrase",
+        "database-value",
+        "synthetic-json-private-value",
+        "userinfo-value",
+    ):
         assert value not in output
 
 
