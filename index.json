@@ -50052,12 +50052,17 @@
       "title": "Inventory dynamic query draws and freeze independent replay cases"
     },
     "native-harness-and-test-consolidation-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T04:49:25Z",
+        "generation": "f7636a4b75374e419bc7ae3cd1045c2f",
+        "renewals": 0,
+        "worker": "native-datagen-adopt"
+      },
       "needs": [
         "adopt-benchbox-datagen-0-4-11"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Remove duplicate datagen harness and test code, and measure sorted wide Parquet threads"
     },
     "native-layout-publication-reconciliation": {
