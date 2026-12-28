@@ -23,6 +23,14 @@
       "session": "b666214c8eae4093bcf4a67b18f70a3c",
       "source": "Owner release boundary choice dialog 2026-12-28 UTC; limited exception to release-v0-6-1-decision-20261220 decision 13.",
       "text": "Allow the approved multipart changes, including the CLI and Iceberg compatibility changes, to merge to develop as ready before the 0.6.1 cut. Do not make unfinished features release prerequisites or publish a release."
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "id": 3,
+      "kind": "question",
+      "recorded_at": "2026-12-28T13:00:08Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "text": "For TPC-DI, use the existing generator chunk ranges for large producers and assemble their fragments in order, or assign each producer and its output files to one worker to avoid the extra disk pass? Both preserve ordinary output and audit parity."
     }
   ],
   "description": "TPC-DI write_source_files lacks a selection API. After existing writer integration, extend the native source writer and bindings with deterministic ownership, selection and output statistics. Keep the ordinary API and output unchanged. Reuse the same source plan for whole and selected generation. Gate: selected work must be bounded to its assignments; no full generation and discard. Preserve existing contract cases.\n\nGuardrails: BenchBox-dev/benchbox-datagen only, use a dedicated linked worktree and the repository’s required checks, human identity, review and merge via PR. No publication of a wheel or release, no edits to goldens to mask differences, no repeated full generation per worker, cloud spend or installed-package modification. Record the merged commit and use it in the BenchBox integration item.",
@@ -62,6 +70,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e363d640ecf14d758247c29d64bf77d3",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T13:00:08Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "0f758f7cbdf44ae58686c97124da1961",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
