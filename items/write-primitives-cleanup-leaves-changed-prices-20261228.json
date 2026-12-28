@@ -5,6 +5,7 @@
     "The changelog says that earlier runs left changed prices and what to do about it.",
     "Pull request merged with required CI and hosted review."
   ],
+  "context": "Carried by #5506 (operations.yaml and test_price_update_cleanup.py). Verify that integrated head and merged tree rather than starting a second PR. Includes the computed inverse, restoration from orders for the conditional case, two executions on both engines and setup with an earlier catalog. Keep open for current-head CI and review.",
   "description": "## Problem\nWrite Primitives runs a cleanup after each update, and the staging table is only built once. For two updates the cleanup does not undo the write, on every platform. Measured on DuckDB at SF 0.01:\n- update_computed_column: order 1 goes from 172799.49 to 173051.74 after one run and 173304.36 after two (15 rows).\n- update_conditional_multi_column: order 39 goes from 326565.37 to 272137.81 and then 226781.51, and its priority changes (4 prices, 23 priorities).\nEach later run therefore starts from different data. Validation does not notice, because it only counts rows.\n\n## Outcome\nAfter write, validation and cleanup, the staging rows equal the originals, however often the operation runs.\n\n## Change\nCorrect the two cleanups in benchbox/core/write_primitives/catalog/operations.yaml. For the second one, restore the rows from orders with a pattern the catalog already uses.\n\n## Decision gates\n- If the second fix needs a new mechanism, ship the first alone and ask.\n\n## Verification rubric\nPass: write, validate and cleanup run twice through execute_operation on DuckDB and ClickHouse Local, and every price and priority equals the original. Fail: only the row count is compared.\n\n## Guardrails\n- No change to the measured write statements outside ClickHouse.\n- Failing test first, medium tier. No tolerance, skip or weaker check.",
   "sessions": [
     {
@@ -22,6 +23,14 @@
       "generation": "e2e7e9228f064608888ee8adca8f8e48",
       "op": "take",
       "op_id": "ccfdf433dbc241e2b454022122c48334",
+      "session_id": "c3f021f354154b7985e5568abd93dec7"
+    },
+    {
+      "actor": "native-datagen-write-cleanup",
+      "at": "2026-12-28T15:02:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "99c530afdd13458eb6ea8c3bf6311379",
       "session_id": "c3f021f354154b7985e5568abd93dec7"
     }
   ]
