@@ -49976,12 +49976,17 @@
       "title": "Name the failing qualification queries in the CLI failure summary instead of only 'qualification failed'"
     },
     "native-coffeeshop-iceberg-time-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T12:02:40Z",
+        "generation": "b3db94cc305c4941a68c970ceb923245",
+        "renewals": 0,
+        "worker": "parq-coffeeshop-time-20261228"
+      },
       "needs": [
         "native-manifest-builder-single-path-20261221"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Use typed CoffeeShop order_time in new Iceberg tables and preserve legacy reads"
     },
     "native-datagen-multipart-output-20261212": {

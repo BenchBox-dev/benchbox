@@ -53,6 +53,15 @@
       "op": "decide",
       "op_id": "1f542f85d18b4cda865a7a711a27d00e",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-coffeeshop-time-20261228",
+      "at": "2026-12-28T12:02:40Z",
+      "client": "omp-coding-agent",
+      "generation": "b3db94cc305c4941a68c970ceb923245",
+      "op": "take",
+      "op_id": "fe6b253597974f9c84ff57cd3406423f",
+      "session_id": "326c9e741dea4d489fab0e3d2289e553"
     }
   ]
 }
