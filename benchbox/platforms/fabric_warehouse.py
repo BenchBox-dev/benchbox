@@ -531,7 +531,7 @@ class FabricWarehouseAdapter(PlatformAdapter):
         return " or an empty schema. --force datagen is refused on Fabric Warehouse, so it cannot replace them."
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
-        return self.get_existing_tables(connection)
+        return [name.lower() for name in self.get_existing_tables(connection)]
 
     def get_existing_tables(self, connection: Any) -> list[str]:
         cursor = connection.cursor()

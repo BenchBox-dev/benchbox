@@ -222,7 +222,7 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
         rows = connection.sql(
             "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = CURRENT_SCHEMA()"
         ).collect()
-        return [row[0] for row in rows]
+        return [row[0].lower() for row in rows]
 
     def load_data(
         self,

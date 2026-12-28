@@ -234,3 +234,11 @@ def test_snowpark_direct_load_checks_the_given_directory_before_creating_anythin
         _snowpark(tmp_path).load_data(benchmark, session, data_dir)
 
     assert session.statements == []
+
+
+def test_table_listings_ignore_the_stored_case(tmp_path: Path) -> None:
+    database = _FabricDatabase({("dbo", "DimAccount"): []})
+    session = _SnowparkSession({"DimAccount": []})
+
+    assert _fabric(tmp_path, "dbo")._get_existing_tables(database) == ["dimaccount"]
+    assert _snowpark(tmp_path)._get_existing_tables(session) == ["dimaccount"]
