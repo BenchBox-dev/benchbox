@@ -97,6 +97,53 @@ def test_notuning_handle_existing_database_recreates_marker_db(tmp_path):
     assert not Path(db).exists()
 
 
+def test_interruption_in_populating_schema_loader_refuses_untuned_reuse(tmp_path, monkeypatch):
+    db = _db_path(tmp_path)
+    config = _column_tuned_config()
+    tuned = _tuned_adapter(db, config)
+    conn = tuned.create_connection()
+
+    def populate(connection):
+        connection.execute("CREATE TABLE orders AS SELECT 1 AS id")
+        connection.commit()
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(tuned, "_benchmark_schema_loader", lambda _: populate)
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            tuned._setup_fresh_database_phases(_fresh_benchmark(tmp_path), conn, config)
+    finally:
+        tuned.close_connection(conn)
+
+    result = _notuning_adapter(db)._validate_database_tunings(database_path=db)
+    assert any(REFUSAL in error for error in result.errors)
+
+
+@pytest.mark.parametrize("platform", ["sqlite", "spark"])
+def test_interruption_replacing_tuning_records_refuses_untuned_reuse(tmp_path, monkeypatch, platform):
+    db = _db_path(tmp_path)
+    config = _column_tuned_config()
+    tuned = _tuned_adapter(db, config)
+    conn = tuned.create_connection()
+    manager = TuningMetadataManager(tuned, connection=conn)
+
+    def interrupt(_records):
+        conn.commit()
+        raise KeyboardInterrupt
+
+    try:
+        assert manager.write_tuned_run_marker()
+        monkeypatch.setattr(manager, "_platform_key", lambda: platform)
+        monkeypatch.setattr(manager, "_batch_insert_records", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            manager.save_unified_tunings(config)
+    finally:
+        tuned.close_connection(conn)
+
+    result = _notuning_adapter(db)._validate_database_tunings(database_path=db)
+    assert any(REFUSAL in error for error in result.errors)
+
+
 def test_native_fresh_path_writes_marker_before_apply(tmp_path):
     db = _db_path(tmp_path)
     tuned = _tuned_adapter(db, _column_tuned_config())

@@ -1249,6 +1249,10 @@ class PlatformAdapter(
             with loading_from(checked_source):
                 return self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)
 
+        tuned = self.tuning_enabled and effective_tuning_config
+        if tuned and not self.ensure_tuned_run_marker(connection):
+            raise RuntimeError("Failed to write the tuned-run marker; refusing to create a tuned schema")
+
         quiet_console.print("Creating database schema...")
         benchmark_schema_stats = None
         if benchmark_schema_loader is not None:
@@ -1256,7 +1260,7 @@ class PlatformAdapter(
             benchmark_schema_stats = benchmark_schema_loader(connection)
             schema_time = elapsed_seconds(schema_start)
         else:
-            schema_records_ddl = bool(self.tuning_enabled and effective_tuning_config) and not any(
+            schema_records_ddl = bool(tuned) and not any(
                 callable(getattr(self, method_name, None))
                 for method_name in ("_record_tuned_sort_key_op", "_record_starrocks_tuning_to_ledger")
             )
@@ -1273,13 +1277,8 @@ class PlatformAdapter(
         schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, schema_time)
 
         tuning_metadata_saved = False
-        if self.tuning_enabled and effective_tuning_config:
+        if tuned:
             quiet_console.print("Applying unified tuning configuration...")
-            if not self.ensure_tuned_run_marker(connection):
-                raise RuntimeError(
-                    "Failed to write the tuned-run marker; refusing to apply tuning "
-                    "rather than leave a database with no notuning-reuse refusal evidence"
-                )
             apply_ledger = self._applied_tuning_ledger or AppliedTuningLedger()
             ledger_before_apply = apply_ledger.snapshot()
             self.apply_unified_tuning(effective_tuning_config, connection)

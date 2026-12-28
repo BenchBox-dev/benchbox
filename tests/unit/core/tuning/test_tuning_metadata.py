@@ -840,7 +840,7 @@ def test_save_tunings_builds_and_batches_records(monkeypatch):
 
     captured = {"records": None}
     monkeypatch.setattr(manager, "create_metadata_table", lambda: True)
-    monkeypatch.setattr(manager, "clear_tunings", lambda _bn=None: True)
+    monkeypatch.setattr(manager, "_table_exists_check", lambda: False)
     monkeypatch.setattr(manager, "_batch_insert_records", lambda records: captured.__setitem__("records", records))
 
     assert manager.save_tunings(tunings) is True

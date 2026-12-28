@@ -425,7 +425,9 @@ class TuningMetadataManager:
             return False
 
     def _build_tuned_run_records(self, settings: str, created_at: datetime) -> list["TuningMetadata"]:
-        marks = [(self._TUNING_TYPE_RUN_KIND, "run_kind", self._TUNED_RUN_VALUE)]
+        marks = []
+        if settings == self._TUNED_RUN_VALUE or not self.has_tuned_run_marker():
+            marks.append((self._TUNING_TYPE_RUN_KIND, "run_kind", self._TUNED_RUN_VALUE))
         marks.extend((self._TUNING_TYPE_TUNED_TABLE, table, settings) for table in sorted(self._benchmark_tables()))
         return [
             TuningMetadata(
@@ -813,7 +815,7 @@ class TuningMetadataManager:
                 return False
 
             self._name_tables_tuned_by_an_earlier_version()
-            self.clear_tunings(benchmark_tunings.benchmark_name)
+            self._clear_tunings(preserve_run=True)
 
             config_hash = benchmark_tunings.get_configuration_hash()
             platform = self._platform_key()
@@ -1155,11 +1157,22 @@ class TuningMetadataManager:
                 )
 
     def clear_tunings(self, benchmark_name: Optional[str] = None) -> bool:
+        return self._clear_tunings(preserve_run=False)
+
+    def _clear_tunings(self, *, preserve_run: bool) -> bool:
         try:
             if not self._table_exists_check():
                 return True
 
             delete_sql = f"DELETE FROM {self._metadata_table_name} WHERE table_name <> '{self._REFRESH_STATE_TABLE}'"
+            if preserve_run:
+                if self._platform_key() in _TRUNCATE_ONLY_PLATFORMS:
+                    return True
+                delete_sql += (
+                    f" AND tuning_type <> '{self._TUNING_TYPE_RUN_KIND}'"
+                    f" AND NOT (tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}'"
+                    f" AND configuration_hash = '{self._TUNED_RUN_VALUE}')"
+                )
             if tables := self._benchmark_tables():
                 names = ", ".join(self._format_literal(table) for table in sorted(tables))
                 delete_sql += (
