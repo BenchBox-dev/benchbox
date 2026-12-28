@@ -176,6 +176,22 @@ def _fake_inventory_runner(calls: list[tuple[str, ...]], *, duplicate_uat_image:
     return fake_runner
 
 
+@pytest.mark.parametrize("kind", ["volume", "network", "image"])
+@pytest.mark.parametrize("response", ["", "{}", "[]"])
+def test_incomplete_inspection_stops_before_removal(kind, response):
+    calls = []
+    inventory = _fake_inventory_runner(calls)
+
+    def run(argv):
+        if argv[1:3] == [kind, "inspect"]:
+            return docker_assets.DockerCommandResult(tuple(argv), 0, response, "")
+        return inventory(argv)
+
+    with pytest.raises(docker_cleanup.DockerCleanupError, match=f"Docker {kind} inspect"):
+        docker_cleanup.recover_abandoned_uat_docker_usage(apply=True, runner=run)
+    assert not any("rm" in command for command in calls)
+
+
 def test_recovery_report_identifies_uat_owned_and_alerts_non_uat_resources():
     calls: list[tuple[str, ...]] = []
     report = docker_cleanup.recover_abandoned_uat_docker_usage(
