@@ -1,5 +1,9 @@
 {
-  "blocked_reason": "Owner decision: select incident inventory, write authority, recurrence and recovery handling, and frequency for automated ownership.",
+  "acceptance": [
+    "Exercise pagination, duplicate and concurrent invocation, reopening, mixed labels, unknowns, spoofing, transient/partial reads, permission failures, claimed and blocked tasks and linked existing work. Demonstrate no duplicates or overwritten owners.",
+    "Verify real MCP create/read/update/claim/finish on isolated test store. Only unclaimed routine episodes with proven trusted recovery may finish automatically; never close review, unresolved, disputed, deferred, stale or contradictory cases. Prove safe failure and resumption.",
+    "Verify scheduled six-hour and manual trusted entry points, least permissions, fixed branches and pinned runtime. Test report-only and live inventory with idempotent reconciliation; report overdue first responses. Merge reviewed PR, verify latest open issue coverage and no unauthorized writes."
+  ],
   "context": "Owner decision: select incident inventory, write authority, recurrence and recovery handling, and frequency for automated ownership.",
   "decisions": [
     {
@@ -12,7 +16,7 @@
       "text": "all-actionable; scheduled-mcp; joe-24h; auto-close-unclaimed; warn. All actionable BenchBox GitHub Actions issues, including soundness gaps. Exclude standing reports, user submissions and PRs. Flag unknown bot formats for triage rather than trusting arbitrary issue text. Use a dedicated trusted scheduled job every 6 hours, with a manual reconciliation option. Allow issues:write for assignment and contents:write for the pinned tracker MCP on todo-state only. No new secrets, auto-fix PRs, or auto-merges. Extend D4 to all in-scope incidents. First response within 24 hours, including weekends. Automatically close only unclaimed routine incidents on verified recovery from the trusted producer. Never auto-close review gaps or claimed tasks. List open gaps and mark overdue ones in release readiness. Keep existing blockers unchanged; assess verified defects separately."
     }
   ],
-  "description": "Owner decision: select incident inventory, write authority, recurrence and recovery handling, and frequency for automated ownership.",
+  "description": "Use the pinned tractable MCP with the fixed BenchBox store and a dedicated worker. Trust only scheduled or manual execution on develop, no issue-provided commands or raw issue text, no new secrets. Reuse existing incident tasks/claims and preserve assignees, default joeharris76. Distinguish actionable bot incidents, standing reports, PRs, user issues and unknown bot formats. New issue or reopened terminal task must have one active episode with evidence and lineage. No direct state writes, cross-store access, ticket churn or auto-merges.",
   "sessions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -36,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b738a9ec62b2404ebb4af92dccfa8fc8",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T17:59:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "50ac68b5a2624b1c84413280eb713049",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]

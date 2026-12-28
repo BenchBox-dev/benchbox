@@ -61824,8 +61824,8 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
-      "title": "Reconcile actionable automated GitHub incidents to one owned tracker task each"
+      "status": "open",
+      "title": "Reconcile automated incidents to owned, deduplicated tracker tasks every six hours"
     },
     "scheduled-run-confirmation-20261026": {
       "claim": null,
