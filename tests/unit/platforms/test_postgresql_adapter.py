@@ -887,7 +887,6 @@ class TestPostgreSQLCreateDatabase:
 
 
 class TestPostgreSQLCreateSchema:
-    @pytest.mark.medium
     def test_direct_schema_commits_marker_with_the_tables(self, postgres_stubs, tmp_path, monkeypatch):
         adapter = PostgreSQLAdapter()
         path = tmp_path / "schema.sqlite"

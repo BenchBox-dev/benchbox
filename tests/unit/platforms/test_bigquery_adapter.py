@@ -735,7 +735,6 @@ class TestBigQueryAdapter:
 
         mock_client.query.assert_called_once()
 
-    @pytest.mark.medium
     @patch("benchbox.platforms.bigquery.bigquery")
     def test_execute_query_preserves_exclusive_create(self, mock_bigquery, dependencies_available):
         client = Mock()
