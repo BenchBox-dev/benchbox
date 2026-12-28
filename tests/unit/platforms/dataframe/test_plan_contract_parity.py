@@ -146,7 +146,7 @@ def test_unparsed_polars_plan_stays_raw_text_without_fabricated_dag_and_with_tex
 
 
 @pytest.mark.parametrize("platform", ["Pandas", "Dask", "cuDF"])
-def test_eager_engines_report_unsupported_without_a_plan(platform):
+def test_unsupported_engines_report_capture_capability_without_claiming_eagerness(platform):
     assert plan_capture_support(platform) is PlanCaptureSupport.UNSUPPORTED
     assert capture_query_plan(_EagerFrame(), platform) is None
 
@@ -155,10 +155,11 @@ def test_eager_engines_report_unsupported_without_a_plan(platform):
 
     row = result.query_results[0]
     assert row.get("query_plan") is None
-    assert "no query plan to capture" in row["plan_capture_error"]
+    assert "does not support plan capture" in row["plan_capture_error"]
+    assert "eager" not in row["plan_capture_error"]
     assert result.query_plans_captured == 0
     assert result.plan_capture_failures == 1
-    assert "no query plan to capture" in result.plan_capture_errors[0]["error"]
+    assert result.plan_capture_errors[0]["reason"] == "unsupported"
 
 
 def test_strict_capture_rejects_unsupported_engine():

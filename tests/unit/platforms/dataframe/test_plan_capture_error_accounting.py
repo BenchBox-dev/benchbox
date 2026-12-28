@@ -31,9 +31,12 @@ class _Frame:
         if self.fail_calls is None or self.calls in self.fail_calls:
             raise RuntimeError("explain exploded")
 
-    def explain(self, optimized: bool = True, extended: bool = False) -> str:
+    def explain(self, optimized: bool = True, extended: bool = False) -> str | None:
         self._maybe_fail()
-        return "plan text"
+        if extended:
+            print("== Physical Plan ==\nRange (0, 1, step=1, splits=1)")
+            return None
+        return 'DF ["a"]; PROJECT */1 COLUMNS'
 
     def collect(self) -> dict[str, int]:
         return {"rows": 1}
@@ -43,7 +46,7 @@ class _Frame:
         return self
 
     def display_indent(self) -> str:
-        return "plan text"
+        return "DataSourceExec: table=t"
 
 
 class _Adapter(ExpressionFamilyAdapter[dict, Any, str]):
@@ -193,6 +196,26 @@ def test_helper_failure_is_counted_and_persisted(platform, tmp_path):
     assert payload["capture_failures"] == 1
     assert payload["errors"][0]["query_id"] == "Q1"
     assert payload["errors"][0]["error"] == "explain exploded"
+
+
+@pytest.mark.parametrize("platform", ["PySpark", "DataFusion", "Polars"])
+def test_empty_or_error_output_is_not_a_successful_capture(platform):
+    class BrokenFrame(_Frame):
+        def explain(self, optimized=True, extended=False):
+            if extended:
+                print("== Physical Plan ==\nError occurred during query planning: missing relation")
+            return ""
+
+        def display_indent(self):
+            return "DataFusion error: missing table"
+
+    result = _run(_Adapter(platform), lambda: BrokenFrame(fail_calls=set()))
+    assert result.query_plans_captured == 0
+    assert result.plan_capture_failures == 1
+    assert result.plan_capture_errors[0]["reason"] == "parse_error"
+    assert not result.query_results[0].get("query_plan")
+    with pytest.raises(PlanCaptureError, match="parse_error"):
+        _run(_Adapter(platform), lambda: BrokenFrame(fail_calls=set()), strict=True)
 
 
 def test_partial_failure_across_iterations_is_not_masked():

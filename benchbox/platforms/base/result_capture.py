@@ -894,7 +894,7 @@ class ResultCaptureMixin:
         return any(normalize_query_id(selected) == wanted for selected in self.plan_query_filter)
 
     def _plan_capture_in_scope(self) -> bool:
-        return plan_capture_in_scope(
+        return not statements_are_unmeasured() and plan_capture_in_scope(
             getattr(self, "plan_capture_scope", None), getattr(self, "_plan_capture_phase", None)
         )
 
@@ -907,8 +907,6 @@ class ResultCaptureMixin:
         query_id: str,
     ) -> None:
         if not getattr(self, "capture_plans", False) or result.get("status") != "SUCCESS":
-            return
-        if statements_are_unmeasured():
             return
         if not self._plan_capture_in_scope():
             return

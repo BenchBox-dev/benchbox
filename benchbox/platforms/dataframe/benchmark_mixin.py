@@ -708,6 +708,14 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     existing_errors=list(getattr(self, "plan_capture_errors", [])) or None,
                     scope=self.plan_capture_scope,
                 )
+                if self.strict_plan_capture and capture_errors:
+                    failure = capture_errors[0]
+                    raise PlanCaptureError(
+                        reason=failure.get("reason", "not_captured"),
+                        platform=self.platform_name,
+                        query_id=failure["query_id"],
+                        details=failure.get("error"),
+                    )
                 builder.add_plan_capture_stats(
                     plans_captured=plans_captured,
                     capture_failures=capture_failures,
@@ -1191,6 +1199,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     run_plan = second_run_plan(plan, benchmark_instance, benchmark_config) if plan is not None else None
                 if phases.power:
                     power_refresh = PowerRefresh(run_plan) if run_plan is not None else None
+                    errors_before = len(getattr(self, "plan_capture_errors", ()))
                     with self._plan_capture_phase_scope("power"):
                         power_rows = self._execute_queries_phase(
                             ctx=ctx,
@@ -1204,6 +1213,8 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                         builder.set_phase_status("power_test", "COMPLETED")
                         _record_power_stop(builder)
                     else:
+                        for error in self.plan_capture_errors[errors_before:]:
+                            error["run"] = run
                         for row in power_rows:
                             row["run"] = run
                     if run_plan is not None:
@@ -1621,19 +1632,24 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                         raw_result, profile = profiled_runner(ctx, query)
                     raw_result = dict(raw_result)
                     if profile.query_plan is not None:
-                        structured_plan = self._structure_dataframe_plan(profile.query_plan, str(query.query_id))
-                        raw_result["query_plan"] = structured_plan
-                        self._apply_plan_fingerprints(raw_result, structured_plan)
+                        self._attach_dataframe_plan(raw_result, profile.query_plan, str(query.query_id))
                     if profile.plan_capture_time_ms:
                         raw_result["plan_capture_time_ms"] = profile.plan_capture_time_ms
                     if (
                         plan_capture_support(self.platform_name) is PlanCaptureSupport.UNSUPPORTED
                         and str(raw_result.get("status", "")).upper() == "SUCCESS"
                     ):
-                        self._report_unsupported_plan_capture(raw_result, str(query.query_id))
+                        self._report_plan_failure(
+                            raw_result,
+                            str(query.query_id),
+                            "unsupported",
+                            f"BenchBox does not support plan capture for {self.platform_name}",
+                        )
                     for record in getattr(self, "plan_capture_errors", [])[errors_before:]:
                         record.setdefault("stream_id", stream_id)
                         record.setdefault("iteration", iteration)
+                        record.setdefault("test_type", "power")
+                        record.setdefault("run", 1)
                 else:
                     raw_result = self.execute_query(ctx, query)
                     raw_result = dict(raw_result)
@@ -1669,22 +1685,29 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         if getattr(self, "normalize_plan_literals", False):
             row["plan_fingerprint_normalized"] = plan.normalized_fingerprint
 
-    def _report_unsupported_plan_capture(self, row: dict[str, Any], query_id: str) -> None:
-        message = f"{self.platform_name} is an eager DataFrame engine with no query plan to capture"
-        row["plan_capture_error"] = message
-        self._record_dataframe_plan_capture_failure(query_id, message)
-        if getattr(self, "strict_plan_capture", False):
-            raise PlanCaptureError(
-                reason="unsupported",
-                platform=self.platform_name,
-                query_id=query_id,
-                details=message,
-            )
+    def _attach_dataframe_plan(self, row: dict[str, Any], plan: Any, query_id: str) -> None:
+        structured = self._structure_dataframe_plan(plan, query_id)
+        if not isinstance(structured, QueryPlanDAG) and (
+            plan_capture_support(self.platform_name) is PlanCaptureSupport.DAG
+            or not (getattr(structured, "plan_text", None) or "").strip()
+        ):
+            self._report_plan_failure(row, query_id, "parse_error", "No usable plan returned by the engine")
+            return
+        row["query_plan"] = structured
+        self._apply_plan_fingerprints(row, structured)
 
-    def _record_dataframe_plan_capture_failure(self, query_id: str, message: str) -> None:
+    def _report_plan_failure(self, row: dict[str, Any], query_id: str, reason: str, message: str) -> None:
+        row["plan_capture_error"] = message
+        self._record_dataframe_plan_capture_failure(query_id, message, reason=reason)
+        if getattr(self, "strict_plan_capture", False):
+            raise PlanCaptureError(reason=reason, platform=self.platform_name, query_id=query_id, details=message)
+
+    def _record_dataframe_plan_capture_failure(
+        self, query_id: str, message: str, *, reason: str = "explain_failed"
+    ) -> None:
         if not hasattr(self, "plan_capture_errors"):
             self.plan_capture_errors: list[dict[str, Any]] = []
-        self.plan_capture_errors.append({"query_id": query_id, "error": message})
+        self.plan_capture_errors.append({"query_id": query_id, "error": message, "reason": reason})
 
         if not getattr(self, "_plan_capture_warning_emitted", False):
             self._plan_capture_warning_emitted = True

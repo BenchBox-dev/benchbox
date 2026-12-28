@@ -242,7 +242,17 @@ def test_companion_from_another_run_is_refused(tmp_path: Path, companion_run_id:
 
 
 def test_failure_only_companion_survives_save_load_save(tmp_path: Path) -> None:
-    errors = [{"query_id": "1", "error": "EXPLAIN failed", "reason": "timeout", "stream_id": 0, "iteration": 2}]
+    errors = [
+        {
+            "query_id": "1",
+            "error": "EXPLAIN failed",
+            "reason": "timeout",
+            "stream_id": 0,
+            "iteration": 2,
+            "test_type": "power",
+            "run": 2,
+        }
+    ]
     path = _save(tmp_path, [_row(10.0, 1)], plan_capture_errors=errors, plan_capture_failures=1)
     saved = json.loads(_companion(path).read_text(encoding="utf-8"))
 

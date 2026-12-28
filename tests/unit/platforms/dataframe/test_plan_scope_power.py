@@ -143,6 +143,10 @@ def test_real_throughput_streams_never_capture_and_power_is_in_scope(
     assert in_scope == [scope == "all"] * 44
     assert not profiled
     assert not any("query_plan" in row for row in throughput_rows)
+    if scope == "all":
+        assert all(row["plan_capture_reason"] == "unsupported" for row in throughput_rows)
+    else:
+        assert all("plan_capture_reason" not in row for row in throughput_rows)
     assert power_scope == [True]
     assert adapter._plan_capture_phase is None
 
@@ -183,6 +187,23 @@ def test_run_scope_reaches_the_adapter_and_the_stats(
     assert adapter.plan_capture_scope == scope
     assert recorded["scope"] == scope
     assert result.plan_capture_failures == (1 if scope == "power" else 2)
+
+
+def test_strict_capture_cannot_succeed_on_an_unprofiled_measurement():
+    from benchbox.core.errors import PlanCaptureError
+
+    adapter = PolarsDataFrameAdapter()
+    adapter._execute_query_phases = lambda **kwargs: [
+        {"query_id": "1", "status": "SUCCESS", "test_type": "throughput", "run_type": "measurement"}
+    ]
+    config = _config("all", name="dummy").model_copy(update={"strict_plan_capture": True})
+    with pytest.raises(PlanCaptureError, match="not_captured"):
+        adapter.run_benchmark(
+            SimpleNamespace(),
+            benchmark_config=config,
+            phases=DataFramePhases(load=False, execute=True),
+            options=DataFrameRunOptions(prefer_parquet=False),
+        )
 
 
 def test_benchmark_config_defaults_to_every_phase() -> None:

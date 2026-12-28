@@ -4,10 +4,12 @@ from collections.abc import Iterable
 from typing import Any
 
 from benchbox.core.results.loader import iter_query_results
+from benchbox.core.results.plans_companion import plan_error_matches
 from benchbox.core.results.query_normalizer import normalize_query_id
 
 _FAILURE_MESSAGES = {
     "not_supported": "query plan capture is not supported on this platform",
+    "unsupported": "query plan capture is not supported on this platform",
     "not_selected": "not selected by the plan_queries filter; add the query to it and rerun",
     "not_captured": "plan capture was not attempted for this execution",
     "explain_failed": "the engine refused or failed the plan request; check the run log",
@@ -18,38 +20,30 @@ _FAILURE_MESSAGES = {
 }
 _UNKNOWN_FAILURE = "capture_failed"
 _UNKNOWN_FAILURE_MESSAGE = "plan capture failed; check the run log"
-_SCOPE_KEYS = ("stream_id", "iteration", "test_type")
+_SCOPE_KEYS = ("stream_id", "iteration", "test_type", "run")
 _VERSION_DETAIL_PREFIX = "Plans are not comparable: fingerprint version "
 VERSION_CAUSE = "plans come from different BenchBox versions"
 
 
-def _same_execution(record: dict[str, Any], row: dict[str, Any]) -> bool:
-    stream = row.get("stream_id", row.get("stream")) or 0
-    iteration = row.get("iteration", row.get("iter"))
-    test_type = row.get("test_type")
-    if record.get("stream_id") is not None and str(record["stream_id"]) != str(stream):
-        return False
-    if record.get("iteration") is not None and iteration is not None and str(record["iteration"]) != str(iteration):
-        return False
-    if record.get("test_type") and test_type and str(record["test_type"]).lower() != str(test_type).lower():
-        return False
-    return record.get("run") is None or str(record["run"]) == str(row.get("run") or 1)
-
-
 def plan_failures(errors: Iterable[dict[str, Any]], query_id: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     target = normalize_query_id(query_id)
-    measured = [row for row in rows if row.get("run_type") != "warmup"]
     failures: list[dict[str, Any]] = []
     for record in errors:
         if normalize_query_id(record.get("query_id", "")) != target:
             continue
-        if not any(_same_execution(record, row) for row in measured):
+        if not any(plan_error_matches(record, row) for row in rows):
             continue
         code = record.get("reason")
-        if code not in _FAILURE_MESSAGES:
+        if not isinstance(code, str) or code not in _FAILURE_MESSAGES:
             code = _UNKNOWN_FAILURE
         failure = {"reason": code, "message": _FAILURE_MESSAGES.get(code, _UNKNOWN_FAILURE_MESSAGE)}
-        failure.update({key: record[key] for key in _SCOPE_KEYS if record.get(key) is not None})
+        for key in _SCOPE_KEYS:
+            value = record.get(key)
+            if key == "test_type":
+                if value in ("power", "throughput", "maintenance"):
+                    failure[key] = value
+            elif str(value).isascii() and str(value).isdecimal():
+                failure[key] = value
         if failure not in failures:
             failures.append(failure)
     return failures
