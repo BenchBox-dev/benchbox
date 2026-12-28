@@ -16,6 +16,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "owner, choice dialog 2026-12-27",
       "text": "Round gate: before each randomized round, normal memory pressure, >= 8 GiB available, 5-minute load < 2.0, held 5 minutes, sampled every 15 s. Per invocation: one pressure and memory check, recorded; failures excluded from qualification, never retried. Study-only; global limits unchanged."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T03:18:25Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "owner, choice dialog 2026-12-27",
+      "text": "Mid-matrix loss of quiet ends the experiment: keep the root, start fresh next window; never resume across windows. TPC-DS: one attempt with a 2400 s deadline, never retried."
     }
   ],
   "description": "Branch feat/polars-22-fresh-quiet-study (worktree BenchBox.wt-feat-polars-22-fresh-quiet-study). Versions the study driver as scripts/run_polars_22_study.sh and extends scripts/run_version_matrix.py, scripts/analyze_version_matrix.py and scripts/version_matrix_specs.py so a measurement is a fresh experiment on a quiet host with every stop recorded, and so version comparisons stay within one engine.\n\n## Decision gates\n- Owner decisions 2026-12-27 on pvm-current-22-qualify-and-measure govern thresholds, revision and interruption handling. Any change to them needs a new owner decision.\n- Standard close-out: cloud or local preflight, local review clear of Critical/High, hosted SHIP, required CI, merged. If findings do not fall after two review rounds, stop and report to the owner instead of growing the change.\n\n## Guardrails\n- Study thresholds live only in the polars-22 spec; do not change benchbox/utils/resource_limits.py defaults or the heavy-work lock.\n- December replay digests (tests/unit/scripts/test_december_polars_replay.py) must stay unchanged; the polars study spec snapshot must not change.\n- No multipart, Decimal, publication-architecture or Explorer changes in this item.",
@@ -37,6 +46,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "23a27734fa494088a624662f253d5dc8",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-28T03:18:25Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "c6c9db5262c2482f9c459ee1a620f0c9",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
