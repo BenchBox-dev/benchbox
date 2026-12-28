@@ -65002,7 +65002,7 @@
         "sqlglot-decorrelation-small-mixed-keys-20261228"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Bound four-filter SQL growth without changing evaluation domains or engine support"
     },
     "sqlglot-decorrelation-nontermination-20261224": {

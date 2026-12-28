@@ -4,6 +4,7 @@
     "Run original versus candidate on DuckDB with optimizer both ways for implicit conversions in each direction and rejected rows, overflow, different sources and comparison predicates. Verify DataFusion <= and JOIN ON execution, not just SQL shape. No regressions in rows, exceptions or engine support.",
     "Keep the fixed-seed, admitted TPC-DI, attempt-count, engine and translation comparison gates. Do not relax thresholds, suppress errors or accept digest changes. Report measurements and secure owner approval before any additional release."
   ],
+  "blocked_reason": "Owner hold on sibling-filter decorrelation and growth until explicit resumption. Not in .11. Preserve current gates and reproducers.",
   "context": "Moved out of .10 by owner choice 2026-12-28. SELECT o.k FROM o WHERE o.f = 1 AND repeated o.vN < (SELECT MAX(t.v) FROM t WHERE t.k = o.k AND t.f = N). The proportional trial matched all 5,000 seeds and 3,274 comparator outcomes, but forcing the compact fallback exposed 27 conversion or overflow regressions among 4,623 small randomized cases. Do not claim those occurred on four filters: the forced trial used three.\n\nRetain the current growth and attempt limits until both semantic dependencies are proven. The 27 new errors among 4,623 probes were with three siblings and the forced compact strategy, not four-sibling measurements. Only then compare bounded attempts and SQL size against 3/4/5/8 siblings.",
   "decisions": [
     {
@@ -43,6 +44,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "9f2e6985109843ce90c46932980a95d6",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-28T15:25:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "598dcffd8a71469fa7219553470e8349",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
