@@ -8,14 +8,18 @@ import hashlib
 import io
 import json
 import logging
+import lzma
 import os
 import tempfile
 import time
+import zlib
 from collections.abc import Iterator, Mapping
 from copy import copy
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
+
+import zstandard as zstd
 
 from benchbox.core.data_fetch.locking import interprocess_lock
 from benchbox.core.tpch.generator import TPCHDataGenerator
@@ -29,6 +33,7 @@ from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     PARQUET_SOURCE_FIELDS,
+    REPLACED_FILES_FILENAME,
     DataGenerationManifest,
     ManifestTableEntry,
     file_sha256,
@@ -208,10 +213,18 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
         self.tpch_generator = TPCHDataGenerator(**tpch_kwargs, **kwargs)
 
-        self.files_dir = self.output_dir / self._auxiliary_dir
+        self._files_dir: PathLike | None = None
         self.staging_data: dict[str, Path] = {}
         self._orders_stamp: tuple | None = None
         self._orders_digest = ""
+
+    @property
+    def files_dir(self) -> PathLike:
+        return self._files_dir if self._files_dir is not None else self.output_dir / self._auxiliary_dir
+
+    @files_dir.setter
+    def files_dir(self, directory: PathLike) -> None:
+        self._files_dir = directory
 
     @property
     def source_dir(self) -> PathLike:
@@ -363,6 +376,8 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                     escaped_spill = spill_dir.replace("'", "''")
                     conn.execute(f"SET temp_directory = '{escaped_spill}'")
                     yield conn.sql(query).to_arrow_reader(batch_size=65_536)
+                except duckdb.Error as exc:
+                    raise ValueError(f"Could not read {source_table} Parquet inputs: {exc}") from exc
                 finally:
                     conn.close()
             return
@@ -466,8 +481,6 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
     def _open_tbl_binary(self, file_path: Path):
         compression = detect_compression(file_path)
         if compression == "zstd":
-            import zstandard as zstd
-
             with open(file_path, "rb") as raw, zstd.ZstdDecompressor().stream_reader(raw) as reader:
                 yield io.BufferedReader(reader)
         elif compression == "gzip":
@@ -477,8 +490,6 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             with bz2.open(file_path, "rb") as stream:
                 yield stream
         elif compression == "xz":
-            import lzma
-
             with lzma.open(file_path, "rb") as stream:
                 yield stream
         else:
@@ -797,6 +808,19 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         incoming = pending.get("files", {})
         previous = pending.get("previous")
         prior = previous if isinstance(previous, dict) and incoming != complete else {}
+        record = self.files_dir / REPLACED_FILES_FILENAME
+        if record.is_symlink():
+            raise ValueError(f"Refusing to replace {record}")
+        if record.exists():
+            journal = json.loads(record.read_bytes())
+            if not (incoming or complete) or not isinstance(journal, dict) or not journal:
+                raise ValueError(f"Refusing to replace {record}")
+            for table, files in journal.items():
+                if not isinstance(files, list) or not files:
+                    raise ValueError(f"Refusing to replace {record}")
+                for name in files:
+                    if not isinstance(name, str) or name not in _BULK_FILENAMES or table != name.split(".", 1)[0]:
+                        raise ValueError(f"Refusing to replace {record}")
         published = owned_table_paths(self.files_dir, None) if incoming and incoming != complete else {}
         moved = {name for names in published.values() for name in names}
         for name in _BULK_FILENAMES:
@@ -818,7 +842,18 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                     self.generate_bulk_load_files()
             finally:
                 self._release_bulk_load_lock()
-        except (ValueError, OSError, RuntimeError, ArithmeticError, csv.Error, ImportError) as exc:
+        except (
+            ValueError,
+            OSError,
+            RuntimeError,
+            ArithmeticError,
+            csv.Error,
+            ImportError,
+            EOFError,
+            zlib.error,
+            lzma.LZMAError,
+            zstd.ZstdError,
+        ) as exc:
             self.logger.warning("Bulk load files unavailable: %s", exc)
 
     def _orders_input(self) -> tuple[tuple[str, list[Path]], str]:
@@ -1007,33 +1042,8 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             if len(rows) >= limit:
                 break
 
-            compression = detect_compression(file_path)
-            if compression == "zstd":
-                try:
-                    import zstandard as zstd
-
-                    with open(file_path, "rb") as f_in:
-                        dctx = zstd.ZstdDecompressor()
-                        with dctx.stream_reader(f_in) as reader:
-                            text_stream = io.TextIOWrapper(reader, encoding="utf-8")
-                            rows.extend(self._parse_tbl_stream(text_stream, limit - len(rows)))
-                except ImportError:
-                    self.log_verbose(f"zstandard not available, skipping {file_path}")
-                    continue
-            elif compression == "gzip":
-                with gzip.open(file_path, "rt", encoding="utf-8") as f:
-                    rows.extend(self._parse_tbl_stream(f, limit - len(rows)))
-            elif compression == "bzip2":
-                with bz2.open(file_path, "rt", encoding="utf-8") as f:
-                    rows.extend(self._parse_tbl_stream(f, limit - len(rows)))
-            elif compression == "xz":
-                import lzma
-
-                with lzma.open(file_path, "rt", encoding="utf-8") as f:
-                    rows.extend(self._parse_tbl_stream(f, limit - len(rows)))
-            else:
-                with open(file_path, encoding="utf-8") as f:
-                    rows.extend(self._parse_tbl_stream(f, limit - len(rows)))
+            with self._open_tbl_binary(file_path) as source, io.TextIOWrapper(source, encoding="utf-8") as stream:
+                rows.extend(self._parse_tbl_stream(stream, limit - len(rows)))
 
         return rows
 
@@ -1117,16 +1127,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             with open(source_path, "rb") as f_in, gzip.open(output_path, "wb") as f_out:
                 f_out.writelines(f_in)
         elif compression == "zstd":
-            try:
-                import zstandard as zstd
-
-                output_path = source_path.with_suffix(source_path.suffix + ".zst")
-                with open(source_path, "rb") as f_in, open(output_path, "wb") as f_out:
-                    compressor = zstd.ZstdCompressor()
-                    compressor.copy_stream(f_in, f_out)
-            except ImportError:
-                self.log_verbose("zstandard not available, skipping zstd compression")
-                return source_path
+            output_path = source_path.with_suffix(source_path.suffix + ".zst")
+            with open(source_path, "rb") as f_in, open(output_path, "wb") as f_out:
+                zstd.ZstdCompressor().copy_stream(f_in, f_out)
         elif compression == "bzip2":
             output_path = source_path.with_suffix(source_path.suffix + ".bz2")
             with open(source_path, "rb") as f_in, bz2.open(output_path, "wb") as f_out:

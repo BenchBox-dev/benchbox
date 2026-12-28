@@ -289,6 +289,7 @@ class TestScaleFactorValidation:
             assert metadata["scale_factor"] == 0.01
             payloads = {path.name for path in metadata_file.parent.iterdir()} - {
                 metadata_file.name,
+                ".bulk_load_pending.json",
                 REPLACED_FILES_FILENAME,
             }
             assert "csv_small_1k.csv" in payloads

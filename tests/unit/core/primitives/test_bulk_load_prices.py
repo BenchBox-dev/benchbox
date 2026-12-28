@@ -189,6 +189,104 @@ def test_retry_after_first_bulk_file_is_published(tmp_path: Path, monkeypatch: p
     assert gen.check_bulk_load_files_exist()
 
 
+def test_recover_first_bulk_move_before_the_replacement_journal_is_written(tmp_path: Path):
+    import subprocess
+    import sys
+
+    gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    (tmp_path / "orders.tbl").write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n")
+    child = """
+import os, sys
+from benchbox.core.write_primitives.generator import WritePrimitivesDataGenerator
+from benchbox.utils import organized_publication
+
+move = organized_publication._place_staged_file
+def interrupt(source, target):
+    move(source, target)
+    os._exit(9)
+
+organized_publication._place_staged_file = interrupt
+WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=sys.argv[1], quiet=True).generate_bulk_load_files()
+"""
+    result = subprocess.run([sys.executable, "-c", child, str(tmp_path)], timeout=60, check=False)
+    assert result.returncode == 9
+    assert (gen.files_dir / "csv_custom_dates.csv").is_file()
+    assert not (gen.files_dir / "_datagen_replaced_files.json").exists()
+    gen.generate_bulk_load_files()
+    assert gen.check_bulk_load_files_exist()
+
+
+def test_redirected_benchmark_checks_the_bulk_files_used_by_sql(tmp_path: Path):
+    bench = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path / "old", quiet=True)
+    gen = bench.data_generator
+    row = b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n"
+    gen.source_dir.mkdir(parents=True, exist_ok=True)
+    (gen.source_dir / "orders.tbl").write_bytes(row)
+    old = gen.generate_bulk_load_files()["csv_small_uncompressed"]
+    original = old.read_bytes()
+
+    bench.output_dir = tmp_path / "new"
+    gen.source_dir.mkdir(parents=True, exist_ok=True)
+    (gen.source_dir / "orders.tbl").write_bytes(row)
+    foreign = bench.output_dir / "write_primitives_auxiliary" / old.name
+    foreign.parent.mkdir()
+    foreign.write_bytes(b"user data")
+    bench.ensure_auxiliary_data_files()
+    op = bench.get_operation("bulk_load_csv_small_uncompressed")
+    sql, skip = bench._get_effective_write_sql(op, platform_key="duckdb")
+    assert sql is None and skip and old.name in skip
+    assert foreign.read_bytes() == b"user data"
+    assert old.read_bytes() == original
+
+    foreign.unlink()
+    bench.ensure_auxiliary_data_files()
+    sql, skip = bench._get_effective_write_sql(op, platform_key="duckdb")
+    assert sql and skip is None
+    assert str(foreign.parent).replace("\\", "/") in bench._replace_placeholders(sql).replace("\\", "/")
+    assert foreign.read_bytes() == original
+
+
+@pytest.mark.parametrize("suffix", ["zst", "xz", "gz", "bz2"])
+def test_bad_compressed_orders_disable_only_bulk_preparation(tmp_path: Path, suffix: str, caplog):
+    gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    (tmp_path / f"orders.tbl.{suffix}").write_bytes(b"not compressed")
+    gen.ensure_bulk_load_files()
+    assert "Bulk load files unavailable" in caplog.text
+    assert not gen.check_bulk_load_files_exist()
+    assert not (gen.files_dir / ".bulk_load_metadata.json").exists()
+
+
+def test_bad_second_parquet_shard_does_not_stop_optional_bulk_preparation(tmp_path: Path, caplog):
+    pq = pytest.importorskip("pyarrow.parquet")
+    pa = pytest.importorskip("pyarrow")
+    gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    pq.write_table(pa.table({"o_orderkey": [1]}), tmp_path / "orders.1.parquet")
+    (tmp_path / "orders.2.parquet").write_bytes(b"invalid parquet")
+    files = [{"path": f"orders.{n}.parquet"} for n in (1, 2)]
+    manifest = {"tables": {"orders": {"formats": {"parquet": files}}}}
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+    gen.ensure_bulk_load_files()
+    assert "Bulk load files unavailable" in caplog.text
+    assert not gen.check_bulk_load_files_exist()
+    assert not (gen.files_dir / ".bulk_load_metadata.json").exists()
+
+
+@pytest.mark.parametrize("foreign", [b"{}", b'{"notes":["keep"]}', b'{"csv_custom_dates":[]}', None])
+def test_unowned_replacement_journal_survives_bulk_publication(tmp_path: Path, foreign: bytes | None):
+    gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    (tmp_path / "orders.tbl").write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n")
+    gen.files_dir.mkdir()
+    record = gen.files_dir / "_datagen_replaced_files.json"
+    if foreign is None:
+        record.symlink_to(tmp_path / "orders.tbl")
+    else:
+        record.write_bytes(foreign)
+    with pytest.raises(ValueError, match="_datagen_replaced_files"):
+        gen.generate_bulk_load_files()
+    assert record.is_symlink() if foreign is None else record.read_bytes() == foreign
+    assert not (gen.files_dir / "csv_custom_dates.csv").exists()
+
+
 def test_unverified_fixture_does_not_enable_file_operation(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ):

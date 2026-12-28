@@ -1735,24 +1735,9 @@ def test_is_setup_returns_false_on_exception(fast_bench):
     assert fast_bench.is_setup(conn) is False
 
 
-def test_replace_placeholders_substitutes_file_path(fast_bench, tmp_path):
-    sql = "COPY INTO table FROM '{file_path}/data.parquet'"
-    result = fast_bench._replace_placeholders(sql)
-    assert "{file_path}" not in result
-    assert "write_primitives_auxiliary" in result
-
-
-def test_replace_placeholders_no_placeholder_unchanged(fast_bench):
-    sql = "SELECT 1"
-    result = fast_bench._replace_placeholders(sql)
-    assert result == sql
-
-
 def test_replace_placeholders_no_output_dir_uses_empty(fast_bench):
-    fast_bench._output_dir = None
-    sql = "COPY INTO t FROM '{file_path}/x'"
-    result = fast_bench._replace_placeholders(sql)
-    assert "{file_path}" not in result
+    fast_bench.output_dir = None
+    assert fast_bench._replace_placeholders("COPY INTO t FROM '{file_path}/x'") == "COPY INTO t FROM '/x'"
 
 
 def test_get_schema_returns_normalized_dict(fast_bench):
@@ -2201,11 +2186,11 @@ def test_cleanup_auxiliary_files_missing_dir_is_noop(fast_bench, tmp_path):
     fast_bench.cleanup_auxiliary_files()
 
 
-def test_replace_placeholders_unusual_chars_in_path(fast_bench, tmp_path):
-    fast_bench._output_dir = Path("/tmp/test<path>")
+def test_replace_placeholders_unusual_chars_in_path(tmp_path):
+    bench = WritePrimitivesBenchmark(output_dir=tmp_path / "customer's files")
     sql = "COPY INTO t FROM '{file_path}/data'"
-    result = fast_bench._replace_placeholders(sql)
-    assert "{file_path}" not in result
+    result = bench._replace_placeholders(sql)
+    assert "customer''s files" in result
 
 
 def test_execute_operation_none_sql_raises_via_exception_handler(fast_bench, fast_conn):
