@@ -6,6 +6,7 @@
     "OBT parts-only passes the guard, sorted/partitioned requests remain rejected. Both manifests identify the same discoverable table.N.parquet files. Reuse without an unnumbered file, refuse missing members and keep coverage checks.",
     "Small same-input ordinary loads equal unsplit schema and duplicate-sensitive rows; verify actual file membership and record the tested native revision. Update CLI/API guidance with supported paths. Required checks and hosted review pass, then merge. No qualification matrix."
   ],
+  "context": "Use a separate candidate built from merged benchbox-datagen source 8e66dd0e0c3660c6be0878965b84dac71c6f27b0 for integration verification. 32 Python writer cases passed on this exact merge. The v0.5.0 release tag points to its parent 7457ee06ce3054cb2a15f5b45396cb3b7ada2ebf, without the parts keyword. Both wheels report the same semantic version: inspect write_source_files capability, not a numeric version. Explicit splits require a new/empty directory (stage before publishing the manifest); do not pass a directory with a generation marker to the new API.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -96,6 +97,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "157f22ad15fd4e7491d6af4f1da038dd",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T15:26:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ae76201e5d0e49e8beb754fb560bd906",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
