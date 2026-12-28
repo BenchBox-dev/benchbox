@@ -75130,7 +75130,7 @@
         "velox-gluten-ansi-mode-fallback-20261023"
       ],
       "priority": "low",
-      "status": "blocked",
+      "status": "open",
       "title": "Check Vector Search answers on Velox with proof that Velox ran the queries"
     },
     "vector-search-verified-duckdb-ann": {
