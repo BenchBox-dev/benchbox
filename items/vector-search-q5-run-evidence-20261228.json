@@ -8,7 +8,8 @@
   "acceptance_met": [
     "Before editing, confirm each linked reproduction gate. If a gate does not reproduce, document it instead of changing that behavior.",
     "Exercise default, build-only and explicit search settings with inherited values. Confirm restoration, one setup attempt, original failures, genuine skips, and subsequent exact queries. Verify all-probe PostgreSQL floor and unchanged DuckDB bounds.",
-    "Successful receipts require live read-back, not just requested values. Negative cases cannot be promoted. Preserve missing-object detection and compare verdicts for retained runs without schema changes."
+    "Successful receipts require live read-back, not just requested values. Negative cases cannot be promoted. Preserve missing-object detection and compare verdicts for retained runs without schema changes.",
+    "No automatic retries, clamps, data migration or changes to exact scoring. Notify the site tracker, include a changelog fragment and merge after CI and hosted review."
   ],
   "context": "One feature PR, with separate evidence and closure for each linked item: pgvector-inherited-ef-search-not-recorded-20261227, vector-search-pgvector-ef-search-floor-20261226, vector-index-setup-failure-repeats-per-query-20261227, hnsw-tuning-receipt-says-unverified-20261227.\n\nAll four gates confirmed. Retained compare outcomes unchanged on all 34 bundles, including the historical ef_search 5 failure. 668 tests passed, including VSS receipt failures, real DuckDB lifecycle, historical portable evidence and the CLI failure path. New site item vector-search-hnsw-settings-and-receipts-20261228. Live PostgreSQL post-fix probe pending.\n\nPR #5511. Preflight review found that temporary settings could overstate the verification of a reused database. Fixed at 8cdaadb0e5: settings retain live-readback evidence but the reused layout is not promoted; fresh and reused DuckDB tests passed. Hosted PostgreSQL run 52302059585 passed reuse and both width cases, and returned the injected division-by-zero failure once followed by the expected exact successes. Test read the raw error field instead of normalized error_message. Corrected in c8faba18b6; new live run required.\n\nPR #5511 at 610e613bc1 passed all four real PostgreSQL integration cases on run 52304844521 in 29.98 seconds with no skips: injected SQL error exactly once with later exact queries successful, verified settings on fresh setup and conservative reuse with per-setting evidence, and 2,000/2,001 width boundary. 720 focused tests passed, including DuckDB VSS failure, mismatch, missing permanent index, skip and successful read-back. 34 historical comparison verdicts unchanged (26 different, 8 same). Hosted review SHIP on this head.\n\nFinal direct-path proof on fb19db29d73eeedcb6d34faf33bb63a74b4e0893: hosted run https://github.com/BenchBox-dev/BenchBox/actions/runs/52313215082 passed 7/7 live PostgreSQL cases with no skips. The CLI floor at 10 produced 100-probe recall, default and build-only both used installed boot_val rather than inherited 200, failures restored session state, and both autocommit modes returned a failed first Q5, successful second Q5 and successful Q6 with no temporary table. CI review SHIP and both review threads resolved. 722 local focused tests and 34 historical comparisons passed. The local heavy gate was refused for memory; this engine proof is hosted.",
   "description": "Fix the single Q5 preparation and read-back lifecycle shared by DuckDB and PostgreSQL. An inherited search setting changed the workload without changing the recorded revision. Setup failures can be retried and the receipt loses verified evidence. Preserve existing result files and defaults.",
@@ -60,6 +61,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7c90cc73f25b46b0a58cb7c81f6c768f",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T15:08:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b27e327c2353457797e727da55a7ac7a",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
