@@ -7,6 +7,7 @@
     "Reference search recorded for each name.",
     "PR merged; net lines and merge SHA recorded."
   ],
+  "closing_note": "Merged #5465 as 7008ec8521521488d86e8f8c3dd4c03f307a3f87 through pr-arm; 09f23e8d43 hosted SHIP, passing core, fast duration and required checks. Removed ten unused functions and support types after the reference audit. Preserved documented APIs. Two named parser root policies, exact validation semantics, intentional Doris and SingleStore differences and residuals documentation. +109/-949, net -840. Sent SHA to release lead for fresh qualification.",
   "context": "2026-12-26 review: keep benchbox/core/manifest/plan_metadata_utils.py. create_plan_metadata_from_results is exported and documented in the query plan guide. Delete before sharing parser helpers.\n\n2026-12-28: #5465 at 09f23e8d43 is open with hosted SHIP, review-gate and review-verdict success. It removes the ten listed unused functions and their support types, not the documented metadata API. Combined diff with dup-c03-query-plan-parser-helpers-20261205: +109/-949, net -840. Do not arm before the replacement 0.6.1 release cut. Reconcile with the plan-integrity changes before merging and record the merge SHA.\n\nMerged #5465 as 7008ec8521521488d86e8f8c3dd4c03f307a3f87 through pr-arm; 09f23e8d43 hosted SHIP, passing core, fast duration and required checks. Removed ten unused functions and support types after the reference audit. Preserved documented APIs. Two named parser root policies, exact validation semantics, intentional Doris and SingleStore differences and residuals documentation. +109/-949, net -840. Sent SHA to release lead for fresh qualification.",
   "decisions": [
     {
@@ -93,6 +94,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e72b50632d3c4f4ca18f8d33a244d02b",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T13:15:54Z",
+      "client": "omp-coding-agent",
+      "generation": "8aee37b7a1dc4832a7d3c84b019992ea",
+      "op": "finish",
+      "op_id": "3945e201ba1e4e7bbbdfe141fb343772",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
