@@ -143,6 +143,8 @@ class ClickHouseSetupMixin:
         }
 
     def _create_admin_client(self, **connection_config) -> Any:
+        if self.deployment_mode == "cloud":
+            return self._cloud_client(**{**connection_config, "database": "default"})
         params = self._get_connection_params(**connection_config)
         params.pop("database", None)
 
@@ -188,6 +190,13 @@ class ClickHouseSetupMixin:
                     f"{self._replacement_advice('drop and recreate it')}"
                 )
         super()._remove_database(is_file_based, db_path, foreign_tables=foreign_tables, **connection_config)
+        if self.deployment_mode == "cloud" and self._database_removed:
+            database = connection_config.get("database", self.database)
+            admin = self._create_admin_client(**connection_config)
+            try:
+                admin.command(f"CREATE DATABASE {self._quote_database_identifier(database)}")
+            finally:
+                admin.disconnect()
 
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("ClickHouse connection", f"mode: {self.deployment_mode}")
@@ -259,31 +268,26 @@ class ClickHouseSetupMixin:
             self.logger.error(f"Failed to initialize ClickHouse local mode: {e}")
             raise
 
+    def _cloud_client(self, **connection_config) -> ClickHouseCloudClient:
+        return ClickHouseCloudClient(
+            host=connection_config.get("host", self.host),
+            port=connection_config.get("port", self.port),
+            user=connection_config.get("username", self.username),
+            password=connection_config.get("password", self.password),
+            database=connection_config.get("database", self.database),
+            secure=True,
+            compress=self.compression,
+            access_token=connection_config.get("oauth_token", self.oauth_token),
+        )
+
     def _create_cloud_connection(self, **connection_config) -> Any:
         self.handle_existing_database(**connection_config)
 
-        host = connection_config.get("host", self.host)
-        port = connection_config.get("port", self.port)
-        username = connection_config.get("username", self.username)
-        password = connection_config.get("password", self.password)
-        database = connection_config.get("database", self.database)
-        oauth_token = connection_config.get("oauth_token", getattr(self, "oauth_token", None))
-
         try:
-            client = ClickHouseCloudClient(
-                host=host,
-                port=port,
-                user=username,
-                password=password,
-                database=database,
-                secure=True,
-                compress=self.compression,
-                access_token=oauth_token,
-            )
+            client = self._cloud_client(**connection_config)
 
             client.execute("SELECT 1")
-            auth_mode = "OAuth token" if oauth_token else "password"
-            self.logger.info(f"Connected to ClickHouse Cloud at {host}:{port} (auth: {auth_mode})")
+            self.logger.info("Connected to ClickHouse Cloud at %s:%s", self.host, self.port)
 
             return client
 

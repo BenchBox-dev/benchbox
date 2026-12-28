@@ -90,7 +90,10 @@ class ClickHouseDiagnosticsMixin:
             client = self._create_admin_client(**connection_config)
             try:
                 db_name = connection_config.get("database", self.database)
-                client.execute(f"DROP DATABASE IF EXISTS {db_name}")
+                if self.deployment_mode == "cloud":
+                    client.command(f"DROP DATABASE IF EXISTS {self._quote_database_identifier(db_name)}")
+                else:
+                    client.execute(f"DROP DATABASE IF EXISTS {db_name}")
             finally:
                 disconnect = getattr(client, "disconnect", None)
                 if callable(disconnect):
