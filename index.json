@@ -55391,9 +55391,9 @@
     },
     "primitives-bulk-decimal-prices-20261228": {
       "claim": {
-        "expires_at": "2026-12-29T18:38:10Z",
-        "generation": "b95953cd62e243c38a6c63c51a099d4f",
-        "renewals": 0,
+        "expires_at": "2026-12-29T18:42:41Z",
+        "generation": "e54f1a9db64546828105ae14bca30ebd",
+        "renewals": 1,
         "worker": "native-datagen-bulk-prices"
       },
       "needs": [],
