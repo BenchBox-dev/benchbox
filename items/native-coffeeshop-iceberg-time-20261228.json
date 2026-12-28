@@ -3,6 +3,17 @@
     "A new ordinary Iceberg table and existing organized and multipart profiles preserve typed time-of-day, nulls and exact values. A legacy converted fixture reads with unchanged bytes; its explicit migration preserves values and leaves a recoverable original.",
     "Typed Delta fails before output and names supported alternatives. No changes to unrelated ordinary outputs or the legacy converted Delta path. Document the schema change and reuse rule."
   ],
+  "decisions": [
+    {
+      "actor": "parq-five-part-delivery",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T03:29:01Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "source": "Owner choice dialogs on multipart generation, 2026-12-28 UTC.",
+      "text": "Standardize new Iceberg writes on typed TIME, keep existing converted data readable via an explicit compatibility migration, and refuse typed Delta."
+    }
+  ],
   "description": "Ordinary converted Iceberg stores text while native parts preserve TIME. Owner supersedes the unchanged ordinary output constraint for new CoffeeShop Iceberg only. Use the native typed path and make the legacy format explicit. Gate: read old converted data without rewriting it; support an explicit regenerate or migrate path with validated precision, never destructive implicit migration. Typed Delta remains refused.\n\nGuardrails: preflighted linked worktree; reuse native writer and existing checks. No live cloud, spending, release, unowned file changes, skipped gates or relaxed budgets. Use locked entrypoints and private test outputs; clean only owned artifacts. Required CI and hosted review on the final head, user-facing changes noted in changelog.d, merge to develop before closing.",
   "links": [
     "benchbox/utils/native_datagen.py",
@@ -16,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "0bdca3a079294c99aef0e8b099eaf0a4",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T03:29:01Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e1699de35e33486d8a60e01ed7226687",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
