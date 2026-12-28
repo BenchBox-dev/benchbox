@@ -61863,10 +61863,15 @@
       "title": "Trunk UAT skips only on verified producer evidence"
     },
     "scheduled-incident-remediation-ownership-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T18:09:19Z",
+        "generation": "d727da74fd3347f79b331eb216cd8b1b",
+        "renewals": 0,
+        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Reconcile automated incidents to owned, deduplicated tracker tasks every six hours"
     },
     "scheduled-run-confirmation-20261026": {
