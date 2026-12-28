@@ -146,9 +146,9 @@ A run that only executes queries, with no `--file-layout`, sorting or `--table-f
 BenchBox records the loaded layout in the `benchbox_tuning_metadata` table of the target. External tables read their
 source directly and do not require a database reload for layout changes. A database without that record,
 such as one an earlier version loaded, is reused only by a run that names no layout; otherwise it needs one explicit
-reload. Athena, DataFusion, Polars and InfluxDB cannot store the record, so on them every reuse by a run that names a
-layout is refused, and a change the run does not name is not detected. Databases that BenchBox does not drop, including
-managed ones, must be removed or reset by you, as the error message says.
+reload. Athena, DataFusion, Polars, InfluxDB and QuestDB cannot store the record. On those platforms, BenchBox refuses
+reuse when you specify a layout and cannot detect a layout change you do not specify. For databases that BenchBox does
+not drop, including managed ones, follow the error message to remove or reset the database yourself.
 
 ## Generation time estimate
 

@@ -25,8 +25,9 @@ def transactional_postgres():
             def execute(self, sql, params=()):
                 if self.connection.aborted:
                     raise RuntimeError("current transaction is aborted")
-                if sql.startswith("SELECT to_regclass("):
-                    sql = "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'benchbox_tuning_metadata')"
+                if "pg_catalog.pg_class" in sql:
+                    sql = sql.replace("pg_catalog.pg_class", "sqlite_master").replace("relname", "name")
+                    sql = sql.replace("pg_catalog.pg_table_is_visible(oid)", "type = 'table'")
                 try:
                     self.result = db.execute(sql, params)
                 except sqlite3.Error:
@@ -59,7 +60,9 @@ def transactional_postgres():
         yield Connection()
 
 
-@pytest.mark.parametrize("platform", ["postgresql", "timescaledb", "pg-duckdb", "pg-mooncake", "paradedb", "citus"])
+@pytest.mark.parametrize(
+    "platform", ["postgresql", "timescaledb", "pg-duckdb", "pg-mooncake", "paradedb", "citus", "cedardb"]
+)
 def test_postgres_missing_layout_does_not_abort_validation_or_first_write(transactional_postgres, platform):
     connection = transactional_postgres
     adapter = SQLiteAdapter(database_path=":memory:")

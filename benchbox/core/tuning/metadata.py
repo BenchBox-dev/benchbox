@@ -38,7 +38,9 @@ _PLATFORM_KEY_ALIASES = {
 }
 
 _TSQL_PLATFORMS = frozenset({"synapse", "fabric_dw"})
-_POSTGRES_CATALOG_PLATFORMS = frozenset({"postgresql", "timescaledb", "pg_duckdb", "pg_mooncake", "paradedb", "citus"})
+_POSTGRES_CATALOG_PLATFORMS = frozenset(
+    {"postgresql", "timescaledb", "pg_duckdb", "pg_mooncake", "paradedb", "citus", "cedardb"}
+)
 _TRUNCATE_ONLY_PLATFORMS = frozenset({"starrocks", "spark", "pyspark", "pyspark_sql", "lakesail", "velox"})
 
 _CLICKHOUSE_METADATA_OPTIONS: dict[str, Any] = {
@@ -762,7 +764,7 @@ class TuningMetadataManager:
                 )
                 result.add_error("Table tuning column attributes drifted from persisted database metadata")
 
-    _INDEX_PLAIN_FORM_PLATFORMS = _POSTGRES_CATALOG_PLATFORMS | {"duckdb", "motherduck", "sqlite", "cedardb"}
+    _INDEX_PLAIN_FORM_PLATFORMS = _POSTGRES_CATALOG_PLATFORMS | {"duckdb", "motherduck", "sqlite"}
     _INDEX_TSQL_PLATFORMS = frozenset({"synapse"})
 
     def _first_row_query(self, select_sql: str) -> str:
@@ -1058,7 +1060,11 @@ class TuningMetadataManager:
             with self._managed_connection() as conn:
                 if self._platform_key() in _POSTGRES_CATALOG_PLATFORMS:
                     name = self._format_literal(self._metadata_table_name)
-                    row = self._fetch_one(conn, f"SELECT to_regclass({name}) IS NOT NULL")
+                    row = self._fetch_one(
+                        conn,
+                        "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class "
+                        f"WHERE relname = {name} AND pg_catalog.pg_table_is_visible(oid))",
+                    )
                     self._table_exists = bool(_first_column(row))
                 else:
                     query_sql = self._first_row_query(f"SELECT COUNT(*) FROM {self._metadata_table_name}")
