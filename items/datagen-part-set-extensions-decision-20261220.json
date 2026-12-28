@@ -3,7 +3,7 @@
     "For plain Parquet the only new feature check is identical generated output: with the same inputs, writer, codec and N, one full write and separately assigned parts yield identical relative data file names and bytes. No additional retry, load, performance or platform-matrix qualification for plain Parquet.",
     "Default output is unchanged. Explicit local unsorted native text and Parquet parts use the ordinary writer; preserve the existing rules for first-only tables and the manifest record of all data files. Document these controls."
   ],
-  "context": "Source: adversarial review and delivery of multipart generation, 2026-12-20. Related: datagen-bb-legacy-only-options-native (options on ordinary native runs), bts-archive-mirror-benchbox-datagen-20261210 (FlightData archives).\n\nOwner narrowed the plain Parquet acceptance to output identity only, overriding the earlier repair/load requirement for Parquet. Zstandard, options, CLI, upstream TPC-DI/OBT and site guidance are tracked separately.",
+  "context": "Source: adversarial review and delivery of multipart generation, 2026-12-20. Related: datagen-bb-legacy-only-options-native (options on ordinary native runs), bts-archive-mirror-benchbox-datagen-20261210 (FlightData archives).\n\nOwner narrowed the plain Parquet acceptance to output identity only, overriding the earlier repair/load requirement for Parquet. Zstandard, options, CLI, upstream TPC-DI/OBT and site guidance are tracked separately.\n\nPlain Parquet implementation in fix/plain-parquet-parts at base 9a05c330df after #5502. Only new check is deterministic name/byte equivalence; no platform matrix or runtime qualification. PARQ retains delivery.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -124,6 +124,14 @@
       "generation": "325b156185824c8ab129b45e39a7acff",
       "op": "take",
       "op_id": "47b5ec5475554536906360fdb6fb0c45",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T11:59:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "92cef1c6b5174349b3e276124408ebdf",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
