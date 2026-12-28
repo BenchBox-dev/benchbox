@@ -20,6 +20,8 @@ import yaml
 
 from benchbox.core.data_fetch.errors import ChecksumMismatchError
 from benchbox.core.nyctaxi.schema import (
+    MONEY_TYPE,
+    NYC_TAXI_SCHEMA,
     get_fhv_trips_columns,
     get_green_trips_columns,
     get_hvfhv_trips_columns,
@@ -105,6 +107,7 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
             "year": self.year,
             "months": list(self.months),
             "urls": urls,
+            "money_type": MONEY_TYPE,
             "expected_sha256": {url: PINNED_SOURCE_SHA256[url] for url in urls if url in PINNED_SOURCE_SHA256},
             "taxi_zones_url": _DOWNLOADER_SPECS["taxi_zones_url"],
         }
@@ -309,12 +312,23 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
             return series.astype(np.int64).tolist()
         return [self._clean_csv_value(value, default) for value in series.astype(object).tolist()]
 
+    @staticmethod
+    def _cent_series(series: Any, count: int) -> list[str]:
+        if series is None:
+            return ["0.00"] * count
+        values = series.to_numpy(dtype="float64", na_value=np.nan)
+        return [f"{value:.2f}" for value in np.where(np.isnan(values), 0.0, values).tolist()]
+
     def _map_frame_to_rows(self, df: Any, start_trip_id: int) -> Any:
         count = len(df)
+        schema = NYC_TAXI_SCHEMA[self._TABLE_NAME]["columns"]
         columns: list[Any] = [range(start_trip_id, start_trip_id + count)]
         for column in type(self)._COLUMN_PROVIDER():
             default = self._COLUMN_DEFAULTS.get(column, 0)
             series = self._source_series(df, column)
+            if schema[column]["type"] == MONEY_TYPE:
+                columns.append(self._cent_series(series, count))
+                continue
             if series is None:
                 values = [self._clean_csv_value(default, default)] * count
             else:
