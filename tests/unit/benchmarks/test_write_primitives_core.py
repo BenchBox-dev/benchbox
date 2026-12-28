@@ -230,7 +230,7 @@ class TestWritePrimitivesBenchmark:
 
         assert benchmark.scale_factor == 1.0
         assert benchmark._name == "Write Primitives Benchmark"
-        assert benchmark._version == "2.0"
+        assert benchmark._version == "2.1"
 
     def test_get_data_source_benchmark(self):
 
@@ -289,7 +289,7 @@ class TestWritePrimitivesBenchmark:
         info = benchmark.get_benchmark_info()
 
         assert info["name"] == "Write Primitives Benchmark"
-        assert info["version"] == "2.0"
+        assert info["version"] == "2.1"
         assert info["scale_factor"] == 1.0
         assert info["total_operations"] > 0
         assert len(info["categories"]) > 0

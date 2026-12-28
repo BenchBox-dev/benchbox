@@ -28,7 +28,7 @@ class TestWritePrimitivesBasic:
         info = bench.get_benchmark_info()
 
         assert info["name"] == "Write Primitives Benchmark"
-        assert info["version"] == "2.0"
+        assert info["version"] == "2.1"
         assert info["total_operations"] == 112
         assert "insert" in info["categories"]
         assert "update" in info["categories"]

@@ -959,7 +959,7 @@
     }
   },
   "write_primitives": {
-    "reason": "Per-platform overrides take precedence verbatim, and statements matched by the transactional series rewrites keep their hand-written form (translation cannot express them). Kept verbatim per G1.",
+    "reason": "Per-platform overrides take precedence verbatim, and statements matched by the transactional series rewrites keep their hand-written form (translation cannot express them). Kept verbatim per G1. ClickHouse cuts extra decimals when it stores an amount, so its four price updates round to cents in their own text.",
     "dialects": {
       "bigquery": [
         "ddl_create_table_with_index",
@@ -973,6 +973,12 @@
         "merge_overlap_90pct",
         "merge_simple_upsert_small",
         "merge_with_cte_source"
+      ],
+      "clickhouse": [
+        "update_computed_column",
+        "update_conditional_multi_column",
+        "update_set_multiple_columns",
+        "update_single_row_pk"
       ],
       "databricks": [
         "ddl_create_table_with_index",
