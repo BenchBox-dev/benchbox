@@ -3,6 +3,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.loaded_tables import is_data_loading_skipped
+
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import UnifiedTuningConfiguration
 
@@ -195,6 +197,63 @@ class TuningConfigMixin:
         except Exception as e:
             self.logger.error(f"Failed to save tuning metadata: {e}")
             return False
+
+    def _loads_layout_files(self) -> bool:
+        if (
+            self.load_file_layout is None
+            or self.dry_run
+            or getattr(self, "dry_run_mode", False)
+            or self.table_mode == "external"
+        ):
+            return False
+        benchmark = self._current_benchmark()
+        return not is_data_loading_skipped(benchmark) and self._benchmark_schema_loader(benchmark) is None
+
+    def _can_store_load_layout(self) -> bool:
+        return self.stores_load_layout and self.tuning_metadata_unsupported_reason() is None
+
+    def record_loaded_file_layout(self, connection: Any) -> None:
+        if not self._loads_layout_files() or not self._can_store_load_layout():
+            return
+        from benchbox.core.tuning.metadata import TuningMetadataManager
+
+        try:
+            saved = TuningMetadataManager(self, connection=connection).write_load_layout(self.load_file_layout)
+            self._commit_if_supported(connection)
+        except Exception as exc:
+            saved = False
+            self.logger.debug(f"Could not write the loaded file layout: {exc}")
+        if not saved:
+            self.logger.warning(
+                "Could not record the file layout loaded into this database; a later run cannot verify it"
+            )
+
+    def require_loaded_file_layout(self, connection: Any, *, allow_unrecorded: bool = False) -> None:
+        if not self.load_layout_checked or not self._loads_layout_files():
+            return
+        from benchbox.core.tuning.metadata import TuningMetadataManager
+
+        unrecorded = {TuningMetadataManager.UNRECORDED_LOAD_LAYOUT}
+        recorded = unrecorded
+        if self._can_store_load_layout():
+            recorded = TuningMetadataManager(self, connection=connection).loaded_layouts()
+        if recorded == {self.load_file_layout} or (
+            recorded == unrecorded and (allow_unrecorded or not self.load_layout_requested)
+        ):
+            return
+        if getattr(self, "skip_database_management", False):
+            remedy = "BenchBox does not drop managed databases; reset the benchmark tables yourself and re-run."
+        elif self.manual_drop_hint:
+            remedy = f"Remove this database yourself and re-run. {self.manual_drop_hint}."
+        else:
+            remedy = (
+                "Reload it explicitly with --platform-option force_recreate=true (keeps the generated files), "
+                "or --force datagen to regenerate them first."
+            )
+        raise RuntimeError(
+            "Refusing to reuse the existing database: it was not recorded as loaded with the current file layout "
+            "(file count, sorting, partitioning, table format or compression). It was left unchanged. " + remedy
+        )
 
     def record_refresh_applied(self, connection: Any) -> None:
         if self.tuning_metadata_unsupported_reason() is not None:

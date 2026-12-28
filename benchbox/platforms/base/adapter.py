@@ -178,6 +178,11 @@ class PlatformAdapter(
         if isinstance(declared, classmethod) and not getattr(declared.__func__, "rejects_removed_keywords", False):
             cls.from_config = classmethod(_rejecting_removed_keywords(declared.__func__))
 
+    load_file_layout: str | None = None
+    load_layout_requested = False
+    load_layout_checked = True
+    stores_load_layout = True
+
     def __init__(self, **config):
         reject_removed_adapter_keywords(type(self), config)
         self.platform_config = config
@@ -1248,7 +1253,9 @@ class PlatformAdapter(
 
         if self.table_mode == "external":
             with loading_from(checked_source):
-                return self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)
+                phases = self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)
+            self.record_loaded_file_layout(connection)
+            return phases
 
         tuned = self.tuning_enabled and effective_tuning_config
         if tuned and not self.ensure_tuned_run_marker(connection):

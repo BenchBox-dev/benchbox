@@ -40,6 +40,9 @@ _PLATFORM_KEY_ALIASES = {
 }
 
 _TSQL_PLATFORMS = frozenset({"synapse", "fabric_dw"})
+_POSTGRES_CATALOG_PLATFORMS = frozenset(
+    {"postgresql", "timescaledb", "pg_duckdb", "pg_mooncake", "paradedb", "citus", "cedardb"}
+)
 _TRUNCATE_ONLY_PLATFORMS = frozenset({"starrocks", "spark", "pyspark", "pyspark_sql", "lakesail", "velox"})
 
 _CLICKHOUSE_METADATA_OPTIONS: dict[str, Any] = {
@@ -230,6 +233,9 @@ class TuningMetadataManager:
     _TUNING_TYPE_REFRESH_STATE = "refresh_state"
     _REFRESHED_VALUE = "refreshed"
     _ANY_TABLE_REFRESHED = "refresh_state"
+    _TUNING_TYPE_LOAD_LAYOUT = "load_layout"
+    _ALL_TABLES_LOADED = "__all_tables__"
+    UNRECORDED_LOAD_LAYOUT = "unrecorded"
 
     _METADATA_SCHEMA_VERSION = 3
 
@@ -664,6 +670,61 @@ class TuningMetadataManager:
         tables = self._benchmark_tables()
         return not tables or not refreshed.isdisjoint(tables)
 
+    def loaded_layouts(self) -> set[str]:
+        records = self._load_layout_records()
+        return {
+            records.get(table, (0, self.UNRECORDED_LOAD_LAYOUT))[1]
+            for table in self._benchmark_tables() or {self._ALL_TABLES_LOADED}
+        }
+
+    def write_load_layout(self, layout: str) -> bool:
+        records = self._load_layout_records()
+        stale = {
+            table: records.get(table, (0, self.UNRECORDED_LOAD_LAYOUT))
+            for table in self._benchmark_tables() or {self._ALL_TABLES_LOADED}
+        }
+        stale = {table: record for table, record in stale.items() if record[1] != layout}
+        if not stale:
+            return True
+        if not self.create_metadata_table():
+            return False
+        created_at = datetime.now()
+        self._batch_insert_records(
+            [
+                TuningMetadata(
+                    table_name=self._REFRESH_STATE_TABLE,
+                    tuning_type=self._TUNING_TYPE_LOAD_LAYOUT,
+                    column_name=table,
+                    column_order=sequence + 1,
+                    configuration_hash=layout,
+                    created_at=created_at,
+                    platform=self._platform_key(),
+                )
+                for table, (sequence, _) in sorted(stale.items())
+            ]
+        )
+        self._table_exists = True
+        return True
+
+    def _load_layout_records(self) -> dict[str, tuple[int, str]]:
+        self.last_load_error = None
+        if not self._table_exists_check():
+            if self.last_load_error:
+                raise RuntimeError(f"Could not read the loaded file layout: {self.last_load_error}")
+            return {}
+        query_sql = (
+            f"SELECT column_name, column_order, configuration_hash FROM {self._metadata_table_name} "
+            f"WHERE table_name = '{self._REFRESH_STATE_TABLE}' "
+            f"AND tuning_type = '{self._TUNING_TYPE_LOAD_LAYOUT}'"
+        )
+        records: dict[str, tuple[int, str]] = {}
+        with self._managed_connection() as conn:
+            for row in self._fetch_all(conn, query_sql):
+                table, sequence, layout = str(row[0]).lower(), int(row[1]), str(row[2])
+                if table not in records or sequence > records[table][0]:
+                    records[table] = (sequence, layout)
+        return records
+
     def _refreshed_tables(self) -> set[str]:
         self.last_load_error = None
         if not self._table_exists_check():
@@ -815,20 +876,7 @@ class TuningMetadataManager:
                 )
                 result.add_error("Table tuning column attributes drifted from persisted database metadata")
 
-    _INDEX_PLAIN_FORM_PLATFORMS = frozenset(
-        {
-            "duckdb",
-            "motherduck",
-            "sqlite",
-            "postgresql",
-            "timescaledb",
-            "pg_duckdb",
-            "pg_mooncake",
-            "paradedb",
-            "citus",
-            "cedardb",
-        }
-    )
+    _INDEX_PLAIN_FORM_PLATFORMS = _POSTGRES_CATALOG_PLATFORMS | {"duckdb", "motherduck", "sqlite"}
     _INDEX_TSQL_PLATFORMS = frozenset({"synapse"})
 
     def _first_row_query(self, select_sql: str) -> str:
@@ -1108,11 +1156,20 @@ class TuningMetadataManager:
             return self._table_exists
 
         try:
-            query_sql = self._first_row_query(f"SELECT COUNT(*) FROM {self._metadata_table_name}")
             with self._managed_connection() as conn:
-                self._fetch_one(conn, query_sql)
-                self._table_exists = True
-                return True
+                if self._platform_key() in _POSTGRES_CATALOG_PLATFORMS:
+                    name = self._format_literal(self._metadata_table_name)
+                    row = self._fetch_one(
+                        conn,
+                        "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class "
+                        f"WHERE relname = {name} AND pg_catalog.pg_table_is_visible(oid))",
+                    )
+                    self._table_exists = bool(_first_column(row))
+                else:
+                    query_sql = self._first_row_query(f"SELECT COUNT(*) FROM {self._metadata_table_name}")
+                    self._fetch_one(conn, query_sql)
+                    self._table_exists = True
+                return self._table_exists
         except Exception as exc:
             if not self._is_missing_metadata_table_error(exc):
                 self.last_load_error = str(exc)
