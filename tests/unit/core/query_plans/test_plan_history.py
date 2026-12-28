@@ -14,6 +14,7 @@ from benchbox.core.query_plans.history import (
     PlanHistoryEntry,
     _parse_history_timestamp,
 )
+from benchbox.core.query_plans.parsers.spark import SparkQueryPlanParser
 from benchbox.core.results.query_plan_models import (
     FINGERPRINT_VERSION,
     LEGACY_FINGERPRINT_VERSION,
@@ -143,6 +144,24 @@ class TestPlanHistory:
             assert data["run_id"] == "run1"
             assert "q1" in data["plan_fingerprints"]
             assert data["plan_fingerprints"]["q1"]["fingerprint"] == "a" * 64
+
+    def test_truncated_filters_do_not_create_a_false_stable_history(self, tmp_path, caplog):
+        parser = SparkQueryPlanParser()
+        history = PlanHistory(tmp_path)
+        for run, predicate in enumerate(("k#1 > 1...", "k#1 < 9...")):
+            partial = parser.parse_explain_output("q1", f"PhotonScan parquet db.t[k#1] DataFilters: [{predicate}]")
+            complete = parser.parse_explain_output("q2", "PhotonScan parquet db.t[k#1] DataFilters: [k#1 > 1]")
+            history.add_run(
+                make_benchmark_results(
+                    execution_id=f"run{run}",
+                    query_results=[_qr("q1", query_plan=partial), _qr("q2", query_plan=complete)],
+                )
+            )
+        saved = PlanHistory(tmp_path)
+        assert saved.query_plan_history("q1") == []
+        assert "truncated scan filters" in caplog.text
+        assert len(saved.query_plan_history("q2")) == 2
+        assert saved.count_unique_plans("q2") == 1
 
     def test_add_run_without_execution_id_is_a_noop(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

@@ -188,6 +188,27 @@ def _missing_clickhouse_actions(root: LogicalOperator) -> bool:
     return needs_actions
 
 
+def incomplete_plan_reason(plan: QueryPlanDAG) -> str | None:
+    if not isinstance(plan, QueryPlanDAG) or not plan.logical_root:
+        return None
+    if plan.logical_root.properties.get("spark_filters_truncated"):
+        return "Plans are not comparable: Spark truncated scan filters; recapture with a larger metadata limit"
+    platform = plan.platform.lower().replace("-", "_")
+    if platform.partition("_")[0] == "clickhouse" and _missing_clickhouse_actions(plan.logical_root):
+        return "Plans are not comparable: ClickHouse omitted action details; recapture with EXPLAIN PLAN actions=1"
+    if platform in {
+        "postgresql",
+        "postgres",
+        "pg_duckdb",
+        "pg_mooncake",
+        "citus",
+        "paradedb",
+        "timescaledb",
+    } and _missing_nested_plan(plan.logical_root):
+        return "Plans are not comparable: a PostgreSQL custom scan may omit nested execution steps"
+    return None
+
+
 def _not_comparable_reason(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> str | None:
     left = getattr(plan_left, "fingerprint_version", None)
     right = getattr(plan_right, "fingerprint_version", None)
@@ -196,27 +217,7 @@ def _not_comparable_reason(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) ->
             f"Plans are not comparable: fingerprint version {left} vs {right}; "
             "capture both runs with the same BenchBox version"
         )
-    for plan in (plan_left, plan_right):
-        if not isinstance(plan, QueryPlanDAG) or not plan.logical_root:
-            continue
-        if plan.logical_root.properties.get("spark_filters_truncated"):
-            return "Plans are not comparable: Spark truncated scan filters; recapture with a larger metadata limit"
-        platform = plan.platform.lower().replace("-", "_")
-        if platform.partition("_")[0] == "clickhouse" and _missing_clickhouse_actions(plan.logical_root):
-            return "Plans are not comparable: ClickHouse omitted action details; recapture with EXPLAIN PLAN actions=1"
-        if platform not in {
-            "postgresql",
-            "postgres",
-            "pg_duckdb",
-            "pg_mooncake",
-            "citus",
-            "paradedb",
-            "timescaledb",
-        }:
-            continue
-        if _missing_nested_plan(plan.logical_root):
-            return "Plans are not comparable: a PostgreSQL custom scan may omit nested execution steps"
-    return None
+    return incomplete_plan_reason(plan_left) or incomplete_plan_reason(plan_right)
 
 
 def _root_operator_id(plan: QueryPlanDAG) -> str:
