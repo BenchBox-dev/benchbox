@@ -6,7 +6,7 @@
     "Site pull request #340 is still held.",
     "benchbox-site PR targeting next passes site build/link checks and hosted review and is merged."
   ],
-  "context": "Origin: 2026-12-26 native datagen adversarial review (D13), Owner Decisions A1/A2/A5, and agent://18680 Step 3a/6 review feedback. Targets repository BenchBox-dev/benchbox-site (next branch).\n\n2026-12-27, pages that may still claim money benchmarks on SQLite or cuDF (benchbox-site next 6b6439f, under docs/): guides/platform-comparison.md; guides/tpc/maintenance-phase-guide.md and tpc-h-official-guide.md; platforms/sqlite.md, cudf.md, index.md, platform-selection-guide.md; reference/mcp.md; reference/python-api/platforms/sqlite.md; testing/e2e-testing.md; tutorials/comparing-platforms.md and understanding-results.md; usage/examples.md and faq.md; benchmarks/transaction-primitives.md. Also check development/tuning-introspection-receipts.md and usage/cli-quick-start.md. Examples that only translate SQL can stay. Target next only; no site promotion.",
+  "context": "Origin: 2026-12-26 native datagen adversarial review (D13), Owner Decisions A1/A2/A5, and agent://18680 Step 3a/6 review feedback. Targets repository BenchBox-dev/benchbox-site (next branch).\n\n2026-12-27, pages that may still claim money benchmarks on SQLite or cuDF (benchbox-site next 6b6439f, under docs/): guides/platform-comparison.md; guides/tpc/maintenance-phase-guide.md and tpc-h-official-guide.md; platforms/sqlite.md, cudf.md, index.md, platform-selection-guide.md; reference/mcp.md; reference/python-api/platforms/sqlite.md; testing/e2e-testing.md; tutorials/comparing-platforms.md and understanding-results.md; usage/examples.md and faq.md; benchmarks/transaction-primitives.md. Also check development/tuning-introspection-receipts.md and usage/cli-quick-start.md. Examples that only translate SQL can stay. Target next only; no site promotion.\n\nHanded to the PARQ session on 2026-12-28, together with its multipart and native-manifest work. The exact-money sentences for criterion 2 come from the exact-money session after its pull request merges.",
   "description": "Problem: benchbox-site next (after #502/#505) omits four direct-Parquet benchmarks from docs/reference/cli/datagen.md, and docs/usage/organized-data-generation.md will be inaccurate once reuse drops SHA-256 checks (native-no-digest-reuse-and-single-evaluator-20261226), sorted Delta/Iceberg writes unsorted tables directly (native-open-table-atomic-publication-20261226), and PySpark/Polars/pandas Parquet support updates (#5396 and dataframe-loads-native-parquet-decimal-20261212).\nOutcome: one focused benchbox-site PR targeting next brings datagen.md, organized-data-generation.md, and data-organization-strategies.md into exact parity with BenchBox develop.\nDecision gates: (1) Verify every documented platform, format, CLI flag, and error message directly against BenchBox develop HEAD before opening the site PR. (2) Do not merge into main unless separately authorized; target next only.\nGuardrails: preflighted worktree of BenchBox-dev/benchbox-site under ~/Developer/worktrees/ from origin/next; human commit identity; site build/test checks green; no changes to published Explorer results; required CI and hosted review before merge.\n\n## Verification rubric\nPass: every statement is checked against merged BenchBox code or a command run on it. Fail: a page describes planned behaviour, or the hold on site pull request 340 is lifted.",
   "sessions": [
     {
@@ -55,6 +55,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9e0d2330f94f45211ab7d76dec5aa1d0",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T03:12:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bfd07b2153ea84f7b605811e96a85793",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
