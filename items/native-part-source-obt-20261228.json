@@ -31,6 +31,16 @@
       "recorded_at": "2026-12-28T12:59:59Z",
       "session": "b666214c8eae4093bcf4a67b18f70a3c",
       "text": "For TPC-DS OBT, assign only whole native output files and reject more workers than files, or also support splitting a single Parquet file into work units and reconstructing byte-identical output?"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "answers": 3,
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T13:04:58Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "source": "Owner clarification immediately after cancelling the TPC-DI/OBT worker allocation dialog, 28 December 2026.",
+      "text": "The requirement is simply and only to enable native datagen to output large files in multiple parts and enable BenchBox to request this split and load it when requested. No worker assignment or recombination decision is needed."
     }
   ],
   "description": "TPC-DS OBT write_source_files lacks a selection API. After existing writer integration, extend the native source writer and bindings with deterministic ownership, selection and output statistics. Keep the ordinary API and output unchanged. Reuse the same source plan for whole and selected generation. Gate: selected work must be bounded to its assignments; no full generation and discard. Preserve existing contract cases.\n\nGuardrails: BenchBox-dev/benchbox-datagen only, use a dedicated linked worktree and the repository’s required checks, human identity, review and merge via PR. No publication of a wheel or release, no edits to goldens to mask differences, no repeated full generation per worker, cloud spend or installed-package modification. Record the merged commit and use it in the BenchBox integration item.",
@@ -78,6 +88,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "993bd32890704eb2931b682d053425a2",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T13:04:58Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "12bfea1585134066bb827b192a8adede",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
