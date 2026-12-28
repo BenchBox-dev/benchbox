@@ -1,4 +1,6 @@
 {
+  "blocked_reason": "Owner decision: select incident inventory, write authority, recurrence and recovery handling, and frequency for automated ownership.",
+  "context": "Owner decision: select incident inventory, write authority, recurrence and recovery handling, and frequency for automated ownership.",
   "description": "Owner decision: select incident inventory, write authority, recurrence and recovery handling, and frequency for automated ownership.",
   "sessions": [
     {
@@ -7,6 +9,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "1d2224ed8a9542419ae633db7b7fdd26",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T16:24:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d9cd21a975cd4b468fb30f59f8b5f963",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]

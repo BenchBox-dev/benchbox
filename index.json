@@ -61791,7 +61791,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Reconcile actionable automated GitHub incidents to one owned tracker task each"
     },
     "scheduled-run-confirmation-20261026": {
