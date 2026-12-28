@@ -17,6 +17,15 @@
       "session": "a46397d59fb74119bc66378509f829a5",
       "source": "Owner dialog answers in the native data generation session, 2026-12-28 about 13:55 UTC, question 1",
       "text": "Use DataFusion own decimal division and stop rewriting queries. Check every affected query against exact totals. If one is a cent or more out, only that query gets 16 decimal places. Approved exceptions stay."
+    },
+    {
+      "actor": "native-datagen-money",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T15:23:30Z",
+      "session": "a46397d59fb74119bc66378509f829a5",
+      "source": "Joe Harris, native data generation choice dialog on DataFusion Q49 ranking, 2026-12-28",
+      "text": "Require the correct rows and order. Fix only DataFusion Q49 and its one-big-table version. Use enough precision to distinguish the legal ratios, or exact comparisons if necessary. Require boundary, tie and overflow proof; leave the release gate open if it cannot be proven. Authorize a separate narrowly scoped SQLGlot release if the existing hooks cannot do this, only after independent review and CI. Official templates, money storage, unrelated queries and the ClickHouse/CedarDB-only release are unchanged."
     }
   ],
   "description": "#5506's adapter applies decimal_division_to_double to every quotient. Preserve the ordinary exact-money policy without replacing exact sums of decimal terms with floating point. Owner: exact-money-everywhere-20261227 (exact stored amounts/sums/differences/products; exact totals then final ratio, explicit published exceptions only). Coordinate on the same PR before freezing proof.\n\n## Decision gates\n- A query a cent or more out with native division gets 16 decimal places, for that query only (decision 1).\n- If that cannot be exact either, stop and ask the owner.\n\n- Final-head proof and independent review precede arming #5506. Close this item with the merge SHA after that PR lands; tracker status is not a pre-merge gate.\n\n## Verification rubric\nPass: every TPC-H, TPC-DS, OBT and TPC-Havoc query runs through execute_query, matches DuckDB as before, and money divided inside a total is right to the cent. Fail: the proof uses the engine alone, or only matches DuckDB, which also divides in floating point.\n\n## Guardrails\n- Repository rules in AGENTS.md apply. Write the failing test first.\n- Never change what a published query calculates, loosen a tolerance, limit or timeout, or skip or xfail a test to pass.\n- No new exception to exact money without an owner decision.",
@@ -70,6 +79,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "309cc327ae3144e8a6189bacf482f62a",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T15:23:30Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "3a531e7f85ca4fdfb317177253a328f9",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
