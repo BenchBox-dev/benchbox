@@ -82,6 +82,15 @@
       "session": "a46397d59fb74119bc66378509f829a5",
       "source": "Joe, choice dialog “How should I deliver the generator and money fixes?”, adoptfirst",
       "text": "Adopt benchbox-datagen 0.5.0 in its own PR before #5506 so that supported sorted, partitioned and open-table Taxi layouts stay available with exact money. Preserve all current limits and named same-machine speed exceptions. No release clearance."
+    },
+    {
+      "actor": "native-datagen-money",
+      "id": 9,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T18:14:36Z",
+      "session": "a46397d59fb74119bc66378509f829a5",
+      "source": "Joe, precision contract choice dialog: quotient=exact",
+      "text": "Read Primitives unit_price must use exact SQL division as well as DataFrames. Same DECIMAL(38,23) policy, terminating prices exact, recurring truncate toward zero, unsupported combinations refused. Never equate binary floats with exact results to satisfy the gate."
     }
   ],
   "description": "Money stays decimal from text or native Parquet through storage, sums, differences and products on ALL engines, including pandas and Dask (decision 4 supersedes 3). Use typed zeroes, native exact unions and sufficient product scale. No silent float fallback or tolerated differences. Fail visibly on precision overflow. Verify malformed/excess scale and exponent notation before registration including lazy readers. Preserve predicate pushdown and row-group skipping. Only named owner-approved exceptions in exact-money-everywhere-20261227; final ratios use exact totals first. Unverified engines must refuse unsupported paths.\n\nProve Read Primitives unit prices on actual callers: signed cancellation to .01, .01/2, recurring quotients, zero, maximum, overflow, native ordering and nonmonetary controls. Preserve supported query counts and historical bundles. Require independent review, exact-head quotient and audit proof, required CI and hosted review before #5506 arms. Close proof items after the shared merge, then this item. Use focused regression coverage, lock and resource limits; no raised budgets, skipped cases or new live cloud spend. Keep #5384 unchanged. Publish TPC-DI digest changes with SF3 proof in the same PR.",
@@ -301,6 +310,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3be6e1ecbecf4d778c6395a9fd74196f",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T18:14:36Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1712af33e21b42d48e5f34e6562442ea",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
