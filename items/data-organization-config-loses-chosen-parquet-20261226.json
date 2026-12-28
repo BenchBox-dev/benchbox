@@ -4,7 +4,11 @@
     "The dictionary for an unset format is unchanged, so cached datasets that store it are still reused (test).",
     "Pull request merged with required CI, hosted review and a changelog fragment."
   ],
-  "context": "Smallest fix: write output_format whenever output_format_chosen is true. Guardrail: check who hashes or stores this dictionary (manifest layout stamps, reuse checks) and do not force a regeneration of existing organized data; if the fix would, record that and ask before merging. Not for 0.6.1.\n\nPR #5535 opened at 06d831e4d9 after 115 focused tests and the hosted preflight. Awaiting head-specific CI and review.",
+  "acceptance_met": [
+    "Object to dictionary to object keeps output_format and output_format_chosen for Parquet, text and unset (test on the real class; the Parquet case fails before the fix).",
+    "The dictionary for an unset format is unchanged, so cached datasets that store it are still reused (test)."
+  ],
+  "context": "Smallest fix: write output_format whenever output_format_chosen is true. Guardrail: check who hashes or stores this dictionary (manifest layout stamps, reuse checks) and do not force a regeneration of existing organized data; if the fix would, record that and ask before merging. Not for 0.6.1.\n\nPR #5535 opened at 06d831e4d9 after 115 focused tests and the hosted preflight. Awaiting head-specific CI and review.\n\nHosted review returned SHIP for #5535 at 06d831e4d9. The 115 focused checks covered explicit Parquet, text, unset round trips and preservation of the existing unset dictionary and cache identity. Current develop Trunk run 52365201750 is red; no merge or bypass claimed.",
   "decisions": [
     {
       "actor": "native-datagen-money",
@@ -66,6 +70,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "cc41e7436fbb40c9bc7a9f7b66b256bd",
+      "session_id": "8e169b96eb1442c297e56080e2b03a62"
+    },
+    {
+      "actor": "native-datagen-explicit-parquet",
+      "at": "2026-12-28T20:31:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c489c5058e494f3d9eb7f07a2d967433",
       "session_id": "8e169b96eb1442c297e56080e2b03a62"
     }
   ]
