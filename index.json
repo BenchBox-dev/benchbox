@@ -50302,10 +50302,15 @@
       "title": "Pass requested source parts to native datagen and load the complete file list"
     },
     "native-part-source-obt-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T13:49:51Z",
+        "generation": "1d918854344f4c30a039d1d6b4c45698",
+        "renewals": 0,
+        "worker": "parq-live-files-20261228"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Write TPC-DS OBT in multiple native files on request"
     },
     "native-part-source-tpcdi-20261228": {
