@@ -1214,8 +1214,9 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                         builder.set_phase_status("power_test", "COMPLETED")
                         _record_power_stop(builder)
                     else:
-                        for error in self.plan_capture_errors[errors_before:]:
-                            error["run"] = run
+                        errors = getattr(self, "plan_capture_errors", ())
+                        for index in range(errors_before, len(errors)):
+                            errors[index]["run"] = run
                         for row in power_rows:
                             row["run"] = run
                     if run_plan is not None:
