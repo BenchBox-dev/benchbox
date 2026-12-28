@@ -8,7 +8,7 @@
     "Replay private Photon Q1 and Q3; use minimal synthetic operator tests. Preserve grouping, aggregate, joins, projection and filters after export/reload. Each semantic mutation changes equality; pure attribute renumbering does not. Ignore footer prose.",
     "Replay LakeSail SQL TPC-H Q1 through Q22 including Q8, verify table identities, mode, strict intake and reload. Exercise a real ClickHouse no-actions recording: incomplete logical plans must not silently compare identical. Keep compatible complete plans comparable."
   ],
-  "context": "b1a90e1507. Offline replay only. Recorded Databricks DataFrame Photon Q1/Q3 through the shared SQL parser: grouping, projections, joins, filters and aggregates survived strict intake and reload. Six individual semantic mutations differed, ID renumbering did not. No claim of a live SQL capture. LakeSail SQL Q1–22: 22 distinct stable fingerprints, named scans, export/intake/reload passed. Q8 raw text ends at 16 KiB: reconstructed the physical section from that same private companion’s saved node details, matched its prefix to the cutoff and confirmed all eight scan identities and o_orderkey = l_orderkey. Brand# values are literals, not attribute IDs. No private data added to Git. All 372 old ClickHouse skeletons (58 fingerprints) refused comparison; two round-tripped. One-sided refusals and complete action plans passed. v2/v3 refused. uv run --no-sync -- python -m pytest -q --tb=short -n 0 -m \"\" on 19 parser, comparison, platform, CLI and MCP files: 928 passed. Ruff, format, comment, complexity, duplication and changelog gates passed. Reader replay: 32 fixture routes, 605 retained plans. Not live certification. Cloud handoff started due to host pressure.",
+  "context": "b1a90e1507. Offline replay only. Recorded Databricks DataFrame Photon Q1/Q3 through the shared SQL parser: grouping, projections, joins, filters and aggregates survived strict intake and reload. Six individual semantic mutations differed, ID renumbering did not. No claim of a live SQL capture. LakeSail SQL Q1–22: 22 distinct stable fingerprints, named scans, export/intake/reload passed. Q8 raw text ends at 16 KiB: reconstructed the physical section from that same private companion’s saved node details, matched its prefix to the cutoff and confirmed all eight scan identities and o_orderkey = l_orderkey. Brand# values are literals, not attribute IDs. No private data added to Git. All 372 old ClickHouse skeletons (58 fingerprints) refused comparison; two round-tripped. One-sided refusals and complete action plans passed. v2/v3 refused. uv run --no-sync -- python -m pytest -q --tb=short -n 0 -m \"\" on 19 parser, comparison, platform, CLI and MCP files: 928 passed. Ruff, format, comment, complexity, duplication and changelog gates passed. Reader replay: 32 fixture routes, 605 retained plans. Not live certification. Cloud handoff started due to host pressure.\n\nCloud review on b1a90e1507: D1 version bump rebutted. The only 0.6 tag is v0.6.0 at 4d2731c413, with fingerprint v2. The v3 format is unreleased; new version guard test confirms older Spark plans cannot compare with v3, and the release note instructs recapture for development builds. Accepted D2/D3 in ecaf49b7ec: retain explicit ClickHouse action evidence and a stable ellipsis for truncated Spark filters. Strict public action-only round trip, 931 focused tests, Ruff/format, comment, complexity, duplication and changelog gates, 32 adapter checks, all private replays and all 605 historical plans passed. Second cloud handoff submitted.",
   "decisions": [
     {
       "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
@@ -57,6 +57,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "761a74d1905445f6ba3bec6fb3674f6f",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T15:42:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f4d82e06ddb5402c860ac970abe742cf",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
