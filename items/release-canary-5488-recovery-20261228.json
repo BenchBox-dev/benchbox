@@ -7,7 +7,7 @@
   "acceptance_met": [
     "Map all four to evidenced causes, not merely the failing assertions. Separate any independent fixes and owners. Verify eight former regressions still execute."
   ],
-  "context": "Owner decision: address current failures within this delivery or assign separately. Keep all eight passing cases and require a fresh real green run.\n\nSource and artifact diagnosis: on 52205843935 five watchdog breaches follow the five passing TPC-DI Spark cases, retaining idle 4.61–4.69 GiB JVMs. Job 161439685120 explicitly SIGTERMed both the DuckLake CLI and the JVM; in 161439685128 and 120 the later Py4J clients hit dead gateways. Spark sampling failed before result analysis in 0.707s in 161439685220, about 29 min after the JVM was killed. Truncated CLI output cannot establish the exact exception. Run Spark sampling independently and in sequence; do not suppress any failures.\n\nCanary change in fix/canary-spark-memory: shared module lifetime for the TPC-DI gateway and explicit adapter closes. Helper suite 56 passed, Ruff and comment checks green, pre-existing PhaseRecord annotation warning at test_tpcdi_concurrent_reader_visibility.py:249. Real 12-case sequence under Java 21 submitted through heavy-run; no altered limits. Work remains in this session.\n\nVerified fix/canary-spark-memory at ced4779d9b30399ca8418f77ffa32503459034f6. Correction to earlier note: final cleanup is module-owned via SparkSessionManager and the local Py4J process, not a nonexistent expression-context adapter. 12/12 real cases passed together in 173.15s under Java 21 with the normal heavy lock, no surviving JVM warning, no skip and no changed budgets. Optional-engine helper tests 56 passed, Ruff, formatting and comment policy passed. Existing PhaseRecord type warning unrelated. Await reviewed merge and 6-shard natural evidence.",
+  "context": "Owner decision: address current failures within this delivery or assign separately. Keep all eight passing cases and require a fresh real green run.\n\nSource and artifact diagnosis: on 52205843935 five watchdog breaches follow the five passing TPC-DI Spark cases, retaining idle 4.61–4.69 GiB JVMs. Job 161439685120 explicitly SIGTERMed both the DuckLake CLI and the JVM; in 161439685128 and 120 the later Py4J clients hit dead gateways. Spark sampling failed before result analysis in 0.707s in 161439685220, about 29 min after the JVM was killed. Truncated CLI output cannot establish the exact exception. Run Spark sampling independently and in sequence; do not suppress any failures.\n\nCanary change in fix/canary-spark-memory: shared module lifetime for the TPC-DI gateway and explicit adapter closes. Helper suite 56 passed, Ruff and comment checks green, pre-existing PhaseRecord annotation warning at test_tpcdi_concurrent_reader_visibility.py:249. Real 12-case sequence under Java 21 submitted through heavy-run; no altered limits. Work remains in this session.\n\nVerified fix/canary-spark-memory at ced4779d9b30399ca8418f77ffa32503459034f6. Correction to earlier note: final cleanup is module-owned via SparkSessionManager and the local Py4J process, not a nonexistent expression-context adapter. 12/12 real cases passed together in 173.15s under Java 21 with the normal heavy lock, no surviving JVM warning, no skip and no changed budgets. Optional-engine helper tests 56 passed, Ruff, formatting and comment policy passed. Existing PhaseRecord type warning unrelated. Await reviewed merge and 6-shard natural evidence.\n\nSubmitted tested fix rebased as dfb22c968611dcda7481181695ad13269278631c on #5539. No gateway-test source conflict. Real 12-case proof belongs to pre-rebase ced4779d9b; six-shard hosted proof pending.",
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -105,6 +105,14 @@
       "generation": "9e21cb8ccc234babbd507977f2e656b1",
       "op": "take",
       "op_id": "60148f27619d477f9433e09af94a3695",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T20:55:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6f306fc063fc4697893026ecf61e1415",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
