@@ -185,6 +185,27 @@ def test_layout_modes_cover_the_committed_spread() -> None:
     assert {mode: modes.count(mode) for mode in set(modes)} == {"hive": 2, "z_order": 2, "hilbert": 2, "sort": 5}
 
 
+@pytest.mark.parametrize("name", sorted(cases.CASES))
+def test_footer_contract_matches_the_committed_case(name: str) -> None:
+    case = cases.CASES[name]
+    expected = {"version": 1}
+    if name != "vector_search":
+        expected["parquet"] = {"row_group_rows": cases.PARQUET_ROW_GROUP_ROWS}
+    if case.partition:
+        expected["partition_by"] = [{"column": column, "transform": "identity"} for column in case.partition]
+        expected["hive_partitioning"] = True
+        expected["drop_partition_columns"] = True
+    if case.sort:
+        expected["sort"] = [{"column": column, "direction": "asc", "nulls": "last"} for column in case.sort]
+    if case.cluster:
+        expected["clustering"] = {
+            "method": {"z_order": "zorder", "hilbert": "hilbert"}[case.mode],
+            "columns": list(case.cluster),
+            "bits_per_column": 64,
+        }
+    assert case.layout_spec() == expected
+
+
 def test_workflow_offers_exactly_the_committed_cases_and_scales() -> None:
     workflow = yaml.safe_load((REPO / ".github/workflows/organized-datagen-budgets.yml").read_text(encoding="utf-8"))
     triggers = workflow[True]
