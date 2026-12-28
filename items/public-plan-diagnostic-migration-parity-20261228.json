@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "First confirm the migration command remains supported. If it is retired or superseded, document the replacement and close without reviving it. Otherwise reuse the canonical public diagnostic routine without touching historical files.",
+    "Using temporary synthetic fixtures only, show that row and companion diagnostics agree, retain counts, scope and reason and withhold engine text. Verify dry-run has no writes and a second pass is idempotent. Update docs/agent/maintainer-bundles.md to describe diagnostic withholding and re-staging of older marked bundles.",
+    "Verify existing migration, privacy and manifest tests. No live writes, no mass reserialization or sidecar policy changes. Stop if the intended correction would alter committed bundles, require a new schema or imply permission to migrate history."
+  ],
+  "description": "The existing maintainer-only _project/scripts/results_explorer_corpus_migrate.py:_public_companion_payload applies generic result anonymization to .plans.json. Unlike public export and Explorer it does not rebuild top-level plan errors. Current inventory contains none. This is a maintenance parity gap, not a live publication defect and not part of the 232 manifest-disposition decision.",
+  "links": [
+    "corpus-migrate-232-pending-manifest-writes"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T05:36:29Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "17464c002c3c4b63be5cf7ecf5bd217f",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    }
+  ]
+}
