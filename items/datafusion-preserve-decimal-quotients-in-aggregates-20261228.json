@@ -19,7 +19,7 @@
       "text": "Use DataFusion own decimal division and stop rewriting queries. Check every affected query against exact totals. If one is a cent or more out, only that query gets 16 decimal places. Approved exceptions stay."
     }
   ],
-  "description": "#5506's adapter applies decimal_division_to_double to every quotient. Preserve the ordinary exact-money policy without replacing exact sums of decimal terms with floating point. Owner: exact-money-everywhere-20261227 (exact stored amounts/sums/differences/products; exact totals then final ratio, explicit published exceptions only). Coordinate on the same PR before freezing proof.\n\n## Decision gates\n- A query a cent or more out with native division gets 16 decimal places, for that query only (decision 1).\n- If that cannot be exact either, stop and ask the owner.\n\n## Verification rubric\nPass: every TPC-H, TPC-DS, OBT and TPC-Havoc query runs through execute_query, matches DuckDB as before, and money divided inside a total is right to the cent. Fail: the proof uses the engine alone, or only matches DuckDB, which also divides in floating point.\n\n## Guardrails\n- Repository rules in AGENTS.md apply. Write the failing test first.\n- Never change what a published query calculates, loosen a tolerance, limit or timeout, or skip or xfail a test to pass.\n- No new exception to exact money without an owner decision.",
+  "description": "#5506's adapter applies decimal_division_to_double to every quotient. Preserve the ordinary exact-money policy without replacing exact sums of decimal terms with floating point. Owner: exact-money-everywhere-20261227 (exact stored amounts/sums/differences/products; exact totals then final ratio, explicit published exceptions only). Coordinate on the same PR before freezing proof.\n\n## Decision gates\n- A query a cent or more out with native division gets 16 decimal places, for that query only (decision 1).\n- If that cannot be exact either, stop and ask the owner.\n\n- Final-head proof and independent review precede arming #5506. Close this item with the merge SHA after that PR lands; tracker status is not a pre-merge gate.\n\n## Verification rubric\nPass: every TPC-H, TPC-DS, OBT and TPC-Havoc query runs through execute_query, matches DuckDB as before, and money divided inside a total is right to the cent. Fail: the proof uses the engine alone, or only matches DuckDB, which also divides in floating point.\n\n## Guardrails\n- Repository rules in AGENTS.md apply. Write the failing test first.\n- Never change what a published query calculates, loosen a tolerance, limit or timeout, or skip or xfail a test to pass.\n- No new exception to exact money without an owner decision.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5506"
   ],
@@ -62,6 +62,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0677bcfab2be47c08a7749d496e30cf2",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T14:20:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "309cc327ae3144e8a6189bacf482f62a",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
