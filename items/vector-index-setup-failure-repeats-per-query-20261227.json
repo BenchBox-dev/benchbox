@@ -10,7 +10,10 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment if users see the change, required CI and hosted review."
   ],
-  "context": "Finding F11 of the external Vector Search review (vector-search-adversarial-review-20261226), checked by the implementing session. Found by reading the code; the repeat was not measured. The code was still the same on develop 07cd1c13fe on 2026-12-27. It is not one of the fixes the owner is holding 0.6.1 for.",
+  "acceptance_met": [
+    "Decision gate: write a test that makes setup fail with an ordinary error and counts index builds over several iterations. If develop builds only once, record that and close with no change."
+  ],
+  "context": "Finding F11 of the external Vector Search review (vector-search-adversarial-review-20261226), checked by the implementing session. Found by reading the code; the repeat was not measured. The code was still the same on develop 07cd1c13fe on 2026-12-27. It is not one of the fixes the owner is holding 0.6.1 for.\n\nReproduced 2026-12-28 on develop 01d94c6408. The DuckDB Q5 resolver called the same failing preparation three times for three attempts, with the same mismatched readback exception each time. The same resolver serves PostgreSQL.",
   "description": "Problem: Q5 prepares a temporary copy and HNSW index once and keeps the result. Only QuerySkippedError is remembered. After any other setup error, such as a settings read-back mismatch, the preparation is still pending, so the next Q5 iteration copies the table and builds the index again and fails the same way. At 1,000,000 vectors one default build took about two minutes.\n\nThe tuning record then says 'Vector Search Q5 did not run' instead of the real error.\n\nCode: benchbox/platforms/base/vector_search.py.\n\nOutcome: setup is tried once per run, and every later Q5 reports the original error.",
   "sessions": [
     {
@@ -20,6 +23,14 @@
       "op": "create",
       "op_id": "77324ec02dfa4585b38ad17565fcfb1e",
       "session_id": "e3502c05b00c403ead73cb12eb2a6600"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T12:19:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1d58b33f9b054e75a441023ca18822fa",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
 }
