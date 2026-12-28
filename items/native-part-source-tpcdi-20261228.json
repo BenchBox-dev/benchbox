@@ -4,6 +4,7 @@
     "Retain logical table identity and audit lookup; totals equal unsplit output. Leave XML, FINWIRE, references, audits and increments unchanged. No additional whole-file read. Omitted option preserves previous generation.",
     "Upstream focused writer proof and review/CI pass; merge outside the 0.5.0 release contents. Record commit and compatibility, no release."
   ],
+  "closing_note": "BenchBox-dev/benchbox-datagen#125 merged at 8e66dd0e0c3660c6be0878965b84dac71c6f27b0 after the v0.5.0 release commit 7457ee06ce3054cb2a15f5b45396cb3b7ada2ebf; the tag is unchanged and does not include the source option. Reviewed head e1ab3ec9b passed hosted Rust, Python, TPC-DI goldens and distribution checks. 54 targeted Rust and 32 Python source cases passed locally. No release made. Six large historical row outputs preserve ordered bytes, counts and audit associations without changing increments.",
   "context": "Latest one-call decision supersedes worker assignment and reassembly. Shared upstream binding and one source feature PR with native-part-source-obt-20261228; do not put changes into the 0.5.0 release.",
   "decisions": [
     {
@@ -155,6 +156,15 @@
       "generation": "adcc4c3880a0465dbc54fad7b72192fa",
       "op": "take",
       "op_id": "fd02bd06e9f04a80a82b1e31805fdd2c",
+      "session_id": "b125ca96c1dc41288a9fba1e8b60a00a"
+    },
+    {
+      "actor": "parq-source-writers-20261228",
+      "at": "2026-12-28T15:12:12Z",
+      "client": "omp-coding-agent",
+      "generation": "adcc4c3880a0465dbc54fad7b72192fa",
+      "op": "finish",
+      "op_id": "4fa0c9674235409a8798cb8a3a410e11",
       "session_id": "b125ca96c1dc41288a9fba1e8b60a00a"
     }
   ]
