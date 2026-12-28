@@ -8,6 +8,7 @@
     "Schema-backed offline tests reproduce both failures on the old SQL. Check every projection, filter and ORDER BY, not just the first error. Verify capacity_commitment_id, autoscale.max_slots versus overall max_slots, absent optional dates, region scoping and active commitments against current official schemas.",
     "Exercise empty, nullable, multiple, denied, unknown-column and transient responses. Differentiate permission failure from bad SQL in diagnostics without leaking identifiers. A failed probe must not silently assert a pricing plan. Preserve successful benchmark results."
   ],
+  "closing_note": "Merged BenchBox #5518 at 69daf1a4805fe4c00bd975f64d8e8bbfcdc034fd. Current regional schemas and effective client location and project are covered offline, including missing capacity, ambiguous matches, access denial and invalid field errors. No on-demand inference or change to cost calculation. The old six column errors were reproduced by the offline schema probe. 507 tests including smoke, pricing and export passed, plus Ruff and cloud preflight. Hosted SHIP and green checks on 5875253602. No live metadata queries or billed validation; earlier bundles remain separate on tpchavoc-bigquery-republish-20261226.",
   "context": "Discovered during tpchavoc-bigquery-republish-20261226 from job metadata. Do not conflate this defect with bigquery-cost-config-location-warning-20261125 or with failures of benchmark SQL. No benchmark rerun needed to diagnose these queries.\n\nDec 28: the official regional views expose autoscale.max_slots and capacity_commitment_id; the four timestamps previously selected are absent. The old join-free LIMIT 1 cannot establish a job assignment. All three private bundles lack authoritative per-job reservation or edition evidence. BenchBox estimates from bytes billed (or processed) and the regional price separately in core/cost/calculator.py:486. Treat prior figures as estimates only, not invoices; no live validation or public correction authorized.\n\nAt d68b4b1fd0 the offline regional schema regression, adapter, pricing and export checks passed (485 tests). On the original SQL the schema probe rejects autoscale_max_slots, creation_time, update_time, commitment_id, commitment_start_time (also ORDER BY) and commitment_end_time. Project and location now follow the actual client. Missing, failed or ambiguous lookups do not establish pricing. No public files or billing formula changed. Cloud handoff for normal preflight; do not finish before merge.\n\nCloud preflight exposed a smoke-client API gap for parameterized metadata jobs. Fixed the existing integration client fixture at 5875253602; 507 tests passed, including the failing smoke and installer isolation, and Ruff check/format passed. No live access.",
   "description": "BigQuery returned invalidQuery for autoscale_max_slots and commitment_id, six metadata failures per scale (three pairs) during otherwise successful TPC-Havoc runs. The adapter catches every exception as a permissions/configuration issue and can misrepresent pricing evidence. Use current documented fields and preserve truthful missing values and existing public names. Do not infer that a missing probe proves on-demand billing or that a reservation in the admin project applies to the workload. Recheck current develop first. Stop for owner review if this changes reported charges, requires new credentials, live spend or changes public schema.",
   "links": [
@@ -56,6 +57,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "fb6ac10a6a824e15871f290ec3f23a6e",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-28T17:25:47Z",
+      "client": "omp-coding-agent",
+      "generation": "5196f07b41ee445db5d2a2a50878bfba",
+      "op": "finish",
+      "op_id": "62db8b6afea841c098c4bd880a607db0",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
