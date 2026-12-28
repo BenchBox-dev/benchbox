@@ -57208,7 +57208,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Distinguish evidence and supported query-plan behavior in the public reference"
     },
     "query-plan-sqlite-branching-fidelity": {
