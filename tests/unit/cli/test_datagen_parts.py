@@ -311,10 +311,10 @@ def test_plain_parquet_parts_match_one_local_write(tmp_path: Path) -> None:
         assert result.exit_code == 0, result.output
 
     def files(root: Path) -> dict[Path, str]:
-        return {path.relative_to(root): file_sha256(path) for path in root.rglob("*.parquet*") if path.is_file()}
+        return {path.relative_to(root): file_sha256(path) for path in root.rglob("*.parquet") if path.is_file()}
 
     expected = files(local)
-    assert any(path.name.endswith(".parquet.2") for path in expected)
+    assert any(path.name.endswith(".2.parquet") for path in expected)
     assert files(workers) == expected
 
 

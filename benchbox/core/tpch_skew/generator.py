@@ -43,8 +43,6 @@ from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     NativeGeneration,
     NativeLibraryRequest,
-    data_organization_in_effect,
-    manifest_matches_plain_output,
     single_or_list,
     write_native_organized_tables,
 )
@@ -264,18 +262,9 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         )
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
-        if self.uses_native_datagen:
-            self.validate_native_organization()
-        elif data_organization_in_effect(self):
+        if not super().manifest_matches_datagen_identity(manifest):
             return False
-        layout = self._native_layout(manifest.get("tables", {})) if self.uses_native_datagen else None
-        if manifest.get("data_organization") != layout:
-            return False
-        if self.uses_native_datagen and not (
-            manifest_matches_plain_output(manifest, self.native_table_format(), self.native_parquet_codec())
-            and self._layout_hashes_match(manifest, layout)
-        ):
-            return False
+        layout = manifest.get("data_organization")
         identity = self.skew_config.datagen_identity()
         configuration = {**identity, "data_organization": layout} if layout_requested(layout) else identity
         backend = manifest.get("generator_backend")

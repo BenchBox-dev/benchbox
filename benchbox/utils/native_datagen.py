@@ -345,6 +345,8 @@ def write_native_tables(
             path, shard = _rename_delimited_part(path, extension)
         elif path.suffix[1:].isdigit():
             shard = int(path.suffix[1:])
+            if table_format == "parquet" and not layout:
+                path = path.rename(path.with_name(parquet_part_name(stat.table, shard)))
         grouped.setdefault(stat.table, []).append(
             (
                 shard,
@@ -368,6 +370,10 @@ def write_native_tables(
     return NativeGeneration(
         version=str(module.__version__), files=files, output_stamp=output_stamp, part_files=part_files
     )
+
+
+def parquet_part_name(table: str, shard: int) -> str:
+    return f"{table}.{shard}.parquet" if shard else f"{table}.parquet"
 
 
 def _rename_delimited_part(path: Path, extension: str) -> tuple[Path, int]:
@@ -1220,12 +1226,10 @@ class NativeDatagenMixin(DatagenBackendBinding):
         if not self.uses_native_datagen:
             return manifest.get("data_organization") is None and not data_organization_in_effect(self)
         self.validate_native_organization()
-        if "part_set" in manifest and getattr(self, "_data_organization_config", None) is None:
-            expected_layout = None
-        else:
-            expected_layout = self._native_layout(manifest.get("tables", {}))
+        assembled = "part_set" in manifest and getattr(self, "_data_organization_config", None) is None
+        expected_layout = None if assembled else self._native_layout(manifest.get("tables", {}))
         layout_matches = manifest.get("data_organization") == expected_layout
-        parts_match = "part_set" in manifest or manifest.get("native_parts", 1) == self.native_parts()
+        parts_match = assembled or manifest.get("native_parts", 1) == self.native_parts()
         if not (layout_matches and parts_match):
             return False
         if not manifest_matches_plain_output(manifest, self.native_table_format(), self.native_parquet_codec()):

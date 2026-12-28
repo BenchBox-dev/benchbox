@@ -51,6 +51,7 @@ from benchbox.utils.native_datagen import (
     add_native_file_entry,
     load_benchbox_datagen,
     native_source_metadata,
+    parquet_part_name,
     validate_parquet_codec,
     write_native_tables,
 )
@@ -183,13 +184,17 @@ def _file_plan(module: Any, identity: dict[str, Any]) -> dict[int, dict[str, dic
     except (ValueError, OverflowError) as exc:
         raise PartUsageError(f"--datagen-part cannot split {key}: {exc}") from exc
     plan: dict[int, dict[str, dict[str, Any]]] = {part: {} for part in range(1, count + 1)}
-    extension = ".parquet" if "parquet_codec" in identity else DELIMITED_EXTENSIONS[key]
     for table, bounds in ranges.items():
         split = any(end for _, end in bounds[1:])
         for part, (start, end) in enumerate(bounds, 1):
             if not split and part != 1:
                 continue
-            name = table if table_format else table + extension + (f".{part}" if split else "")
+            if table_format:
+                name = table
+            elif "parquet_codec" in identity:
+                name = parquet_part_name(table, part if split else 0)
+            else:
+                name = table + DELIMITED_EXTENSIONS[key] + (f".{part}" if split else "")
             plan[part][name] = {"table": table, "part": part, "range": [start, end]}
     return plan
 
