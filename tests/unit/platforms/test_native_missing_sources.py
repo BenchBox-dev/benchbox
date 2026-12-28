@@ -128,6 +128,8 @@ def _snowflake(loads: _Loads) -> Any:
 def _bigquery(loads: _Loads, bucket: str | None = None) -> Any:
     return _bare(
         BigQueryAdapter,
+        project_id="p",
+        dataset_id="d",
         storage_bucket=bucket,
         _create_storage_bucket=MagicMock(),
         _load_table_direct=loads.record,

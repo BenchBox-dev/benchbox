@@ -553,7 +553,7 @@ class ConnectionLifecycleMixin:
             unmarked_mode = getattr(self, "table_mode", "native") == "external" or getattr(
                 self, "skip_database_management", False
             )
-            if unmarked_mode and not (self.dry_run or getattr(self, "dry_run_mode", False)):
+            if unmarked_mode and not self.is_dry_run:
                 existing = {name.lower() for name in self._get_existing_tables(connection)}
                 for table_name in self._tables_of_this_benchmark(existing):
                     self.require_ownership_to_drop(connection, table_name, existing)
@@ -571,7 +571,7 @@ class ConnectionLifecycleMixin:
     def require_ownership_to_overwrite(
         self, connection: Any, table_names: Iterable[str], count_rows: Callable[[str], int]
     ) -> None:
-        if self.dry_run or getattr(self, "dry_run_mode", False):
+        if self.is_dry_run:
             return
         existing = {name.lower() for name in self._get_existing_tables(connection)}
         for name in table_names:
