@@ -166,7 +166,7 @@ def _discover_result_files_with_metadata(
         "\b\n"
         "RUN MODE (with -p/--platform):\n"
         "  Run benchmarks across multiple platforms and compare.\n"
-        "  benchbox compare -p duckdb -p sqlite\n"
+        "  benchbox compare -p duckdb -p datafusion\n"
         "\n"
         "\b\n"
         "FILE MODE (with file paths):\n"
@@ -181,7 +181,7 @@ def _discover_result_files_with_metadata(
         "\b\n"
         "Examples:\n"
         "    # Run SQL platform comparison\n"
-        "    benchbox compare -p duckdb -p sqlite -p clickhouse\n"
+        "    benchbox compare -p duckdb -p datafusion -p clickhouse\n"
         "\n"
         "\b\n"
         "    # Run DataFrame platform comparison\n"
@@ -216,11 +216,11 @@ def _discover_result_files_with_metadata(
         "\n"
         "\b\n"
         "    # Generate charts with results\n"
-        "    benchbox compare -p duckdb -p sqlite -o ./comparison --generate-charts\n"
+        "    benchbox compare -p duckdb -p datafusion -o ./comparison --generate-charts\n"
         "\n"
         "\b\n"
         "    # Non-interactive mode (CI/CD)\n"
-        "    benchbox compare --non-interactive -p duckdb -p sqlite\n"
+        "    benchbox compare --non-interactive -p duckdb -p datafusion\n"
         "\n"
         "\b\n"
         "Exit status:\n"
@@ -234,7 +234,7 @@ def _discover_result_files_with_metadata(
     "--platform",
     "platforms",
     multiple=True,
-    help="Platforms to compare (triggers run mode). Repeatable: -p duckdb -p sqlite",
+    help="Platforms to compare (triggers run mode). Repeatable: -p duckdb -p datafusion",
 )
 @click.option(
     "--run",
@@ -443,12 +443,12 @@ def compare(
         warnings.warn(
             "The --run flag is deprecated and can be omitted. "
             "Run mode is now inferred from -p/--platform options.\n"
-            "Use: benchbox compare -p duckdb -p sqlite",
+            "Use: benchbox compare -p duckdb -p datafusion",
             DeprecationWarning,
             stacklevel=2,
         )
         console.print(
-            "[yellow]Note: The --run flag is deprecated. Use: benchbox compare -p duckdb -p sqlite[/yellow]\n"
+            "[yellow]Note: The --run flag is deprecated. Use: benchbox compare -p duckdb -p datafusion[/yellow]\n"
         )
 
     has_platforms = bool(platforms)
@@ -457,7 +457,7 @@ def compare(
     if has_platforms and has_files:
         console.print("[red]Error: Cannot specify both platforms (-p) and result files[/red]")
         console.print("\nChoose one:")
-        console.print("  benchbox compare -p duckdb -p sqlite           # Run and compare platforms")
+        console.print("  benchbox compare -p duckdb -p datafusion           # Run and compare platforms")
         console.print("  benchbox compare result1.json result2.json     # Compare existing files")
         sys.exit(1)
 
@@ -496,7 +496,7 @@ def compare(
         if non_interactive:
             console.print("[red]Error: No platforms or files specified[/red]")
             console.print("\n[bold]Usage:[/bold]")
-            console.print("  benchbox compare -p duckdb -p sqlite           # Compare platforms")
+            console.print("  benchbox compare -p duckdb -p datafusion           # Compare platforms")
             console.print("  benchbox compare result1.json result2.json     # Compare files")
             console.print("\n[dim]Use --list-platforms to see available platforms[/dim]")
             sys.exit(1)
@@ -504,7 +504,7 @@ def compare(
         if not sys.stdin.isatty() or not sys.stdout.isatty():
             console.print("[red]Error: Interactive mode requires a terminal (TTY)[/red]")
             console.print("\n[bold]Provide arguments for non-interactive usage:[/bold]")
-            console.print("  benchbox compare -p duckdb -p sqlite           # Compare platforms")
+            console.print("  benchbox compare -p duckdb -p datafusion           # Compare platforms")
             console.print("  benchbox compare result1.json result2.json     # Compare files")
             console.print("\n[dim]Or use --non-interactive flag with required options[/dim]")
             sys.exit(1)
@@ -942,7 +942,7 @@ def _list_available_platforms():
 
     console.print()
     console.print("[bold]Usage:[/bold]")
-    console.print("  benchbox compare -p duckdb -p sqlite           # SQL comparison")
+    console.print("  benchbox compare -p duckdb -p datafusion           # SQL comparison")
     console.print("  benchbox compare -p polars-df -p pandas-df     # DataFrame comparison")
     console.print("  benchbox compare                               # Interactive wizard")
 
@@ -1044,7 +1044,7 @@ def _run_platform_comparison(
     if not platforms:
         console.print("[red]Error: Specify platforms with -p/--platform[/red]")
         console.print("\n[bold]Examples:[/bold]")
-        console.print("  benchbox compare --run -p duckdb -p sqlite")
+        console.print("  benchbox compare --run -p duckdb -p datafusion")
         console.print("  benchbox compare --run -p polars-df -p pandas-df")
         console.print("\nUse --list-platforms to see available platforms")
         sys.exit(1)
@@ -1232,7 +1232,7 @@ def _run_file_comparison(
         console.print("  benchbox compare baseline.json current.json")
         console.print("  benchbox compare file1.json file2.json file3.json")
         console.print("\n[bold]Or use --run mode:[/bold]")
-        console.print("  benchbox compare --run -p duckdb -p sqlite")
+        console.print("  benchbox compare --run -p duckdb -p datafusion")
         sys.exit(1)
 
     regression_threshold = _validate_regression_threshold(fail_on_regression)

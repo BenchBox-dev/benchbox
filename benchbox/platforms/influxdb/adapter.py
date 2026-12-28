@@ -13,7 +13,12 @@ from typing import TYPE_CHECKING, Any
 from benchbox.core.deployment import deployment_class
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
-from benchbox.platforms.base.data_loading import DataLoadingError, FileFormatRegistry, _open_binary_stream
+from benchbox.platforms.base.data_loading import (
+    DataLoadingError,
+    DataSourceResolver,
+    FileFormatRegistry,
+    _open_binary_stream,
+)
 from benchbox.platforms.base.sql_execution import execute_sql_query
 from benchbox.utils.arrow_rows import open_csv_over_stream
 from benchbox.utils.dependencies import (
@@ -136,6 +141,7 @@ class InfluxDBAdapter(
             )
             return {}, 0.0, {"skipped": True, "reason": "write not supported"}
 
+        DataSourceResolver(platform_name=self.platform_name, table_mode=self.table_mode).resolve(benchmark, data_dir)
         tsbs_tables = self._tsbs_table_configs()
 
         row_counts: dict[str, int] = {}

@@ -187,7 +187,7 @@ This index helps you discover examples organized by your goal, experience level,
 **Prerequisites:** None (DuckDB installed automatically)
 
 #### SQLite
-**Examples:** Via [`unified_runner.py`](unified_runner.py) with `--platform sqlite`
+**Examples:** Via [`unified_runner.py`](unified_runner.py) with `--platform sqlite --benchmark ssb`. Use DuckDB for TPC-H and TPC-DS.
 
 **Prerequisites:** None (SQLite built into Python)
 
@@ -258,7 +258,7 @@ The following platforms are supported via [`unified_runner.py`](unified_runner.p
 | **Azure Synapse** | `--platform azure_synapse` | Azure credentials |
 | **DataFusion** | `--platform datafusion` | `datafusion` package |
 | **Polars** | `--platform polars` | `polars` package |
-| **CUDF (GPU)** | `--platform cudf` | NVIDIA GPU, `cudf` package |
+| **CUDF (GPU)** | `--platform cudf-df --benchmark ssb` | NVIDIA GPU, `cudf` package |
 
 See [Platform Documentation](https://benchbox.dev/docs/platforms/index.html) for detailed setup guides.
 

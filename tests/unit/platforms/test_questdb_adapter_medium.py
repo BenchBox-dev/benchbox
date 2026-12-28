@@ -6,7 +6,7 @@ import pytest
 
 import benchbox.platforms.questdb as questdb_module
 from benchbox.platforms.questdb import QuestDBAdapter
-from tests.unit.platforms.test_questdb_adapter import _no_ilp_timestamp_columns, questdb_stubs
+from tests.unit.platforms.test_questdb_adapter import _no_ilp_typed_columns, questdb_stubs
 
 pytestmark = [
     pytest.mark.unit,

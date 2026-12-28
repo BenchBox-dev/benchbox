@@ -45,6 +45,5 @@ compare() {
 
 filters=optimizer_simplify_redundant_lower,optimizer_simplify_impossible_range
 compare duckdb read_primitives "$filters" --capture-plans --analyze-plans --benchmark-option pair_widths=2,4,8,16,32
-compare sqlite read_primitives "$filters"
 compare polars-df read_primitives "$filters"
 compare duckdb tpchavoc 6_v1,19_v1
