@@ -75214,17 +75214,12 @@
       "title": "Document that Vector Search rows stored before #5136 rank in the base cohort until re-imported"
     },
     "vector-search-velox-engine-proof-20261223": {
-      "claim": {
-        "expires_at": "2026-12-29T17:57:01Z",
-        "generation": "2570cfba52a643ed9419ed72c7ead03e",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778"
-      },
+      "claim": null,
       "needs": [
         "velox-gluten-ansi-mode-fallback-20261023"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Check Vector Search answers on Velox with proof that Velox ran the queries"
     },
     "vector-search-verified-duckdb-ann": {

@@ -17,6 +17,7 @@
     "Guardrails: reuse the existing oracle; add no product check and no Velox-specific query text. Use identical generated data for both sizes, run through make heavy-run, publish no timings from emulated runs, and delete data and images afterwards.",
     "Close when the table is recorded here and the site tracker has been told if a claim about Velox changes."
   ],
+  "closing_note": "Hosted run 52353221063: all ten query/scale pairs passed. All 20 completed Spark plans agreed with the Velox receipt; IDs, order and scores matched the original oracle. Evidence table in context. Temporary branch removed.",
   "context": "Earlier evidence: vector-search-cross-engine-answer-check-20261223, ~/Developer/benchmark_runs/vector-evidence/88620e0ecc/answers/results. The 2026-12-23 emulated runs prove answers only. #5333 enabled startup, not native execution. #5329 and site#492 addressed ANSI fallback; their TPC-H evidence is not Vector Search proof. F16 requires completed plan evidence.\n\nRoot cause of the historical receipt loss (88620e0ecc): Velox wrote configuration.execution_engine (velox.py:302), result_factory.py:19-27 passed the entire platform_info as config, and builder.py:969 nested it under configuration again. runtime_metadata.py:190-206 looks only at the root and one configuration level, so it inserted a default not_captured/none receipt with no reason. That exactly matches both retained bundles at SF 0.01 and 0.1, unlike failed plan observations which carry a reason. #5329 puts the real receipt one level higher. This explains the missing receipt without blaming the answer wrapper.\n\nOwner via blocking question 2026-12-28: “Use a temporary GitHub Actions branch with read-only permissions, no secrets, up to two 45-minute attempts, then remove only that branch.”\n\n2026-12-28: https://github.com/BenchBox-dev/benchbox/actions/runs/52353221063/job/161925981986\nLinux amd64, 3cf2382580 + disposable observer a36a551957, Spark 4.0.2, Gluten 1.6.0, datagen 0.4.11. make heavy-run, real CLI velox:remote, generate/load/power, seed 123, 1 iteration. ExactNeighbors.verify on both materialized observations vs same 128-wide sources (10k/100k, 100 probes, unchanged 2e-6 tolerance).\n\nQuery | SQL IDs at each scale | SF 0.01 engine and IDs/order/scores | SF 0.1 engine and IDs/order/scores\n---|---|---|---\nQ1 | 26,31 | velox PASS 10 | velox PASS 10\nQ2 | 27,32 | velox PASS 10 | velox PASS 10\nQ3 | 28,33 | velox PASS 10 | velox PASS 10\nQ4 | 29,34 | velox PASS 100 | velox PASS 100\nQ6 | 30,35 | velox PASS 20 | velox PASS 20\n\nAll 20 completed adaptive Final Plans had VeloxBroadcastNestedLoopJoinExecTransformer, ProjectExecTransformer, TakeOrderedAndProjectExecTransformer and VeloxColumnarToRow. Each agreed with the adapter; both exports observed velox via explain. ANSI fallback was in loading, not these queries. No Q5 or timing claim. Containers, data, image and disposable branch removed. Site UAT and release-evidence trackers notified.",
   "decisions": [
     {
@@ -135,6 +136,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "78d45e1662734b9e9997d740757d22dc",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T18:07:33Z",
+      "client": "omp-coding-agent",
+      "generation": "2570cfba52a643ed9419ed72c7ead03e",
+      "op": "finish",
+      "op_id": "107787e23c7c4e63b1c4b982d4ac29c2",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
