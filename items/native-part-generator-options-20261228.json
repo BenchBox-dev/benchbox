@@ -12,6 +12,15 @@
       "session": "b666214c8eae4093bcf4a67b18f70a3c",
       "source": "Owner choice dialogs on multipart generation, 2026-12-28 UTC.",
       "text": "Qualify all native TPC-H Skew presets for independent slices.\nSupport native Vector Search dimensions with per-file wide-row cap and option checks.\nQualify native TSBS generation options for independent slices."
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T04:04:19Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "source": "Owner release boundary choice dialog 2026-12-28 UTC; limited exception to release-v0-6-1-decision-20261220 decision 13.",
+      "text": "Allow the approved multipart changes, including the CLI and Iceberg compatibility changes, to merge to develop as ready before the 0.6.1 cut. Do not make unfinished features release prerequisites or publish a release."
     }
   ],
   "description": "Resolve benchmark options once using the ordinary native rules before assigning row ranges. Use those values for writing, row counts, verification, load and reuse. Restrict to the actual native API. Gate: never accept an option the writer ignores or record different defaults for old sets.\n\nGuardrails: preflighted linked worktree; reuse native writer and existing checks. No live cloud, spending, release, unowned file changes, skipped gates or relaxed budgets. Use locked entrypoints and private test outputs; clean only owned artifacts. Required CI and hosted review on the final head, user-facing changes noted in changelog.d, merge to develop before closing.",
@@ -35,6 +44,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "1bb8249620344f5e918fd32d024ae4c0",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T04:04:19Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "81ead33f39904c9a8ab96d84b9d4d022",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
