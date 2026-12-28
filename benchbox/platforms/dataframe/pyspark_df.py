@@ -45,7 +45,7 @@ from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY
 from benchbox.platforms.dataframe.expression_family import (
     ExpressionFamilyAdapter,
 )
-from benchbox.platforms.dataframe.shared_loading import resolve_empty_string_restore_columns
+from benchbox.platforms.dataframe.shared_loading import resolve_empty_string_restore_columns, too_many_decimals
 from benchbox.utils.file_format import TRAILING_DUMMY_COLUMN, has_trailing_delimiter
 
 if TYPE_CHECKING:
@@ -285,12 +285,14 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         if present:
             df = df.fillna("", subset=present)
 
-        amounts = {
-            name: F.when(F.col(name) != (null_marker or ""), F.col(name)).cast(
-                f"decimal({kind.precision},{kind.scale})"
-            )
-            for name, kind in (decimal_columns or {}).items()
-        }
+        amounts = {}
+        for name, kind in (decimal_columns or {}).items():
+            declared = f"decimal({kind.precision},{kind.scale})"
+            text = F.when(F.col(name) != (null_marker or ""), F.col(name))
+            amount = text.cast(declared)
+            refused = text.isNotNull() & (amount.isNull() | text.rlike(too_many_decimals(kind.scale)))
+            problem = F.raise_error(F.concat(F.lit(f"column {name} is not a {declared}: "), text))
+            amounts[name] = F.when(refused, problem).otherwise(amount)
         return df.withColumns(amounts) if amounts else df
 
     def _build_schema(self, column_names: list[str]) -> StructType:

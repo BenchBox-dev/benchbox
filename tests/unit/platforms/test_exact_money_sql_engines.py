@@ -10,6 +10,7 @@ from benchbox.platforms.datafusion import DataFusionAdapter
 from benchbox.platforms.datafusion_tpch_rewrites import rewrite_datafusion_tpch_query
 
 duckdb = pytest.importorskip("duckdb")
+benchbox_datagen = pytest.importorskip("benchbox_datagen")
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -17,10 +18,10 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 @pytest.fixture(scope="module")
 def tpch(tmp_path_factory):
     directory = tmp_path_factory.mktemp("tpch")
+    benchbox_datagen.write_tables("tpch", 0.01, directory, format="parquet")
     connection = duckdb.connect()
-    connection.execute("INSTALL tpch; LOAD tpch; CALL dbgen(sf=0.01)")
-    for (table,) in connection.execute("SHOW TABLES").fetchall():
-        connection.execute(f"COPY {table} TO '{directory / (table + '.parquet')}' (FORMAT PARQUET)")
+    for path in directory.glob("*.parquet"):
+        connection.execute(f"CREATE VIEW {path.stem} AS SELECT * FROM '{path}'")
     benchmark = TPCH(scale_factor=0.01)
     decimals = {}
     for query_id, query in benchmark.get_queries(dialect="duckdb").items():

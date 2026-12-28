@@ -6,6 +6,7 @@ from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 from benchbox.platforms.clickhouse.client import ClickHouseLocalClient
 
 duckdb = pytest.importorskip("duckdb")
+benchbox_datagen = pytest.importorskip("benchbox_datagen")
 pytest.importorskip("chdb")
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -18,10 +19,7 @@ ROWS = "SELECT o_orderkey, o_totalprice, o_orderpriority FROM {} ORDER BY o_orde
 @pytest.fixture(scope="module")
 def source(tmp_path_factory):
     directory = tmp_path_factory.mktemp("tpch")
-    connection = duckdb.connect()
-    connection.execute("INSTALL tpch; LOAD tpch; CALL dbgen(sf=0.01)")
-    for table in TABLES:
-        connection.execute(f"COPY {table} TO '{directory / (table + '.parquet')}' (FORMAT PARQUET)")
+    benchbox_datagen.write_tables("tpch", 0.01, directory, format="parquet", tables=list(TABLES))
     return directory
 
 

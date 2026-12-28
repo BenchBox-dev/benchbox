@@ -34,7 +34,7 @@ from benchbox.core.removed_options import reject_removed_keywords
 from benchbox.platforms.dataframe.expression_family import (
     ExpressionFamilyAdapter,
 )
-from benchbox.platforms.dataframe.shared_loading import dialect_preserves_empty_strings
+from benchbox.platforms.dataframe.shared_loading import dialect_preserves_empty_strings, too_many_decimals
 from benchbox.platforms.polars_compat import (
     ENGINE_AFFINITY_KEY,
     active_runtime,
@@ -342,8 +342,13 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
         if not decimal_columns:
             return frame
         missing = dict.fromkeys(("", null_marker or ""))
-        types = {name: exact_product_type(kind.precision, kind.scale) for name, kind in decimal_columns.items()}
-        return frame.with_columns(pl.col(*types).replace(missing)).cast(types)
+        amounts = []
+        for name, kind in decimal_columns.items():
+            text = pl.col(name).replace(missing)
+            refused = pl.lit("too many decimals: ") + text
+            checked = pl.when(text.str.contains(too_many_decimals(kind.scale))).then(refused).otherwise(text)
+            amounts.append(checked.cast(pl.Decimal(kind.precision, kind.scale)).alias(name))
+        return widen_decimals(frame.with_columns(amounts))
 
     def read_parquet(self, path: Path) -> PolarsLazyDF:
         scan_kwargs: dict[str, Any] = reader_rechunk_option("scan_parquet", self.rechunk)

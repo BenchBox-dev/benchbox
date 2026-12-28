@@ -16,6 +16,7 @@ from benchbox.core.equivalence.cross_surface import find_cross_surface_divergenc
 from benchbox.core.equivalence.dataframe_surface import materialize_rows
 from benchbox.core.tpch.dataframe_queries import exact_share
 from benchbox.core.tpchavoc.validation import ResultValidator
+from tests.utilities.optional_engines import pyspark_usable
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -31,14 +32,26 @@ _ADAPTERS = {
     "datafusion": ("datafusion_df", "DataFusionDataFrameAdapter"),
     "pandas": ("pandas_df", "PandasDataFrameAdapter"),
     "dask": ("dask_df", "DaskDataFrameAdapter"),
+    "pyspark": ("pyspark_df", "PySparkDataFrameAdapter"),
 }
+_OPTIONS = {
+    "dask": {"execution_engine": "threaded"},
+    "pyspark": {"master": "local[1]", "driver_memory": "1g", "shuffle_partitions": 1},
+}
+_TEXT_READERS = [
+    "polars",
+    "datafusion",
+    "pandas",
+    "dask",
+    pytest.param("pyspark", marks=pytest.mark.skipif(not pyspark_usable(), reason="needs PySpark and Java")),
+]
 
 
 def _adapter(engine: str) -> Any:
     pytest.importorskip(engine)
     module, name = _ADAPTERS[engine]
-    options = {"execution_engine": "threaded"} if engine == "dask" else {}
-    return getattr(importlib.import_module(f"benchbox.platforms.dataframe.{module}"), name)(**options)
+    adapter = getattr(importlib.import_module(f"benchbox.platforms.dataframe.{module}"), name)
+    return adapter(**_OPTIONS.get(engine, {}))
 
 
 def _context(engine: str, tables: dict[str, pa.Table]) -> Any:
@@ -204,7 +217,13 @@ def _read_amounts(engine: str, path: Path) -> list[tuple[Any, ...]]:
     adapter = _adapter(engine)
     ctx = adapter.create_context()
     adapter.load_table(ctx, "sales", [path], column_names=["id", "amount"], delimiter="|", benchmark=_Sales())
-    return materialize_rows(ctx.get_table("sales").select("id", "amount"))
+    table = ctx.get_table("sales")
+    if engine in ("pandas", "dask"):
+        return [(int(key), amount) for key, amount in materialize_rows(table[["id", "amount"]])]
+    if engine == "pyspark":
+        rows = table.native.selectExpr("int(id)", "amount").toArrow()
+        return list(zip(*(column.to_pylist() for column in rows.columns)))
+    return materialize_rows(table.select("id", "amount"))
 
 
 @pytest.mark.parametrize("engine", ["pandas", "dask"])
@@ -236,13 +255,22 @@ def test_an_amount_is_read_from_text_without_a_float(engine: str, ending: str, a
     assert _read_amounts(engine, amounts_file) == [(1, LARGE), (2, None), (3, Decimal("0.01"))]
 
 
-@pytest.mark.parametrize("engine", ["polars", "datafusion"])
-@pytest.mark.parametrize("value", ["not a number", "9" * 36])
+@pytest.mark.usefixtures("spark_runtime_environment")
+@pytest.mark.parametrize("engine", _TEXT_READERS)
+@pytest.mark.parametrize("value", ["not a number", "9" * 36, "999999999999999.00", "0.011"])
 def test_an_amount_that_does_not_fit_is_refused(engine: str, value: str, amounts_file: Path) -> None:
     amounts_file.write_text(f"1|{value}\n", encoding="utf-8")
 
-    with pytest.raises(Exception, match=r"(?i)column '?(amount|#1)"):
+    with pytest.raises(Exception, match=r"(?i)decimal|precision|column '?(amount|#1)"):
         _read_amounts(engine, amounts_file)
+
+
+@pytest.mark.usefixtures("spark_runtime_environment")
+@pytest.mark.parametrize("engine", _TEXT_READERS)
+def test_an_amount_with_trailing_zeros_still_loads(engine: str, amounts_file: Path) -> None:
+    amounts_file.write_text("1|00012.3000\n", encoding="utf-8")
+
+    assert _read_amounts(engine, amounts_file) == [(1, Decimal("12.30"))]
 
 
 def test_the_parquet_cache_holds_the_declared_decimal(amounts_file: Path, tmp_path: Path) -> None:

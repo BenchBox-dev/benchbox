@@ -489,7 +489,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
 
         df = coerce_empty_string_columns(df, string_columns, null_marker)
         if decimal_types:
-            df = df.astype(decimal_types)
+            df = widen_decimals(df.astype(decimal_types))
 
         if TRAILING_DUMMY_COLUMN in df.columns:
             df = df.drop(columns=[TRAILING_DUMMY_COLUMN])

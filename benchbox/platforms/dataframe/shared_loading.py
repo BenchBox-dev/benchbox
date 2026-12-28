@@ -152,6 +152,10 @@ def declared_decimal_columns(
     return {name: arrow_type for name, arrow_type in types.items() if pa.types.is_decimal(arrow_type)}
 
 
+def too_many_decimals(scale: int) -> str:
+    return rf"\.[0-9]{{{scale}}}[0-9]*[1-9]"
+
+
 def resolve_empty_string_restore_columns(
     string_columns: list[str] | None,
     null_marker: str | None,

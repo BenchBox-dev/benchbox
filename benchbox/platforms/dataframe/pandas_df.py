@@ -15,7 +15,7 @@ except ImportError:
     PANDAS_AVAILABLE = False
 
 from benchbox.core.dataframe.data_loader import hive_arrow_keys
-from benchbox.core.dataframe.pandas_ops import loaded_decimal, widen_decimals
+from benchbox.core.dataframe.pandas_ops import widen_decimals
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.platforms.dataframe.pandas_family import (
     PandasFamilyAdapter,
@@ -133,7 +133,7 @@ def _pandas_exact_types(
     from benchbox.utils.format_converters.base import ArrowTypeMapper
 
     kinds = {name: ArrowTypeMapper.map_sql_type_to_arrow(str(kind)) for name, kind in zip(names, column_types) if kind}
-    decimals = {name: loaded_decimal(kind) for name, kind in kinds.items() if pa.types.is_decimal(kind)}
+    decimals = {name: pd.ArrowDtype(kind) for name, kind in kinds.items() if pa.types.is_decimal(kind)}
     if not decimals:
         return {}, {}
     nullable = pd.ArrowDtype(pa.int64())
@@ -290,7 +290,7 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
             read_kwargs["names"] = extended_names
 
         df = pd.read_csv(path, **read_kwargs, **csv_null_options(null_marker))
-        df = _coerce_date_columns(df, date_columns).astype(decimal_types)
+        df = widen_decimals(_coerce_date_columns(df, date_columns).astype(decimal_types))
 
         df = coerce_empty_string_columns(df, string_columns, null_marker)
 
