@@ -324,6 +324,21 @@ def test_recover_apply_removes_mocker_volumes_via_the_resolved_binary(monkeypatc
     assert "developer-scratch" not in " ".join(" ".join(c) for c in calls if c[:2] == ("mocker", "volume"))
 
 
+def test_mocker_inventory_recognizes_registered_truncated_projects_but_not_lookalikes(monkeypatch, tmp_path):
+    config_dir = tmp_path / "tests" / "uat" / "configs"
+    config_dir.mkdir(parents=True)
+    label = "long-running-test-" * 5
+    prefix = "benchbox-uat"
+    project = docker_assets.compose_project_name(label, "postgresql", prefix)
+    assert "postgresql" not in project
+    (config_dir / "long.yaml").write_text(f"name: {label}\n")
+    monkeypatch.setattr(docker_assets, "REPO_ROOT", tmp_path)
+    exact = f"{project}_postgresql18-data"
+    neighbor = f"{project[:-8]}aaaaaaaa_postgresql18-data"
+    stores = {"mocker": {exact, neighbor}, "container": {f"{project}_unrelated"}}
+    assert docker_cleanup._volume_projects(stores, prefix) == {exact: project}
+
+
 @pytest.mark.parametrize("store", ["mocker", "container"])
 def test_incomplete_inventory_blocks_general_cleanup(monkeypatch, store):
     monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, "mocker")

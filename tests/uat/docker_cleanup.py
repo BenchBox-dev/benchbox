@@ -5,7 +5,9 @@ import shlex
 from dataclasses import dataclass
 from typing import Callable, Literal
 
-from tests.uat import docker_assets
+import yaml
+
+from tests.uat import config, docker_assets
 
 DockerResourceKind = Literal["container", "volume", "network", "image"]
 DockerRunner = Callable[..., docker_assets.DockerCommandResult]
@@ -138,18 +140,29 @@ def _mocker_volume_resources(run: DockerRunner, project_prefix: str) -> list[Doc
 
 def _volume_projects(stores: dict[str, set[str]], prefix: str) -> dict[str, str]:
     candidates = {name for names in stores.values() for name in names if prefix and name.startswith(f"{prefix}-")}
+    if not candidates:
+        return {}
+    registered = set()
+    for path in (docker_assets.REPO_ROOT / "tests" / "uat" / "configs").glob("*.yaml"):
+        try:
+            registered.add(config.load_config(path).name)
+        except (config.ConfigError, OSError, UnicodeError, yaml.YAMLError) as exc:
+            raise DockerCleanupError(f"Cannot determine volume ownership from {path}: {exc}") from exc
+
     projects = {}
     for platform, spec in docker_assets.docker_platform_specs().items():
-        matching = [name for name in candidates if f"-{platform}" in name]
-        if not matching:
-            continue
-        for suffix in docker_assets.expected_mocker_volume_names(f"-{platform}", spec):
-            for name in matching:
-                if name.endswith(suffix):
-                    config = name[len(prefix) + 1 : -len(suffix)]
-                    project = docker_assets.compose_project_name(config, platform, prefix)
-                    if config and project == name[: -len(suffix)] + f"-{platform}":
-                        projects[name] = project
+        known = {docker_assets.compose_project_name(name, platform, prefix) for name in registered}
+        for suffix in docker_assets.expected_mocker_volume_names("", spec):
+            for name in candidates:
+                if not name.endswith(suffix):
+                    continue
+                project = name.removesuffix(suffix)
+                stem = project.removeprefix(f"{prefix}-")
+                label = stem.removesuffix(f"-{platform}")
+                if project in known or (
+                    label and label != stem and docker_assets.compose_project_name(label, platform, prefix) == project
+                ):
+                    projects[name] = project
     return projects
 
 
