@@ -144,8 +144,57 @@ def test_errors_only_leak_is_redacted_before_publication(tmp_path: Path) -> None
 
     published = json.loads((target / (source.stem + ".plans.json")).read_text(encoding="utf-8"))
     assert "synthetic" not in json.dumps(published)
-    assert "<redacted>" in published["errors"]["Q3"]
+    assert published["errors"]["Q3"] == "Plan capture failed; details withheld."
     assert find_public_path_leaks(published) == []
+
+
+@pytest.mark.parametrize("marked", [False, True])
+def test_public_plan_diagnostics_survive_final_staging_without_private_text(tmp_path: Path, marked: bool) -> None:
+    from benchbox.cli.commands.submit import _stage_submission_bundle
+    from benchbox.core.publishing.bundle_publisher import _validate_source_bundle_for_publication
+    from benchbox.core.results.anonymization import AnonymizationConfig, AnonymizationManager
+    from benchbox.core.results.loader import load_result_file
+    from benchbox.validation.bundle import unanonymized_plans_findings
+
+    source = _source(tmp_path, None)
+    result, _ = load_result_file(source)
+    scope = {"query_id": "Q1", "reason": "explain_failed", "iteration": 1, "stream_id": 0}
+    message = "192.0.2.1 synthetic@example.invalid https://endpoint.invalid Bearer synthetic-sentinel"
+    result.query_results[0]["plan_capture_error"] = message
+    result.plan_capture_errors = [{**scope, "error": message}]
+    result.plan_capture_failures = 1
+    expected = [{**scope, "error": "Plan capture failed; details withheld."}]
+    config = AnonymizationConfig(machine_id_salt="boundary-test-salt")
+    path = ResultExporter(output_dir=tmp_path / "run", anonymize=marked).export_result(result, ["json"])["json"]
+    companion = path.with_suffix(".plans.json")
+    payload = json.loads(companion.read_bytes())
+    assert payload["capture_failures"] == 1
+    assert payload["errors"] == (expected if marked else result.plan_capture_errors)
+    main = json.loads(path.read_bytes())
+    assert main["queries"][0]["plan_capture_error"] == payload["errors"][0]["error"]
+    main["queries"][0]["plan_capture_error"] = message
+    path.write_text(json.dumps(main), encoding="utf-8")
+    assert result.plan_capture_errors[0]["error"] == message
+    payload["errors"] = [{**scope, "error": message, "detail": message}]
+    companion.write_text(json.dumps(payload), encoding="utf-8")
+    original = companion.read_bytes()
+    assert unanonymized_plans_findings(main) and unanonymized_plans_findings(payload)
+
+    staged, scratch = publish_mod._redacted_publish_source(path)
+    try:
+        assert staged is not None
+        assert _validate_source_bundle_for_publication(staged) == []
+        assert json.loads(staged.read_bytes())["queries"][0]["plan_capture_error"] == expected[0]["error"]
+        assert json.loads(staged.with_suffix(".plans.json").read_bytes())["errors"] == expected
+    finally:
+        if scratch:
+            scratch.cleanup()
+    submission = tmp_path / "submission"
+    submission.mkdir()
+    submitted, files = _stage_submission_bundle(path, [companion], AnonymizationManager(config), submission)
+    assert json.loads(submitted.read_bytes())["queries"][0]["plan_capture_error"] == expected[0]["error"]
+    assert json.loads(files[0].read_bytes())["errors"] == expected
+    assert companion.read_bytes() == original
 
 
 def test_tuning_companion_with_path_leak_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
