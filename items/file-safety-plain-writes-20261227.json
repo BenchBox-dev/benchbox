@@ -15,6 +15,7 @@
     "A manifest write stopped before the rename leaves the old manifest readable (test).",
     "Pull request merged with required CI, hosted review and a changelog fragment. The fragment says that a dataset without its manifest is refused."
   ],
+  "closing_note": "Merged as #5475 (16ac4a1033) on 2026-12-28 with required CI and hosted review (SHIP) on 5c1b13e1a2; 4,859 affected tests passed locally on that tree. tests/unit/utils/test_never_replaces_user_files.py covers every writer (Parquet, Vortex and compressed conversion, native text and Parquet, TPC-DS OBT, Data Vault, the Primitives), runs killed before, during and after files are placed, files a user creates after the kill, two processes and two threads in one folder, exports to another folder, symlinked and read-only parents, and an interrupted manifest write. TPC-H and TPC-DS manifests at SF 0.01 were byte-identical to develop. The changelog says that a dataset without its manifest is refused. An unlisted table file is named and kept; a dataset that lacks the file is regenerated (test_runner_reuse_missing_table_medium.py).",
   "context": "Prior art to extend: staged_output, publication_lock and record_replaceable_files (organized_publication.py), interprocess_lock (core/data_fetch/locking.py), generation_marker.py. Measured 2026-12-27 on throwaway copies: a check before each in-place write passed all loss, race and rerun cases in 58 net lines, but recording names before the files exist leaves the gap in criterion 1. Without the lock, two runs failed or left a folder that refused its next run.\n\n2026-12-27: built on fix/never-replace-user-files, commit 7ca8c77a40. Writers fill the existing staging folder and move files into place, because checking before an in-place write could not meet criterion 1. A list of moves in the staging folder proves which files were placed. Local results: 29 of 30 new tests passed, and the one failure (Primitives forgot its own stage files when TPC-H rewrote the shared manifest) is fixed and was confirmed by a direct run. TPC-H and TPC-DS manifests at SF 0.01 are byte-identical to develop. The host refused larger local runs for lack of memory, so the cloud preflight carries the full proof.",
   "decisions": [
     {
@@ -77,6 +78,15 @@
       "generation": "ada6c02c94d346dd8381a2935f18f52a",
       "op": "take",
       "op_id": "c8d396ba9b18e03a989d4bf79baf62a0",
+      "session_id": "c70465419b5f4834846f5f3ffb021c4e"
+    },
+    {
+      "actor": "native-datagen-files",
+      "at": "2026-12-28T01:19:32Z",
+      "client": "omp-coding-agent",
+      "generation": "ada6c02c94d346dd8381a2935f18f52a",
+      "op": "finish",
+      "op_id": "91f71385b069cb766397da56ca6546c7",
       "session_id": "c70465419b5f4834846f5f3ffb021c4e"
     }
   ]
