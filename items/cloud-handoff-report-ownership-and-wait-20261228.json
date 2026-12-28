@@ -11,6 +11,7 @@
     "Give immediate safe progress with no report; bound git to the remaining wait budget. Preserve final result codes, existing sessions and report shape. No heartbeat policy change or unsafe cleanup.",
     "Meet both linked rubrics, merge after required gates, and record the overlap for #5087."
   ],
+  "closing_note": "Merged #5497 as a07721836057 on develop. 93 focused tests including local bare Git retries, immediate finals, changed refs and cleanup failures, real process timeout, missing-branch grace, transient errors, and reserved final-read budget. Cloud preflight, hosted SHIP and CI 52226644655 passed on f61e57c948.",
   "context": "One feature PR, with separate evidence and closure for each linked item: cloud-handoff-errored-report-branch-blocks-retry-20261205, cloud-handoff-wait-silent-without-handoff-20261225.\n\n#5087 still open with conflicts in both script and tests. No change to its provider scope. The earlier refused push no longer reproduced with --force. The confirmed races, absent-branch silence and git deadline overrun are recorded on both children. #5310 and docs/agent/cloud-builder.md allow waiting from the printed link before the first push or after it failed. Allow 5 minutes (five normal polls) for that gap or cloud bootstrap to report, then advise checking the session and resuming wait, never retrying creation. Failed reads restart the grace period. The separately tracked heartbeat is not claimed or in progress.",
   "description": "One report lifecycle change for retry ownership and silent waits. Use the existing SHA ref and report format; preserve existing pending sessions and exit codes. No real handoff for testing, no automatic creation retry. #5087 remains independent.",
   "sessions": [
@@ -45,6 +46,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "32054bc759fc4af9b93978502cdf6668",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T05:23:41Z",
+      "client": "omp-coding-agent",
+      "generation": "c957093801ec45c5850bc19e5a0c887c",
+      "op": "finish",
+      "op_id": "c31653d10ad740f4b93c39118ca48030",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
