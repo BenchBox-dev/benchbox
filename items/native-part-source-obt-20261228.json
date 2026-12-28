@@ -1,9 +1,10 @@
 {
   "acceptance": [
-    "A single request can emit multiple files even below the automatic rotation threshold. Register every data file once, in order, with its actual row count. Keep names compatible with reader discovery.",
-    "Compare the ordered rows, schema and coverage with the normal output on a small fixture. No change to default automatic layout, no avoidable whole-file copies. Require upstream review and CI; do not publish a release."
+    "An explicit request produces multiple files below the existing automatic threshold on a small splittable fixture. Record each file exactly once, in order, with its own rows. Keep the 400-row-group safety cap; record actual counts separately from the target N.",
+    "Schema, ordered records and coverage match default output for text and Parquet. Omission preserves names, bytes and rotation; no empty file or guessed glob. Do not overwrite unowned data.",
+    "Focused upstream checks, CI and review pass and PR is merged outside the 0.4.12 release contents."
   ],
-  "context": "Owner question: For TPC-DS OBT, assign only whole native output files and reject more workers than files, or also support splitting a single Parquet file into work units and reconstructing byte-identical output?",
+  "context": "One-call decision supersedes worker allocation. Share the optional binding and upstream feature PR with native-part-source-tpcdi-20261228. No release, version bump or inclusion in 0.4.12.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -42,7 +43,7 @@
       "text": "The requirement is simply and only to enable native datagen to output large files in multiple parts and enable BenchBox to request this split and load it when requested. No worker assignment or recombination decision is needed."
     }
   ],
-  "description": "Extend the existing single-pass OBT writer using the same optional parts argument. Preserve automatic rotation and default filenames when omitted. Split plain delimited or Parquet output during generation; no independent source-range APIs or byte recombination.",
+  "description": "Use the same optional count on write_source_files for plain OBT text and Parquet. Rotate while writing, not through workers, pre-counting, copying or recombination. Preserve omitted defaults and existing automatic rotation.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-datagen",
     "crates/benchbox-datagen-core/src/tpcds_obt/mod.rs",
@@ -103,6 +104,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "104bd0fc6929462ca22b4fa25a11cf1d",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T13:47:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6b485ffc8c9941ddb2f71c2573d695af",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
