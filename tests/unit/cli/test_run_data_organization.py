@@ -340,6 +340,8 @@ def _sorted_run(**request: Any) -> SimpleNamespace:
         platform="duckdb",
         platform_key="duckdb",
         file_layout=None,
+        datagen_backend=None,
+        scale=0.01,
         **request,
     )
 
@@ -347,9 +349,8 @@ def _sorted_run(**request: Any) -> SimpleNamespace:
 def test_a_table_codec_named_with_the_format_reaches_the_sorted_tables(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(DATA_ORGANIZATION_ENV, "")
     state = _sorted_run(
-        table_format=TableFormatConfig(format="parquet"),
+        table_format=TableFormatConfig(format="parquet", compression="snappy", compression_explicit=True),
         table_format_value="parquet",
-        table_format_compression="snappy",
     )
 
     _resolve_data_organization(state, resolve_dataframe=False)

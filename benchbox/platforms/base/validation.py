@@ -1,16 +1,16 @@
 from __future__ import annotations
 
-import re
 from abc import ABC, abstractmethod
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
+from benchbox.core.validation.expected_tables import created_table_names, expected_table_names
+from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES, DATABASE_MARKER
 from benchbox.platforms.base.external_objects import TABLE
 from benchbox.platforms.base.models import DatabaseValidationResult
 from benchbox.utils.tpcds_row_counts import TPCDS_LINEAR_TABLES, TPCDS_ROW_COUNTS, tpcds_spec_row_count
-
-_CREATE_TABLE_RE = re.compile(r'\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)', re.IGNORECASE)
 
 
 @dataclass
@@ -90,7 +90,9 @@ class TuningValidator(BaseValidator):
 class SchemaValidator(BaseValidator):
     def validate(self, connection: Any) -> ValidationResult:
         result = ValidationResult(is_valid=True)
-        expected_tables: set[str] = set()
+        if not getattr(self.adapter, "benchmark_instance", None):
+            result.add_warning("Schema validation skipped: benchmark_instance not set on adapter")
+            return result
 
         try:
             expected_tables = self._get_expected_tables()
@@ -99,7 +101,7 @@ class SchemaValidator(BaseValidator):
                 return result
 
             existing_tables = self._get_existing_tables(connection)
-            result.holds_tables = bool(existing_tables)
+            result.holds_tables = bool(existing_tables - {DATABASE_MARKER})
 
             missing_tables = expected_tables - existing_tables
             extra_tables = existing_tables - expected_tables
@@ -116,35 +118,15 @@ class SchemaValidator(BaseValidator):
                         result.foreign_tables = self._without_benchbox_owned(extra_tables, existing_tables)
                     result.add_warning(f"Extra tables found: {', '.join(sorted(extra_tables))}")
 
-        except ValueError as e:
-            result.add_warning(f"Schema validation skipped: {str(e)}")
         except Exception as e:
             result.add_warning(f"Table validation failed: {str(e)}")
             result.check_error = str(e) or type(e).__name__
 
-        names = expected_tables or self._schema_table_names()
-        if names and not expected_tables:
-            with suppress(Exception):
-                existing = self._get_existing_tables(connection)
-                extra = self._filter_system_tables(existing - names)
-                result.foreign_tables = self._without_benchbox_owned(extra, existing)
+        names = created_table_names(self.adapter.benchmark_instance)
         if names:
             self._check_object_types(connection, names | self._tpcdi_staging_names(), result)
 
         return result
-
-    def _schema_table_names(self) -> set[str]:
-        get_schema = getattr(getattr(self.adapter, "benchmark_instance", None), "get_schema", None)
-        schema = None
-        with suppress(Exception):
-            schema = get_schema() if callable(get_schema) else None
-        if isinstance(schema, dict):
-            return {str(name).lower() for name in schema}
-        if isinstance(schema, str):
-            return {name.lower() for name in _CREATE_TABLE_RE.findall(schema)}
-        if isinstance(schema, list):
-            return {str(table["name"]).lower() for table in schema if isinstance(table, dict) and "name" in table}
-        return set()
 
     def _check_object_types(self, connection: Any, names: set[str], result: ValidationResult) -> None:
         external = getattr(self.adapter, "table_mode", "native") == "external"
@@ -169,19 +151,8 @@ class SchemaValidator(BaseValidator):
             result.add_error(result.object_type_issue)
 
     def _get_expected_tables(self) -> set[str]:
-        benchmark_instance = getattr(self.adapter, "benchmark_instance", None)
-        if not benchmark_instance:
-            raise ValueError("benchmark_instance not set on adapter - cannot validate schema")
-
-        if not hasattr(benchmark_instance, "get_schema"):
-            raise ValueError(f"benchmark_instance {type(benchmark_instance).__name__} has no get_schema method")
-
-        schema = benchmark_instance.get_schema()
-        if not isinstance(schema, dict):
-            raise ValueError(f"benchmark schema is not a dict: {type(schema)}")
-
-        tables = {t.lower() for t in schema}
-        return tables
+        benchmark = getattr(self.adapter, "benchmark_instance", None)
+        return set(expected_table_names(benchmark) or created_table_names(benchmark))
 
     def _get_existing_tables(self, connection: Any) -> set[str]:
         existing_table_list = self.adapter._get_existing_tables(connection)
@@ -190,7 +161,7 @@ class SchemaValidator(BaseValidator):
     def _tpcdi_staging_names(self) -> frozenset[str]:
         from benchbox.core.benchmark_table_ownership import benchmark_family_of, tpcdi_staging_tables
 
-        family = benchmark_family_of(getattr(self.adapter, "benchmark_instance", None))
+        family = benchmark_family_of(self._benchmark())
         return tpcdi_staging_tables() if family == "tpcdi" else frozenset()
 
     def _without_benchbox_owned(self, tables: set[str], existing: set[str]) -> set[str]:
@@ -198,21 +169,52 @@ class SchemaValidator(BaseValidator):
             benchmark_family_of,
             is_benchbox_staging_table,
             tables_owned_by_benchmark_family,
+            without_working_suffix,
         )
 
-        family = benchmark_family_of(getattr(self.adapter, "benchmark_instance", None))
-        owned = tables_owned_by_benchmark_family(family) if family else frozenset()
+        benchmark = self._benchmark()
+        family = benchmark_family_of(benchmark)
+        created = created_table_names(benchmark)
+        owned = created | (tables_owned_by_benchmark_family(family) if family else frozenset())
         staging = self._tpcdi_staging_names()
-        if (self._schema_table_names() - staging) - existing:
+        if (created - staging) - existing:
             owned -= staging
-        return {t for t in tables if t not in owned and not is_benchbox_staging_table(t)}
+        suffix = getattr(self.adapter, "load_staging_suffix", "")
+        if suffix:
+            owned = owned | {f"{name}{suffix}" for name in owned}
+        return {t for t in tables if without_working_suffix(t) not in owned and not is_benchbox_staging_table(t)}
+
+    def _benchmark(self) -> Any:
+        return getattr(self.adapter, "benchmark_instance", None) or getattr(self.adapter, "benchmark", None)
+
+    def unrelated_tables(self, existing: set[str]) -> set[str]:
+        return self._without_benchbox_owned(self._filter_system_tables(existing), existing)
 
     def _filter_system_tables(self, tables: set[str]) -> set[str]:
-        system_tables = {
-            "benchbox_tuning_metadata",
-            "sqlite_sequence",
-        }
-        return tables - system_tables
+        return tables - BOOKKEEPING_TABLES - {"sqlite_sequence"}
+
+
+def unrelated_unlisted_objects(adapter: Any, connection: Any) -> set[str]:
+    objects = set(adapter.unlisted_objects_in_database(connection))
+    prefix = f"{getattr(adapter, 'schema', '')}."
+    names = {o: o.removeprefix(prefix).lower() for o in objects if o.startswith(prefix)}
+    if not names:
+        return objects
+    validator = SchemaValidator(adapter, {})
+    leftovers: set[str] = set()
+    with suppress(Exception):
+        candidates = set(names.values()) - created_table_names(validator._benchmark())
+        leftovers = candidates - validator._without_benchbox_owned(candidates, candidates)
+    return {o for o in objects if names.get(o) not in leftovers}
+
+
+def unrelated_storage_entries(adapter: Any, directory: Path) -> list[str]:
+    if not directory.exists():
+        return []
+    entries = [entry for entry in directory.iterdir() if entry.name != ".DS_Store"]
+    tables = {entry.stem.lower(): entry.name for entry in entries if entry.suffix == ".parquet"}
+    unrelated = SchemaValidator(adapter, {}).unrelated_tables(set(tables))
+    return sorted([entry.name for entry in entries if entry.suffix != ".parquet"] + [tables[t] for t in unrelated])
 
 
 class RowCountStrategy(ABC):
@@ -406,6 +408,13 @@ class DatabaseValidator:
         self.schema_validator = SchemaValidator(adapter, connection_config)
         self.row_count_validator = RowCountValidator(adapter, connection_config)
 
+    def find_unrelated_tables(self) -> tuple[str, ...]:
+        with self.connection_validator.create_temporary_connection() as connection:
+            existing = self.schema_validator._get_existing_tables(connection)
+            foreign = self.schema_validator.unrelated_tables(existing)
+            foreign.update(unrelated_unlisted_objects(self.adapter, connection))
+        return tuple(sorted(foreign))
+
     def validate(self) -> DatabaseValidationResult:
         self.adapter.log_operation_start(
             "Database compatibility validation", "Checking schema, data, and tuning compatibility"
@@ -447,10 +456,7 @@ class DatabaseValidator:
                 warnings.extend(schema_result.warnings)
 
                 if tables_valid:
-                    try:
-                        expected_tables = self.schema_validator._get_expected_tables()
-                    except ValueError:
-                        expected_tables = set()
+                    expected_tables = self.schema_validator._get_expected_tables()
                     row_count_result = self.row_count_validator.validate(connection, expected_tables)
                     row_counts_valid = row_count_result.is_valid
                     issues.extend(row_count_result.errors)
@@ -461,7 +467,7 @@ class DatabaseValidator:
                         issues.append(refresh_issue)
 
                 if issues:
-                    foreign_tables = foreign_tables | set(self.adapter.unlisted_objects_in_database(connection))
+                    foreign_tables = foreign_tables | unrelated_unlisted_objects(self.adapter, connection)
 
         except Exception as e:
             issues.append(f"Database validation failed: {str(e)}")

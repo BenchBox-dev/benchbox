@@ -24,6 +24,7 @@ from benchbox.core.results.timer_scope import (
     outside_query_timer,
 )
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
+from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES
 from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.platforms.base.mysql_wire import split_sql_statements
 from benchbox.platforms.base.remote_work import StartedRemoteWork
@@ -45,7 +46,12 @@ from benchbox.utils.printing import emit
 from ..utils.dependencies import check_platform_dependencies, get_dependency_error_message
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.data_loading import NO_BENCHMARK, DataSource, resolve_adapter_data_source, resolve_csv_dialect
-from .base.dataset_upload import refuse_ignored_sources, table_source_files, upload_benchmark_tables
+from .base.dataset_upload import (
+    refuse_ignored_sources,
+    require_native_sources,
+    table_source_files,
+    upload_benchmark_tables,
+)
 from .base.runtime_metadata import build_default_normalized_result_metadata
 
 try:
@@ -95,6 +101,7 @@ BIGQUERY_JOB_STATS_RETRY_DELAY_SECONDS = 0.25
 
 
 class BigQueryAdapter(PlatformAdapter):
+    marks_server_database = True
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
     physical_identifier_case = "upper"
@@ -709,15 +716,15 @@ class BigQueryAdapter(PlatformAdapter):
 
             return dataset_id in dataset_names
 
-        except Exception:
-            return False
+        except Exception as e:
+            return self._existence_check_failed(e)
 
     def drop_database(self, **connection_config) -> None:
         try:
             client = self._create_admin_client(**connection_config)
             dataset_id = connection_config.get("dataset", self.dataset_id)
 
-            dataset_ref = client.dataset(dataset_id)
+            dataset_ref = client.dataset(dataset_id, project=connection_config.get("project_id", self.project_id))
 
             client.delete_dataset(dataset_ref, delete_contents=True, not_found_ok=True)
 
@@ -738,7 +745,7 @@ class BigQueryAdapter(PlatformAdapter):
             dataset_ref = client.dataset(self.dataset_id, project=self.project_id)
 
             try:
-                tables = list(client.list_tables(dataset_ref))
+                tables = [t for t in client.list_tables(dataset_ref) if t.table_id.lower() not in BOOKKEEPING_TABLES]
             except Exception as e:
                 self.log_very_verbose(f"Could not list tables for empty table check: {e}")
                 return result
@@ -774,66 +781,12 @@ class BigQueryAdapter(PlatformAdapter):
 
         return result
 
-    def _cleanup_empty_tables_if_needed(self, client) -> None:
-        try:
-            self.logger.debug(f"Starting empty table cleanup check for dataset {self.dataset_id}")
-            dataset_ref = client.dataset(self.dataset_id, project=self.project_id)
-            self.logger.debug(f"Listing tables in dataset {self.dataset_id}")
-            tables = list(client.list_tables(dataset_ref))
-            self.logger.debug(f"Found {len(tables)} tables in dataset")
-
-            if not tables:
-                self.logger.debug("No tables found - nothing to clean up")
-                return
-
-            empty_count = 0
-            empty_tables = []
-
-            self.logger.debug(f"Checking {len(tables)} tables for empty rows")
-            for table_info in tables:
-                try:
-                    table = client.get_table(table_info.reference)
-                    if table.num_rows == 0:
-                        empty_count += 1
-                        empty_tables.append(table.table_id)
-                        self.logger.debug(f"Table {table.table_id} is empty (0 rows)")
-                except Exception as e:
-                    self.logger.warning(f"Failed to check table {table_info.table_id}: {e}")
-
-            self.logger.debug(f"Empty table count: {empty_count}/{len(tables)}")
-
-            if empty_count > len(tables) / 2:
-                self.logger.warning(
-                    f"Found {empty_count}/{len(tables)} empty tables - cleaning up failed previous load"
-                )
-
-                for table_id in empty_tables:
-                    try:
-                        table_ref = dataset_ref.table(table_id)
-                        client.delete_table(table_ref, not_found_ok=True)
-                        self.logger.info(f"Dropped empty table: {table_id}")
-                    except Exception as e:
-                        self.logger.warning(f"Failed to drop empty table {table_id}: {e}")
-
-                self.database_was_reused = False
-                self.logger.info(f"Dropped {len(empty_tables)} empty tables - forcing schema and data recreation")
-            elif empty_count > 0:
-                self.logger.info(
-                    f"Found {empty_count} empty tables (out of {len(tables)} total) - not enough to trigger cleanup"
-                )
-            else:
-                self.logger.debug("No empty tables found")
-
-        except Exception as e:
-            import traceback
-
-            self.logger.error(f"Empty table cleanup check failed: {e}")
-            self.logger.error(f"Traceback: {traceback.format_exc()}")
-
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("BigQuery connection")
 
-        self.handle_existing_database(**connection_config)
+        self.handle_existing_database(
+            **{key: value for key, value in connection_config.items() if key not in ("dataset", "project_id")}
+        )
 
         params = self._get_connection_params(**connection_config)
         self.log_very_verbose(
@@ -855,13 +808,6 @@ class BigQueryAdapter(PlatformAdapter):
 
             self.logger.info(f"Connected to BigQuery project: {params['project_id']}")
 
-            self.logger.debug(
-                f"Checking if cleanup needed: database_was_reused={getattr(self, 'database_was_reused', False)}"
-            )
-            if getattr(self, "database_was_reused", False):
-                self.logger.info("Database was reused - checking for empty tables from failed previous loads")
-                self._cleanup_empty_tables_if_needed(client)
-
             self.log_operation_complete("BigQuery connection", details=f"Connected to project {params['project_id']}")
 
             return client
@@ -881,13 +827,8 @@ class BigQueryAdapter(PlatformAdapter):
         return kinds
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
-        try:
-            dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
-            tables = list(connection.list_tables(dataset_ref))
-            return [table.table_id.lower() for table in tables]
-        except Exception as e:
-            self.log_very_verbose(f"Failed to list tables: {e}")
-            return []
+        dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
+        return [table.table_id.lower() for table in connection.list_tables(dataset_ref)]
 
     def _validate_data_integrity(
         self, benchmark, connection: Any, table_stats: dict[str, int]
@@ -937,24 +878,24 @@ class BigQueryAdapter(PlatformAdapter):
             self.log_very_verbose(f"Could not get row count for {table}: {e}")
             return 0
 
+    def _create_database_container(self, connection: Any) -> None:
+        dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
+        try:
+            connection.get_dataset(dataset_ref)
+            self.logger.info(f"Dataset {self.dataset_id} already exists")
+        except NotFound:
+            dataset = bigquery.Dataset(dataset_ref)
+            dataset.location = self.location
+            name = getattr(self._current_benchmark(), "_name", "benchmark")
+            dataset.description = f"BenchBox benchmark data for {name}"
+            connection.create_dataset(dataset)
+            self.logger.info(f"Created dataset {self.dataset_id}")
+
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
 
         try:
-            dataset_ref = connection.dataset(self.dataset_id)
-
-            try:
-                connection.get_dataset(dataset_ref)
-                self.logger.info(f"Dataset {self.dataset_id} already exists")
-            except NotFound:
-                dataset = bigquery.Dataset(dataset_ref)
-                dataset.location = self.location
-                dataset.description = (
-                    f"BenchBox benchmark data for {benchmark._name if hasattr(benchmark, '_name') else 'benchmark'}"
-                )
-
-                dataset = connection.create_dataset(dataset)
-                self.logger.info(f"Created dataset {self.dataset_id}")
+            self._create_database_container(connection)
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
@@ -1029,6 +970,9 @@ class BigQueryAdapter(PlatformAdapter):
                 "or provide --platform-option staging_root=gs://bucket/path)."
             )
 
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, Any]:
+        return {table_name: self._external_table_sources(table_name, paths) for table_name, paths in tables.items()}
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -1041,10 +985,7 @@ class BigQueryAdapter(PlatformAdapter):
             data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
         self.refuse_to_replace_real_tables(connection, data_source.tables)
 
-        sources = {
-            table_name: self._external_table_sources(table_name, file_paths)
-            for table_name, file_paths in data_source.tables.items()
-        }
+        sources = self._select_external_sources(benchmark, data_source.tables)
         for source_format, *_ in sources.values():
             self.record_external_format("delta" if source_format == "DELTA_LAKE" else source_format.lower())
         self._refuse_foreign_external_sources(connection, {name.upper(): source[1] for name, source in sources.items()})
@@ -1083,6 +1024,22 @@ class BigQueryAdapter(PlatformAdapter):
         self.refuse_foreign_external_tables(
             locations, posixpath.join(f"gs://{self.storage_bucket}", self.storage_prefix.strip("/"), "datasets")
         )
+
+    def _resolve_load_source(self, benchmark: Any, data_dir: Path) -> DataSource | None:
+        source = super()._resolve_load_source(benchmark, data_dir)
+        if source is not None and self.table_mode != "external" and not self.storage_bucket:
+            self._require_local_sources(source.tables)
+        return source
+
+    def _require_local_sources(self, tables: Mapping[str, Any]) -> None:
+        for table_name, file_paths in tables.items():
+            require_native_sources(
+                table_name,
+                file_paths,
+                platform=self.platform_name,
+                loads_cloud_files=False,
+                remedy="Set --platform-option storage_bucket=<bucket>, or list local files.",
+            )
 
     def _resolve_data_files(self, benchmark: Any, data_dir: Path) -> Any:
         return resolve_adapter_data_source(self, benchmark, data_dir)
@@ -1134,7 +1091,7 @@ class BigQueryAdapter(PlatformAdapter):
 
     def _lookup_target_table(self, connection: Any, table_name: str) -> tuple[str, Any, Any]:
         table_name_upper = table_name.upper()
-        dataset_ref = connection.dataset(self.dataset_id)
+        dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
         try:
             table_obj = connection.get_table(dataset_ref.table(table_name_upper))
             return table_name_upper, dataset_ref.table(table_name_upper), table_obj
@@ -1399,6 +1356,8 @@ class BigQueryAdapter(PlatformAdapter):
         if not isinstance(data_source, DataSource):
             data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
 
+        self._require_local_sources(data_source.tables)
+
         for table_name, file_paths in data_source.tables.items():
             valid_files_any = self._filter_valid_files(file_paths, allow_cloud=False)
             valid_files = [file_path for file_path in valid_files_any if isinstance(file_path, Path)]
@@ -1430,9 +1389,9 @@ class BigQueryAdapter(PlatformAdapter):
     def _external_table_sources(
         self, table_name: str, file_paths: Any
     ) -> tuple[str, list[str], list[tuple[Path, str]], Path | None]:
-        valid_files = self._filter_valid_files(file_paths, allow_cloud=True)
-        cloud = [str(path) for path in valid_files if is_cloud_path(str(path))]
-        local = [path for path in valid_files if not is_cloud_path(str(path))]
+        listed = self._ensure_file_list(file_paths)
+        cloud = [str(path) for path in listed if is_cloud_path(str(path))]
+        local = [Path(path) for path in listed if not is_cloud_path(str(path))]
         local_format, files, directory = table_source_files(table_name.lower(), local)
         delta_uris = list(dict.fromkeys(uri.split("/_delta_log", 1)[0] + "/" for uri in cloud if "/_delta_log" in uri))
         metadata_uris = [uri for uri in cloud if uri.lower().endswith(".metadata.json")]
@@ -2000,7 +1959,7 @@ class BigQueryAdapter(PlatformAdapter):
         }
 
         try:
-            dataset_ref = connection.dataset(self.dataset_id)
+            dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
             dataset = connection.get_dataset(dataset_ref)
 
             metadata["dataset_info"] = {
@@ -2226,7 +2185,7 @@ class BigQueryAdapter(PlatformAdapter):
         try:
             from benchbox.core.tuning.interface import TuningType
 
-            dataset_ref = connection.dataset(self.dataset_id)
+            dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
             table_ref = dataset_ref.table(table_name)
 
             try:

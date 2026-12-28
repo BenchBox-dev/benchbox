@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import stat
@@ -368,6 +369,58 @@ def test_cli_requires_deleting_every_companion_suffix(tmp_path, monkeypatch, cap
 
     assert main(["--deleted-corpus-paths", deleted]) == 1
     assert f"results-data/bundles/gone{suffix}: deleting" in capsys.readouterr().out
+
+
+def _published_bundle(bundles) -> dict:
+    bundles.mkdir(parents=True)
+    (bundles / "run.json").write_text("{}")
+    (bundles / "run.plans.json").write_text('{"queries": {}}')
+    manifest = {
+        "bundle_file": "run.json",
+        "bundle_hash": hashlib.sha256(b"{}").hexdigest(),
+        "companion_hashes": {"run.plans.json": hashlib.sha256(b'{"queries": {}}').hexdigest()},
+    }
+    (bundles / "run.manifest.json").write_text(json.dumps(manifest))
+    return manifest
+
+
+@pytest.mark.parametrize("touched", ["run.plans.json", "run.manifest.json"])
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [("none", 0), ("edit", 1), ("delist", 1), ("delete", 1), ("recut", 0), ("withdraw", 0)],
+)
+def test_cli_binds_changed_plans_to_the_manifest(
+    tmp_path, monkeypatch, change: str, expected: int, touched: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    bundles = tmp_path / "results-data" / "bundles"
+    manifest = _published_bundle(bundles)
+    plans = bundles / "run.plans.json"
+    if change in ("edit", "delist", "recut"):
+        plans.write_text('{"queries": {"1": {}}}')
+    if change in ("delete", "withdraw"):
+        plans.unlink()
+    if change == "recut":
+        manifest["companion_hashes"] = {plans.name: hashlib.sha256(plans.read_bytes()).hexdigest()}
+    if change in ("delist", "withdraw"):
+        manifest["companion_hashes"] = {}
+    (bundles / "run.manifest.json").write_text(json.dumps(manifest))
+
+    changed = _write_changed_paths(tmp_path, [f"results-data/bundles/{touched}"])
+
+    assert main(["--companion-paths", changed]) == expected
+
+
+@pytest.mark.parametrize("suffix", [".tuning.json", ".applied.json"])
+def test_cli_refuses_an_unrecorded_companion(tmp_path, monkeypatch, suffix: str) -> None:
+    monkeypatch.chdir(tmp_path)
+    bundles = tmp_path / "results-data" / "bundles"
+    _published_bundle(bundles)
+    (bundles / f"run{suffix}").write_text("{}")
+
+    changed = _write_changed_paths(tmp_path, [f"results-data/bundles/run{suffix}"])
+
+    assert main(["--companion-paths", changed]) == 1
 
 
 def test_cli_does_not_match_a_differently_cased_stem(tmp_path, monkeypatch) -> None:

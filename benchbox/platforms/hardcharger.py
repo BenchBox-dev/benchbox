@@ -22,7 +22,7 @@ from benchbox.core.execution_engine import (
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
-from benchbox.platforms.base.external_objects import TABLE, VIEW
+from benchbox.platforms.base.external_objects import DUCKDB_VIEWS_SQL, TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import split_sql_statements
 from benchbox.utils.iceberg_layout import is_iceberg_directory
@@ -45,11 +45,11 @@ from .base.ddl_helpers import translate_schema_with_tpcds_fk_strip
 from .base.external_scan import (
     ExternalScan,
     detect_external_scan,
-    external_table_sources_from_data_source,
     get_benchmark_column_names,
     is_ducklake_dir,
     resolve_external_data_source,
 )
+from .base.local_sources import FILE_FORMATS, TABLE_FOLDER_FORMATS, exact_local_sources
 from .base.sql_execution import execute_sql_query
 
 if TYPE_CHECKING:
@@ -212,6 +212,7 @@ class HardchargerIngestHandler(FileFormatHandler):
 class HardchargerAdapter(PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     plan_capture_phase_eligible = True
+    reads_duckdb_path_patterns = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     physical_identifier_case = "lower"
     default_fetch_mode = FETCH_MODE_ARROW
@@ -421,11 +422,13 @@ class HardchargerAdapter(PlatformAdapter):
                 "WHERE catalog_name = current_database() AND schema_name = ?",
                 parameters=(self.schema,),
             ):
+                self._check_pending_load()
                 self._rows(connection=connection, sql=f"CREATE SCHEMA IF NOT EXISTS {_quoted(name=self.schema)}")
         if not self._existing_db_decided:
             self._existing_db_decided = True
             self.handle_existing_database(**connection_config)
             if self.force_recreate:
+                self._check_pending_load()
                 self._drop_benchmark_tables()
         connection = self._connect(schema=self.schema)
         self.log_operation_complete(
@@ -522,14 +525,17 @@ class HardchargerAdapter(PlatformAdapter):
         ((rows,),) = self._rows(connection=connection, sql=f"SELECT count(*) FROM {_quoted(name=table)}")
         return int(rows)
 
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[Path]]:
+        return exact_local_sources(
+            tables, platform="hardcharger", formats=FILE_FORMATS | TABLE_FOLDER_FORMATS | {"ducklake"}
+        )
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         start = mono_time()
         source = resolve_external_data_source(benchmark, Path(data_dir), platform_name="hardcharger", adapter=self)
-        table_sources = external_table_sources_from_data_source(
-            source, platform_label="Hardcharger", allow_ducklake=True
-        )
+        table_sources = self._select_external_sources(benchmark, source.tables if source else {})
         if not table_sources:
             raise RuntimeError(f"No external source files found under {data_dir}")
         order = (
@@ -537,6 +543,7 @@ class HardchargerAdapter(PlatformAdapter):
             if hasattr(benchmark, "get_table_loading_order")
             else sorted(table_sources)
         )
+        self.refuse_unwritten_views(self._rows(connection=connection, sql=DUCKDB_VIEWS_SQL), table_sources)
         loaded_extensions: set[str] = set()
         counts: dict[str, int] = {}
         for table_name in order:

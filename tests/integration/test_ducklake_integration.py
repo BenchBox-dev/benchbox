@@ -10,11 +10,13 @@ import uuid
 import warnings
 from functools import cache
 from pathlib import Path
+from types import SimpleNamespace
 
 import duckdb
 import pyarrow.parquet as pq
 import pytest
 
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.ducklake import DuckLakeAdapter
 from tests.integration._cli_e2e_utils import run_cli_command
 from tests.integration.platforms.conftest import get_env_or_skip, skip_unless_docker_service
@@ -55,6 +57,30 @@ def _skip_unless_extensions(*names: str) -> None:
     if missing:
         detail = ", ".join(f"{name} [{_PROBE_FAILURES.get(name, 'reason not recorded')}]" for name in missing)
         pytest.skip(f"DuckDB extension(s) not available: {detail}")
+
+
+def test_ducklake_loads_both_shards_after_the_missing_one_is_restored(tmp_path: Path) -> None:
+    _skip_unless_extensions("ducklake")
+    first, second = tmp_path / "orders_1.tbl", tmp_path / "orders_2.tbl"
+    first.write_text("1|\n")
+    benchmark = SimpleNamespace(
+        name="bench",
+        scale_factor=1,
+        output_dir=tmp_path,
+        tables={"orders": [first, second]},
+        get_schema=lambda: {"orders": {"columns": [{"name": "id", "type": "INTEGER"}]}},
+        get_create_tables_sql=lambda **_: "CREATE TABLE orders (id INTEGER)",
+    )
+    config = {"metadata_path": str(tmp_path / "catalog.ducklake"), "data_path": str(tmp_path / "files")}
+    with pytest.raises(ConfigurationError, match=r"orders.*orders_2\.tbl"):
+        DuckLakeAdapter(**config).open_loaded_database(benchmark)
+
+    second.write_text("2|\n")
+    connection = DuckLakeAdapter(**config).open_loaded_database(benchmark)
+    try:
+        assert connection.execute("SELECT id FROM orders ORDER BY id").fetchall() == [(1,), (2,)]
+    finally:
+        connection.close()
 
 
 @pytest.mark.parametrize(("requested", "written"), [(None, "ZSTD"), ("snappy", "SNAPPY")])
@@ -166,6 +192,7 @@ class TestDuckLakeLiveConnection:
             metadata_path=str(metadata_path),
             data_path=str(data_path),
             force_recreate=True,
+            drop_unrelated_tables=True,
         )
         assert adapter2.force_recreate is True
 
@@ -193,6 +220,7 @@ class TestDuckLakeLiveConnection:
 
         adapter._reset_run_scoped_state()
         adapter.force_recreate = True
+        adapter.drop_unrelated_tables = True
         adapter.handle_existing_database()
 
         assert not metadata_path.exists()

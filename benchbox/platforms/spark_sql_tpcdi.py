@@ -5,9 +5,9 @@ from collections.abc import Mapping, Sequence
 from threading import RLock
 from typing import Any
 
-from benchbox.core.tpcdi.database_hooks import sql_literal
+from benchbox.core.tpcdi.database_hooks import bind_named_parameters, sql_literal
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
-from benchbox.platforms.shadow_publication_tpcdi import Rows, ShadowPublicationHooks, bind_named_parameters
+from benchbox.platforms.shadow_publication_tpcdi import Rows, ShadowPublicationHooks
 
 _SHARED_APPEND_INSERT = re.compile(rf"\bINSERT\s+INTO\s+{SHARED_APPEND_TABLE}\b", re.IGNORECASE)
 
@@ -33,7 +33,7 @@ class SparkSQLTPCDIHooks(ShadowPublicationHooks):
 
     def run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Rows:
         if parameters:
-            sql = bind_named_parameters(sql, parameters, sql_literal)
+            sql = bind_named_parameters(sql, parameters, sql_literal, backslash_escapes=True)
         return Rows(raw.sql(sql).collect())
 
     load_arrow = ShadowPublicationHooks.insert_arrow

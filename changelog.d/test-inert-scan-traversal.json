@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "Test that the repository scan traversal selects the same nodes as a plain AST walk"
+}

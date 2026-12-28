@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import re
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -20,7 +22,7 @@ def mock_pyspark():
     mock_builder = MagicMock()
     mock_builder.remote.return_value = mock_builder
     mock_builder.config.return_value = mock_builder
-    mock_builder.getOrCreate.return_value = mock_spark_session
+    mock_builder.create.return_value = mock_spark_session
 
     mock_spark_session.version = "3.5.0"
     mock_spark_session.catalog.listDatabases.return_value = []
@@ -131,22 +133,23 @@ class TestLakeSailFromConfig:
 
 
 class TestLakeSailGetPlatformInfo:
-    def test_platform_info_with_connection_version(self, mock_pyspark):
+    def test_platform_info_records_the_sail_servers_version(self, mock_pyspark):
         from benchbox.platforms.lakesail import LakeSailAdapter
 
         mock_conn = MagicMock()
-        mock_conn.version = "3.5.1"
+        mock_conn.version = "4.2.0"
+        mock_conn.range.return_value.select.return_value.first.return_value = ["0.8.0"]
 
         adapter = LakeSailAdapter()
         info = adapter.get_platform_info(connection=mock_conn)
 
-        assert info["platform_version"] == "3.5.1"
+        assert info["platform_version"] == "0.8.0"
 
     def test_platform_info_connection_version_error(self, mock_pyspark):
         from benchbox.platforms.lakesail import LakeSailAdapter
 
         mock_conn = MagicMock()
-        type(mock_conn).version = property(lambda self: (_ for _ in ()).throw(RuntimeError("no version")))
+        mock_conn.range.side_effect = RuntimeError("no version")
 
         adapter = LakeSailAdapter()
         info = adapter.get_platform_info(connection=mock_conn)
@@ -177,6 +180,60 @@ class TestLakeSailGetSparkConf:
         adapter = LakeSailAdapter(spark_config={"custom.key": "custom_val"})
         conf = adapter._get_spark_conf()
         assert conf["custom.key"] == "custom_val"
+
+
+class TestLakeSailSessionOwnership:
+    def test_only_the_connection_that_started_the_server_stops_it(self, mock_pyspark):
+        from benchbox.platforms.lakesail import LakeSailAdapter
+
+        adapter = LakeSailAdapter()
+        outer, nested, server = MagicMock(), MagicMock(), MagicMock()
+
+        def start_server():
+            if adapter._managed_server_process is None:
+                adapter._managed_server_process = server
+
+        def validate_and_close(**_):
+            with patch.object(adapter, "_create_spark_session", return_value=nested):
+                start_server()
+                adapter.close_connection(nested)
+            adapter._spark_session = outer
+
+        with (
+            patch.object(adapter, "_ensure_server_ready", side_effect=start_server),
+            patch.object(adapter, "_create_spark_session", return_value=outer),
+            patch.object(adapter, "capture_effective_session_config"),
+            patch.object(adapter, "check_server_database_exists", return_value=True),
+            patch.object(adapter, "handle_existing_database", side_effect=validate_and_close),
+        ):
+            adapter.create_connection()
+
+        server.terminate.assert_not_called()
+        adapter.close_connection(outer)
+        server.terminate.assert_called_once()
+
+    def test_a_nested_connection_closed_during_reuse_leaves_the_session_in_place(self, mock_pyspark):
+        from benchbox.platforms.lakesail import LakeSailAdapter
+
+        adapter = LakeSailAdapter()
+        outer, nested = MagicMock(), MagicMock()
+
+        def validate_and_close(**_):
+            adapter._spark_session = nested
+            adapter.close_connection(nested)
+
+        with (
+            patch.object(adapter, "_ensure_server_ready"),
+            patch.object(adapter, "_create_spark_session", return_value=outer),
+            patch.object(adapter, "capture_effective_session_config"),
+            patch.object(adapter, "check_server_database_exists", return_value=True),
+            patch.object(adapter, "handle_existing_database", side_effect=validate_and_close),
+        ):
+            assert adapter.create_connection() is outer
+
+        assert adapter._spark_session is outer
+        nested.stop.assert_called_once()
+        outer.stop.assert_not_called()
 
 
 class TestLakeSailCreateSparkSession:
@@ -809,16 +866,14 @@ class TestLakeSailGetExistingTables:
 
         assert tables == ["orders", "lineitem"]
 
-    def test_get_existing_tables_exception_returns_empty(self, mock_pyspark):
+    def test_a_failed_listing_is_not_an_empty_catalog(self, mock_pyspark):
         from benchbox.platforms.lakesail import LakeSailAdapter
 
         _, mock_session = mock_pyspark
         mock_session.catalog.listTables.side_effect = RuntimeError("catalog error")
 
-        adapter = LakeSailAdapter()
-        tables = adapter._get_existing_tables(mock_session)
-
-        assert tables == []
+        with pytest.raises(RuntimeError, match="catalog error"):
+            LakeSailAdapter()._get_existing_tables(mock_session)
 
 
 class TestLakeSailAnalyzeTable:
@@ -830,6 +885,28 @@ class TestLakeSailAnalyzeTable:
 
         adapter = LakeSailAdapter()
         adapter.analyze_table(mock_session, "orders")
+
+
+class _LeftoverWarehouse:
+    def __init__(self, directories: set[str]):
+        self.directories = directories
+        self.tables: list[str] = []
+        self.catalog = SimpleNamespace(
+            listTables=lambda: [SimpleNamespace(name=name) for name in self.tables], clearCache=lambda: None
+        )
+
+    def sql(self, query: str) -> SimpleNamespace:
+        created = re.match(r"\s*CREATE TABLE (?:IF NOT EXISTS )?`?(\w+)", query)
+        if created:
+            name = created[1].lower()
+            if name in self.directories:
+                raise RuntimeError(f"[LOCATION_ALREADY_EXISTS] the location of {name} already exists")
+            self.tables.append(name)
+            self.directories.add(name)
+        elif query.startswith("DROP DATABASE"):
+            self.directories.clear()
+        rows = [("bench",)] if "current_database" in query else []
+        return SimpleNamespace(collect=lambda: rows, columns=[])
 
 
 class TestBuildLakeSailConfig:

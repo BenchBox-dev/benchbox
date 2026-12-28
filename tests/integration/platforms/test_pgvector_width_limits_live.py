@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from benchbox.core.tuning.interface import PlatformOptimizationConfiguration, UnifiedTuningConfiguration
 from benchbox.core.vector_search import VectorSearchBenchmark
 from benchbox.platforms.postgresql import PostgreSQLAdapter
 
@@ -15,16 +16,16 @@ pytestmark = [
 ]
 
 
+def _adapter(database, **config):
+    skip_unless_docker_service("localhost", 5432, platform="PostgreSQL")
+    return PostgreSQLAdapter(
+        host="localhost", port=5432, username="benchbox", password="benchbox", database=database, **config
+    )
+
+
 @pytest.mark.parametrize(("dimensions", "q5_status"), [(2_000, "SUCCESS"), (2_001, "SKIPPED")])
 def test_q5_runs_up_to_the_index_limit_and_is_skipped_above_it(tmp_path, dimensions, q5_status):
-    skip_unless_docker_service("localhost", 5432, platform="PostgreSQL")
-    adapter = PostgreSQLAdapter(
-        host="localhost",
-        port=5432,
-        username="benchbox",
-        password="benchbox",
-        database=f"benchbox_vector_{dimensions}",
-    )
+    adapter = _adapter(f"benchbox_vector_{dimensions}")
     benchmark = VectorSearchBenchmark(0.1, output_dir=tmp_path, dimensions=dimensions, quiet=True)
     benchmark.generate_data()
 
@@ -35,3 +36,32 @@ def test_q5_runs_up_to_the_index_limit_and_is_skipped_above_it(tmp_path, dimensi
     assert {row["status"] for query_id, row in rows.items() if query_id != "Q5"} == {"SUCCESS"}
     if q5_status == "SKIPPED":
         assert "at most 2,000 dimensions; the vectors have 2,001" in str(rows["Q5"])
+
+
+def test_changing_only_ef_search_keeps_the_loaded_database(tmp_path):
+    import psycopg
+
+    skip_unless_docker_service("localhost", 5432, platform="PostgreSQL")
+    database = "benchbox_vector_reuse"
+    server = {"host": "localhost", "port": 5432, "user": "benchbox", "password": "benchbox", "dbname": "postgres"}
+    benchmark = VectorSearchBenchmark(0.01, output_dir=tmp_path, quiet=True)
+    benchmark.generate_data()
+    with psycopg.connect(**server, autocommit=True) as connection:
+        connection.execute(f"DROP DATABASE IF EXISTS {database} WITH (FORCE)")
+    runs = []
+    for ef_search in (128, 512):
+        tuning = UnifiedTuningConfiguration(
+            platform_optimizations=PlatformOptimizationConfiguration(hnsw_settings={"ef_search": ef_search})
+        )
+        tuning.disable_all_constraints()
+        adapter = _adapter(database, tuning_enabled=True, tuning_config=tuning)
+        result = adapter.run_benchmark(benchmark)
+        [q5] = {row["status"] for row in result.query_results if row["query_id"] == "Q5"}
+        statements = [entry.statement for entry in adapter._applied_tuning_ledger.tuning_statements]
+        with psycopg.connect(**server) as connection:
+            [(oid,)] = connection.execute("SELECT oid FROM pg_database WHERE datname = %s", (database,)).fetchall()
+        runs.append((q5, f"SET hnsw.ef_search = {ef_search}" in statements, adapter.database_was_reused, oid))
+
+    first, second = runs
+    assert first[:3] == ("SUCCESS", True, False)
+    assert second == ("SUCCESS", True, True, first[3])

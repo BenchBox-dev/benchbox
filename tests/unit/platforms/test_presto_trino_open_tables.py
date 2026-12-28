@@ -14,6 +14,7 @@ import pytest
 from deltalake import write_deltalake
 from pyiceberg.catalog.sql import SqlCatalog
 
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms import presto_trino_utils
 from benchbox.platforms.presto import PrestoAdapter
 from benchbox.platforms.starburst import StarburstAdapter
@@ -167,7 +168,7 @@ def test_table_folder_values_are_not_reread_as_delimited_text(tmp_path, build):
 
 @pytest.mark.parametrize("table_format", ["delta", "iceberg"])
 def test_missing_table_folder_fails_the_load(tmp_path, table_format):
-    with pytest.raises(RuntimeError, match="orders"):
+    with pytest.raises(ConfigurationError, match="'orders'.*missing or empty"):
         _load(TrinoAdapter, tmp_path / "orders", requested_format=table_format)
 
 

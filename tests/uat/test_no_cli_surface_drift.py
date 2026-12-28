@@ -122,7 +122,7 @@ ACCEPTED_CLI_SURFACE_DIGESTS = {
     "benchbox/cli/commands/results.py": "d7e157d2e82397b62e671476c7aa2ee4bf897b5c41a33549a70ee33fd3fd0eac",
     "benchbox/cli/commands/metrics.py": "170f47a581bd13aa1e57a5ddbbb7743630f3600524c3508eb17dccea7f0fe096",
     "benchbox/cli/commands/convert.py": "53062a7b8eb24a66220520024da9ccb11bb7ab2e0037ee2d25f22a3ceed1d799",
-    "benchbox/cli/commands/datagen.py": "f15429220796c5bcc606ac6e0542763acb6a7b16d0f39a39fa363fa7d0571400",
+    "benchbox/cli/commands/datagen.py": "89be5a7a2f10d03c526bcbedeff5251d229788a54d57f6b7dea345acabd8ef14",
     "benchbox/cli/commands/part_replace.py": "f867ed803f0cc8827174981e0113d014e12e2f029e7bbc8136cb0add160b020d",
     "benchbox/cli/commands/uploads.py": "0de8ba455f0a7ea84e2229cbb0d10b2a925bde2a726c2eaf12d6122473eee583",
 }

@@ -42,6 +42,7 @@ from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_registered_platform_config_builder
 from .base.data_loading import DataSourceResolver, FileFormatRegistry
 from .base.dataset_upload import upload_benchmark_tables
+from .base.local_sources import parquet_source_files
 from .base.remote_work import StartedRemoteWork, cancel_cursor_query
 from .base.runtime_metadata import build_default_normalized_result_metadata
 from .presto_trino_utils import normalize_existing_files, show_tables_lower
@@ -79,6 +80,9 @@ ATHENA_STATISTICS_FIELDS = (
 
 
 class AthenaAdapter(PlatformAdapter):
+    connection_target_keys = ("database",)
+    load_staging_suffix = "_staging"
+    guards_unmarked_tables = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     platform_timing_source = "athena.get_query_execution"
     platform_timing_definition = "server_complete"
@@ -476,7 +480,7 @@ class AthenaAdapter(PlatformAdapter):
 
         except Exception as e:
             self.logger.debug(f"Error checking database existence: {e}")
-            return False
+            return self._existence_check_failed(e)
 
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)
@@ -840,23 +844,13 @@ class AthenaAdapter(PlatformAdapter):
     def _external_upload_root(self) -> str:
         return posixpath.join(f"s3://{self.s3_bucket}", self.s3_prefix.strip("/"), "datasets")
 
-    def _normalize_parquet_files(self, file_paths: Any) -> list[Path]:
-        valid_files = self._normalize_existing_files(file_paths)
-        return [path for path in valid_files if path.suffix.lower() == ".parquet"]
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[tuple[Path, str]]]:
+        return parquet_source_files(tables, platform="Athena")
 
     def _upload_external_tables(self, benchmark: Any, data_files: dict[str, Any], data_dir: Path) -> dict[str, str]:
         from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
 
-        files: dict[str, list[tuple[Path, str]]] = {}
-        for table_name, file_paths in data_files.items():
-            table = table_name.lower()
-            files[table] = [(path, path.name) for path in self._normalize_parquet_files(file_paths)]
-            if not files[table]:
-                raise ValueError(
-                    f"Athena external mode requires Parquet source files for table '{table}'. "
-                    "Generate or convert data to Parquet before using --table-mode external."
-                )
-
+        files = self._select_external_sources(benchmark, data_files)
         root = self._external_upload_root()
         staging = CloudSparkStaging.from_uri(root)
         staging._client = self._get_s3_client()

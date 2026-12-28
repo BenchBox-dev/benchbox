@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import time
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -19,13 +20,14 @@ from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestL
 from benchbox.platforms.base.external_objects import duckdb_relation_kinds
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dependencies import get_package_install_message
+from benchbox.utils.duckdb_paths import duckdb_path_list
 
 duckdb: Any = None
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_platform_config_builder
 from .base.data_loading import parquet_loader_files
-from .duckdb import _build_duckdb_ctas_sort_sql, _create_duckdb_external_views
+from .duckdb import _build_duckdb_ctas_sort_sql, _create_duckdb_external_views, _duckdb_external_sources
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import TuningColumn
@@ -56,6 +58,7 @@ _build_motherduck_config = make_platform_config_builder(
 class MotherDuckAdapter(PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
+    reads_duckdb_path_patterns = True
     previews_external_views = True
     plan_capture_phase_eligible = True
     timing_method = TIMING_METHOD_QUERY_ONLY
@@ -343,10 +346,9 @@ class MotherDuckAdapter(PlatformAdapter):
 
         for table_name, table_files in tables.items():
             logger.info(f"Loading {table_name} from {len(table_files)} file(s)")
-            sources = ", ".join("'" + str(path).replace("'", "''") + "'" for path in table_files)
             connection.execute(f"""
                 INSERT INTO {table_name}
-                SELECT * FROM read_parquet([{sources}], hive_partitioning=false)
+                SELECT * FROM read_parquet({duckdb_path_list(table_files)}, hive_partitioning=false)
             """)
 
             result = connection.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()
@@ -361,6 +363,9 @@ class MotherDuckAdapter(PlatformAdapter):
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         return duckdb_relation_kinds(connection, names)
+
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[Path]]:
+        return _duckdb_external_sources(tables)
 
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path

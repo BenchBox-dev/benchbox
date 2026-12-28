@@ -70,6 +70,7 @@ from .base.data_loading import (
     NO_BENCHMARK,
     DataSource,
     FileFormatRegistry,
+    normalize_table_paths,
     resolve_adapter_data_source,
     resolve_csv_dialect,
     run_staged_table_loads,
@@ -132,6 +133,8 @@ class ExternalTable(NamedTuple):
 
 
 class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
+    connection_target_keys = ("host", "port", "database")
+    marks_server_database = True
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
     plan_capture_phase_eligible = True
@@ -992,7 +995,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
     def check_server_database_exists(self, **connection_config) -> bool:
         try:
-            connection = self._create_admin_connection()
+            connection = self._create_admin_connection(**connection_config)
             cursor = connection.cursor()
 
             database = connection_config.get("database", self.database)
@@ -1002,8 +1005,8 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
             return result is not None
 
-        except Exception:
-            return False
+        except Exception as e:
+            return self._existence_check_failed(e)
         finally:
             if "connection" in locals() and connection:
                 connection.close()
@@ -1023,12 +1026,14 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)
 
-        if not self.check_server_database_exists(database=database):
+        if not self.check_server_database_exists(**{**connection_config, "database": database}):
             self.log_verbose(f"Database {database} does not exist - nothing to drop")
             return
 
         try:
-            connection = self._create_admin_connection(connect_timeout=self._long_running_timeout())
+            connection = self._create_admin_connection(
+                **{**connection_config, "connect_timeout": self._long_running_timeout()}
+            )
             connection.autocommit = True
 
             cursor = connection.cursor()
@@ -1064,7 +1069,9 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     connection.close()
                 except Exception:
                     pass
-                connection = self._create_admin_connection(connect_timeout=self._long_running_timeout())
+                connection = self._create_admin_connection(
+                    **{**connection_config, "connect_timeout": self._long_running_timeout()}
+                )
                 connection.autocommit = True
                 cursor = connection.cursor()
                 cursor.execute(
@@ -1095,6 +1102,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         self.log_operation_start("Redshift connection")
 
         if self.table_mode == "external":
+            self._adopt_connection_target(connection_config)
             self.validate_external_table_requirements()
         else:
             self.handle_existing_database(**connection_config)
@@ -1103,13 +1111,13 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         target_database = params.get("database")
 
         if self.table_mode != "external" and not self.database_was_reused:
-            database_exists = self.check_server_database_exists(database=target_database)
+            database_exists = self.check_server_database_exists(**{**connection_config, "database": target_database})
 
             if not database_exists:
                 self.log_verbose(f"Creating database: {target_database}")
 
                 try:
-                    admin_conn = self._create_admin_connection()
+                    admin_conn = self._create_admin_connection(**connection_config)
                     admin_conn.autocommit = True
                     admin_cursor = admin_conn.cursor()
 
@@ -1163,11 +1171,8 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             self.logger.error(f"Failed to connect to Redshift: {e}")
             raise
 
-    def create_schema(self, benchmark, connection: Any) -> float:
-        start_time = mono_time()
-
+    def _create_database_container(self, connection: Any) -> None:
         cursor = connection.cursor()
-
         try:
             if self.schema and self.schema.lower() != "public":
                 self.log_verbose(f"Creating schema: {self.schema}")
@@ -1176,6 +1181,16 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
             self.log_very_verbose(f"Setting search_path to: {self.schema}")
             cursor.execute(f'SET search_path TO "{self.schema}"')
+        finally:
+            cursor.close()
+
+    def create_schema(self, benchmark, connection: Any) -> float:
+        start_time = mono_time()
+
+        cursor = connection.cursor()
+
+        try:
+            self._create_database_container(connection)
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
@@ -1633,18 +1648,15 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             )
         return {table: found[table] for table in expected}
 
-    def _external_source_files(
-        self, benchmark: Any, data_dir: Path
+    def _select_external_sources(
+        self, benchmark: Any, tables: Mapping[str, Any]
     ) -> tuple[str, dict[str, list[tuple[Path, str]]], dict[str, Path]]:
-        data_source = self._resolve_data_files(benchmark, data_dir)
-        tables = data_source.tables if isinstance(data_source, DataSource) else data_source
         formats: dict[str, str] = {}
         files: dict[str, list[tuple[Path, str]]] = {}
         directories: dict[str, Path] = {}
         for name, paths in tables.items():
             table = name.lower()
-            valid = self._filter_valid_files(paths)
-            formats[table], files[table], directory = table_source_files(table, valid)
+            formats[table], files[table], directory = table_source_files(table, normalize_table_paths(paths))
             if directory is not None:
                 directories[table] = directory
             elif not files[table]:
@@ -1738,7 +1750,9 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     ) -> tuple[dict[str, ExternalTable], set[str]]:
         from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
 
-        file_format, files, directories = self._external_source_files(benchmark, data_dir)
+        data_source = self._resolve_data_files(benchmark, data_dir)
+        tables = data_source.tables if isinstance(data_source, DataSource) else data_source
+        file_format, files, directories = self._select_external_sources(benchmark, tables)
         self.record_external_format(file_format)
         root = f"s3://{self.s3_bucket}/{self.s3_prefix.strip('/')}/datasets"
         staging = CloudSparkStaging.from_uri(root)
