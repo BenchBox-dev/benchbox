@@ -15,6 +15,7 @@
     "uv.lock resolves 0.4.11, cached plain data stays valid, and row counts and values match 0.4.10 for all eleven benchmarks at SF 0.01.",
     "Pull request merged with required CI and hosted review."
   ],
+  "closing_note": "0.4.11 is adopted (#5415) and judged against one table of approved limits (#5471). The one full hosted run, 52177950052 on develop, 2026-12-27: 43 of 44 benchmark rows pass, NYC Taxi and Flight Data options pass, and 17 of 20 Vector Search option rows pass. The misses are H2ODB SF 10 text (53.1 s against 50 s), Vector Search text SF 10 at 128 and 1536 dimensions (100.0 and 98.3 s against 95 s) and SF 1 at 128 dimensions (10.06 s against 10 s). The owner accepted each for 0.4.11 (decisions on this item). No limit changed and the code has no exception; 0.4.12 is judged against the same limits.",
   "context": "Adoption: #5415 (d8a99ded78). Scale evidence: #5375. Limits table: #5471 (03c3b4b212); its replay of run 51922894131 fails only Vector Search SF 10 text.\nSame data: 0.4.10 and 0.4.11 write equal rows, values and types at SF 0.01 for all 243 tables of the eleven benchmarks in plain Parquet, Delta and Iceberg, and 0.4.11 reuses 0.4.10 datasets unchanged.\nLarger scales are covered at SF 0.01 and 0.1 (tsbs_devops 0.01 and 0.2), so bigger cached data regenerates on each library release by design.\nLimits: ClickBench SF 1 Parquet stays at 512 MiB (Decision A4; peaks 334 MiB hosted, 363 MiB Mac). Vector Search plain SF 1 Parquet has 768 MiB until the library limits that memory. tsbs_devops SF 10 is 4% slower, accepted on one-parallel-parquet-writer.\nMac, 2026-12-27: all eleven benchmarks pass at SF 1 and 10, text and Parquet (tools/bench_budgets.py at v0.4.11, ~/.cache/ntp/b411). Closest: Vector Search text, 4.7 of 5.0 s and 47.9 of 50.0 s.\nHosted, 2026-12-27, the one full run, 52177950052 on develop: 43 of 44 benchmark rows pass; H2ODB SF 10 text took 53.1 s against 50 s (38.0 s in run 51922894131). NYC Taxi and Flight Data options pass. Vector Search options: 17 of 20 pass; text missed at 128 dimensions SF 10 (100.0 s) and 1536 dimensions SF 10 (98.3 s) against 95 s, and at 128 dimensions SF 1 (10.06 s) against 10 s. The default Vector Search rows pass (SF 10 text 78.1 s).",
   "decisions": [
     {
@@ -259,6 +260,15 @@
       "generation": "aaa16e3fa9424e558bef715a29028424",
       "op": "take",
       "op_id": "18d2dcdf5d28ddc6960ddf22625d8b7c",
+      "session_id": "7c5eeb503ee9464794e7fca2ab65e4ee"
+    },
+    {
+      "actor": "native-datagen-adopt",
+      "at": "2026-12-28T00:39:03Z",
+      "client": "omp-coding-agent",
+      "generation": "aaa16e3fa9424e558bef715a29028424",
+      "op": "finish",
+      "op_id": "d3f194f7c18c98f6c25f6044f80ad047",
       "session_id": "7c5eeb503ee9464794e7fca2ab65e4ee"
     }
   ]
