@@ -94,6 +94,15 @@
       "op": "update",
       "op_id": "c3aa22187a3541daab69ce40f71ead49",
       "session_id": "d4c4789cbf024192ae71cf582d71b7b5"
+    },
+    {
+      "actor": "parq-folder-owner-20261228",
+      "at": "2026-12-28T14:08:53Z",
+      "client": "omp-coding-agent",
+      "generation": "670d984586454a7991cdc908ffa4dea8",
+      "op": "take",
+      "op_id": "f23e248043274938b62d7131a8b0dcb2",
+      "session_id": "d4c4789cbf024192ae71cf582d71b7b5"
     }
   ]
 }
