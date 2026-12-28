@@ -13,6 +13,7 @@
     "No UAT, correctness, nightly, canary or pull-request job plans a refused run; removed tests are listed in the pull request.",
     "Pull request merged with required CI, hosted review and a changelog fragment. The fragment marks the SQLite and cuDF refusals as breaking."
   ],
+  "closing_note": "Merged PR #5494 d92314b176754510db03f0577a0295d7e280289e from a47d36d31df5203cb4f1b493b29630473b20ec5a. All required gates green, SHIP, D1 resolved, preflight 25,430 passed/44 skipped, separate QuestDB live tests 2 passed/0 skipped https://github.com/BenchBox-dev/benchbox/actions/runs/52228213260/job/161510606021. SQLite and cuDF DECIMAL workloads refuse before generation, DuckDB replacement; reload QuestDB tables and separate prior DOUBLE series. Release plan 816→789, PR override 113→102. Breaking change fragment included.",
   "context": "Every other SQL platform keeps DECIMAL(15,2) in the TPC-H table definitions (checked 2026-12-27 by dialect, not by live load). InfluxDB loads only TSBS data, which has no money. #5441 shows how the UAT matrix was changed for ClickHouse. Tell the release session the removed tests and one sentence for \"Before you upgrade\".\n\nRed against develop d7ddfe2111 before production edits: uv run -- python -m pytest -n 1 -m medium tests/unit/core/test_{money_schemas,exact_money}.py --tb=short -q: 12 failed in 4.53s. SQLite dry run succeeded, cuDF reached GPU setup, four DECIMAL benchmarks did not refuse, and QuestDB UPDATE wrote CAST(a AS DOUBLE).\n\nLocal evidence, not the required final hosted proof: 650e0a06fbc0ebb0217d4b6a4ada00ea4647c06d, make heavy-run against disposable QuestDB 10.4.0 digest 0f76204aadaf, test_questdb_exact_money, SQLite SSB parity, test_money_schemas, test_questdb_adapter_medium: 6 passed in 7.78s, zero skips. DuckDB exact totals matched: 10000000000000.29, 1000000000000.029 and 9180000000000.26622. 9/9 SSB measurements and reference rows matched. Five SQLite marker tests passed. No query skips. Release 438+180+171=789, down 27 SQLite cells; PR SCALE_OVERRIDE=0.01 113→102. Retained 99 minimum. \n\nFinal #5494 head a47d36d31df5203cb4f1b493b29630473b20ec5a. Reviewer SHIP (52228208776 attempt 2). Live QuestDB https://github.com/BenchBox-dev/benchbox/actions/runs/52228213260/job/161510606021 step 8: 2 passed, zero skips in 16.97s on 06a252753b37c0c12bfb4c3b09ab780448a89816 base 475fcb1969b07aa3665f6c7cbbed163fea5cf64b incl #5481, #5451, SQLGlot .10. Native Decimal: Q11 0.000149, AVG 0.135, ratio 0.03375, stage row 0.10, wrapped 1250000000000.04875, CTE 1125000000000.043875. Local 6b7d927980ff4ad7fd66eccb6ece74cd2f4ff4da live + SQLite SSB parity 3 passed, 0 skips 9.47s. Coverage artifact 18023032779 selected tests/unit/core/test_money_schemas.py. Compare CLI help now pairs DuckDB with DataFusion for default TPC-H, only example text changed; fingerprint recomputed. PR lists all excluded cases and breaking fragment. Corrected actual override 113→102, release 816→789; floor 99. Complexity delta passed.\n\nExact a47d36d31d cloud preflight passed 25,430 tests with 44 skips, tree 595f2ecd0bb98220611219aab26a398735490cbd. Separate pinned hosted QuestDB proof 2/2, zero skips. Corrected PR body lists removed runs, counts, help fingerprint rationale and both proofs. Waiting for CI and normal merge.",
   "decisions": [
     {
@@ -211,6 +212,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4138d1091bb44fb0b05174db40fa250a",
+      "session_id": "2ddecc9936d5453bbac189dc1a99dde6"
+    },
+    {
+      "actor": "emsq",
+      "at": "2026-12-28T05:46:05Z",
+      "client": "omp-coding-agent",
+      "generation": "04a3573006eb482fa3bbc2154d1d439e",
+      "op": "finish",
+      "op_id": "9213f5849c014721b6b700780fa6cbc7",
       "session_id": "2ddecc9936d5453bbac189dc1a99dde6"
     }
   ]
