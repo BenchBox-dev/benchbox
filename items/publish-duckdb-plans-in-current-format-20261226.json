@@ -6,6 +6,7 @@
     "Live files and viewer checked; result IDs recorded."
   ],
   "blocked_reason": "Wait for the v0.6.1 tag and confirm it contains #5435 and #5436. Then check for any active seed job or PR before dispatch.",
+  "context": "Keep blocked until a live v0.6.1 tag with both corrections. Owner authorized the existing DuckDB-only path, not a release or an expanded matrix. Count TPC-DS logical query numbers and emitted lettered cases separately. Reject missing parts, bad hashes, unexpected redaction, incorrect identity or viewer/ranking failures. Preserve all legacy companions.",
   "decisions": [
     {
       "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
@@ -41,6 +42,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "69025f1b5ab34e8fa50639303898adf3",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T13:14:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d530de968bb14044b7e8c6cac01fdeec",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
