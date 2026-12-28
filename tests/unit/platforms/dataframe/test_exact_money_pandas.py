@@ -47,12 +47,27 @@ def test_a_grouped_average_of_amounts_divides_the_exact_total_once(engine: str) 
     assert sorted(materialize_rows(grouped)) == [(1, 1.015), (2, float(LARGE + Decimal("0.01")) / 2), (3, None)]
 
 
-def test_a_shared_context_window_average_is_not_rounded_to_cents() -> None:
-    from benchbox.core.dataframe.pandas_ops import group_mean
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+@pytest.mark.parametrize("transform", [False, True], ids=["reduce", "transform"])
+def test_a_grouped_column_average_is_not_rounded_to_cents(engine: str, transform: bool) -> None:
+    from benchbox.core.dataframe.pandas_ops import group_mean, materialize
 
-    frame = _context("pandas", _money([1, 1], [Decimal("1.01"), Decimal("1.02")])).get_table("t").native
+    frame = _context(engine, _money([1, 1], [Decimal("1.01"), Decimal("1.02")])).get_table("t").native
 
-    assert list(group_mean(frame.groupby("k")["v"], transform=True)) == [1.015, 1.015]
+    averages = materialize(group_mean(frame.groupby("k")["v"], transform=transform))
+
+    assert list(averages) == [1.015] * (2 if transform else 1)
+
+
+def test_lazy_averages_and_counts_come_back_in_the_order_asked() -> None:
+    from benchbox.core.dataframe.pandas_ops import materialize, mean
+
+    frame = _context("dask", _money([1, 1, 2], [Decimal("1.01"), Decimal("1.02"), None])).get_table("t").native
+    amounts, none = frame["v"], frame[frame["k"] > 5]["v"]
+
+    values = materialize(mean(amounts), amounts.count(), mean(none), none.count())
+
+    assert (values[0], values[1], str(values[2]), values[3]) == (1.015, 2, "<NA>", 0)
 
 
 @pytest.mark.parametrize("engine", ["pandas", "dask"])
