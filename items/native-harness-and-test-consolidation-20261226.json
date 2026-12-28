@@ -6,7 +6,7 @@
     "Time, peak memory and output hashes for sorted wide Parquet on 0.4.11 and on the library main branch, with more than four cores, are recorded here.",
     "Pull request merged with required CI and hosted review."
   ],
-  "context": "Origin: 2026-12-26 native datagen adversarial review (D14, S4, S5), Owner Decision A5, and agent://18680 review (move duplicate _measurement_iterations removal here after dropping Step 4b). Keep #5384 frozen per owner constraint.",
+  "context": "Origin: 2026-12-26 native datagen adversarial review (D14, S4, S5), Owner Decision A5, and agent://18680 review (move duplicate _measurement_iterations removal here after dropping Step 4b). Keep #5384 frozen per owner constraint.\n\n2026-12-28: merge the clean-up on its own. The thread measurement waits for free memory on a machine with more than four cores and does not hold it back.",
   "decisions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
@@ -85,6 +85,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "86e6d1b2d76fc3bdf1f0e1a252973f96",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:33:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d34259ca7571e78441aeac94d855cf8b",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
