@@ -42248,7 +42248,8 @@
         "exact-money-pandas-dask-modin-20261227",
         "exact-money-questdb-sqlite-cudf-20261227",
         "exact-money-nyctaxi-20261227",
-        "results-keep-table-format-and-codec-20261225"
+        "results-keep-table-format-and-codec-20261225",
+        "write-primitives-cleanup-leaves-changed-prices-20261228"
       ],
       "priority": "high",
       "status": "open",
