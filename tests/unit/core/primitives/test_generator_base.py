@@ -428,5 +428,5 @@ class TestBulkLoadMetadata:
         metadata_file.write_text(previous, encoding="utf-8")
 
         with pytest.raises(ValueError, match="did not produce every expected file"):
-            gen._write_bulk_load_metadata({})
+            gen._write_bulk_load_metadata({}, "source")
         assert metadata_file.read_text() == previous

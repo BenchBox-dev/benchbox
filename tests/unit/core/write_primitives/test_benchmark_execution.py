@@ -2168,41 +2168,22 @@ def test_get_create_tables_sql_returns_sql_string(fast_bench):
     assert "CREATE TABLE lineitem_stage" in sql
 
 
-def test_ensure_auxiliary_data_files_bulk_files_exist(fast_bench):
-    fast_bench.data_generator.check_bulk_load_files_exist.return_value = True
-    fast_bench.ensure_auxiliary_data_files()
-    fast_bench.data_generator.generate_bulk_load_files.assert_not_called()
+def test_auxiliary_recovery_keeps_unrelated_files_and_restores_dependencies(tmp_path):
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    source = benchmark.data_generator.source_dir
+    source.mkdir(exist_ok=True)
+    (source / "orders.tbl").write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n")
+    folder = benchmark.data_generator.files_dir
+    folder.mkdir(exist_ok=True)
+    unrelated = folder / "report.csv"
+    unrelated.write_bytes(b"user data")
 
-
-def test_ensure_auxiliary_data_files_acquires_lock_and_generates(fast_bench):
-    fast_bench.data_generator.check_bulk_load_files_exist.return_value = False
-    fast_bench.data_generator._acquire_bulk_load_lock.return_value = True
-    fast_bench.data_generator.generate_bulk_load_files.return_value = ["/tmp/f1.parquet"]
-
-    fast_bench.ensure_auxiliary_data_files()
-
-    fast_bench.data_generator.generate_bulk_load_files.assert_called_once()
-
-
-def test_ensure_auxiliary_data_files_lock_timeout_silenced(fast_bench):
-    fast_bench.data_generator.check_bulk_load_files_exist.return_value = False
-    fast_bench.data_generator._acquire_bulk_load_lock.return_value = False
-
-    fast_bench.ensure_auxiliary_data_files()
-
-
-def test_ensure_auxiliary_data_files_already_generated_during_lock(fast_bench):
-    call_count = [0]
-
-    def check_side_effect():
-        call_count[0] += 1
-        return call_count[0] > 1
-
-    fast_bench.data_generator.check_bulk_load_files_exist.side_effect = check_side_effect
-    fast_bench.data_generator._acquire_bulk_load_lock.return_value = True
-    fast_bench.data_generator._release_bulk_load_lock = MagicMock()
-
-    fast_bench.ensure_auxiliary_data_files()
+    benchmark.ensure_auxiliary_data_files()
+    assert benchmark.data_generator.check_bulk_load_files_exist()
+    (folder / "csv_upsert_data.csv").unlink()
+    benchmark.ensure_auxiliary_data_files()
+    assert (folder / "csv_upsert_data.csv").is_file()
+    assert unrelated.read_bytes() == b"user data"
 
 
 def test_cleanup_auxiliary_files_removes_directory(fast_bench, tmp_path):

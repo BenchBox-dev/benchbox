@@ -82,6 +82,41 @@ def test_bulk_prices_and_cache(tmp_path: Path, source_format: str):
     metadata.write_text(original_metadata, encoding="utf-8")
 
 
+@pytest.mark.parametrize("source", [b"", b"1|370|O|0.15|", b"1|370|O|0.15|1996-01-02|A|B|0|C|extra|"])
+def test_invalid_orders_cannot_publish_bulk_data(tmp_path: Path, source: bytes, caplog):
+    gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    (tmp_path / "orders.tbl").write_bytes(source)
+    gen.ensure_bulk_load_files()
+    assert "nonempty orders data with 9 columns" in caplog.text
+    assert not gen.check_bulk_load_files_exist()
+    with pytest.raises(ValueError, match="nonempty orders data"):
+        gen.generate_bulk_load_files()
+
+
+def test_reuse_tracks_same_scale_orders_replacements_and_failed_regeneration(tmp_path: Path, monkeypatch):
+    gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    orders = tmp_path / "orders.tbl"
+    orders.write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n")
+    outputs = gen.generate_bulk_load_files()
+    assert gen.check_bulk_load_files_exist()
+    orders.write_bytes(orders.read_bytes().replace(b"0.15", b"0.17"))
+    assert not gen.check_bulk_load_files_exist()
+    with monkeypatch.context() as patch:
+
+        def fail(*_args):
+            raise RuntimeError("interrupted before publication")
+
+        patch.setattr(type(gen), "_generate_special_test_files", fail)
+        gen.ensure_bulk_load_files()
+        assert gen.unverified_bulk_load_dependencies(["csv_upsert_data.csv"]) == ["csv_upsert_data.csv"]
+    gen.ensure_bulk_load_files()
+    assert gen.check_bulk_load_files_exist()
+    with outputs["csv_upsert_data"].open(encoding="utf-8", newline="") as stream:
+        assert Decimal(next(csv.DictReader(stream))["o_totalprice"]) == Decimal("0.255")
+    orders.unlink()
+    assert not gen.check_bulk_load_files_exist()
+
+
 def test_interrupted_bulk_generation_does_not_certify_stale_upsert(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
     source = tmp_path / "orders.tbl"

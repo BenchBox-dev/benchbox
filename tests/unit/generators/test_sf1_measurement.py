@@ -136,6 +136,23 @@ def test_measure_many_parallel_resolves_alias_without_regenerating(monkeypatch):
     assert len(calls) == 1
 
 
+def test_incomplete_bulk_cannot_be_cached_as_a_successful_measurement(monkeypatch):
+    from benchbox.core.write_primitives.generator import WritePrimitivesDataGenerator
+
+    mod = _load_script()
+
+    def generate(self):
+        path = Path(self.output_dir) / "orders.tbl"
+        path.write_bytes(b"orders")
+        return {"orders": path}
+
+    monkeypatch.setattr(WritePrimitivesDataGenerator, "generate", generate)
+    record = mod.measure_one("write_primitives")
+    assert record.error and "incomplete or stale bulk" in record.error
+    assert not record.total_bytes
+    assert "write_primitives" not in mod._RECORD_CACHE
+
+
 def test_measure_unknown_benchmark_records_error():
     mod = _load_script()
     record = mod.measure_one("no-such-benchmark")

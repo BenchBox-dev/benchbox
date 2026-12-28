@@ -13,6 +13,7 @@ import pytest
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.core.write_primitives.generator import WritePrimitivesDataGenerator
 from benchbox.utils.datagen_backend import DatagenBackendError
+from benchbox.utils.datagen_manifest import REPLACED_FILES_FILENAME
 
 pytestmark = [
     pytest.mark.unit,
@@ -286,7 +287,10 @@ class TestScaleFactorValidation:
                 metadata = json.load(f)
 
             assert metadata["scale_factor"] == 0.01
-            payloads = {path.name for path in metadata_file.parent.iterdir() if not path.name.startswith(".")}
+            payloads = {path.name for path in metadata_file.parent.iterdir()} - {
+                metadata_file.name,
+                REPLACED_FILES_FILENAME,
+            }
             assert "csv_small_1k.csv" in payloads
             assert metadata["files"].keys() == payloads
             assert gen.check_bulk_load_files_exist()
@@ -487,15 +491,11 @@ class TestErrorHandling:
             gen2 = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=output_dir, verbose=False)
             assert not gen2.check_bulk_load_files_exist()
 
-    def test_no_tpch_data_skips_bulk_load_generation(self):
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            output_dir = Path(tmpdir)
-
-            gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=output_dir, verbose=False)
-            files = gen.generate_bulk_load_files()
-
-            assert files == {}
+    def test_missing_orders_warns_and_leaves_bulk_unavailable(self, tmp_path, caplog):
+        gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, verbose=False)
+        gen.ensure_bulk_load_files()
+        assert "No TPC-H orders" in caplog.text
+        assert not gen.check_bulk_load_files_exist()
 
     def test_lock_timeout_returns_false(self):
 

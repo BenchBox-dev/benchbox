@@ -263,10 +263,9 @@ def test_generate_combines_tables_and_writes_manifest(
     assert wrote_manifest["tables"] == result
 
 
-def test_generate_bulk_load_files_returns_empty_without_orders(
-    generator: TransactionPrimitivesDataGenerator,
-) -> None:
-    assert generator.generate_bulk_load_files() == {}
+def test_generate_bulk_load_files_refuses_missing_orders(generator: TransactionPrimitivesDataGenerator) -> None:
+    with pytest.raises(ValueError, match="No TPC-H orders"):
+        generator.generate_bulk_load_files()
 
 
 def test_generate_special_test_files_creates_expected_outputs(

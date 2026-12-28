@@ -233,6 +233,9 @@ def _run_generator(module: str, cls_name: str, extra: dict) -> tuple[int, int, i
             raise AttributeError(f"{cls_name} has no known generate method")
         paths = meth()
         _reject_synthetic_fallback(instance, cls_name)
+        check_bulk = getattr(instance, "check_bulk_load_files_exist", None)
+        if check_bulk is not None and not check_bulk():
+            raise RuntimeError(f"{cls_name} has incomplete or stale bulk load files; refusing to calibrate")
         if isinstance(paths, dict) and not paths:
             paths = tmp_path
         elapsed = elapsed_seconds(start)
