@@ -618,6 +618,13 @@ class TestPopulateStagingTables:
             wp._populate_staging_tables(conn, {"update_ops_orders": "orders"})
 
 
+def _owned_connection():
+    connection = MagicMock()
+    connection.execute.return_value.fetchone.return_value = (1,)
+    connection.execute.return_value.fetchall.return_value = [("unfinished", "0.01", "2.0", "2026-08-05T00:00:00Z")]
+    return connection
+
+
 class TestSetup:
     def test_raises_when_required_table_missing(self, wp):
         conn = MagicMock()
@@ -640,7 +647,7 @@ class TestSetup:
             wp.setup(conn)
 
     def test_happy_path_returns_success_dict(self, wp):
-        conn = MagicMock()
+        conn = _owned_connection()
         conn.execute.return_value.fetchone.return_value = (5,)
 
         wp._staging_ownership_recorded = lambda _connection: True
@@ -656,7 +663,7 @@ class TestSetup:
         assert "tables_created" in result
 
     def test_force_drops_existing_tables(self, wp):
-        conn = MagicMock()
+        conn = _owned_connection()
         conn.execute.return_value.fetchone.return_value = (0,)
 
         with (
@@ -672,7 +679,7 @@ class TestSetup:
         assert len(drop_calls) > 0
 
     def test_datafusion_dialect_skips_lock_table(self, wp):
-        conn = MagicMock()
+        conn = _owned_connection()
         conn.execute.return_value.fetchone.return_value = (5,)
 
         with (
@@ -688,17 +695,22 @@ class TestSetup:
 
 class TestTeardown:
     def test_drops_all_staging_tables(self, wp):
-        conn = MagicMock()
-        conn.execute.return_value.fetchone.return_value = ("unfinished", "0.01", "1")
+        conn = _owned_connection()
         wp.teardown(conn)
         calls = [str(c) for c in conn.execute.call_args_list]
         drop_calls = [c for c in calls if "DROP TABLE" in c]
         assert len(drop_calls) > 0
 
     def test_handles_drop_exception_gracefully(self, wp):
-        conn = MagicMock()
-        conn.execute.side_effect = Exception("permission denied")
-        wp._staging_ownership_recorded = lambda _connection: True
+        conn = _owned_connection()
+        result = conn.execute.return_value
+
+        def execute(sql):
+            if sql.startswith("DROP TABLE"):
+                raise RuntimeError("permission denied")
+            return result
+
+        conn.execute.side_effect = execute
         wp.teardown(conn)
 
 
@@ -730,7 +742,7 @@ class TestCleanupAuxiliaryFiles:
 
 class TestReset:
     def test_truncates_and_repopulates(self, wp):
-        conn = MagicMock()
+        conn = _owned_connection()
         conn.execute.return_value.fetchone.return_value = (10,)
 
         with patch.object(wp, "_populate_staging_tables", return_value={}) as mock_pop:
@@ -748,8 +760,10 @@ class TestReset:
 
 class TestIsSetup:
     def test_returns_true_when_all_tables_populated(self, wp):
-        conn = MagicMock()
-        conn.execute.return_value.fetchone.return_value = (5,)
+        conn = _owned_connection()
+        _, scale, spec = wp._staging_provenance_key()
+        digest = wp._staging_source_digest(conn, ["orders", "lineitem"])
+        conn.execute.return_value.fetchall.return_value = [(digest, scale, spec, "2026-08-05T00:00:00Z")]
         assert wp.is_setup(conn) is True
 
     def test_returns_false_when_table_empty(self, wp):

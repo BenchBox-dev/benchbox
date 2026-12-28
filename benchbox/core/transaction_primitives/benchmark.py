@@ -376,8 +376,6 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
             except Exception as e:
                 self.log_verbose(f"Warning: Could not drop {table_name}: {e}")
 
-        self._release_staging_ownership(connection)
-
         self.log_verbose("Teardown complete")
 
     def cleanup_auxiliary_files(self) -> None:

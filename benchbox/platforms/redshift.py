@@ -2371,10 +2371,9 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             """
             SELECT table_name
             FROM information_schema.tables
-            WHERE lower(table_schema) = lower(%s)
+            WHERE table_schema = current_schema()
             AND table_type = 'BASE TABLE'
             """,
-            (self.schema,),
         )
         return [row[0].lower() for row in cursor.fetchall()]
 

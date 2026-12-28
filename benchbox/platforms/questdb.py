@@ -435,9 +435,9 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
         self._table_column_cache: dict[str, frozenset[str]] = {}
         self._decimal_columns: frozenset[str] = frozenset()
 
-    def write_database_marker(self, connection: Any) -> None:
+    def write_database_marker(self, connection: Any, *, commit_marker: bool = True) -> None:
         if not self.is_dry_run:
-            self._mark_new_server_database(connection)
+            self._mark_new_server_database(connection, commit_marker=commit_marker)
 
     def _replacement_advice(self, action: str) -> str:
         return f" (on QuestDB, another server), or re-run with --force datagen to {action}."
@@ -471,6 +471,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
 
         params = self._get_connection_params()
         conn = psycopg.connect(**params)
+        conn.dialect = self.get_target_dialect()
 
         conn.autocommit = True
         conn.prepare_threshold = None

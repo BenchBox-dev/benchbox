@@ -389,6 +389,17 @@ class FabricWarehouseAdapter(PlatformAdapter):
 
         return info
 
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        cursor = connection.cursor()
+        try:
+            cursor.execute("SELECT DB_NAME()")
+            row = cursor.fetchone()
+            if row and isinstance(row[0], str):
+                return row[0], self.schema
+            return ()
+        finally:
+            cursor.close()
+
     def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
         self._refuse_force_recreate()
         super()._staging_ownership_claim(benchmark, connection)
@@ -404,6 +415,7 @@ class FabricWarehouseAdapter(PlatformAdapter):
             self._create_database_container(connection)
             self.benchmark = self.benchmark_instance = benchmark
             self.write_database_marker(connection)
+            self._scope_created_tables(connection)
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 

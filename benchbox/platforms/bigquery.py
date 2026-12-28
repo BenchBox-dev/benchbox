@@ -908,6 +908,7 @@ class BigQueryAdapter(PlatformAdapter):
                 if split_leading_sql_comments(statement)[1].strip()
             ]
 
+            self._scope_created_tables(connection)
             for statement in statements:
                 query_job = connection.query(statement)
                 query_job.result()

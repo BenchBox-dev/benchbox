@@ -141,7 +141,10 @@ def _recording_staging_ownership(create_schema: Callable[..., float]) -> Callabl
     @functools.wraps(create_schema)
     def wrapper(self: Any, benchmark: Any, connection: Any, *args: Any, **kwargs: Any) -> float:
         self._staging_ownership_claim(benchmark, connection)
-        return create_schema(self, benchmark, connection, *args, **kwargs)
+        elapsed = create_schema(self, benchmark, connection, *args, **kwargs)
+        if isinstance(self, PlatformAdapter):
+            self._new_marker_connection = None
+        return elapsed
 
     wrapper.__dict__["records_staging_ownership"] = True
     return wrapper
@@ -190,13 +193,12 @@ class PlatformAdapter(
             return
         if isinstance(connection, RecordingConnection):
             connection = connection._conn
-        self.claim_database_for_schema(benchmark, connection)
+        self.claim_database_for_schema(benchmark, connection, commit_marker=False)
         wrapped = connection if hasattr(connection, "execute") else PlatformAdapterConnection(connection, self)
         dialect = getattr(self, "operation_platform_key", None) or self.get_target_dialect()
 
         if not target.record_staging_ownership(wrapped, dialect, force=self.force_recreate):
             target.require_staging_ownership(wrapped)
-        self._commit_if_supported(connection)
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)

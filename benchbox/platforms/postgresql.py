@@ -525,6 +525,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
 
         params = self._get_connection_params()
         conn = psycopg.connect(**params)
+        conn.dialect = self.get_target_dialect()
 
         cursor = conn.cursor()
         settings_applied = []

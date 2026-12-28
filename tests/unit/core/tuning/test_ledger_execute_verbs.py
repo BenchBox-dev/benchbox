@@ -589,6 +589,7 @@ class TestAdapterCreateSchema:
             claim_database_for_schema=lambda *a, **k: None,
             _staging_ownership_claim=lambda *a, **k: None,
             remember_created_table=lambda *a, **k: None,
+            _scope_created_tables=lambda *a, **k: None,
             logger=logging.getLogger("test"),
         )
 

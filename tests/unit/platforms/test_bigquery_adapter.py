@@ -2265,6 +2265,15 @@ class TestBigQueryCreateSemanticsStagingAndManifest:
                         self.tables[table] = []
                 return self._cursor([])
 
+            manifest = re.match(
+                r"^SELECT source_digest, scale, spec_version, created_at FROM (\S+) WHERE benchmark = '([^']*)'",
+                clean,
+                flags=re.IGNORECASE,
+            )
+            if manifest:
+                rows = self.tables.get(_target(manifest[1]), [])
+                return self._cursor([(row[3], row[1], row[2], row[4]) for row in rows if row[0] == manifest[2]])
+
             count = re.match(
                 r"^SELECT\s+COUNT\(\*\)\s+FROM\s+(`?[a-zA-Z0-9_.]+`?)(?:\s+WHERE\s+(.*))?",
                 clean,

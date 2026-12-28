@@ -94,9 +94,17 @@ _MISSING_TABLE_PHRASES = (
 def probe_table(connection: DatabaseConnection, table_name: str, dialect: str | None = None) -> bool:
     quoted_table = quote_identifier_for_dialect(table_name, dialect)
     by_catalog = (dialect or "").lower() in _CATALOG_PROBE_DIALECTS
-    probe = (
-        f"SELECT to_regclass('{quoted_table}') IS NOT NULL" if by_catalog else f"SELECT 1 FROM {quoted_table} LIMIT 0"
-    )
+    if by_catalog:
+        probe = f"SELECT to_regclass('{quoted_table}') IS NOT NULL"
+    elif (dialect or "").lower() in {"duckdb", "ducklake"}:
+        by_catalog = True
+        probe = (
+            "SELECT EXISTS (SELECT 1 FROM information_schema.tables "
+            "WHERE (table_catalog = 'temp' OR (table_catalog = current_database() AND table_schema = current_schema())) "
+            f"AND lower(table_name) = '{table_name.lower()}')"
+        )
+    else:
+        probe = f"SELECT 1 FROM {quoted_table} LIMIT 0"
     try:
         cursor = connection.execute(probe)
         if (error := failed_platform_error(cursor)) is not None:

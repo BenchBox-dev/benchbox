@@ -324,6 +324,8 @@ class TestStagingManifestHelpers:
         cursor = MagicMock()
         cursor.fetchone.return_value = (1,)
         connection.execute.side_effect = lambda sql: (seen_sql.append(sql), cursor)[1]
+        digest = bench._staging_source_digest(connection, ["orders", "lineitem", "customer"])
+        cursor.fetchall.return_value = [(digest, "0.01", "1.0", "2026-08-05T00:00:00Z")]
 
         operation = MagicMock()
         operation.requires_setup = True

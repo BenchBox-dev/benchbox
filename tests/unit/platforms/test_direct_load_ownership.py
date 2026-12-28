@@ -47,7 +47,11 @@ class _Server:
             self.tables[self._name(created[1])] = []
         if words[0] in {"CREATE", "DROP", "TRUNCATE", "COPY", "PUT", "INSERT", "DELETE"}:
             self.changes.append(sql)
-        if sql.startswith("SELECT COUNT(*) FROM"):
+        if sql == "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()":
+            self._result = [("DB", "PUBLIC")]
+        elif sql == "SELECT DB_NAME()":
+            self._result = [("DB",)]
+        elif sql.startswith("SELECT COUNT(*) FROM"):
             self._result = [(len(self.tables[self._name(words[3])]),)]
         elif sql.startswith("TRUNCATE TABLE"):
             self.tables[self._name(words[2])].clear()
@@ -194,3 +198,38 @@ def test_tables_created_in_a_shared_database_load_again_in_the_same_session_only
         load(server, new_session=True)
     assert server.changes == []
     assert server.tables["someone_elses"] == ["row"]
+
+
+def test_snowflake_create_proof_does_not_follow_connection_to_another_schema(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr("benchbox.platforms.snowflake.check_platform_dependencies", lambda *a, **k: (True, []))
+    adapter = _snowflake(monkeypatch, _Server({}))
+    server = _Server({"someone_elses": ["row"]})
+    namespace = ("DB", "FIRST")
+    original = server.execute
+
+    def execute(sql: str, params: Any = None) -> None:
+        if sql == "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()":
+            server._result = [namespace]
+        else:
+            original(sql, params)
+
+    monkeypatch.setattr(server, "execute", execute)
+    monkeypatch.setattr(adapter, "_get_existing_tables", lambda _: list(server.tables))
+    monkeypatch.setattr(adapter, "_create_schema_with_tuning", lambda *a, **k: _DDL)
+    monkeypatch.setattr(adapter, "_create_database_container", lambda _: None)
+    adapter.create_schema(SimpleNamespace(get_schema=lambda: {"orders": {}}), server)
+
+    namespace = ("DB", "SECOND")
+    server.tables = {"orders": ["mine"]}
+    server.changes.clear()
+    data = tmp_path / "orders.tbl"
+    data.write_text("1|\n")
+    source = DataSource(source_type="test", tables={"orders": [data]})
+    monkeypatch.setattr(adapter, "_resolve_data_files", lambda *_: source)
+
+    with pytest.raises(RuntimeError, match="refusing to replace.*orders"):
+        adapter.load_data(SimpleNamespace(), server, tmp_path)
+    assert server.tables["orders"] == ["mine"]
+    assert server.changes == []

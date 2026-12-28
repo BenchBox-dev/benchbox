@@ -1021,6 +1021,17 @@ class SnowflakeAdapter(PlatformAdapter):
         finally:
             cursor.close()
 
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        cursor = connection.cursor()
+        try:
+            cursor.execute("SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()")
+            row = cursor.fetchone()
+            if isinstance(row, (tuple, list)) and len(row) == 2 and all(isinstance(value, str) for value in row):
+                return tuple(row)
+            return ()
+        finally:
+            cursor.close()
+
     def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
         self._guard_greybeam_database_write()
         super()._staging_ownership_claim(benchmark, connection)
@@ -1046,6 +1057,7 @@ class SnowflakeAdapter(PlatformAdapter):
                 return elapsed_time
 
             self.claim_database_for_schema(benchmark, connection)
+            self._scope_created_tables(connection)
             self.log_very_verbose(f"Setting query tag: {self.query_tag}_schema_creation")
             cursor.execute(f"ALTER SESSION SET QUERY_TAG = '{self.query_tag}_schema_creation'")
 

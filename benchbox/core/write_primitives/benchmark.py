@@ -248,7 +248,6 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
         self._setup_dialect: str = "standard"
         self._escape_file_paths = False
-        self._manifest_verified_connection: Any = None
         self._dataframe_loaded_table_counts: dict[str, int] | None = None
 
     def _acquire_setup_lock(
@@ -597,7 +596,6 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
     def setup(self, connection: DatabaseConnection, force: bool = False, dialect: str = "standard") -> dict[str, Any]:
         dialect = self._adopt_dialect(connection, dialect)
-        self._manifest_verified_connection = None
         self.log_verbose("Setting up Write Primitives benchmark...")
 
         required_tables = ["orders", "lineitem"]
@@ -694,7 +692,6 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
     def teardown(self, connection: DatabaseConnection) -> None:
         self._adopt_dialect(connection)
         self.log_verbose("Tearing down Write Primitives benchmark...")
-        self._manifest_verified_connection = None
 
         if self._remove_nothing_unless_owned(connection):
             return
@@ -706,8 +703,6 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 self.log_verbose(f"Dropped {table_name}")
             except Exception as e:
                 self.log_verbose(f"Warning: Could not drop {table_name}: {e}")
-
-        self._release_staging_ownership(connection)
 
         self.log_verbose("Teardown complete")
 
@@ -783,12 +778,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 row = probe.fetchone()
                 if row is None or (self._setup_dialect.lower() in _COUNT_PROBE_DIALECTS and not row[0]):
                     return False
-            if self._manifest_verified_connection is connection:
-                return True
-            if self._staging_manifest_matches(connection, ["orders", "lineitem"]):
-                self._manifest_verified_connection = connection
-                return True
-            return False
+            return self._staging_manifest_matches(connection, ["orders", "lineitem"])
         except Exception:
             return False
 

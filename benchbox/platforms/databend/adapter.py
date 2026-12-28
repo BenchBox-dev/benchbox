@@ -283,6 +283,7 @@ class DatabendAdapter(PlatformAdapter):
             connection.exec(f"CREATE DATABASE IF NOT EXISTS {self._quote_identifier(self.database)}")
             connection.exec(f"USE {self._quote_identifier(self.database)}")
             self.claim_database_for_schema(benchmark, connection)
+            self._scope_created_tables(connection)
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 

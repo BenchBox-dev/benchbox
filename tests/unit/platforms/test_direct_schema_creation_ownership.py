@@ -231,6 +231,40 @@ def test_a_table_the_listing_missed_is_not_dropped(adapter: Any) -> None:
     assert server.tables["orders"] is _USER_ROWS
 
 
+@pytest.mark.parametrize("adapter", ["databend"], indirect=True)
+def test_a_marker_created_during_schema_creation_does_not_prove_a_hidden_table(adapter: Any) -> None:
+    server = _Server({"orders": list(_USER_ROWS)})
+    server.unlisted = {"orders"}
+
+    with pytest.raises(RuntimeError, match="refusing to replace.*orders"):
+        adapter.create_schema(_BENCHMARK, server)
+
+    assert server.tables["orders"] == _USER_ROWS
+    assert DATABASE_MARKER not in server.tables
+
+
+def test_redshift_does_not_borrow_a_marker_from_a_case_variant(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("benchbox.platforms.redshift.check_platform_dependencies", lambda *a, **k: (True, []))
+    adapter = RedshiftAdapter(host="h", username="u", password="p", database="shop", schema="Bench")
+    monkeypatch.setattr(adapter, "_create_schema_with_tuning", lambda *a, **k: _DDL)
+    server = _Server({"orders": list(_USER_ROWS)})
+    execute = server.execute
+
+    def query(sql: str, params: Any = None) -> None:
+        if "information_schema.tables" in sql.lower() and "lower(table_schema)" in sql.lower():
+            server._result = [("orders",), (DATABASE_MARKER,)]
+        elif sql.strip().lower() == "select current_schema()":
+            server._result = [("Bench",)]
+        else:
+            execute(sql, params)
+
+    monkeypatch.setattr(server, "execute", query)
+    with pytest.raises(RuntimeError, match="refusing to replace.*orders"):
+        adapter.create_schema(_BENCHMARK, server)
+
+    assert server.tables["orders"] == _USER_ROWS
+
+
 def test_redshift_finds_tables_in_a_mixed_case_schema(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("benchbox.platforms.redshift.check_platform_dependencies", lambda *a, **k: (True, []))
     redshift = RedshiftAdapter(host="h", username="u", password="p", database="shop", schema="Bench")

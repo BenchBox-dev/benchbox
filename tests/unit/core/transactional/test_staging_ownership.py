@@ -286,8 +286,8 @@ def _legacy_manifest(conn: duckdb.DuckDBPyConnection, benchmark: Any) -> None:
         "(benchmark VARCHAR, scale VARCHAR, spec_version VARCHAR, source_digest VARCHAR, created_at VARCHAR)"
     )
     conn.execute(
-        "INSERT INTO benchbox_staging_manifest_v2 VALUES (?, '0.01', '1', 'old', 'then')",
-        [benchmark._staging_provenance_key()[0]],
+        "INSERT INTO benchbox_staging_manifest_v2 VALUES (?, '0.01', '1', ?, '2026-08-05T00:00:00Z')",
+        [benchmark._staging_provenance_key()[0], "0" * 64],
     )
 
 
@@ -325,17 +325,112 @@ def test_own_legacy_rows_rebuild_and_keep_the_other_benchmarks_proof(conn: Any) 
 
 @pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
 @pytest.mark.parametrize("raises", [True, False], ids=["raised", "failed-result"])
-def test_a_table_left_by_a_failed_teardown_is_still_benchboxs(
-    conn: Any, benchmark_class: type, table: str, raises: bool
-) -> None:
+def test_partial_teardown_revokes_released_names(conn: Any, benchmark_class: type, table: str, raises: bool) -> None:
     benchmark_class(scale_factor=0.01).load_data(conn)
-    faulty = _FaultyConnection(conn, rf'DROP TABLE IF EXISTS "?{table}"?', "lock timeout", raises=raises)
+    remaining = next(name for name in _schema(benchmark_class).STAGING_TABLES if name != table)
+    faulty = _FaultyConnection(conn, rf'DROP TABLE IF EXISTS "?{remaining}"?', "lock timeout", raises=raises)
 
     benchmark_class(scale_factor=0.01).teardown(faulty)
-    assert _rows(conn, table) == 3
+    _user_table(conn, table)
+    benchmark_class(scale_factor=0.01).teardown(conn)
+
+    assert conn.execute(f"SELECT * FROM {table}").fetchall() == [("mine",)]
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+@pytest.mark.parametrize("digest", [None, "invalid", "incomplete-legacy"])
+def test_malformed_records_do_not_authorize_drop(conn, benchmark_class, table, digest):
+    benchmark = benchmark_class(scale_factor=0.01)
+    label, scale, spec = benchmark._staging_provenance_key()
+    _user_table(conn, table)
+    if digest == "incomplete-legacy":
+        conn.execute("CREATE TABLE benchbox_staging_manifest_v2 (benchmark VARCHAR)")
+        conn.execute("INSERT INTO benchbox_staging_manifest_v2 VALUES (?)", [label])
+    else:
+        benchmark._ensure_staging_manifest_table(conn)
+        conn.execute(
+            "INSERT INTO benchbox_staging_manifest_v3 VALUES (?, ?, ?, ?, '2026-08-05T00:00:00Z')",
+            [label, scale, spec, digest],
+        )
+
+    benchmark.teardown(conn)
+
+    assert conn.execute(f"SELECT * FROM {table}").fetchall() == [("mine",)]
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+def test_interrupted_manifest_insert_keeps_existing_ownership(conn, benchmark_class, table):
+    benchmark = benchmark_class(scale_factor=0.01)
+    benchmark.load_data(conn)
+    broken = _FaultyConnection(conn, r'INSERT INTO "?benchbox_staging_manifest_v3', "interrupted")
+
+    with pytest.raises(RuntimeError, match="interrupted"):
+        benchmark.setup(broken, force=True)
+
     benchmark_class(scale_factor=0.01).load_data(conn)
+    assert _rows(conn, table) == 3
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+def test_newest_release_blocks_is_setup_with_recreated_tables(conn, benchmark_class, table):
+    questdb = _QuestDBConnection(conn)
+    benchmark = benchmark_class(scale_factor=0.01)
+    benchmark.setup(questdb, dialect="questdb")
+    label, scale, spec = benchmark._staging_provenance_key()
+    conn.execute(
+        "INSERT INTO benchbox_staging_manifest_v3 VALUES (?, ?, ?, 'released', '2099-08-05T00:00:00Z')",
+        [label, scale, spec],
+    )
+
+    assert not benchmark_class(scale_factor=0.01).is_setup(questdb)
+    assert _rows(conn, table) == 3
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+def test_tied_newest_records_do_not_authorize_teardown(conn, benchmark_class, table):
+    benchmark = benchmark_class(scale_factor=0.01)
+    benchmark.load_data(conn)
+    conn.execute(
+        "INSERT INTO benchbox_staging_manifest_v3 "
+        "SELECT benchmark, scale, spec_version, 'released', created_at "
+        "FROM benchbox_staging_manifest_v3 ORDER BY created_at DESC LIMIT 1"
+    )
+
+    benchmark.teardown(conn)
 
     assert _rows(conn, table) == 3
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+def test_teardown_release_follows_a_record_written_with_a_faster_clock(conn, benchmark_class, table):
+    owner = benchmark_class(scale_factor=0.01)
+    owner.setup(_QuestDBConnection(conn), dialect="questdb")
+    conn.execute(
+        "UPDATE benchbox_staging_manifest_v3 SET created_at = '2099-08-05T00:00:00Z' WHERE source_digest != 'unfinished'"
+    )
+
+    owner.teardown(_QuestDBConnection(conn))
+    _user_table(conn, table)
+    benchmark_class(scale_factor=0.01).teardown(conn)
+
+    assert conn.execute(f"SELECT * FROM {table}").fetchall() == [("mine",)]
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+def test_raw_postgres_teardown_does_not_abort(conn, benchmark_class, table):
+    benchmark_class(scale_factor=0.01).load_data(conn)
+
+    class RawPostgres(_PostgresTransaction):
+        __module__ = "psycopg.connection"
+        dialect = None
+        autocommit = False
+
+    postgres = RawPostgres(conn)
+
+    benchmark_class(scale_factor=0.01).teardown(postgres)
+
+    assert not postgres.aborted
+    assert not benchmark_class(scale_factor=0.01)._table_exists(conn, table)
 
 
 class _QuestDBConnection:
@@ -499,6 +594,19 @@ def test_a_fresh_benchmark_resets_and_tears_down_its_postgres_tables(
     assert not postgres.aborted
     assert not benchmark_class(scale_factor=0.01)._table_exists(conn, table)
     assert not benchmark_class(scale_factor=0.01)._staging_ownership_recorded(conn)
+
+
+def test_direct_primitives_create_preserves_caller_transaction():
+    adapter = DuckDBAdapter()
+    with duckdb.connect() as connection:
+        connection.execute("CREATE TABLE user_data (id INTEGER)")
+        connection.execute("BEGIN")
+        connection.execute("INSERT INTO user_data VALUES (1)")
+
+        adapter.create_schema(TransactionPrimitivesBenchmark(scale_factor=0.01), connection)
+        connection.rollback()
+
+        assert connection.execute("SELECT * FROM user_data").fetchall() == []
 
 
 def _direct_adapter(tmp_path: Any, benchmark_class: type) -> tuple[Any, Any, Any]:

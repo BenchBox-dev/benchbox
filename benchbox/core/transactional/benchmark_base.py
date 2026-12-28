@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 from abc import abstractmethod
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Generic, Optional, TypeVar, Union
@@ -271,6 +272,9 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         benchmark_id, _scale, _spec = self._staging_provenance_key()
         quoted_table = self._quote_identifier(manifest)
         try:
+            row = self._newest_manifest_row(connection, manifest)
+            if not row or row[0] in {"unfinished", "released"}:
+                return 0, 0
             own = fetch_count_probe(
                 connection, f"SELECT COUNT(*) FROM {quoted_table} WHERE benchmark = '{_sql_escape(benchmark_id)}'"
             )
@@ -346,38 +350,84 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         if (err := failed_platform_error(res)) is not None:
             raise RuntimeError(f"Failed to create staging manifest table: {err}")
 
-    def _delete_staging_manifest_entry(self, connection: DatabaseConnection, benchmark_id: str) -> Any:
-        quoted_table = self._quote_identifier(self._STAGING_MANIFEST_TABLE)
-        return connection.execute(f"DELETE FROM {quoted_table} WHERE benchmark = '{_sql_escape(benchmark_id)}'")
-
-    def _keeps_manifest_history(self) -> bool:
-        return (getattr(self, "_setup_dialect", None) or "").lower() == "questdb"
-
-    def _newest_manifest_row(self, connection: DatabaseConnection) -> tuple[Any, ...] | None:
-        if not self._staging_table_present(connection, self._STAGING_MANIFEST_TABLE):
-            return None
+    def _manifest_rows(self, connection: DatabaseConnection, manifest: str) -> list[tuple[Any, ...]]:
         benchmark_id, _scale, _spec = self._staging_provenance_key()
         cursor = connection.execute(
-            "SELECT source_digest, scale, spec_version FROM "
-            f"{self._quote_identifier(self._STAGING_MANIFEST_TABLE)} "
-            f"WHERE benchmark = '{_sql_escape(benchmark_id)}' ORDER BY created_at DESC LIMIT 1"
+            "SELECT source_digest, scale, spec_version, created_at FROM "
+            f"{self._quote_identifier(manifest)} WHERE benchmark = '{_sql_escape(benchmark_id)}'"
         )
         if (error := failed_platform_error(cursor)) is not None:
             raise RuntimeError(f"Failed to read the staging manifest: {error}")
-        row = cursor.fetchone()
-        return tuple(row) if row else None
+        return cursor.fetchall()
+
+    @staticmethod
+    def _manifest_timestamp(value: Any) -> datetime | None:
+        if not isinstance(value, str):
+            return None
+        try:
+            timestamp = datetime.fromisoformat(value)
+        except ValueError:
+            return None
+        return timestamp if timestamp.utcoffset() == timedelta(0) else None
+
+    def _latest_manifest_entry(self, rows: list[tuple[Any, ...]]) -> tuple[tuple[Any, ...], datetime, bool] | None:
+        latest = None
+        for row in rows:
+            if len(row) != 4 or (timestamp := self._manifest_timestamp(row[3])) is None:
+                return None
+            if latest is None or timestamp > latest[1]:
+                latest = row, timestamp, True
+            elif timestamp == latest[1]:
+                latest = latest[0], timestamp, False
+        return latest
+
+    def _newest_manifest_row(
+        self, connection: DatabaseConnection, manifest: str | None = None
+    ) -> tuple[str, ...] | None:
+        manifest = manifest or self._STAGING_MANIFEST_TABLE
+        if not self._staging_table_present(connection, manifest):
+            return None
+        rows = self._manifest_rows(connection, manifest)
+        if not rows:
+            return None
+        latest = self._latest_manifest_entry(rows)
+        if latest is None or not latest[2] or not all(isinstance(value, str) for value in latest[0]):
+            return ()
+        digest, scale, spec, _created_at = latest[0]
+        try:
+            valid_scale = math.isfinite(float(scale)) and float(scale) > 0
+        except ValueError:
+            return ()
+        if not valid_scale or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", spec):
+            return ()
+        if digest not in {"unfinished", "released"} and not re.fullmatch(r"[0-9a-f]{64}", digest):
+            return ()
+        return digest, scale, spec
 
     def _adopt_dialect(self, connection: DatabaseConnection, dialect: str = "standard") -> str:
         if dialect == "standard":
             found = getattr(connection, "dialect", None)
-            dialect = found if isinstance(found, str) and found else self._setup_dialect
+            if isinstance(found, str) and found:
+                dialect = found
+            elif type(connection).__module__.split(".")[0] in {"psycopg", "psycopg2"}:
+                dialect = "postgres" if not connection.autocommit else self._setup_dialect
+            else:
+                dialect = self._setup_dialect
         self._setup_dialect = dialect
         return dialect
 
     def _staging_ownership_recorded(self, connection: DatabaseConnection) -> bool:
         if (row := self._newest_manifest_row(connection)) is not None:
-            return row[0] != "released"
-        return any(self._legacy_manifest_rows(connection, legacy)[0] for legacy in self._LEGACY_STAGING_MANIFEST_TABLES)
+            return bool(row and row[0] != "released")
+        for legacy in self._LEGACY_STAGING_MANIFEST_TABLES:
+            try:
+                row = self._newest_manifest_row(connection, legacy)
+            except Exception as e:
+                self.log_verbose(f"Staging manifest {legacy} not readable ({e})")
+                return False
+            if row is not None:
+                return bool(row and row[0] not in {"unfinished", "released"})
+        return False
 
     def require_staging_ownership(self, connection: DatabaseConnection) -> None:
         if not self._staging_ownership_recorded(connection):
@@ -403,6 +453,7 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
 
     def _remove_nothing_unless_owned(self, connection: DatabaseConnection) -> bool:
         if self._staging_ownership_recorded(connection):
+            self._record_staging_manifest(connection, "released")
             return False
         present = self._present_staging_tables(connection)
         self.logger.warning(
@@ -411,19 +462,6 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
             "To replace them, call setup(force=True) first."
         )
         return True
-
-    def _release_staging_ownership(self, connection: DatabaseConnection) -> None:
-        try:
-            if self._present_staging_tables(connection):
-                return
-        except RuntimeError as e:
-            self.log_verbose(f"Keeping the staging manifest entry: {e}")
-            return
-        self._drop_legacy_staging_manifests(connection)
-        if self._keeps_manifest_history():
-            self._record_staging_manifest(connection, "released")
-        elif self._table_exists(connection, self._STAGING_MANIFEST_TABLE):
-            self._invalidate_staging_manifest(connection)
 
     def _prepare_staging_tables(self, connection: DatabaseConnection, source_tables: list[str], force: bool) -> bool:
         owned = force or self._staging_ownership_recorded(connection)
@@ -445,12 +483,13 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
 
         self._ensure_staging_manifest_table(connection)
 
-        if not self._keeps_manifest_history():
-            res2 = self._delete_staging_manifest_entry(connection, benchmark_id)
-            if (err := failed_platform_error(res2)) is not None:
-                raise RuntimeError(f"Failed to delete previous staging manifest entry: {err}")
-
-        created_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+        now = datetime.now(timezone.utc)
+        if rows := self._manifest_rows(connection, self._STAGING_MANIFEST_TABLE):
+            latest = self._latest_manifest_entry(rows)
+            if latest is None:
+                raise RuntimeError("Cannot write a staging ownership transition after an invalid manifest timestamp.")
+            now = max(now, latest[1] + timedelta(microseconds=1))
+        created_at = now.isoformat(timespec="microseconds")
         res3 = connection.execute(
             f"INSERT INTO {quoted_table} (benchmark, scale, spec_version, source_digest, created_at) VALUES "
             f"('{_sql_escape(benchmark_id)}', '{_sql_escape(scale)}', '{_sql_escape(spec_version)}', "
@@ -459,34 +498,15 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         if (err := failed_platform_error(res3)) is not None:
             raise RuntimeError(f"Failed to insert staging manifest entry: {err}")
 
-    def _invalidate_staging_manifest(self, connection: DatabaseConnection) -> None:
-        benchmark_id, _scale, _spec = self._staging_provenance_key()
-        try:
-            self._delete_staging_manifest_entry(connection, benchmark_id)
-        except Exception as e:
-            self.log_verbose(f"Staging manifest not cleared ({e})")
-
     def _staging_manifest_matches(self, connection: DatabaseConnection, source_tables: list[str]) -> bool:
-        benchmark_id, scale, spec_version = self._staging_provenance_key()
-        source_digest = self._staging_source_digest(connection, source_tables)
-        quoted_table = self._quote_identifier(self._STAGING_MANIFEST_TABLE)
+        _benchmark_id, scale, spec_version = self._staging_provenance_key()
         try:
-            if self._keeps_manifest_history():
-                return self._newest_manifest_row(connection) == (source_digest, scale, spec_version)
-            if not self._table_exists(connection, self._STAGING_MANIFEST_TABLE):
-                return False
-            query = (
-                f"SELECT COUNT(*) FROM {quoted_table} WHERE "
-                f"benchmark = '{_sql_escape(benchmark_id)}' AND "
-                f"scale = '{_sql_escape(scale)}' AND "
-                f"spec_version = '{_sql_escape(spec_version)}' AND "
-                f"source_digest = '{_sql_escape(source_digest)}'"
+            row = self._newest_manifest_row(connection)
+            return bool(
+                row
+                and row[1:] == (scale, spec_version)
+                and row[0] == self._staging_source_digest(connection, source_tables)
             )
-            res = connection.execute(query)
-            if failed_platform_error(res) is not None:
-                return False
-            result = res.fetchone()
-            return bool(result and result[0])
         except Exception:
             return False
 

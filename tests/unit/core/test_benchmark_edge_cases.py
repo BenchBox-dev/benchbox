@@ -54,8 +54,8 @@ class _StatefulConn:
                 raise RuntimeError("table does not exist")
             return SimpleNamespace(fetchone=lambda: (1,), fetchall=lambda: [(1,)])
 
-        if sql_clean.startswith("SELECT source_digest, scale, spec_version FROM"):
-            return SimpleNamespace(fetchone=lambda: ("unfinished", "0.01", "1"))
+        if sql_clean.startswith("SELECT source_digest, scale, spec_version, created_at FROM"):
+            return SimpleNamespace(fetchall=lambda: [("unfinished", "0.01", "1", "2026-08-05T00:00:00Z")])
 
         m = re.search(r"SELECT COUNT\(\*\) FROM \"?([a-zA-Z0-9_]+)\"?", sql_clean)
         if m:
