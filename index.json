@@ -70306,7 +70306,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "TPC-DI: timing breakdowns, truthful audit proofs and one shared publication contract test"
     },
     "tpcdi-review-c-simplify-20261226": {
