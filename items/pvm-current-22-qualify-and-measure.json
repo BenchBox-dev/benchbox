@@ -1,12 +1,12 @@
 {
   "acceptance": [
-    "prep completes in a new root: gate-statuses.tsv has a row for every benchmark x version x setup, qualification.json is bound to the measured commit, DuckDB references recorded; commit file equals the harness merge SHA.",
-    "main completes: ssb-clickbench and tpch manifests complete with every scheduled invocation recorded (48 + 24 = 72), every record carries round admission and per-invocation checks, stops list empty; otherwise the root is recorded as abandoned with its stops and a fresh root is started next window.",
-    "tpcds: exactly one attempt with TPCDS_DEADLINE_S=2400; its manifest has either all records or a stops entry naming why it ended.",
-    "Physical layout evidence recorded per benchmark: datagen file count per table, Parquet row groups and compression, datagen manifest SHA-256, query revisions.",
-    "Analysis run with develop's analyze_polars_version_matrix.py per group; outputs plus SHA256SUMS stored in the root and the root path, commit and digests recorded here."
+    "prep completes in a new root: gate-statuses.tsv has a row for every benchmark x version x setup, qualification.json is bound to the measured commit, DuckDB references recorded; the root's commit file equals the harness merge SHA.",
+    "main completes: ssb-clickbench and tpch manifests complete with all 72 scheduled invocations recorded, each with round admission and a per-invocation check, and an empty stops list. Otherwise the root is recorded here as abandoned with its stops.",
+    "tpcds: exactly one attempt with TPCDS_DEADLINE_S=2400 of cell time; its manifest has all records or a stops entry naming why it ended; setup_s, quiet_wait_s and cells_s recorded.",
+    "layout.json from the harness exists for each group and records files, Parquet row groups and compression and datagen manifest digests; query revisions are on the records.",
+    "Analysis run with analyze_polars_version_matrix.py per group; outputs plus SHA256SUMS stored in the root; the root path, commit and digests recorded here."
   ],
-  "context": "History: 106 original results published Dec (#4814 #4851 #4871 #4877 #4896). The Dec 12-13 run at a4070a9e (~/Developer/benchmark_runs/polars-22, SHA256SUMS 50e46558a152...) ran on a loaded host (median 1-min load ~29) and is diagnostic only. Reviews 2026-12-15 and 2026-12-27: the old driver would silently resume it; admission did not ensure quiet timings; Explorer pools same-version runs across studies. Host has 10 logical CPUs.",
+  "context": "Dec 12-13 run at a4070a9e (~/Developer/benchmark_runs/polars-22) is diagnostic only: loaded host (median 1-min load ~29). Reviews 2026-12-15 and 2026-12-27 drive this plan. Host: 10 CPUs.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
@@ -413,6 +413,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "683925bbdd714ac3b73ad8c222f16efb",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-28T03:30:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f705dd8b7d2a4822a7da80b27a9d9100",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
