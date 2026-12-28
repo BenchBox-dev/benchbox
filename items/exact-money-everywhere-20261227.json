@@ -5,8 +5,8 @@
     "A table here gives every registered platform as exact, refused or not run, with the test or run behind it. Databricks and Snowpark DataFrames are included.",
     "The release session has the sentences for \"Before you upgrade\". They name the exceptions and do not call 0.6.1 exact everywhere.",
     "Pull request merged with required CI, hosted review and a changelog fragment.",
-    "ClickHouse and CedarDB: the benchmark expressions their decimal_division_to_double rules change are run on a cancellation case and a many-row case; any cent lost is fixed or covered by a named decision here.",
-    "Before this closes, 0.4.12 is adopted and the DataFusion quotient item is done, and the money label is proven in both the BenchBox producer and the published site."
+    "exact-division-clickhouse-cedardb-20261228 is done, with both platforms proven through the BenchBox query path.",
+    "Before this closes, 0.5.0 is adopted and the DataFusion quotient item is done, and the money label is proven in both the BenchBox producer and the published site."
   ],
   "context": "The owner chose on 2026-12-27 that 0.6.1 waits for this work and keeps its version number.",
   "decisions": [
@@ -221,6 +221,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4e5642a00d8a4eefa3ec5b6e184b6768",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:56:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "53968196e67b4cef84ef32ebfb7eb8d7",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
