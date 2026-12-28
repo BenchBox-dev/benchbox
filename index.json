@@ -61860,7 +61860,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Trunk UAT skips only on verified producer evidence"
+      "title": "Verify scheduled Trunk UAT producer evidence for #4985"
     },
     "scheduled-incident-remediation-ownership-20261228": {
       "claim": {
