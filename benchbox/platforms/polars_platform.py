@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -303,6 +304,9 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         if not data_source or not data_source.tables:
             raise ValueError(f"No data files found in {data_dir}")
 
+        if self.table_mode == "external":
+            data_source.tables = self._select_external_sources(benchmark, data_source.tables)
+
         table_stats = {}
         per_table_timings = {}
 
@@ -339,17 +343,23 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
 
         return table_stats, total_duration, per_table_timings
 
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[Path]]:
+        from benchbox.platforms.base.local_sources import FILE_FORMATS, exact_local_sources
+
+        return exact_local_sources(tables, platform="polars", formats=FILE_FORMATS)
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         return self.load_data(benchmark, connection, data_dir)
 
     def _detect_file_format(self, file_paths: list[Path]) -> tuple[str, str]:
-        from benchbox.platforms.base.utils import detect_file_format
+        from benchbox.utils.file_format import detect_data_format
 
-        format_info = detect_file_format(file_paths)
-        format_type = "parquet" if format_info.format_type == "parquet" else "csv"
-        return format_type, format_info.delimiter
+        file_format = detect_data_format(file_paths[0])
+        if file_format == "parquet":
+            return "parquet", ""
+        return "csv", "|" if file_format == "tbl" else ","
 
     def _load_table(
         self,

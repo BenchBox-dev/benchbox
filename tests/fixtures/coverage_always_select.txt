@@ -62,6 +62,7 @@ tests/unit/core/results/test_tpcdi_evidence_rule.py
 tests/unit/core/results/test_tpcdi_withdrawal_history.py
 tests/unit/core/test_gateway_capability.py
 tests/unit/core/test_generation_limits_removed.py
+tests/unit/core/test_money_schemas.py
 tests/unit/core/test_platform_registry_behavioral.py
 tests/unit/core/test_query_catalog.py
 tests/unit/core/test_refuse_organized_parquet.py
@@ -125,6 +126,7 @@ tests/unit/scripts/test_corpus_translator_version.py
 tests/unit/scripts/test_coverage_map_staleness.py
 tests/unit/scripts/test_coverage_test_selection.py
 tests/unit/scripts/test_dev_loop_pr_metrics.py
+tests/unit/scripts/test_doris_failed_reads.py
 tests/unit/scripts/test_export_docs_data.py
 tests/unit/scripts/test_fast_tier_calibration_plugin.py
 tests/unit/scripts/test_generate_changelog_entry.py
@@ -216,6 +218,7 @@ tests/unit/test_xdist_safety.py
 tests/unit/utils/test_footprint.py
 tests/unit/utils/test_heavy_sentinel.py
 tests/unit/utils/test_heavy_watchdog.py
+tests/unit/utils/test_never_replaces_user_files.py
 tests/unit/utils/test_process_group_term_ignoring_children.py
 tests/unit/utils/test_run_deadline.py
 tests/unit/utils/test_staged_output.py

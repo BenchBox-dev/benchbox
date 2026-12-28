@@ -9,8 +9,11 @@ from click.testing import CliRunner
 from _project.scripts.explorer_pipeline.pipeline import (
     ExplorerPipeline,
     PrivacyRejectionError,
+    _public_bundle_data,
 )
+from _project.scripts.explorer_pipeline.transformer import _public_companion_bytes
 from _project.scripts.explorer_publish import explorer_publish
+from benchbox.core.results.anonymization import AnonymizationManager
 from tests.unit.scripts.explorer_pipeline.conftest import MINIMAL_BUNDLE
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -43,6 +46,24 @@ def test_privacy_rejection_in_a_bundle_fails_the_build(tmp_path: Path) -> None:
 def test_privacy_rejection_error_escapes_the_per_bundle_handler() -> None:
     assert not issubclass(PrivacyRejectionError, ValueError)
     assert not issubclass(PrivacyRejectionError, (json.JSONDecodeError, KeyError, TypeError))
+
+
+def test_explorer_withholds_plan_diagnostics_in_both_public_files(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    bundle = _write_bundle(data_dir / "bundles", "clean.json")
+    primary = json.loads(bundle.read_bytes())
+    primary["queries"] = [{"id": "Q1", "plan_capture_error": "synthetic-column", "ms": 1, "status": "SUCCESS"}]
+    bundle.write_text(json.dumps(primary), encoding="utf-8")
+    plans = {"queries": {}, "errors": [{"query_id": "Q1", "error": "synthetic-column", "reason": "parse_error"}]}
+    bundle.with_suffix(".plans.json").write_text(json.dumps(plans), encoding="utf-8")
+
+    manager = AnonymizationManager.for_public_only_bundles()
+    public, _ = _public_bundle_data(bundle, primary, manager)
+    exported = _public_companion_bytes(bundle, ".plans.json", manager)
+    assert exported is not None
+    (error,) = json.loads(exported)["errors"]
+    assert error == {"query_id": "Q1", "reason": "parse_error", "error": "Plan capture failed; details withheld."}
+    assert public["queries"][0]["plan_capture_error"] == error["error"]
 
 
 def test_privacy_rejection_in_a_plans_companion_fails_the_build(tmp_path: Path) -> None:

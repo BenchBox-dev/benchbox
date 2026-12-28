@@ -99,6 +99,7 @@ def reclaim_container_usage(
     project_prefix: str = DEFAULT_UAT_PROJECT_PREFIX,
     mode: str = "owned",
     apply: bool = False,
+    confirm_max: bool = False,
     runner: ContainerRunner | None = None,
 ) -> ContainerCleanupReport:
     if mode not in CONTAINER_CLEANUP_MODES:
@@ -110,6 +111,13 @@ def reclaim_container_usage(
     resources = _inventory_resources(run, project_prefix)
     targets, retained = _partition_targets(resources, mode)
     planned = _plan_commands(targets, mode)
+    if apply and mode == "max" and confirm_max is not True:
+        commands = "\n".join(f"  {shlex.join(argv)}" for argv in planned)
+        raise ContainerCleanupError(
+            "Refusing max cleanup. Type DELETE ALL at the terminal prompt or pass --confirm-max to the CLI. "
+            "This removes unrelated and in-use containers, volumes, networks and images, "
+            f"prunes the host and deletes the image builder. Planned commands:\n{commands}"
+        )
     footprint_before = _read_footprint(run)
 
     executed: list[ContainerCommandResult] = []

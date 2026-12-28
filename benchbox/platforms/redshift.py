@@ -70,6 +70,7 @@ from .base.data_loading import (
     NO_BENCHMARK,
     DataSource,
     FileFormatRegistry,
+    normalize_table_paths,
     resolve_adapter_data_source,
     resolve_csv_dialect,
     run_staged_table_loads,
@@ -1651,18 +1652,15 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             )
         return {table: found[table] for table in expected}
 
-    def _external_source_files(
-        self, benchmark: Any, data_dir: Path
+    def _select_external_sources(
+        self, benchmark: Any, tables: Mapping[str, Any]
     ) -> tuple[str, dict[str, list[tuple[Path, str]]], dict[str, Path]]:
-        data_source = self._resolve_data_files(benchmark, data_dir)
-        tables = data_source.tables if isinstance(data_source, DataSource) else data_source
         formats: dict[str, str] = {}
         files: dict[str, list[tuple[Path, str]]] = {}
         directories: dict[str, Path] = {}
         for name, paths in tables.items():
             table = name.lower()
-            valid = self._filter_valid_files(paths)
-            formats[table], files[table], directory = table_source_files(table, valid)
+            formats[table], files[table], directory = table_source_files(table, normalize_table_paths(paths))
             if directory is not None:
                 directories[table] = directory
             elif not files[table]:
@@ -1756,7 +1754,9 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     ) -> tuple[dict[str, ExternalTable], set[str]]:
         from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
 
-        file_format, files, directories = self._external_source_files(benchmark, data_dir)
+        data_source = self._resolve_data_files(benchmark, data_dir)
+        tables = data_source.tables if isinstance(data_source, DataSource) else data_source
+        file_format, files, directories = self._select_external_sources(benchmark, tables)
         self.record_external_format(file_format)
         root = f"s3://{self.s3_bucket}/{self.s3_prefix.strip('/')}/datasets"
         staging = CloudSparkStaging.from_uri(root)

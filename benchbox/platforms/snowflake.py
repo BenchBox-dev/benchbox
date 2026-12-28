@@ -143,6 +143,11 @@ def _gateway_connector_params(endpoint: GatewayEndpoint, connector_major: int) -
 
 _EXTERNAL_ICEBERG_COMMENT = "BenchBox external table"
 _EXTERNAL_STAGE_PREFIX = "BENCHBOX_EXTERNAL_STAGE_"
+_INFER_FILE_FORMAT = "BENCHBOX_INFER_PARQUET"
+
+
+def _variant_value(stored_name: str) -> str:
+    return 'VALUE:"' + stored_name.replace('"', '""') + '"'
 
 
 class SnowflakeAdapter(PlatformAdapter):
@@ -907,6 +912,10 @@ class SnowflakeAdapter(PlatformAdapter):
         if not self.database_was_reused:
             self._guard_greybeam_database_write()
 
+    def _check_pending_load(self) -> None:
+        self._guard_greybeam_database_write()
+        super()._check_pending_load()
+
     def _remove_database(self, is_file_based: bool, db_path: str, **connection_config) -> None:
         self._guard_greybeam_database_write()
         super()._remove_database(is_file_based, db_path, **connection_config)
@@ -1083,6 +1092,7 @@ class SnowflakeAdapter(PlatformAdapter):
             cursor.execute(f"ALTER SESSION SET QUERY_TAG = '{self.query_tag}_data_loading'")
 
             data_source = self._resolve_data_files(benchmark, data_dir)
+            self._create_load_file_formats(cursor)
 
             def count_rows(table_name: str) -> int:
                 try:
@@ -1175,6 +1185,10 @@ class SnowflakeAdapter(PlatformAdapter):
                     )
                 else:
                     columns = self._external_value_columns(benchmark, table_name, file_paths)
+                    if source_format == "parquet":
+                        self._refuse_mismatched_staged_columns(
+                            cursor, table_name, f"@{stage_name}/{table_path}", columns
+                        )
                     definitions = ", ".join(
                         f"{name} {column_type} AS ({value}::{column_type})" for name, column_type, value in columns
                     )
@@ -1245,10 +1259,32 @@ class SnowflakeAdapter(PlatformAdapter):
             )
         if missing:
             raise ValueError(f"Parquet files for table '{table_name}' lack column(s): {', '.join(missing)}")
-        return [
-            (name, column_type, 'VALUE:"' + stored.get(name, name).replace('"', '""') + '"')
-            for name, column_type in columns
+        return [(name, column_type, _variant_value(stored.get(name, name))) for name, column_type in columns]
+
+    def _refuse_mismatched_staged_columns(
+        self, cursor: Any, table_name: str, location: str, columns: list[tuple[str, str, str]]
+    ) -> None:
+        file_format = f"{self.schema}.{_INFER_FILE_FORMAT}"
+        cursor.execute(f"CREATE TEMPORARY FILE FORMAT IF NOT EXISTS {file_format} TYPE = PARQUET")
+        cursor.execute(
+            "SELECT column_name, filenames FROM TABLE(INFER_SCHEMA("
+            f"LOCATION => '{location}', FILE_FORMAT => '{file_format}'))"
+        )
+        holders: dict[str, set[str]] = {}
+        for name, filenames in cursor.fetchall():
+            files = {entry.strip() for entry in re.split(r"[,\n]", filenames) if entry.strip()}
+            holders.setdefault(_variant_value(name), set()).update(files)
+        staged_files = set().union(*holders.values())
+        mismatches = [
+            f"column {name} is missing from {', '.join(sorted(lacking))}"
+            for name, _, value in columns
+            if (lacking := staged_files - holders.get(value, set()))
         ]
+        if mismatches:
+            raise ValueError(
+                f"Staged Parquet files for table '{table_name}' do not all have its columns: {'; '.join(mismatches)}. "
+                "Column names are case-sensitive."
+            )
 
     @staticmethod
     def _local_parquet_files(file_paths: Any) -> Iterator[Path]:

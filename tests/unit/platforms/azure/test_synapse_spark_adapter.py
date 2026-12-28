@@ -402,11 +402,11 @@ class TestSynapseSparkAdapterTuning:
                 storage_container="testcontainer",
             )
 
-            adapter.configure_for_benchmark("tpch", scale_factor=10.0)
+            adapter._scale_factor = 10.0
+            adapter.configure_for_benchmark(None, "tpch")
 
             assert adapter._benchmark_type == "tpch"
-            assert adapter._scale_factor == 10.0
-            mock_optimizer.for_tpch.assert_called_once()
+            assert mock_optimizer.for_tpch.call_args.kwargs["scale_factor"] == 10.0
 
     def test_configure_for_tpcds(self):
 
@@ -432,11 +432,11 @@ class TestSynapseSparkAdapterTuning:
                 storage_container="testcontainer",
             )
 
-            adapter.configure_for_benchmark("tpcds", scale_factor=100.0)
+            adapter._scale_factor = 100.0
+            adapter.configure_for_benchmark(None, "tpcds")
 
             assert adapter._benchmark_type == "tpcds"
-            assert adapter._scale_factor == 100.0
-            mock_optimizer.for_tpcds.assert_called_once()
+            assert mock_optimizer.for_tpcds.call_args.kwargs["scale_factor"] == 100.0
 
 
 class TestSynapseSparkAdapterCLI:
@@ -869,7 +869,7 @@ class TestSynapseAdaptiveToggle:
                 storage_container="c",
                 adaptive_enabled=False,
             )
-            adapter.configure_for_benchmark("tpch")
+            adapter.configure_for_benchmark(None, "tpch")
 
             assert adapter._spark_config["spark.sql.adaptive.enabled"] == "false"
             assert adapter._spark_config["spark.sql.adaptive.skewJoin.enabled"] == "false"

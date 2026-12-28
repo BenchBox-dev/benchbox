@@ -44,14 +44,18 @@ from benchbox.utils.datagen_manifest import (
 )
 from benchbox.utils.datagen_version import compute_datagen_identity_hash
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, strip_compression_suffix
+from benchbox.utils.generation_marker import dataset_lock
 from benchbox.utils.hive_paths import hive_null_keys
 from benchbox.utils.organized_publication import (
     matches_digest,
     owned_table_paths,
     publish_staged_tables,
+    publishing_files,
+    refuse_unlisted_files,
     refuse_unowned_files,
     remove_replaced_files,
     retire_manifest,
+    retire_tables,
     staged_output,
 )
 from benchbox.utils.part_publication import require_writable_dataset
@@ -218,6 +222,65 @@ class NativeGeneration:
     part_files: dict[str, tuple[tuple[int, NativeTableFile], ...]] = field(default_factory=dict)
 
 
+def native_source_metadata(
+    benchmark: str,
+    scale: float,
+    version: str,
+    output_stamp: dict[str, Any],
+    configuration: dict[str, Any],
+    *,
+    options_in_identity: bool,
+) -> dict[str, Any]:
+    identity = configuration
+    if not options_in_identity and "options" in configuration:
+        identity = {"seed": configuration["seed"]} if "seed" in configuration else {}
+    metadata = {
+        **({"native_options": configuration["options"]} if "options" in configuration else {}),
+        **({"native_seed": configuration["seed"]} if "seed" in configuration else {}),
+        **output_stamp,
+    }
+    if identity:
+        metadata["data_generation_configuration"] = identity
+        metadata["data_generation_identity_hash"] = compute_datagen_identity_hash(
+            benchmark,
+            identity,
+            backend=NATIVE_BACKEND_NAME,
+            backend_version=version,
+            scale_factor=scale,
+            output_stamp=output_stamp or None,
+        )
+    return metadata
+
+
+def add_native_file_entry(
+    manifest: DataGenerationManifest,
+    table: str,
+    file: NativeTableFile,
+    *,
+    metadata: Mapping[str, Any] | None = None,
+    parquet_codec: str | None = None,
+) -> None:
+    if parquet_codec is not None:
+        metadata = {
+            "parquet_writer": file.parquet_writer,
+            "row_group_size": PARQUET_ROW_GROUP_ROWS,
+            "row_groups": file.row_groups,
+            "compression": parquet_codec,
+            **(metadata or {}),
+        }
+    elif metadata is not None and not isinstance(metadata, dict):
+        metadata = dict(metadata)
+    manifest.add_entry(
+        table,
+        file.path,
+        row_count=file.rows,
+        size_bytes=file.size_bytes,
+        format="parquet" if parquet_codec is not None else "tbl",
+        sha256=file.sha256,
+        metadata=metadata,
+    )
+
+
 def load_benchbox_datagen() -> ModuleType:
     try:
         import benchbox_datagen
@@ -302,11 +365,6 @@ def write_native_tables(
     else:
         part_files = {table: tuple(sorted(entries, key=lambda entry: entry[0])) for table, entries in grouped.items()}
         files = {table: _combine_selected_parts(entries) for table, entries in part_files.items()}
-    if extension is not None:
-        for table, file in files.items():
-            _remove_stale_table_files(
-                output_dir, table, extension, {segment.path for segment in file.parts}, selected_parts
-            )
     return NativeGeneration(
         version=str(module.__version__), files=files, output_stamp=output_stamp, part_files=part_files
     )
@@ -350,17 +408,30 @@ def _combine_selected_parts(entries: tuple[tuple[int, NativeTableFile], ...]) ->
     )
 
 
-def _remove_stale_table_files(
-    output_dir: Path, table: str, extension: str, keep: set[Path], selected_parts: Collection[int] | None = None
-) -> None:
+def _delimited_files(output_dir: Path, table: str, extension: str) -> set[str]:
     compression = "|".join(re.escape(ext) for ext in COMPRESSION_EXTENSIONS)
-    pattern = re.compile(rf"^{re.escape(table)}{re.escape(extension)}(?:\.(\d+))?(?:{compression})?$")
-    for candidate in output_dir.iterdir():
-        matched = pattern.match(candidate.name)
-        if matched is None or candidate in keep:
-            continue
-        if selected_parts is None or int(matched.group(1) or 1) in selected_parts:
-            candidate.unlink()
+    pattern = re.compile(rf"{re.escape(table)}{re.escape(extension)}(?:\.\d+)?(?:{compression})?")
+    return {path.name for path in output_dir.glob(f"{table}.*") if pattern.fullmatch(path.name)}
+
+
+def publish_native_tables(
+    request: NativeLibraryRequest,
+    output_dir: Path,
+    owned: Mapping[str, Iterable[str]],
+    *,
+    tables: Sequence[str] | None,
+    parts: int = 1,
+    expected: Iterable[str] = (),
+) -> NativeGeneration:
+    require_writable_dataset(output_dir)
+    with publishing_files(output_dir, owned, expected) as work:
+        generation = write_native_tables(request, work, tables=tables, parts=parts)
+    return replace(generation, files={table: moved_file(file, output_dir) for table, file in generation.files.items()})
+
+
+def moved_file(file: NativeTableFile, output_dir: Path) -> NativeTableFile:
+    segments = tuple(moved_file(segment, output_dir) for segment in file.segments)
+    return replace(file, path=output_dir / file.path.name, segments=segments)
 
 
 @dataclass(frozen=True)
@@ -415,7 +486,7 @@ def read_parquet_writer(path: Path) -> str:
     return value.decode("utf-8")
 
 
-def _written_by_benchbox(path: Path) -> bool:
+def written_by_benchbox(path: Path) -> bool:
     if path.is_symlink() or not path.is_file():
         return False
     try:
@@ -821,9 +892,9 @@ def _write_plain_organization(
     owned: Mapping[str, set[str]],
     requested: Sequence[str],
 ) -> tuple[NativeGeneration, dict[str, Path | list[Path]]]:
-    retire_manifest(output_dir, owned)
-    generation = write_native_tables(request, output_dir, tables=tables, parts=parts)
-    _complete_native_tables(request, output_dir, owned, generation.files, requested)
+    kept = retire_tables(output_dir, owned, requested)
+    generation = publish_native_tables(request, output_dir, kept, tables=tables, parts=parts)
+    _complete_native_tables(request, output_dir, kept, generation.files, requested)
     return generation, {table: file.part_paths for table, file in generation.files.items()}
 
 
@@ -850,11 +921,13 @@ def write_native_organized_tables(
     if config is not None and config.output_format == "parquet":
         parquet_tables = [*parquet_tables, *library_layout]
     for table in parquet_tables:
-        if _written_by_benchbox(output_dir / f"{table}.parquet"):
+        if written_by_benchbox(output_dir / f"{table}.parquet"):
             owned.setdefault(table, set()).add(f"{table}.parquet")
     refuse_unowned_files(output_dir, target_tables, owned, parquet_tables=parquet_tables)
-    for table in parquet_tables:
-        owned.setdefault(table, set()).add(f"{table}.parquet")
+    if request.table_format != "parquet":
+        extension = DELIMITED_EXTENSIONS[request.benchmark.strip().lower()]
+        for table in plain_targets:
+            refuse_unlisted_files(output_dir, _delimited_files(output_dir, table, extension), owned.get(table, ()))
     if not library_layout:
         return _write_plain_organization(
             request, output_dir, tables=tables, parts=plain_parts, owned=owned, requested=target_tables
@@ -888,7 +961,10 @@ def write_native_organized_tables(
 
     combined_files = dict(organized.files)
     if plain_targets:
-        combined_files.update(write_native_tables(request, output_dir, tables=plain_targets, parts=plain_parts).files)
+        owned = owned_table_paths(output_dir, _load_previous_manifest(output_dir))
+        owned = retire_tables(output_dir, owned, plain_targets)
+        plain = publish_native_tables(request, output_dir, owned, tables=plain_targets, parts=plain_parts)
+        combined_files.update(plain.files)
     _complete_native_tables(request, output_dir, owned, combined_files, target_tables)
     ordered_files = {table: combined_files[table] for table in target_tables if table in combined_files}
     return (
@@ -1289,35 +1365,12 @@ class NativeDatagenMixin(DatagenBackendBinding):
     ) -> None:
         config = config if config is not None else self.native_organization_config()
         is_organized = config is not None and bool(build_library_layout(config, [table]))
-        if not is_organized and self.native_table_format() == "parquet":
-            layouts = self.native_parquet_table_layouts({table: file})
-            for part in file.parts:
-                manifest.add_entry(
-                    table,
-                    part.path,
-                    row_count=part.rows,
-                    size_bytes=part.size_bytes,
-                    format="parquet",
-                    sha256=part.sha256,
-                    metadata={
-                        "parquet_writer": part.parquet_writer,
-                        "row_group_size": PARQUET_ROW_GROUP_ROWS,
-                        "row_groups": part.row_groups,
-                        "compression": self.native_parquet_codec(),
-                        **layouts.get(table, {}),
-                    },
-                )
-            return
         if not is_organized:
+            codec = self.native_parquet_codec() if self.native_table_format() == "parquet" else None
+            if codec is not None:
+                source_metadata = self.native_parquet_table_layouts({table: file}).get(table)
             for part in file.parts:
-                manifest.add_entry(
-                    table,
-                    part.path,
-                    row_count=part.rows,
-                    size_bytes=part.size_bytes,
-                    sha256=part.sha256,
-                    metadata=dict(source_metadata) if source_metadata else None,
-                )
+                add_native_file_entry(manifest, table, part, metadata=source_metadata, parquet_codec=codec)
             return
         assert config is not None
         if not isinstance(file.layout_hash, str) or not file.layout_hash:
@@ -1390,80 +1443,69 @@ def generate_native_benchmark_tables(
     config = generator.validate_native_organization(schemas, selected)
     required_rows = {table: rows for table, rows in expected_rows.items() if selected is None or table in selected}
     output_format = config.output_format if config is not None else "tbl"
-    with generator._native_organization_dir(output_dir, output_format) as organization_dir:
-        generation, raw_paths = write_native_organized_tables(
-            NativeLibraryRequest(
-                benchmark,
-                generator.scale_factor,
-                options,
-                seed,
-                generator.native_table_format(),
-                generator.native_compression(),
-            ),
-            output_dir,
-            config=config,
-            all_tables=list(schemas),
-            tables=selected,
-            organization_dir=organization_dir,
-            organization_identity=generator._native_layout(selected or list(schemas), config=config),
+    with dataset_lock(output_dir):
+        with generator._native_organization_dir(output_dir, output_format) as organization_dir:
+            generation, raw_paths = write_native_organized_tables(
+                NativeLibraryRequest(
+                    benchmark,
+                    generator.scale_factor,
+                    options,
+                    seed,
+                    generator.native_table_format(),
+                    generator.native_compression(),
+                ),
+                output_dir,
+                config=config,
+                all_tables=list(schemas),
+                tables=selected,
+                organization_dir=organization_dir,
+                organization_identity=generator._native_layout(selected or list(schemas), config=config),
+            )
+        generated = {table: table_file.rows for table, table_file in generation.files.items()}
+        if generated != required_rows:
+            raise DatagenBackendError(
+                f"benchbox-datagen produced {label} row counts {generated} but the benchmark requires "
+                f"{required_rows} at scale factor {generator.scale_factor:g}"
+            )
+        identity_configuration = {
+            **({"seed": seed} if seed is not None else {}),
+            **({"options": dict(options)} if options else {}),
+        }
+        formats, layout_metadata = generator._native_layout_metadata(
+            benchmark, generator.scale_factor, generation, identity_configuration, config=config
         )
-    generated = {table: table_file.rows for table, table_file in generation.files.items()}
-    if generated != required_rows:
-        raise DatagenBackendError(
-            f"benchbox-datagen produced {label} row counts {generated} but the benchmark requires "
-            f"{required_rows} at scale factor {generator.scale_factor:g}"
-        )
-    identity_configuration = {
-        **({"seed": seed} if seed is not None else {}),
-        **({"options": dict(options)} if options else {}),
-    }
-    hashed_configuration = identity_configuration if generator.native_options_in_identity else {"seed": seed}
-    formats, layout_metadata = generator._native_layout_metadata(
-        benchmark, generator.scale_factor, generation, identity_configuration, config=config
-    )
-    paths = {table: single_or_list(p) for table, p in raw_paths.items()}
-    manifest = DataGenerationManifest(
-        output_dir=output_dir,
-        benchmark=benchmark,
-        scale_factor=generator.scale_factor,
-        compression=resolve_compression_metadata(generator),
-        extra_metadata={
-            "row_counts_source": "measured",
-            **dict(getattr(generator, "extra_manifest_metadata", None) or {}),
-            **({"native_table_selection": selected} if selected is not None else {}),
-            **({"native_options": dict(options)} if options else {}),
-            **({"native_seed": seed} if seed is not None else {}),
-            **generation.output_stamp,
-            **(
-                {
-                    "data_generation_configuration": hashed_configuration,
-                    "data_generation_identity_hash": compute_datagen_identity_hash(
-                        benchmark,
-                        hashed_configuration,
-                        backend=NATIVE_BACKEND_NAME,
-                        backend_version=generation.version,
-                        scale_factor=generator.scale_factor,
-                        output_stamp=generation.output_stamp or None,
-                    ),
-                }
-                if seed is not None or (generator.native_options_in_identity and options)
-                else {}
+        manifest = DataGenerationManifest(
+            output_dir=output_dir,
+            benchmark=benchmark,
+            scale_factor=generator.scale_factor,
+            compression=resolve_compression_metadata(generator),
+            extra_metadata={
+                "row_counts_source": "measured",
+                **dict(getattr(generator, "extra_manifest_metadata", None) or {}),
+                **({"native_table_selection": selected} if selected is not None else {}),
+                **native_source_metadata(
+                    benchmark,
+                    generator.scale_factor,
+                    generation.version,
+                    generation.output_stamp,
+                    identity_configuration,
+                    options_in_identity=generator.native_options_in_identity,
+                ),
+                **layout_metadata,
+            },
+            formats=formats,
+            generator_backend=NATIVE_BACKEND_NAME,
+            generator_backend_version=generation.version,
+            parquet_writer=layout_metadata.get("parquet_writer"),
+            parquet_row_group_size=(
+                layout_metadata.get("data_organization", {}).get("row_group_size") if formats == ["parquet"] else None
             ),
-            **layout_metadata,
-        },
-        formats=formats,
-        generator_backend=NATIVE_BACKEND_NAME,
-        generator_backend_version=generation.version,
-        parquet_writer=layout_metadata.get("parquet_writer"),
-        parquet_row_group_size=(
-            layout_metadata.get("data_organization", {}).get("row_group_size") if formats == ["parquet"] else None
-        ),
-    )
-    for table, table_file in generation.files.items():
-        generator._add_native_manifest_entry(manifest, table, table_file, formats[0], entry_metadata, config=config)
-    require_manifest_files(manifest.file_counts()[1], label=label, output_dir=output_dir)
-    manifest.write()
-    return paths
+        )
+        for table, table_file in generation.files.items():
+            generator._add_native_manifest_entry(manifest, table, table_file, formats[0], entry_metadata, config=config)
+        require_manifest_files(manifest.file_counts()[1], label=label, output_dir=output_dir)
+        manifest.write()
+    return {table: single_or_list(p) for table, p in raw_paths.items()}
 
 
 _BINDING_COMPONENTS = (

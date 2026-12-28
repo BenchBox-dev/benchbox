@@ -604,6 +604,7 @@ class TestTrinoAdapter:
             )
         except ImportError:
             pytest.skip("Trino drivers not installed")
+        adapter.table_mode = "external"
 
         mock_connection = Mock()
         mock_cursor = Mock()

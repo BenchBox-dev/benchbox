@@ -21,6 +21,15 @@ OFFICIAL_SCALE_POINTS: frozenset[float] = frozenset(
 )
 
 
+def native_tpcds_metadata(compliance: TpcdsComplianceClass | None, table_count: int) -> dict[str, object]:
+    return {
+        "compliance_class": getattr(compliance, "value", str(compliance)),
+        "row_counts_source": "measured",
+        "table_count": table_count,
+        "excluded_tables": ["dbgen_version"],
+    }
+
+
 def classify_tpcds_run(scale_factor: float, *, official: bool = False) -> TpcdsComplianceClass | None:
     from benchbox.core.tpc_patterns import classify_official_scale_run
 

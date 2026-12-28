@@ -511,7 +511,8 @@ class TestExplorerPipelineRun:
         assert row["has_plans"] is False
         assert row["plans_published"] is True
         published = json.loads((output / "bundles" / f"{row['result_id']}.plans.json").read_text(encoding="utf-8"))
-        assert published["errors"] == errors
+        assert published["errors"] == [{"query_id": "Q1", "error": "Plan capture failed; details withheld."}]
+        assert json.loads(bundle_path.with_suffix(".plans.json").read_bytes())["errors"] == errors
 
     @pytest.mark.parametrize("content", ["{}", '{"queries": {}}', "{not json"])
     def test_empty_or_malformed_plans_sidecar_has_no_plans(self, tmp_path: Path, content: str) -> None:

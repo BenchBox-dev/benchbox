@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from benchbox.core.exceptions import ConfigurationError
+from tests.utilities.spark_row_counts import answer_row_counts
 
 pytestmark = [
     pytest.mark.unit,
@@ -189,11 +190,11 @@ class TestLoadAndExecute:
             table: f"gs://bucket/path/fp/{table}/" for table in tables
         }
         with (
-            patch.object(adapter, "execute_query", return_value={"status": "SUCCESS", "results": []}),
+            patch.object(adapter, "execute_query", side_effect=answer_row_counts({"lineitem": 60175, "orders": 15000})),
             patch.object(adapter, "_submit_spark_sql_batch", return_value=("b-1", "SUCCEEDED")) as submit,
         ):
             counts, _, meta = adapter.load_data(_benchmark(), None, source)
-        assert set(counts) == {"lineitem", "orders"}
+        assert counts == {"lineitem": 60175, "orders": 15000}
         assert submit.call_count == 2
         assert set(meta["table_uris"]) == {"lineitem", "orders"}
 
@@ -251,13 +252,13 @@ class TestStagingUploadPath:
         }
         adapter._staging = staging
         with (
-            patch.object(adapter, "execute_query", return_value={"status": "SUCCESS", "results": []}),
+            patch.object(adapter, "execute_query", side_effect=answer_row_counts({"lineitem": 60175, "orders": 15000})),
             patch.object(adapter, "_submit_spark_sql_batch", return_value=("b-1", "SUCCEEDED")) as submit,
         ):
             counts, _, meta = adapter.load_data(_benchmark(), None, source)
         staging.stage_dataset.assert_called_once()
         assert submit.call_count == 2
-        assert set(counts) == {"lineitem", "orders"}
+        assert counts == {"lineitem": 60175, "orders": 15000}
         assert set(meta["table_uris"]) == {"lineitem", "orders"}
 
 

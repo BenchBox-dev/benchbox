@@ -769,6 +769,7 @@ def test_resolve_cloud_data_files_from_benchmark_tables(tmp_path: Path) -> None:
     adapter = ClickHouseCloudAdapter(host="h", password="p")
     benchmark = MagicMock()
     benchmark.tables = {"orders": [str(tmp_path / "orders.csv")]}
+    (tmp_path / "orders.csv").write_text("1\n", encoding="utf-8")
 
     result = adapter._resolve_cloud_data_files(benchmark, tmp_path)
     assert "orders" in result
@@ -785,6 +786,7 @@ def test_resolve_cloud_data_files_from_manifest(tmp_path: Path) -> None:
         }
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+    (tmp_path / "lineitem.csv").write_text("1\n", encoding="utf-8")
 
     adapter = ClickHouseCloudAdapter(host="h", password="p")
     benchmark = MagicMock(spec=[])
@@ -1325,23 +1327,6 @@ def test_load_data_via_gcs_uploads_and_ingests(tmp_path: Path) -> None:
     assert any("CSVWithNames" in s for s in execute_calls)
 
 
-def test_load_data_via_gcs_skips_empty_files(tmp_path: Path) -> None:
-
-    adapter = ClickHouseCloudAdapter(host="h", password="p", gcs_staging_url="gs://gcs-bucket/staging/")
-
-    benchmark = MagicMock()
-    benchmark.tables = {"orders": [str(tmp_path / "nonexistent.csv")]}
-
-    connection = MagicMock()
-
-    _, _, _, _, sys_modules = _make_gcs_mocks()
-    with patch.dict("sys.modules", sys_modules):
-        table_stats, _, metadata = adapter._load_data_via_gcs(benchmark, connection, tmp_path)
-
-    assert table_stats["orders"] == 0
-    connection.execute.assert_not_called()
-
-
 def test_create_external_tables_via_s3_parquet_cloud_uris(tmp_path: Path) -> None:
 
     adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://bucket/staging/")
@@ -1445,26 +1430,6 @@ def test_create_external_tables_via_s3_no_sources_raises(tmp_path: Path) -> None
     ):
         with pytest.raises(ValueError, match="requires Iceberg directories or Parquet files"):
             adapter.create_external_tables(MagicMock(), connection, tmp_path)
-
-
-def test_load_data_via_s3_skips_empty_files(tmp_path: Path) -> None:
-
-    adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://bucket/staging/")
-
-    benchmark = MagicMock()
-    benchmark.tables = {"orders": [str(tmp_path / "nonexistent.csv")]}
-
-    connection = MagicMock()
-    mock_s3_client = MagicMock()
-    mock_boto3 = MagicMock()
-    mock_boto3.client.return_value = mock_s3_client
-
-    with patch.dict("sys.modules", {"boto3": mock_boto3}):
-        table_stats, _, metadata = adapter._load_data_via_s3(benchmark, connection, tmp_path)
-
-    assert table_stats["orders"] == 0
-    mock_s3_client.upload_file.assert_not_called()
-    connection.execute.assert_not_called()
 
 
 def test_load_data_via_s3_with_s3_region(tmp_path: Path) -> None:

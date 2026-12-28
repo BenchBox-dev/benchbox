@@ -46,7 +46,12 @@ from benchbox.utils.printing import emit
 from ..utils.dependencies import check_platform_dependencies, get_dependency_error_message
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.data_loading import NO_BENCHMARK, DataSource, resolve_adapter_data_source, resolve_csv_dialect
-from .base.dataset_upload import refuse_ignored_sources, table_source_files, upload_benchmark_tables
+from .base.dataset_upload import (
+    refuse_ignored_sources,
+    require_native_sources,
+    table_source_files,
+    upload_benchmark_tables,
+)
 from .base.runtime_metadata import build_default_normalized_result_metadata
 
 try:
@@ -969,6 +974,9 @@ class BigQueryAdapter(PlatformAdapter):
                 "or provide --platform-option staging_root=gs://bucket/path)."
             )
 
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, Any]:
+        return {table_name: self._external_table_sources(table_name, paths) for table_name, paths in tables.items()}
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -981,10 +989,7 @@ class BigQueryAdapter(PlatformAdapter):
             data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
         self.refuse_to_replace_real_tables(connection, data_source.tables)
 
-        sources = {
-            table_name: self._external_table_sources(table_name, file_paths)
-            for table_name, file_paths in data_source.tables.items()
-        }
+        sources = self._select_external_sources(benchmark, data_source.tables)
         for source_format, *_ in sources.values():
             self.record_external_format("delta" if source_format == "DELTA_LAKE" else source_format.lower())
         self._refuse_foreign_external_sources(connection, {name.upper(): source[1] for name, source in sources.items()})
@@ -1023,6 +1028,22 @@ class BigQueryAdapter(PlatformAdapter):
         self.refuse_foreign_external_tables(
             locations, posixpath.join(f"gs://{self.storage_bucket}", self.storage_prefix.strip("/"), "datasets")
         )
+
+    def _resolve_load_source(self, benchmark: Any, data_dir: Path) -> DataSource | None:
+        source = super()._resolve_load_source(benchmark, data_dir)
+        if source is not None and self.table_mode != "external" and not self.storage_bucket:
+            self._require_local_sources(source.tables)
+        return source
+
+    def _require_local_sources(self, tables: Mapping[str, Any]) -> None:
+        for table_name, file_paths in tables.items():
+            require_native_sources(
+                table_name,
+                file_paths,
+                platform=self.platform_name,
+                loads_cloud_files=False,
+                remedy="Set --platform-option storage_bucket=<bucket>, or list local files.",
+            )
 
     def _resolve_data_files(self, benchmark: Any, data_dir: Path) -> Any:
         return resolve_adapter_data_source(self, benchmark, data_dir)
@@ -1339,6 +1360,8 @@ class BigQueryAdapter(PlatformAdapter):
         if not isinstance(data_source, DataSource):
             data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
 
+        self._require_local_sources(data_source.tables)
+
         for table_name, file_paths in data_source.tables.items():
             valid_files_any = self._filter_valid_files(file_paths, allow_cloud=False)
             valid_files = [file_path for file_path in valid_files_any if isinstance(file_path, Path)]
@@ -1370,9 +1393,9 @@ class BigQueryAdapter(PlatformAdapter):
     def _external_table_sources(
         self, table_name: str, file_paths: Any
     ) -> tuple[str, list[str], list[tuple[Path, str]], Path | None]:
-        valid_files = self._filter_valid_files(file_paths, allow_cloud=True)
-        cloud = [str(path) for path in valid_files if is_cloud_path(str(path))]
-        local = [path for path in valid_files if not is_cloud_path(str(path))]
+        listed = self._ensure_file_list(file_paths)
+        cloud = [str(path) for path in listed if is_cloud_path(str(path))]
+        local = [Path(path) for path in listed if not is_cloud_path(str(path))]
         local_format, files, directory = table_source_files(table_name.lower(), local)
         delta_uris = list(dict.fromkeys(uri.split("/_delta_log", 1)[0] + "/" for uri in cloud if "/_delta_log" in uri))
         metadata_uris = [uri for uri in cloud if uri.lower().endswith(".metadata.json")]

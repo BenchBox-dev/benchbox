@@ -17,7 +17,13 @@ from urllib.parse import urlparse
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
-from benchbox.platforms.base.dataset_upload import directory_files, is_upload_location, upload_benchmark_tables
+from benchbox.platforms.base.dataset_upload import (
+    directory_files,
+    is_upload_location,
+    refuse_ignored_sources,
+    require_source_files,
+    upload_benchmark_tables,
+)
 from benchbox.platforms.base.external_objects import TABLE, VIEW
 from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata, with_canonical_compute
 from benchbox.platforms.clickhouse import ClickHouseAdapter
@@ -416,9 +422,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                 cloud_uris.append(file_str)
                 continue
 
-            path = Path(file_path)
-            if path.exists() and (path.is_dir() or path.stat().st_size > 0):
-                local_paths.append(path)
+            local_paths.append(Path(file_path))
 
         return local_paths, cloud_uris
 
@@ -442,25 +446,38 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
     def _external_view_source(
         self, table: str, file_paths: Any, scheme: str
     ) -> tuple[str, list[tuple[Path, str]], str]:
-        local_paths, cloud_uris = self._normalize_external_file_inputs(file_paths)
-        cloud_uris = [uri for uri in cloud_uris if uri.startswith(f"{scheme}://")]
+        local_paths, listed_uris = self._normalize_external_file_inputs(file_paths)
+        require_source_files(table, local_paths)
+        cloud_uris = [uri for uri in listed_uris if uri.startswith(f"{scheme}://")]
         iceberg_local = next((path for path in local_paths if (path / "metadata").is_dir()), None)
         parquet_locals = [(path, path.name) for path in local_paths if path.suffix.lower() == ".parquet"]
         iceberg_uris = [uri for uri in cloud_uris if "/metadata" in uri]
         parquet_uris = [uri for uri in cloud_uris if uri.lower().endswith(".parquet")]
+        read: set[Path | str]
         if iceberg_local is not None:
-            return "iceberg", directory_files(iceberg_local), str(iceberg_local)
+            source = "iceberg", directory_files(iceberg_local), str(iceberg_local)
+            read = {path for path in local_paths if path.is_relative_to(iceberg_local)}
         elif iceberg_uris:
-            return "iceberg", [], iceberg_uris[0].split("/metadata", 1)[0] + "/"
+            root = iceberg_uris[0].split("/metadata", 1)[0] + "/"
+            source = "iceberg", [], root
+            read = {uri for uri in cloud_uris if f"{uri.rstrip('/')}/".startswith(root)}
         elif parquet_locals:
-            return "parquet", parquet_locals, ""
+            source = "parquet", parquet_locals, ""
+            read = {path for path, _ in parquet_locals}
         elif parquet_uris:
-            return "parquet", [], self._exact_uri_pattern(table, parquet_uris)
+            source = "parquet", [], self._exact_uri_pattern(table, parquet_uris)
+            read = set(parquet_uris)
         else:
             raise ValueError(
                 f"ClickHouse external mode requires Iceberg directories or Parquet files for table "
                 f"'{table}'. No supported sources were found."
             )
+        refuse_ignored_sources(table, source[0], [path for path in (*local_paths, *listed_uris) if path not in read])
+        return source
+
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, Any]:
+        scheme = "s3" if self.s3_staging_url else "gs"
+        return {name.lower(): self._external_view_source(name.lower(), paths, scheme) for name, paths in tables.items()}
 
     def _create_external_views(
         self, benchmark: Any, connection: Any, data_dir: Path
@@ -487,9 +504,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         data_files = resolve_adapter_data_source(self, benchmark, data_dir).tables
         bucket, prefix = (self._parse_s3_url if use_s3 else self._parse_gcs_url)(staging_url)
         root = posixpath.join(f"{scheme}://{bucket}", prefix.strip("/"), "datasets")
-        sources = {
-            name.lower(): self._external_view_source(name.lower(), paths, scheme) for name, paths in data_files.items()
-        }
+        sources = self._select_external_sources(benchmark, data_files)
         self._refuse_unreplaceable_views(connection, {table: source[2] for table, source in sources.items()}, root)
 
         key_variable, secret_variable = (

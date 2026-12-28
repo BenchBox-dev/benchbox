@@ -74,6 +74,7 @@ from benchbox.core.schemas import BenchmarkConfig, SystemProfile
 from benchbox.core.tpc_spec import apply_load_end_seed
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.client_region import discover_client_region
+from benchbox.platforms.base.dataset_upload import require_source_files
 from benchbox.platforms.base.result_capture import ResultCaptureMixin
 from benchbox.platforms.dataframe._result_helpers import (
     build_failure_result_dict,
@@ -95,6 +96,7 @@ from benchbox.utils.run_deadline import (
     share_partial_query_results,
     stop_requested_before_query,
 )
+from benchbox.utils.source_files import refuse_repeated_sources
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -435,6 +437,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     def _resolve_load_format(self, table_name: str, file_paths: list[Path], format_hint: str | None) -> str:
         if not file_paths:
             raise ValueError(f"No files provided for table '{table_name}'")
+        refuse_repeated_sources({table_name: file_paths})
 
         if format_hint == "parquet":
             format_type = "parquet"
@@ -537,11 +540,9 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     ) -> BenchmarkResults:
         from benchbox.core.run_service import RunRefusedError
 
+        benchmark_config = self._resolve_benchmark_config(benchmark, run_config, benchmark_config)
         phases = phases or DataFramePhases()
         options = DataFrameRunOptions(**options) if isinstance(options, dict) else options or DataFrameRunOptions()
-
-        if benchmark_config is None:
-            benchmark_config = self._extract_benchmark_config(benchmark, run_config)
 
         platform_name = self.platform_name
         scale_factor = getattr(benchmark_config, "scale_factor", 1.0)
@@ -820,13 +821,23 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 "(skip_dataframe_data_loading); load_benchmark_into_context loads data in a "
                 "discrete phase and does not apply - drive such a benchmark through run_benchmark."
             )
-        ctx = self.create_context()
         run_config: dict[str, Any] = {}
         if scale_factor is not None:
             run_config["scale_factor"] = scale_factor
-        config = self._extract_benchmark_config(benchmark, run_config)
+        config = self._resolve_benchmark_config(benchmark, run_config)
+        ctx = self.create_context()
         self._load_data_phase(ctx, config, benchmark, Path(data_dir), options or DataFrameRunOptions())
         return ctx
+
+    def _resolve_benchmark_config(
+        self, benchmark: Any, run_config: dict[str, Any], config: BenchmarkConfig | None = None
+    ) -> BenchmarkConfig:
+        from benchbox.core.run_service import RunRefusedError, decimal_refusal
+
+        reason = decimal_refusal(self.platform_name, benchmark)
+        if reason:
+            raise RunRefusedError(reason)
+        return config if config is not None else self._extract_benchmark_config(benchmark, run_config)
 
     def _extract_benchmark_config(self, benchmark: Any, run_config: dict[str, Any]) -> BenchmarkConfig:
         if hasattr(benchmark, "config") and isinstance(benchmark.config, BenchmarkConfig):
@@ -874,10 +885,13 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         missing: dict[str, list[Path]] = {}
         for table_name, file_path in paths.items():
             file_list = file_path if isinstance(file_path, list) else [file_path]
-            for entry in file_list:
-                entry_path = entry if isinstance(entry, Path) else Path(entry)
-                if not entry_path.exists():
-                    missing.setdefault(table_name, []).append(entry_path)
+            try:
+                require_source_files(table_name, file_list)
+            except ConfigurationError:
+                absent = [path for path in file_list if not path.exists()]
+                if not absent:
+                    raise
+                missing[table_name] = absent
         return missing
 
     @staticmethod
@@ -893,7 +907,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 error_type="MissingDataError",
                 error_message=f"Missing data files: {missing_list}{more}",
             )
-        missing_summary = "; ".join(f"{t}: {len(p)} file(s)" for t, p in missing_paths.items())
+        missing_summary = "; ".join(f"{table}: {stats.error_message}" for table, stats in per_table_stats.items())
         raise DataLoadingError(
             "Data files not found. Missing: "
             f"{missing_summary}. Run with --phases generate,load or --force-regenerate to recreate data.",
@@ -1095,19 +1109,20 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
         refuse_organized_parquet(platform_name, benchmark_instance, data_paths.values())
 
-        if options.prefer_parquet:
-            data_paths = _prepare_data_or_raise()
-
         missing_paths = self._find_missing_paths(data_paths)
         if missing_paths and benchmark_instance and hasattr(benchmark_instance, "generate_data"):
             logger.info("Missing data files detected, regenerating benchmark data...")
             data_paths = self._generate_benchmark_data(benchmark_instance)
-            if options.prefer_parquet:
-                data_paths = _prepare_data_or_raise()
             missing_paths = self._find_missing_paths(data_paths)
 
         if missing_paths:
             self._raise_missing_paths_error(missing_paths)
+        if options.prefer_parquet:
+            data_paths = _prepare_data_or_raise()
+
+        refuse_repeated_sources(
+            {table: paths if isinstance(paths, list) else [paths] for table, paths in data_paths.items()}
+        )
 
         self.plan_local_roots = self._collect_plan_local_roots(data_paths, data_dir)
 
@@ -1667,7 +1682,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     def _report_unsupported_plan_capture(self, row: dict[str, Any], query_id: str) -> None:
         message = f"{self.platform_name} is an eager DataFrame engine with no query plan to capture"
         row["plan_capture_error"] = message
-        self._record_dataframe_plan_capture_failure(query_id, message)
+        self._record_dataframe_plan_capture_failure(query_id, message, reason="unsupported")
         if getattr(self, "strict_plan_capture", False):
             raise PlanCaptureError(
                 reason="unsupported",
@@ -1676,10 +1691,10 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 details=message,
             )
 
-    def _record_dataframe_plan_capture_failure(self, query_id: str, message: str) -> None:
+    def _record_dataframe_plan_capture_failure(self, query_id: str, message: str, *, reason: str) -> None:
         if not hasattr(self, "plan_capture_errors"):
             self.plan_capture_errors: list[dict[str, Any]] = []
-        self.plan_capture_errors.append({"query_id": query_id, "error": message})
+        self.plan_capture_errors.append({"query_id": query_id, "error": message, "reason": reason})
 
         if not getattr(self, "_plan_capture_warning_emitted", False):
             self._plan_capture_warning_emitted = True

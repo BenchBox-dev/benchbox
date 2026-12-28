@@ -124,9 +124,14 @@ so a table you add later under a name a benchmark uses can be replaced or droppe
 
 If BenchBox cannot list the tables in an existing database, the run stops and changes nothing.
 
-This rule does not cover Fabric Warehouse, QuestDB and Snowpark Connect. On those platforms every run that loads data
-replaces the tables that share a name with the benchmark's tables, with or without `--force`; the exception is that a
-forced run on Fabric Warehouse or Snowpark Connect is refused. Use a database that holds none of your own tables.
+Fabric Warehouse and Snowpark Connect apply the rule before they load: without the marker, a schema that holds tables
+with the benchmark's names stops the run, even if the data is complete. Both refuse `--force datagen`, so after loading
+with an earlier version use an empty schema. A marked schema is reloaded on each run. A schema that holds other tables
+is not marked, so a second run there stops too.
+
+QuestDB applies the same rule to its one database before it drops or creates a table. A complete load from an earlier
+version is still reused; reloading it needs `--force datagen` once, which replaces only this benchmark's tables. While
+the database also holds other tables it is not marked, so each reload there needs `--force datagen`.
 
 ## Generation time estimate
 

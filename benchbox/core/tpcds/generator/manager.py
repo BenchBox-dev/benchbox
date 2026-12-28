@@ -30,7 +30,7 @@ from benchbox.utils.generation_marker import track_generation
 from benchbox.utils.native_datagen import NativeDatagenMixin
 from benchbox.utils.printing import emit
 
-from ..compliance import TpcdsComplianceClass, validate_tpcds_scale
+from ..compliance import TpcdsComplianceClass, native_tpcds_metadata, validate_tpcds_scale
 from .filesystem import FileArtifactMixin
 from .runner import DsdgenRunnerMixin
 from .streaming import StreamingGenerationMixin
@@ -203,13 +203,19 @@ class TPCDSDataGenerator(
             try:
                 return self._regenerate(target_dir)
             except BaseException:
-                if self.should_use_compression() and self._data_organization_config is None:
+                if (
+                    not self.uses_native_datagen
+                    and self.should_use_compression()
+                    and self._data_organization_config is None
+                ):
                     (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
                     self._prune_stale_table_artifacts(target_dir)
                 raise
 
     def _regenerate(self, target_dir: Path) -> dict[str, list[Path]]:
         self._manifest_entries.clear()
+        if self.uses_native_datagen:
+            return self._generate_native(target_dir)
         removed_stale = self._prune_stale_table_artifacts(target_dir)
         if removed_stale and self.verbose:
             emit(f"🧹 Removed {len(removed_stale)} stale TPC-DS table artifacts before regeneration")
@@ -308,10 +314,7 @@ class TPCDSDataGenerator(
             compression=resolve_compression_metadata(self),
             parallel=self.parallel,
             extra_metadata={
-                "compliance_class": getattr(self.compliance_class, "value", str(self.compliance_class)),
-                "row_counts_source": "measured",
-                "table_count": len(generation.files),
-                "excluded_tables": ["dbgen_version"],
+                **native_tpcds_metadata(self.compliance_class, len(generation.files)),
                 **({"native_table_selection": list(tables)} if tables is not None else {}),
                 **({"native_parts": parts} if parts > 1 else {}),
                 **generation.output_stamp,

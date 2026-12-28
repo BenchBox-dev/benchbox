@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import gzip
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -234,9 +235,11 @@ class TestCreateExternalTables:
         adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
         assert adapter.external_format == "parquet"
 
-    def test_tbl_sources_without_request_raise(self, tmp_path: Path):
+    @pytest.mark.parametrize("name", ["lineitem.tbl", "lineitem.tbl.gz", "lineitem.tbl.1.gz"])
+    def test_tbl_sources_without_request_raise(self, name, tmp_path: Path):
         adapter = StubSparkAdapter(counts={"lineitem": 1})
-        (tmp_path / "lineitem.tbl").write_text("1|a|\n")
+        rows = b"1|a|\n"
+        (tmp_path / name).write_bytes(gzip.compress(rows) if name.endswith(".gz") else rows)
         with pytest.raises(ConfigurationError, match="TBL"):
             adapter.create_external_tables(_benchmark("lineitem"), None, tmp_path)
 

@@ -54,6 +54,15 @@ def mock_snowpark():
         yield mock_session
 
 
+def _load_session() -> MagicMock:
+    session = MagicMock()
+    counted, listed = MagicMock(), MagicMock()
+    counted.collect.return_value = [(3,)]
+    listed.collect.return_value = []
+    session.sql.side_effect = lambda statement: listed if "INFORMATION_SCHEMA" in statement else counted
+    return session
+
+
 class TestSnowparkConnectAdapterInitialization:
     def test_init_with_all_required_params(self, mock_snowpark):
         from benchbox.platforms.snowpark_connect import SnowparkConnectAdapter
@@ -476,8 +485,7 @@ class TestSnowparkConnectAdapterSchema:
 
         benchmark = MagicMock()
         benchmark.get_table_loading_order.return_value = ["lineitem"]
-        mock_session = MagicMock()
-        mock_session.sql.return_value.collect.return_value = [(3,)]
+        mock_session = _load_session()
 
         table_stats, elapsed, per_table = adapter.load_data(benchmark, mock_session, Path(tmp_path))
 
@@ -537,7 +545,7 @@ class TestSnowparkConnectAdapterCLI:
         assert SnowparkConnectAdapter.from_config({**base, "force": True}).force_recreate is True
         assert SnowparkConnectAdapter.from_config(dict(base)).force_recreate is False
 
-    def test_load_data_csv_truncates_before_copy_when_forced(self, mock_snowpark, tmp_path):
+    def test_load_data_csv_is_refused_when_forced(self, mock_snowpark, tmp_path):
         from benchbox.platforms.snowpark_connect import SnowparkConnectAdapter
 
         adapter = SnowparkConnectAdapter(
@@ -550,18 +558,12 @@ class TestSnowparkConnectAdapterCLI:
         table_file.write_bytes(b"1|one|\n")
         benchmark = MagicMock()
         benchmark.get_table_loading_order.return_value = ["lineitem"]
-        mock_session = MagicMock()
-        mock_session.sql.return_value.collect.return_value = [(3,)]
+        mock_session = _load_session()
 
-        table_stats, _, _ = adapter.load_data(benchmark, mock_session, Path(tmp_path))
+        with pytest.raises(RuntimeError, match="does not support --force datagen"):
+            adapter.load_data(benchmark, mock_session, Path(tmp_path))
 
-        assert table_stats == {"lineitem": 3}
-        statements = [str(call.args[0]) for call in mock_session.sql.call_args_list]
-        assert any("TRUNCATE TABLE lineitem" in sql for sql in statements)
-        assert any("COPY INTO" in sql and "FORCE = TRUE" in sql for sql in statements)
-        truncate_idx = next(i for sql in statements for i in [statements.index(sql)] if "TRUNCATE TABLE" in sql)
-        copy_idx = next(i for i, sql in enumerate(statements) if "COPY INTO" in sql)
-        assert truncate_idx < copy_idx
+        mock_session.sql.assert_not_called()
 
     def test_load_data_csv_full_refresh_by_default(self, mock_snowpark, tmp_path):
         from benchbox.platforms.snowpark_connect import SnowparkConnectAdapter
@@ -575,8 +577,7 @@ class TestSnowparkConnectAdapterCLI:
         table_file.write_bytes(b"1|one|\n")
         benchmark = MagicMock()
         benchmark.get_table_loading_order.return_value = ["lineitem"]
-        mock_session = MagicMock()
-        mock_session.sql.return_value.collect.return_value = [(3,)]
+        mock_session = _load_session()
 
         adapter.load_data(benchmark, mock_session, Path(tmp_path))
 
@@ -585,6 +586,9 @@ class TestSnowparkConnectAdapterCLI:
         assert any("PUT " in sql and "OVERWRITE = TRUE" in sql for sql in statements)
         assert any("TRUNCATE TABLE lineitem" in sql for sql in statements)
         assert any("COPY INTO" in sql and "FORCE = TRUE" in sql for sql in statements)
+        truncate_idx = next(i for i, sql in enumerate(statements) if "TRUNCATE TABLE" in sql)
+        copy_idx = next(i for i, sql in enumerate(statements) if "COPY INTO" in sql)
+        assert truncate_idx < copy_idx
 
 
 class TestSnowparkConnectAdapterTuning:

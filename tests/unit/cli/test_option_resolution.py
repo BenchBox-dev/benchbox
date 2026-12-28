@@ -47,7 +47,15 @@ def _drivers_resolved(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _invoke(tmp_path: Path, platform: str, *options: str) -> Any:
     preview_dir = Path(tempfile.mkdtemp(prefix="preview-", dir=tmp_path))
-    args = ["--platform", platform, "--benchmark", "tpch", "--scale", "0.01", "--non-interactive"]
+    args = [
+        "--platform",
+        platform,
+        "--benchmark",
+        "ssb" if platform == "sqlite3" else "tpch",
+        "--scale",
+        "0.01",
+        "--non-interactive",
+    ]
     for option in options:
         args.extend(["--platform-option", option])
     return CliRunner().invoke(run, [*args, "--dry-run", str(preview_dir)], obj={"config": ConfigManager()})
@@ -175,7 +183,7 @@ def test_sqlite_alias_dry_run_records_the_canonical_platform(tmp_path: Path) -> 
             "--platform",
             "sqlite3",
             "--benchmark",
-            "tpch",
+            "ssb",
             "--scale",
             "0.01",
             "--non-interactive",
@@ -188,7 +196,7 @@ def test_sqlite_alias_dry_run_records_the_canonical_platform(tmp_path: Path) -> 
     )
 
     assert result.exit_code == 0, result.output
-    payload = json.loads(next(preview_dir.glob("tpch_*.json")).read_text(encoding="utf-8"))
+    payload = json.loads(next(preview_dir.glob("ssb_*.json")).read_text(encoding="utf-8"))
     assert payload["platform_config"]["timeout"] == 7.5
 
 

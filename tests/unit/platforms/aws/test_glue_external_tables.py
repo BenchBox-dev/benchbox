@@ -13,6 +13,7 @@ import pytest
 
 from benchbox import TPCH
 from benchbox.core.exceptions import ConfigurationError
+from tests.utilities.spark_row_counts import answer_row_counts
 
 pytestmark = [
     pytest.mark.unit,
@@ -95,7 +96,10 @@ class TestRegisterSparkTables:
         pq.write_table(table, tmp_path / "lineitem.parquet")
         client = self._client({})
         adapter._staging.stage_dataset.return_value = {"lineitem": self.URI}
-        with patch.object(adapter, "_get_glue_client", return_value=client):
+        with (
+            patch.object(adapter, "_get_glue_client", return_value=client),
+            patch.object(adapter, "execute_query", side_effect=answer_row_counts({"lineitem": 1})),
+        ):
             adapter.load_data(_benchmark("lineitem"), None, tmp_path)
 
         columns = client.create_table.call_args[1]["TableInput"]["StorageDescriptor"]["Columns"]
@@ -118,7 +122,10 @@ class TestRegisterSparkTables:
         client = self._client({})
         adapter._staging.stage_dataset.return_value = dict.fromkeys(schema, self.URI)
 
-        with patch.object(adapter, "_get_glue_client", return_value=client):
+        with (
+            patch.object(adapter, "_get_glue_client", return_value=client),
+            patch.object(adapter, "execute_query", side_effect=answer_row_counts(dict.fromkeys(schema, 1))),
+        ):
             adapter.load_data(_benchmark(*schema), None, tmp_path)
 
         registered = {
@@ -282,3 +289,32 @@ class TestCreateExternalTables:
         assert elapsed >= 0.0
         register.assert_called_once_with(None, {"lineitem": "s3://my-bucket/benchbox-data/lineitem/"}, "parquet")
         assert meta == {"table_uris": {"lineitem": "s3://my-bucket/benchbox-data/lineitem/"}}
+
+
+@pytest.mark.parametrize(
+    "second",
+    [{"o_orderkey": [2]}, {"o_orderkey": [2], "order_date": ["x"]}],
+    ids=["missing", "renamed"],
+)
+def test_a_missing_benchmark_column_is_refused_before_any_table_is_created(adapter, tmp_path, second):
+    pa = pytest.importorskip("pyarrow")
+    import pyarrow.parquet as pq
+
+    (tmp_path / "orders").mkdir()
+    first = tmp_path / "orders" / "part-0.parquet"
+    other = tmp_path / "orders" / "part-1.parquet"
+    pq.write_table(pa.table({"O_ORDERKEY": [1], "o_orderdate": ["x"]}), first)
+    pq.write_table(pa.table(second), other)
+    benchmark = SimpleNamespace(
+        tables=["orders"],
+        get_schema=lambda: {
+            "orders": {"columns": [{"name": "o_orderkey", "type": "BIGINT"}, {"name": "o_orderdate", "type": "DATE"}]}
+        },
+    )
+    client = MagicMock()
+
+    with patch.object(adapter, "_get_glue_client", return_value=client):
+        with pytest.raises(ConfigurationError, match="orders.*part-1.parquet.*o_orderdate"):
+            adapter.load_data(benchmark, None, tmp_path)
+
+    client.create_table.assert_not_called()

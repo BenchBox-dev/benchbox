@@ -1837,7 +1837,7 @@ def _data_or_load_handle_result(
         "With --capture-plans, control capture detail: --no-analyze-plans (the default "
         "when omitted) captures the static (estimated) plan with no re-execution; "
         "--analyze-plans opts into post-measurement EXPLAIN ANALYZE for actual "
-        "timing/cardinality on platforms that support it (DuckDB, MotherDuck, PostgreSQL, "
+        "timing or row counts where supported (DuckDB, MotherDuck, PostgreSQL, CedarDB, "
         "GizmoSQL, Hardcharger). Write statements are never re-executed: DML stays on a non-ANALYZE EXPLAIN."
     ),
 )

@@ -432,8 +432,8 @@ class TestDataSourceResolver:
         from benchbox.platforms.base.data_loading import DataSourceResolver
 
         resolver = DataSourceResolver()
-        benchmark = types.SimpleNamespace(tables={"orders": Path("/data/orders.csv")})
-        result = resolver.resolve(benchmark, Path("/data"))
+        benchmark = types.SimpleNamespace(tables={"orders": Path(__file__)})
+        result = resolver.resolve(benchmark, Path(__file__).parent)
         assert result is not None
         assert result.source_type == "benchmark_tables"
 
