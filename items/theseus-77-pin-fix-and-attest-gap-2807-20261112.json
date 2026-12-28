@@ -3,6 +3,10 @@
     "Verify default branch and independent non-default-target run, original and current predicate, applicable GitHub documentation and absence of another live defect.",
     "If confirmed, post linked evidence to upstream #77 and BenchBox #2807 and confirm both closed. Otherwise keep open, preserve the pin and identify the unresolved condition. No risk waiver, simulated attestation or release."
   ],
+  "acceptance_met": [
+    "Verify default branch and independent non-default-target run, original and current predicate, applicable GitHub documentation and absence of another live defect.",
+    "If confirmed, post linked evidence to upstream #77 and BenchBox #2807 and confirm both closed. Otherwise keep open, preserve the pin and identify the unresolved condition. No risk waiver, simulated attestation or release."
+  ],
   "context": "Filed after the external reviews of the seven open soundness gap issues on 2026-11-12: six closed clean, #2807 kept its Medium finding.\n\nEngine fix moved to Theseus item theseus-77-pin-fix-and-attest-gap-2807-20261112 on 2026-12-05. Acceptance waits on a Theseus release containing it.\n\nOwner decision: leave upstream Theseus #77 to its maintainer, or explicitly include upstream work? Do not accept the risk or close #2807 without evidence.\n\nGitHub.com now sources pull_request_target exclusively from the default branch. Owner decision: retire the inapplicable workflow-source premise or require a stricter retarget rule independently?",
   "decisions": [
     {
@@ -101,6 +105,14 @@
       "generation": "6241076690b2453ca7ebf624b04acf2a",
       "op": "take",
       "op_id": "53a909f525234e57a334a06e3748e8a8",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T18:03:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8a42b0dd76444d88b4c7e7e55931951a",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
