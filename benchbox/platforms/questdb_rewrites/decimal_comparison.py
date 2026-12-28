@@ -169,7 +169,7 @@ def transform(expression: exp.Expr) -> exp.Expr:
     expression = expression.transform(_rewrite)
     for node in list(expression.find_all(exp.Div, exp.Avg)):
         if isinstance(node, exp.Avg) and _is_decimal(node.this):
-            node.replace(exp.Anonymous(this="AVG", expressions=[node.this, exp.Literal.number(18)]))
+            node.replace(exp.AnonymousAggFunc(this="AVG", expressions=[node.this, exp.Literal.number(18)]))
         elif isinstance(node, exp.Div) and (_is_decimal(node.this) or _is_decimal(node.expression)):
             product = exp.Mul(this=exp.Paren(this=node.this), expression=exp.Literal.number("1.000000000000000000m"))
             node.set("this", exp.Paren(this=product))

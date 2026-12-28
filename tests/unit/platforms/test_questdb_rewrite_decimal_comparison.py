@@ -27,6 +27,11 @@ def test_literal_on_the_left_and_negative_literals_are_converted():
     ) == ("SELECT 1 FROM t WHERE 0.5m <= CAST(a AS DECIMAL(7, 2)) AND CAST(a AS DECIMAL(7, 2)) > -0.25m")
 
 
+def test_scaled_decimal_average_remains_an_aggregate_when_expanding_group_by_all():
+    sql = "SELECT l_returnflag, AVG(l_discount) AS rate FROM lineitem GROUP BY ALL"
+    assert rewrite_query(sql) == "SELECT l_returnflag, AVG(l_discount, 18) AS rate FROM lineitem GROUP BY 1"
+
+
 def test_average_and_ratio_return_more_than_the_input_scale():
     sql = "SELECT AVG(l_discount), SUM(l_extendedprice) / COUNT(*) FROM lineitem"
     assert rewrite_query(sql) == (
