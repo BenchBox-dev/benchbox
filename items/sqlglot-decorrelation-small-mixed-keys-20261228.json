@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Add a real engine regression comparing original with rewrite for success or failure on the same schema and settings. Include rejected and surviving invalid keys, both predicate orders, two and three filters, projection and join variants, NULL keys, explicit casts and both optimizer modes. Distinguish engine versions rather than hiding exceptions.",
+    "No new exception or changed results on the 87 successful cases; separately record original failures. Show residual correlations and preserve supported execution on admitted engines. Keep all termination, growth and localized-rescan controls unchanged or stronger.",
+    "Compare shipped corpus, TPC-DI hashes, protected engine tests and at least 4,000 finishing fixed-seed inputs. Separate expected changed shape from unintended changes. Obtain approval for shipped-output differences or another release, and do not bypass review gates."
+  ],
+  "context": "SELECT o.id FROM o WHERE o.v0 < (SELECT MAX(t.v) FROM t WHERE t.id = o.id AND t.f = 0) AND o.v1 < (SELECT MAX(t.v) FROM t WHERE t.k = o.k AND t.f = 1). o(k VARCHAR,id INT,v0 INT,v1 INT): ('1',1,0,0),('2',2,0,0),('abc',3,100,0). t(k INT,id INT,v INT,f INT): k=id in (1,2,3), v=5, one row per key for each f in (0,1). The 32-query by seven-data-set check had 87 original successes, of which 26 failed on both unmodified #302 and the proportional-budget experiment. Exhaustive coverage of all dialects is not claimed. No affected shipped query is known. See sqlglot-fork-rewrite-semantics-20261226.",
+  "description": "On DuckDB 2.0.1, the original query returns IDs 1 and 2. The normal nested rewrite on 6376f9135 tries to convert abc to INT. A filter copied into a key subquery is itself rewritten without the filter that restricted its keys. This occurs below the growth budget; #299 protects only the bounded path. Identify exactly when copying is unsafe. Prefer retaining the original correlation to widening its evaluation domain. Do not disable all mixed-key rewriting on guesswork, change data types or treat _may_raise as proof. Stop if any shipped SQL changes and present the difference to the owner.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-sqlglot/pull/299",
+    "https://github.com/BenchBox-dev/benchbox-sqlglot/pull/302"
+  ],
+  "sessions": [
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-28T01:04:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "851dad10d8404f4d84e36cc93dddde24",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    }
+  ]
+}

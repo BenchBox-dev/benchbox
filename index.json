@@ -64699,6 +64699,13 @@
       "status": "done",
       "title": "SQLGlot fork: make scalar-subquery decorrelation finish on every query"
     },
+    "sqlglot-decorrelation-small-mixed-keys-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Preserve rejected outer rows when small correlated filters compare different keys"
+    },
     "sqlglot-delivery-arm-waits-for-daily-run-20261107": {
       "claim": null,
       "needs": [],
