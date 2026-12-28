@@ -1255,10 +1255,10 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
         stream_id: int | None = None,
     ) -> dict[str, Any]:
         with outside_query_timer():
-            query = rewrite_query(query, self._table_columns, self._decimal_columns)
+            execution_sql = rewrite_query(query, self._table_columns, self._decimal_columns)
         result = execute_sql_query(
             connection,
-            query,
+            execution_sql,
             query_id,
             log_verbose=self.log_verbose,
             build_query_result_with_validation=self._build_query_result_with_validation,
