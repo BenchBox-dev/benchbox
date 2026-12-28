@@ -1067,11 +1067,17 @@ class TuningMetadataManager:
             return self._table_exists
 
         try:
-            query_sql = self._first_row_query(f"SELECT COUNT(*) FROM {self._metadata_table_name}")
+            dialect = getattr(self.platform_adapter, "get_target_dialect", None)
             with self._managed_connection() as conn:
-                self._fetch_one(conn, query_sql)
-                self._table_exists = True
-                return True
+                if callable(dialect) and dialect() == "postgres":
+                    name = self._format_literal(self._metadata_table_name)
+                    row = self._fetch_one(conn, f"SELECT to_regclass({name}) IS NOT NULL")
+                    self._table_exists = bool(_first_column(row))
+                else:
+                    query_sql = self._first_row_query(f"SELECT COUNT(*) FROM {self._metadata_table_name}")
+                    self._fetch_one(conn, query_sql)
+                    self._table_exists = True
+                return self._table_exists
         except Exception as exc:
             if not self._is_missing_metadata_table_error(exc):
                 self.last_load_error = str(exc)

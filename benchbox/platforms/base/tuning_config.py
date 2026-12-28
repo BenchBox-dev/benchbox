@@ -196,7 +196,12 @@ class TuningConfigMixin:
             return False
 
     def _loads_layout_files(self) -> bool:
-        if self.load_file_layout is None or self.dry_run or getattr(self, "dry_run_mode", False):
+        if (
+            self.load_file_layout is None
+            or self.dry_run
+            or getattr(self, "dry_run_mode", False)
+            or self.table_mode == "external"
+        ):
             return False
         benchmark = self._current_benchmark()
         return not is_data_loading_skipped(benchmark) and self._benchmark_schema_loader(benchmark) is None

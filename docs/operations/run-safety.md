@@ -143,7 +143,8 @@ generated files and applies the same checks as a forced run above. `--force data
 files again. A run with the same files reuses the database.
 
 A run that only executes queries, with no `--file-layout`, sorting or `--table-format`, uses the database as it is.
-BenchBox records the loaded layout in the `benchbox_tuning_metadata` table of the target. A database without that record,
+BenchBox records the loaded layout in the `benchbox_tuning_metadata` table of the target. External tables read their
+source directly and do not require a database reload for layout changes. A database without that record,
 such as one an earlier version loaded, is reused only by a run that names no layout; otherwise it needs one explicit
 reload. Athena, DataFusion, Polars and InfluxDB cannot store the record, so on them every reuse by a run that names a
 layout is refused, and a change the run does not name is not detected. Databases that BenchBox does not drop, including

@@ -10,10 +10,66 @@ import pytest
 
 from benchbox.clickbench import ClickBench
 from benchbox.core.runner.runner import _bind_load_file_layout
+from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.sqlite import SQLiteAdapter
 from tests.unit.platforms.test_server_database_marker import _ServerAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
+
+
+@pytest.fixture
+def transactional_postgres():
+    with closing(sqlite3.connect(":memory:")) as db:
+
+        class Cursor:
+            def execute(self, sql, params=()):
+                if self.connection.aborted:
+                    raise RuntimeError("current transaction is aborted")
+                if sql.startswith("SELECT to_regclass("):
+                    sql = "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'benchbox_tuning_metadata')"
+                try:
+                    self.result = db.execute(sql, params)
+                except sqlite3.Error:
+                    self.connection.aborted = True
+                    raise
+                return self
+
+            def fetchone(self):
+                return self.result.fetchone()
+
+            def fetchall(self):
+                return self.result.fetchall()
+
+            def close(self):
+                self.result.close()
+
+        class Connection:
+            aborted = False
+            paramstyle = "qmark"
+
+            def cursor(self):
+                cursor = Cursor()
+                cursor.connection = self
+                return cursor
+
+            def commit(self):
+                assert not self.aborted
+                db.commit()
+
+        yield Connection()
+
+
+def test_postgres_missing_layout_does_not_abort_validation_or_first_write(transactional_postgres):
+    connection = transactional_postgres
+    adapter = SQLiteAdapter(database_path=":memory:")
+    adapter.get_target_dialect = lambda: "postgres"
+    adapter.load_file_layout = "new-layout"
+
+    adapter.require_loaded_file_layout(connection)
+    assert connection.cursor().execute("SELECT 1").fetchone() == (1,)
+    adapter.record_loaded_file_layout(connection)
+    assert TuningMetadataManager(adapter, connection=connection).loaded_layouts() == {"new-layout"}
+
 
 ONE_FILE = ("hits.tbl",)
 TWO_FILES = ("hits.tbl.1", "hits.tbl.2")
