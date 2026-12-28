@@ -10,7 +10,7 @@
     "Pull request merged with required CI, hosted review and a changelog fragment.",
     "Read Primitives: actual SQL and DataFrame callers preserve DECIMAL(38,23) unit prices. Terminating values are exact, recurring values truncate toward zero, overflow and unsupported paths fail explicitly, no intermediate float."
   ],
-  "context": "Dec 27–28 strict Decimal comparisons with DuckDB: local PySpark 4.2.0 passed TPC-H 22, TPC-DS 103, Data Vault 22, TPC-H Skew 22, AMPLab 8 and CoffeeShop 11. H2ODB has one interpolated percentile difference. Local pysail 0.8.0/Spark Connect 4.2.0 passed TPC-H 22, SSB 13, TPC-DS 103. Independent Polars TPC-H load_table: 625 of 625 decimal cells equal. These historical results do not replace proof on the final head. The combined PR covers SQL external text, Data Vault and Primitives as well as DataFrames.",
+  "context": "Dec 27–28 strict Decimal comparisons with DuckDB: local PySpark 4.2.0 passed TPC-H 22, TPC-DS 103, Data Vault 22, TPC-H Skew 22, AMPLab 8 and CoffeeShop 11. H2ODB has one interpolated percentile difference. Local pysail 0.8.0/Spark Connect 4.2.0 passed TPC-H 22, SSB 13, TPC-DS 103. Independent Polars TPC-H load_table: 625 of 625 decimal cells equal. These historical results do not replace proof on the final head. The combined PR covers SQL external text, Data Vault and Primitives as well as DataFrames.\n\nSQL unit prices: e59ecd0264, 281 tests passed; no live PostgreSQL claim.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
@@ -336,6 +336,14 @@
       "generation": "d9166fcf782a43db806cc9b103317089",
       "op": "take",
       "op_id": "5065fd021a1341d0acd62d14bae51950",
+      "session_id": "2feabdb256114b7ba5bd44929b73042b"
+    },
+    {
+      "actor": "native-datagen-reuse",
+      "at": "2026-12-28T18:55:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bdef42829fa34df4af63bf5b13c19e82",
       "session_id": "2feabdb256114b7ba5bd44929b73042b"
     }
   ]
