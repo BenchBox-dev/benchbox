@@ -73,6 +73,8 @@ release notes a matching fix so the workaround does not linger past its need.
 - **Reason**: the TPC-DS queries divide each row before they add, as their
   published text does. The NYC Taxi queries average a ratio per trip, which has
   no exact decimal value. The sketches are estimates.
+- **QuestDB only**: Read Primitives `list_transform`, because QuestDB arrays
+  hold only `DOUBLE` elements.
 - **Statistics**: Read Primitives `statistical_variance_stddev`,
   `statistical_correlation`, `timeseries_trend_analysis` and
   `statistical_percentiles`, and H2ODB `Q9`, calculate a statistic from exact

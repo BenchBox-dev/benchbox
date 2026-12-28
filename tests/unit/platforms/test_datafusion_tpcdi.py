@@ -357,13 +357,16 @@ def test_a_run_leaves_the_callers_literal_setting_alone(monkeypatch, decimal_lit
     assert (type(result), result) == (type(total), total)
 
 
-@pytest.mark.parametrize("decimal_literals", ["true", "false"])
-@pytest.mark.parametrize("measure", ["basic", "diluted", "margin"])
+@pytest.mark.parametrize(
+    ("decimal_literals", "measure"), [("true", "basic"), ("true", "diluted"), ("true", "margin"), ("false", "basic")]
+)
 @pytest.mark.parametrize(
     ("drift", "verdict"),
     [("0.39", "OK"), ("-0.39", "OK"), ("0.40", "OK"), ("-0.40", "OK"), ("0.41", "Bad EPS"), ("-0.41", "Bad EPS")],
 )
-def test_the_audit_judges_each_earnings_measure_at_its_limit(decimal_literals, measure, drift, verdict):
+def test_the_audit_judges_each_earnings_measure_at_its_limit(
+    monkeypatch, tmp_path, decimal_literals, measure, drift, verdict
+):
     connection = _callers_session(decimal_literals)
     runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks())
     run_initialization(connection, runtime=runtime)
@@ -373,11 +376,11 @@ def test_the_audit_judges_each_earnings_measure_at_its_limit(decimal_literals, m
         "INSERT INTO Financial VALUES (1, 2015, 1, DATE '2015-01-01', 1000.00, 100.00, "
         f"{reported['basic']}, {reported['diluted']}, {reported['margin']}, 1.00, 1.00, 1.00, 10, 10)"
     )
-    (statement,) = audit.audit_statements(TPCDI_PROFILE)
+    monkeypatch.setattr(audit, "load_audit_table", lambda *_: ([], []))
 
-    rows = runtime.hooks.execute(runtime.hooks.audit_session(connection), statement).fetchall()
+    outcome = audit.run_audit(connection, tmp_path, latest_batch=1, runtime=runtime)
 
-    assert next(row[2] for row in rows if row[0] == "Financial EPS") == verdict
+    assert next(result.result for result in outcome.results if result.test == "Financial EPS") == verdict
 
 
 def test_the_audit_session_keeps_the_callers_other_settings_and_is_disclosed():

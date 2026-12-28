@@ -4,7 +4,7 @@
     {
       "category": "documentation",
       "breaking": false,
-      "text": "Some queries still return floating point for money on every platform: TPC-DS and TPC-DS OBT Q4, Q23 and Q66, the approximate price sketches in Write Primitives, and the NYC Taxi averages of per-trip ratios. Variance, correlation, slope and percentile queries in Read Primitives and H2ODB Q9 also return floating-point statistics of exact amounts. The platform workaround index lists them all and gives the reasons.",
+      "text": "Some queries still return floating point for money on every platform: TPC-DS and TPC-DS OBT Q4, Q23 and Q66, the approximate price sketches in Write Primitives, and the NYC Taxi averages of per-trip ratios. On QuestDB, so does Read Primitives list_transform. Variance, correlation, slope and percentile queries in Read Primitives and H2ODB Q9 also return floating-point statistics of exact amounts. The platform workaround index lists them all and gives the reasons.",
       "benchmarks": [
         "tpcds",
         "tpcds_obt",
