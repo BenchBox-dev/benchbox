@@ -53486,7 +53486,9 @@
     },
     "plan-shared-parser-engine-identity-20261228": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "query-plan-windows-selection-20261228"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Preserve the engine identity of plans built by shared parsers"
