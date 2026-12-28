@@ -7,13 +7,23 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterator
 
+from benchbox.core.validation.expected_tables import created_table_names
 from benchbox.utils.printing import quiet_console
 
 if TYPE_CHECKING:
     from benchbox.platforms.base.models import ConnectionConfig
 
 DATABASE_MARKER = "benchbox_database_marker"
-_EARLIER_MARKER_TABLES = frozenset({"benchbox_tuning_metadata", "__benchbox_refresh_state__"})
+BOOKKEEPING_TABLES = frozenset({"benchbox_tuning_metadata", "__benchbox_refresh_state__", DATABASE_MARKER})
+_NO_SERVER_MARKER = (
+    f"it has no BenchBox marker (a table named {DATABASE_MARKER}; benchbox_tuning_metadata does not count)"
+)
+
+
+def _in_benchmark_runs_dir(path: str | Path) -> bool:
+    from benchbox.utils.path_utils import resolve_benchmark_runs_dir
+
+    return Path(path).resolve().is_relative_to(resolve_benchmark_runs_dir().resolve())
 
 
 class ConnectionLifecycleMixin:
@@ -23,6 +33,14 @@ class ConnectionLifecycleMixin:
     platform_config: dict[str, Any]
     database_marker_write_sql: str | None = None
     database_marker_replaceable_sql: str | None = None
+    marks_server_database = False
+    guards_unmarked_tables = False
+    resets_tables_in_place = False
+    drop_unrelated_tables = False
+    load_staging_suffix = ""
+    _database_removed = False
+    connection_target_keys: tuple[str, ...] = ()
+    manual_drop_hint: str | None = None
 
     def test_connection(self, connection_config: ConnectionConfig | None = None) -> bool:
         try:
@@ -139,7 +157,18 @@ class ConnectionLifecycleMixin:
         finally:
             self._validating_database = prior
 
+    def _adopt_connection_target(self, connection_config: dict[str, Any]) -> None:
+        if not getattr(self, "_existing_db_decided", False):
+            for key, configured in vars(self).pop("_configured_target", {}).items():
+                setattr(self, key, configured)
+        for key in self.connection_target_keys:
+            override = connection_config.get(key)
+            if override and override != getattr(self, key):
+                vars(self).setdefault("_configured_target", {}).setdefault(key, getattr(self, key))
+                setattr(self, key, override)
+
     def handle_existing_database(self, **connection_config) -> None:
+        self._adopt_connection_target(connection_config)
         self.log_operation_start("Database validation", "Checking existing database compatibility")
 
         if self.dry_run or getattr(self, "dry_run_mode", False):
@@ -160,14 +189,17 @@ class ConnectionLifecycleMixin:
             self.database_was_reused = True
             return
 
-        if getattr(self, "_validating_database", False):
-            self.log_very_verbose("Inside validation context - skipping reuse/recreate logic.")
+        if getattr(self, "_validating_database", False) or getattr(self, "_existing_db_decided", False):
+            self.log_very_verbose("Validating, or already decided for this run - skipping reuse/recreate logic.")
             return
 
-        if getattr(self, "_existing_db_decided", False):
-            self.log_very_verbose("Existing-database decision already made for this run - skipping.")
+        if not self.force_recreate and self._current_benchmark() is None:
+            self.log_very_verbose("No benchmark is being loaded - leaving any existing database as it is.")
+            self.database_was_reused = self.check_database_exists(**connection_config)
             return
         self._existing_db_decided = True
+        self._database_removed = False
+        self.database_was_reused = False
 
         self.log_very_verbose("Checking if database exists...")
         if not self.check_database_exists(**connection_config):
@@ -183,11 +215,11 @@ class ConnectionLifecycleMixin:
             size_mb = file_size / (1024 * 1024)
             db_info = f"{Path(db_path).name} ({size_mb:.1f} MB)"
         else:
-            db_name = connection_config.get("database") or getattr(self, "database", None) or "default"
-            db_info = f"'{db_name}'"
+            db_info = f"'{self._server_database_name(**connection_config)}'"
 
         if self.force_recreate:
             self.log_verbose(f"Force recreate enabled - removing existing database: {db_info}")
+            self._refuse_forced_recreate_over_unrelated_tables(is_file_based, db_path, db_info, **connection_config)
             self._remove_database(is_file_based, db_path, **connection_config)
             return
 
@@ -237,6 +269,62 @@ class ConnectionLifecycleMixin:
             )
             self.log_operation_complete("Database validation", details="Database recreated due to incompatibility")
 
+    def _existence_check_failed(self, error: Exception) -> bool:
+        if not self.force_recreate:
+            return False
+        if self.drop_unrelated_tables:
+            return True
+        failure = f"Could not check whether database '{self._server_database_name()}' exists: {error}. "
+        if self._database_removed:
+            raise RuntimeError(f"{failure}Fix the problem and re-run.") from error
+        raise RuntimeError(
+            f"{failure}It was left unchanged. Fix the problem and re-run{self._replacement_advice('replace it')}"
+        ) from error
+
+    def _require_disposable_uninspectable_file(self, path: str | Path, db_info: str, error: Exception) -> None:
+        if _in_benchmark_runs_dir(path):
+            self.logger.warning(f"Could not inspect {db_info} ({error}); deleting it as --force requests")
+            return
+        raise RuntimeError(
+            f"Could not inspect {db_info}: {error}. It is outside the BenchBox output directory, so it was left "
+            "unchanged. Delete the file yourself, or re-run with --force datagen "
+            "--platform-option drop_unrelated_tables=true."
+        ) from error
+
+    def _refuse_forced_recreate_over_unrelated_tables(
+        self, is_file_based: Any, db_path: str | None, db_info: str, **connection_config
+    ) -> None:
+        if self.drop_unrelated_tables or (self.resets_tables_in_place and not is_file_based):
+            return
+        try:
+            foreign = self.find_unrelated_objects(**connection_config)
+        except Exception as e:
+            if is_file_based:
+                self._require_disposable_uninspectable_file(db_path, db_info, e)
+                return
+            raise RuntimeError(
+                f"Could not check which tables database {db_info} holds: {e}. "
+                f"It was left unchanged. Fix the problem and re-run{self._replacement_advice('replace it')}"
+            ) from e
+        self._refuse_to_delete_unrelated_tables(foreign)
+
+    def _refuse_to_delete_unrelated_tables(self, tables: tuple[str, ...]) -> None:
+        if tables and not self.drop_unrelated_tables:
+            raise RuntimeError(self._unrelated_tables_refusal(tables))
+
+    def _unrelated_tables_refusal(self, tables: tuple[str, ...]) -> str:
+        shown = ", ".join(tables[:10]) + (f" and {len(tables) - 10} more" if len(tables) > 10 else "")
+        remedy = (
+            self.manual_drop_hint + "."
+            if self.manual_drop_hint
+            else "Remove them yourself, or re-run with --force datagen --platform-option drop_unrelated_tables=true "
+            "to delete everything."
+        )
+        return (
+            f"refusing to drop the database: it holds objects that do not belong to this benchmark ({shown}), "
+            f"and recreating it would delete them. {remedy}"
+        )
+
     def _needs_replacing(self, validation_result: Any, db_info: str, is_file_based: Any) -> bool:
         if getattr(self, "table_mode", "native") == "external":
             reason = "external tables are replaced one at a time"
@@ -251,19 +339,19 @@ class ConnectionLifecycleMixin:
 
     def _refuse_unsafe_replacement(self, validation_result: Any, db_info: str) -> None:
         check_error = getattr(validation_result, "check_error", None)
-        if isinstance(check_error, str) and not getattr(validation_result, "is_valid", False):
+        if isinstance(check_error, str):
             raise RuntimeError(
                 f"Could not check existing database {db_info}: {check_error}. "
-                "BenchBox will not drop a database it could not inspect. Fix the problem and re-run, "
-                "or use --force datagen to drop the whole database."
+                "BenchBox will not drop a database it could not inspect. Fix the problem and re-run"
+                f"{self._replacement_advice('replace it')}"
             )
         issue = getattr(validation_result, "object_type_issue", None)
         if isinstance(issue, str):
             mode = "an external" if getattr(self, "table_mode", "native") == "external" else "a native"
             raise RuntimeError(
                 f"Existing database {db_info} cannot be used for {mode} run. {issue}. "
-                "BenchBox will not drop or replace it. Use another database or schema, remove those objects, "
-                "or use --force datagen to drop the whole database."
+                "BenchBox will not drop or replace it. Use another database or schema, or remove those objects"
+                f"{self._replacement_advice('recreate it')}"
             )
 
     def _clear_stale_refresh_marker(self, **connection_config) -> None:
@@ -298,43 +386,41 @@ class ConnectionLifecycleMixin:
             )
 
     def _require_recreatable_refreshed_database(self, is_file_based: bool, db_path: str | None, db_info: str) -> None:
-        from benchbox.utils.path_utils import resolve_benchmark_runs_dir
-
-        if is_file_based and db_path:
-            try:
-                Path(db_path).resolve().relative_to(resolve_benchmark_runs_dir().resolve())
-            except ValueError:
-                pass
-            else:
-                self.logger.warning(f"⚠️ Recreating {db_info}: it was modified by refresh functions or data maintenance")
-                return
+        if is_file_based and db_path and _in_benchmark_runs_dir(db_path):
+            self.logger.warning(f"⚠️ Recreating {db_info}: it was modified by refresh functions or data maintenance")
+            return
         raise RuntimeError(
             f"Refusing to reuse or recreate database {db_info}: refresh functions or data maintenance modified it in an "
             "earlier run, or that could not be ruled out, and it is outside the BenchBox output directory so "
             "BenchBox will not delete it. "
-            "Delete or reset it yourself, or re-run with --force datagen."
+            f"Delete or reset it yourself{self._replacement_advice('recreate it')}"
         )
 
     def _remove_database(
         self, is_file_based: bool, db_path: str, *, foreign_tables: tuple[str, ...] = (), **connection_config
     ) -> None:
         try:
-            if not is_file_based and self.reset_database_in_place(**connection_config):
+            may_remove = self.force_recreate or self.may_delete_database(**connection_config)
+            if may_remove and not is_file_based and self.reset_database_in_place(**connection_config):
+                self._database_removed = True
                 self.logger.warning("Reset the existing tables in place; the database was kept for reload")
+            elif self.resets_tables_in_place and not may_remove:
+                self._refuse_to_replace(self._existing_benchmark_tables(**connection_config), **connection_config)
+                self._forget_records_of_missing_tables(**connection_config)
+                self.log_verbose("The database holds none of this benchmark's tables, so nothing in it is reset")
             elif foreign_tables:
-                shown = ", ".join(foreign_tables[:10]) + (
-                    f" and {len(foreign_tables) - 10} more" if len(foreign_tables) > 10 else ""
+                raise RuntimeError(self._unrelated_tables_refusal(foreign_tables))
+            elif not may_remove:
+                name = self._server_database_name(**connection_config)
+                target, reason, alternative = (
+                    (db_path, "it has no BenchBox marker", "path")
+                    if is_file_based
+                    else (f"database '{name}'", _NO_SERVER_MARKER, "name")
                 )
                 raise RuntimeError(
-                    f"refusing to drop the database: it holds tables that do not belong to this benchmark ({shown}), "
-                    "and dropping it would delete them. Remove them yourself, or re-run with --force datagen "
-                    "to drop the whole database."
-                )
-            elif is_file_based and not self.force_recreate and not self._may_delete_database(**connection_config):
-                raise RuntimeError(
-                    f"refusing to delete {db_path}: it has no BenchBox marker, so BenchBox cannot tell that it "
-                    "made this database. It was left unchanged. Use another database path, or re-run with "
-                    "--force datagen to delete and rebuild it."
+                    f"refusing to delete {target}: {reason}, so BenchBox cannot tell that it "
+                    f"made this database. It was left unchanged. Use another database {alternative}"
+                    f"{self._replacement_advice('delete and rebuild it')}"
                 )
             elif is_file_based:
                 db_path_obj = Path(db_path)
@@ -350,16 +436,104 @@ class ConnectionLifecycleMixin:
                     self.logger.warning("Database path exists but is neither file nor directory")
             else:
                 self.drop_database(**connection_config)
+                self._database_removed = True
                 self.logger.warning("Dropped database")
         except Exception as e:
             self.logger.error(f"Failed to remove database: {e}")
             raise RuntimeError(f"Could not remove existing database: {e}") from e
 
     def write_database_marker(self, connection: Any) -> None:
-        if not self.database_marker_write_sql or self.dry_run or getattr(self, "dry_run_mode", False):
+        if self.dry_run or getattr(self, "dry_run_mode", False):
             return
-        if self._is_marked_or_empty(connection):
-            connection.execute(self.database_marker_write_sql)
+        if self.database_marker_write_sql:
+            if self._is_marked_or_empty(connection):
+                connection.execute(self.database_marker_write_sql)
+        elif (
+            (self.marks_server_database or self.guards_unmarked_tables)
+            and getattr(self, "table_mode", "native") != "external"
+            and not getattr(self, "skip_database_management", False)
+        ):
+            self._mark_new_server_database(connection)
+
+    def _mark_new_server_database(self, connection: Any) -> None:
+        from benchbox.core.tuning.metadata import TuningMetadataManager
+
+        self._create_database_container(connection)
+        try:
+            existing = {name.lower() for name in self._get_existing_tables(connection)}
+        except Exception as e:
+            raise RuntimeError(
+                f"Could not check which tables database '{self._server_database_name()}' holds: {e}. "
+                "BenchBox will not load into a database it could not inspect."
+            ) from e
+        if DATABASE_MARKER in existing:
+            return
+        if not self.force_recreate:
+            self._refuse_to_replace(self._tables_of_this_benchmark(existing))
+        marked = False
+        try:
+            if (
+                self.marks_server_database
+                and not self._unrelated_tables(existing)
+                and not self.unlisted_objects_in_database(connection)
+            ):
+                TuningMetadataManager(self, connection=connection).create_marker_table(DATABASE_MARKER)
+                self._commit_if_supported(connection)
+                marked = True
+        except Exception as e:
+            self.logger.debug(f"Could not mark the database: {e}")
+        if not marked:
+            self.logger.warning(
+                "Could not mark this database as made by BenchBox. If this load is interrupted, the next run "
+                "will not replace its tables. In that case use another database name"
+                f"{self._replacement_advice('replace them')}"
+            )
+
+    def _replacement_advice(self, action: str) -> str:
+        if self.manual_drop_hint:
+            return f", or remove this database yourself first. {self.manual_drop_hint}."
+        if self.resets_tables_in_place:
+            return f", or re-run with --force datagen to {action}."
+        return (
+            f", or re-run with --force datagen to {action} (add --platform-option drop_unrelated_tables=true "
+            "if it holds other tables or cannot be inspected)."
+        )
+
+    def _tables_of_this_benchmark(self, existing: set[str]) -> set[str]:
+        return (existing - BOOKKEEPING_TABLES) & (created_table_names(self._current_benchmark()) or existing)
+
+    def _clear_tuning_records_statements(self, qualified_name: str, existing: set[str]) -> list[str]:
+        from benchbox.core.tuning.metadata import TuningMetadataManager
+
+        reset_tables = self._tables_to_reset()
+        if kept_tables := existing - BOOKKEEPING_TABLES - reset_tables:
+            return TuningMetadataManager(self).forget_tunings_statements(qualified_name, reset_tables, kept_tables)
+        return [f"TRUNCATE TABLE {qualified_name}"]
+
+    def _unrelated_tables(self, existing: set[str]) -> set[str]:
+        return existing - BOOKKEEPING_TABLES - created_table_names(self._current_benchmark())
+
+    def _existing_benchmark_tables(self, **connection_config) -> set[str]:
+        from benchbox.platforms.base.validation import ConnectionValidator
+
+        with ConnectionValidator(self, connection_config).create_temporary_connection() as connection:
+            return self._tables_of_this_benchmark({name.lower() for name in self._get_existing_tables(connection)})
+
+    def _refuse_to_replace(self, tables: set[str], **connection_config) -> None:
+        if not tables:
+            return
+        action = "replace only these tables" if self.resets_tables_in_place else "drop the whole database"
+        raise RuntimeError(
+            f"refusing to replace table(s) {', '.join(sorted(tables))} in database "
+            f"'{self._server_database_name(**connection_config)}': {_NO_SERVER_MARKER}, so BenchBox cannot tell "
+            f"that it made them. They were left unchanged. Use another database name{self._replacement_advice(action)}"
+        )
+
+    @staticmethod
+    def _commit_if_supported(connection: Any) -> None:
+        commit = getattr(connection, "commit", None) or getattr(getattr(connection, "connection", None), "commit", None)
+        if callable(commit):
+            commit()
 
     def _is_marked_or_empty(self, connection: Any) -> bool:
         if not self.database_marker_replaceable_sql:
@@ -368,16 +542,53 @@ class ConnectionLifecycleMixin:
         rows = result if isinstance(result, list) else result.fetchall()
         return bool(rows[0][0])
 
-    def _may_delete_database(self, **connection_config) -> bool:
+    def may_delete_database(self, **connection_config) -> bool:
         from benchbox.platforms.base.validation import ConnectionValidator
 
+        signs = BOOKKEEPING_TABLES if self.database_marker_replaceable_sql else {DATABASE_MARKER}
         with ConnectionValidator(self, connection_config).create_temporary_connection() as connection:
-            if _EARLIER_MARKER_TABLES.intersection(name.lower() for name in self._get_existing_tables(connection)):
+            if signs.intersection(name.lower() for name in self._get_existing_tables(connection)):
                 return True
             return self._is_marked_or_empty(connection)
 
+    def find_unrelated_objects(self, **connection_config) -> tuple[str, ...]:
+        from benchbox.platforms.base.validation import DatabaseValidator
+
+        return DatabaseValidator(self, connection_config).find_unrelated_tables()
+
+    def _server_database_name(self, **connection_config) -> str:
+        for key in ("database", "schema", "dataset_id"):
+            if name := connection_config.get(key) or getattr(self, key, None):
+                return str(name)
+        return "default"
+
     def reset_database_in_place(self, **connection_config) -> bool:
         return False
+
+    def _create_database_container(self, connection: Any) -> None:
+        return None
+
+    def _current_benchmark(self) -> Any:
+        return getattr(self, "benchmark_instance", None) or getattr(self, "benchmark", None)
+
+    def _forget_records_of_missing_tables(self, **connection_config) -> None:
+        from benchbox.core.tuning.metadata import TuningMetadataManager
+
+        manager = TuningMetadataManager(self, connection_config=connection_config)
+        tuned = manager.load_tunings() is not None and manager.tuned_records_apply_to_this_benchmark()
+        if manager.last_load_error:
+            raise RuntimeError(f"Could not read the tuning records: {manager.last_load_error}")
+        if tuned or manager.has_refresh_marker():
+            self.reset_database_in_place(**connection_config)
+
+    def _tables_to_reset(self) -> set[str]:
+        names = created_table_names(self._current_benchmark())
+        if not names:
+            raise RuntimeError(
+                "cannot tell which tables belong to this benchmark, so none are removed from a database "
+                "that other benchmarks may share"
+            )
+        return names
 
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
         return []
@@ -386,13 +597,13 @@ class ConnectionLifecycleMixin:
         if not getattr(self, "force_recreate", False):
             return
         if getattr(self, "dry_run", False) or getattr(self, "dry_run_mode", False):
-            self.log_verbose(f"--force-recreate has no automatic drop on {platform_label} (dry run: nothing to drop)")
+            self.log_verbose(f"--force datagen has no automatic drop on {platform_label} (dry run: nothing to drop)")
             return
         name = database or "default"
         raise RuntimeError(
-            f"{platform_label} does not support --force-recreate: BenchBox cannot drop "
-            f"database '{name}' automatically. {manual_hint} "
-            "Re-run without --force-recreate once the database has been removed."
+            f"{platform_label} does not support --force datagen (--platform-option force_recreate=true): BenchBox "
+            f"cannot drop database '{name}' automatically. {manual_hint} "
+            "Then re-run without --force datagen or force_recreate=true."
         )
 
     def drop_database(self, **connection_config) -> None:

@@ -1,17 +1,19 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 from benchbox.core.tpcdi import step_timings, xml_client
 from benchbox.core.tpcdi.etl import apply
 from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, parse_ingest_spec, prepared_paths, resolve_paths
-from benchbox.core.tpcdi.etl.render import execute_statements, render_sql, statement_parameters
+from benchbox.core.tpcdi.etl.render import SOURCE_DIALECT, execute_statements, render_sql, statement_parameters
 from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
 from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.dialect_utils import parse_sql_statements, sql_expressions
+from benchbox.utils.duckdb_paths import duckdb_hidden_compression, duckdb_path
 
 if TYPE_CHECKING:
     from benchbox.core.tpcdi.etl.historical import TransformStep
@@ -59,6 +61,7 @@ class PreparedSql:
     statements: list[str]
     load: Callable[[Any], None] | None = None
     cleanup: Callable[[Any], None] | None = None
+    bound: Mapping[str, Any] = field(default_factory=dict)
 
 
 INGEST_STEPS: tuple[IngestStep, ...] = (
@@ -129,6 +132,34 @@ def _prepare_files(runtime: TPCDIRuntime, relation: str, sql: str, parameters: M
     )
 
 
+def _duckdb_file_pattern(value: str) -> str:
+    path = Path(value)
+    if path.name == FINWIRE_PATTERN:
+        return str(Path(duckdb_path(path.parent)) / FINWIRE_PATTERN)
+    return duckdb_path(value)
+
+
+def _read_csv_with_compression(sql: str, codec: str) -> str:
+    exp = sql_expressions()
+    statements = parse_sql_statements(sql, SOURCE_DIALECT)
+    for call in [call for statement in statements for call in statement.find_all(exp.ReadCSV)]:
+        option = exp.EQ(this=exp.column("compression"), expression=exp.Literal.string(codec))
+        call.append("expressions", option)
+    return ";\n".join(statement.sql(dialect=SOURCE_DIALECT) for statement in statements)
+
+
+def _prepare_native(profile: TPCDIPlatformProfile, sql: str, parameters: Mapping[str, Any]) -> PreparedSql:
+    spec = parse_ingest_spec(sql)
+    if spec is None:
+        return PreparedSql(render_sql(sql, profile))
+    value = parameters[spec.parameter]
+    codec = duckdb_hidden_compression(value if isinstance(value, list) else [value])
+    if codec:
+        sql = _read_csv_with_compression(sql, codec)
+    pattern = [duckdb_path(path) for path in value] if isinstance(value, list) else _duckdb_file_pattern(value)
+    return PreparedSql(render_sql(sql, profile), bound={spec.parameter: pattern})
+
+
 def _prepare_xml(
     runtime: TPCDIRuntime, relation: str, sql: str, parameters: Mapping[str, Any], parameter: str
 ) -> PreparedSql:
@@ -152,11 +183,9 @@ def prepare_sql(
     profile = runtime.profile
     if xml_parameter is not None:
         return _prepare_xml(runtime, relation, sql, parameters, xml_parameter)
-    native = profile.native_ingest and not _names_parquet(parameters)
-    prepared = None if native else _prepare_files(runtime, relation, sql, parameters)
-    if prepared is not None:
-        return prepared
-    return PreparedSql(render_sql(sql, profile))
+    if profile.native_ingest and not _names_parquet(parameters):
+        return _prepare_native(profile, sql, parameters)
+    return _prepare_files(runtime, relation, sql, parameters) or PreparedSql(render_sql(sql, profile))
 
 
 def execute_with_files(
@@ -174,8 +203,9 @@ def execute_with_files(
         if prepared.load is not None:
             prepared.load(connection)
         cursor = None
+        values = {**parameters, **prepared.bound}
         for statement in prepared.statements:
-            bound = statement_parameters(statement, runtime.dialect, parameters)
+            bound = statement_parameters(statement, runtime.dialect, values)
             cursor = runtime.hooks.execute(connection, statement, bound)
         return cursor.fetchall() if fetch else []
     finally:
@@ -194,15 +224,16 @@ def run_prepared(
     part: str = "execution",
 ) -> float:
     started = mono_time()
+    values = {**parameters, **prepared.bound}
     try:
         if prepared.load is not None:
             with step_timings.timed("ingest"):
                 prepared.load(connection)
         with step_timings.timed(part):
             if atomic:
-                apply.run(connection, sql, prepared.statements, runtime, parameters)
+                apply.run(connection, sql, prepared.statements, runtime, values)
             else:
-                execute_statements(connection, prepared.statements, runtime, parameters)
+                execute_statements(connection, prepared.statements, runtime, values)
         return elapsed_seconds(started)
     finally:
         if prepared.cleanup is not None:

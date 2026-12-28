@@ -1610,14 +1610,6 @@ class TestGetExistingTables:
         assert "lineitem" in result
         assert "tmp_view" not in result
 
-    def test_returns_empty_list_on_exception(self):
-        adapter = _make_adapter()
-        mock_conn = MagicMock()
-        mock_conn.cursor.side_effect = RuntimeError("fail")
-
-        result = adapter._get_existing_tables(mock_conn)
-        assert result == []
-
 
 class TestGetPlatformMetadata:
     def test_returns_spark_version_and_catalogs(self):

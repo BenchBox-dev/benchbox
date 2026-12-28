@@ -3,6 +3,10 @@ name: TPC-DI SF3 evidence
 on:
   workflow_call:
     inputs:
+      called:
+        description: Set for every caller, so the run its own pull request paths started can be told apart
+        default: true
+        type: boolean
       scale:
         description: Scale factor
         default: '3'
@@ -16,38 +20,15 @@ on:
         options: ['3', '5', '10']
   pull_request:
     paths:
-      - '.github/workflows/tpcdi-sf3-evidence.yml'
+      - '.github/actions/tested-base/**'
       - '.github/actions/tpcdi-engine/**'
-      - 'scripts/tpcdi/check_sf3_evidence.py'
-      - 'scripts/tpcdi/check_subscale_result.py'
-      - 'benchbox/core/tpcdi/etl/**'
-      - 'benchbox/core/tpcdi/dataframe/**'
-      - 'benchbox/core/dataframe/window_spec.py'
-      - 'benchbox/platforms/dataframe/expression_family.py'
-      - 'benchbox/platforms/dataframe/unified_frame.py'
-      - 'benchbox/platforms/dataframe/polars_df.py'
-      - 'benchbox/platforms/dataframe/datafusion_df.py'
-      - 'benchbox/platforms/dataframe/datafusion_identifiers.py'
-      - 'benchbox/platforms/dataframe/pandas_df.py'
-      - 'benchbox/platforms/dataframe/pandas_family_etl.py'
-      - 'benchbox/platforms/dataframe/pandas_family_expr.py'
-      - 'benchbox/platforms/dataframe/dask_df.py'
-      - 'benchbox/platforms/dataframe/pyspark_df.py'
-      - 'benchbox/platforms/pyspark/session.py'
-      - 'benchbox/platforms/_spark_helpers.py'
-      - 'benchbox/core/tpcdi/hooks.py'
-      - 'benchbox/platforms/*_tpcdi.py'
-      - 'benchbox/platforms/dataframe/*_tpcdi.py'
-      - 'benchbox/sql_compat/rules/query_adapter/*_tpcdi_rewrites.py'
-      - 'docker/clickhouse/**'
-      - 'docker/postgresql/**'
-      - 'docker/cedardb/**'
-      - 'docker/starrocks/**'
-      - 'docker/doris/**'
-      - 'docker/trino/**'
-      - 'docker/databend/**'
-      - 'benchbox/platforms/databend/**'
-      - 'benchbox/_vendor/sqlglot.json'
+      - '.github/workflows/tpcdi-sf3-evidence.yml'
+      - '_sources/tpc-di/**'
+      - 'benchbox/**'
+      - 'docker/**'
+      - 'scripts/generate_corpus_rule_data.py'
+      - 'scripts/publication/check_tpcdi_digest_acceptance.py'
+      - 'scripts/tpcdi/**'
 
 concurrency:
   group: tpcdi-sf3-evidence-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.scale || '3' }}
@@ -62,30 +43,54 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      engines: ${{ steps.list.outputs.engines }}
+      engines: ${{ steps.list.outputs.engines || '[]' }}
+    env:
+      ADVISORY: ${{ github.event_name == 'pull_request' && inputs.called != true }}
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 2
+
+      - name: Resolve the tested base commit
+        id: merge-base
+        if: github.event_name == 'pull_request'
+        uses: ./.github/actions/tested-base
+
+      - name: Check whether the changed paths can select an engine
+        id: screen
+        if: env.ADVISORY == 'true'
+        env:
+          BASE_SHA: ${{ steps.merge-base.outputs.sha }}
+        run: python3 -m scripts.tpcdi.evidence_rules "$BASE_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Set up Python 3.12
+        if: steps.screen.outputs.relevant != 'false'
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
 
       - name: Install uv
+        if: steps.screen.outputs.relevant != 'false'
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
 
       - name: List the engines compared with DuckDB
         id: list
+        if: steps.screen.outputs.relevant != 'false'
+        env:
+          BASE_SHA: ${{ steps.merge-base.outputs.sha }}
         run: |
           set -euo pipefail
           uv sync
-          engines="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --engines)"
+          options=(--base "$BASE_SHA")
+          if [ "$ADVISORY" = true ]; then options+=(--advisory); fi
+          engines="$(uv run --no-sync python -m scripts.tpcdi.select_evidence_engines "${options[@]}")"
           echo "engines=$engines" >> "$GITHUB_OUTPUT"
 
   sf3-evidence:
     name: ${{ matrix.engine }} at scale ${{ inputs.scale || '3' }} against DuckDB
     needs: engines
+    if: needs.engines.outputs.engines != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 330
     permissions:
@@ -156,9 +161,10 @@ jobs:
               COMPOSE_FILE="$compose" docker compose config --images > "$EVIDENCE/$platform/image.txt"
             fi
             status=0
+            mkdir -p "$EVIDENCE/$platform"
             BENCHBOX_RESULTS_DIR="$EVIDENCE/$platform/results" BENCHBOX_TPCDI_WAREHOUSE_EXPORT="$EVIDENCE/$platform/export" \
               uv run --no-sync benchbox run --platform "$platform" --benchmark tpcdi --scale "$SCALE" \
-              --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 < /dev/null || status=$?
+              --phases generate,load,power "${option[@]}" --non-interactive --timeout 9000 < /dev/null 2>&1 | tee "$EVIDENCE/$platform/run.log" || status=$?
             if [ "$compose" != - ]; then
               COMPOSE_FILE="$compose" docker compose exec -T "${platform%-server}" cat /sys/fs/cgroup/memory.peak < /dev/null \
                 | tee "$EVIDENCE/$platform/memory-peak-bytes.txt" || true
@@ -202,6 +208,7 @@ jobs:
             evidence/results.log
             evidence/comparison.log
             evidence/*/image.txt
+            evidence/*/run.log
             evidence/*/memory-peak-bytes.txt
             evidence/*/results
             evidence/*/export/manifest.json

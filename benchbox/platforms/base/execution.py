@@ -1223,6 +1223,11 @@ class TestDriversMixin:
             if platform_skip:
                 queries = {qid: sql for qid, sql in queries.items() if str(qid).strip().lower() not in platform_skip}
 
+        if hasattr(benchmark, "get_platform_query_rewrites"):
+            for query_id, rewrite in benchmark.get_platform_query_rewrites(self.platform_name).items():
+                if query_id in queries:
+                    queries = {**queries, query_id: rewrite(queries[query_id])}
+
         return queries
 
     def _apply_query_subset(self, queries: dict, query_subset: list, benchmark_name: str) -> dict:
@@ -1316,6 +1321,7 @@ class TestDriversMixin:
         op_kwargs["platform_key"] = getattr(self, "operation_platform_key", None) or self.get_target_dialect()
         op_kwargs["platform_fallback_key"] = getattr(self, "operation_platform_fallback_key", None)
         op_kwargs["platform_name"] = self.platform_name
+        op_kwargs["escape_duckdb_paths"] = self.reads_duckdb_path_patterns
         op_kwargs["allow_third_party_extensions"] = bool(getattr(self, "allow_third_party_extensions", False))
 
         operation = None

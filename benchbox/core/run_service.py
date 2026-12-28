@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -60,7 +60,9 @@ def refuse_unsupported_run(
 _INEXACT_DECIMAL_DATAFRAMES = {"polars": "Polars", "pandas": "Pandas"}
 
 
-def refuse_organized_parquet(platform: object, benchmark: Any, data_paths: Iterable[object] = ()) -> None:
+def refuse_organized_parquet(
+    platform: object, benchmark: Any, data_paths: Iterable[object] = (), *, requested_format: str | None = None
+) -> None:
     from benchbox.core.benchmark_registry import get_benchmark_id_for_class_name
 
     label = _INEXACT_DECIMAL_DATAFRAMES.get(str(platform or "").lower().removesuffix("-df"))
@@ -69,6 +71,11 @@ def refuse_organized_parquet(platform: object, benchmark: Any, data_paths: Itera
     if get_benchmark_id_for_class_name(type(benchmark).__name__.removesuffix("Benchmark")) == "tpcdi":
         return
     organized = _organization_requested(benchmark)
+    if not organized and str(requested_format or "").lower() == "parquet" and _declares_decimals(benchmark):
+        raise RunRefusedError(
+            f"{label} DataFrame cannot run with --table-format parquet on this dataset: exact decimal arithmetic "
+            "is not supported yet on this platform. Omit --table-format parquet or use a SQL platform."
+        )
     plain_parquet = str(getattr(getattr(benchmark, "_impl", benchmark), "output_format", "")).lower() == "parquet"
     if (organized and _declares_decimals(benchmark)) or (
         (organized or not plain_parquet) and _holds_decimal_parquet(data_paths)
@@ -79,6 +86,26 @@ def refuse_organized_parquet(platform: object, benchmark: Any, data_paths: Itera
             "cluster and partition keys in a tuning file), or use a SQL platform. If Parquet files from an earlier "
             "run are still in the data folder, add --force datagen to regenerate them."
         )
+
+
+def refuse_unsupported_pgvector_input(
+    platform: str | None, benchmark: Any, options: Mapping[str, Any], queries: Sequence[str] | None
+) -> None:
+    from benchbox.core.benchmark_registry import get_benchmark_id_for_class_name
+    from benchbox.core.vector_search.pgvector import pgvector_refusal
+    from benchbox.sql_compat.rules.benchmark_gate.vector_search_gate import vector_search_admission
+
+    if platform is None or get_benchmark_id_for_class_name(type(benchmark).__name__) != "vector_search":
+        return
+    if vector_search_admission(platform, "sql").platform != "postgresql":
+        return
+    message = pgvector_refusal(
+        getattr(benchmark, "_impl", benchmark).dimensions,
+        only_indexed={str(query).upper().removeprefix("Q") for query in queries or ()} == {"5"},
+        parquet=bool(options.get("table_format")) or _organization_requested(benchmark),
+    )
+    if message is not None:
+        raise RunRefusedError(message)
 
 
 def _declares_decimals(benchmark: Any) -> bool:
@@ -233,8 +260,6 @@ from benchbox.utils.run_deadline import (
 from benchbox.utils.toggles import is_probe_requested
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from benchbox.core.results.models import BenchmarkResults
     from benchbox.core.schemas import ExecutionContext
     from benchbox.sql_compat.rules.benchmark_gate.vector_search_gate import VectorSearchAdmission
@@ -708,6 +733,7 @@ __all__ = [
     "RunRefusedError",
     "refuse_unsupported_run",
     "refuse_organized_parquet",
+    "refuse_unsupported_pgvector_input",
     "require_vector_search_route",
     "AdapterFactory",
     "begin_run",

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 from typing import Any, Callable
 
@@ -13,6 +12,7 @@ from benchbox.utils.format_converters.base import (
     SchemaError,
     normalize_schema_columns,
 )
+from benchbox.utils.organized_publication import converting_table
 
 
 class DuckLakeConverter(BaseFormatConverter):
@@ -67,39 +67,38 @@ class DuckLakeConverter(BaseFormatConverter):
         output_dir = opts.output_dir if opts.output_dir else source_dir
         ducklake_table_path = output_dir / table_name
 
-        if ducklake_table_path.exists():
-            shutil.rmtree(ducklake_table_path, ignore_errors=True)
-
-        ducklake_table_path.mkdir(parents=True, exist_ok=True)
-
-        metadata_path, data_path = self._write_ducklake_table(
-            duckdb, ducklake_table_path, table_name, combined_table, opts.compression, progress_callback
-        )
-
         row_count = combined_table.num_rows
-
-        if opts.validate_row_count:
-            try:
+        data_path = ducklake_table_path / "data"
+        with converting_table(ducklake_table_path, "ducklake") as (work, written):
+            metadata = self._write_ducklake_table(
+                duckdb, work, table_name, combined_table, opts.compression, progress_callback
+            )
+            if opts.validate_row_count:
                 self._verify_inline_row_count(
                     expected_rows=opts.expected_row_count if opts.expected_row_count is not None else source_rows[0],
                     written_rows=row_count,
                     table_name=table_name,
                 )
-            except ConversionError:
-                if ducklake_table_path.exists():
-                    shutil.rmtree(ducklake_table_path, ignore_errors=True)
-                raise
+            with duckdb.connect(str(metadata)) as catalog:
+                updated = catalog.execute(
+                    "UPDATE ducklake_metadata SET value = ? WHERE key = 'data_path' RETURNING value",
+                    [f"{data_path.as_posix()}/"],
+                ).fetchall()
+                if len(updated) != 1:
+                    raise ConversionError("Cannot resolve the DuckLake catalog data path")
 
-        return self._build_conversion_result(
+        result = self._build_conversion_result(
             source_files,
             ducklake_table_path,
-            metadata_path,
+            ducklake_table_path / metadata.name,
             data_path,
             column_names,
             row_count,
             opts,
             progress_callback,
         )
+        result.metadata["directory_files"] = sorted(written)
+        return result
 
     def _write_ducklake_table(
         self,
@@ -109,7 +108,7 @@ class DuckLakeConverter(BaseFormatConverter):
         combined_table,
         compression: str | None,
         progress_callback: Callable[[str, float], None] | None,
-    ) -> tuple[Path, Path]:
+    ) -> Path:
         conn = None
         try:
             if progress_callback:
@@ -149,13 +148,11 @@ class DuckLakeConverter(BaseFormatConverter):
             conn.close()
             conn = None
 
-            return metadata_path, data_path
+            return metadata_path
 
         except ConversionError:
             raise
         except Exception as e:
-            if ducklake_table_path.exists():
-                shutil.rmtree(ducklake_table_path, ignore_errors=True)
             raise ConversionError(f"Failed to write DuckLake table: {e}") from e
         finally:
             if conn is not None:

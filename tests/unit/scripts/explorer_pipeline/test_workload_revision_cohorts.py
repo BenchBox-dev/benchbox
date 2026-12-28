@@ -148,3 +148,14 @@ def test_cohort_key_text_and_snapshot_label_append_workload_revision_only_when_s
     assert [snapshot_script.cohort_label(key) for key in (legacy, revised)] == [
         cohort_key_text(key) for key in (legacy, revised)
     ]
+
+
+def test_cohort_links_keep_a_plus_in_the_workload_tag() -> None:
+    from urllib.parse import parse_qs, urlsplit
+
+    from _project.scripts.explorer_pipeline.pipeline import _cohort_href
+
+    tag = "q5-duckdb-hnsw+vector-count-scaled-1536"
+    href = _cohort_href("vector_search", 0.1, "power", None, None, tag)
+
+    assert parse_qs(urlsplit(href).query)["workload"] == [tag]

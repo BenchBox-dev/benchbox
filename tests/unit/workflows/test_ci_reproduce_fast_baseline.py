@@ -60,10 +60,12 @@ def test_the_ci_paths_output_comes_from_a_step_that_precedes_every_step_running_
     assert job["outputs"]["fast-baseline-changed"] == f"${{{{ steps.{PATH_STEP}.outputs.fast-baseline-changed }}}}"
     ordered = job["steps"]
     position = next(index for index, step in enumerate(ordered) if step.get("id") == PATH_STEP)
-    assert ordered[position - 1]["uses"].startswith("actions/checkout")
+    checkout, resolver = ordered[position - 2 : position]
+    assert checkout["uses"].startswith("actions/checkout")
+    assert resolver["uses"] == "./.github/actions/tested-base"
     assert not any(
         REPOSITORY_CODE.search(step.get("run", "")) or step.get("uses", "").startswith("./")
-        for step in ordered[: position + 1]
+        for step in [*ordered[: position - 1], ordered[position]]
     )
     assert any(REPOSITORY_CODE.search(step.get("run", "")) for step in ordered[position + 1 :])
     run = ordered[position]["run"]
