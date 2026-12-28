@@ -4,7 +4,10 @@
     "Bring the hosted p95 to 35 s or less by removing repeated setup or by moving the test to the tier that fits its cost, with the same assertions still required for changes to the DataFrame ETL.",
     "Three hosted runs in a row pass within the new time, and no other engine case of the test lost coverage."
   ],
-  "context": "Not part of the TPC-DI closeout. Related: tpcdi-dataframe-dask-20261220.",
+  "acceptance_met": [
+    "Record where the time goes (setup, ingest, each phase, comparison) from one hosted run."
+  ],
+  "context": "Not part of the TPC-DI closeout. Related: tpcdi-dataframe-dask-20261220.\n\nHosted 52201109578: Dask 47.474s, setup 1.457, historical 10.195, updates 18.012/17.804, comparison 0.003. Ingest within the three phases 0.118/0.022/0.022. The separate duplicate took 46.173. Candidate 39b1b27fc1: real four-partition test, cross-partition spread asserted on the real account step, same snapshots and messages, no second run. Hosted 52201613862/52201782473/52201949123 passed in sequence (Dask 11.997/12.155/22.714s, interpolated p95 21.658 s). All four engines passed each time; targeted, not full shards. Not a production tuning.",
   "description": "On PR #5361 the core job failed once because test_dataframe_family_slice[dask] passed 60 s; the rerun passed. Its baseline p95 is 46 s, reported by the worker. The test uses the threaded Dask engine, which that PR did not change. It checks real behaviour (Dask matches the canonical SQL), so it must stay.\n\nGuardrails: no higher timeout, retry, skip or weaker comparison as the fix.",
   "sessions": [
     {
@@ -22,6 +25,14 @@
       "generation": "b705dc8f7a824b37aca3e31196a1f889",
       "op": "take",
       "op_id": "42ffaa72c30c41288a7d155fb2e3b8cf",
+      "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-28T01:27:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3d82e148b18a49fe8fe3918d6055acc2",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
     }
   ]
