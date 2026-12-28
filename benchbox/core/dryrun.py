@@ -764,8 +764,8 @@ class DryRunExecutor:
             "BIGINT": "pl.Int64",
             "SMALLINT": "pl.Int32",
             "TINYINT": "pl.Int8",
-            "DECIMAL": "pl.Float64",
-            "NUMERIC": "pl.Float64",
+            "DECIMAL": "pl.Decimal",
+            "NUMERIC": "pl.Decimal",
             "FLOAT": "pl.Float64",
             "DOUBLE": "pl.Float64",
             "REAL": "pl.Float64",
@@ -783,7 +783,9 @@ class DryRunExecutor:
 
         def sql_type_to_polars(sql_type: str) -> str:
             base_type = re.sub(r"\([^)]*\)", "", sql_type).strip().upper()
-            return type_mapping.get(base_type, "pl.Utf8")
+            polars_type = type_mapping.get(base_type, "pl.Utf8")
+            arguments = re.search(r"\([^)]*\)", sql_type)
+            return f"{polars_type}{arguments[0]}" if polars_type == "pl.Decimal" and arguments else polars_type
 
         tables = {}
         current_table = None

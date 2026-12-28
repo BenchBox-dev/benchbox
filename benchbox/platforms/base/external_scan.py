@@ -176,12 +176,18 @@ def build_csv_scan_expression(
     delimiter = dialect.delimiter
     path_expr = duckdb_csv_source(text_paths)
 
+    decimal_types = _declared_decimal_types(benchmark, table_name or text_paths[0].stem, column_names)
     csv_params = [
         f"delim='{escape_sql_string_literal(delimiter)}'",
         f"header={str(dialect.has_header).lower()}",
-        "ignore_errors=true",
+        f"ignore_errors={str(not decimal_types).lower()}",
         "hive_partitioning=false",
     ]
+    if decimal_types:
+        types_param = ", ".join(
+            f"'{escape_sql_string_literal(name)}': '{sql_type}'" for name, sql_type in decimal_types.items()
+        )
+        csv_params.append(f"types={{{types_param}}}")
     null_marker = dialect.null_marker
     if null_marker is None:
         null_marker = DUCKDB_NO_NULL_CONVERSION_SENTINEL
@@ -202,11 +208,25 @@ def build_csv_scan_expression(
     return f"read_csv({path_expr}, {', '.join(csv_params)})"
 
 
-def get_benchmark_column_names(benchmark: Any, table_name: str) -> list[str] | None:
+def _benchmark_table_columns(benchmark: Any, table_name: str) -> list[dict[str, str]] | None:
     for source in (getattr(benchmark, "_impl", None), benchmark):
         if hasattr(source, "get_schema"):
             schema = extract_schema_columns(source.get_schema())
             if schema:
-                columns = schema.get(table_name.lower())
-                return [column["name"] for column in columns] if columns else None
+                return schema.get(table_name.lower())
     return None
+
+
+def _declared_decimal_types(benchmark: Any, table_name: str, column_names: list[str] | None) -> dict[str, str]:
+    if not column_names:
+        return {}
+    return {
+        column["name"]: column["type"]
+        for column in _benchmark_table_columns(benchmark, table_name) or ()
+        if column["name"] in column_names and column["type"].upper().startswith(("DECIMAL", "NUMERIC"))
+    }
+
+
+def get_benchmark_column_names(benchmark: Any, table_name: str) -> list[str] | None:
+    columns = _benchmark_table_columns(benchmark, table_name)
+    return [column["name"] for column in columns] if columns else None

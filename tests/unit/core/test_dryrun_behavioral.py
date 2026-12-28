@@ -203,6 +203,7 @@ class TestGenerateDataframeSchema:
         result = self.executor._generate_dataframe_schema(bm, cfg)
         assert isinstance(result, str)
         assert "orders" in result
+        assert '"amount": pl.Decimal(10,2)' in result
 
     def test_no_schema_returns_fallback(self):
         bm = MagicMock(spec=[])

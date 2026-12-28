@@ -21,7 +21,7 @@ from benchbox.utils.datagen_frozen_history import VERIFIED_BYTE_IDENTICAL_BACKEN
 
 DATA_GENERATION_VERSION = 1
 
-BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {"nyctaxi": 2, "vector_search": 2}
+BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {"datavault": 2, "nyctaxi": 2, "vector_search": 2}
 
 NATIVE_BENCHMARK_DATAGEN_VERSIONS: dict[str, int] = {
     "ssb": 2,
