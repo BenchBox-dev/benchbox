@@ -74826,6 +74826,13 @@
       "status": "done",
       "title": "Recheck whether exact vector queries are slower on DuckDB 2.0.1 at a larger size"
     },
+    "vector-search-duckdb-fixed-width-workload-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Preserve fixed-width native Vector Search on DuckDB and clarify Q5 setup cost"
+    },
     "vector-search-duckdb-quickstart-examples": {
       "claim": null,
       "needs": [
