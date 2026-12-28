@@ -2,6 +2,10 @@
   "bundle_file": "ssb_sf10_bigquery_sql_20260919_231739_a394ecad.json",
   "bundle_hash": "15aac0e036cc2093a084c47d1b999ec0b324f61e5cdf61bfebd1f40a1546e2de",
   "funding": "unspecified",
+  "known_defect_reason": "Generated with older SSB data (part table 2,000,000 rows; current formula 800,000), so not comparable with current SSB results.",
+  "known_defects": [
+    "superseded-data-generator"
+  ],
   "manifest_version": "1.0",
   "result_source": "internal",
   "submitted_by": "maintainer"

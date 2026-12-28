@@ -3,6 +3,10 @@
   "bundle_hash": "d20c1dddd615adbd25ca3fc70f7e63acc4571aad10370f567755f3b42adb47cf",
   "companion_hashes": {},
   "funding": "unspecified",
+  "known_defect_reason": "Generated with older SSB data (part table 2,000,000 rows; current formula 800,000), so not comparable with current SSB results.",
+  "known_defects": [
+    "superseded-data-generator"
+  ],
   "manifest_version": "1.0",
   "result_source": "internal",
   "submitted_by": "maintainer"

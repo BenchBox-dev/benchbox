@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Results Explorer: the 37 historical Polars SSB scale-factor-10 results are no longer ranked and no longer count toward medians. They ran on different SSB data (part table of 2,000,000 rows; the current formula gives 800,000), so they are not comparable with current SSB results. They remain visible, and the other SSB SF10 results are now ranked among 10 results instead of 47."
+      "text": "Results Explorer: none of the 47 historical SSB scale-factor-10 results (Polars, DuckDB, BigQuery, Databricks and Snowflake) is ranked or counted toward medians any more. They ran on older SSB data (part table of 2,000,000 rows; the current formula gives 800,000; Q4.3 returns 3,992 rows where it now returns 3,997), so they are not comparable with current SSB results. They remain visible, and SSB scale factor 10 has no ranking until results on current data are published."
     }
   ]
 }
