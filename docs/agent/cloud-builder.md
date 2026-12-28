@@ -261,7 +261,8 @@ branches.
 Run `make cloud-handoff ACTION=wait` from the branch that started the handoff.
 It prints the commit before polling. If the branch is missing for five minutes,
 check the SHA and whether another wait already consumed the result. A failed
-read is not a missing branch. If the first report push failed, open the
+read is not a missing branch. Each poll has up to 30 seconds, with up to
+15 seconds reserved for the last read. If the first report push failed, open the
 session link and repeat the wait rather than starting another session.
 
 The wait prints the final report and removes it only if the branch still

@@ -22,6 +22,7 @@ from pr_open_rest import published_attribution_line, without_cloud_proxy_footer
 
 REPORT_REF = "refs/heads/cloud-handoff/{sha}"
 MISSING_REPORT_GRACE_SECONDS = 300
+REPORT_READ_SECONDS = 30
 _WAIT_DEADLINE: ContextVar[float | None] = ContextVar("wait_deadline", default=None)
 PROMPT = Path(__file__).resolve().parent / "cloud_handoff_prompt.txt"
 CLONE_ROOT_ENV = "BENCHBOX_CLOUD_HANDOFF_DIR"
@@ -409,15 +410,18 @@ def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
         raise HandoffError(f"SHA must be a full 40-character commit hash, not {sha!r}")
     print(f"cloud-handoff: waiting for the report for {sha}", flush=True)
     budget = max(0.0, timeout_minutes * 60)
-    deadline = monotonic() + budget
-    last_poll = deadline - min(15.0, budget / 4)
+    started = monotonic()
+    deadline = started + (budget or REPORT_READ_SECONDS)
+    last_poll = deadline - min(15.0, budget / 4) if budget else started
     seen = ""
     link = ""
     missing_until = None
     while True:
-        final_poll = monotonic() >= last_poll
+        now = monotonic()
+        final_poll = now >= last_poll
+        poll_deadline = deadline if final_poll else min(last_poll, now + REPORT_READ_SECONDS)
         try:
-            report = _poll_report(sha, deadline if budget else monotonic() + 30)
+            report = _poll_report(sha, poll_deadline)
         except HandoffError as exc:
             print(f"cloud-handoff: report read failed, retrying: {exc}", file=sys.stderr, flush=True)
             missing_until = None

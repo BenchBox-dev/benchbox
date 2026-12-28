@@ -258,6 +258,23 @@ def test_wait_bounds_git_and_does_not_guess_the_branch_is_missing(monkeypatch, c
     assert "wrong commit" not in captured.out
 
 
+def test_hung_read_leaves_time_to_recover_a_final_report(tmp_path, monkeypatch, capsys, wait_clock):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    handoff.push_report(SHA, "failure: recovered result")
+    read = handoff.read_report
+
+    def hang_once(sha):
+        monkeypatch.setattr(handoff, "read_report", read)
+        wait_clock.now += 46
+        return read(sha)
+
+    monkeypatch.setattr(handoff, "read_report", hang_once)
+    assert handoff.wait(SHA, 1, 60) == 1
+    captured = capsys.readouterr()
+    assert "wait deadline reached" in captured.err and "recovered result" in captured.out
+
+
 def test_report_in_last_interval_still_gets_pr_validation_and_cleanup(tmp_path, monkeypatch, wait_clock):
     repo = _with_bare_origin(tmp_path)
     monkeypatch.chdir(repo)
