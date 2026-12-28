@@ -25,7 +25,7 @@
       "text": "PARQ is authorized to take over the unreachable worker’s local fix/native-missing-sources branch, verify it, and land it separately after #5427, before the dependent upload and profile work."
     }
   ],
-  "description": "Native loads on several platforms filter the listed source files before loading and drop any that are missing or empty. The load then continues with fewer rows than the dataset holds and no error at that point. External mode refuses the same input once fix/exact-source-lists merges; native mode does not. Found by reading the code, not by a run: redshift.py _filter_valid_files, snowflake.py _filter_valid_files and dataframe/shared_loading.py (the exists() filter before loading). BigQuery, Athena and Polars were reported to do the same and need checking. Databricks skips empty files with only a warning.",
+  "description": "Native loads on several platforms filter the listed source files before loading and drop any that are missing or empty. The load then continues with fewer rows than the dataset holds and no error at that point. External mode refuses the same input once fix/exact-source-lists merges; native mode does not. Found by reading the code, not by a run: redshift.py _filter_valid_files, snowflake.py _filter_valid_files and dataframe/shared_loading.py (the exists() filter before loading). BigQuery, Athena and Polars were reported to do the same and need checking. Databricks skips empty files with only a warning.\n\nDecision gate: before any mutation require every declared source. Zero bytes are allowed only for a present, verified zero-row delimited member, not a raw caller list or a truncated file. Keep the ordinary nonempty-file and valid zero-row Parquet rules. Reuse existing part ownership checks; do not change manifests or table identities.\nGuardrails: preflighted linked worktree; reuse native writer and existing checks. No live cloud, spending, release, unowned file changes, skipped gates or relaxed budgets. Use locked entrypoints and private test outputs; clean only owned artifacts. Required CI and hosted review on the final head, user-facing changes noted in changelog.d, merge to develop before closing.",
   "sessions": [
     {
       "actor": "external-tables-ci",
@@ -102,6 +102,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "22119da56be14b5597350ab15666578e",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T03:32:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6ff61f4f49e24bf2afc2893621c81480",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
