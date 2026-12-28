@@ -3,7 +3,7 @@
     "For plain Parquet the only new feature check is identical generated output: with the same inputs, writer, codec and N, one full write and separately assigned parts yield identical relative data file names and bytes. No additional retry, load, performance or platform-matrix qualification for plain Parquet.",
     "Default output is unchanged. Explicit local unsorted native text and Parquet parts use the ordinary writer; preserve the existing rules for first-only tables and the manifest record of all data files. Document these controls."
   ],
-  "context": "Source: adversarial review and delivery of multipart generation, 2026-12-20. Related: datagen-bb-legacy-only-options-native (options on ordinary native runs), bts-archive-mirror-benchbox-datagen-20261210 (FlightData archives).\n\nOwner narrowed the plain Parquet acceptance to output identity only, overriding the earlier repair/load requirement for Parquet. Zstandard, options, CLI, upstream TPC-DI/OBT and site guidance are tracked separately.\n\nPlain Parquet implementation in fix/plain-parquet-parts at base 9a05c330df after #5502. Only new check is deterministic name/byte equivalence; no platform matrix or runtime qualification. PARQ retains delivery.\n\nbeea34ba79 sends native file counts and worker selections to the same writer. One seeded TSBS DevOps example (0.01, seed 23, two parts) passed: complete local and independent worker outputs have identical relative file names and SHA-256 digests, including a real second shard. No loader, retry, timing or platform qualification added. Ruff, format and comment policy passed. PARQ retains landing.",
+  "context": "Source: adversarial review and delivery of multipart generation, 2026-12-20. Related: datagen-bb-legacy-only-options-native (options on ordinary native runs), bts-archive-mirror-benchbox-datagen-20261210 (FlightData archives).\n\nOwner narrowed the plain Parquet acceptance to output identity only, overriding the earlier repair/load requirement for Parquet. Zstandard, options, CLI, upstream TPC-DI/OBT and site guidance are tracked separately.\n\nPlain Parquet implementation in fix/plain-parquet-parts at base 9a05c330df after #5502. Only new check is deterministic name/byte equivalence; no platform matrix or runtime qualification. PARQ retains delivery.\n\nbeea34ba79 sends native file counts and worker selections to the same writer. One seeded TSBS DevOps example (0.01, seed 23, two parts) passed: complete local and independent worker outputs have identical relative file names and SHA-256 digests, including a real second shard. No loader, retry, timing or platform qualification added. Ruff, format and comment policy passed. PARQ retains landing.\n\nAccepted all eight initial review findings. Seven were the same missing terminal .parquet suffix; now local publication and the worker planner both use table.N.parquet, the established reader convention. Skew now delegates count and format checks to the shared identity predicate. The same single deterministic name and byte comparison passed on the corrected branch. No new platform or retry qualification.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -176,6 +176,14 @@
       "generation": "894d71a6ed02476a9d3d6f72cecc7220",
       "op": "take",
       "op_id": "b9a8f4ae675d42928843cbccb033f53d",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T12:33:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e7b53dc447e543ffb8606569876260d6",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
