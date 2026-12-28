@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -114,6 +115,95 @@ def test_cloud_command_puts_session_flags_after_the_prompt() -> None:
         "low",
     ]
     assert handoff.cloud_command("publish") == ["claude", "--cloud", "publish"]
+
+
+def test_codex_prompt_fits_an_environment_without_gateway_keys_or_a_large_disk() -> None:
+    codex = handoff.render_prompt("BenchBox-dev/benchbox", "fix/example", SHA, "codex")
+    claude = handoff.render_prompt("BenchBox-dev/benchbox", "fix/example", SHA)
+    for target in ("pr-preflight", "pr-open"):
+        assert f"Run BENCHBOX_HEAVY_MIN_FREE_DISK_GIB=5 make {target}" in codex
+        assert f"Run make {target}" in claude
+    assert "The gateway must be reachable" in claude
+    assert "The gateway must be reachable" not in codex
+    assert "$CLAUDE_CODE_SESSION_ID" in claude
+    assert "CLAUDE_CODE_SESSION_ID" not in codex
+    assert f"refs/heads/cloud-handoff/{SHA}" in codex
+
+
+def _codex_stub(tmp_path: Path, monkeypatch, body: str) -> Path:
+    bin_dir = tmp_path / "codex-bin"
+    bin_dir.mkdir()
+    calls = tmp_path / "codex-args"
+    stub = bin_dir / "codex"
+    stub.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{calls}"\n{body}\n', encoding="utf-8")
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    return calls
+
+
+def _codex_repo(tmp_path: Path, monkeypatch) -> tuple[Path, str]:
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(handoff, "repository_slug", lambda url: "acme/widgets")
+    monkeypatch.setattr(handoff, "refuse_fork_branch", lambda *args: None)
+    return repo, _git(repo, "rev-parse", "HEAD").strip()
+
+
+def test_codex_start_pushes_the_branch_and_links_the_session(tmp_path: Path, monkeypatch, capsys) -> None:
+    repo, sha = _codex_repo(tmp_path, monkeypatch)
+    calls = _codex_stub(
+        tmp_path,
+        monkeypatch,
+        'echo not-json\necho \'{"type":"thread.started","thread_id":"thread-1"}\'\necho \'{"type":"turn.completed"}\'',
+    )
+    assert handoff.main(["start", "--provider", "codex", "--model", "gpt-x"]) == 0
+    args = calls.read_text(encoding="utf-8").splitlines()
+    assert args[:5] == ["exec", "--cloud", "--json", "--model", "gpt-x"]
+    branch = _git(repo, "branch", "--show-current").strip()
+    assert _git(repo, "ls-remote", "origin", f"refs/heads/{branch}").split()[0] == sha
+    report = handoff.read_report(sha)
+    assert report is not None
+    assert report[1].startswith("pending: ")
+    assert "thread-1" in report[1]
+    assert f"ACTION=wait SHA={sha}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        'echo \'{"type":"thread.started","thread_id":"thread-1"}\'',
+        'echo \'{"type":"thread.started","thread_id":"thread-1"}\'\necho \'{"type":"turn.failed"}\'',
+        'echo \'{"type":"thread.started","thread_id":"thread-1"}\'\necho \'{"type":"turn.completed"}\'\nexit 1',
+    ],
+)
+def test_codex_start_fails_when_the_turn_does_not_complete(tmp_path: Path, monkeypatch, capsys, body: str) -> None:
+    _, sha = _codex_repo(tmp_path, monkeypatch)
+    _codex_stub(tmp_path, monkeypatch, body)
+    assert handoff.main(["start", "--provider", "codex"]) == 2
+    assert f"ACTION=wait SHA={sha} before starting another" in capsys.readouterr().err
+
+
+def test_codex_start_shows_the_cli_error_without_secrets_when_no_session_starts(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _, sha = _codex_repo(tmp_path, monkeypatch)
+    token = "ghp_" + "a1B2" * 9
+    _codex_stub(tmp_path, monkeypatch, f"echo 'Error: not signed in {token}' >&2\nexit 1")
+    assert handoff.main(["start", "--provider", "codex"]) == 2
+    error = capsys.readouterr().err
+    assert "Codex started no session (exit 1): Error: not signed in" in error
+    assert token not in error
+    assert handoff.read_report(sha) is None
+
+
+def test_codex_start_refuses_an_effort_before_pushing(tmp_path: Path, monkeypatch, capsys) -> None:
+    repo, _ = _codex_repo(tmp_path, monkeypatch)
+    calls = _codex_stub(tmp_path, monkeypatch, "exit 0")
+    before = _git(repo, "ls-remote", "origin")
+    assert handoff.main(["start", "--provider", "codex", "--effort", "medium"]) == 2
+    assert "omit EFFORT" in capsys.readouterr().err
+    assert _git(repo, "ls-remote", "origin") == before
+    assert not calls.exists()
 
 
 def test_start_refuses_an_unknown_effort() -> None:

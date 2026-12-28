@@ -12,6 +12,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 from collections.abc import Sequence
 from contextlib import suppress
 from contextvars import ContextVar
@@ -41,6 +42,32 @@ PR_NUMBER = re.compile(r"PR #(?P<number>[0-9]+)")
 STALLED_EXIT = 3
 CREATE_TIMEOUT_SECONDS = 180.0
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+PROMPT_PARTS = {
+    "claude": {
+        "make": "make",
+        "gateway": (
+            "The gateway must be reachable and omp installed, because make pr-open runs the local review. If the "
+            "gateway is unavailable, include in your report the error lines of up.log and tailscaled.log in the "
+            "benchbox-cloud-gateway directory under the git directory, with every hostname, IP address, and URL "
+            "replaced by <host>."
+        ),
+        "model_report": (
+            "the model IDs and CLI version that this session's own transcript records, as printed by "
+            """`grep -ohE '"model": ?"claude[^"]*"|"version": ?"[0-9][^"]*"' """
+            """~/.claude/projects/*/"$CLAUDE_CODE_SESSION_ID".jsonl | sort | uniq -c` """
+            '(or, if it prints no model, the exact model ID you were told you are, marked "self-reported")'
+        ),
+    },
+    "codex": {
+        "make": "BENCHBOX_HEAVY_MIN_FREE_DISK_GIB=5 make",
+        "gateway": (
+            "This environment has no gateway credentials, so expect the gateway to be unavailable and continue "
+            "without it: make pr-open then records the local review as unavailable and the hosted review decides. "
+            "Do not try to obtain or configure gateway credentials."
+        ),
+        "model_report": 'the exact model ID you were told you are (marked "self-reported")',
+    },
+}
 FINDING_HEADER = re.compile(
     r"^  \[(?P<severity>Critical|High|Medium|Low|Info)\] "
     r"(?:(?P<id>[^\s:]+) )?(?P<file>\S+):(?P<line>[0-9]+) (?P<title>\S.*)$",
@@ -116,8 +143,10 @@ def check_publishable(branch: str, porcelain: str) -> None:
         )
 
 
-def render_prompt(repo: str, branch: str, sha: str) -> str:
-    return Template(PROMPT.read_text(encoding="utf-8")).substitute(repo=repo, branch=branch, sha=sha)
+def render_prompt(repo: str, branch: str, sha: str, provider: str = "claude") -> str:
+    return Template(PROMPT.read_text(encoding="utf-8")).substitute(
+        PROMPT_PARTS[provider], repo=repo, branch=branch, sha=sha
+    )
 
 
 def session_id(output: str) -> str | None:
@@ -207,6 +236,48 @@ def cloud_command(prompt: str, model: str = "", effort: str = "") -> list[str]:
     if effort:
         command += ["--effort", effort]
     return command
+
+
+def codex_command(prompt: str, model: str = "") -> list[str]:
+    return ["codex", "exec", "--cloud", "--json", *(["--model", model] if model else []), prompt]
+
+
+def run_codex(command: Sequence[str], sha: str) -> None:
+    if shutil.which("codex") is None:
+        raise HandoffError("the codex CLI is not on PATH")
+    thread = ""
+    completed = False
+    with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as errors:
+        with subprocess.Popen(
+            list(command), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, encoding="utf-8"
+        ) as proc:
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                kind = event.get("type") if isinstance(event, dict) else None
+                if kind == "thread.started":
+                    thread = str(event.get("thread_id") or "")
+                    print(f"cloud-handoff: Codex session {thread}; keep this command running until it ends", flush=True)
+                    print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}", flush=True)
+                    try:
+                        push_report(sha, f"pending: cloud session started\n\nSession: Codex {thread}")
+                    except HandoffError as exc:
+                        print(f"cloud-handoff: warning: pending report not pushed: {exc}", file=sys.stderr, flush=True)
+                elif kind == "turn.completed":
+                    completed = True
+        errors.seek(0)
+        detail = _redacted((errors.read().strip().splitlines() or ["no error text"])[-1], NOTE_LIMIT)
+    if not proc.returncode and completed:
+        return
+    if not thread:
+        raise HandoffError(f"Codex started no session (exit {proc.returncode}): {detail}")
+    raise HandoffError(
+        f"Codex session {thread} ended without completing (exit {proc.returncode}): {detail}. It may still have "
+        f"reported: run make cloud-handoff ACTION=wait SHA={sha} before starting another one."
+    )
 
 
 def create_session(command: Sequence[str], cwd: Path, timeout: float = CREATE_TIMEOUT_SECONDS) -> str:
@@ -353,13 +424,15 @@ def refuse_fork_branch(repo: str, branch: str, sha: str) -> None:
     )
 
 
-def start(dry_run: bool, model: str = "", effort: str = "") -> int:
+def start(dry_run: bool, model: str = "", effort: str = "", provider: str = "claude") -> int:
+    if provider == "codex" and effort:
+        raise HandoffError("codex exec --cloud accepts no effort setting; omit EFFORT")
     branch = _run(["git", "branch", "--show-current"])
     check_publishable(branch, _run(["git", "status", "--porcelain"]))
     repo = repository_slug(_run(["git", "remote", "get-url", "origin"]))
     sha = _run(["git", "rev-parse", "HEAD"])
     refuse_fork_branch(repo, branch, sha)
-    prompt = render_prompt(repo, branch, sha)
+    prompt = render_prompt(repo, branch, sha, provider)
     if dry_run:
         print(prompt)
         return 0
@@ -373,7 +446,10 @@ def start(dry_run: bool, model: str = "", effort: str = "") -> int:
     remote = _run(["git", "ls-remote", "origin", f"refs/heads/{branch}"]).split()
     if not remote or remote[0] != sha:
         raise HandoffError(f"origin/{branch} is not at {sha[:12]} after the push")
-    print(f"cloud-handoff: pushed {branch} at {sha}")
+    print(f"cloud-handoff: pushed {branch} at {sha}", flush=True)
+    if provider == "codex":
+        run_codex(codex_command(prompt, model), sha)
+        return 0
     clone = prepare_clone(repo, branch, sha, Path(os.environ.get(CLONE_ROOT_ENV) or DEFAULT_CLONE_ROOT))
     session = create_session(cloud_command(prompt, model, effort), clone)
     url = f"https://claude.ai/code/{session}"
@@ -506,11 +582,12 @@ def _poll_report(sha: str, deadline: float) -> tuple[str, str] | None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Hand a committed branch to a Claude cloud session for preflight and pr-open."
+        description="Hand a committed branch to a cloud session for preflight and pr-open."
     )
     commands = parser.add_subparsers(dest="command", required=True)
     start_parser = commands.add_parser("start")
     start_parser.add_argument("--dry-run", action="store_true")
+    start_parser.add_argument("--provider", choices=tuple(PROMPT_PARTS), default="claude")
     start_parser.add_argument("--model", default="")
     start_parser.add_argument("--effort", choices=EFFORTS, default=None)
     wait_parser = commands.add_parser("wait")
@@ -529,7 +606,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("\n".join(review_finding_lines(output)))
             return 0
         if args.command == "start":
-            return start(args.dry_run, args.model, args.effort or "")
+            return start(args.dry_run, args.model, args.effort or "", args.provider)
         return wait(args.sha, args.timeout_minutes, args.interval_seconds)
     except HandoffError as exc:
         print(f"cloud-handoff: {exc}", file=sys.stderr)

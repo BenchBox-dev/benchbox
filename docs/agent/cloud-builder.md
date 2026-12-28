@@ -173,9 +173,9 @@ that the proxy port answers rather than trusting the marker, and run
 `make cloud-gateway` when it does not. `make cloud-gateway ACTION=stop` stops
 the daemon and `ACTION=status` prints the recorded state.
 
-Codex Cloud is not yet enabled for the gateway: the same variables are set on
-its environments, but the path has not been tested there and the owner has
-deferred it. Only Claude Code on the web is verified.
+Codex Cloud is not yet enabled for the gateway, so its sessions run no local
+review: `make pr-open` records it as unavailable and the hosted review decides.
+Only Claude Code on the web is verified.
 
 ## Batch work
 
@@ -236,6 +236,23 @@ time, or a full model ID such as `claude-sonnet-5-6`, which does not. The
 aliases `sonnet` and `opus` mean the 5.6 models from Claude Code 2.1.354, and
 the 5.5 models in the versions just before it. Keep the local CLI current, and
 check the model in the final report.
+
+`PROVIDER=codex` hands the branch to Codex Cloud instead, with the same report
+branch, `wait` command and checks:
+
+```bash
+make cloud-handoff PROVIDER=codex
+```
+
+- The ChatGPT Codex Connector GitHub App must be installed on the organization
+  with access to the repository. Without it a session can still read this
+  public repository, but every push gets HTTP 403.
+- The command stays attached until the session ends, so run it in the
+  background and leave it running. Stopping it can stop the session.
+- `MODEL=` takes a Codex model ID. `EFFORT=` is refused, because
+  `codex exec --cloud` accepts no effort setting.
+- Codex machines have a 32 GB disk, so the prompt lowers the free-disk floor to
+  5 GiB, the value hosted CI uses. The lock, admission and watchdog stay on.
 
 If a report already exists for this commit, a new handoff refuses to start.
 Run the printed `ACTION=wait` command to follow the existing session or
