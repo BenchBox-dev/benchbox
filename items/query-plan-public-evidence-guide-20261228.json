@@ -9,7 +9,7 @@
     "Correct Fabric SHOWPLAN_TEXT and avoid implying general live Redshift, MotherDuck or other derivative validation. Preserve version-specific behavior. Verify examples, rendered page, links and project docs gates."
   ],
   "blocked_reason": "Owner authorized a site PR, not deployment. Await normal site review and merge of BenchBox-dev/benchbox-site#562.",
-  "context": "Site #562 opened against next at 4700b2f2e05783724700d1408db25a9f6d8813bb. Guide and CLI docs separate live, recorded, constructed, derivative and unsupported evidence. Corrected Fabric SHOWPLAN_TEXT, Redshift/MotherDuck and analyze semantics. Source pinned 7008ec8521, live plan job at 8ad17e63b9. Site lint:docs, docs:check, linked paths, lint:guard, build and check:llms passed. Rendered browser verification including 390px without overflow. PR checks clean and ready for review. No blog edit, deploy or engine run. Await owner merge; v0.6.0 Fabric also uses SHOWPLAN_TEXT, so ensure released docs pick up the correction via the normal promotion path.",
+  "context": "Site #562 opened against next at 4700b2f2e05783724700d1408db25a9f6d8813bb. Guide and CLI docs separate live, recorded, constructed, derivative and unsupported evidence. Corrected Fabric SHOWPLAN_TEXT, Redshift/MotherDuck and analyze semantics. Source pinned 7008ec8521, live plan job at 8ad17e63b9. Site lint:docs, docs:check, linked paths, lint:guard, build and check:llms passed. Rendered browser verification including 390px without overflow. PR checks clean and ready for review. No blog edit, deploy or engine run. Await owner merge; v0.6.0 Fabric also uses SHOWPLAN_TEXT, so ensure released docs pick up the correction via the normal promotion path.\n\nSite #562 at 4700b2f2e0 has 11 successful checks. The table is pinned to the tested source revision. For the next evidence refresh distinguish later local PySpark 4.2.0 in both modes, DuckLake local, and recorded LakeSail SQL from all-engine coverage. #5520 refuses clipped Spark metadata and bare ClickHouse plan comparisons. No deployment authorized.",
   "decisions": [
     {
       "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
@@ -57,6 +57,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9c164eaf1d0d48c2bbad6ca80deca965",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T17:07:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5b159209972a490f95a90f2fdd9a2d0b",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
