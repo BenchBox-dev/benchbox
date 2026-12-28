@@ -50276,7 +50276,7 @@
         "native-part-cli-formats-20261228"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Support independent TPC-DI source-file assignments in the Rust generator"
     },
     "native-part-zstd-20261228": {

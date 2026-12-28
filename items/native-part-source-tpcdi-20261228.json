@@ -3,6 +3,8 @@
     "Unordered worker output is identical to coordinated generation by relative source member, bytes, digests, inventory and provenance. Preserve historical and both incremental batches, deterministic seed, and unchanged source reuse. Full ETL and audit parity must pass in native-part-source-integration-20261228 before enabling the feature in BenchBox.",
     "Exercise non-owner and invalid selections and a retry. Prove no foreign source files are written, missing or conflicting members cannot form a complete set, and default API compatibility remains. Record the exact usable build for integration."
   ],
+  "blocked_reason": "For TPC-DI, use the existing generator chunk ranges for large producers and assemble their fragments in order, or assign each producer and its output files to one worker to avoid the extra disk pass? Both preserve ordinary output and audit parity.",
+  "context": "Owner question: For TPC-DI, use the existing generator chunk ranges for large producers and assemble their fragments in order, or assign each producer and its output files to one worker to avoid the extra disk pass? Both preserve ordinary output and audit parity.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -52,6 +54,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "cd550dab7fce4676b74a2debc464742b",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T13:00:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e363d640ecf14d758247c29d64bf77d3",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
