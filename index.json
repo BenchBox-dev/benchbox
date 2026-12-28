@@ -53429,7 +53429,9 @@
         "plan-nested-and-cloud-fields-20261228",
         "plan-shared-parser-engine-identity-20261228",
         "plan-capture-failure-accounting-20261228",
-        "plan-legacy-polars-public-export-20261228"
+        "plan-legacy-polars-public-export-20261228",
+        "query-plan-public-evidence-guide-20261228",
+        "recorded-spark-clickhouse-plan-semantics-20261228"
       ],
       "priority": "high",
       "status": "open",
