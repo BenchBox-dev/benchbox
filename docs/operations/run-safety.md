@@ -133,6 +133,23 @@ QuestDB applies the same rule to its one database before it drops or creates a t
 version is still reused; reloading it needs `--force datagen` once, which replaces only this benchmark's tables. While
 the database also holds other tables it is not marked, so each reload there needs `--force datagen`.
 
+## Changing the file layout needs an explicit reload
+
+**Warning:** regenerating files does not reload a database. If the files to load differ in number, compression, sorting,
+partitioning or table format from those a database was loaded with, the run stops before any query runs and leaves the
+database unchanged. The number of files also depends on generation parallelism. The run stops again on every retry, even
+though the new files already exist. To load the new files, add `--platform-option force_recreate=true`, which keeps the
+generated files and applies the same checks as a forced run above. `--force datagen` also reloads, after generating the
+files again. A run with the same files reuses the database.
+
+A run that only executes queries, with no `--file-layout`, sorting or `--table-format`, uses the database as it is.
+BenchBox records the loaded layout in the `benchbox_tuning_metadata` table of the target. External tables read their
+source directly and do not require a database reload for layout changes. A database without that record,
+such as one an earlier version loaded, is reused only by a run that names no layout; otherwise it needs one explicit
+reload. Athena, DataFusion, Polars, InfluxDB and QuestDB cannot store the record. On those platforms, BenchBox refuses
+reuse when you specify a layout and cannot detect a layout change you do not specify. For databases that BenchBox does
+not drop, including managed ones, follow the error message to remove or reset the database yourself.
+
 ## Generation time estimate
 
 Before TPC-H or TPC-DS data generation, and before TPC-H or TPC-DS query generation, BenchBox prints a rough estimate
