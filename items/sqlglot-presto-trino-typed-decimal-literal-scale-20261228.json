@@ -4,7 +4,7 @@
     "Inventory canonical queries and recorded translations. Require owner review for changes to shipped SQL or digests. Preserve SQLGlot isolation, no platform-specific SQL text workaround, no changing unrelated dialects or skip policies. If this needs an upstream change, use the fork contribution rules.",
     "Pass typed-value roundtrip and engine tests, targeted BenchBox money validation, and the production SQL and TPC-DI digest comparisons. Provide explicit evidence if a live workload or validation is affected, and stop for an adoption decision."
   ],
-  "context": "First observed on a synthetic literal-only check of #303. .9 and candidate .10 render the same scale-less casts. No canonical DECIMAL string-literal usage or corresponding scale-less fractional string casts were found in the local 3,274-case comparison. This is separate from ClickHouse fractional multiplication and from preservation of row counts for already typed columns.",
+  "context": "First observed on a synthetic literal-only check of #303. .9 and candidate .10 render the same scale-less casts. No canonical DECIMAL string-literal usage or corresponding scale-less fractional string casts were found in the local 3,274-case comparison. This is separate from ClickHouse fractional multiplication and from preservation of row counts for already typed columns.\n\nConfirmed on isolated Presto 0.297-6c8e90a and Trino 484: source DECIMAL string literals produce two rows in GROUP BY, DISTINCT and UNION; their normalized SQL returns one. SUM of 90071992547409.91 and 0.02 is 90071992547409.93 versus 90071992547410.00. Explicit DECIMAL(18,2) controls pass for all five cases on both services, including timestamp grouping.",
   "description": "In Presto 0.297, SELECT a FROM (VALUES (DECIMAL '1.1'), (DECIMAL '1.2'), (DECIMAL '1.1')) AS s(a) GROUP BY 1 produces two groups. SQLGlot renders CAST('1.1' AS DECIMAL) without scale, making only one. Both .9 and .10 render the literals this way even without the insert rule. Test the upstream behavior and fix at the correct parser/generator boundary. Do not change the default type of ordinary CAST AS DECIMAL, rewrite money as float, use text replacement, touch an owner hold, or silently change production outputs. No authority to publish another release.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-sqlglot/pull/295",
@@ -17,6 +17,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "15ab9bcfb7984c5cb05ea04c5e0317d2",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-28T02:08:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b599506af506427e83c7c1356fe5e76b",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
