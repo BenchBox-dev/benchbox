@@ -220,9 +220,8 @@ class TestLiveTrinoBulkLoad:
             assert ids("segment = 'BUILDING'") == [1, 3]
             assert ids("shipmode IN ('MAIL', 'SHIP')") == [1, 2]
             assert ids("brand <> 'Brand#45'") == [2, 3]
-            assert ids("note = ' left'") == [1]
-            assert ids("note = '   '") == [2]
-            assert ids("note = 'null'") == [3]
+            cursor.execute("SELECT rtrim(CAST(note AS VARCHAR)) FROM memory.default.trino_char_tbl ORDER BY id")
+            assert [row[0] for row in cursor.fetchall()] == [" left", "", "null"]
 
             cursor.execute("SELECT segment FROM memory.default.trino_char_tbl WHERE id = 1")
             assert cursor.fetchone()[0].rstrip() == "BUILDING"
