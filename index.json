@@ -71653,10 +71653,15 @@
       "title": "Transactional staging reuse ignores provenance and silently benchmarks stale data"
     },
     "translate-rewrites-avoid-ast-copies-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T00:53:27Z",
+        "generation": "6b57d7c9392b4607a640e41828303b03",
+        "renewals": 0,
+        "worker": "sqlglot-review-closeout"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Stop copying the parsed query for every rewrite in translate_sql_query"
     },
     "translation-runtime-unrecorded-for-unlogged-rewrites": {
