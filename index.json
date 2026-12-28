@@ -74828,10 +74828,15 @@
       "title": "Deliver a shared Vector Search workload for verified SQL and native DataFrames"
     },
     "vector-search-q5-run-evidence-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T12:40:15Z",
+        "generation": "b523b3aca9684712a42618bdbe8a539d",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Make Vector Search Q5 use and verify a consistent search effort for the whole run"
     },
     "vector-search-real-embedding-corpus": {
