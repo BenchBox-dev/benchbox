@@ -10,7 +10,7 @@
     "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off. Close with a merged PR, required CI and hosted review."
   ],
-  "context": "Evidence: ~/Developer/benchmark_runs/vector-evidence/54537664f8-hnsw/runs/low-pg and low-duck (develop 54537664f8, 10,000 vectors, 2026-12-25). The setting was added by PR #5317.\nvector-search-adversarial-review-20261226 may propose changes to the same file. Check its result before starting.\n\n2026-12-27: the external review is finished (finding F9) and agrees with this item as written; there is nothing left to wait for. pgvector-inherited-ef-search-not-recorded-20261227 changes nearby code: an inherited value below 10 is covered there, not here.\n\n2026-12-28: Two lock-taking live-probe admission windows of 60 minutes each ended with error 76 before any engine action. At the second refusal, free space was 44.41 GiB vs 50 required; memory pressure was 2 vs 1. Cached local pgvector 0.8.7-pg16 image available. No proof of inheritance or search floor from these attempts; rerun on a qualified host. Do not lower admission limits.",
+  "context": "Evidence: ~/Developer/benchmark_runs/vector-evidence/54537664f8-hnsw/runs/low-pg and low-duck (develop 54537664f8, 10,000 vectors, 2026-12-25). The setting was added by PR #5317.\nvector-search-adversarial-review-20261226 may propose changes to the same file. Check its result before starting.\n\n2026-12-27: the external review is finished (finding F9) and agrees with this item as written; there is nothing left to wait for. pgvector-inherited-ef-search-not-recorded-20261227 changes nearby code: an inherited value below 10 is covered there, not here.\n\n2026-12-28: Two lock-taking live-probe admission windows of 60 minutes each ended with error 76 before any engine action. At the second refusal, free space was 44.41 GiB vs 50 required; memory pressure was 2 vs 1. Cached local pgvector 0.8.7-pg16 image available. No proof of inheritance or search floor from these attempts; rerun on a qualified host. Do not lower admission limits.\n\n2026-12-28: PostgreSQL 16.16, pgvector 0.8.7, datagen 0.4.11 SF 0.01 seed 123 width 128. Verified HNSW plan on each probe for 9/10/11 against one graph. All 100 probes gave 9 neighbors at 9; all 100 gave 10 at both 10 and 11. PostgreSQL-only minimum 10 confirmed. No change to DuckDB, historical failed bundles or K.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -61,6 +61,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9e33bc9c171842f6bbaec7c0449aee1d",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T12:04:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "44dba3815a62474797b27633314dce2f",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
