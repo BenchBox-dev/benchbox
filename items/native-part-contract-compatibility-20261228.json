@@ -7,6 +7,7 @@
     "A verified set from before this change still loads and re-verifies unchanged after a proven compatible patch; existing worker stamps stay intact.",
     "Mixed worker stamps, an unsupported release, changed cases or ranges, edited paths or tables, and missing receipts fail closed. A normal load does not reread full file contents."
   ],
+  "closing_note": "Merged #5498 to develop at cb1679e5672010f4da1e80ee58ad3b997f7d390e. Compatible writer re-verification preserves stamps and manifest bytes; strict mismatches still fail. 189 focused tests and the hosted review, required CI and duration gates passed.",
   "context": "Checking the registry output evidence and stored identity on the #5481 base. The current equality compares the installed writer string even if benchmark, version line, scale evidence, options, boundaries and all contract cases match. Plan to change verification only; loading and cross-version repair remain strict.\n\nb48ad83f4d: 189 focused part-set, transaction, CLI and contract cases passed; covered patch re-verification preserves the original manifest bytes and mtimes; different versions cannot repair, and changed or unverified contracts fail closed. Ruff, format and comment checks passed. PARQ retains landing pending CI and hosted review.",
   "decisions": [
     {
@@ -118,6 +119,15 @@
       "generation": "dd199b073942467d86955d7294d9647b",
       "op": "take",
       "op_id": "0976988fe34f40b1b6147c7035043b0f",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T05:16:19Z",
+      "client": "omp-coding-agent",
+      "generation": "dd199b073942467d86955d7294d9647b",
+      "op": "finish",
+      "op_id": "5534f100cd964bf3b303babf3fbdf42c",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
