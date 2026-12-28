@@ -58525,10 +58525,15 @@
       "title": "release-v2 probe runs the PR head's launch script under the merge ref's token, so a head older than its base's #4390 gets 403"
     },
     "reload-database-after-file-layout-change": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T13:49:39Z",
+        "generation": "fe019fd78b7e4004b597a19bd6429f1e",
+        "renewals": 0,
+        "worker": "parq-layout-reload-20261228"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Require explicit reload when a loaded database has a different file layout"
     },
     "relocate-cli-hook-registries": {
