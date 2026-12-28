@@ -1963,7 +1963,10 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
 
     platform = getattr(database_config, "type", None) or getattr(platform_adapter, "platform_name", None)
     refuse_unsupported_run(
-        benchmark_config.name, platform=platform, mode=getattr(database_config, "execution_mode", None)
+        benchmark_config.name,
+        platform=platform,
+        mode=getattr(database_config, "execution_mode", None),
+        table_mode=(benchmark_config.options or {}).get("table_mode"),
     )
     if benchmark_config.name == "tpcdi":
         from benchbox.core.tpcdi.sources.input_layout import refuse_unused_settings

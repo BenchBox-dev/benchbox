@@ -394,7 +394,9 @@ def _vector_search_refusal(s: types.SimpleNamespace, platform: str) -> str | Non
     from benchbox.core.run_service import RunRefusedError, require_vector_search_route
 
     try:
-        require_vector_search_route(platform, getattr(s, "resolved_mode", None))
+        require_vector_search_route(
+            platform, getattr(s, "resolved_mode", None), table_mode=getattr(s, "table_mode", None)
+        )
     except RunRefusedError as exc:
         return str(exc)
     return None
