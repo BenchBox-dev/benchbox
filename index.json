@@ -70322,7 +70322,9 @@
     },
     "tpcdi-review-b-evidence-20261226": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "tpcdi-datafusion-audit-proof-20261228"
+      ],
       "priority": "high",
       "status": "blocked",
       "title": "TPC-DI: timing breakdowns, truthful audit proofs and one shared publication contract test"
