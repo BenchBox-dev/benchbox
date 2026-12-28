@@ -70,6 +70,7 @@ from .base.data_loading import (
     NO_BENCHMARK,
     DataSource,
     FileFormatRegistry,
+    normalize_table_paths,
     resolve_adapter_data_source,
     resolve_csv_dialect,
     run_staged_table_loads,
@@ -1657,8 +1658,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         directories: dict[str, Path] = {}
         for name, paths in tables.items():
             table = name.lower()
-            valid = self._filter_valid_files(paths)
-            formats[table], files[table], directory = table_source_files(table, valid)
+            formats[table], files[table], directory = table_source_files(table, normalize_table_paths(paths))
             if directory is not None:
                 directories[table] = directory
             elif not files[table]:

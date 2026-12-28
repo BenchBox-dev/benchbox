@@ -722,8 +722,8 @@ class ResultCaptureMixin:
         if self.analyze_plans and not getattr(self, "_analyze_plans_notice_printed", False):
             self._analyze_plans_notice_printed = True
             quiet_console.print(
-                "[bold yellow]Notice:[/bold yellow] plan capture re-executes each query "
-                "(analyze_plans=True); timings are not comparable to non-capture runs."
+                "[bold yellow]Notice:[/bold yellow] EXPLAIN ANALYZE can re-execute read queries "
+                "on supported platforms; timings may not be comparable to non-capture runs."
             )
 
         start_time = time.perf_counter()
