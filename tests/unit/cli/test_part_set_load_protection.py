@@ -150,6 +150,30 @@ def test_native_parts_match_local_files_and_load(tmp_path: Path, suite: str) -> 
     assert _snapshot(directory) == before
 
 
+@pytest.mark.parametrize("mode", ["native", "external"])
+def test_verified_empty_ranges_load_but_must_still_exist(tmp_path: Path, mode: str) -> None:
+    import duckdb
+
+    suite = "joinorder_synthetic"
+    directory = tmp_path / "data" / f"{suite}_sf001"
+    generate_part_slice(suite, 0.01, directory, parse_part_spec("1-8/8"))
+    verify_part_set(directory)
+    entries = get_table_files(_manifest(directory), "company_type")
+    empty = next(directory / entry["path"] for entry in entries if entry["row_count"] == 0)
+    assert empty.stat().st_size == 0
+
+    result = _run(directory, suite, "--table-mode", mode)
+    assert result.exit_code == 0, result.output
+    (database,) = (directory / "databases").rglob("*.duckdb")
+    with duckdb.connect(str(database), read_only=True) as db:
+        assert db.execute("SELECT count(*), count(DISTINCT id) FROM company_type").fetchone() == (4, 4)
+
+    empty.unlink()
+    result = _run(directory, suite, "--table-mode", mode)
+    assert result.exit_code != 0
+    assert empty.name in _flat(result)
+
+
 def _load_and_query(directory: Path, suite: str, rows: dict[str, int]) -> dict[str, tuple]:
     import duckdb
 
