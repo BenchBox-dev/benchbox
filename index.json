@@ -58559,7 +58559,11 @@
       },
       "needs": [
         "adopt-benchbox-datagen-0-4-12-20261228",
-        "manifest-and-file-ownership-evidence-20261228"
+        "manifest-and-file-ownership-evidence-20261228",
+        "direct-load-calls-replace-user-tables-20261226",
+        "exact-money-everywhere-20261227",
+        "platform-format-profiles-and-slow-test-ci-20261226",
+        "release-canary-spark-jdk-20261227"
       ],
       "priority": "high",
       "status": "active",
