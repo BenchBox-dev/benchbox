@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Reconcile the public reference against the platform/mode inventory, parser matrix, primary adapter code and source provenance. State the evidence level for each route or explicit group, including supported-but-unverified derivatives and unsupported modes.",
+    "Correct Fabric SHOWPLAN_TEXT and avoid implying general live Redshift, MotherDuck or other derivative validation. Preserve version-specific behavior. Verify examples, rendered page, links and project docs gates.",
+    "Record site PR, review and merge. Avoid private paths, credentials, unpublished claims and manual deployment. If upstream behavior changes, update the evidence before claiming verification."
+  ],
+  "description": "The site reference can confuse parser reuse with verified engine behavior and names the wrong Fabric acquisition command. Use a separate BenchBox-dev/benchbox-site PR. Do not edit the historical blog post or deploy manually.",
+  "links": [
+    "plan-fields-missing-for-unpublished-engines-20261224",
+    "recorded-spark-clickhouse-plan-semantics-20261228"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T13:25:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ae9c0486c13641bcb59bab43b71bb8ff",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    }
+  ]
+}

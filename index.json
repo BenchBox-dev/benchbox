@@ -57139,6 +57139,13 @@
       "status": "done",
       "title": "Query Plan Platform Adapter Integration"
     },
+    "query-plan-public-evidence-guide-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Distinguish evidence and supported query-plan behavior in the public reference"
+    },
     "query-plan-sqlite-branching-fidelity": {
       "claim": null,
       "needs": [],
