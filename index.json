@@ -38956,17 +38956,12 @@
       "title": "Delete query plan code that nothing uses"
     },
     "delimited-first-line-and-char-values-20261226": {
-      "claim": {
-        "expires_at": "2026-12-29T05:10:18Z",
-        "generation": "983624ff123749939dd8ba6c64b135ac",
-        "renewals": 0,
-        "worker": "parq-five-part-delivery"
-      },
+      "claim": null,
       "needs": [
         "delimited-row-loads-trim-values-20261226"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "open",
       "title": "Load CHAR values on Trino and Presto without trimming them"
     },
     "delimited-row-loads-trim-values-20261226": {
