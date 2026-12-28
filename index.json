@@ -44244,9 +44244,9 @@
     },
     "file-safety-plain-writes-20261227": {
       "claim": {
-        "expires_at": "2026-12-28T16:38:01Z",
-        "generation": "5124dd4c7a53434987eb32c433a26f1e",
-        "renewals": 0,
+        "expires_at": "2026-12-29T01:19:25Z",
+        "generation": "ada6c02c94d346dd8381a2935f18f52a",
+        "renewals": 1,
         "worker": "native-datagen-files"
       },
       "needs": [],
