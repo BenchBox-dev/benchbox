@@ -48290,10 +48290,15 @@
       "title": "Managed Spark adapter follow-up items"
     },
     "managed-spark-load-reports-zero-rows-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T04:23:06Z",
+        "generation": "1976b681de0f49b8afc3717b40494396",
+        "renewals": 0,
+        "worker": "parq-five-part-delivery"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Count rows after a native managed Spark load so correct loads stop failing"
     },
     "managed-spark-table-format-over-parquet": {
