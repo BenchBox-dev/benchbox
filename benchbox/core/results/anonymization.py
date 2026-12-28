@@ -25,6 +25,7 @@ from benchbox.core.results import platform_options as _platform_options
 from benchbox.core.results.corpus_rule import load_data
 from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLES
 from benchbox.validation.bundle import (
+    BEARER_TOKEN_RE,
     PRIVATE_LOCAL_PATH_RE,
     PUBLIC_PLAN_ERROR,
     REDACTED_PLACEHOLDER,
@@ -116,6 +117,7 @@ _MESSAGE_SECRET_ASSIGNMENT_RE = re.compile(
     r"\b([a-z0-9][a-z0-9_.-]*)=[^&\s,;)]*",
     flags=re.IGNORECASE,
 )
+RAW_PLAN_WITHHELD_REASON = "raw_plan_withheld"
 
 _COMPACT_KEY_STRIP_RE = re.compile(r"[^a-z0-9]+")
 
@@ -839,7 +841,8 @@ class AnonymizationManager:
         return any(is_secret_option_key(match.group(1)) for match in _MESSAGE_SECRET_ASSIGNMENT_RE.finditer(value))
 
     def _sanitize_public_message(self, value: str) -> str:
-        cleaned = self.remove_pii(value)
+        cleaned = BEARER_TOKEN_RE.sub(lambda match: f"{match.group(1)} {PUBLIC_REDACTED_VALUE}", value)
+        cleaned = self.remove_pii(cleaned)
         cleaned = _MESSAGE_SECRET_ASSIGNMENT_RE.sub(
             lambda match: (
                 f"{match.group(1)}={PUBLIC_REDACTED_VALUE}" if is_secret_option_key(match.group(1)) else match.group(0)
@@ -988,6 +991,63 @@ def anonymize_plans_payload(plans_payload: dict[str, Any], roots: Iterable[str |
     return sanitized
 
 
+def is_unstructured_plan(entry: dict[str, Any]) -> bool:
+    plan = entry.get("plan")
+    return entry.get("plan_format") == "text" or not isinstance(plan, dict) or not plan.get("logical_root")
+
+
+def public_plans_payload(plans_payload: dict[str, Any], roots: Iterable[str | Path] = ()) -> dict[str, Any]:
+    sanitized = anonymize_plans_payload(plans_payload, roots)
+    _withhold_raw_text_plans(sanitized)
+    return sanitized
+
+
+def _withhold_raw_text_plans(payload: dict[str, Any]) -> None:
+    queries = payload.get("queries")
+    if not isinstance(queries, dict):
+        return
+    withheld = {}
+    for key, entry in queries.items():
+        if not isinstance(entry, dict):
+            continue
+        if is_unstructured_plan(entry):
+            withheld[key] = entry
+            continue
+        for container in (entry, entry["plan"]):
+            container.pop("plan_text", None)
+            container.pop("plan_data", None)
+    if not withheld:
+        return
+    errors = payload.get("errors") or []
+    if isinstance(errors, dict):
+        errors = [{"query_id": qid, "error": PUBLIC_PLAN_ERROR} for qid in errors]
+    elif not isinstance(errors, list):
+        errors = [PUBLIC_PLAN_ERROR]
+    failed = {error.get("query_id") for error in errors if isinstance(error, dict)}
+    newly_failed: set[str] = set()
+    for key, entry in withheld.items():
+        del queries[key]
+        base, separator, segment = key.rpartition("#")
+        query_id = base if separator else key
+        _, _, phase_run = segment.partition(":") if separator else ("", "", "")
+        phase, _, run = phase_run.partition(":")
+        if query_id not in failed:
+            newly_failed.add(query_id)
+        errors.append(
+            {
+                "query_id": query_id,
+                "error": PUBLIC_PLAN_ERROR,
+                "reason": RAW_PLAN_WITHHELD_REASON,
+                **({"stream_id": entry["stream"]} if "stream" in entry else {}),
+                **({"iteration": entry["iteration"]} if "iteration" in entry else {}),
+                **({"test_type": phase, "run": 2 if run == "2" else 1} if phase else {}),
+            }
+        )
+    payload["errors"] = errors
+    payload["plans_captured"] = len({key.rpartition("#")[0] if "#" in key else key for key in queries})
+    payload["capture_failures"] = (payload.get("capture_failures") or 0) + len(newly_failed)
+
+
 __all__ = [
     "PRIVATE_LOCAL_PATH_RE",
     "PUBLIC_PSEUDONYM_SALT_ENV",
@@ -1001,6 +1061,7 @@ __all__ = [
     "ensure_public_pseudonym_salt",
     "find_public_path_leaks",
     "local_path_detector",
+    "public_plans_payload",
     "public_pseudonym_salt_path",
     "require_public_pseudonym_salt",
     "resolve_public_pseudonym_salt",
