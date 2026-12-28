@@ -2953,7 +2953,10 @@ class TestSubmissionDeterministicGates:
     def test_tpchavoc_mirror_skip_snapshot_matches_runtime_policy(self):
         from benchbox.core.tpchavoc.benchmark import TPCHavocBenchmark
         from benchbox.core.tpchavoc.variant_sets import VARIANT_REGISTRY
-        from benchbox.sql_compat.rules.execution_filter.clickhouse_tpchavoc import CLICKHOUSE_TPCHAVOC_SKIPS
+        from benchbox.sql_compat.rules.execution_filter.clickhouse_tpchavoc import (
+            CLICKHOUSE_SERVER_TPCHAVOC_SKIPS,
+            CLICKHOUSE_TPCHAVOC_SKIPS,
+        )
         from benchbox.sql_compat.rules.execution_filter.cloud_tpchavoc import CLOUD_TPCHAVOC_SKIPS
         from benchbox.sql_compat.rules.execution_filter.datafusion_tpchavoc import DATAFUSION_TPCHAVOC_SKIPS
         from benchbox.sql_compat.rules.execution_filter.lakesail_tpchavoc import LAKESAIL_TPCHAVOC_SKIPS
@@ -2970,7 +2973,8 @@ class TestSubmissionDeterministicGates:
             f"{query}_v{variant}" for query, variants in VARIANT_REGISTRY.items() for variant in variants
         } == TPCHAVOC_CANONICAL_VARIANTS
         assert {
-            "clickhouse": frozenset(CLICKHOUSE_TPCHAVOC_SKIPS),
+            "clickhouse-local": frozenset(CLICKHOUSE_TPCHAVOC_SKIPS),
+            "clickhouse-server": frozenset(CLICKHOUSE_SERVER_TPCHAVOC_SKIPS),
             "datafusion": frozenset(DATAFUSION_TPCHAVOC_SKIPS),
             "lakesail": frozenset(LAKESAIL_TPCHAVOC_SKIPS),
             "postgres-extensions": frozenset(POSTGRES_TPCHAVOC_SKIPS),
@@ -2983,6 +2987,10 @@ class TestSubmissionDeterministicGates:
         for platform in (
             "DataFusion",
             "LakeSail",
+            "clickhouse",
+            "clickhouse-local",
+            "clickhouse-server",
+            "clickhouse-cloud",
             "ClickHouse (Local)",
             "ClickHouse Cloud",
             "PG-DuckDB",

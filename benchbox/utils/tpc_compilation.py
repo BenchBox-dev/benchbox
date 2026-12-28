@@ -71,12 +71,14 @@ def _discover_tpc_paths() -> dict[str, Optional[Path]]:
     if precompiled_base is None:
         logger.debug("Pre-compiled binaries directory not found")
 
-    _discovered_paths = {
+    discovered = {
         "tpc_h_source": tpc_h_source,
         "tpc_ds_source": tpc_ds_source,
         "precompiled_base": precompiled_base,
     }
-    return _discovered_paths
+    if precompiled_base is not None:
+        _discovered_paths = discovered
+    return discovered
 
 
 def get_tpc_templates_dir(benchmark: str) -> Path:
@@ -719,14 +721,17 @@ debug:
         return report
 
 
-_compiler_cache: dict[tuple[bool, bool], TPCCompiler] = {}
+_compiler_cache: dict[tuple[bool, bool, str, str], TPCCompiler] = {}
 
 
 def get_tpc_compiler(auto_compile: bool = True, verbose: bool = False) -> TPCCompiler:
-    cache_key = (auto_compile, verbose)
-    if cache_key not in _compiler_cache:
-        _compiler_cache[cache_key] = TPCCompiler(auto_compile=auto_compile, verbose=verbose)
-    return _compiler_cache[cache_key]
+    cache_key = (auto_compile, verbose, platform.system(), platform.machine())
+    if cache_key in _compiler_cache:
+        return _compiler_cache[cache_key]
+    compiler = TPCCompiler(auto_compile=auto_compile, verbose=verbose)
+    if compiler.precompiled_base is not None:
+        _compiler_cache[cache_key] = compiler
+    return compiler
 
 
 def get_precompiled_bundle_root(binary_name: str) -> Optional[Path]:

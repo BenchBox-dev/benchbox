@@ -127,14 +127,13 @@ def _two_mode_rule() -> dict:
     for section, key in (
         ("tpcdi_etl", "accepted_sql_sha256"),
         ("tpcdi_etl", "accepted_strategies"),
-        ("tpcdi_audit", "executed_sql_sha256_by_platform"),
-        ("tpcdi_audit", "accepted_modification_sequences"),
+        ("tpcdi_audit", "accepted_audit_receipts"),
         ("tpcdi_audit", "approved_modifications"),
     ):
         table = rule[section][key]
         table["datafusion:dataframe"] = copy.deepcopy(table["datafusion:sql"])
     rule["tpcdi_etl"]["accepted_sql_sha256"]["datafusion:dataframe"] = ["1" * 64]
-    rule["tpcdi_audit"]["executed_sql_sha256_by_platform"]["datafusion:dataframe"] = ["2" * 64]
+    rule["tpcdi_audit"]["accepted_audit_receipts"]["datafusion:dataframe"][-1]["sql_sha256"] = "2" * 64
     return rule
 
 

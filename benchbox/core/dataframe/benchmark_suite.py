@@ -22,6 +22,7 @@ from benchbox.core.dataframe.profiling import (
     plan_capture_support,
     redact_plan_local_paths,
 )
+from benchbox.utils.duckdb_paths import duckdb_path
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 if TYPE_CHECKING:
@@ -847,7 +848,7 @@ class SQLVsDataFrameBenchmark:
             if table_paths:
                 conn.execute(
                     f"CREATE TABLE {table} AS SELECT * FROM read_parquet(?, hive_partitioning=false)",
-                    [[str(path) for path in table_paths]],
+                    [[duckdb_path(path) for path in table_paths]],
                 )
         return conn
 

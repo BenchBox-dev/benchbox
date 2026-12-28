@@ -24,10 +24,21 @@ runs:
       with:
         distribution: temurin
         java-version: '21'
-    - name: Add the Delta Lake jar to PySpark
+    - name: Check the installed Spark, Scala and Delta versions
+      if: inputs.engine == 'pyspark'
+      id: delta
+      shell: bash
+      run: uv run --no-sync python "$GITHUB_ACTION_PATH/delta_jars.py" --key >> "$GITHUB_OUTPUT"
+    - name: Restore the pinned Delta Lake jars
+      if: inputs.engine == 'pyspark'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ runner.temp }}/delta-jars
+        key: ${{ steps.delta.outputs.key }}
+    - name: Fetch missing jars and verify every Delta Lake dependency
       if: inputs.engine == 'pyspark'
       shell: bash
-      run: echo "PYSPARK_SUBMIT_ARGS=--packages io.delta:delta-spark_4.2_2.13:4.5.0 pyspark-shell" >> "$GITHUB_ENV"
+      run: uv run --no-sync python "$GITHUB_ACTION_PATH/delta_jars.py" "$RUNNER_TEMP/delta-jars" >> "$GITHUB_ENV"
     - name: Install the Spark Connect client that matches the Velox server
       if: inputs.engine == 'velox'
       shell: bash

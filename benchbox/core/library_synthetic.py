@@ -170,7 +170,7 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
             )
         ):
             return None
-        paths: dict[str, Path | list[Path]] = self._native_table_paths_from_manifest(output_dir) or {
+        paths: dict[str, Path | list[Path]] = self._native_table_paths_from_manifest(output_dir, manifest) or {
             table: output_dir / self.get_compressed_filename(f"{table}.csv")
             for table in self.schemas
             if table in tables
