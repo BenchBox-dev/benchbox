@@ -5,6 +5,11 @@ import subprocess
 from datetime import datetime, timedelta
 from typing import Any
 
+if __name__ == "incident_response":
+    from scheduled_incident_report import OWNER
+else:
+    from scripts.scheduled_incident_report import OWNER
+
 REPOSITORY = "BenchBox-dev/BenchBox"
 GAP = "soundness-review-gap"
 Record = dict[str, Any]
@@ -44,7 +49,7 @@ def overdue(issue: Record, events: list[Record], now: datetime) -> bool:
     return now - start >= timedelta(hours=24) and not any(
         row["event"] == "commented"
         and row["user"]["type"] == "User"
-        and (row["user"]["login"] in owners or row["author_association"] in {"MEMBER", "OWNER", "COLLABORATOR"})
+        and (row["user"]["login"] in owners or row["user"]["login"] == OWNER)
         and datetime.fromisoformat(row["created_at"]) >= start
         for row in events
     )
@@ -54,5 +59,9 @@ def report_gaps(now: datetime) -> None:
     for issue in github(f"issues?state=open&labels={GAP}&per_page=100", pages=True):
         if "pull_request" not in issue:
             number = int(issue["number"])
-            late = overdue(issue, timeline(number), now)
-            print(f"::warning::Open soundness gap #{number}" + (" — first response overdue" if late else ""))
+            try:
+                late = overdue(issue, timeline(number), now)
+            except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+                print(f"::warning::Open soundness gap #{number} — first response unknown")
+            else:
+                print(f"::warning::Open soundness gap #{number}" + (" — first response overdue" if late else ""))

@@ -105,12 +105,6 @@ def test_recovery_requires_the_actual_successful_attempt(monkeypatch, change):
             "docker-integration-live",
         ),
         ("docker-integration", "docker-integration", "Scheduled Docker integration", "docker-integration"),
-        (
-            "tpcds-official-qualification",
-            "tpcds-official-qualification",
-            "TPC-DS official qualification report",
-            "tpcds-qualification",
-        ),
     ],
 )
 def test_companion_reports_verify_the_actual_workflow(monkeypatch, name, label, title, marker):
@@ -124,28 +118,48 @@ def test_companion_reports_verify_the_actual_workflow(monkeypatch, name, label, 
     assert ownership.recovery(issue, events) == URL
 
 
-def test_trunk_recovery_uses_the_attempts_tested_source_even_when_develop_moved(monkeypatch):
+@pytest.mark.parametrize(
+    ("name", "title", "marker"),
+    [
+        ("trunk-uat", "Scheduled Trunk UAT", "trunk-uat"),
+        ("tpcds-official-qualification", "TPC-DS official qualification report", "tpcds-qualification"),
+    ],
+)
+def test_manual_only_producers_never_auto_finish(monkeypatch, name, title, marker):
     issue, events, run = recovery_evidence()
-    issue["labels"] = [{"name": "incident:trunk-uat-red"}]
-    events[0]["body"] = f"Scheduled Trunk UAT passed at {SHA}: {URL}\n<!-- trunk-uat-recovery: {SHA} -->"
-    run.update(path=".github/workflows/trunk-uat.yml", head_sha="9" * 40)
-    name = "Report scheduled trunk UAT result | incidents action=run source="
-    report = {"name": name + SHA, "conclusion": "success"}
-    listing = {"total_count": 1, "jobs": [report]}
-    responses = {"actions/runs/121": run, "actions/runs/121/attempts/1/jobs?per_page=100": listing}
-    monkeypatch.setattr(ownership, "github", responses.__getitem__)
+    issue["labels"] = [{"name": f"incident:{name}-red"}]
+    events[0]["body"] = f"{title} passed at {SHA}: {URL}\n<!-- {marker}-recovery: {SHA} -->"
+    run["path"] = f".github/workflows/{name}.yml"
+    monkeypatch.setattr(ownership, "github", lambda path: run)
+    assert ownership.category(issue) == "scheduled"
+    assert ownership.recovery(issue, events) is None
+
+
+def test_canary_requires_matching_checked_revision_not_the_trigger_head(monkeypatch):
+    from scripts import release_canary_freshness as canary
+
+    issue, events, run = recovery_evidence()
+    issue["labels"] = [{"name": "incident:release-canary-red"}]
+    events[0]["body"] = f"Release canary is green again at `{SHA[:9]}`: {URL}\n\nClosing this incident."
+    run.update(id=121, path=".github/workflows/release-canary.yml", head_sha="9" * 40)
+    monkeypatch.setattr(ownership, "github", lambda path: run)
+    listing = [{"id": 44, "name": "release-canary-summary", "expired": False}]
+    payload = dict.fromkeys(canary.SUMMARY_RESULT_FIELDS, "success")
+    payload.update(commit_sha=SHA, checked_ref="develop", workflow="release-canary.yml", run_id="121")
+    monkeypatch.setattr(canary._reuse, "_artifact_listing", lambda repo, run_id: listing)
+    monkeypatch.setattr(
+        canary._reuse, "_download_artifact", lambda repo, key: {canary.SUMMARY_MEMBER: json.dumps(payload).encode()}
+    )
     assert ownership.recovery(issue, events) == URL
-    report["name"] = name + run["head_sha"]
+    payload["commit_sha"] = run["head_sha"]
     assert ownership.recovery(issue, events) is None
-    report["name"] = name.replace("action=run", "action=defer") + SHA
+    run["head_sha"] = payload["commit_sha"] = SHA
+    payload["run_id"] = "122"
     assert ownership.recovery(issue, events) is None
-    report.update(name=name + SHA, conclusion="skipped")
+    payload["run_id"] = "121"
+    listing.append(dict(listing[0], id=45))
     assert ownership.recovery(issue, events) is None
-    report["conclusion"] = "success"
-    listing["total_count"] = 2
-    with pytest.raises(RuntimeError, match="Incomplete"):
-        ownership.recovery(issue, events)
-    listing["jobs"].append(report)
+    listing.clear()
     assert ownership.recovery(issue, events) is None
 
 
@@ -202,8 +216,13 @@ class Store:
         self.writes.append(name)
         if name == "create_item":
             assert key not in self.tasks
-            self.tasks[key] = dict(args, status="open", ready=True)
+            sessions = {"total": 1, "last": {"actor": ownership.WORKER, "op": "create"}}
+            self.tasks[key] = dict(args, status="open", ready=True, sessions=sessions)
         if name == "take":
+            self.tasks[key]["sessions"] = {
+                "total": 2,
+                "last": {"actor": ownership.WORKER, "op": "take", "op_id": args["operation_id"]},
+            }
             return {"claim": {"generation": "generation"}}
         if name == "finish":
             self.tasks[key]["status"] = "done"
@@ -256,6 +275,46 @@ def test_manually_amended_scope_survives_proven_recovery(monkeypatch, change):
     asyncio.run(ownership.close_recovered(store, task, 7, True))
     assert store.writes == ["create_item"]
     assert task["status"] == "open"
+
+
+@pytest.mark.parametrize(
+    "sessions",
+    [
+        {},
+        {"total": 1, "last": {"actor": "manual", "op": "create"}},
+        {"total": 3, "last": {"actor": ownership.WORKER, "op": "create"}},
+    ],
+)
+def test_missing_foreign_or_modified_history_prevents_claim(monkeypatch, sessions):
+    store = Store()
+    asyncio.run(ownership.ensure_task(store, incident(), [], "scheduled", True))
+    task = store.tasks["github-incident-7"]
+    task["sessions"] = sessions
+    issue, events, run = recovery_evidence()
+    monkeypatch.setattr(ownership, "github", lambda path: issue if path.startswith("issues/") else run)
+    monkeypatch.setattr(ownership, "timeline", lambda number: events)
+    asyncio.run(ownership.close_recovered(store, task, 7, True))
+    assert store.writes == ["create_item"]
+
+
+def test_foreign_claim_history_is_released_without_completion(monkeypatch):
+    store = Store()
+    asyncio.run(ownership.ensure_task(store, incident(), [], "scheduled", True))
+    task = store.tasks["github-incident-7"]
+    issue, events, run = recovery_evidence()
+
+    def read_issue(path):
+        if not path.startswith("issues/"):
+            return run
+        if store.writes[-1] == "take":
+            task["sessions"]["last"]["op_id"] = "not-the-current-operation"
+        return issue
+
+    monkeypatch.setattr(ownership, "github", read_issue)
+    monkeypatch.setattr(ownership, "timeline", lambda number: events)
+    with pytest.raises(RuntimeError, match="changed during recovery"):
+        asyncio.run(ownership.close_recovered(store, task, 7, True))
+    assert store.writes == ["create_item", "take", "release"]
 
 
 def test_earlier_objection_keeps_a_reused_task_open_after_verified_recovery(monkeypatch):
@@ -350,6 +409,35 @@ def test_refuses_wrong_store_and_incomplete_tracker_inventory():
         asyncio.run(tracker.connect())
     with pytest.raises(RuntimeError, match="Incomplete"):
         asyncio.run(tracker.rows("incident"))
+
+
+@pytest.mark.parametrize("affiliation", ["MEMBER", "COLLABORATOR"])
+def test_only_assigned_or_designated_responders_count(affiliation):
+    comment = {
+        "event": "commented",
+        "created_at": OPENED,
+        "author_association": affiliation,
+        "user": {"type": "User", "login": "other"},
+    }
+    deadline = datetime.fromisoformat(OPENED) + timedelta(days=1)
+    assert response.overdue(incident(), [comment], deadline)
+    comment["user"]["login"] = "joeharris76"
+    assert not response.overdue(incident(), [comment], deadline)
+
+
+def test_unreadable_gap_does_not_hide_later_gaps(monkeypatch, capsys):
+    monkeypatch.setattr(response, "github", lambda *args, **kwargs: [incident(), dict(incident(), number=8)])
+
+    def timeline(number):
+        if number == 7:
+            raise OSError()
+        return []
+
+    monkeypatch.setattr(response, "timeline", timeline)
+    response.report_gaps(datetime.fromisoformat(CLOSED))
+    output = capsys.readouterr().out
+    assert "#7 — first response unknown" in output
+    assert "#8 — first response overdue" in output
 
 
 def test_overdue_gap_warns_without_overriding_release_blocker(monkeypatch, capsys):

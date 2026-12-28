@@ -12,11 +12,13 @@ from datetime import UTC, datetime
 from typing import Any
 
 from scripts.incident_response import GAP, REPOSITORY, Record, github, last_opening, overdue, timeline
-from scripts.scheduled_incident_report import LIVE_PLATFORM_REPORT, OWNER, REPORTS, _report_job, _source
+from scripts.release_canary_freshness import tested_commit
+from scripts.scheduled_incident_report import LIVE_PLATFORM_REPORT, MANUAL_RECOVERY, OWNER, REPORTS
 
 REMOTE = f"https://github.com/{REPOSITORY}.git"
 PREFIX = "github-incident-"
 BOT_ID = 41898282
+WORKER = "incident-ownership"
 REPORTS_ONLY = {"Soundness merge digest", "Green-but-unmerged PR sweep"}
 SCHEDULED_REPORTS = {f"incident:{workflow}-red": (workflow, *report) for workflow, report in REPORTS.items()}
 SCHEDULED_REPORTS["incident:docker-integration-live-red"] = ("docker-integration", *LIVE_PLATFORM_REPORT)
@@ -66,7 +68,7 @@ class Tracker:
             raise RuntimeError("Refusing an unexpected incident tracker")
 
     async def call(self, name: str, **args: Any) -> Record:
-        if name not in {"list_items", "show_item"}:
+        if name not in {"list_items", "show_item"} and "operation_id" not in args:
             args["operation_id"] = uuid.uuid4().hex
         result = await self.session.call_tool(name, args)
         payload = result.structuredContent
@@ -181,6 +183,8 @@ def recovery(issue: Record, events: list[Record]) -> str | None:
             workflow, prefix, title = "nightly-v2", "t3", f"Nightly T3 {label[3:]}"
         else:
             workflow, title, prefix = SCHEDULED_REPORTS[label]
+            if workflow in MANUAL_RECOVERY:
+                return None
         pattern = (
             rf"{re.escape(title)} passed at (?P<sha>[0-9a-f]{{40}}): (?P<url>\S+)\n<!-- {prefix}-recovery: (?P=sha) -->"
         )
@@ -204,21 +208,24 @@ def recovery(issue: Record, events: list[Record]) -> str | None:
         and last_opening(issue, events)["created_at"] <= run["created_at"] <= receipt["created_at"]
     ):
         return None
-    if workflow == "trunk-uat":
-        listing = github(f"actions/runs/{target[1]}/attempts/{attempt}/jobs?per_page=100")
-        if listing["total_count"] != len(listing["jobs"]):
-            raise RuntimeError("Incomplete Trunk UAT attempt inventory")
-        report = _report_job(workflow, listing["jobs"])
-        if report.get("conclusion") != "success" or " action=run " not in report["name"] or _source(report) != sha:
+    if workflow == "release-canary":
+        checked, problem = tested_commit(REPOSITORY, run, require_summary=True)
+        if problem or not sha or not checked.startswith(sha):
             return None
     elif sha is not None and not run["head_sha"].startswith(sha):
         return None
     return url
 
 
-def _untouched(task: Record, scope: Record) -> bool:
+def _untouched(task: Record, scope: Record, claim_id: str | None = None) -> bool:
+    history = task.get("sessions", {})
+    last = history.get("last", {})
     return (
-        all(task.get(field) == value for field, value in scope.items())
+        history.get("total") == (2 if claim_id else 1)
+        and last.get("actor") == WORKER
+        and last.get("op") == ("take" if claim_id else "create")
+        and (not claim_id or last.get("op_id") == claim_id)
+        and all(task.get(field) == value for field, value in scope.items())
         and not task.get("needs", {}).get("total")
         and not any(
             task.get(field)
@@ -254,14 +261,15 @@ async def close_recovered(tracker: Tracker, row: Record, number: int, apply: boo
     print(f"{key}: verified recovery {proof}")
     if not apply:
         return
-    claim = await tracker.call("take", id=key)
+    claim_id = uuid.uuid4().hex
+    claim = await tracker.call("take", id=key, operation_id=claim_id)
     args = {"id": key, "generation": claim["claim"]["generation"]}
     finished = False
     try:
         current = github(f"issues/{number}")
         if current["state"] != "closed" or current["updated_at"] != issue["updated_at"]:
             raise RuntimeError(f"Issue #{number} changed during recovery")
-        if not _untouched(await tracker.call("show_item", id=key), scope):
+        if not _untouched(await tracker.call("show_item", id=key), scope, claim_id):
             raise RuntimeError(f"Task {key} changed during recovery")
         await tracker.call(
             "finish", **args, closing_note=f"Scheduled producer confirmed recovery of #{number}: {proof}"
@@ -328,7 +336,7 @@ async def main() -> None:
         parser.error("Only a trusted develop workflow may apply incident changes")
     server = StdioServerParameters(
         command="tractable-mcp",
-        args=["--state-remote", REMOTE, "--state-branch", "todo-state", "--actor", "incident-ownership"],
+        args=["--state-remote", REMOTE, "--state-branch", "todo-state", "--actor", WORKER],
         env={key: os.environ[key] for key in ("GH_TOKEN",) if key in os.environ},
     )
     async with stdio_client(server) as streams, ClientSession(*streams) as session:
