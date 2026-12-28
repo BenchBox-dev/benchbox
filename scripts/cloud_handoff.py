@@ -45,6 +45,7 @@ EFFORTS = ("low", "medium", "high", "xhigh", "max")
 PROMPT_PARTS = {
     "claude": {
         "make": "make",
+        "bootstrap": "make cloud-bootstrap",
         "gateway": (
             "The gateway must be reachable and omp installed, because make pr-open runs the local review. If the "
             "gateway is unavailable, include in your report the error lines of up.log and tailscaled.log in the "
@@ -59,7 +60,11 @@ PROMPT_PARTS = {
         ),
     },
     "codex": {
-        "make": "BENCHBOX_HEAVY_MIN_FREE_DISK_GIB=5 make",
+        "make": "BENCHBOX_EPHEMERAL_CLONE=1 BENCHBOX_HEAVY_MIN_FREE_DISK_GIB=5 make",
+        "bootstrap": (
+            'BENCHBOX_EPHEMERAL_CLONE=1 BENCHBOX_GIT_NAME="$(git log -1 --format=%an)" '
+            'BENCHBOX_GIT_EMAIL="$(git log -1 --format=%ae)" make cloud-bootstrap'
+        ),
         "gateway": (
             "This environment has no gateway credentials, so expect the gateway to be unavailable and continue "
             "without it: make pr-open then records the local review as unavailable and the hosted review decides. "

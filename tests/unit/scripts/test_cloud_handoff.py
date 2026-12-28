@@ -121,8 +121,10 @@ def test_codex_prompt_fits_an_environment_without_gateway_keys_or_a_large_disk()
     codex = handoff.render_prompt("BenchBox-dev/benchbox", "fix/example", SHA, "codex")
     claude = handoff.render_prompt("BenchBox-dev/benchbox", "fix/example", SHA)
     for target in ("pr-preflight", "pr-open"):
-        assert f"Run BENCHBOX_HEAVY_MIN_FREE_DISK_GIB=5 make {target}" in codex
+        assert f"Run BENCHBOX_EPHEMERAL_CLONE=1 BENCHBOX_HEAVY_MIN_FREE_DISK_GIB=5 make {target}" in codex
         assert f"Run make {target}" in claude
+    assert 'BENCHBOX_GIT_EMAIL="$(git log -1 --format=%ae)" make cloud-bootstrap if its marker is absent' in codex
+    assert "3. Run make cloud-bootstrap if its marker is absent" in claude
     assert "The gateway must be reachable" in claude
     assert "The gateway must be reachable" not in codex
     assert "$CLAUDE_CODE_SESSION_ID" in claude
