@@ -1,11 +1,12 @@
 {
   "acceptance": [
-    "Driver: refuses a relative root, an existing root for prep, main/tpcds without qualification, a root prepared at another commit, and an existing group without RESUME=1; uses its own UV_PROJECT_ENVIRONMENT inside the run root; captures the gate exit code through make (97 = wrong Polars version stops). Verified by running each refusal by hand.",
-    "Round gate: before each randomized round the runner waits for normal pressure, >= 8 GiB available, 5-minute load < 2.0 (ratio 0.2 on 10 CPUs), held 300 s, sampled every 15 s, within quiet_wait_s; refusal stops and is recorded. Per invocation: one pressure and available-memory check, recorded on the record; a failed check does not stop the run. Unit tests cover admitted, refused, wait bounded by the deadline, and per-invocation failure.",
+    "Driver: refuses a relative root, an existing root for prep, main/tpcds without qualification, a root prepared at another commit, an existing matrix group (the study never resumes), main or tpcds with less than MIN_FREE_GIB (default 80) free, and tpcds before main completed in the same root; uses its own UV_PROJECT_ENVIRONMENT inside the run root; reads the gate exit code from a file (make reports any failure as 2; 97 = wrong Polars version stops). Each refusal run by hand.",
+    "Round gate: before each randomized round, normal pressure, >= 8 GiB available, 5-minute load < 2.0 (ratio 0.2 on 10 CPUs), plus the inherited 50 GiB free-disk and memorystatus 35 floors, held 300 s, sampled every 15 s, within quiet_wait_s 3600; refusal stops and is recorded. Per invocation: one pressure and available-memory check recorded on the record; failure does not stop the run. Unit tests.",
     "Analyzer: a record without round admission or with a failed per-invocation check does not qualify, with a stated reason. Unit test.",
-    "Stops: every runner stop (exception, deadline before a cell or after a quiet wait, stop outside the runner found on resume, pin change after a cell) is appended to manifest stops with round, position, cell and reason. Unit tests for each.",
-    "Comparisons: cross-setup fallback rows are never candidate movers; the previous-version frame compares only within one setup; the reference frame is dropped when it equals the oldest version. Unit tests, including a synthetic non-overlapping large cross-setup effect; December replay digests unchanged.",
-    "Checks green after the last edit: tests/unit/scripts -k 'version_matrix or polars', ruff, format, scripts.typecheck, make comment-policy-check, make changelog-check; PR merged and the merge SHA recorded here."
+    "Stops: every runner stop (exception, cell-time deadline, stop outside the runner found on resume, pin change after a cell) is appended to manifest stops with round, position, cell and reason. The deadline counts cell time only; manifest timing records setup_s, quiet_wait_s and cells_s. Unit tests.",
+    "layout.json is written per group after data generation and before data removal: per file size, Parquet rows, row groups and compression, datagen manifest SHA-256. Unit test.",
+    "Comparisons: cross-setup fallback rows are never candidate movers; the previous-version frame compares within one setup; the reference frame is dropped when it equals the oldest version. Unit tests incl. a synthetic non-overlapping large cross-setup effect; December replay digests unchanged.",
+    "Checks green after the last edit (tests/unit/scripts -k 'version_matrix or polars', ruff, format, scripts.typecheck, comment-policy, changelog); PR merged; PR link and merge SHA recorded here."
   ],
   "decisions": [
     {
@@ -105,6 +106,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "f87191f97bee457684acaeb0ba633007",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-28T03:29:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bbed0cf12fd24177bff4e3aa74bf7273",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
