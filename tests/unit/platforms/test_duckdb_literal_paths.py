@@ -203,7 +203,7 @@ def test_sql_versus_dataframe_suite_reads_only_the_named_file(named):
 
 
 def test_write_primitives_bulk_files_only_read_verified_parts(named, monkeypatch):
-    benchmark = write_bulk_files(named, range(1, 5))
+    benchmark = write_bulk_files(named, 1)
     gen = benchmark.data_generator
     (gen.files_dir / "csv_parallel_part5.csv").write_bytes((gen.files_dir / "csv_parallel_part1.csv").read_bytes())
     monkeypatch.setattr(benchmark, "is_setup", lambda connection: True)
@@ -214,8 +214,10 @@ def test_write_primitives_bulk_files_only_read_verified_parts(named, monkeypatch
         result = benchmark.execute_operation("bulk_load_parallel_multi_file", connection, platform_key="duckdb")
 
         assert result.success, result.error
-        query = "SELECT o_orderkey FROM bulk_load_ops_target ORDER BY ALL"
-        assert connection.execute(query).fetchall() == [(1,), (2,), (3,), (4,)]
+        query = (
+            "SELECT COUNT(*), COUNT(DISTINCT o_orderkey), MIN(o_orderkey), MAX(o_orderkey) FROM bulk_load_ops_target"
+        )
+        assert connection.execute(query).fetchone() == (4000, 4000, 1, 4000)
 
 
 TPCDI_SQL = "SELECT v FROM read_csv($date_path, delim = '|', header = false, columns = {'v': 'INTEGER'}) ORDER BY v"
@@ -244,13 +246,14 @@ def test_tpcdi_ingest_reads_only_the_named_files(named, layout):
 BULK_OPERATION = "bulk_load_csv_small_uncompressed"
 
 
-def write_bulk_files(root: Path, keys: range) -> WritePrimitivesBenchmark:
+def write_bulk_files(root: Path, first_key: int) -> WritePrimitivesBenchmark:
     benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=root)
     gen = benchmark.data_generator
     source = gen.source_dir / "orders.tbl"
     source.parent.mkdir(parents=True, exist_ok=True)
-    rows = "".join(f"{key}|1|O|1.50|2024-01-01|LOW|clerk|0|note|\n" for key in keys)
-    source.write_text(rows, encoding="utf-8")
+    with source.open("w", encoding="utf-8") as stream:
+        for key in range(first_key, first_key + 15_000):
+            stream.write(f"{key}|1|O|1.50|2024-01-01|LOW|clerk|0|note|\n")
     gen.generate_bulk_load_files()
     return benchmark
 
@@ -265,8 +268,8 @@ def run_connection(engine: str, database: Path):
 
 @pytest.mark.parametrize("engine", ["duckdb", "ducklake", "motherduck", "hardcharger", "gizmosql"])
 def test_bulk_load_in_a_run_reads_only_the_named_file(named, engine, tmp_path, monkeypatch):
-    benchmark = write_bulk_files(named, range(1))
-    write_bulk_files(named.parent / NEIGHBOUR_OF[named.name], range(2))
+    benchmark = write_bulk_files(named, 1)
+    write_bulk_files(named.parent / NEIGHBOUR_OF[named.name], 20_001)
     adapter = {
         "duckdb": lambda: DuckDBAdapter(),
         "ducklake": lambda: DuckLakeAdapter(metadata_path=tmp_path / "m.ducklake", data_path=tmp_path / "lake"),
@@ -283,10 +286,10 @@ def test_bulk_load_in_a_run_reads_only_the_named_file(named, engine, tmp_path, m
     with closing(run_connection(engine, database)) as connection:
         result = adapter._execute_operation_query(benchmark, connection, BULK_OPERATION)
         cursor = connection.cursor()
-        cursor.execute("SELECT o_orderkey FROM bulk_load_ops_target")
+        cursor.execute("SELECT COUNT(*), MIN(o_orderkey), MAX(o_orderkey) FROM bulk_load_ops_target")
 
         assert result["status"] == "SUCCESS", result
-        assert cursor.fetchall() == [(0,)]
+        assert cursor.fetchall() == [(1000, 1, 1000)]
 
 
 @pytest.mark.parametrize(

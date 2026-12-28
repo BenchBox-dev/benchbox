@@ -36,13 +36,17 @@ from benchbox.utils.datagen_manifest import (
     REPLACED_FILES_FILENAME,
     DataGenerationManifest,
     ManifestTableEntry,
+    _tree_digest,
+    _tree_files,
     file_sha256,
     get_table_files,
     read_source_generator,
     read_source_manifest,
+    recorded_sha256,
     require_manifest_files,
     resolve_compression_metadata,
     resolve_table_source,
+    resolve_table_source_with_entries,
     select_source_provenance,
 )
 from benchbox.utils.duckdb_paths import duckdb_path_list
@@ -91,6 +95,8 @@ _BULK_METADATA = ".bulk_load_metadata.json"
 _BULK_PENDING = ".bulk_load_pending.json"
 _BULK_FORMAT_VERSION = 2
 _BULK_CSV_SUFFIXES = (".csv", ".csv.gz", ".csv.zst", ".csv.bz2")
+_BULK_PARALLEL_PARTS = tuple(f"csv_parallel_part{part}.csv" for part in range(1, 5))
+_PARALLEL_ROWS_PER_PART = 1_000
 _BULK_SPECIAL_FILES = (
     "csv_with_errors.csv",
     "csv_with_nulls.csv",
@@ -99,7 +105,6 @@ _BULK_SPECIAL_FILES = (
     "csv_custom_delim.psv",
     "csv_custom_dates.csv",
     "csv_utf8_encoded.csv",
-    *(f"csv_parallel_part{part}.csv" for part in range(1, 5)),
 )
 
 
@@ -116,6 +121,7 @@ _BULK_REQUIRED_ROWS = {
         *(_bulk_parquet_filename(size, suffix, codec) for codec in _BULK_PARQUET_CODECS),
     )
 }
+_BULK_REQUIRED_ROWS.update(dict.fromkeys(_BULK_PARALLEL_PARTS, _PARALLEL_ROWS_PER_PART))
 _BULK_FILENAMES = frozenset((*_BULK_REQUIRED_ROWS, *_BULK_SPECIAL_FILES))
 
 
@@ -211,6 +217,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         self.staging_data: dict[str, Path] = {}
         self._orders_stamp: tuple | None = None
         self._orders_digest = ""
+        self._orders_member_digests: dict[Path, str] = {}
 
     @property
     def files_dir(self) -> PathLike:
@@ -852,31 +859,54 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
     def _orders_input(self) -> tuple[tuple[str, list[Path]], str]:
         root = Path(str(self.source_dir)).resolve()
-        resolved = resolve_table_source(root, "orders")
+        resolved = resolve_table_source_with_entries(root, "orders")
         if resolved is None:
             raise ValueError("No TPC-H orders data files found for bulk generation")
-        fmt, paths = resolved
+        fmt, paths, entries = resolved
         members = (
-            [member for path in paths for member, _ in live_table_files(path, fmt)]
+            [member for path in paths for member, _ in live_table_files(path, fmt, require_local_scan=True)]
             if fmt in {"delta", "iceberg"}
             else paths
         )
+        expected = {
+            path: recorded
+            for path, entry in zip(paths, entries, strict=False)
+            if (recorded := recorded_sha256(entry)) is not None
+        }
+        trees = {path: _tree_files(path) for path in expected} if fmt in {"delta", "iceberg"} else {}
+        self._fingerprint_orders(root, fmt, members, trees)
+        digests = self._orders_member_digests
+        for path, recorded in expected.items():
+            actual = (
+                _tree_digest(path, {member: digests[member] for member in trees[path]})
+                if path in trees
+                else digests[path]
+            )
+            if actual != recorded:
+                raise ValueError(f"Orders source changed since generation: {path}")
+        return (fmt, paths), self._orders_digest
+
+    def _fingerprint_orders(self, root: Path, fmt: str, members: list[Path], trees: dict[Path, list[Path]]) -> None:
+        hash_paths = dict.fromkeys(members)
+        for tree in trees.values():
+            hash_paths.update(dict.fromkeys(tree))
         stamp = []
-        for path in members:
+        for path in hash_paths:
             if path.is_symlink() or not path.resolve().is_relative_to(root):
                 raise ValueError(f"Untrusted orders source: {path}")
             info = path.stat()
             stamp.append((path, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns))
-        signature = (fmt, *stamp)
+        signature = (fmt, tuple(members), *stamp)
         if signature != self._orders_stamp:
+            digests = {path: file_sha256(path) for path in hash_paths}
             digest = hashlib.sha256(fmt.encode())
             for path in members:
                 digest.update(path.relative_to(root).as_posix().encode())
                 digest.update(b"\0")
-                digest.update(file_sha256(path).encode())
+                digest.update(digests[path].encode())
             self._orders_digest = digest.hexdigest()
+            self._orders_member_digests = digests
             self._orders_stamp = signature
-        return resolved, self._orders_digest
 
     def _reusable_bulk_file_records(self) -> dict[str, Any]:
         if generation_in_progress(self.output_dir) or generation_in_progress(self.source_dir):
@@ -1113,19 +1143,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
         with open(output_path, "w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
-            writer.writerow(
-                [
-                    "o_orderkey",
-                    "o_custkey",
-                    "o_orderstatus",
-                    "o_totalprice",
-                    "o_orderdate",
-                    "o_orderpriority",
-                    "o_clerk",
-                    "o_shippriority",
-                    "o_comment",
-                ]
-            )
+            writer.writerow(self._ORDERS_HEADER)
             writer.writerows(rows)
 
         self.log_verbose(f"Generated {output_path} ({len(rows)} rows)")
@@ -1304,35 +1322,11 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         return result
 
     def _generate_parallel_load_files(self, rows: list[tuple]) -> dict[str, Path]:
-        header = self._ORDERS_HEADER
-        result: dict[str, Path] = {}
-
-        min_rows_needed = 2000
-        if len(rows) < min_rows_needed:
-            self.log_verbose(
-                f"Warning: Only {len(rows)} rows available for parallel parts "
-                f"(minimum {min_rows_needed} recommended). Using available data."
-            )
-
-        num_parts = 4
-        rows_per_part = max(len(rows) // num_parts, 1)
-
-        for part_num in range(1, num_parts + 1):
-            start_idx = (part_num - 1) * rows_per_part
-            end_idx = len(rows) if part_num == num_parts else start_idx + rows_per_part
-
-            parallel_file = self.files_dir / f"csv_parallel_part{part_num}.csv"
-            with open(parallel_file, "w", newline="", encoding="utf-8") as f:
-                writer = csv.writer(f)
-                writer.writerow(header)
-                rows_written = 0
-                for row in rows[start_idx:end_idx]:
-                    writer.writerow(row)
-                    rows_written += 1
-            result[f"csv_parallel_part{part_num}"] = parallel_file
-            self.log_verbose(f"Generated {parallel_file} ({rows_written} rows)")
-
-        return result
+        count = _PARALLEL_ROWS_PER_PART
+        return {
+            Path(name).stem: self._write_csv(name, rows[index * count : (index + 1) * count])
+            for index, name in enumerate(_BULK_PARALLEL_PARTS)
+        }
 
     def get_data_source_benchmark(self) -> str:
         return "tpch"

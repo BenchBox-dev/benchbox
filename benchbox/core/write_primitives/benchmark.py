@@ -910,39 +910,13 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 bulk_inputs=bulk_inputs,
             )
             if skip_reason is not None:
-                self.log_verbose(f"Skipping operation {operation_id}: {skip_reason}")
-                return OperationResult(
-                    operation_id=operation_id,
-                    success=True,
-                    write_duration_ms=0.0,
-                    rows_affected=0,
-                    validation_duration_ms=0.0,
-                    validation_passed=True,
-                    validation_results=[],
-                    cleanup_duration_ms=0.0,
-                    cleanup_success=True,
-                    status="SKIPPED",
-                    skip_reason=skip_reason,
-                )
+                return self._skipped_operation(OperationResult, operation_id, skip_reason)
 
             if effective_sql is not None and (platform_key or "").lower() in {"duckdb", "ducklake"}:
                 skip_reason = datasketches_skip_reason(effective_sql, bool(kwargs.get("allow_third_party_extensions")))
                 if skip_reason is not None:
                     skip_reason = f"Operation '{operation_id}' is skipped: {skip_reason}"
-                    self.log_verbose(skip_reason)
-                    return OperationResult(
-                        operation_id=operation_id,
-                        success=True,
-                        write_duration_ms=0.0,
-                        rows_affected=0,
-                        validation_duration_ms=0.0,
-                        validation_passed=True,
-                        validation_results=[],
-                        cleanup_duration_ms=0.0,
-                        cleanup_success=True,
-                        status="SKIPPED",
-                        skip_reason=skip_reason,
-                    )
+                    return self._skipped_operation(OperationResult, operation_id, skip_reason)
 
             self.log_verbose(f"Executing write operation: {operation_id}")
             if effective_sql is None:

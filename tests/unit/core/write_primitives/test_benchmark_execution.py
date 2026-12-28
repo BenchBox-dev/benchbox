@@ -2034,6 +2034,22 @@ def test_bulk_operation_skips_missing_file_directory_without_creating_it(tmp_pat
     connection.execute.assert_not_called()
 
 
+@pytest.mark.parametrize("benchmark_type", [WritePrimitivesBenchmark, TransactionPrimitivesBenchmark])
+@pytest.mark.parametrize("error", [DatagenBackendError("publication busy"), PermissionError("lock denied")])
+def test_unavailable_bulk_lock_skips_before_sql(tmp_path, monkeypatch, benchmark_type, error):
+    bench = benchmark_type(scale_factor=0.01, output_dir=tmp_path)
+    operation = WritePrimitivesBenchmark(output_dir=tmp_path).get_operation("bulk_load_parallel_multi_file")
+    monkeypatch.setattr(bench.operations_manager, "get_operation", lambda _: operation)
+    monkeypatch.setattr(bench, "is_setup", lambda _: True)
+    bench.data_generator.files_dir.mkdir(parents=True, exist_ok=True)
+    connection = Mock()
+    with patch("benchbox.core.transactional.benchmark_base.publication_lock", side_effect=error):
+        result = bench.execute_operation(operation.id, connection, platform_key="duckdb")
+    assert result.status == "SKIPPED"
+    assert str(error) in result.skip_reason
+    connection.execute.assert_not_called()
+
+
 @pytest.mark.parametrize(
     ("benchmark_type", "fail_read"),
     [
@@ -2102,7 +2118,7 @@ def test_parallel_bulk_reader_pins_verified_generation(tmp_path, monkeypatch, be
                         try_switch()
                     if fail_read:
                         raise RuntimeError("parallel SQL failed")
-                return SimpleNamespace(rowcount=15_000, fetchall=lambda: [(15_000,)])
+                return SimpleNamespace(rowcount=4_000, fetchall=lambda: [(4_000,)])
 
         monkeypatch.setattr(generator, "unverified_bulk_load_dependencies", verify_then_try_switch)
         result = bench.execute_operation(operation.id, Reader(), platform_key="duckdb")

@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.utils.cloud_storage import DatabricksPath, create_path_handler
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
-from benchbox.utils.file_format import detect_compression
+from benchbox.utils.file_format import detect_compression, detect_data_format
 from benchbox.utils.source_files import refuse_repeated_sources
 from benchbox.utils.version import get_package_version
 
@@ -722,15 +722,41 @@ def _recorded_table_formats(manifest: dict, table_name: str) -> dict:
     if not isinstance(tables, dict):
         raise ValueError("Invalid source manifest: expected a table mapping")
     table = tables.get(table_name, {})
+    if isinstance(table, list):
+        formats: dict[str, list] = {}
+        for entry in table:
+            path = entry.get("path") if isinstance(entry, dict) else None
+            if not isinstance(path, str) or not path:
+                raise ValueError(f"Invalid legacy file path for table {table_name}")
+            formats.setdefault(detect_data_format(path), []).append(entry)
+        if len(formats) > 1:
+            raise ValueError(f"Mixed legacy file formats for table {table_name}")
+        return formats or {"tbl": []}
     if not isinstance(table, dict) or not isinstance(table.get("formats", {}), dict):
         raise ValueError(f"Invalid formats for table {table_name}")
     return table.get("formats", {})
 
 
 def resolve_table_source(source_dir: Path, table_name: str) -> tuple[str, list[Path]] | None:
+    resolved = resolve_table_source_with_entries(source_dir, table_name)
+    return (resolved[0], resolved[1]) if resolved is not None else None
+
+
+def resolve_table_source_with_entries(
+    source_dir: Path, table_name: str
+) -> tuple[str, list[Path], list[dict[str, Any]]] | None:
     source_root = source_dir.resolve()
-    manifest = read_source_manifest(source_dir)
-    if manifest and (formats := _recorded_table_formats(manifest, table_name)):
+    manifest_path = source_root / MANIFEST_FILENAME
+    try:
+        manifest = load_manifest(manifest_path)
+    except FileNotFoundError:
+        if manifest_path.is_symlink():
+            raise
+        return _discover_table_source(source_root, table_name)
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("tables"), dict):
+        raise ValueError(f"Invalid table inventory in {manifest_path}")
+    formats = _recorded_table_formats(manifest, table_name)
+    if formats:
         for fmt in ("tbl", "parquet", "delta", "iceberg"):
             entries = formats.get(fmt, [])
             if not isinstance(entries, list):
@@ -742,13 +768,17 @@ def resolve_table_source(source_dir: Path, table_name: str) -> tuple[str, list[P
                 candidate = (source_dir / entry["path"]).resolve()
                 if not candidate.is_relative_to(source_root):
                     raise ValueError(f"Manifest path escapes source directory: {entry['path']!r}")
-                if not candidate.exists():
-                    return None
                 paths.append(candidate)
             if paths:
                 refuse_repeated_sources({table_name: paths})
-                return fmt, paths
-        return None
+                is_source = Path.is_dir if fmt in {"delta", "iceberg"} else Path.is_file
+                if not all(is_source(path) for path in paths):
+                    return None
+                return fmt, paths, entries
+    return None
+
+
+def _discover_table_source(source_dir: Path, table_name: str) -> tuple[str, list[Path], list[dict[str, Any]]] | None:
     delimited = re.compile(rf"{re.escape(table_name)}\.tbl(?P<shard>\.\d+)?(?P<codec>\.(?:zst|gz|bz2|xz))?")
     groups: dict[tuple[bool, bool, str], list[Path]] = {}
     for candidate in sorted(source_dir.glob(f"{table_name}.tbl*")):
@@ -757,16 +787,16 @@ def resolve_table_source(source_dir: Path, table_name: str) -> tuple[str, list[P
             codec = match["codec"] or ""
             groups.setdefault((not codec, match["shard"] is None, codec), []).append(candidate)
     if groups:
-        return "tbl", groups[min(groups)]
+        return "tbl", groups[min(groups)], []
     parquet_path = source_dir / f"{table_name}.parquet"
     if parquet_path.is_file():
-        return "parquet", [parquet_path]
+        return "parquet", [parquet_path], []
     for delta_candidate in (source_dir / "organized" / "delta" / table_name, source_dir / table_name):
         if (delta_candidate / "_delta_log").is_dir():
-            return "delta", [delta_candidate]
+            return "delta", [delta_candidate], []
     for iceberg_candidate in (source_dir / "organized" / "iceberg" / table_name, source_dir / table_name):
         if (iceberg_candidate / "metadata").is_dir():
-            return "iceberg", [iceberg_candidate]
+            return "iceberg", [iceberg_candidate], []
     return None
 
 

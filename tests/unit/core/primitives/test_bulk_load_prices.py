@@ -381,6 +381,15 @@ def test_bulk_receipt_only_authorizes_the_requested_number_of_orders(tmp_path):
     assert small.unverified_bulk_load_dependencies(short) == short
 
 
+def test_parallel_load_requires_four_complete_parts(tmp_path):
+    generator = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    (tmp_path / "orders.tbl").write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n" * 3_999)
+    with pytest.raises(ValueError, match="15000 orders"):
+        generator.generate_bulk_load_files()
+    parts = [f"csv_parallel_part{index}.csv" for index in range(1, 5)]
+    assert generator.unverified_bulk_load_dependencies(parts) == parts
+
+
 def test_bulk_receipt_and_output_moves_share_publication_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     from benchbox.core.primitives import generator_base
 

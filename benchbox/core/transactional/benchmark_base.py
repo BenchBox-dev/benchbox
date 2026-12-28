@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import re
 from abc import abstractmethod
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,6 +22,7 @@ from benchbox.core.transactional.operations_registry_base import OperationsRegis
 from benchbox.core.transactional.questdb_sql import questdb_cleanup_statements, rewrite_questdb_operation_sql
 from benchbox.core.transactional.staging_types import staging_table_suffix
 from benchbox.sql_compat.local_exemptions import compat_local
+from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.dialect_utils import translate_sql_query
 from benchbox.utils.part_publication import publication_lock
 
@@ -90,18 +91,36 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
     def ensure_auxiliary_data_files(self) -> None:
         self.data_generator.ensure_bulk_load_files()
 
+    def _skipped_operation(self, result: Callable[..., ResultT], operation_id: str, reason: str) -> ResultT:
+        self.log_verbose(f"Skipping operation {operation_id}: {reason}")
+        return result(
+            operation_id=operation_id,
+            success=True,
+            write_duration_ms=0.0,
+            rows_affected=0,
+            validation_duration_ms=0.0,
+            validation_passed=True,
+            validation_results=[],
+            cleanup_duration_ms=0.0,
+            cleanup_success=True,
+            status="SKIPPED",
+            skip_reason=reason,
+        )
+
     def _bulk_file_skip_reason(self, operation: Any, bulk_inputs: ExitStack | None) -> str | None:
         dependencies = getattr(operation, "file_dependencies", None)
         if not dependencies:
             return None
 
-        directory = self.data_generator.files_dir.resolve()
-        if not directory.is_dir():
+        try:
+            directory = self.data_generator.files_dir.resolve()
             unverified = dependencies
-        else:
-            if bulk_inputs is not None:
-                bulk_inputs.enter_context(publication_lock(directory, wait=True))
-            unverified = self.data_generator.unverified_bulk_load_dependencies(dependencies)
+            if directory.is_dir():
+                if bulk_inputs is not None:
+                    bulk_inputs.enter_context(publication_lock(directory, wait=True))
+                unverified = self.data_generator.unverified_bulk_load_dependencies(dependencies)
+        except (DatagenBackendError, OSError) as exc:
+            return f"Operation '{operation.id}' is skipped because bulk-load files could not be verified: {exc}"
 
         if unverified:
             return (
@@ -151,7 +170,7 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         operation_id: str,
         connection: DatabaseConnection,
         **kwargs: Any,
-    ) -> tuple[Any, Optional[str], Optional[str]]:
+    ) -> tuple[Any, Optional[str], Optional[str], Optional[str]]:
         if not connection:
             raise ValueError("Connection is None")
         if not hasattr(connection, "execute"):
