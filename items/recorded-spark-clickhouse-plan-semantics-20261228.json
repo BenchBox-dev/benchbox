@@ -4,6 +4,11 @@
     "Replay LakeSail SQL TPC-H Q1 through Q22 including Q8, verify table identities, mode, strict intake and reload. Exercise a real ClickHouse no-actions recording: incomplete logical plans must not silently compare identical. Keep compatible complete plans comparable.",
     "Require representative positive and negative tests, recorded versus live labels, explicit v2/v3 separation, review, CI, merge SHA and remaining evidence gaps. Do not backfill history, change official capture or expose private engine output."
   ],
+  "acceptance_met": [
+    "Replay private Photon Q1 and Q3; use minimal synthetic operator tests. Preserve grouping, aggregate, joins, projection and filters after export/reload. Each semantic mutation changes equality; pure attribute renumbering does not. Ignore footer prose.",
+    "Replay LakeSail SQL TPC-H Q1 through Q22 including Q8, verify table identities, mode, strict intake and reload. Exercise a real ClickHouse no-actions recording: incomplete logical plans must not silently compare identical. Keep compatible complete plans comparable."
+  ],
+  "context": "b1a90e1507. Offline replay only. Recorded Databricks DataFrame Photon Q1/Q3 through the shared SQL parser: grouping, projections, joins, filters and aggregates survived strict intake and reload. Six individual semantic mutations differed, ID renumbering did not. No claim of a live SQL capture. LakeSail SQL Q1–22: 22 distinct stable fingerprints, named scans, export/intake/reload passed. Q8 raw text ends at 16 KiB: reconstructed the physical section from that same private companion’s saved node details, matched its prefix to the cutoff and confirmed all eight scan identities and o_orderkey = l_orderkey. Brand# values are literals, not attribute IDs. No private data added to Git. All 372 old ClickHouse skeletons (58 fingerprints) refused comparison; two round-tripped. One-sided refusals and complete action plans passed. v2/v3 refused. uv run --no-sync -- python -m pytest -q --tb=short -n 0 -m \"\" on 19 parser, comparison, platform, CLI and MCP files: 928 passed. Ruff, format, comment, complexity, duplication and changelog gates passed. Reader replay: 32 fixture routes, 605 retained plans. Not live certification. Cloud handoff started due to host pressure.",
   "decisions": [
     {
       "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
@@ -44,6 +49,14 @@
       "generation": "f787461e26a74852a243a471a72ad12a",
       "op": "take",
       "op_id": "520366709d98434096da99321ee2fbfe",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T15:33:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "761a74d1905445f6ba3bec6fb3674f6f",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
