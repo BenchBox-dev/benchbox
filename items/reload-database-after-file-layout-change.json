@@ -8,6 +8,7 @@
     "File and server paths: a changed part count, sorting, partitioning, format or compression stops before destructive work or a misleading benchmark. The message names a supported explicit reload command. A retry without forcing still refuses.",
     "An explicit safe reload loads current files, then the same request reuses; new targets load normally. No automatic drop, changes to unowned objects, new full-data scans or second identity system."
   ],
+  "closing_note": "Merged BenchBox #5529 (6fa514556cce44d0e0ea49e60b0cf69bf6e3c764). A changed layout, member count, format or codec refuses stale target reuse until an explicit supported reload. The regression cases cover file and server targets, restored retries, assembled Delta/Iceberg and directory-backed Parquet while preserving existing rows. 347 focused tests passed; one optional Snowflake dependency was absent. Required CI, hosted review and fast-duration gate passed on 81b9159cec.",
   "context": "Verified 29d5f6eb99cff873e8a7865a04284f0ea013c3a4 on fix/layout-change-explicit-reload. 20 focused file/server, repeat refusal, explicit reload, effective files, codecs and schema-only checks passed. Ruff, changelog, comment policy and type checks passed with existing result_capture warnings. Unsupported metadata stores reject requested layout reuse; unrequested legacy layouts without records cannot be compared. Await hosted gates.\n\nHosted preflight surfaced one false positive: an unnamed load of the same Parquet inputs after explicit generation. Fixed in 6c84daf4083c347091346f957824c1c35445615b by comparing the resolved input format and codec. All 37 default-codec and reload tests passed without changing their expectations. Runner type, style and comment checks passed; hosted preflight resubmitted.\n\nLocal review found two PostgreSQL transaction faults and external-table false refusal. 2ea624655edf77ef1ac64537e4994f27c1f3d01b uses PostgreSQL catalog lookup, skips materialized guards for external tables, and passed 52 focused tests including a transaction-aware double (no live services), default codec and Redshift external. Type, lint, comment and hook checks passed. Hosted handoff resubmitted.",
   "decisions": [
     {
@@ -89,6 +90,15 @@
       "generation": "aefa0f4094a0412787db679cb7a44afe",
       "op": "take",
       "op_id": "4f7685a304d944c98d583bd09d44b0c1",
+      "session_id": "75b8c72cd666497f937adca44e9d63a7"
+    },
+    {
+      "actor": "parq-layout-reload-20261228",
+      "at": "2026-12-28T19:08:26Z",
+      "client": "omp-coding-agent",
+      "generation": "aefa0f4094a0412787db679cb7a44afe",
+      "op": "finish",
+      "op_id": "34f9b25470dc4130a5afc6f9a3d97ce7",
       "session_id": "75b8c72cd666497f937adca44e9d63a7"
     }
   ]
