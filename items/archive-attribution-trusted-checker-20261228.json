@@ -9,6 +9,7 @@
     "Use the same checker and event payload on a trusted revision. Exercise ordinary PR, clean archive PR and prohibited attribution in a synthetic event. Preserve read-only permissions; no skipping, copying data, or relaxing checks.",
     "After normal review and CI, verify the exact nine archive deletions and obtain a real attribution success on #5308. Leave the archive merge to the owner. If another control blocks, identify it instead of changing policy."
   ],
+  "closing_note": "Merged #5513 as 956842c29ed97dbecfa55bf8c7726500df60047c, hosted SHIP at 8dc5d4ed2, read-only pull_request_target pinned to github.workflow_sha. 17 workflow/checker/ledger tests and clean and prohibited synthetic events on both bases passed. Updated stale summary of the three live-only withdrawals to trigger an ordinary edited event. #5308 kept head 125cc3cf1ba685dee5bcf3399c840746d91918ee: nine plan deletions, one manifest and one inventory only. Attribution passed in run 52312519884 job 161786413547; gh pr checks 5308 passed. No merge, arm or bypass on the archive.",
   "context": "Merged #5513 as 956842c29ed97dbecfa55bf8c7726500df60047c, hosted SHIP at 8dc5d4ed2, read-only pull_request_target pinned to github.workflow_sha. 17 workflow/checker/ledger tests and clean and prohibited synthetic events on both bases passed. Updated stale summary of the three live-only withdrawals to trigger an ordinary edited event. #5308 kept head 125cc3cf1ba685dee5bcf3399c840746d91918ee: nine plan deletions, one manifest and one inventory only. Attribution passed in run 52312519884 job 161786413547; gh pr checks 5308 passed. No merge, arm or bypass on the archive.",
   "description": "The pull_request_target job checks out the base SHA; published-results does not contain scripts/check_pr_attribution.py. Keep attribution enforced without putting executable code on the retired data branch. Prefer a trusted repository workflow source, not PR content. If that requires a policy exception, stop and report it.",
   "links": [
@@ -38,6 +39,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "dd358fbe44174929951d39b0b406ef1c",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T14:15:34Z",
+      "client": "omp-coding-agent",
+      "generation": "96c4d1b6a95f4e0da2fc7800fb41262f",
+      "op": "finish",
+      "op_id": "d62d5ddc58d2409c8a3399f926ebe284",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
