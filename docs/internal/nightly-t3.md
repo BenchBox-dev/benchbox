@@ -351,6 +351,22 @@ Each issue links to the failing run. Its artifacts are attached to that run.
 
 ## Owner response policy
 
+Incident ownership runs every six hours and can be run manually on `develop`.
+It assigns unowned GitHub Actions incidents to `joeharris76`, keeps existing
+assignees, and links work in the BenchBox tracker. Standing digests, pull
+requests and user issues are not incidents. Unknown bot reports need triage.
+
+Respond on the issue within **24 hours**, including weekends. A comment from
+an assignee or maintainer counts; assignment and automated comments do not.
+Reopening starts a new window. Overdue responses appear in the workflow log.
+For manually tracked work, include `#<number>` in the task title and the
+canonical GitHub issue URL in its links so the job can find it.
+
+A recurrence reuses outstanding work or links a new task to its predecessor.
+Only an unclaimed routine task created by the job can finish automatically,
+and only after the reporter records a verified scheduled recovery. Review
+gaps, disputed evidence and manually managed tasks need explicit disposition.
+
 - The owner of the failing area fixes the failure or reverts the change that
   caused it within one working day of the issue opening.
 - If the cause is an external service, upstream release, or runner outage, the

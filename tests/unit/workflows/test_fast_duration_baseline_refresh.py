@@ -268,7 +268,7 @@ def test_over_ceiling_opens_or_updates_one_issue_and_still_commits_the_baseline(
     step = step_named("Open or update the over-ceiling issue")
     assert step["id"] == "issue"
     assert step["if"] == "steps.ceiling.outputs.over == 'true'"
-    assert step["env"]["GH_TOKEN"] == "${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN || github.token }}"
+    assert step["env"]["GH_TOKEN"] == "${{ github.token }}"
     text = step["run"]
     assert text.count("gh issue create") == 1
     assert "gh issue edit" in text
@@ -328,6 +328,7 @@ def test_refresh_summary_reports_medians_trends_and_alarm_state() -> None:
 def test_trend_alarm_replaces_the_raw_median_workflow_with_one_issue() -> None:
     step = step_named("Open, update or close the normalized trend issue")
     text = step["run"]
+    assert step["env"]["GH_TOKEN"] == "${{ github.token }}"
     assert step["env"]["ALARM"] == "${{ steps.report.outputs.alarm }}"
     assert text.count("gh issue create") == 1
     assert "gh issue edit" in text

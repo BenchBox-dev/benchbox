@@ -183,6 +183,8 @@ file	benchbox/utils/datagen_manifest.py
 file	benchbox/utils/datagen_version.py
 prefix	benchbox/utils/format_converters/
 file	scripts/scheduled_incident_report.py
+file	scripts/incident_response.py
+file	scripts/incident_ownership.py
 file	scripts/release_flow.py
 file	scripts/release_artifact_consumer.py
 file	scripts/release_admitted_dist.py

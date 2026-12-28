@@ -175,7 +175,7 @@ jobs:
         id: issue
         if: steps.ceiling.outputs.over == 'true'
         env:
-          GH_TOKEN: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
           ISSUE_TITLE: Fast-tier duration is over its ceiling
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         shell: bash
@@ -255,7 +255,7 @@ jobs:
 
       - name: Open, update or close the normalized trend issue
         env:
-          GH_TOKEN: ${{ secrets.CROSS_SURFACE_BASELINE_PR_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
           ALARM: ${{ steps.report.outputs.alarm }}
           ARMED: ${{ steps.report.outputs.armed }}
           ALARM_TITLE: Normalized fast and medium duration sums are rising
