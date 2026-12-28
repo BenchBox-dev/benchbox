@@ -7,6 +7,7 @@
   "acceptance_met": [
     "None names fall back to the generated name for load-only runs."
   ],
+  "closing_note": "BenchBox #5458 (07cd1c13fe) stops forced runs on denied inspection and refuses unsupported Firebolt recreation. #5495 (a637f1cfac) supersedes the pending local fix: core/platform_config.py omits unset options, and tests/unit/platforms/test_load_only_keeps_generated_names.py covers generated Trino and StarRocks targets, the configured BigQuery project and explicit overrides. The merged PR reports both unit files passed; its medium CI shards and Trino checks passed. Not claiming live cloud proof. Direct table loaders and cloud recreation remain separate in direct-load-calls-replace-user-tables-20261226 and database-marker-follow-ups-20261226.",
   "context": "2026-12-27: forced-run existence checks and the Firebolt refusal are in fix/protect-unrelated-tables-on-recreate; the load-only names fix is 1282cc064b on fix/load-only-keeps-generated-names, on top of it. Both are local until #5439 merges. Only simulated drivers were used for BigQuery and Firebolt.\n\n2026-12-27: the load-only names fix (44fd39501d) stays out of 0.6.1: v0.6.0 has the same fault. It goes out after the tag, rebased onto the forced-run PR.\n\n2026-12-27: session 4978 owns the load-only names PR after 0.6.1 (its 9fa26edbcb, same fix, plus our 4 tests from 1282cc064b/44fd39501d). Before it merges: an explicit schema/host passed to create_connection on Trino and Presto must be the one opened, not only the one checked; 9fa26edbcb breaks that.\n\n2026-12-27, correction: 9fa26edbcb does NOT break explicit schema/host overrides. handle_existing_database applies them through _adopt_connection_target; the earlier note came from a test that mocked that method. Nothing blocks 4978's PR except the forced-run PR merging first.\n\n2026-12-27: criteria 0 and 1 landed in #5458 (07cd1c13fe). Criterion 2 is session 4978's PR, after 0.6.1. Close this item when that merges.",
   "description": "Firebolt Cloud drops the database and reconnects without creating it. BigQuery, Firebolt and StarRocks treat a failed existence check as absent, so force_recreate silently reuses old data. Load-only runs pass explicit None names over generated ones (Trino creates hive.None). Gate: if Firebolt cannot create a database safely, refuse through fail_closed_on_force_recreate. Guardrails: no skipped tests, loosened limits or bypassed checks; no live drops outside BenchBox-owned test databases.",
   "sessions": [
@@ -89,6 +90,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c8e89786dfc240169a0fb93e32457059",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-28T14:53:09Z",
+      "client": "omp-coding-agent",
+      "generation": "a8df3becfec749b7b742696d7e988497",
+      "op": "finish",
+      "op_id": "05fd8cfa70bc47b69ba55a4befd282d7",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
