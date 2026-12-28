@@ -3,6 +3,17 @@
     "Assembled members match the coordinated OBT data and source manifest by name, bytes, rows, options and ownership. Reassignment changes no data; no duplicate one-time source or manifest. Reconstruction and loader parity are required in native-part-source-integration-20261228.",
     "Exercise non-owner and invalid selections and a retry. Prove no foreign source files are written, missing or conflicting members cannot form a complete set, and default API compatibility remains. Record the exact usable build for integration."
   ],
+  "decisions": [
+    {
+      "actor": "parq-five-part-delivery",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T03:29:52Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "source": "Owner choice dialogs on multipart generation, 2026-12-28 UTC.",
+      "text": "Add independent TPC-DS OBT generation with source-file identity and parity proof.\nComplete the existing writer integration first, then implement the separate TPC-DI and OBT source APIs in BenchBox-dev/benchbox-datagen and integrate them in BenchBox with the requested parity checks. Do not publish a release."
+    }
+  ],
   "description": "TPC-DS OBT write_source_files lacks a selection API. After existing writer integration, extend the native source writer and bindings with deterministic ownership, selection and output statistics. Keep the ordinary API and output unchanged. Reuse the same source plan for whole and selected generation. Gate: selected work must be bounded to its assignments; no full generation and discard. Preserve existing contract cases.\n\nGuardrails: BenchBox-dev/benchbox-datagen only, use a dedicated linked worktree and the repository’s required checks, human identity, review and merge via PR. No publication of a wheel or release, no edits to goldens to mask differences, no repeated full generation per worker, cloud spend or installed-package modification. Record the merged commit and use it in the BenchBox integration item.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-datagen",
@@ -16,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "bdba504a15a24a84b1ca3f73d3946c4c",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T03:29:52Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "6d77d50e7eab4004a2142fb8e392df3d",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
