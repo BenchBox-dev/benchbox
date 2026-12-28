@@ -7,9 +7,13 @@
     "Pull request merged with required CI and hosted review."
   ],
   "acceptance_met": [
-    "Time, peak memory and output hashes for sorted wide Parquet on 0.4.11 and on the library main branch, with more than four cores, are recorded here."
+    "The harness reuses build_library_layout and shared subprocess helpers, and future reports store each repeated value once (tests).",
+    "The fake write_tables in test_native_tpc_organization.py and the second _measurement_iterations in benchmark_mixin.py are gone.",
+    "_project/analysis/organized-datagen-certification-0.4.10/ has no changes.",
+    "Time, peak memory and output hashes for sorted wide Parquet on 0.4.11 and on the library main branch, with more than four cores, are recorded here.",
+    "Pull request merged with required CI and hosted review."
   ],
-  "context": "Origin: 2026-12-26 native datagen adversarial review (D14, S4, S5), Owner Decision A5, and agent://18680 review (move duplicate _measurement_iterations removal here after dropping Step 4b). Keep #5384 frozen per owner constraint.\n\n2026-12-28: merge the clean-up on its own. The thread measurement waits for free memory on a machine with more than four cores and does not hold it back.\n\nHarness cleanup merged in #5526 (296d017687f87258de028dc81c13f7f456f44f77) after review and required CI on 62304fa33348ff0e720b9f922eac66e4367f22ef. This is not evidence for changing encoder concurrency. The controlled 0.4.11 versus main comparison remains open.\n\nBounded sorted Parquet comparison on macOS arm64, 10 cores, under the host lock: 0.4.11 and main 8e66dd0d2b095f3eb4a9238005da5f029af247d5 (locked release build). Seed 42, 8192 rows/group, 3 fresh processes per requested thread count, median seconds / maximum RSS MiB. ClickBench SF .05, hits sorted by EventTime: 0.4.11 at 4/8 = .0794/204.7, .0549/213.5; main .0601/205.8, .0529/205.0. Vector Search SF .01, vectors sorted by id: 0.4.11 .1084/231.6, .1110/260.4; main .0829/233.9, .1009/233.5. Ordered row repr SHA-256 identical throughout each case: hits 71534c1d172528dac0e525d1eba3c4b0bf256d9a96dff423f350db5acba443fc; vectors 943aee933f738a52afd6ce30fb26c8ea352e64641b7e7a06f9752fce5876503b. This is a small workload, not SF1 certification or an uncapped encoder experiment. No evidence justifying a cap or budget change. #5526 merged at 296d017687.",
+  "context": "Origin: 2026-12-26 native datagen adversarial review (D14, S4, S5), Owner Decision A5, and agent://18680 review (move duplicate _measurement_iterations removal here after dropping Step 4b). Keep #5384 frozen per owner constraint.\n\n2026-12-28: merge the clean-up on its own. The thread measurement waits for free memory on a machine with more than four cores and does not hold it back.\n\nHarness cleanup merged in #5526 (296d017687f87258de028dc81c13f7f456f44f77) after review and required CI on 62304fa33348ff0e720b9f922eac66e4367f22ef. This is not evidence for changing encoder concurrency. The controlled 0.4.11 versus main comparison remains open.\n\nBounded sorted Parquet comparison on macOS arm64, 10 cores, under the host lock: 0.4.11 and main 8e66dd0d2b095f3eb4a9238005da5f029af247d5 (locked release build). Seed 42, 8192 rows/group, 3 fresh processes per requested thread count, median seconds / maximum RSS MiB. ClickBench SF .05, hits sorted by EventTime: 0.4.11 at 4/8 = .0794/204.7, .0549/213.5; main .0601/205.8, .0529/205.0. Vector Search SF .01, vectors sorted by id: 0.4.11 .1084/231.6, .1110/260.4; main .0829/233.9, .1009/233.5. Ordered row repr SHA-256 identical throughout each case: hits 71534c1d172528dac0e525d1eba3c4b0bf256d9a96dff423f350db5acba443fc; vectors 943aee933f738a52afd6ce30fb26c8ea352e64641b7e7a06f9752fce5876503b. This is a small workload, not SF1 certification or an uncapped encoder experiment. No evidence justifying a cap or budget change. #5526 merged at 296d017687.\n\nAll five criteria met: #5526 (124 focused tests and hosted SHIP), unchanged frozen evidence, and comparison above.",
   "decisions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:676acd72473a5784bf63cbcd",
@@ -121,6 +125,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a99ee392d5d74d449a8ff53877013b5d",
+      "session_id": "5ca2928281c145c4903c0f2a4fa117e9"
+    },
+    {
+      "actor": "native-datagen-adopt",
+      "at": "2026-12-28T20:47:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0f4fc244a49043f7af227442967123e1",
       "session_id": "5ca2928281c145c4903c0f2a4fa117e9"
     }
   ]
