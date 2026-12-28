@@ -520,13 +520,14 @@ class TPCDSOBTBenchmark(BaseBenchmark):
     def _translation_rewrites(target: str, query_id: int | None) -> list[tuple[str, dict[str, Any]]]:
         if target in _DERIVED_TABLE_ALIAS_DIALECTS:
             return [("add_derived_table_aliases", {})]
+        from benchbox.core.tpcds.queries import sales_total_rewrites
         from benchbox.utils.dialect_utils import UnknownSqlDialectError, resolve_sql_dialect
 
         try:
             resolved = resolve_sql_dialect(target)
         except UnknownSqlDialectError:
             return []
-        rewrites: list[tuple[str, dict[str, Any]]] = []
+        rewrites = sales_total_rewrites(target, query_id)
         if resolved == "spark":
             if query_id in _SPARK_ALIAS_ORDER_QUERY_IDS:
                 rewrites.append(("inline_order_by_aliases", {}))

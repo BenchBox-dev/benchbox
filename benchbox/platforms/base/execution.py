@@ -341,6 +341,7 @@ class TestDriversMixin:
 
     def _execute_tpcds_throughput_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         from benchbox.core.expected_results.tpcds_results import parse_validation_mode, set_config_validation_mode
+        from benchbox.core.tpcds.queries import tpcds_query_target
         from benchbox.core.tpcds.throughput_test import TPCDSThroughputTest, TPCDSThroughputTestConfig
 
         console = quiet_console
@@ -378,7 +379,7 @@ class TestDriversMixin:
                 scale_factor=scale_factor,
                 num_streams=num_streams,
                 verbose=verbose,
-                dialect=self.get_target_dialect(),
+                dialect=tpcds_query_target(self),
             )
 
             cfg = TPCDSThroughputTestConfig(
@@ -1162,9 +1163,8 @@ class TestDriversMixin:
 
                 sig = inspect.signature(benchmark.get_queries)
                 params = sig.parameters
-                target = self.get_target_dialect()
-
                 bench_family_id = normalize_benchmark_id(benchmark_slug) if benchmark_slug else "generic"
+                target = self._query_target(bench_family_id)
                 bench_family = benchmark_family(bench_family_id)
                 base = self.get_tpc_base_dialect(bench_family)
                 platform_version = self._get_runtime_platform_version(connection)
@@ -1634,6 +1634,13 @@ class TestDriversMixin:
     def get_captured_sql(self) -> dict[str, str]:
         return {str(entry["order"]): entry["sql"] for entry in self.captured_sql}
 
+    def _query_target(self, benchmark_id: str) -> str:
+        if benchmark_id in {"tpcds", "tpcds_obt"}:
+            from benchbox.core.tpcds.queries import tpcds_query_target
+
+            return tpcds_query_target(self)
+        return self.get_target_dialect()
+
     def run_power_test(self, benchmark, **kwargs) -> dict[str, Any]:
         self.log_operation_start("Power test execution", f"benchmark: {benchmark.__class__.__name__}")
 
@@ -1643,7 +1650,7 @@ class TestDriversMixin:
                 raise ValueError("TPC benchmarks require a connection object for power tests")
 
             if "dialect" not in kwargs:
-                kwargs["dialect"] = self.get_target_dialect()
+                kwargs["dialect"] = self._query_target(_throughput_benchmark_id(benchmark))
 
             return benchmark.run_power_test(connection, **kwargs)
         else:

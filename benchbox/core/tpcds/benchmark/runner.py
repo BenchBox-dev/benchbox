@@ -35,7 +35,7 @@ from benchbox.utils.run_deadline import stop_requested_before_query
 from ..c_tools import TPCDSCTools
 from ..compliance import validate_tpcds_scale
 from ..generator import TPCDSDataGenerator
-from ..queries import TPCDSQueryManager
+from ..queries import TPCDSQueryManager, sales_total_rewrites
 from ..schema import TABLES, DataType
 from .config import MaintenanceTestConfig, ThroughputTestConfig
 from .results import (
@@ -216,7 +216,7 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             resolved = resolve_sql_dialect(target)
         except UnknownSqlDialectError:
             return query
-        rewrites: list[tuple[str, dict[str, Any]]] = []
+        rewrites = sales_total_rewrites(target, query_id)
 
         if query_id in _POSTGRES_ROLLUP_ORDER_QUERY_IDS and resolved == "postgres":
             rewrites.append(("inline_order_by_aliases", {}))

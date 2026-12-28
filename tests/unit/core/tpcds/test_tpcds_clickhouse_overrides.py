@@ -128,13 +128,27 @@ def test_clickhouse_q66_qualifies_alias_shadowed_columns_across_seeds():
         assert "SUM(jan_sales)" in base
         assert "SUM(jan_sales)" not in clickhouse
         assert "SUM(x.jan_sales)" in clickhouse
-        assert "SUM(x.jan_sales / w_warehouse_sq_ft)" in clickhouse
+        assert "sum(x.jan_sales) / nullif(w_warehouse_sq_ft, 0)" in clickhouse.lower()
         assert _extract_order_limit(base) == _extract_order_limit(clickhouse)
         for carrier_filter in base_carriers:
             assert carrier_filter in clickhouse
         for time_window in base_time_windows:
             assert time_window in clickhouse
         assert "enable_analyzer = 0" not in clickhouse
+
+
+@pytest.mark.parametrize("obt", [False, True])
+def test_clickhouse_preserves_decimal_sales_totals(tmp_path, obt):
+    pytest.importorskip("chdb")
+    from benchbox.platforms.clickhouse import ClickHouseAdapter
+    from tests.integration.platforms.sales_totals import assert_sales_totals
+
+    adapter = ClickHouseAdapter(_deployment_selector="local", database_path=str(tmp_path / "sales"))
+    connection = adapter.create_connection()
+    try:
+        assert_sales_totals(adapter, connection, "(SELECT number AS n FROM numbers(1, 30002)) AS t", obt)
+    finally:
+        adapter.close_connection(connection)
 
 
 def test_non_clickhouse_q47_q57_q66_are_not_aliased():
