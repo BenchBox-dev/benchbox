@@ -207,11 +207,11 @@ python unified_runner.py --platform duckdb --benchmark tpchavoc --scale 0.1 --ph
 
 ## Platform Options
 
-Use `--platform` to run on different databases. `duckdb` runs in memory or against a persistent file, and `sqlite` uses a SQLite database; both need no credentials. `clickhouse-server` targets a self-hosted ClickHouse server. `databricks` (SQL Warehouse), `bigquery`, `snowflake` and `redshift` are cloud platforms and require credentials.
+Use `--platform` to run on different databases. `duckdb` runs in memory or against a persistent file, and `sqlite` uses a SQLite database; both need no credentials. Use DuckDB for benchmarks with DECIMAL columns, including TPC-H and TPC-DS. `clickhouse-server` targets a self-hosted ClickHouse server. `databricks` (SQL Warehouse), `bigquery`, `snowflake` and `redshift` are cloud platforms and require credentials.
 
 ```bash
 --platform duckdb
---platform sqlite
+--platform sqlite --benchmark ssb
 
 --platform clickhouse-server
 

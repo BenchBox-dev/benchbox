@@ -158,7 +158,7 @@ def test_execute_platform_chunking_walks_one_platform_at_a_time(tmp_path: Path):
         {
             "name": "chunked",
             "platforms": {"include": ["duckdb", "sqlite"]},
-            "benchmarks": {"include": ["tpch"]},
+            "benchmarks": {"include": ["ssb"]},
             "scales": {"rungs": [0.01]},
             "execute": {"platform_chunking": True},
         }
@@ -200,17 +200,17 @@ def test_execute_platform_chunking_prunes_between_chunks_via_reuse_aware_helpers
         {
             "name": "chunk-prune",
             "platforms": {"include": ["duckdb", "sqlite"]},
-            "benchmarks": {"include": ["tpch"]},
+            "benchmarks": {"include": ["ssb"]},
             "scales": {"rungs": [0.01]},
             "execute": {"platform_chunking": True},
         }
     )
     db_root = tmp_path / "databases"
-    (db_root / "duckdb" / "tpch" / "0.01").mkdir(parents=True)
-    (db_root / "duckdb" / "tpch" / "0.01" / "data.duckdb").write_text("stub")
-    (db_root / "sqlite" / "tpch" / "0.01").mkdir(parents=True)
-    (db_root / "sqlite" / "tpch" / "0.01" / "data.sqlite").write_text("stub")
-    datagen = tmp_path / "datagen" / "tpch_sf001"
+    (db_root / "duckdb" / "ssb" / "0.01").mkdir(parents=True)
+    (db_root / "duckdb" / "ssb" / "0.01" / "data.duckdb").write_text("stub")
+    (db_root / "sqlite" / "ssb" / "0.01").mkdir(parents=True)
+    (db_root / "sqlite" / "ssb" / "0.01" / "data.sqlite").write_text("stub")
+    datagen = tmp_path / "datagen" / "ssb_sf001"
     datagen.mkdir(parents=True)
     (datagen / "keep.txt").write_text("reuse")
 
@@ -219,8 +219,8 @@ def test_execute_platform_chunking_prunes_between_chunks_via_reuse_aware_helpers
     def runner(platform, benchmark, scale, **kwargs):
         seen.append(platform)
         if platform == "sqlite":
-            assert not (db_root / "duckdb" / "tpch" / "0.01").exists()
-            assert (db_root / "sqlite" / "tpch" / "0.01").exists()
+            assert not (db_root / "duckdb" / "ssb" / "0.01").exists()
+            assert (db_root / "sqlite" / "ssb" / "0.01").exists()
             assert (datagen / "keep.txt").exists()
         return CellResult(
             platform=platform,
@@ -241,8 +241,8 @@ def test_execute_platform_chunking_prunes_between_chunks_via_reuse_aware_helpers
     )
 
     assert seen == ["duckdb", "sqlite"]
-    assert not (db_root / "duckdb" / "tpch" / "0.01").exists()
-    assert not (db_root / "sqlite" / "tpch" / "0.01").exists()
+    assert not (db_root / "duckdb" / "ssb" / "0.01").exists()
+    assert not (db_root / "sqlite" / "ssb" / "0.01").exists()
     assert (datagen / "keep.txt").exists()
     lifecycle = (tmp_path / "uat_lifecycle.log").read_text(encoding="utf-8")
     assert "[platform-chunk] prune platform=duckdb via=reuse-aware helpers" in lifecycle

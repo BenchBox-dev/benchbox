@@ -26,7 +26,7 @@ def test_inventory_is_exact_original_four_plus_sqlite() -> None:
         f"{MATRIX}::test_local_platform_benchmark_matrix[tpcds-duckdb]",
         f"{MATRIX}::test_local_platform_benchmark_matrix[tpch-datafusion]",
         f"{MATRIX}::test_local_dataframe_platform_benchmark_matrix[tpch-polars-df]",
-        f"{MATRIX}::test_sqlite_tpch_fixed_seed_value_parity",
+        f"{MATRIX}::test_sqlite_ssb_fixed_seed_value_parity",
     ) == required.REQUIRED_LOCAL_CASES
     required.check_inventory(required.REQUIRED_LOCAL_CASES)
 
@@ -51,7 +51,7 @@ def test_every_required_case_is_a_node_pytest_collects() -> None:
         lambda nodes: [node for node in nodes if "[tpch-duckdb]" not in node],
         lambda nodes: [node.replace("[tpch-polars-df]", "[tpch-polars]") for node in nodes],
         lambda nodes: [
-            node.replace("::test_sqlite_tpch_fixed_seed_value_parity", "::test_sqlite_renamed") for node in nodes
+            node.replace("::test_sqlite_ssb_fixed_seed_value_parity", "::test_sqlite_renamed") for node in nodes
         ],
     ],
     ids=["removed", "reparametrized", "renamed"],
@@ -66,35 +66,25 @@ def test_a_removed_renamed_or_reparametrized_case_is_rejected(mutation) -> None:
 def test_duckdb_reference_loader_accepts_apostrophe_path(tmp_path: Path, compressed: bool) -> None:
     import zstandard
 
-    from benchbox.core.tpch.schema import TABLES, DataType
+    from benchbox.core.ssb.schema import TABLES
     from tests.integration import test_local_platform_benchmark_matrix as matrix
 
     datagen_dir = tmp_path / "case's data" / "datagen"
     datagen_dir.mkdir(parents=True)
-    values = {
-        DataType.INTEGER: "1",
-        DataType.DECIMAL: "1.25",
-        DataType.CHAR: "A",
-        DataType.VARCHAR: "reference row",
-        DataType.DATE: "1997-06-01",
-    }
-    for table in TABLES:
-        row = ("|".join(values[column.data_type] for column in table.columns) + "|\n").encode()
+    for table, spec in TABLES.items():
+        values = ("1" if column["type"] == "INTEGER" else "A" for column in spec["columns"])
+        row = ("|".join(values) + "|\n").encode()
         suffix = ".tbl.zst" if compressed else ".tbl"
         if compressed:
             row = zstandard.ZstdCompressor().compress(row)
-        (datagen_dir / f"{table.name}{suffix}").write_bytes(row)
+        (datagen_dir / f"{table}{suffix}").write_bytes(row)
 
     connection = matrix._load_duckdb_from_generated_files(datagen_dir)
     try:
-        counts = {
-            table.name: connection.execute(f"SELECT COUNT(*) FROM {table.name}").fetchone()[0] for table in TABLES
-        }
-        assert counts == dict.fromkeys(required.TPCH_TABLE_NAMES, 1)
-        assert connection.execute("SELECT l_extendedprice, l_discount FROM lineitem").fetchall() == [
-            (Decimal("1.25"), Decimal("1.25"))
-        ]
-        assert connection.execute("SELECT r_comment FROM region").fetchall() == [("reference row",)]
+        counts = {table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in TABLES}
+        assert counts == dict.fromkeys(required.SSB_TABLE_NAMES, 1)
+        assert connection.execute("SELECT lo_extendedprice, lo_discount FROM lineorder").fetchall() == [(1, 1)]
+        assert connection.execute("SELECT c_name FROM customer").fetchall() == [("A",)]
     finally:
         connection.close()
 
@@ -105,7 +95,7 @@ def test_sqlite_case_rejects_checkout_owned_output(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(matrix, "is_platform_available", lambda platform: True)
     checkout = Path(matrix.__file__).resolve().parents[2]
     with pytest.raises(AssertionError, match="outside the checkout"):
-        matrix.test_sqlite_tpch_fixed_seed_value_parity(checkout)
+        matrix.test_sqlite_ssb_fixed_seed_value_parity(checkout)
 
 
 def test_sqlite_case_pins_workload_and_owns_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -124,19 +114,19 @@ def test_sqlite_case_pins_workload_and_owns_output(tmp_path: Path, monkeypatch: 
     monkeypatch.setattr(matrix, "run_cli_command", capture)
     monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path / "unrelated"))
     with pytest.raises(CapturedCommand):
-        matrix.test_sqlite_tpch_fixed_seed_value_parity(tmp_path)
+        matrix.test_sqlite_ssb_fixed_seed_value_parity(tmp_path)
     args = captured["args"]
     for flag, value in {
         "--platform": "sqlite",
-        "--benchmark": "tpch",
+        "--benchmark": "ssb",
         "--scale": "0.01",
         "--phases": "generate,load,power",
-        "--queries": "1,6,14",
+        "--queries": "Q1.1,Q1.2,Q2.1",
         "--seed": "42",
         "--iterations": "3",
     }.items():
         assert args[args.index(flag) + 1] == value
-    case_dir = tmp_path / "sqlite_tpch_value_parity"
+    case_dir = tmp_path / "sqlite_ssb_value_parity"
     assert captured["cwd"] == case_dir
     assert captured["env"]["BENCHBOX_OUTPUT_DIR"] == str(case_dir / "benchmark_runs")
     assert not (case_dir / "benchmark_runs").exists()
@@ -161,22 +151,22 @@ def _measurements(ids: list[str], status: str = "SUCCESS") -> list[dict]:
     return [{"id": query_id, "run_type": "measurement", "status": status} for query_id in ids]
 
 
-def test_expected_multiset_is_three_iterations_of_q1_q6_q14() -> None:
-    assert required.expected_measurement_multiset() == Counter({"1": 3, "6": 3, "14": 3})
+def test_expected_multiset_is_three_iterations_of_ssb_queries() -> None:
+    assert required.expected_measurement_multiset() == Counter({"1.1": 3, "1.2": 3, "2.1": 3})
 
 
 def test_measurement_multiset_accepts_exact_and_ignores_warmup() -> None:
-    queries = [{"id": "1", "run_type": "warmup", "status": "SUCCESS"}, *_measurements(["1", "6", "14"] * 3)]
+    queries = [{"id": "1.1", "run_type": "warmup", "status": "SUCCESS"}, *_measurements(["1.1", "1.2", "2.1"] * 3)]
     required.check_measurement_multiset(queries, required.expected_measurement_multiset())
 
 
 @pytest.mark.parametrize(
     "ids",
     [
-        pytest.param(["1", "6", "14"] * 2, id="missing-iteration"),
-        pytest.param(["1", "6", "14"] * 3 + ["6"], id="extra-duplicate"),
-        pytest.param(["1", "1", "6", "14", "6", "14", "1", "6", "6"], id="same-size-wrong-mix"),
-        pytest.param(["1", "6", "15"] * 3, id="wrong-id"),
+        pytest.param(["1.1", "1.2", "2.1"] * 2, id="missing-iteration"),
+        pytest.param(["1.1", "1.2", "2.1"] * 3 + ["1.2"], id="extra-duplicate"),
+        pytest.param(["1.1", "1.1", "1.2", "2.1", "1.2", "2.1", "1.1", "1.2", "1.2"], id="same-size-wrong-mix"),
+        pytest.param(["1.1", "1.2", "2.2"] * 3, id="wrong-id"),
         pytest.param([], id="empty"),
     ],
 )
@@ -186,30 +176,28 @@ def test_measurement_multiset_rejects_non_conserving_runs(ids: list[str]) -> Non
 
 
 def test_measurement_multiset_rejects_failed_row_even_when_count_restored() -> None:
-    queries = [*_measurements(["1", "6", "14"] * 3), *_measurements(["6"], status="FAILED")]
+    queries = [*_measurements(["1.1", "1.2", "2.1"] * 3), *_measurements(["1.2"], status="FAILED")]
     with pytest.raises(required.RequiredCaseError, match="non-successful"):
         required.check_measurement_multiset(queries, required.expected_measurement_multiset())
 
 
-def test_population_covers_all_eight_authoritative_tables() -> None:
-    assert sorted(required.TPCH_TABLE_NAMES) == sorted(
-        ["region", "nation", "supplier", "part", "partsupp", "customer", "orders", "lineitem"]
-    )
-    required.check_tables_populated(dict.fromkeys(required.TPCH_TABLE_NAMES, 5))
+def test_population_covers_all_ssb_tables() -> None:
+    assert sorted(required.SSB_TABLE_NAMES) == sorted(["date", "supplier", "part", "customer", "lineorder"])
+    required.check_tables_populated(dict.fromkeys(required.SSB_TABLE_NAMES, 5))
 
 
-@pytest.mark.parametrize("table", ["region", "lineitem", "partsupp"])
+@pytest.mark.parametrize("table", ["date", "lineorder", "part"])
 def test_population_rejects_empty_table(table: str) -> None:
-    counts = dict.fromkeys(required.TPCH_TABLE_NAMES, 5)
+    counts = dict.fromkeys(required.SSB_TABLE_NAMES, 5)
     counts[table] = 0
     with pytest.raises(required.RequiredCaseError, match=table):
         required.check_tables_populated(counts)
 
 
 def test_population_rejects_missing_table() -> None:
-    counts = dict.fromkeys(required.TPCH_TABLE_NAMES, 5)
-    del counts["nation"]
-    with pytest.raises(required.RequiredCaseError, match="nation"):
+    counts = dict.fromkeys(required.SSB_TABLE_NAMES, 5)
+    del counts["supplier"]
+    with pytest.raises(required.RequiredCaseError, match="supplier"):
         required.check_tables_populated(counts)
 
 
