@@ -12,7 +12,6 @@ import os
 import platform
 import select
 import shutil
-import signal
 import socket
 import stat
 import statistics
@@ -35,6 +34,11 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
+from _project.scripts.measure_datagen_and_parquet import (
+    _defer_spawn_interrupts,
+    _install_termination_handlers,
+    _sha256,
+)
 from _project.scripts.organized_datagen_cases import (
     CASES,
     CODEC,
@@ -534,8 +538,7 @@ def _digests(data: Path) -> dict[str, str]:
             manifest.pop("created_at", None)
             digests[name] = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
         else:
-            with path.open("rb") as stream:
-                digests[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+            digests[name] = _sha256(path)
     return digests
 
 
@@ -691,21 +694,10 @@ def _observe(
 
 @contextmanager
 def _managed_worker(command: list[str], **kwargs: Any) -> Iterator[subprocess.Popen]:
-    pending = []
-    previous = {}
     process = None
     try:
-        try:
-            for name in ("SIGINT", "SIGTERM", "SIGHUP"):
-                sig = getattr(signal, name, None)
-                if sig is not None and signal.getsignal(sig) != signal.SIG_IGN:
-                    previous[sig] = signal.signal(sig, lambda signum, frame: pending.append(signum))
+        with _defer_spawn_interrupts():
             process = subprocess.Popen(command, **kwargs)
-        finally:
-            for sig, handler in previous.items():
-                signal.signal(sig, handler)
-        if pending:
-            _terminate(pending[0], None)
         yield process
     finally:
         if process is not None:
@@ -1405,10 +1397,6 @@ def _write_report(path: Path, report: Mapping[str, Any]) -> None:
     os.replace(staged, path)
 
 
-def _terminate(signum: int, frame: Any) -> None:
-    raise SystemExit(128 + signum)
-
-
 if __name__ == "__main__":
     if sys.argv[1:2] == ["_worker"]:
         _, _, case, scale, root, arm, fd = sys.argv
@@ -1418,7 +1406,5 @@ if __name__ == "__main__":
     elif sys.argv[1:2] == ["_validate"]:
         _validate_request(Path(sys.argv[2]), Path(sys.argv[3]))
     else:
-        for name in ("SIGTERM", "SIGHUP"):
-            if (sig := getattr(signal, name, None)) is not None and signal.getsignal(sig) != signal.SIG_IGN:
-                signal.signal(sig, _terminate)
+        _install_termination_handlers()
         sys.exit(main())
