@@ -75021,7 +75021,9 @@
     },
     "vector-search-remove-unused-shared-candidate-20261227": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "vector-search-duckdb-fixed-width-workload-20261228"
+      ],
       "priority": "low",
       "status": "open",
       "title": "Remove the unused shared-table option from the Vector Search Q5 query and explain build times"
