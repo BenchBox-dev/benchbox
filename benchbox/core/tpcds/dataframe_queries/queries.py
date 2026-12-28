@@ -60,6 +60,10 @@ def _double_from_decimal(value: Any) -> Any:
     return float(value) if isinstance(value, Decimal) else value
 
 
+def _count_when(condition: Any) -> Any:
+    return condition.fillna(False).astype(int)
+
+
 def _none_for_null(frame: Any, columns: list[str]) -> Any:
     if hasattr(frame, "npartitions"):
         return frame.assign(
@@ -360,8 +364,8 @@ def _item_category_sales_pandas(
     )
     grouped["itemrevenue"] = grouped["itemrevenue"].where(grouped["priced"] > 0)
     grouped = grouped.drop(columns=["priced"])
-    grouped["revenueratio"] = (
-        grouped["itemrevenue"] * 100 / grouped.groupby("i_class", dropna=False)["itemrevenue"].transform("sum")
+    grouped["revenueratio"] = ratio(
+        grouped["itemrevenue"] * 100, grouped.groupby("i_class", dropna=False)["itemrevenue"].transform("sum")
     )
     ordered = grouped.sort_values(list(sort_by), na_position="last")
     result = _none_for_null(ordered if limit is None else ordered.head(limit), list(group_by))
@@ -2443,11 +2447,11 @@ def q50_pandas_impl(ctx: DataFrameContext) -> Any:
     d2 = date_dim[(date_dim["d_year"] == year) & (date_dim["d_moy"] == month)]
     merged = merged.merge(d2[["d_date_sk"]], left_on="sr_returned_date_sk", right_on="d_date_sk")
     lag = merged["sr_returned_date_sk"] - merged["ss_sold_date_sk"]
-    merged["30 days"] = (lag <= 30).astype(int)
-    merged["31-60 days"] = ((lag > 30) & (lag <= 60)).astype(int)
-    merged["61-90 days"] = ((lag > 60) & (lag <= 90)).astype(int)
-    merged["91-120 days"] = ((lag > 90) & (lag <= 120)).astype(int)
-    merged[">120 days"] = (lag > 120).astype(int)
+    merged["30 days"] = _count_when(lag <= 30)
+    merged["31-60 days"] = _count_when((lag > 30) & (lag <= 60))
+    merged["61-90 days"] = _count_when((lag > 60) & (lag <= 90))
+    merged["91-120 days"] = _count_when((lag > 90) & (lag <= 120))
+    merged[">120 days"] = _count_when(lag > 120)
     buckets = ["30 days", "31-60 days", "61-90 days", "91-120 days", ">120 days"]
     return (
         merged.groupby(_Q50_STORE_COLS, as_index=False, dropna=False)
@@ -2922,11 +2926,11 @@ def q62_pandas_impl(ctx: DataFrameContext) -> Any:
     filtered["delivery_days"] = filtered["ws_ship_date_sk"] - filtered["ws_sold_date_sk"]
     filtered["warehouse_name"] = filtered["w_warehouse_name"].str[:20]
 
-    filtered["30_days"] = (filtered["delivery_days"] <= 30).astype(int)
-    filtered["31_60_days"] = ((filtered["delivery_days"] > 30) & (filtered["delivery_days"] <= 60)).astype(int)
-    filtered["61_90_days"] = ((filtered["delivery_days"] > 60) & (filtered["delivery_days"] <= 90)).astype(int)
-    filtered["91_120_days"] = ((filtered["delivery_days"] > 90) & (filtered["delivery_days"] <= 120)).astype(int)
-    filtered["gt_120_days"] = (filtered["delivery_days"] > 120).astype(int)
+    filtered["30_days"] = _count_when(filtered["delivery_days"] <= 30)
+    filtered["31_60_days"] = _count_when((filtered["delivery_days"] > 30) & (filtered["delivery_days"] <= 60))
+    filtered["61_90_days"] = _count_when((filtered["delivery_days"] > 60) & (filtered["delivery_days"] <= 90))
+    filtered["91_120_days"] = _count_when((filtered["delivery_days"] > 90) & (filtered["delivery_days"] <= 120))
+    filtered["gt_120_days"] = _count_when(filtered["delivery_days"] > 120)
 
     result = (
         filtered.groupby(["warehouse_name", "sm_type", "web_name"], as_index=False, dropna=False)
@@ -3009,17 +3013,11 @@ def q99_pandas_impl(ctx: DataFrameContext) -> Any:
     filtered["delivery_days"] = filtered["cs_ship_date_sk"] - filtered["cs_sold_date_sk"]
     filtered["warehouse_name"] = filtered["w_warehouse_name"].str[:20]
 
-    filtered["30_days"] = (filtered["delivery_days"] <= 30).fillna(False).astype(int)
-    filtered["31_60_days"] = (
-        ((filtered["delivery_days"] > 30) & (filtered["delivery_days"] <= 60)).fillna(False).astype(int)
-    )
-    filtered["61_90_days"] = (
-        ((filtered["delivery_days"] > 60) & (filtered["delivery_days"] <= 90)).fillna(False).astype(int)
-    )
-    filtered["91_120_days"] = (
-        ((filtered["delivery_days"] > 90) & (filtered["delivery_days"] <= 120)).fillna(False).astype(int)
-    )
-    filtered["gt_120_days"] = (filtered["delivery_days"] > 120).fillna(False).astype(int)
+    filtered["30_days"] = _count_when(filtered["delivery_days"] <= 30)
+    filtered["31_60_days"] = _count_when((filtered["delivery_days"] > 30) & (filtered["delivery_days"] <= 60))
+    filtered["61_90_days"] = _count_when((filtered["delivery_days"] > 60) & (filtered["delivery_days"] <= 90))
+    filtered["91_120_days"] = _count_when((filtered["delivery_days"] > 90) & (filtered["delivery_days"] <= 120))
+    filtered["gt_120_days"] = _count_when(filtered["delivery_days"] > 120)
 
     result = (
         filtered.groupby(["warehouse_name", "sm_type", "cc_name"], as_index=False, dropna=False)

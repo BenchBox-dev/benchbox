@@ -6,7 +6,7 @@ from test_ascending_null_order import _MANUFACTURER_SQL, _manufacturer_spec, _q6
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
-def _check(monkeypatch, family, query_id, params, spec, sql, *, float_money=False):
+def _check(monkeypatch, family, query_id, params, spec, sql):
     duckdb = pytest.importorskip("duckdb")
     from benchbox.core.equivalence.dataframe_surface import materialize_rows
     from benchbox.core.tpcds.dataframe_queries import queries
@@ -19,6 +19,9 @@ def _check(monkeypatch, family, query_id, params, spec, sql, *, float_money=Fals
 
         ctx = PolarsDataFrameAdapter().create_context()
     else:
+        import pandas as pd
+
+        from benchbox.core.dataframe.pandas_ops import widen_decimals
         from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 
         ctx = PandasDataFrameAdapter().create_context()
@@ -29,22 +32,11 @@ def _check(monkeypatch, family, query_id, params, spec, sql, *, float_money=Fals
                 placeholders = ", ".join(["?"] * len(rows[0]))
                 connection.executemany(f"INSERT INTO {name} VALUES ({placeholders})", rows)
             arrow = connection.execute(f"SELECT * FROM {name}").to_arrow_table()
-            if float_money and family == "pandas":
-                import pyarrow as pa
-
-                arrow = arrow.cast(
-                    pa.schema(
-                        [
-                            pa.field(field.name, pa.float64() if pa.types.is_decimal(field.type) else field.type)
-                            for field in arrow.schema
-                        ]
-                    )
-                )
             if family == "expression":
                 assert pl is not None
                 frame = pl.from_arrow(arrow).lazy()
             else:
-                frame = arrow.to_pandas()
+                frame = widen_decimals(arrow.to_pandas(types_mapper=pd.ArrowDtype))
             ctx.register_table(name, frame)
         expected = connection.execute(sql).fetchall()
         actual = materialize_rows(getattr(queries, f"q{query_id}_{family}_impl")(ctx))
