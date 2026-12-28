@@ -1587,7 +1587,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             "paths": path_stamps,
             "identity": source_manifest.get("data_generation_identity_hash"),
             "layout_hash": (source_manifest.get("layout_hashes") or {}).get(source_table),
-            "target_format": "parquet_zstd",
+            "target_format": "parquet_zstd_decimal",
         }
         return hashlib.sha256(json.dumps(key_payload, sort_keys=True).encode("utf-8")).hexdigest()[:24]
 
@@ -1654,10 +1654,10 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 ("l_partkey", "BIGINT"),
                 ("l_suppkey", "BIGINT"),
                 ("l_linenumber", "INTEGER"),
-                ("l_quantity", "DOUBLE"),
-                ("l_extendedprice", "DOUBLE"),
-                ("l_discount", "DOUBLE"),
-                ("l_tax", "DOUBLE"),
+                ("l_quantity", "DECIMAL(15,2)"),
+                ("l_extendedprice", "DECIMAL(15,2)"),
+                ("l_discount", "DECIMAL(15,2)"),
+                ("l_tax", "DECIMAL(15,2)"),
                 ("l_returnflag", "VARCHAR"),
                 ("l_linestatus", "VARCHAR"),
                 ("l_shipdate", "DATE"),

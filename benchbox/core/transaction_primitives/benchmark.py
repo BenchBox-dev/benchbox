@@ -11,6 +11,7 @@ import tempfile
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Optional, Union
@@ -65,6 +66,11 @@ from benchbox.utils.cloud_storage import normalize_output_dir
 from benchbox.utils.delta_export import delta_writer_properties
 from benchbox.utils.native_datagen import bind_default_datagen_backend
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
+
+_SPARK_ORDERS_SCHEMA = (
+    "o_orderkey bigint, o_custkey bigint, o_orderstatus string, o_totalprice decimal(15,2), "
+    "o_orderdate string, o_orderpriority string, o_clerk string, o_shippriority bigint, o_comment string"
+)
 
 
 def _pk_lock_bypass_required(dialect: str) -> bool:
@@ -710,7 +716,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
                 "o_orderkey": start_key + i,
                 "o_custkey": 1000 + (i % 100),
                 "o_orderstatus": "O",
-                "o_totalprice": round(1000.00 + i * 10.5, 2),
+                "o_totalprice": Decimal("1000.00") + i * Decimal("10.50"),
                 "o_orderdate": "1998-01-01",
                 "o_orderpriority": "3-MEDIUM",
                 "o_clerk": f"Clerk#{i:010d}",
@@ -720,10 +726,11 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
             for i in range(count)
         ]
         if spark_session is not None:
-            return spark_session.createDataFrame(rows)
+            return spark_session.createDataFrame(rows, schema=_SPARK_ORDERS_SCHEMA)
         import pandas as pd
+        import pyarrow as pa
 
-        return pd.DataFrame(rows)
+        return pd.DataFrame(rows).astype({"o_totalprice": pd.ArrowDtype(pa.decimal128(15, 2))})
 
     def _setup_transaction_table(self, spark_session: Any, table_path: Path) -> None:
         if table_path.exists():
@@ -734,7 +741,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
                 "o_orderkey": i + 1,
                 "o_custkey": 1000 + (i % 100),
                 "o_orderstatus": "O",
-                "o_totalprice": round(1000.00 + i * 10.5, 2),
+                "o_totalprice": Decimal("1000.00") + i * Decimal("10.50"),
                 "o_orderdate": "1998-01-01",
                 "o_orderpriority": "3-MEDIUM",
                 "o_clerk": f"Clerk#{i:010d}",
@@ -746,7 +753,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
         table_path_str = str(table_path)
 
         if spark_session is not None:
-            df = spark_session.createDataFrame(initial_rows)
+            df = spark_session.createDataFrame(initial_rows, schema=_SPARK_ORDERS_SCHEMA)
             df.write.format("delta").mode("overwrite").save(table_path_str)
         else:
             import pyarrow as pa
@@ -758,7 +765,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
                     "o_orderkey": pa.array(keys, type=pa.int64()),
                     "o_custkey": pa.array([r["o_custkey"] for r in initial_rows], type=pa.int64()),
                     "o_orderstatus": pa.array([r["o_orderstatus"] for r in initial_rows], type=pa.string()),
-                    "o_totalprice": pa.array([r["o_totalprice"] for r in initial_rows], type=pa.float64()),
+                    "o_totalprice": pa.array([r["o_totalprice"] for r in initial_rows], type=pa.decimal128(15, 2)),
                     "o_orderdate": pa.array([r["o_orderdate"] for r in initial_rows], type=pa.string()),
                     "o_orderpriority": pa.array([r["o_orderpriority"] for r in initial_rows], type=pa.string()),
                     "o_clerk": pa.array([r["o_clerk"] for r in initial_rows], type=pa.string()),
