@@ -191,12 +191,23 @@ class ClickHouseSetupMixin:
                 )
         super()._remove_database(is_file_based, db_path, foreign_tables=foreign_tables, **connection_config)
         if self.deployment_mode == "cloud" and self._database_removed:
-            database = connection_config.get("database", self.database)
-            admin = self._create_admin_client(**connection_config)
-            try:
-                admin.command(f"CREATE DATABASE {self._quote_database_identifier(database)}")
-            finally:
-                admin.disconnect()
+            self._pending_cloud_reset = self._cloud_target(connection_config)
+            self._finish_cloud_reset(**connection_config)
+
+    def _cloud_target(self, config: dict[str, Any]) -> tuple[str, int, str]:
+        return config.get("host", self.host), config.get("port", self.port), config.get("database", self.database)
+
+    def _finish_cloud_reset(self, **connection_config) -> None:
+        target = self._cloud_target(connection_config)
+        if target != self._pending_cloud_reset:
+            raise RuntimeError("Cannot change the ClickHouse Cloud target during an unfinished database reset")
+        admin = self._create_admin_client(**connection_config)
+        try:
+            admin.command(f"CREATE DATABASE {self._quote_database_identifier(target[2])}")
+            self._pending_cloud_reset = None
+            self._existing_db_decided = True
+        finally:
+            admin.disconnect()
 
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("ClickHouse connection", f"mode: {self.deployment_mode}")
@@ -281,7 +292,13 @@ class ClickHouseSetupMixin:
         )
 
     def _create_cloud_connection(self, **connection_config) -> Any:
-        self.handle_existing_database(**connection_config)
+        self._adopt_connection_target(connection_config)
+        if self.force_recreate and self.database == "default":
+            raise RuntimeError("Refusing to reset the default ClickHouse Cloud database. Use a dedicated database.")
+        if getattr(self, "_pending_cloud_reset", None) is not None:
+            self._finish_cloud_reset(**connection_config)
+        else:
+            self.handle_existing_database(**connection_config)
 
         try:
             client = self._cloud_client(**connection_config)

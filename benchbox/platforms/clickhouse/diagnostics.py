@@ -86,10 +86,12 @@ class ClickHouseDiagnosticsMixin:
         if self.deployment_mode == "local":
             return
 
+        db_name = connection_config.get("database", self.database)
+        if self.deployment_mode == "cloud" and db_name == "default":
+            raise RuntimeError("Refusing to drop the default ClickHouse Cloud database. Use a dedicated database.")
         try:
             client = self._create_admin_client(**connection_config)
             try:
-                db_name = connection_config.get("database", self.database)
                 if self.deployment_mode == "cloud":
                     client.command(f"DROP DATABASE IF EXISTS {self._quote_database_identifier(db_name)}")
                 else:
