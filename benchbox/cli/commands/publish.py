@@ -35,7 +35,12 @@ from benchbox.core.results.anonymization import (
 from benchbox.core.results.canonical_json import canonical_json_text
 from benchbox.core.results.loader import ResultLoadError, UnsupportedSchemaError, load_result_file
 from benchbox.core.runtime_paths import resolve_results_dir_from_env
-from benchbox.validation.bundle import OVERRIDE_SUFFIX, unanonymized_plans_findings, unanonymized_tuning_findings
+from benchbox.validation.bundle import (
+    OVERRIDE_SUFFIX,
+    contains_raw_plan_text,
+    unanonymized_plans_findings,
+    unanonymized_tuning_findings,
+)
 
 PLANS_SUFFIX = ".plans.json"
 
@@ -328,9 +333,20 @@ def _resolve_source(
     return None
 
 
+def _raw_plan_refused(payload: dict[str, Any]) -> bool:
+    if not contains_raw_plan_text(payload):
+        return False
+    console.print(
+        "[red]Publish refused:[/red] Raw engine plan text cannot be published. Export structural plans instead."
+    )
+    return True
+
+
 def _source_bundle_is_clean_and_complete(source: Path, payload: object) -> bool | None:
     if not isinstance(payload, dict):
         return False
+    if _raw_plan_refused(payload):
+        return None
     export_data = payload.get("export")
     if (
         not isinstance(export_data, dict)
@@ -349,6 +365,8 @@ def _source_bundle_is_clean_and_complete(source: Path, payload: object) -> bool 
         except (OSError, ValueError):
             return None
         if not isinstance(companion_payload, dict):
+            return None
+        if _raw_plan_refused(companion_payload):
             return None
         if (
             unanonymized_tuning_findings(companion_payload)
@@ -488,6 +506,8 @@ def _copy_clean_companion(source: Path, destination: Path) -> bool | None:
         return None
     roots = _local_roots(source)
     if destination.name.endswith(PLANS_SUFFIX):
+        if _raw_plan_refused(payload):
+            return False
         sanitized = anonymize_plans_payload(payload, roots)
     else:
         sanitized = payload

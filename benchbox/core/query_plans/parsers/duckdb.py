@@ -332,14 +332,10 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             query_id,
         )
 
-        estimated_cost, estimated_rows = self._extract_estimates_from_output(explain_output)
-
         return QueryPlanDAG(
             query_id=query_id,
             platform=self.platform_name,
             logical_root=root,
-            estimated_cost=estimated_cost,
-            estimated_rows=estimated_rows,
             raw_explain_output=explain_output,
         )
 
@@ -565,9 +561,6 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             return "cross"
         else:
             return "inner"
-
-    def _extract_estimates_from_output(self, explain_output: str) -> tuple[float | None, int | None]:
-        return None, None
 
     def _create_fallback_operator(self) -> LogicalOperator:
         return self._create_logical_operator(

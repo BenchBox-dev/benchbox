@@ -995,9 +995,17 @@ def _withhold_raw_text_plans(payload: dict[str, Any]) -> None:
     queries = payload.get("queries")
     if not isinstance(queries, dict):
         return
-    withheld = {
-        key: entry for key, entry in queries.items() if isinstance(entry, dict) and entry.get("plan_format") == "text"
-    }
+    withheld = {}
+    for key, entry in queries.items():
+        if not isinstance(entry, dict):
+            continue
+        plan = entry.get("plan")
+        if entry.get("plan_format") == "text" or not isinstance(plan, dict) or not plan.get("logical_root"):
+            withheld[key] = entry
+            continue
+        for container in (entry, plan):
+            container.pop("plan_text", None)
+            container.pop("plan_data", None)
     if not withheld:
         return
     errors = list(payload.get("errors") or [])
@@ -1005,7 +1013,10 @@ def _withhold_raw_text_plans(payload: dict[str, Any]) -> None:
     newly_failed: set[str] = set()
     for key, entry in withheld.items():
         del queries[key]
-        query_id = key.rpartition("#")[0] if "#" in key else key
+        base, separator, segment = key.rpartition("#")
+        query_id = base if separator else key
+        _, _, phase_run = segment.partition(":") if separator else ("", "", "")
+        phase, _, run = phase_run.partition(":")
         if query_id not in failed:
             newly_failed.add(query_id)
         errors.append(
@@ -1015,6 +1026,7 @@ def _withhold_raw_text_plans(payload: dict[str, Any]) -> None:
                 "reason": RAW_PLAN_WITHHELD_REASON,
                 **({"stream_id": entry["stream"]} if "stream" in entry else {}),
                 **({"iteration": entry["iteration"]} if "iteration" in entry else {}),
+                **({"test_type": phase, "run": 2 if run == "2" else 1} if phase else {}),
             }
         )
     payload["errors"] = errors

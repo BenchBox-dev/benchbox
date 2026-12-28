@@ -578,19 +578,20 @@ def test_header_tells_an_empty_field_list_from_an_unknown_one(platform, expected
     assert companion["fields_not_printed"] == expected
 
 
-def test_text_plan_entry_has_kind_text_and_no_version(tmp_path):
+def test_public_text_plan_is_withheld_and_failure_survives_reload(tmp_path):
     text = "FILTER [(col(o_total)) > (10)]"
     plan = {"platform": "polars", "plan_type": "optimized", "plan_text": text, "optimization_hints": []}
     fingerprint = hashlib.sha256(text.encode("utf-8")).hexdigest()
     rows = [_row("1", query_plan=plan, plan_fingerprint=fingerprint)]
 
-    primary, companion, _ = _export(tmp_path, "Polars", rows, (1, 0, []))
+    primary, companion, loaded = _export(tmp_path, "Polars", rows, (1, 0, []))
 
     check_plans(primary, companion)
-    assert companion["fields_not_printed"] is None
-    (entry,) = companion["queries"].values()
-    assert entry["fingerprint_kind"] == "text"
-    assert [name for name in ENTRY_FIELDS if name not in entry] == ["fingerprint_version"]
+    assert companion["queries"] == {}
+    assert text not in json.dumps(companion)
+    assert fingerprint not in json.dumps(companion)
+    assert loaded.plan_capture_errors[0]["reason"] == "raw_plan_withheld"
+    assert loaded.plan_capture_errors[0]["query_id"] == "1"
 
 
 class _FailingEngine:

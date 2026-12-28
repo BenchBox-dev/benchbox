@@ -108,6 +108,7 @@ def test_public_export_withholds_raw_text_and_sanitizes_errors(monkeypatch, tmp_
     payload = _payload()
     payload["capture_failures"] = 1
     payload["queries"]["Q1"].update(stream=2, iteration=3)
+    payload["queries"]["Q1#2:power:2"] = payload["queries"].pop("Q1")
     payload["errors"] = [{"query_id": "Q3", "error": "open postgresql://u:pw@h/db token=abc Bearer abcdefgh12345678"}]
     monkeypatch.setattr(exporter_module, "build_plans_payload", lambda _result: payload)
     result = make_benchmark_results(benchmark_id="tpch", platform="polars-df", query_plans_captured=2)
@@ -119,12 +120,14 @@ def test_public_export_withholds_raw_text_and_sanitizes_errors(monkeypatch, tmp_
 
     assert companion["queries"] == {}
     assert (companion["plans_captured"], companion["capture_failures"]) == (0, 3)
-    assert companion["errors"][1] == {
+    assert companion["errors"][2] == {
         "query_id": "Q1",
         "error": "Query plan withheld from public export: engine plan text could not be converted to a structural plan",
         "reason": "raw_plan_withheld",
         "stream_id": 2,
         "iteration": 3,
+        "test_type": "power",
+        "run": 2,
     }
     for secret in ("u:pw", "token=abc", "abcdefgh12345678", "PROJECT 2/16", "legacy.parquet"):
         assert secret not in text

@@ -1723,6 +1723,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
     def _structure_dataframe_plan(self, captured_plan: Any, query_id: str) -> Any:
         if isinstance(captured_plan, QueryPlanDAG):
+            captured_plan.platform = resolve_variant_platform_id((self.platform_name,))
             return captured_plan
 
         plan_text = getattr(captured_plan, "plan_text", None)

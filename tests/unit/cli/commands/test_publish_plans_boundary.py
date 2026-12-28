@@ -27,14 +27,13 @@ def _plans_payload() -> dict:
                 "plan": {
                     "query_id": "Q1",
                     "platform": "duckdb",
-                    "plan_text": LEAK_TEXT,
-                    "raw_explain_output": None,
+                    "raw_explain_output": LEAK_TEXT,
                     "logical_root": None,
                     "plan_fingerprint": "f" * 16,
                 },
                 "plan_fingerprint": "f" * 16,
             },
-            "Q2": {"plan": LEAK_RAW},
+            "Q2": {"plan": {"raw_explain_output": LEAK_RAW}},
         },
         "errors": {"Q3": SAFE_ERROR},
     }
@@ -94,9 +93,38 @@ def test_legacy_plans_companion_is_sanitized_before_publication(tmp_path: Path) 
     assert (source.parent / (source.stem + ".plans.json")).read_bytes() == original
 
 
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"plan_format": "text", "plan": {"platform": "polars", "plan_text": 'DF ["a"]; PROJECT */1 COLUMNS'}},
+        {"plan": "engine exception token=synthetic"},
+        {"plan": {"plan_text": LEAK_TEXT}},
+        {"plan_format": "dag", "plan": {"plan_data": {"optimized_plan": "private"}}},
+    ],
+)
+def test_publish_refuses_raw_plans_even_with_anonymized_marker(tmp_path, monkeypatch, entry):
+    source = _source(tmp_path, {"queries": {"Q1": entry}})
+    target = tmp_path / "published"
+    printed = []
+    monkeypatch.setattr(publish_mod.console, "print", lambda *a, **_k: printed.append(str(a[0])))
+
+    assert publish_bundle(source, target=str(target), label="local", quiet=True) is None
+    assert not target.exists() or not list(target.iterdir())
+    assert "Raw engine plan text" in "\n".join(printed)
+    assert "synthetic" not in "\n".join(printed)
+
+
 def test_safe_plans_companion_passes_through_byte_identical(tmp_path: Path) -> None:
     safe = {
-        "queries": {"Q1": {"plan": {"query_id": "Q1", "plan_text": "Scan main.lineitem https://example.org/x"}}},
+        "queries": {
+            "Q1": {
+                "plan": {
+                    "query_id": "Q1",
+                    "platform": "duckdb",
+                    "logical_root": {"operator_id": "1", "operator_type": "Scan", "table_name": "lineitem"},
+                }
+            }
+        },
         "errors": {},
     }
     source = _source(tmp_path, safe)
@@ -130,7 +158,7 @@ def test_residual_leak_publishes_nothing_and_diagnostic_is_redacted(
     assert not target.exists() or list(target.iterdir()) == []
     output = "\n".join(printed)
     assert ".plans.json" in output
-    assert "queries.Q1.plan.plan_text" in output
+    assert "queries.Q1.plan.raw_explain_output" in output
     assert "synthetic" not in output
 
 
@@ -200,7 +228,6 @@ def _keyed_plans_payload() -> dict:
         "plan": {
             "query_id": "Q1",
             "platform": "duckdb",
-            "plan_text": LEAK_TEXT,
             "raw_explain_output": LEAK_RAW,
             "logical_root": None,
             "plan_fingerprint": "a" * 16,

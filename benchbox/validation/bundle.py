@@ -4281,6 +4281,25 @@ def _unanonymized_operator_metadata_findings(node: Any, where: str) -> list[str]
     return findings
 
 
+def contains_raw_plan_text(data: dict[str, Any]) -> bool:
+    for payload in (data, data.get("plans")):
+        queries = payload.get("queries") if isinstance(payload, dict) else None
+        if not isinstance(queries, dict):
+            continue
+        for entry in queries.values():
+            if not isinstance(entry, dict):
+                continue
+            plan = entry.get("plan")
+            if entry.get("plan_format") == "text" or isinstance(plan, str):
+                return True
+            for container in (entry, plan):
+                if isinstance(container, dict) and any(
+                    container.get(k) is not None for k in ("plan_text", "plan_data")
+                ):
+                    return True
+    return False
+
+
 def unanonymized_plans_findings(data: Any) -> list[str]:
     if not isinstance(data, dict):
         return []
@@ -4328,8 +4347,11 @@ def _is_structural_polars_text(query_id: str, plan: dict[str, Any]) -> bool:
     plan_data = plan.get("plan_data")
     if plan_data is not None and not isinstance(plan_data, dict):
         return False
-    from benchbox.core.errors import PlanParseError
-    from benchbox.core.query_plans.parsers.polars import PolarsQueryPlanParser
+    try:
+        from benchbox.core.errors import PlanParseError
+        from benchbox.core.query_plans.parsers.polars import PolarsQueryPlanParser
+    except ImportError:
+        return False
 
     parser = PolarsQueryPlanParser()
     for text in (plan.get("plan_text"), *(plan_data or {}).values()):

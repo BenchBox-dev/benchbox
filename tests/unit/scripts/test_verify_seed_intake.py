@@ -1027,7 +1027,8 @@ def test_plan_capture_duration_is_a_finite_nonnegative_measurement(value: Any, t
     primary = json.loads(path.read_bytes())
     plans = json.loads(path.with_suffix(".plans.json").read_bytes())
     next(iter(plans["queries"].values()))["capture_time_ms"] = value
-    with pytest.raises(verifier.Refusal, match="invalid capture duration"):
+    refusal = "requires a structural plan" if text else "invalid capture duration"
+    with pytest.raises(verifier.Refusal, match=refusal):
         verifier.check_plans(primary, plans)
 
 

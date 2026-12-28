@@ -91,6 +91,14 @@ def test_spark_family_rows_promote_to_dag_with_fingerprints(platform):
     assert result.plan_capture_failures == 0
 
 
+def test_preparsed_spark_plan_records_the_executing_engine():
+    plan = get_parser_for_platform("spark").parse_explain_output("1", SPARK_EXTENDED_EXPLAIN)
+    fingerprint = plan.plan_fingerprint
+    bound = _Adapter("LakeSail")._structure_dataframe_plan(plan, "1")
+    assert bound.platform == "lakesail"
+    assert bound.plan_fingerprint == fingerprint
+
+
 def test_normalized_fingerprint_added_only_when_requested():
     result = _run(_Adapter("PySpark"), lambda: FakeSparkFrame(), normalize=True)
 

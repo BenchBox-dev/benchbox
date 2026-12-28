@@ -21,7 +21,6 @@ from zipfile import BadZipFile, ZipFile
 
 import yaml
 
-from benchbox.core.dataframe.profiling import PlanCaptureSupport, plan_capture_support
 from benchbox.core.execution_variant import resolve_variant_platform_id, without_sql_mode_suffix
 from benchbox.core.platform_manifest import get_platform_alias_modes
 from benchbox.core.results.corpus_rule import row_run
@@ -48,6 +47,7 @@ from benchbox.validation.bundle import (
     TranslatorVersionError,
     ValidationResult,
     _validate_bundle,
+    contains_raw_plan_text,
     export_anonymized_errors,
     find_public_path_leaks,
     resolve_translator_version,
@@ -405,6 +405,8 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
     omitted = payload.get(RAW_EXPLAIN_OMITTED_KEY)
     if omitted is not None and omitted is not True:
         raise Refusal(f"companion {RAW_EXPLAIN_OMITTED_KEY} must be true when present")
+    if contains_raw_plan_text(payload):
+        raise Refusal("companion holds raw engine plan text; a new seed requires a structural plan")
     findings = unanonymized_plans_findings(payload)
     findings.extend(f"private path leak at {path}" for path in sorted(set(find_public_path_leaks(payload))))
     if findings:
@@ -440,8 +442,6 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
         _check_capture_metadata(key, entry)
         if "fingerprint_varied" in entry or "fingerprint_variants" in entry:
             raise Refusal(f"plan entry {key!r} contains earlier fingerprints without their plan bodies")
-        if entry.get("plan_format") == "text":
-            raise Refusal(f"plan entry {key!r} holds raw engine plan text; a new seed requires a structural plan")
         if (
             entry.get("plan_format") != "dag"
             or not isinstance(plan.get("logical_root"), dict)
