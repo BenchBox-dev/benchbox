@@ -38,7 +38,7 @@ def _write_mock_tpch_data(directory: Path) -> None:
 
     orders_path = directory / "orders.tbl"
     with open(orders_path, "w", encoding="utf-8") as f:
-        for order_key in range(1, 4001):
+        for order_key in range(1, 30_001):
             row = (
                 f"{order_key}|{order_key}|O|{1000.0 + order_key:.2f}|1995-01-01|"
                 f"1-URGENT|Clerk#000000001|0|sample order {order_key}|\n"
@@ -80,7 +80,13 @@ def mock_tpch_generator(shared_tpch_seed_dir: Path, monkeypatch: pytest.MonkeyPa
         for filename in _TPCH_TABLE_FILES:
             source = shared_tpch_seed_dir / filename
             target = output_dir / filename
-            shutil.copy2(source, target)
+            if filename == "orders.tbl":
+                from itertools import islice
+
+                with source.open("rb") as rows, target.open("wb") as output:
+                    output.writelines(islice(rows, self._expected_row_count("orders")))
+            else:
+                shutil.copy2(source, target)
             table_paths[filename.removesuffix(".tbl")] = target
         return table_paths
 
@@ -437,6 +443,21 @@ class TestConcurrentGeneration:
 
 
 class TestErrorHandling:
+    def test_unreadable_bulk_move_keeps_base_manifest(self, tmp_path, caplog):
+        gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+        stage = gen.files_dir / ".organized-abandoned"
+        stage.mkdir(parents=True)
+        (stage / ".owner").touch()
+        moves = stage / ".moves.json"
+        moves.write_text('{"csv_custom_dates.csv":null}')
+        tables = gen.generate()
+        assert "orders" in tables and "orders_stage" in tables
+        assert (tmp_path / "_datagen_manifest.json").is_file()
+        assert "Invalid file path in publication record" in caplog.text
+        assert not gen.check_bulk_load_files_exist()
+        with pytest.raises(DatagenBackendError, match="Invalid file path"):
+            gen.generate_bulk_load_files()
+
     def test_incomplete_bulk_output_does_not_prevent_base_manifest(self, tmp_path, monkeypatch, caplog):
         gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, verbose=False)
         monkeypatch.setattr(type(gen), "_materialize_bulk_load_files", lambda self, resolved: {})

@@ -7,6 +7,7 @@
 import importlib
 import re
 import time
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -349,6 +350,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         sql_override: str | None = None,
         connection: DatabaseConnection | None = None,
         platform_fallback_key: str | None = None,
+        bulk_inputs: ExitStack | None = None,
     ) -> tuple[str | None, str | None]:
         if getattr(operation, "aggregate_state", None) is not None:
             platform_label = platform_key or "SQL"
@@ -382,11 +384,8 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 return None, f"Operation '{operation.id}' is unsupported on platform '{platform_key}'."
             platform_override_sql = override
 
-        if (unavailable := self._check_bulk_load_file_dependencies(operation)) is not None:
-            return None, (
-                f"Operation '{operation.id}' is skipped because required bulk-load files are missing or unverified: "
-                f"{unavailable}"
-            )
+        if (skip_reason := self._bulk_file_skip_reason(operation, bulk_inputs)) is not None:
+            return None, skip_reason
 
         if sql_override is not None:
             effective_sql = sql_override
@@ -416,13 +415,6 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                     f"staging table '{table_name}' is empty (source data was unavailable at setup): {capability_note}"
                 )
         return None
-
-    def _check_bulk_load_file_dependencies(self, operation: Any) -> str | None:
-        dependencies = list(getattr(operation, "file_dependencies", []))
-        if not dependencies:
-            return None
-        unverified = self.data_generator.unverified_bulk_load_dependencies(dependencies)
-        return ", ".join(unverified) or None
 
     def _table_exists(self, connection: DatabaseConnection, table_name: str) -> bool:
         return table_exists(connection, table_name, self.log_verbose, getattr(self, "_setup_dialect", None))
@@ -766,7 +758,10 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
     def _prepare_operation(
         self, operation_id: str, connection: DatabaseConnection, **kwargs: Any
     ) -> tuple[Any, Optional[str], Optional[str]]:
-        self._escape_file_paths = kwargs.get("escape_duckdb_paths", is_duckdb_connection(connection))
+        duckdb = is_duckdb_connection(connection)
+        self._escape_file_paths = kwargs.get("escape_duckdb_paths", duckdb)
+        if duckdb and not kwargs.get("platform_key"):
+            kwargs["platform_key"] = "duckdb"
         return super()._prepare_operation(operation_id, connection, **kwargs)
 
     def _replace_placeholders(self, sql: str) -> str:
@@ -904,6 +899,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             operation_id, connection, **kwargs
         )
 
+        bulk_inputs = ExitStack() if getattr(operation, "file_dependencies", None) else None
         try:
             effective_sql, skip_reason = self._get_effective_write_sql(
                 operation,
@@ -911,6 +907,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 sql_override=sql_override,
                 connection=connection,
                 platform_fallback_key=fallback_key,
+                bulk_inputs=bulk_inputs,
             )
             if skip_reason is not None:
                 self.log_verbose(f"Skipping operation {operation_id}: {skip_reason}")
@@ -1016,6 +1013,9 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 error=error_msg,
                 cleanup_warning="Write operation failed during execution. Run reset() to ensure clean state.",
             )
+        finally:
+            if bulk_inputs is not None:
+                bulk_inputs.close()
 
     @staticmethod
     def _execute_summing_rowcounts(connection: DatabaseConnection, statements: list[str]) -> SimpleNamespace:

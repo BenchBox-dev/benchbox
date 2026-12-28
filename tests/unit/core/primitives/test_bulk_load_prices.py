@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import csv
 import json
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from pathlib import Path
 
 import pytest
@@ -25,22 +25,24 @@ def test_bulk_prices_and_cache(tmp_path: Path, source_format: str):
     price = Decimal("999999999999.99")
     row = ("1", "370", "O", str(price), "1996-01-02", "5-LOW", "Clerk#000000951", "0", "comment")
     if source_format == "tbl":
-        (tmp_path / "orders.tbl").write_text("|".join(row) + "|\n", encoding="utf-8")
+        (tmp_path / "orders.tbl").write_text(("|".join(row) + "|\n") * 15_000, encoding="utf-8")
     else:
-        fields = dict(zip(gen._ORDERS_HEADER, ([value] for value in row), strict=True))
-        fields["o_totalprice"] = [price]
+        fields = dict(zip(gen._ORDERS_HEADER, ([value] * 15_000 for value in row), strict=True))
+        fields["o_totalprice"] = [price] * 15_000
         pq.write_table(pa.table(fields), tmp_path / "orders.parquet")
 
     gen.files_dir.mkdir(parents=True)
     user_file = gen.files_dir / "user.parquet"
     user_file.write_bytes(b"user data")
-    outputs = gen.generate_bulk_load_files()
+    with localcontext(prec=6):
+        outputs = gen.generate_bulk_load_files()
     for size in ("small", "medium", "large"):
         for codec in ("uncompressed", "snappy", "gzip", "zstd"):
             path = outputs[f"parquet_{size}_{codec}"]
             data = pq.read_table(path, columns=["o_totalprice"])
             assert data.schema.field("o_totalprice").type == pa.decimal128(15, 2)
-            assert data["o_totalprice"].to_pylist() == [price]
+            assert data.num_rows == (1000 if size == "small" else 15_000)
+            assert data["o_totalprice"].unique().to_pylist() == [price]
             expected_codec = "UNCOMPRESSED" if codec == "uncompressed" else codec.upper()
             assert pq.read_metadata(path).row_group(0).column(3).compression == expected_codec
     with outputs["csv_small_uncompressed"].open(newline="", encoding="utf-8") as stream:
@@ -58,7 +60,9 @@ def test_bulk_prices_and_cache(tmp_path: Path, source_format: str):
 
     stale = outputs["parquet_medium_zstd"]
     original = pq.read_table(stale)
-    pq.write_table(original.set_column(3, "o_totalprice", pa.array([float(price)])), stale, compression="zstd")
+    pq.write_table(
+        original.set_column(3, "o_totalprice", pa.array([float(price)] * original.num_rows)), stale, compression="zstd"
+    )
     assert not gen.check_bulk_load_files_exist()
 
     original_bytes = stale.read_bytes()
@@ -72,7 +76,7 @@ def test_bulk_prices_and_cache(tmp_path: Path, source_format: str):
     stale.unlink()
     gen.generate_bulk_load_files()
     assert gen.check_bulk_load_files_exist()
-    assert pq.read_table(stale)["o_totalprice"].to_pylist() == [price]
+    assert pq.read_table(stale)["o_totalprice"].unique().to_pylist() == [price]
     assert user_file.read_bytes() == b"user data"
 
     metadata = gen.files_dir / ".bulk_load_metadata.json"
@@ -96,7 +100,7 @@ def test_invalid_orders_cannot_publish_bulk_data(tmp_path: Path, source: bytes, 
 def test_reuse_tracks_same_scale_orders_replacements_and_failed_regeneration(tmp_path: Path, monkeypatch):
     gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
     orders = tmp_path / "orders.tbl"
-    orders.write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n")
+    orders.write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n" * 15_000)
     outputs = gen.generate_bulk_load_files()
     assert gen.check_bulk_load_files_exist()
     orders.write_bytes(orders.read_bytes().replace(b"0.15", b"0.17"))
@@ -120,7 +124,7 @@ def test_reuse_tracks_same_scale_orders_replacements_and_failed_regeneration(tmp
 def test_interrupted_bulk_generation_does_not_certify_stale_upsert(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
     source = tmp_path / "orders.tbl"
-    source.write_text("1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n", encoding="utf-8")
+    source.write_text("1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n" * 15_000, encoding="utf-8")
     outputs = gen.generate_bulk_load_files()
     metadata = gen.files_dir / ".bulk_load_metadata.json"
     metadata.write_text(json.dumps({"scale_factor": 0.01, "file_count": len(outputs)}), encoding="utf-8")
@@ -157,7 +161,7 @@ def test_retry_after_first_bulk_file_is_published(tmp_path: Path, monkeypatch: p
     source = tmp_path / "orders.tbl"
 
     def write_price(price: str):
-        source.write_text(f"1|370|O|{price}|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n", encoding="utf-8")
+        source.write_text(f"1|370|O|{price}|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n" * 15_000, encoding="utf-8")
 
     if existing:
         write_price("0.15")
@@ -194,7 +198,7 @@ def test_recover_first_bulk_move_before_the_replacement_journal_is_written(tmp_p
     import sys
 
     gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
-    (tmp_path / "orders.tbl").write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n")
+    (tmp_path / "orders.tbl").write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n" * 15_000)
     child = """
 import os, sys
 from benchbox.core.write_primitives.generator import WritePrimitivesDataGenerator
@@ -219,7 +223,7 @@ WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=sys.argv[1], quiet=Tr
 def test_redirected_benchmark_checks_the_bulk_files_used_by_sql(tmp_path: Path):
     bench = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path / "old", quiet=True)
     gen = bench.data_generator
-    row = b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n"
+    row = b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n" * 15_000
     gen.source_dir.mkdir(parents=True, exist_ok=True)
     (gen.source_dir / "orders.tbl").write_bytes(row)
     old = gen.generate_bulk_load_files()["csv_small_uncompressed"]
@@ -274,7 +278,7 @@ def test_bad_second_parquet_shard_does_not_stop_optional_bulk_preparation(tmp_pa
 @pytest.mark.parametrize("foreign", [b"{}", b'{"notes":["keep"]}', b'{"csv_custom_dates":[]}', None])
 def test_unowned_replacement_journal_survives_bulk_publication(tmp_path: Path, foreign: bytes | None):
     gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
-    (tmp_path / "orders.tbl").write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n")
+    (tmp_path / "orders.tbl").write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n" * 15_000)
     gen.files_dir.mkdir()
     record = gen.files_dir / "_datagen_replaced_files.json"
     if foreign is None:
@@ -294,7 +298,7 @@ def test_unverified_fixture_does_not_enable_file_operation(
     gen = bench.data_generator
     source = gen.source_dir / "orders.tbl"
     source.parent.mkdir(parents=True, exist_ok=True)
-    source.write_text("1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n", encoding="utf-8")
+    source.write_text("1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n" * 15_000, encoding="utf-8")
     op = bench.get_operation("bulk_load_csv_small_uncompressed")
     unrelated = bench.get_operation("ddl_create_table_with_index")
     outputs = gen.generate_bulk_load_files()
@@ -327,12 +331,62 @@ def test_unverified_fixture_does_not_enable_file_operation(
     assert sql and skip is None
 
 
+@pytest.mark.parametrize(
+    "tables", [["orders"], {"orders": {"formats": {"tbl": 1}}}, {"orders": {"formats": {"tbl": [{"path": 123}]}}}]
+)
+def test_malformed_orders_manifest_disables_bulk_read_and_preparation(tmp_path, tables, caplog):
+    gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    source = tmp_path / "orders.tbl"
+    source.write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n" * 15_000)
+    gen.generate_bulk_load_files()
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps({"tables": tables}))
+    dependency = ["csv_small_1k.csv"]
+    assert gen.unverified_bulk_load_dependencies(dependency) == dependency
+    gen.ensure_bulk_load_files()
+    assert "Bulk load files unavailable" in caplog.text
+    with pytest.raises(ValueError, match="Invalid"):
+        gen.generate_bulk_load_files()
+
+
+def test_direct_duckdb_load_skips_unsupported_bzip2(tmp_path, monkeypatch):
+    duckdb = pytest.importorskip("duckdb")
+    bench = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    source = bench.data_generator.source_dir / "orders.tbl"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n" * 15_000)
+    bench.data_generator.generate_bulk_load_files()
+    monkeypatch.setattr(bench, "is_setup", lambda conn: True)
+    with duckdb.connect() as connection:
+        result = bench.execute_operation("bulk_load_csv_small_bzip2", connection)
+    assert result.status == "SKIPPED" and "duckdb" in result.skip_reason.lower()
+
+
+def test_bulk_receipt_only_authorizes_the_requested_number_of_orders(tmp_path):
+    row = b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n"
+    orders = tmp_path / "orders.tbl"
+    orders.write_bytes(row * 100)
+    full = WritePrimitivesDataGenerator(scale_factor=1, output_dir=tmp_path, quiet=True)
+    with pytest.raises(ValueError, match="1000000 orders"):
+        full.generate_bulk_load_files()
+    assert not full.check_bulk_load_files_exist()
+    small = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    orders.write_bytes(row * 15_000)
+    small.generate_bulk_load_files()
+    short = ["csv_medium_100k.csv.gz", "parquet_large_1m_zstd.parquet"]
+    assert small.unverified_bulk_load_dependencies(["csv_small_1k.csv", *short]) == short
+    receipt = json.loads((small.files_dir / ".bulk_load_metadata.json").read_bytes())
+    assert receipt["files"][short[1]]["row_count"] == 15_000
+    receipt["files"][short[1]]["row_count"] = 1_000_000
+    (small.files_dir / ".bulk_load_metadata.json").write_text(json.dumps(receipt))
+    assert small.unverified_bulk_load_dependencies(short) == short
+
+
 def test_bulk_receipt_and_output_moves_share_publication_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     from benchbox.core.primitives import generator_base
 
     gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
     source = tmp_path / "orders.tbl"
-    source.write_text("1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n", encoding="utf-8")
+    source.write_text("1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n" * 15_000, encoding="utf-8")
     real_publish = generator_base.publish_json
     real_move = organized_publication._place_staged_file
 

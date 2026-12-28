@@ -4,6 +4,7 @@ import hashlib
 import re
 from abc import abstractmethod
 from collections.abc import Mapping
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 from types import MappingProxyType
@@ -22,6 +23,7 @@ from benchbox.core.transactional.questdb_sql import questdb_cleanup_statements, 
 from benchbox.core.transactional.staging_types import staging_table_suffix
 from benchbox.sql_compat.local_exemptions import compat_local
 from benchbox.utils.dialect_utils import translate_sql_query
+from benchbox.utils.part_publication import publication_lock
 
 SCRIPT_SOURCE_DIALECT = "duckdb"
 ResultT = TypeVar("ResultT")
@@ -87,6 +89,26 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
 
     def ensure_auxiliary_data_files(self) -> None:
         self.data_generator.ensure_bulk_load_files()
+
+    def _bulk_file_skip_reason(self, operation: Any, bulk_inputs: ExitStack | None) -> str | None:
+        dependencies = getattr(operation, "file_dependencies", None)
+        if not dependencies:
+            return None
+
+        directory = self.data_generator.files_dir.resolve()
+        if not directory.is_dir():
+            unverified = dependencies
+        else:
+            if bulk_inputs is not None:
+                bulk_inputs.enter_context(publication_lock(directory, wait=True))
+            unverified = self.data_generator.unverified_bulk_load_dependencies(dependencies)
+
+        if unverified:
+            return (
+                f"Operation '{operation.id}' is skipped because required bulk-load files are missing or unverified: "
+                f"{', '.join(unverified)}"
+            )
+        return None
 
     def get_all_operations(self) -> dict[str, Any]:
         return self.operations_manager.get_all_operations()

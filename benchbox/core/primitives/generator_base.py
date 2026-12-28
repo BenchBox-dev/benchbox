@@ -15,7 +15,7 @@ import time
 import zlib
 from collections.abc import Iterator, Mapping
 from copy import copy
-from decimal import Decimal, InvalidOperation
+from decimal import Context, Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
@@ -89,7 +89,7 @@ _BULK_PARQUET_CODECS = {"uncompressed": "none", "snappy": "snappy", "gzip": "gzi
 _ORDER_PRICE_PRECISION_SCALE = (15, 2)
 _BULK_METADATA = ".bulk_load_metadata.json"
 _BULK_PENDING = ".bulk_load_pending.json"
-_BULK_FORMAT_VERSION = 1
+_BULK_FORMAT_VERSION = 2
 _BULK_CSV_SUFFIXES = (".csv", ".csv.gz", ".csv.zst", ".csv.bz2")
 _BULK_SPECIAL_FILES = (
     "csv_with_errors.csv",
@@ -108,21 +108,15 @@ def _bulk_parquet_filename(size: str, suffix: str, codec: str) -> str:
     return f"parquet_{size}_{suffix}{codec_suffix}.parquet"
 
 
-_BULK_FILENAMES = frozenset(
-    (
-        *_BULK_SPECIAL_FILES,
-        *(
-            f"csv_{size}_{suffix}{extension}"
-            for size, _, suffix in _BULK_LOAD_SIZES
-            for extension in _BULK_CSV_SUFFIXES
-        ),
-        *(
-            _bulk_parquet_filename(size, suffix, codec)
-            for size, _, suffix in _BULK_LOAD_SIZES
-            for codec in _BULK_PARQUET_CODECS
-        ),
+_BULK_REQUIRED_ROWS = {
+    name: count
+    for size, count, suffix in _BULK_LOAD_SIZES
+    for name in (
+        *(f"csv_{size}_{suffix}{ext}" for ext in _BULK_CSV_SUFFIXES),
+        *(_bulk_parquet_filename(size, suffix, codec) for codec in _BULK_PARQUET_CODECS),
     )
-)
+}
+_BULK_FILENAMES = frozenset((*_BULK_REQUIRED_ROWS, *_BULK_SPECIAL_FILES))
 
 
 def hive_tpch_columns(table_name: str, paths: list[Path]) -> dict[str, str] | None:
@@ -787,7 +781,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             return {}
         if (
             not isinstance(metadata, dict)
-            or metadata.get("format_version") != _BULK_FORMAT_VERSION
+            or metadata.get("format_version") not in (1, _BULK_FORMAT_VERSION)
             or not isinstance(metadata.get("files"), dict)
             or metadata["files"].keys() != _BULK_FILENAMES
         ):
@@ -890,8 +884,13 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         if self.files_dir.is_symlink():
             return {}
         metadata = self._read_bulk_load_metadata()
-        if metadata.get("scale_factor") != self.scale_factor:
+        if metadata.get("format_version") != _BULK_FORMAT_VERSION or metadata.get("scale_factor") != self.scale_factor:
             return {}
+        available = self._get_tpch_row_count("orders")
+        for name, required in _BULK_REQUIRED_ROWS.items():
+            entry = metadata["files"][name]
+            if not isinstance(entry, dict) or entry.get("row_count") != min(required, available):
+                return {}
         try:
             _, source = self._orders_input()
         except (ValueError, OSError, ImportError, RuntimeError):
@@ -918,7 +917,11 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 names = [path.relative_to(self.files_dir).as_posix() for path in self.files_dir.glob(dependency)]
             else:
                 names = [dependency]
-            if not names or not all(self._matches_bulk_file(name, records.get(name)) for name in names):
+            if not names or not all(
+                (name not in _BULK_REQUIRED_ROWS or records[name]["row_count"] == _BULK_REQUIRED_ROWS[name])
+                and self._matches_bulk_file(name, records.get(name))
+                for name in names
+            ):
                 unverified.append(dependency)
         return unverified
 
@@ -980,6 +983,10 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         if not rows or any(len(row) != width for row in rows):
             raise ValueError(f"Bulk generation requires nonempty orders data with {width} columns")
 
+        expected = min(self._get_tpch_row_count("orders"), _BULK_LOAD_SIZES[-1][1])
+        if len(rows) != expected:
+            raise ValueError(f"Bulk generation requires {expected} orders at this scale, found {len(rows)}")
+
         for size_name, row_count, size_suffix in _BULK_LOAD_SIZES:
             subset = rows[:row_count]
             csv_file = self._write_csv(f"csv_{size_name}_{size_suffix}.csv", subset)
@@ -1012,6 +1019,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         }
         if files.keys() != _BULK_FILENAMES:
             raise ValueError("Bulk load generation did not produce every expected file")
+        available = self._get_tpch_row_count("orders")
+        for name, requested in _BULK_REQUIRED_ROWS.items():
+            files[name]["row_count"] = min(available, requested)
         metadata = {
             "format_version": _BULK_FORMAT_VERSION,
             "scale_factor": self.scale_factor,
@@ -1234,12 +1244,10 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             writer = csv.writer(f)
             writer.writerow(header)
             multiplier = Decimal("1.5")
+            arithmetic = Context(prec=_ORDER_PRICE_PRECISION_SCALE[0] + 2)
             for row in rows[:50]:
                 row_list = list(row)
-                try:
-                    row_list[3] = format(Decimal(row_list[3]) * multiplier, "f")
-                except (InvalidOperation, IndexError):
-                    pass
+                row_list[3] = format(arithmetic.multiply(Decimal(row_list[3]), multiplier), "f")
                 writer.writerow(row_list)
         result["csv_upsert_data"] = upsert_file
         self.log_verbose(f"Generated {upsert_file}")

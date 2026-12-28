@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Primitives bulk-load Parquet files now store order totals as exact decimals at every size and compression setting, and the CSV upsert fixture calculates prices without floating-point rounding. BenchBox preserves existing bulk-load files it cannot verify. For older output, move the bulk-load directory aside or generate into a fresh output directory."
+      "text": "Primitives bulk loads preserve exact order totals and verify their inputs before use. BenchBox skips fixed-size loads when too few rows are available. Bzip2 workloads read bzip2 files instead of gzip, or skip on unsupported engines. If BenchBox cannot verify older bulk files, move them aside or generate into a fresh directory."
     }
   ]
 }

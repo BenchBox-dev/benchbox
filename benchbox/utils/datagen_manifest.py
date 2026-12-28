@@ -717,31 +717,38 @@ def get_available_formats(manifest: dict[str, Any], table_name: str | None = Non
     return list(formats) if formats else ["tbl"]
 
 
+def _recorded_table_formats(manifest: dict, table_name: str) -> dict:
+    tables = manifest.get("tables", {})
+    if not isinstance(tables, dict):
+        raise ValueError("Invalid source manifest: expected a table mapping")
+    table = tables.get(table_name, {})
+    if not isinstance(table, dict) or not isinstance(table.get("formats", {}), dict):
+        raise ValueError(f"Invalid formats for table {table_name}")
+    return table.get("formats", {})
+
+
 def resolve_table_source(source_dir: Path, table_name: str) -> tuple[str, list[Path]] | None:
     source_root = source_dir.resolve()
     manifest = read_source_manifest(source_dir)
-    if manifest:
-        table_entry = (manifest.get("tables") or {}).get(table_name)
-        formats_section = table_entry.get("formats") if isinstance(table_entry, dict) else None
-        if isinstance(formats_section, dict) and any(formats_section.values()):
-            for fmt in ("tbl", "parquet", "delta", "iceberg"):
-                entries = formats_section.get(fmt) or []
-                if not entries:
-                    continue
-                paths: list[Path] = []
-                for entry in entries:
-                    if not isinstance(entry, dict) or not entry.get("path"):
-                        return None
-                    candidate = (source_dir / entry["path"]).resolve()
-                    if not candidate.is_relative_to(source_root):
-                        raise ValueError(f"Manifest path escapes source directory: {entry['path']!r}")
-                    if not candidate.exists():
-                        return None
-                    paths.append(candidate)
-                if paths:
-                    refuse_repeated_sources({table_name: paths})
-                    return fmt, paths
-            return None
+    if manifest and (formats := _recorded_table_formats(manifest, table_name)):
+        for fmt in ("tbl", "parquet", "delta", "iceberg"):
+            entries = formats.get(fmt, [])
+            if not isinstance(entries, list):
+                raise ValueError(f"Invalid {fmt} file list for table {table_name}")
+            paths: list[Path] = []
+            for entry in entries:
+                if not isinstance(entry, dict) or not isinstance(entry.get("path"), str) or not entry["path"]:
+                    raise ValueError(f"Invalid {fmt} file path for table {table_name}")
+                candidate = (source_dir / entry["path"]).resolve()
+                if not candidate.is_relative_to(source_root):
+                    raise ValueError(f"Manifest path escapes source directory: {entry['path']!r}")
+                if not candidate.exists():
+                    return None
+                paths.append(candidate)
+            if paths:
+                refuse_repeated_sources({table_name: paths})
+                return fmt, paths
+        return None
     delimited = re.compile(rf"{re.escape(table_name)}\.tbl(?P<shard>\.\d+)?(?P<codec>\.(?:zst|gz|bz2|xz))?")
     groups: dict[tuple[bool, bool, str], list[Path]] = {}
     for candidate in sorted(source_dir.glob(f"{table_name}.tbl*")):

@@ -2,13 +2,19 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+import csv
+import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
+from benchbox.core.transaction_primitives.benchmark import TransactionPrimitivesBenchmark
 from benchbox.core.write_primitives.benchmark import OperationResult, WritePrimitivesBenchmark
+from benchbox.utils.datagen_backend import DatagenBackendError
+from benchbox.utils.part_publication import publication_lock
 
 pytestmark = [
     pytest.mark.unit,
@@ -2005,22 +2011,109 @@ def test_get_effective_write_sql_duckdb_runs_every_catalog_merge_operation(fast_
         assert sql
 
 
-def test_get_effective_write_sql_skips_when_file_dependencies_missing(tmp_path):
-    bench = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+def test_bulk_operation_skips_missing_file_directory_without_creating_it(tmp_path, monkeypatch):
+    output_dir = tmp_path / "absent"
+    bench = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=output_dir)
     operation = SimpleNamespace(
         id="bulk_load_csv_small_uncompressed",
         write_sql="COPY bulk_load_ops_target FROM 'unused';",
         platform_overrides={},
         category="bulk_load",
         file_dependencies=["csv_small_1k.csv", "csv_missing.csv"],
+        requires_setup=False,
     )
+    monkeypatch.setattr(bench.operations_manager, "get_operation", lambda _: operation)
+    connection = Mock()
 
-    sql, skip = bench._get_effective_write_sql(operation)
+    result = bench.execute_operation(operation.id, connection)
 
-    assert sql is None
-    assert skip is not None
-    assert "csv_small_1k.csv" in skip
-    assert "csv_missing.csv" in skip
+    assert result.status == "SKIPPED"
+    assert "csv_small_1k.csv" in result.skip_reason
+    assert "csv_missing.csv" in result.skip_reason
+    assert not output_dir.exists()
+    connection.execute.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("benchmark_type", "fail_read"),
+    [
+        (WritePrimitivesBenchmark, False),
+        (WritePrimitivesBenchmark, True),
+        (TransactionPrimitivesBenchmark, False),
+    ],
+)
+def test_parallel_bulk_reader_pins_verified_generation(tmp_path, monkeypatch, benchmark_type, fail_read):
+    bench = benchmark_type(scale_factor=0.01, output_dir=tmp_path)
+    catalog = bench if benchmark_type is WritePrimitivesBenchmark else WritePrimitivesBenchmark(output_dir=tmp_path)
+    operation = catalog.get_operation("bulk_load_parallel_multi_file")
+    monkeypatch.setattr(bench.operations_manager, "get_operation", lambda _: operation)
+    monkeypatch.setattr(bench, "is_setup", lambda _: True)
+    generator = bench.data_generator
+    generator.source_dir.mkdir(parents=True, exist_ok=True)
+    orders = generator.source_dir / "orders.tbl"
+
+    def write_orders(generation):
+        orders.write_text(
+            "".join(
+                f"{index}|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|{generation}|\n" for index in range(1, 15_001)
+            ),
+            encoding="utf-8",
+        )
+
+    write_orders("first")
+    generator.generate_bulk_load_files()
+    directory = generator.files_dir.resolve()
+    verify = generator.unverified_bulk_load_dependencies
+    attempts = []
+    read_generations = []
+
+    def replace_if_unpinned():
+        try:
+            with publication_lock(directory):
+                pass
+        except DatagenBackendError as error:
+            assert "Part publication in progress" in str(error)
+            return False
+        write_orders("second")
+        generator.generate_bulk_load_files()
+        return True
+
+    with ThreadPoolExecutor(max_workers=1) as publisher:
+
+        def try_switch():
+            attempts.append(publisher.submit(replace_if_unpinned).result(timeout=5))
+
+        def verify_then_try_switch(dependencies):
+            unverified = verify(dependencies)
+            try_switch()
+            return unverified
+
+        class Reader:
+            def prepare_write(self, sql):
+                try_switch()
+
+            def execute(self, sql):
+                filenames = re.findall(r"'([^']+csv_parallel_part\d+\.csv)'", sql)
+                if filenames:
+                    try_switch()
+                    for filename in filenames:
+                        with Path(filename).open(newline="", encoding="utf-8") as stream:
+                            read_generations.append(next(csv.DictReader(stream))["o_comment"])
+                        try_switch()
+                    if fail_read:
+                        raise RuntimeError("parallel SQL failed")
+                return SimpleNamespace(rowcount=15_000, fetchall=lambda: [(15_000,)])
+
+        monkeypatch.setattr(generator, "unverified_bulk_load_dependencies", verify_then_try_switch)
+        result = bench.execute_operation(operation.id, Reader(), platform_key="duckdb")
+        assert attempts and not any(attempts)
+        assert read_generations == ["first"] * 4
+        assert result.success is not fail_read, result.error
+        assert publisher.submit(replace_if_unpinned).result(timeout=5)
+
+    for filename in operation.file_dependencies:
+        with (directory / filename).open(newline="", encoding="utf-8") as stream:
+            assert next(csv.DictReader(stream))["o_comment"] == "second"
 
 
 def test_get_population_sql_merge_ops_target(fast_bench):
@@ -2157,7 +2250,7 @@ def test_auxiliary_recovery_keeps_unrelated_files_and_restores_dependencies(tmp_
     benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
     source = benchmark.data_generator.source_dir
     source.mkdir(exist_ok=True)
-    (source / "orders.tbl").write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n")
+    (source / "orders.tbl").write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n" * 15_000)
     folder = benchmark.data_generator.files_dir
     folder.mkdir(exist_ok=True)
     unrelated = folder / "report.csv"
