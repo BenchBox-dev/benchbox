@@ -2,9 +2,10 @@
   "acceptance": [
     "A test kills a writer mid-publication, shows the leftover directory, and shows the cleanup removing it only while the publication lock is held and no attempt is active; a concurrent live attempt's staging survives (test).",
     "Published files, stamps and the manifest are byte-identical and keep their timestamps before and after cleanup; symlinks and paths outside the dataset are refused (tests).",
-    "The site guide and CLI help describe the step; a merged PR with a changelog fragment, or a recorded decision to keep the manual procedure with the reason."
+    "The site guide and CLI help describe the step; a merged PR with a changelog fragment, or a recorded decision to keep the manual procedure with the reason.",
+    "Never infer liveness from age or PID on a shared filesystem. If a safe operative lock cannot distinguish legacy attempts, document a stopped-worker procedure; do not delete automatically. Record retry scope for interrupted ranges without serializing writer batches."
   ],
-  "context": "Source: Spark qualification and offline-replacement work, 2026-12-20.",
+  "context": "Source: Spark qualification and offline-replacement work, 2026-12-20.\n\nOperator instructions in BenchBox here; native-site-guide-accuracy-20261226 mirrors them after merge. Do not gate CLI delivery on that downstream PR.",
   "description": "## Problem\nA part-set worker that is killed leaves a hidden .part-attempt-* directory inside the dataset (seen in the Spark qualification, BenchBox #5167). It is never published data and verification ignores it, but it uses disk, and benchbox replace-part-set refuses to switch while any attempt directory exists. The guide tells operators to move such directories out by hand after stopping all workers. There is no command, and nothing distinguishes a dead attempt from a live one.\n\n## Outcome\nOne documented, tested way to remove dead attempts that cannot delete a live worker's staging or any published file.\n\n## Decision gates\n- Reproduce first: show a killed worker's leftover and the replace-part-set refusal in a test.\n- Prefer the smallest change: an explicit flag on an existing command (for example --verify-parts) over a new command. If liveness cannot be decided safely on a shared filesystem, keep the manual step and close with that finding.\n\nGuardrails: work in a preflighted worktree; heavy runs only through make heavy-run with data under ~/Developer/benchmark_runs, deleted before close; no paid or cloud resources; published part-set behaviour for the qualified matrix (BenchBox #5167) must not change; merge only with required CI and hosted review.",
   "sessions": [
     {
@@ -14,6 +15,14 @@
       "op": "create",
       "op_id": "427de5cd18ac4cca94c564e7a4d24805",
       "session_id": "b00c6db99de445e1bf40a354502ff51f"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T03:30:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6db0f108aa3f4b0cb82d1ab9aa0762e5",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
 }
