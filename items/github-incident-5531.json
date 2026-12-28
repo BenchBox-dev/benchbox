@@ -3,6 +3,7 @@
     "Verify producer upload, resolution and the next healthy consumer check with a fresh map. Diagnose any mismatch or misfire and preserve the original alarm.",
     "Link the verified recovery and confirm producer closure; otherwise keep the incident open and assigned."
   ],
+  "context": "Natural producer run 52374959708 at 6fa514556cce44d0e0ea49e60b0cf69bf6e3c764, job 162021218068: all four medium shards passed, build/upload/published resolution passed for artifact 18085607745, one commit behind develop at 20:55 UTC. The monitor was not selected on this run; await actual staleness verdict.",
   "description": "Owner: joeharris76. Check whether a new coverage map was actually produced and resolvable after the stale alarm at 23 commits. Do not change the 20-commit limit or accept a status-only recovery.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/issues/5531"
@@ -14,6 +15,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "b4ca57bd3e164d06a5672b7d063f8e9e",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T20:55:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "311a24901f7d41779d5883013b63e41c",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
