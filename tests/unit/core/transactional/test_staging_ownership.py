@@ -145,7 +145,7 @@ def test_an_interrupted_setup_rebuilds(
 class _InterruptedConnection:
     def __init__(self, conn: duckdb.DuckDBPyConnection, table: str) -> None:
         self.conn = conn
-        self.pattern = re.compile(rf'INSERT INTO "?{table}\b')
+        self.pattern = re.compile(rf'INSERT INTO ["`]?{table}\b', re.IGNORECASE)
 
     def execute(self, sql: str, *args: Any) -> Any:
         if self.pattern.search(sql):
@@ -441,7 +441,7 @@ class _QuestDBConnection:
         self.conn = conn
 
     def execute(self, sql: str, *args: Any) -> Any:
-        if sql.startswith("DELETE FROM") and "staging_manifest" in sql:
+        if sql.startswith("DELETE FROM"):
             raise RuntimeError("QuestDB does not support DELETE")
         return self.conn.execute(sql, *args)
 
@@ -509,6 +509,8 @@ class _BigQueryNames:
         self.names = {name.upper(): f"{name}__upper" for name in names}
 
     def execute(self, sql: str, *args: Any) -> Any:
+        if sql.startswith("DELETE FROM") and " WHERE " not in sql:
+            raise RuntimeError("BigQuery DELETE requires WHERE")
         return self.conn.execute(re.sub(r"`(\w+)`", lambda m: self.names.get(m[1], m[1].lower()), sql), *args)
 
 
@@ -618,15 +620,24 @@ def test_datafusion_write_loader_leaves_staging_to_setup(tmp_path, conn):
     benchmark.setup(connection, dialect="datafusion")
 
 
-def test_partial_transaction_setup_refreshes_rows_after_source_changes(conn):
+@pytest.mark.parametrize("dialect", ["duckdb", "questdb", "bigquery"])
+def test_partial_transaction_setup_refreshes_rows_after_source_changes(conn, dialect):
+    connection, target = conn, "txn_orders"
+    if dialect == "questdb":
+        connection = _QuestDBConnection(conn)
+    elif dialect == "bigquery":
+        connection = _BigQueryNames(conn, list(_schema(TransactionPrimitivesBenchmark).STAGING_TABLES))
+        target = "txn_orders__upper"
     with pytest.raises(KeyboardInterrupt):
-        TransactionPrimitivesBenchmark(scale_factor=0.01).setup(_InterruptedConnection(conn, "txn_lineitem"))
-    assert _rows(conn, "txn_orders") == 3
+        TransactionPrimitivesBenchmark(scale_factor=0.01).setup(
+            _InterruptedConnection(connection, "txn_lineitem"), dialect=dialect
+        )
+    assert _rows(conn, target) == 3
     conn.execute("DELETE FROM orders WHERE o_orderkey > 1")
 
-    TransactionPrimitivesBenchmark(scale_factor=0.01).setup(conn)
+    TransactionPrimitivesBenchmark(scale_factor=0.01).setup(connection, dialect=dialect)
 
-    assert conn.execute("SELECT o_orderkey FROM txn_orders").fetchall() == [(1,)]
+    assert conn.execute(f"SELECT o_orderkey FROM {target}").fetchall() == [(1,)]
 
 
 def test_interrupted_transaction_setup_does_not_claim_an_uncreated_table(conn):
