@@ -35,6 +35,15 @@
       "session": "6fe0a120caa549a79fd95a337149a005",
       "source": "Owner choice dialog after independent review on 2026-12-27",
       "text": "“Prepare a detailed tracker plan and decision gates for the recommendation. No implementation yet.” Public release remains on hold."
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T17:26:24Z",
+      "session": "6fe0a120caa549a79fd95a337149a005",
+      "source": "Joe, choice dialog on timing and read-only billing evidence, 2026-12-28",
+      "text": "Retain results privately with the variance caveat and no speedup claim; accept timing review only, no rerun. Read job history through metadata API only. No SQL, paid jobs, new disclosure, policy changes or backup deletion."
     }
   ],
   "description": "The three published results omit 1_v7 and carry defective address data. Expected: 219 passing variants per scale, only 2_v2 skipped. Gates: one more SF 0.1 attempt, two each for SF 1 and SF 10; keep a 20% reserve of the campaign cost cap; stop on any failed query, unexpected coverage or an unexplained timing change over 25%. Publish all three together. Keep the _bak20261226 datasets until the new results are accepted. Guardrails: no skipped tests, loosened limits or bypassed checks; no live drops outside BenchBox-owned test databases.",
@@ -192,6 +201,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c5d11367de1b4aeea9720a1023bf032b",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-28T17:26:24Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "aaa0254415364871b334d0964c24aaef",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
