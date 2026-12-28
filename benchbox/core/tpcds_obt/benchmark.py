@@ -5,6 +5,7 @@ import logging
 import os
 import re
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Union
 
@@ -29,6 +30,7 @@ from benchbox.utils.datagen_backend import (
     resolve_bound_backend,
 )
 from benchbox.utils.datagen_contract import recorded_output_stamp
+from benchbox.utils.datagen_manifest import read_source_manifest
 from benchbox.utils.datagen_version import compute_obt_identity_hash
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.native_datagen import (
@@ -39,8 +41,15 @@ from benchbox.utils.native_datagen import (
     data_organization_in_effect,
     inherit_datagen_binding,
     manifest_matches_plain_output,
+    moved_file,
     read_parquet_writer,
     write_native_obt,
+)
+from benchbox.utils.organized_publication import (
+    owned_table_paths,
+    publishing_files,
+    remove_replaced_files,
+    retire_manifest,
 )
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
@@ -195,15 +204,28 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             self.scale_factor,
             self.output_dir,
         )
-        self._remove_previous_output(obt_output_format)
-        generation = write_native_obt(
-            self.scale_factor,
-            Path(os.fspath(self.output_dir)),
-            dimension_mode=self.dimension_mode.lower(),
-            channels=[str(channel).lower() for channel in self.channels],
-            table_format=obt_output_format.lower(),
-            compression=self._parquet_codec(),
+        output_dir = Path(os.fspath(self.output_dir))
+        owned = owned_table_paths(output_dir, read_source_manifest(output_dir))
+        companion = f"{OBT_TABLE_NAME}_manifest.json"
+        previous = owned.get(OBT_TABLE_NAME, set())
+        listed = {OBT_TABLE_NAME: {*previous, companion} if previous else set()}
+        expected = [f"{OBT_TABLE_NAME}.{obt_output_format.lower()}"]
+        with publishing_files(output_dir, listed, expected, companions=[companion]) as work:
+            generation = write_native_obt(
+                self.scale_factor,
+                work,
+                dimension_mode=self.dimension_mode.lower(),
+                channels=[str(channel).lower() for channel in self.channels],
+                table_format=obt_output_format.lower(),
+                compression=self._parquet_codec(),
+            )
+            retire_manifest(output_dir, owned)
+        generation = replace(
+            generation,
+            files=[moved_file(file, output_dir) for file in generation.files],
+            manifest=output_dir / generation.manifest.name,
         )
+        remove_replaced_files(output_dir, OBT_TABLE_NAME, previous, [file.path for file in generation.files])
         self.manifest = generation.manifest
         self._enforce_coverage(generation.manifest)
         self._write_datagen_manifest(generation, obt_output_format)
@@ -217,14 +239,6 @@ class TPCDSOBTBenchmark(BaseBenchmark):
 
     def _generation_result(self) -> dict[str, Any]:
         return {"output_files": list(self.tables[OBT_TABLE_NAME]), "manifest": self.manifest}
-
-    def _remove_previous_output(self, output_format: str) -> None:
-        output_dir = Path(os.fspath(self.output_dir))
-        for pattern in (f"{OBT_TABLE_NAME}.{output_format}", f"{OBT_TABLE_NAME}.{output_format}.*"):
-            for stale in output_dir.glob(pattern):
-                stale.unlink()
-        for name in (f"{OBT_TABLE_NAME}_manifest.json", "_datagen_manifest.json"):
-            (output_dir / name).unlink(missing_ok=True)
 
     def _identity_hash(
         self,

@@ -534,16 +534,28 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      place, a file listed in the previous manifest may be replaced, and any
      other file in a table directory stops publication before a change. The
      same rule resumes an interrupted publication, because generation is
-     deterministic. Reuse checks every recorded digest and regenerates only
-     tables with a missing or changed file.
+     deterministic. Before reusing local organized Parquet data, check the
+     recorded layout and each file's size. A missing or resized file triggers
+     repair. Repair checks digests to identify which tables to regenerate.
+   - **Content verification.** Routine reuse does not read data files to
+     detect changes that preserve their size. Dataset reuse also ignores
+     modification times; only the DataFrame cache uses them. A manifest that
+     lacks a table the benchmark needs is not reused. To compare file contents
+     without modifying the dataset, run
+     `benchbox datagen --verify-digests DIRECTORY`. It checks generated files
+     against their manifest digests, converted folders against their
+     conversion receipts and TPC-DI data against its staging manifest. Use
+     `--verify-parts` to check and finalize a part set before its first load.
    - **Organized Delta and Iceberg repair.** The manifest records the table
      version and each live file's size and SHA-256 as the writer computed them.
-     Reuse checks the data files, all table metadata and, for Iceberg, that the
-     recorded location is the current directory, because a copied table would
-     read the original's files. A damaged file is regenerated and committed as a
-     new version of the same table, and healthy files keep their paths and
-     timestamps. Changed metadata, layout, options or library version starts a
-     new table directory instead. Nothing deletes the old one.
+     Reuse checks live data file sizes and the digest of the Delta log or
+     Iceberg metadata. Iceberg's recorded location must also match the current
+     directory, or a copied table would read the original's files. A missing
+     or resized data file triggers a digest check during repair. Damaged files
+     are regenerated and committed as a new version of the same table. Healthy
+     files keep their paths and timestamps. Changed metadata, layout, options
+     or library version starts a new table directory instead. Nothing deletes
+     the old one.
    - **Hive readers.** Partition columns exist only in directory names, so a
      loader must supply their declared types and column order. DuckDB, Polars
      and pandas do this. Other platforms refuse the files instead of loading a

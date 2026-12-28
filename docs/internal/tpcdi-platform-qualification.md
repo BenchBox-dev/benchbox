@@ -139,9 +139,19 @@ whose own audit cannot finish within two hours is not supported.
 
 ## Staying verified
 
-The hosted SF3 workflow runs on a pull request that changes the ETL SQL, engine
-code, engine containers or the `benchbox-sqlglot` wheel; its `paths` filter is
-the list. CI also runs it for a pull request that adds an accepted digest.
+The `paths` filter in `tpcdi-sf3-evidence.yml` starts an advisory check, not
+necessarily a comparison. `scripts/tpcdi/evidence_rules.py` selects the union
+of engines affected by the changed paths, including both sides of a rename.
+Unrelated changes stop before the matrix. Shared inputs such as the schema or
+DuckDB reference, and unrecognized TPC-DI modules, run all admitted engines.
+Manual dispatch runs all engines at the requested scale (3, 5 or 10).
+
+When a pull request adds an accepted ETL digest, `ci.yml` requires SF3 evidence
+inside `core`. The advisory check validates the addition and leaves the matrix
+to required CI. If the only change appends current digests to existing lists
+for admitted DataFrame engines in `corpus_rule_data.json`, only those engines
+run. A SQL digest or any accompanying source change runs all engines. An
+invalid addition fails the check.
 
 ### Accepted digests
 
@@ -190,6 +200,15 @@ Results are published by the seed corpus workflow
 runs one cell for each admitted engine from its `ENGINE_SETTINGS` entry, checks
 the bundles and opens a pull request with them. It never accepts a digest, so
 accept digests first. It fails when a requested TPC-DI cell did not run.
+
+**StarRocks 4.1.8:** Keep the existing TPC-DI score and support listing with
+the [concurrent read limitation](https://github.com/StarRocks/starrocks/issues/88425).
+Do not merge a seed PR that publishes a new StarRocks TPC-DI result. Keep the
+engine in qualification and leave the reader assertion unchanged. The
+[isolated reproduction](https://github.com/BenchBox-dev/BenchBox/actions/runs/52149314651)
+returned a new count with an old maximum batch ID during an append, even
+though all final tables were correct. A successful retry does not clear the
+hold. Obtain a new owner decision before publishing or signing off on TPC-DI.
 
 ## Reference warehouses
 

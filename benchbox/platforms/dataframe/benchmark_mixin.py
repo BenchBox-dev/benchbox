@@ -95,6 +95,7 @@ from benchbox.utils.run_deadline import (
     share_partial_query_results,
     stop_requested_before_query,
 )
+from benchbox.utils.source_files import refuse_repeated_sources
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -435,6 +436,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     def _resolve_load_format(self, table_name: str, file_paths: list[Path], format_hint: str | None) -> str:
         if not file_paths:
             raise ValueError(f"No files provided for table '{table_name}'")
+        refuse_repeated_sources({table_name: file_paths})
 
         if format_hint == "parquet":
             format_type = "parquet"
@@ -1108,6 +1110,9 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
         if missing_paths:
             self._raise_missing_paths_error(missing_paths)
+        refuse_repeated_sources(
+            {table: paths if isinstance(paths, list) else [paths] for table, paths in data_paths.items()}
+        )
 
         self.plan_local_roots = self._collect_plan_local_roots(data_paths, data_dir)
 

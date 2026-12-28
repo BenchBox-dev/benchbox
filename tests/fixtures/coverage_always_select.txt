@@ -105,6 +105,7 @@ tests/unit/scripts/test_audit_skip_xfail.py
 tests/unit/scripts/test_batch_integration.py
 tests/unit/scripts/test_batch_member_pr_refusal.py
 tests/unit/scripts/test_branch_prune_merged.py
+tests/unit/scripts/test_changed_slow_selection.py
 tests/unit/scripts/test_check_added_test_usefulness.py
 tests/unit/scripts/test_check_project_references.py
 tests/unit/scripts/test_check_uv_lock_revision.py
@@ -165,6 +166,7 @@ tests/unit/scripts/test_remote_closeout.py
 tests/unit/scripts/test_report_dead_comment_exceptions.py
 tests/unit/scripts/test_required_case_evidence.py
 tests/unit/scripts/test_review_gateway_host.py
+tests/unit/scripts/test_select_evidence_engines_entry_point.py
 tests/unit/scripts/test_selection_pr_replays.py
 tests/unit/scripts/test_skill_sync_apply.py
 tests/unit/scripts/test_soundness_drain_report.py
@@ -214,6 +216,7 @@ tests/unit/test_xdist_safety.py
 tests/unit/utils/test_footprint.py
 tests/unit/utils/test_heavy_sentinel.py
 tests/unit/utils/test_heavy_watchdog.py
+tests/unit/utils/test_never_replaces_user_files.py
 tests/unit/utils/test_process_group_term_ignoring_children.py
 tests/unit/utils/test_run_deadline.py
 tests/unit/utils/test_staged_output.py
