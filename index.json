@@ -73308,7 +73308,9 @@
     },
     "uat-container-cleanup-switches-and-max-20261227": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "uat-container-safety-20261228"
+      ],
       "priority": "medium-high",
       "status": "open",
       "title": "Make UAT container cleanup switches mean what they say and confirm the max mode"
