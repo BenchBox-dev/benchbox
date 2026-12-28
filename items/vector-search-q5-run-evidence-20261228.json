@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Before editing, confirm each linked reproduction gate. If a gate does not reproduce, document it instead of changing that behavior.",
+    "Exercise default, build-only and explicit search settings with inherited values. Confirm restoration, one setup attempt, original failures, genuine skips, and subsequent exact queries. Verify all-probe PostgreSQL floor and unchanged DuckDB bounds.",
+    "Successful receipts require live read-back, not just requested values. Negative cases cannot be promoted. Preserve missing-object detection and compare verdicts for retained runs without schema changes.",
+    "No automatic retries, clamps, data migration or changes to exact scoring. Notify the site tracker, include a changelog fragment and merge after CI and hosted review."
+  ],
+  "context": "One feature PR, with separate evidence and closure for each linked item: pgvector-inherited-ef-search-not-recorded-20261227, vector-search-pgvector-ef-search-floor-20261226, vector-index-setup-failure-repeats-per-query-20261227, hnsw-tuning-receipt-says-unverified-20261227.",
+  "description": "Fix the single Q5 preparation and read-back lifecycle shared by DuckDB and PostgreSQL. An inherited search setting changed the workload without changing the recorded revision. Setup failures can be retried and the receipt loses verified evidence. Preserve existing result files and defaults.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T12:39:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6e3cd24503a1450381c5a819b231eaeb",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    }
+  ]
+}
