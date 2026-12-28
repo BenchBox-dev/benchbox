@@ -1544,6 +1544,7 @@ class ResultCaptureMixin:
         return query_executions
 
     def _setup_reused_database_phases(self, benchmark, connection: Any) -> tuple:
+        self.require_loaded_file_layout(connection)
         if self.table_mode == "external":
             return self._setup_reused_external_phases(benchmark, connection)
 

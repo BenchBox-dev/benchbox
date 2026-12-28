@@ -193,6 +193,49 @@ class TuningConfigMixin:
             self.logger.error(f"Failed to save tuning metadata: {e}")
             return False
 
+    def record_loaded_file_layout(self, connection: Any) -> None:
+        if self.load_file_layout is None or self.dry_run or getattr(self, "dry_run_mode", False):
+            return
+        if self.tuning_metadata_unsupported_reason() is not None:
+            return
+        from benchbox.core.tuning.metadata import TuningMetadataManager
+
+        try:
+            saved = TuningMetadataManager(self, connection=connection).write_load_layout(self.load_file_layout)
+            self._commit_if_supported(connection)
+        except Exception as exc:
+            saved = False
+            self.logger.debug(f"Could not write the loaded file layout: {exc}")
+        if not saved:
+            self.logger.warning(
+                "Could not record the file layout loaded into this database; a later run cannot verify it"
+            )
+
+    def require_loaded_file_layout(self, connection: Any) -> None:
+        if self.load_file_layout is None or self.dry_run or getattr(self, "dry_run_mode", False):
+            return
+        from benchbox.core.tuning.metadata import TuningMetadataManager
+
+        if self.tuning_metadata_unsupported_reason() is None:
+            recorded = TuningMetadataManager(self, connection=connection).loaded_layouts()
+        else:
+            recorded = {TuningMetadataManager.DEFAULT_LOAD_LAYOUT}
+        if recorded == {self.load_file_layout}:
+            return
+        if getattr(self, "skip_database_management", False):
+            remedy = "BenchBox does not drop managed databases; reset the benchmark tables yourself and re-run."
+        elif self.manual_drop_hint:
+            remedy = f"Remove this database yourself and re-run. {self.manual_drop_hint}."
+        else:
+            remedy = (
+                "Reload it explicitly with --platform-option force_recreate=true (keeps the generated files), "
+                "or --force datagen to regenerate them first."
+            )
+        raise RuntimeError(
+            "Refusing to reuse the existing database: it was not recorded as loaded with the requested file layout "
+            "(part count, sorting, partitioning, table format or compression). It was left unchanged. " + remedy
+        )
+
     def record_refresh_applied(self, connection: Any) -> None:
         if self.tuning_metadata_unsupported_reason() is not None:
             return

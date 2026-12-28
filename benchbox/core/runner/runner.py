@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import json
 import logging
 import os
 import time
@@ -59,6 +61,7 @@ from benchbox.core.schemas import (
     SystemProfile,
 )
 from benchbox.core.tpch.schema import TABLES as TPCH_TABLES
+from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.core.validation import ValidationResult
 from benchbox.core.validation.expected_tables import expected_table_names
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
@@ -986,10 +989,15 @@ def _run_load_only_table_phase(
     schema_time = 0.0
     per_table_timings = None
     tuning_metadata_saved = False
+    require_layout = getattr(adapter, "require_loaded_file_layout", None)
+    if callable(require_layout) and _adapter_reused_database(adapter):
+        require_layout(connection)
     if table_mode == "external":
         table_stats, load_time, per_table_timings = as_external_table_loader(adapter).create_external_tables(
             benchmark, connection, data_dir
         )
+        if callable(record_layout := getattr(adapter, "record_loaded_file_layout", None)):
+            record_layout(connection)
         schema_phase = {
             "status": "SKIPPED",
             "duration_ms": 0,
@@ -1335,6 +1343,35 @@ def _resolve_verbosity_settings(
     if isinstance(stored, Mapping):
         return VerbositySettings.from_mapping(stored)
     return VerbositySettings.from_mapping(options_map)
+
+
+def _file_layout_identity(benchmark: Any, options: Mapping[str, Any], table_format: str | None) -> str:
+    organization = None
+    output_dir = getattr(benchmark, "output_dir", None)
+    if output_dir is not None:
+        try:
+            organization = (_load_manifest_data(output_dir, None) or {}).get("data_organization")
+        except (OSError, ValueError) as exc:
+            logger.debug("could not read the layout of the loaded data: %s", exc)
+    if not layout_requested(organization):
+        organization = options.get("data_organization")
+    layout: dict[str, Any] = {"data_organization": organization} if organization else {}
+    if table_format:
+        layout["table_format"] = table_format
+        layout["compression"] = options.get("table_format_compression") or DEFAULT_OUTPUT_COMPRESSION_TYPE
+        layout["partition_cols"] = _parse_partition_cols(options.get("table_format_partition_cols"))
+    if not layout:
+        return TuningMetadataManager.DEFAULT_LOAD_LAYOUT
+    return hashlib.sha256(json.dumps(layout, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _bind_load_file_layout(
+    adapter: Any | None, benchmark: Any, options: Mapping[str, Any], table_format: str | None, loads: bool
+) -> None:
+    if adapter is None:
+        return
+    layout = _file_layout_identity(benchmark, options, table_format)
+    adapter.load_file_layout = None if not loads and layout == TuningMetadataManager.DEFAULT_LOAD_LAYOUT else layout
 
 
 def _parse_partition_cols(raw: Any) -> list[str]:
@@ -2093,6 +2130,7 @@ def run_benchmark_lifecycle(
         )
 
     load_started_at = datetime.now().astimezone()
+    _bind_load_file_layout(adapter, benchmark, options_map, table_format, phases.load or test_type == "load_only")
 
     def identity_established() -> bool:
         return dataset_identity_established and not _adapter_reused_database(adapter)

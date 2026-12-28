@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "A changed file layout now needs an explicit database reload.",
+      "text": "BenchBox no longer reuses a loaded database when you request a different part count, sorting, partitioning, table format or table compression. The run stops and leaves the database unchanged until you add `--platform-option force_recreate=true` or `--force datagen`. A database that an earlier version loaded with sorted files or `--table-format` needs one explicit reload."
+    }
+  ]
+}
