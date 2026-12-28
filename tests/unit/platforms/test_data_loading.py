@@ -66,7 +66,7 @@ def _write_manifest(directory: Path, tables_metadata: dict) -> None:
     (directory / "_datagen_manifest.json").write_text(json.dumps(manifest))
 
     for table_name in tables_metadata:
-        (directory / f"{table_name}.csv").write_text("")
+        (directory / f"{table_name}.csv").write_text("1\n")
 
 
 def test_table_metadata_roundtrips_through_resolver(tmp_path: Path) -> None:
@@ -95,7 +95,7 @@ def test_table_metadata_roundtrips_through_resolver(tmp_path: Path) -> None:
 def test_table_metadata_empty_when_no_manifest(tmp_path: Path) -> None:
 
     stub_file = tmp_path / "customer.csv"
-    stub_file.write_text("")
+    stub_file.write_text("1\n")
     benchmark = _BenchmarkWithTables(tables={"customer": stub_file})
 
     resolver = DataSourceResolver(platform_name="duckdb")

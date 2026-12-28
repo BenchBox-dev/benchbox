@@ -74,6 +74,7 @@ from benchbox.core.schemas import BenchmarkConfig, SystemProfile
 from benchbox.core.tpc_spec import apply_load_end_seed
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.client_region import discover_client_region
+from benchbox.platforms.base.dataset_upload import require_source_files
 from benchbox.platforms.base.result_capture import ResultCaptureMixin
 from benchbox.platforms.dataframe._result_helpers import (
     build_failure_result_dict,
@@ -879,10 +880,13 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         missing: dict[str, list[Path]] = {}
         for table_name, file_path in paths.items():
             file_list = file_path if isinstance(file_path, list) else [file_path]
-            for entry in file_list:
-                entry_path = entry if isinstance(entry, Path) else Path(entry)
-                if not entry_path.exists():
-                    missing.setdefault(table_name, []).append(entry_path)
+            try:
+                require_source_files(table_name, file_list)
+            except ConfigurationError:
+                absent = [path for path in file_list if not path.exists()]
+                if not absent:
+                    raise
+                missing[table_name] = absent
         return missing
 
     @staticmethod
@@ -898,7 +902,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 error_type="MissingDataError",
                 error_message=f"Missing data files: {missing_list}{more}",
             )
-        missing_summary = "; ".join(f"{t}: {len(p)} file(s)" for t, p in missing_paths.items())
+        missing_summary = "; ".join(f"{table}: {stats.error_message}" for table, stats in per_table_stats.items())
         raise DataLoadingError(
             "Data files not found. Missing: "
             f"{missing_summary}. Run with --phases generate,load or --force-regenerate to recreate data.",
@@ -1100,19 +1104,17 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
         refuse_organized_parquet(platform_name, benchmark_instance, data_paths.values())
 
-        if options.prefer_parquet:
-            data_paths = _prepare_data_or_raise()
-
         missing_paths = self._find_missing_paths(data_paths)
         if missing_paths and benchmark_instance and hasattr(benchmark_instance, "generate_data"):
             logger.info("Missing data files detected, regenerating benchmark data...")
             data_paths = self._generate_benchmark_data(benchmark_instance)
-            if options.prefer_parquet:
-                data_paths = _prepare_data_or_raise()
             missing_paths = self._find_missing_paths(data_paths)
 
         if missing_paths:
             self._raise_missing_paths_error(missing_paths)
+        if options.prefer_parquet:
+            data_paths = _prepare_data_or_raise()
+
         refuse_repeated_sources(
             {table: paths if isinstance(paths, list) else [paths] for table, paths in data_paths.items()}
         )

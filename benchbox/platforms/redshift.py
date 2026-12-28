@@ -1648,11 +1648,9 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             )
         return {table: found[table] for table in expected}
 
-    def _external_source_files(
-        self, benchmark: Any, data_dir: Path
+    def _select_external_sources(
+        self, benchmark: Any, tables: Mapping[str, Any]
     ) -> tuple[str, dict[str, list[tuple[Path, str]]], dict[str, Path]]:
-        data_source = self._resolve_data_files(benchmark, data_dir)
-        tables = data_source.tables if isinstance(data_source, DataSource) else data_source
         formats: dict[str, str] = {}
         files: dict[str, list[tuple[Path, str]]] = {}
         directories: dict[str, Path] = {}
@@ -1752,7 +1750,9 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     ) -> tuple[dict[str, ExternalTable], set[str]]:
         from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
 
-        file_format, files, directories = self._external_source_files(benchmark, data_dir)
+        data_source = self._resolve_data_files(benchmark, data_dir)
+        tables = data_source.tables if isinstance(data_source, DataSource) else data_source
+        file_format, files, directories = self._select_external_sources(benchmark, tables)
         self.record_external_format(file_format)
         root = f"s3://{self.s3_bucket}/{self.s3_prefix.strip('/')}/datasets"
         staging = CloudSparkStaging.from_uri(root)

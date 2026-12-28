@@ -313,27 +313,24 @@ class TestBenchmarkDataValidation:
         partial_phase.data_integrity_checks = "PASSED"
         assert self.adapter._determine_overall_validation_status(partial_phase) == "PARTIAL"
 
-    @patch("benchbox.platforms.base.PlatformAdapter.load_data")
-    def test_run_enhanced_benchmark_validation_failure_stops_execution(self, mock_load_data):
+    @pytest.fixture
+    def loadable_benchmark(self, tmp_path: Path) -> MockBenchmark:
+        source = tmp_path / "test_table.tbl"
+        source.write_text("1|\n")
+        return MockBenchmark(tables={"test_table": source})
 
-        mock_load_data.return_value = ({"test_table": 0}, 1.0, None)
+    def test_run_enhanced_benchmark_validation_failure_stops_execution(self, loadable_benchmark):
 
         self.adapter.create_database = Mock(return_value=(Mock(), {}))
         self.adapter._get_existing_tables = Mock(return_value=[])
 
-        benchmark = MockBenchmark()
-        run_config = {"benchmark_type": "olap"}
-
-        result = self.adapter.run_enhanced_benchmark(benchmark, **run_config)
+        result = self.adapter.run_enhanced_benchmark(loadable_benchmark, benchmark_type="olap")
 
         assert result.validation_status == "FAILED"
         assert result.total_queries == 0
         assert result.successful_queries == 0
 
-    @patch("benchbox.platforms.base.PlatformAdapter.load_data")
-    def test_run_enhanced_benchmark_validation_success_continues_execution(self, mock_load_data):
-
-        mock_load_data.return_value = ({"test_table": 100}, 1.0, None)
+    def test_run_enhanced_benchmark_validation_success_continues_execution(self, loadable_benchmark):
 
         self.adapter.create_database = Mock(return_value=(Mock(), {}))
         self.adapter._get_existing_tables = Mock(return_value=["test_table"])
@@ -345,10 +342,7 @@ class TestBenchmarkDataValidation:
             return_value=[{"query_id": "Q1", "execution_time_seconds": 0.1, "status": "SUCCESS"}]
         )
 
-        benchmark = MockBenchmark()
-        run_config = {"benchmark_type": "olap"}
-
-        result = self.adapter.run_enhanced_benchmark(benchmark, **run_config)
+        result = self.adapter.run_enhanced_benchmark(loadable_benchmark, benchmark_type="olap")
 
         assert result.validation_status == "PASSED"
 

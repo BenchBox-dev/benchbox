@@ -968,7 +968,7 @@ class TestQuestDBAdapter:
         mock_conn.cursor.return_value = mock_cursor
         questdb_stubs.connect.return_value = mock_conn
 
-        mock_benchmark = Mock()
+        mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.tables = {"region": None, "nation": None, "lineitem": None}
 
         adapter = QuestDBAdapter()
@@ -987,7 +987,7 @@ class TestQuestDBAdapter:
         mock_conn.cursor.return_value = mock_cursor
         questdb_stubs.connect.return_value = mock_conn
 
-        mock_benchmark = Mock()
+        mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.tables = {"region": None, "nation": None, "lineitem": None}
 
         adapter = QuestDBAdapter()
@@ -1019,7 +1019,7 @@ class TestQuestDBAdapter:
         mock_conn.cursor.return_value = mock_cursor
         questdb_stubs.connect.return_value = mock_conn
 
-        mock_benchmark = Mock()
+        mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.get_schema.return_value = {
             "customer": {
                 "name": "customer",
@@ -1041,7 +1041,7 @@ class TestQuestDBAdapter:
         mock_conn.cursor.return_value = mock_cursor
         questdb_stubs.connect.return_value = mock_conn
 
-        mock_benchmark = Mock()
+        mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.tables = {"region": None, "nation": None, "lineitem": None}
 
         adapter = QuestDBAdapter()
@@ -1056,7 +1056,7 @@ class TestQuestDBAdapter:
         questdb_stubs.Error = Exception
         questdb_stubs.connect.side_effect = questdb_stubs.Error("Connection refused")
 
-        mock_benchmark = Mock()
+        mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.tables = {"region": None}
 
         adapter = QuestDBAdapter()
@@ -1092,7 +1092,7 @@ class TestQuestDBAdapter:
         mock_conn = Mock()
         questdb_stubs.connect.return_value = mock_conn
 
-        mock_benchmark = Mock()
+        mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.tables = {}
 
         adapter = QuestDBAdapter()
