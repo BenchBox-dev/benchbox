@@ -11,7 +11,12 @@
     "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off. Close with a merged PR, required CI and hosted review."
   ],
-  "context": "Failed: three service runs on 2026-12-24 (items for PRs #5313 and #5317), claude CLI 2.1.355, the last one with MODEL=sonnet EFFORT=medium. Worked: shell runs session_01XSrqkExutEj4kLMfmM4149 and session_01XSrqkE3rG9hdQ4DvK4Dsv9. PR #5310 already prints the session link before the report is pushed; that is a different fault and is fixed. The logs were temporary and are gone.",
+  "acceptance_met": [
+    "Decision gate: reproduce first, calling create_session with a harmless prompt, once from a shell and once as a service. Compare exit status, environment names, PATH, HOME, login access and raw output size. If it no longer fails in three service runs, record that, improve only the error message, and close.",
+    "Decision gate: if the cause is in the claude CLI or the service supervisor and not in BenchBox, do not work around it with retries. Refuse early with a message that says to use an ordinary shell, and record the cause here.",
+    "Pass: either three of three create_session calls run as a service return a session ID, or the command refuses before it contacts the cloud and names the fix."
+  ],
+  "context": "Failed: three service runs on 2026-12-24 (items for PRs #5313 and #5317), claude CLI 2.1.355, the last one with MODEL=sonnet EFFORT=medium. Worked: shell runs session_01XSrqkExutEj4kLMfmM4149 and session_01XSrqkE3rG9hdQ4DvK4Dsv9. PR #5310 already prints the session link before the report is pushed; that is a different fault and is fixed. The logs were temporary and are gone.\n\n2026-12-28 diagnostic on macOS, Claude Code 2.1.355, sonnet medium, create_session only, harmless no-action prompt. Four calls total before any implementation. Foreground session_01XSrqkBFjYePCVNi1kEEDPq 295 PTY bytes; o2ctl services session_01XSrqkDSQ4Y1EkSJiRomRrd, session_01XSrqkBbonyRcwN2d7N1B3v and session_01XSrqkBxsZiM67JADh2CSSs 206 each. All returned IDs with client still running at capture, wrappers exited 0. Login available, PATH and HOME present, account home matched, CLI resolved in both contexts. Service lacked BUN_OPTIONS, NODE_OPTIONS, PI_TOUCH_ID, PI_TOUCH_SOCK and PI_TOUCH_SYNC. No service-only failure this time; do not infer a cause. Improve errors only, with no creation retry, refusal or timeout increase. At most one real handoff remains for publication.",
   "description": "Problem: on 2026-12-24 `make cloud-handoff` ran three times as an o2ctl background service. Each time it exited with `claude --cloud printed no session id within 180s; last output:` and an empty last output. Twice from an ordinary shell, on the same Mac and scripts, it returned a session ID. Agents are told to hand off when the host lock is busy and often run it in the background, so this blocks the documented path.\n\nThe cause is unknown. create_session in scripts/cloud_handoff.py starts claude on its own pseudo-terminal, so a missing terminal alone does not explain it. A second problem is that the error cannot separate `claude printed nothing`, `claude exited early` and `claude is waiting for input`. Whether any of the three failures did start a cloud session was not established.\n\nOutcome: background hand-offs work, or are refused at once with the reason.",
   "links": [
     "scripts/cloud_handoff.py",
@@ -34,6 +39,14 @@
       "op": "update",
       "op_id": "5140cba9765b6ec81765055f22d06e83",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T04:14:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4618a8a2ef5c46e7a113077028e21f20",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
 }
