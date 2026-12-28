@@ -173,6 +173,20 @@ def test_one_episode_preserves_owner_reuses_manual_work_and_links_recurrences():
     assert store.writes == ["create_item", "create_item"]
 
 
+@pytest.mark.parametrize("change", [{"description": "Check recurrence"}, {"acceptance": ["Verify three nights"]}])
+def test_manually_amended_scope_survives_proven_recovery(monkeypatch, change):
+    store = Store()
+    asyncio.run(ownership.ensure_task(store, incident(), [], "scheduled", True))
+    task = store.tasks["github-incident-7"]
+    task.update(change)
+    issue, events, run = recovery_evidence()
+    monkeypatch.setattr(ownership, "github", lambda path: issue if path.startswith("issues/") else run)
+    monkeypatch.setattr(ownership, "timeline", lambda number: events)
+    asyncio.run(ownership.close_recovered(store, task, 7, True))
+    assert store.writes == ["create_item"]
+    assert task["status"] == "open"
+
+
 def test_reopen_during_claim_releases_without_finishing(monkeypatch):
     store = Store()
     asyncio.run(ownership.ensure_task(store, incident(), [], "scheduled", True))
@@ -185,6 +199,7 @@ def test_reopen_during_claim_releases_without_finishing(monkeypatch):
         asyncio.run(ownership.close_recovered(store, row, 7, True))
     assert store.writes == ["create_item", "take", "release"]
     row.update(status="active", claim={"worker": "operator"})
+    monkeypatch.setattr(ownership, "github", lambda path: issue)
     asyncio.run(ownership.close_recovered(store, row, 7, True))
     assert row["status"] == "active"
 

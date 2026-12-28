@@ -120,28 +120,31 @@ async def ensure_task(tracker: Tracker, issue: Record, events: list[Record], kin
         key += f"-{int(opening['id'])}"
     if any(task["id"] == key for task in tasks):
         raise RuntimeError(f"#{number} already has a terminal task for this opening")
-    owners = ", ".join(user["login"] for user in issue["assignees"]) or OWNER
-    url = f"https://github.com/{REPOSITORY}/issues/{number}"
-    prior = ", ".join(sorted(task["id"] for task in tasks))
     print(f"#{number}: create {key} ({kind})")
     if apply:
-        await tracker.call(
-            "create_item",
-            id=key,
-            title=f"Investigate {kind} incident #{number}",
-            priority="high",
-            description=(
-                f"Response owner: {owners}. Respond on #{number} within 24 hours of opening or reopening. "
-                "Inspect the linked producer evidence and isolate the cause. No threshold changes, blanket skips or "
-                "unverified closure. Review gaps require a linked disposition under merge-and-trunk governance."
-                + (f" Previous tasks: {prior}." if prior else "")
-            ),
-            links=[url],
-            acceptance=[
-                "Identify the failing run or finding, affected revision and owner. Keep unverifiable evidence open.",
-                "Link a verified recovery or reviewed correction with regression evidence. A deferral is not a pass.",
-            ],
-        )
+        await tracker.call("create_item", **_task_scope(issue, key, kind, tasks))
+
+
+def _task_scope(issue: Record, key: str, kind: str, tasks: list[Record]) -> Record:
+    owners = ", ".join(user["login"] for user in issue["assignees"]) or OWNER
+    number = int(issue["number"])
+    prior = ", ".join(sorted(task["id"] for task in tasks if task["id"] != key))
+    return {
+        "id": key,
+        "title": f"Investigate {kind} incident #{number}",
+        "priority": "high",
+        "description": (
+            f"Response owner: {owners}. Respond on #{number} within 24 hours of opening or reopening. "
+            "Inspect the linked producer evidence and isolate the cause. No threshold changes, blanket skips or "
+            "unverified closure. Review gaps require a linked disposition under merge-and-trunk governance."
+            + (f" Previous tasks: {prior}." if prior else "")
+        ),
+        "links": [f"https://github.com/{REPOSITORY}/issues/{number}"],
+        "acceptance": [
+            "Identify the failing run or finding, affected revision and owner. Keep unverifiable evidence open.",
+            "Link a verified recovery or reviewed correction with regression evidence. A deferral is not a pass.",
+        ],
+    }
 
 
 def recovery(issue: Record, events: list[Record]) -> str | None:
@@ -205,24 +208,36 @@ def recovery(issue: Record, events: list[Record]) -> str | None:
     return None
 
 
+def _untouched(task: Record, scope: Record) -> bool:
+    return (
+        all(task.get(field) == value for field, value in scope.items())
+        and not task.get("needs", {}).get("total")
+        and not any(
+            task.get(field)
+            for field in (
+                "context",
+                "context_continuation",
+                "decisions",
+                "decisions_continuation",
+                "open_deferrals",
+                "acceptance_met",
+                "not_before",
+                "batch_id",
+            )
+        )
+    )
+
+
 async def close_recovered(tracker: Tracker, row: Record, number: int, apply: bool) -> None:
     key = row["id"]
     if row["title"] != f"Investigate scheduled incident #{number}" or not row["ready"]:
         return
-    task = await tracker.call("show_item", id=key)
-    if (
-        task["status"] != "open"
-        or task.get("claim")
-        or task.get("context")
-        or task.get("context_continuation")
-        or task.get("decisions_continuation")
-        or task.get("decisions")
-        or task.get("open_deferrals")
-        or task.get("acceptance_met")
-        or task["links"] != [f"https://github.com/{REPOSITORY}/issues/{number}"]
-    ):
-        return
     issue = github(f"issues/{number}")
+    tasks = await linked_tasks(tracker, number)
+    active = [task for task in tasks if task["status"] not in {"done", "dropped"}]
+    scope = _task_scope(issue, key, "scheduled", tasks)
+    if len(active) != 1 or active[0].get("claim") or not _untouched(active[0], scope):
+        return
     events = timeline(number)
     proof = recovery(issue, events)
     opened = last_opening(issue, events)["created_at"]
@@ -242,6 +257,8 @@ async def close_recovered(tracker: Tracker, row: Record, number: int, apply: boo
         current = github(f"issues/{number}")
         if current["state"] != "closed" or current["updated_at"] != issue["updated_at"]:
             raise RuntimeError(f"Issue #{number} changed during recovery")
+        if not _untouched(await tracker.call("show_item", id=key), scope):
+            raise RuntimeError(f"Task {key} changed during recovery")
         await tracker.call(
             "finish", **args, closing_note=f"Scheduled producer confirmed recovery of #{number}: {proof}"
         )
