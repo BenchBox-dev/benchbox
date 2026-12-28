@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, REPLACED_FILES_FILENAME
 
 CLI_DESCRIPTION = (
     "Measure actual uncompressed SF=1 source-data sizes for all benchmarks.\n"
@@ -41,7 +41,7 @@ _MANIFEST_TABLES_KEY = "tables"
 
 _ARCHIVE_SUFFIXES = (".tar.zst", ".tar.gz", ".tgz", ".tar", ".zip")
 _COMPRESSED_SUFFIXES = (".gz", ".zst", ".bz2", ".snappy", ".lz4", ".parquet", ".lock")
-_METADATA_FILENAMES = {".bulk_load_metadata.json"}
+_METADATA_FILENAMES = {".bulk_load_metadata.json", ".bulk_load_pending.json", REPLACED_FILES_FILENAME}
 
 
 @dataclass

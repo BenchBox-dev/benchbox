@@ -174,7 +174,10 @@ def test_compressed_variants_and_parquet_do_not_count(tmp_path):
     (tmp_path / "a.tbl").write_text("x" * 100)
     (tmp_path / "a.tbl.gz").write_text("x" * 10)
     (tmp_path / "b.parquet").write_bytes(b"y" * 50)
-    (tmp_path / ".bulk_load_metadata.json").write_text('{"ts": "now"}')
+    auxiliary = tmp_path / "write_primitives_auxiliary"
+    auxiliary.mkdir()
+    for name in (".bulk_load_metadata.json", ".bulk_load_pending.json", "_datagen_replaced_files.json"):
+        (auxiliary / name).write_bytes(b'{"files": {}}')
     total, count = mod._sum_paths(str(tmp_path))
     assert total == 100
     assert count == 1

@@ -432,6 +432,19 @@ class TestConcurrentGeneration:
 
 
 class TestErrorHandling:
+    def test_incomplete_bulk_output_does_not_prevent_base_manifest(self, tmp_path, monkeypatch, caplog):
+        gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, verbose=False)
+        monkeypatch.setattr(type(gen), "_materialize_bulk_load_files", lambda self, resolved: {})
+
+        tables = gen.generate()
+
+        assert "orders" in tables
+        assert (tmp_path / "_datagen_manifest.json").is_file()
+        assert "Bulk load generation did not produce every expected file" in caplog.text
+        assert not gen.check_bulk_load_files_exist()
+        with pytest.raises(ValueError, match="did not produce every expected file"):
+            gen.generate_bulk_load_files()
+
     def test_corrupted_metadata_is_not_authority_to_replace_bulk_files(self):
 
         with tempfile.TemporaryDirectory() as tmpdir:

@@ -154,7 +154,9 @@ def test_retry_after_first_bulk_file_is_published(tmp_path: Path, monkeypatch: p
     assert gen.check_bulk_load_files_exist()
 
 
-def test_unverified_fixture_does_not_enable_file_operation(tmp_path: Path, caplog: pytest.LogCaptureFixture):
+def test_unverified_fixture_does_not_enable_file_operation(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+):
     bench = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path, quiet=True)
     gen = bench.data_generator
     source = gen.source_dir / "orders.tbl"
@@ -167,6 +169,21 @@ def test_unverified_fixture_does_not_enable_file_operation(tmp_path: Path, caplo
     assert sql and skip is None
 
     csv_path = outputs["csv_small_uncompressed"]
+    digest = organized_publication.file_sha256
+
+    def deny_read(path: Path) -> str:
+        if path == csv_path:
+            raise PermissionError(path)
+        return digest(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(organized_publication, "file_sha256", deny_read)
+        assert not gen.check_bulk_load_files_exist()
+        sql, skip = bench._get_effective_write_sql(op, platform_key="duckdb")
+        assert sql is None and skip and csv_path.name in skip
+        with pytest.raises(DatagenBackendError, match="Refusing to replace"):
+            gen.generate_bulk_load_files()
+    assert gen.check_bulk_load_files_exist()
     csv_path.write_text(csv_path.read_text(encoding="utf-8").replace("0.15", "0.16"), encoding="utf-8")
     bench.ensure_auxiliary_data_files()
     assert "Move it away or generate into a fresh directory" in caplog.text
