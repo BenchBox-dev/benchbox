@@ -3,7 +3,7 @@
     "Verify exact ties, one cent either side, negative and null groups, cancellation, and the failing Q25 seeded query on pandas against a Decimal reference.",
     "Verified change merged with evidence, or concrete proof the suspected fault cannot affect this contract."
   ],
-  "context": "Parent: exact-money-everywhere-20261227. The owner requires exact monetary values on all platforms and benchmarks.",
+  "context": "Parent: exact-money-everywhere-20261227. The owner requires exact monetary values on all platforms and benchmarks.\n\nLocal #5506 candidate cb48263b0b: adjacent cents above 2^53 produce stddev 0.01 instead of zero; Q24 comparisons avoid approximate monetary thresholds. 32 tests passed with one skipped in Spark/selection/threshold run. Await corrected CI including the original seeded Q25 workload after generator adoption.",
   "description": "Fix Q24a/b selection on ties and Q25 pandas failure for sample standard deviation. Preserve money before final division or square root. Integrate with #5506.\n\nGuardrails: linked worktree only, human identity, repository locks. Record a failing consumer case before the correction, then rerun focused medium tests. Never add a float fallback, relax a gate or tolerance, skip tests, or change historical bundles or #5384. No paid cloud. Merge only after required CI and review on the same head.",
   "sessions": [
     {
@@ -12,6 +12,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "31f303f94ed6440f9098afd3b8742643",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T18:20:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "06b30e6db5804939a6452987d542e695",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
