@@ -1046,6 +1046,18 @@ def _run_load_only_table_phase(
     )
 
 
+def _load_only_data_dir(benchmark: Any, adapter: object, config: BenchmarkConfig) -> Any:
+    data_dir = getattr(benchmark, "output_dir", None)
+    if data_dir is None:
+        data_dir = _resolve_output_dir_handler(benchmark, None)
+    if data_dir is None:
+        raise RuntimeError("Benchmark output directory not configured; cannot perform load-only operations")
+    if isinstance(data_dir, Path) and getattr(benchmark, "_generation_leases", None) is None:
+        requested = _requested_table_format(adapter, config.options or {})
+        hold_generations(benchmark, data_dir, read_source_manifest(data_dir), requested)
+    return data_dir
+
+
 def _execute_load_only_mode(
     *,
     benchmark: Any,
@@ -1080,14 +1092,7 @@ def _execute_load_only_mode(
             if callable(validate_external):
                 validate_external()
 
-        data_dir = getattr(benchmark, "output_dir", None)
-        if data_dir is None:
-            data_dir = _resolve_output_dir_handler(benchmark, None)
-        if data_dir is None:
-            raise RuntimeError("Benchmark output directory not configured; cannot perform load-only operations")
-        if isinstance(data_dir, Path) and getattr(benchmark, "_generation_leases", None) is None:
-            requested = _requested_table_format(adapter, benchmark_config.options or {})
-            hold_generations(benchmark, data_dir, read_source_manifest(data_dir), requested)
+        data_dir = _load_only_data_dir(benchmark, adapter, benchmark_config)
 
         (
             table_stats,

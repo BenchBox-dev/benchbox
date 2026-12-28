@@ -599,16 +599,13 @@ def native_library_options(
 
 
 def _write_open_table(
-    benchmark: str,
-    scale_factor: float,
+    request: NativeLibraryRequest,
     table: str,
     output_dir: Path,
     *,
     config: Any,
     layout: Mapping[str, Any],
     options: Mapping[str, bool | float | int | str],
-    seed: int | None,
-    parts: int,
     dataset_dir: Path,
     leases: GenerationLeases,
     recorded: NativeTableFile | None = None,
@@ -623,14 +620,14 @@ def _write_open_table(
     root = path.resolve()
     record_generation(dataset_dir, root)
     receipt = module.stage_table(
-        benchmark.strip().lower(),
+        request.benchmark.strip().lower(),
         table,
-        float(scale_factor),
+        float(request.scale_factor),
         root,
         format=config.output_format,
         compression=config.compression,
-        parts=parts,
-        seed=seed,
+        parts=config.parts,
+        seed=request.seed,
         options=dict(options) or None,
         layout={table: dict(layout)},
     )
@@ -868,15 +865,12 @@ def _write_organized_open_tables(
     leases = GenerationLeases()
     files = {
         table: _write_open_table(
-            request.benchmark,
-            scale_factor,
+            request,
             table,
             organization_dir or output_dir,
             config=config,
             layout=layout[table],
             options=options,
-            seed=request.seed,
-            parts=config.parts,
             dataset_dir=output_dir,
             leases=leases,
             recorded=recorded.get(table),
