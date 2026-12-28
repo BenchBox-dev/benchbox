@@ -9,7 +9,12 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Checking column counts no longer consumes a blank first line. DataFusion DataFrame loads of TBL files honor the configured null marker and preserve text such as leading zeros in string columns."
+      "text": "Checking column counts no longer consumes a blank first line. DataFusion DataFrame loads of CSV and TBL files stay lazy, honor the configured null marker, keep leading zeros and empty strings in string columns, and read DECIMAL(p,s) columns as exact decimals."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Trino and Presto external mode now offers only Parquet, the format their external tables are registered as."
     }
   ]
 }

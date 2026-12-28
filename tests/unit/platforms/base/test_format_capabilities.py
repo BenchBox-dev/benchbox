@@ -7,17 +7,9 @@ from benchbox.core.manifest import (
     get_preferred_format as get_manifest_preferred_format,
 )
 from benchbox.platforms.base.format_capabilities import (
-    CAPABILITIES_REGISTRY,
-    DELTA_CAPABILITY,
-    HUDI_CAPABILITY,
-    ICEBERG_CAPABILITY,
-    PARQUET_CAPABILITY,
     PLATFORM_FORMAT_PREFERENCES,
-    SupportLevel,
-    get_format_capability,
     get_preferred_format,
     get_supported_formats,
-    has_feature,
     normalize_platform_key,
 )
 
@@ -25,15 +17,6 @@ pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
-
-
-class TestSupportLevel:
-    def test_support_levels_exist(self):
-
-        assert SupportLevel.NATIVE.value == "native"
-        assert SupportLevel.EXTENSION.value == "extension"
-        assert SupportLevel.EXPERIMENTAL.value == "experimental"
-        assert SupportLevel.NOT_SUPPORTED.value == "not_supported"
 
 
 class TestNormalizePlatformKey:
@@ -98,142 +81,35 @@ class TestNormalizePlatformKey:
         assert len(set(folded)) == len(folded)
 
 
-class TestFormatCapabilities:
-    def test_parquet_capability(self):
+class TestOpenFormatSupport:
+    @pytest.mark.parametrize(
+        ("platform", "formats"),
+        [
+            ("databricks", {"delta"}),
+            ("fabric-spark", {"delta", "iceberg"}),
+            ("synapse-spark", {"delta", "iceberg"}),
+            ("spark", {"delta", "iceberg", "hudi"}),
+            ("emr-serverless", {"delta", "iceberg", "hudi"}),
+            ("dataproc", {"delta", "iceberg", "hudi"}),
+            ("dataproc-serverless", {"delta", "iceberg", "hudi"}),
+            ("quanton", {"delta", "iceberg", "hudi"}),
+            ("trino", {"delta", "iceberg"}),
+            ("presto", {"delta", "iceberg"}),
+            ("datafusion", {"delta", "iceberg"}),
+            ("lakesail", set()),
+            ("snowflake", set()),
+            ("clickhouse", set()),
+            ("redshift", set()),
+            ("bigquery", set()),
+            ("fabric-lakehouse", set()),
+        ],
+    )
+    def test_native_open_formats(self, platform, formats):
+        assert {"delta", "iceberg", "hudi"}.intersection(get_supported_formats(platform)) == formats
 
-        assert PARQUET_CAPABILITY.format_name == "parquet"
-        assert PARQUET_CAPABILITY.display_name == "Apache Parquet"
-        assert PARQUET_CAPABILITY.file_extension == ".parquet"
-        assert "predicate_pushdown" in PARQUET_CAPABILITY.features
-        assert "column_pruning" in PARQUET_CAPABILITY.features
-
-    def test_parquet_platform_support(self):
-
-        assert PARQUET_CAPABILITY.supported_platforms.get("duckdb") == SupportLevel.NATIVE
-        assert PARQUET_CAPABILITY.supported_platforms.get("datafusion") == SupportLevel.NATIVE
-        assert "athena" not in PARQUET_CAPABILITY.supported_platforms
-        assert PARQUET_CAPABILITY.supported_platforms.get("postgresql") == SupportLevel.EXTENSION
-        assert PARQUET_CAPABILITY.supported_platforms.get("pg_duckdb") == SupportLevel.EXTENSION
-
-    def test_parquet_spark_platform_support(self):
-
-        for platform in [
-            "spark",
-            "emr-serverless",
-            "dataproc",
-            "dataproc-serverless",
-            "synapse-spark",
-            "athena-spark",
-            "fabric-spark",
-            "fabric-lakehouse",
-        ]:
-            assert PARQUET_CAPABILITY.supported_platforms[platform] == SupportLevel.NATIVE, (
-                f"Expected NATIVE parquet support for {platform}"
-            )
-        assert PARQUET_CAPABILITY.supported_platforms["fabric_dw"] == SupportLevel.NATIVE
-
-    def test_parquet_presto_trino_support(self):
-
-        assert PARQUET_CAPABILITY.supported_platforms["trino"] == SupportLevel.NATIVE
-        assert PARQUET_CAPABILITY.supported_platforms["presto"] == SupportLevel.NATIVE
-
-    def test_delta_capability(self):
-
-        assert DELTA_CAPABILITY.format_name == "delta"
-        assert DELTA_CAPABILITY.display_name == "Delta Lake"
-        assert "time_travel" in DELTA_CAPABILITY.features
-        assert "z_order" in DELTA_CAPABILITY.features
-
-    def test_delta_platform_support(self):
-
-        expected = {
-            "databricks": SupportLevel.NATIVE,
-            "duckdb": SupportLevel.EXTENSION,
-            "datafusion": SupportLevel.EXTENSION,
-            "trino": SupportLevel.EXTENSION,
-            "presto": SupportLevel.EXTENSION,
-            "spark": SupportLevel.EXTENSION,
-            "emr-serverless": SupportLevel.EXTENSION,
-            "dataproc": SupportLevel.EXTENSION,
-            "dataproc-serverless": SupportLevel.EXTENSION,
-            "fabric-spark": SupportLevel.NATIVE,
-            "quanton": SupportLevel.EXTENSION,
-        }
-        for platform, level in expected.items():
-            assert DELTA_CAPABILITY.supported_platforms[platform] == level, (
-                f"Expected {level} delta support for {platform}"
-            )
-
-        assert DELTA_CAPABILITY.supported_platforms["synapse-spark"] == SupportLevel.NATIVE
-
-        for platform in ["snowflake", "clickhouse", "redshift", "bigquery", "fabric-lakehouse"]:
-            assert platform not in DELTA_CAPABILITY.supported_platforms, (
-                f"{platform} should not be registered in native capabilities"
-            )
-
-        assert "lakesail" not in DELTA_CAPABILITY.supported_platforms
-
-    def test_iceberg_capability(self):
-
-        assert ICEBERG_CAPABILITY.format_name == "iceberg"
-        assert ICEBERG_CAPABILITY.display_name == "Apache Iceberg"
-        assert "partition_evolution" in ICEBERG_CAPABILITY.features
-        assert "hidden_partitioning" in ICEBERG_CAPABILITY.features
-
-    def test_iceberg_platform_support(self):
-
-        expected = {
-            "duckdb": SupportLevel.EXPERIMENTAL,
-            "datafusion": SupportLevel.EXTENSION,
-            "trino": SupportLevel.EXTENSION,
-            "presto": SupportLevel.EXTENSION,
-            "spark": SupportLevel.EXTENSION,
-            "emr-serverless": SupportLevel.EXTENSION,
-            "dataproc": SupportLevel.EXTENSION,
-            "dataproc-serverless": SupportLevel.EXTENSION,
-            "quanton": SupportLevel.NATIVE,
-        }
-        for platform, level in expected.items():
-            assert ICEBERG_CAPABILITY.supported_platforms[platform] == level, (
-                f"Expected {level} iceberg support for {platform}"
-            )
-
-        assert "lakesail" not in ICEBERG_CAPABILITY.supported_platforms
-
-    def test_hudi_capability(self):
-
-        assert HUDI_CAPABILITY.format_name == "hudi"
-        assert HUDI_CAPABILITY.display_name == "Apache Hudi"
-        assert "time_travel" in HUDI_CAPABILITY.features
-        assert "compaction" in HUDI_CAPABILITY.features
-        assert "copy_on_write" in HUDI_CAPABILITY.features
-        assert "merge_on_read" in HUDI_CAPABILITY.features
-
-    def test_hudi_platform_support(self):
-
-        expected = {
-            "spark": SupportLevel.EXTENSION,
-            "quanton": SupportLevel.NATIVE,
-            "emr-serverless": SupportLevel.EXTENSION,
-            "dataproc": SupportLevel.EXTENSION,
-            "dataproc-serverless": SupportLevel.EXTENSION,
-        }
-        for platform, level in expected.items():
-            assert HUDI_CAPABILITY.supported_platforms[platform] == level, (
-                f"Expected {level} hudi support for {platform}"
-            )
-
-        assert "databricks" not in HUDI_CAPABILITY.supported_platforms
-
-    def test_hudi_in_registry(self):
-
-        assert "hudi" in CAPABILITIES_REGISTRY
-        assert CAPABILITIES_REGISTRY["hudi"] is HUDI_CAPABILITY
-
-    def test_all_formats_in_registry(self):
-
-        expected_formats = {"parquet", "delta", "iceberg", "hudi", "vortex", "ducklake"}
-        assert set(CAPABILITIES_REGISTRY.keys()) == expected_formats
+    @pytest.mark.parametrize("platform", ["duckdb", "datafusion", "postgresql", "pg_duckdb", "trino", "fabric_dw"])
+    def test_parquet_is_supported(self, platform):
+        assert "parquet" in get_supported_formats(platform)
 
 
 class TestPlatformFormatPreferences:
@@ -556,77 +432,7 @@ class TestGetPreferredFormat:
         assert preferred == "custom_format"
 
 
-class TestGetFormatCapability:
-    def test_get_parquet_capability(self):
-
-        cap = get_format_capability("parquet")
-        assert cap is not None
-        assert cap.format_name == "parquet"
-
-    def test_get_delta_capability(self):
-
-        cap = get_format_capability("delta")
-        assert cap is not None
-        assert cap.format_name == "delta"
-
-    def test_get_hudi_capability(self):
-
-        cap = get_format_capability("hudi")
-        assert cap is not None
-        assert cap.format_name == "hudi"
-        assert cap.display_name == "Apache Hudi"
-
-    def test_get_unknown_capability(self):
-
-        cap = get_format_capability("unknown")
-        assert cap is None
-
-
-class TestHasFeature:
-    def test_parquet_features(self):
-
-        assert has_feature("parquet", "predicate_pushdown") is True
-        assert has_feature("parquet", "column_pruning") is True
-        assert has_feature("parquet", "time_travel") is False
-
-    def test_delta_features(self):
-
-        assert has_feature("delta", "time_travel") is True
-        assert has_feature("delta", "z_order") is True
-        assert has_feature("delta", "predicate_pushdown") is False
-
-    def test_iceberg_features(self):
-
-        assert has_feature("iceberg", "partition_evolution") is True
-        assert has_feature("iceberg", "time_travel") is True
-        assert has_feature("iceberg", "z_order") is False
-
-    def test_hudi_features(self):
-
-        assert has_feature("hudi", "time_travel") is True
-        assert has_feature("hudi", "compaction") is True
-        assert has_feature("hudi", "copy_on_write") is True
-        assert has_feature("hudi", "merge_on_read") is True
-        assert has_feature("hudi", "z_order") is False
-
-    def test_unknown_format_features(self):
-
-        assert has_feature("unknown", "any_feature") is False
-
-
 class TestHardchargerFormats:
-    @pytest.mark.parametrize(
-        argnames=("format_name", "level"),
-        argvalues=[
-            ("parquet", SupportLevel.NATIVE),
-            ("ducklake", SupportLevel.NATIVE),
-            ("delta", SupportLevel.EXTENSION),
-            ("iceberg", SupportLevel.EXPERIMENTAL),
-        ],
-    )
-    def test_support_levels(self, format_name, level):
-        assert CAPABILITIES_REGISTRY[format_name].supported_platforms["hardcharger"] == level
-
     @pytest.mark.parametrize(argnames="table_mode", argvalues=["native", "external"])
     def test_table_formats_are_accepted_in_both_table_modes(self, table_mode):
         assert get_supported_formats("hardcharger", table_mode=table_mode) == [

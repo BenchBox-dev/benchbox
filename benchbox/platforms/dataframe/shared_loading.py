@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, Iterable, Protocol, runtime_checkable
 
@@ -12,6 +13,9 @@ from benchbox.core.dataframe.schema_utils import (
     get_benchmark_schema_columns,
     iter_schema_columns,
 )
+
+_DECIMAL_TYPE = re.compile(r"\s*(?:DECIMAL|NUMERIC)\s*\(\s*(\d+)\s*(?:,\s*(\d+)\s*)?\)", re.IGNORECASE)
+_CASTABLE_TYPES = frozenset({"int64", "float64", "date32", "timestamp[us]"})
 
 
 @runtime_checkable
@@ -116,6 +120,24 @@ def declared_string_columns(
         for name, sql_type in _declared_column_types(benchmark, table_name, column_names).items()
         if SchemaMapper.sql_type_to_pyarrow(sql_type) == "string"
     ]
+
+
+def declared_arrow_types(
+    benchmark: Any | None,
+    table_name: str,
+    column_names: list[str] | None,
+) -> dict[str, Any]:
+    import pyarrow as pa
+
+    from benchbox.core.dataframe.data_loader import SchemaMapper
+
+    arrow_types: dict[str, Any] = {}
+    for name, sql_type in _declared_column_types(benchmark, table_name, column_names).items():
+        if decimal := _DECIMAL_TYPE.match(sql_type):
+            arrow_types[name] = pa.decimal128(int(decimal[1]), int(decimal[2] or 0))
+        elif (mapped := SchemaMapper.sql_type_to_pyarrow(sql_type)) in _CASTABLE_TYPES:
+            arrow_types[name] = pa.type_for_alias(mapped)
+    return arrow_types
 
 
 def declared_temporal_columns(

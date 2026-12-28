@@ -45,16 +45,9 @@ from benchbox.platforms.dataframe.expression_family import (
 )
 from benchbox.platforms.dataframe.shared_loading import (
     dialect_preserves_empty_strings,
-    resolve_empty_string_restore_columns,
 )
 from benchbox.platforms.dataframe.unified_frame import datafusion_average
-from benchbox.utils.file_format import (
-    TRAILING_DUMMY_COLUMN,
-    detect_compression,
-    detect_data_format,
-    has_trailing_delimiter,
-    strip_compression_suffix,
-)
+from benchbox.utils.file_format import detect_compression
 
 if TYPE_CHECKING:
     pass
@@ -97,6 +90,7 @@ def _decimals_as_float_where_mixed(dataframes: Sequence[DataFusionLazyDF]) -> Se
 class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusionLazyDF, DataFusionExpr]):
     driver_isolation_capability = DriverIsolationCapability.SUPPORTED
     supports_dataframe_throughput = True
+    reads_declared_column_types = True
 
     def tpch_refresh_backend(self) -> Any:
         from benchbox.platforms.dataframe.tpch_refresh_backends import DataFusionRefreshBackend
@@ -332,157 +326,40 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         null_marker: str | None = None,
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
+        column_types: dict[str, pa.DataType] | None = None,
     ) -> DataFusionLazyDF:
         path = Path(path)
-        path_str = path.absolute().as_uri()
-        format_type = detect_data_format(path)
+        uri = path.absolute().as_uri()
+        options: dict[str, Any] = {
+            "has_header": has_header,
+            "delimiter": delimiter,
+            "file_extension": "",
+            "file_compression_type": detect_compression(path),
+        }
+        sampled = self.session_ctx.read_csv(uri, **options)
+        inferred = sampled.schema()
+        if not len(inferred):
+            return sampled
 
-        if format_type == "tbl":
-            has_trailing = has_trailing_delimiter(path, delimiter, column_names)
-            if not has_trailing and not string_columns and not null_marker:
-                df = self._read_tbl_via_datafusion(
-                    path, delimiter=delimiter, has_header=has_header, column_names=column_names
-                )
-                if df is not None:
-                    return df
-            return self._read_tbl_via_pyarrow(
-                path,
-                delimiter=delimiter,
-                has_header=has_header,
-                has_trailing=has_trailing,
-                column_names=column_names,
-                null_marker=null_marker,
-                string_columns=string_columns,
-            )
+        declared_names = list(column_names or [])
+        names = declared_names[: len(inferred)] + inferred.names[len(declared_names) :]
+        text = self.session_ctx.read_csv(uri, schema=pa.schema([(name, pa.string()) for name in names]), **options)
 
-        try:
-            df = self.session_ctx.read_csv(
-                path_str,
-                has_header=has_header,
-                delimiter=delimiter,
-                file_extension="",
-                file_compression_type=detect_compression(path),
-            )
-        except TypeError:
-            df = self.session_ctx.read_csv(path_str)
-
-        if column_names:
-            df = self._apply_tbl_column_names(df, column_names)
-
-        if dialect_preserves_empty_strings(null_marker):
-            present_columns = (field.name for field in df.schema())
-            for name in resolve_empty_string_restore_columns(string_columns, null_marker, present_columns):
-                df = df.with_column(name, f.coalesce(col(name), lit("")))
-
-        return df
-
-    def _read_tbl_via_datafusion(
-        self,
-        path: Path,
-        *,
-        delimiter: str,
-        has_header: bool,
-        column_names: list[str] | None,
-    ) -> DataFusionLazyDF | None:
-        path_str = path.absolute().as_uri()
-        extension = strip_compression_suffix(path).suffix
-
-        try:
-            df = self.session_ctx.read_csv(
-                path_str,
-                has_header=has_header,
-                delimiter=delimiter,
-                file_extension=extension,
-            )
-            if column_names:
-                df = self._apply_tbl_column_names(df, column_names)
-            return df
-        except TypeError:
-            return None
-        except Exception as err:
-            err_msg = str(err)
-            if "expected extension" in err_msg or "extension" in err_msg:
-                return None
-            raise
-
-    def _read_tbl_via_pyarrow(
-        self,
-        path: Path,
-        *,
-        delimiter: str,
-        has_header: bool,
-        has_trailing: bool,
-        column_names: list[str] | None,
-        null_marker: str | None,
-        string_columns: list[str] | None,
-    ) -> DataFusionLazyDF:
-        import uuid
-
-        import pyarrow.compute as pc
-        import pyarrow.csv as pv
-
-        from benchbox.utils.compression import CompressionError, CompressionManager
-
-        actual_column_names = column_names
-        if column_names and has_trailing:
-            actual_column_names = column_names + [TRAILING_DUMMY_COLUMN]
-
-        read_options = pv.ReadOptions(
-            column_names=actual_column_names or None,
-            autogenerate_column_names=not column_names and not has_header,
-            skip_rows=1 if (column_names and has_header) else 0,
-        )
-        parse_options = pv.ParseOptions(delimiter=delimiter)
+        strings = set(string_columns or [])
+        declared_types = column_types or {}
         preserve_empty_strings = dialect_preserves_empty_strings(null_marker)
-        convert_options = pv.ConvertOptions(
-            column_types=dict.fromkeys(string_columns or [], pa.string()),
-            null_values=["", null_marker] if null_marker else [""],
-            strings_can_be_null=not preserve_empty_strings,
-        )
-        compression = detect_compression(path)
-        if compression:
-            manager = CompressionManager()
-            try:
-                compressor = manager.get_compressor(compression)
-                with compressor.open_for_read(path, mode="rb") as stream:
-                    table = pv.read_csv(
-                        stream, read_options=read_options, parse_options=parse_options, convert_options=convert_options
-                    )
-            except CompressionError as err:
-                raise RuntimeError(f"Failed to read compressed data file {path}: {err}") from err
-        else:
-            table = pv.read_csv(
-                path, read_options=read_options, parse_options=parse_options, convert_options=convert_options
-            )
-
-        if column_names and has_trailing:
-            table = table.select(column_names)
-
-        if preserve_empty_strings and null_marker is not None:
-            for index, field in enumerate(table.schema):
-                if pa.types.is_string(field.type):
-                    column = table.column(index)
-                    nulled = pc.if_else(pc.equal(column, null_marker), pa.scalar(None, field.type), column)
-                    table = table.set_column(index, field, nulled)
-
-        temp_name = f"_tbl_{uuid.uuid4().hex[:8]}"
-        self.session_ctx.register_record_batches(temp_name, [table.to_batches()])
-        return self.session_ctx.table(temp_name)
-
-    def _apply_tbl_column_names(self, df: DataFusionLazyDF, column_names: list[str]) -> DataFusionLazyDF:
-        current_cols = [field.name for field in df.schema()]
-
-        if len(current_cols) > len(column_names):
-            df = df.select(*[col(c) for c in current_cols[: len(column_names)]])
-            current_cols = current_cols[: len(column_names)]
-
-        if current_cols != column_names:
-            mapping = dict(zip(current_cols, column_names))
-            for old_name, new_name in mapping.items():
-                if old_name != new_name:
-                    df = df.with_column_renamed(datafusion_identifier(old_name), new_name)
-
-        return df
+        columns = []
+        for name, field in zip(names[: len(declared_names) or None], inferred):
+            value = col(name)
+            target = pa.string() if name in strings else declared_types.get(name, field.type)
+            if preserve_empty_strings and name in strings:
+                value = f.coalesce(value, lit(""))
+            if null_marker:
+                value = f.nullif(value, lit(null_marker))
+            if not (pa.types.is_null(target) or pa.types.is_string(target)):
+                value = value.cast(target)
+            columns.append(value.alias(name))
+        return text.select(*columns)
 
     def read_parquet(self, path: Path) -> DataFusionLazyDF:
         return self.session_ctx.read_parquet(path.absolute().as_uri(), file_extension="")

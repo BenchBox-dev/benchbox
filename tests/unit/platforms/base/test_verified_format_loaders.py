@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import bz2
 import gzip
 import io
+import lzma
 import os
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -20,7 +23,11 @@ from benchbox.platforms.base.format_capabilities import (
     get_supported_formats,
     normalize_platform_key,
 )
+from benchbox.platforms.dataframe.shared_loading import declared_arrow_types
 from benchbox.platforms.ducklake import DuckLakeAdapter
+from benchbox.platforms.presto import PrestoAdapter
+from benchbox.platforms.starburst import StarburstAdapter
+from benchbox.platforms.trino import TrinoAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -159,3 +166,90 @@ def test_ducklake_engine_loads_table_folder_into_the_lake(tmp_path, monkeypatch,
         assert connection.execute("SELECT * FROM lake.main.orders ORDER BY 1").fetchall() == [(1, ""), (2, "kept")]
     finally:
         adapter.close_connection(connection)
+
+
+class _ExternalCursor:
+    def __init__(self):
+        self.statements = []
+
+    def execute(self, sql):
+        self.statements.append(sql)
+
+    def fetchone(self):
+        return (2,)
+
+    def fetchall(self):
+        return []
+
+    def close(self):
+        pass
+
+
+@pytest.mark.parametrize("adapter_class", [TrinoAdapter, PrestoAdapter, StarburstAdapter])
+def test_external_loads_offer_only_the_format_they_register(tmp_path, adapter_class):
+    connection = {}
+    if adapter_class is StarburstAdapter:
+        connection = {"host": "starburst.invalid", "username": "u@example.com/role", "password": "unused"}
+    adapter = adapter_class(catalog="hive", schema="default", staging_root="s3://bucket/stage", **connection)
+    adapter._resolve_data_files = lambda benchmark, data_dir: {"orders": []}
+    cursor = _ExternalCursor()
+    benchmark = SimpleNamespace(get_schema=lambda: {"orders": {"columns": [{"name": "k", "type": "BIGINT"}]}})
+
+    adapter.create_external_tables(benchmark, SimpleNamespace(cursor=lambda: cursor), tmp_path)
+
+    assert any("format = 'PARQUET'" in sql for sql in cursor.statements)
+    assert get_supported_formats(adapter.platform_name, table_mode="external") == ["parquet"]
+
+
+@pytest.mark.parametrize("name", ["t.csv", "t.tbl", "t.csv.gz", "t.tbl.zst", "t.tbl.bz2", "t.csv.xz"])
+def test_datafusion_text_reads_stay_lazy_and_keep_values(tmp_path, name):
+    from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
+
+    is_tbl = ".tbl" in name
+    delimiter = "|" if is_tbl else ","
+    end = "|" if is_tbl else ""
+    rows = [["007", "", "12345678901234.56"], ["008", "x", ""], ["009", "", "0.10"]]
+    payload = "".join(delimiter.join(row) + end + "\n" for row in rows).encode()
+    path = tmp_path / name
+    if name.endswith(".gz"):
+        path.write_bytes(gzip.compress(payload))
+    elif name.endswith(".bz2"):
+        path.write_bytes(bz2.compress(payload))
+    elif name.endswith(".xz"):
+        path.write_bytes(lzma.compress(payload))
+    elif name.endswith(".zst"):
+        path.write_bytes(pa.compress(payload, codec="zstd", asbytes=True))
+    else:
+        path.write_bytes(b"\n" + payload)
+
+    columns = ["code", "note", "amount"]
+    benchmark = SimpleNamespace(
+        get_schema=lambda: {
+            "t": {
+                "columns": [
+                    {"name": "code", "type": "CHAR(3)"},
+                    {"name": "note", "type": "VARCHAR(10)"},
+                    {"name": "amount", "type": "DECIMAL(16,2)"},
+                ]
+            }
+        }
+    )
+    adapter = DataFusionDataFrameAdapter()
+
+    frame = adapter.read_csv(
+        path,
+        delimiter=delimiter,
+        has_header=False,
+        column_names=columns,
+        null_marker=None,
+        string_columns=["code", "note"],
+        column_types=declared_arrow_types(benchmark, "t", columns),
+    )
+
+    assert "file_type=csv" in frame.execution_plan().display_indent()
+    table = adapter.collect(frame)
+    assert table.column_names == columns
+    assert table.column("code").to_pylist() == ["007", "008", "009"]
+    assert table.column("note").to_pylist() == ["", "x", ""]
+    assert table.schema.field("amount").type == pa.decimal128(16, 2)
+    assert table.column("amount").to_pylist() == [Decimal("12345678901234.56"), None, Decimal("0.10")]

@@ -33,6 +33,7 @@ from benchbox.platforms.dataframe._result_helpers import (
 from benchbox.platforms.dataframe.benchmark_mixin import BenchmarkExecutionMixin
 from benchbox.platforms.dataframe.datafusion_identifiers import datafusion_column as df_col
 from benchbox.platforms.dataframe.shared_loading import (
+    declared_arrow_types,
     declared_string_columns,
     declared_table_types,
     declared_temporal_columns,
@@ -509,6 +510,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
 
 class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC, Generic[DF, LazyDF, Expr]):
     timing_method = TIMING_METHOD_QUERY_ONLY
+    reads_declared_column_types = False
 
     def __init__(
         self,
@@ -791,6 +793,9 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
             )
             string_columns = declared_string_columns(benchmark, table_name, column_names)
             temporal_columns = declared_temporal_columns(benchmark, table_name, column_names)
+            column_types = (
+                declared_arrow_types(benchmark, table_name, column_names) if self.reads_declared_column_types else None
+            )
 
             df = self._load_csv_files(
                 file_paths,
@@ -800,6 +805,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
                 null_marker=null_marker,
                 string_columns=string_columns,
                 temporal_columns=temporal_columns,
+                column_types=column_types,
                 file_headers=table_file_headers(data_source, table_name),
             )
 
@@ -987,6 +993,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
         file_headers: Mapping[str, bool] | None = None,
+        column_types: dict[str, Any] | None = None,
     ) -> LazyDF:
         read_kwargs: dict[str, Any] = {
             "delimiter": delimiter,
@@ -997,6 +1004,8 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
             read_kwargs["string_columns"] = string_columns
         if temporal_columns:
             read_kwargs["temporal_columns"] = temporal_columns
+        if column_types:
+            read_kwargs["column_types"] = column_types
 
         file_headers = file_headers or {}
         dfs = [self.read_csv(f, has_header=file_headers.get(f.name, has_header), **read_kwargs) for f in file_paths]
