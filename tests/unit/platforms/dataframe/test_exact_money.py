@@ -305,7 +305,7 @@ def test_polars_multiplies_ordinary_parquet_amounts_exactly(tmp_path: Path) -> N
     assert rows == [(Decimal("901.05") * Decimal("0.9951") + Decimal("33.33") * Decimal("0.9991"),)]
 
 
-def test_polars_still_skips_row_groups_on_a_sorted_date(tmp_path: Path) -> None:
+def test_polars_still_skips_row_groups_on_a_sorted_date(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
     pl = pytest.importorskip("polars")
     from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 
@@ -314,9 +314,10 @@ def test_polars_still_skips_row_groups_on_a_sorted_date(tmp_path: Path) -> None:
     path = tmp_path / "days.parquet"
     pq.write_table(pa.table({"day": days, "amount": amounts}), path, row_group_size=100)
 
-    plan = PolarsDataFrameAdapter().read_parquet(path).filter(pl.col("day") > date(2001, 1, 15)).explain()
+    with pl.Config(verbose=True):
+        PolarsDataFrameAdapter().read_parquet(path).filter(pl.col("day") > date(2001, 1, 15)).collect()
 
-    assert 'SELECTION: col("day")' in plan
+    assert "reading 1 / 4 row groups" in capfd.readouterr().err
 
 
 def test_exact_share_multiplies_the_written_fraction() -> None:

@@ -133,10 +133,6 @@ def refuse_open_table_layout_for_dataframes(platform: str | None, benchmark: Any
         )
 
 
-def _declares_decimals(benchmark: Any) -> bool:
-    return _schema_declares_decimals(benchmark.get_schema())
-
-
 def _organization_requested(benchmark: Any) -> bool:
     from benchbox.utils.native_datagen import data_organization_in_effect
 

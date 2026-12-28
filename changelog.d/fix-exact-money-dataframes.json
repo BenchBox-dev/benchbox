@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "DataFrame runs on Polars, DataFusion, PySpark, LakeSail, pandas and Dask now keep money exact. Amounts load as decimals from text and from Parquet, and sums, differences and products stay decimals. Averages and ratios add exact totals and divide once, as DuckDB does. Before this change these engines turned amounts into floating-point numbers. A value that does not fit its declared decimal type now stops the load instead of being rounded. Results from before and after this change are not comparable."
+      "text": "DataFrame runs on Polars, DataFusion, PySpark, LakeSail, pandas and Dask now store, add, subtract and multiply money as exact decimals, from text and from Parquet. Averages and ratios add exact totals and divide once, as DuckDB does. Before this change these engines turned amounts into floating-point numbers. A value that does not fit its declared decimal type now stops the load instead of being rounded. Results from before and after this change are not comparable."
     },
     {
       "category": "changed",

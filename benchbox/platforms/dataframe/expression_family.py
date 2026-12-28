@@ -735,9 +735,13 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
     def native_to_arrow(self, df: LazyDF) -> Any:
         raise NotImplementedError(f"{type(self).__name__} does not implement native_to_arrow")
 
-    @abstractmethod
     def union_all(self, *dataframes: LazyDF) -> LazyDF:
-        pass
+        if not dataframes:
+            raise ValueError("At least one DataFrame required for union")
+        result: Any = dataframes[0]
+        for df in dataframes[1:]:
+            result = result.union(df)
+        return result
 
     @abstractmethod
     def rename_columns(self, df: LazyDF, mapping: dict[str, str]) -> LazyDF:

@@ -507,13 +507,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         order_by: list[tuple[str, bool]],
         partition_by: list[str] | None = None,
     ) -> DataFusionExpr:
-        order_exprs = self._build_order_exprs(order_by)
-        partition_exprs = [col(c) for c in (partition_by or [])]
-        window = Window(
-            partition_by=partition_exprs if partition_exprs else None,
-            order_by=order_exprs if order_exprs else None,
-        )
-        return getattr(f, rank_method)().over(window)
+        return getattr(f, rank_method)().over(self._window(partition_by, order_by))
 
     def window_rank(
         self,
@@ -547,20 +541,19 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
             order_exprs.append(expr)
         return order_exprs
 
+    def _window(self, partition_by: list[str] | None, order_by: list[tuple[str, bool]] | None = None) -> Any:
+        return Window(
+            partition_by=[col(name) for name in partition_by or []] or None,
+            order_by=self._build_order_exprs(order_by or []) or None,
+        )
+
     def window_sum(
         self,
         column: str,
         partition_by: list[str] | None = None,
         order_by: list[tuple[str, bool]] | None = None,
     ) -> DataFusionExpr:
-        partition_exprs = [col(c) for c in (partition_by or [])]
-        order_exprs = self._build_order_exprs(order_by) if order_by else None
-
-        window = Window(
-            partition_by=partition_exprs if partition_exprs else None,
-            order_by=order_exprs,
-        )
-        return f.sum(col(column)).over(window)
+        return f.sum(col(column)).over(self._window(partition_by, order_by))
 
     def window_avg(
         self,
@@ -568,14 +561,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         partition_by: list[str] | None = None,
         order_by: list[tuple[str, bool]] | None = None,
     ) -> DataFusionExpr:
-        partition_exprs = [col(c) for c in (partition_by or [])]
-        order_exprs = self._build_order_exprs(order_by) if order_by else None
-
-        window = Window(
-            partition_by=partition_exprs if partition_exprs else None,
-            order_by=order_exprs,
-        )
-        return f.avg(col(column)).over(window)
+        return f.avg(col(column)).over(self._window(partition_by, order_by))
 
     def window_count(
         self,
@@ -583,40 +569,22 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         partition_by: list[str] | None = None,
         order_by: list[tuple[str, bool]] | None = None,
     ) -> DataFusionExpr:
-        partition_exprs = [col(c) for c in (partition_by or [])]
-        order_exprs = self._build_order_exprs(order_by) if order_by else None
-
         count_expr = f.count(col(column)) if column else f.count(lit(1))
-
-        window = Window(
-            partition_by=partition_exprs if partition_exprs else None,
-            order_by=order_exprs,
-        )
-        return count_expr.over(window)
+        return count_expr.over(self._window(partition_by, order_by))
 
     def window_min(
         self,
         column: str,
         partition_by: list[str] | None = None,
     ) -> DataFusionExpr:
-        partition_exprs = [col(c) for c in (partition_by or [])]
-
-        window = Window(
-            partition_by=partition_exprs if partition_exprs else None,
-        )
-        return f.min(col(column)).over(window)
+        return f.min(col(column)).over(self._window(partition_by))
 
     def window_max(
         self,
         column: str,
         partition_by: list[str] | None = None,
     ) -> DataFusionExpr:
-        partition_exprs = [col(c) for c in (partition_by or [])]
-
-        window = Window(
-            partition_by=partition_exprs if partition_exprs else None,
-        )
-        return f.max(col(column)).over(window)
+        return f.max(col(column)).over(self._window(partition_by))
 
     def window_lag(
         self,
@@ -625,14 +593,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         partition_by: list[str] | None = None,
         order_by: list[tuple[str, bool]] | None = None,
     ) -> DataFusionExpr:
-        partition_exprs = [col(c) for c in (partition_by or [])]
-        order_exprs = self._build_order_exprs(order_by) if order_by else None
-
-        window = Window(
-            partition_by=partition_exprs if partition_exprs else None,
-            order_by=order_exprs,
-        )
-        return f.lag(col(column), offset).over(window)
+        return f.lag(col(column), offset).over(self._window(partition_by, order_by))
 
     def window_lead(
         self,
@@ -641,14 +602,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         partition_by: list[str] | None = None,
         order_by: list[tuple[str, bool]] | None = None,
     ) -> DataFusionExpr:
-        partition_exprs = [col(c) for c in (partition_by or [])]
-        order_exprs = self._build_order_exprs(order_by) if order_by else None
-
-        window = Window(
-            partition_by=partition_exprs if partition_exprs else None,
-            order_by=order_exprs,
-        )
-        return f.lead(col(column), offset).over(window)
+        return f.lead(col(column), offset).over(self._window(partition_by, order_by))
 
     def window_ntile(
         self,
@@ -656,42 +610,21 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         order_by: list[tuple[str, bool]],
         partition_by: list[str] | None = None,
     ) -> DataFusionExpr:
-        partition_exprs = [col(c) for c in (partition_by or [])]
-        order_exprs = self._build_order_exprs(order_by)
-
-        window = Window(
-            partition_by=partition_exprs if partition_exprs else None,
-            order_by=order_exprs if order_exprs else None,
-        )
-        return f.ntile(n).over(window)
+        return f.ntile(n).over(self._window(partition_by, order_by))
 
     def window_percent_rank(
         self,
         order_by: list[tuple[str, bool]],
         partition_by: list[str] | None = None,
     ) -> DataFusionExpr:
-        partition_exprs = [col(c) for c in (partition_by or [])]
-        order_exprs = self._build_order_exprs(order_by)
-
-        window = Window(
-            partition_by=partition_exprs if partition_exprs else None,
-            order_by=order_exprs if order_exprs else None,
-        )
-        return f.percent_rank().over(window)
+        return f.percent_rank().over(self._window(partition_by, order_by))
 
     def window_cume_dist(
         self,
         order_by: list[tuple[str, bool]],
         partition_by: list[str] | None = None,
     ) -> DataFusionExpr:
-        partition_exprs = [col(c) for c in (partition_by or [])]
-        order_exprs = self._build_order_exprs(order_by)
-
-        window = Window(
-            partition_by=partition_exprs if partition_exprs else None,
-            order_by=order_exprs if order_exprs else None,
-        )
-        return f.cume_dist().over(window)
+        return f.cume_dist().over(self._window(partition_by, order_by))
 
     @staticmethod
     def _ordered_window(order_by: Sequence[OrderKey], partition_by: Sequence[str], frame: Any = None) -> DataFusionExpr:
@@ -747,17 +680,6 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
 
     def native_to_arrow(self, df: DataFusionLazyDF) -> Any:
         return df.to_arrow_table()
-
-    def union_all(self, *dataframes: DataFusionLazyDF) -> DataFusionLazyDF:
-        if len(dataframes) == 0:
-            raise ValueError("At least one DataFrame required for union")
-        if len(dataframes) == 1:
-            return dataframes[0]
-
-        result = dataframes[0]
-        for df in dataframes[1:]:
-            result = result.union(df)
-        return result
 
     def rename_columns(self, df: DataFusionLazyDF, mapping: dict[str, str]) -> DataFusionLazyDF:
         result = df

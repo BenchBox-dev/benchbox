@@ -631,17 +631,6 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
     ) -> PySparkExpr:
         return self._over_ordered_window(F.cume_dist, order_by, partition_by)
 
-    def union_all(self, *dataframes: PySparkLazyDF) -> PySparkLazyDF:
-        if len(dataframes) == 0:
-            raise ValueError("At least one DataFrame required for union")
-        if len(dataframes) == 1:
-            return dataframes[0]
-
-        result = dataframes[0]
-        for df in dataframes[1:]:
-            result = result.union(df)
-        return result
-
     def rename_columns(self, df: PySparkLazyDF, mapping: dict[str, str]) -> PySparkLazyDF:
         result = df
         for old_name, new_name in mapping.items():

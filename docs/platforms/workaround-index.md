@@ -62,6 +62,22 @@ release notes a matching fix so the workaround does not linger past its need.
 - **Verify**: any future swap must show identical ORDER BY clauses for the
   primitives benchmarks and unchanged schema-test output for all others.
 
+## Queries that use floating point for money on every platform
+
+- **Symptom**: amounts are stored exactly, but these queries return a
+  floating-point result.
+- **Affected queries**: TPC-DS and TPC-DS OBT Q4, Q23 and Q66; NYC Taxi
+  `passenger-count-analysis`, `cross-fare-comparison`, `tip-analysis` and
+  `revenue-by-payment-type`; the Write Primitives approximate price quantile
+  sketches.
+- **Reason**: the TPC-DS queries divide each row before they add, as their
+  published text does. The NYC Taxi queries average a ratio per trip, which has
+  no exact decimal value. The sketches are estimates.
+- **Statistics**: Read Primitives `statistical_variance_stddev`,
+  `statistical_correlation`, `timeseries_trend_analysis` and
+  `statistical_percentiles`, and H2ODB `Q9`, calculate a statistic from exact
+  amounts. The statistic may be floating point.
+
 ## ClickHouse computes some amount arithmetic in floating point
 
 - **Symptom**: ClickHouse reads a fractional literal as `Float64`, so a money
@@ -74,9 +90,6 @@ release notes a matching fix so the workaround does not linger past its need.
 - **Measured**: at scale factor 1 on chDB (not ClickHouse Server or Cloud),
   no TPC-H row or amount changed; the largest effect was the last printed
   digit of Q14.
-- **Published as floating point on every platform**: TPC-DS Q4, Q23 and Q66
-  divide before they add, as the published query text does, and the
-  approximate price quantile sketches are statistics.
 - **Not affected**: the four Write Primitives price updates, which have
   ClickHouse text that stores the same cents as DuckDB.
 - **Verify**: remove this entry when the SQLGlot fork rewrites fractional
