@@ -38485,15 +38485,10 @@
       "title": "Replace a verified part set offline with rollback"
     },
     "datagen-part-set-staging-cleanup-20261220": {
-      "claim": {
-        "expires_at": "2026-12-29T04:46:47Z",
-        "generation": "1b3c9c414d89453e9d4b6c593ac1ac7d",
-        "renewals": 0,
-        "worker": "parq-five-part-delivery"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "open",
       "title": "Give operators a safe way to remove abandoned part-set staging directories"
     },
     "datagen-pin-combined-tree-guard": {
