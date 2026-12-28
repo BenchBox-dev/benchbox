@@ -4,7 +4,8 @@
     "Keep decimal terms exact; do not use a query-wide float fallback, change a denominator or algebraically replace a sum of ratios with a ratio of sums. Preserve approved official exceptions and the existing rounded quotient and literal-ratio cases. Use the existing translation boundary, no regex substitution or unapproved fork release. If an unsupported operation cannot be represented exactly, do not silently approximate; record a concrete owner gate before changing scope.",
     "Run the focused ordinary SQL tests on the integrated adapter, existing cross-surface equivalence gates, and review the final diff for collateral precision or performance regressions. Link tested SHA, result and merged PR before closure.",
     "Cause removed: #5506 no longer adds decimal_division_to_double to DataFusion (cfded9722f, widened in bc7ee6966c).",
-    "A many-row sum of nonterminating quotients is compared with a high-precision total. Any query that cannot meet it is named in an owner decision; the published formula is not changed."
+    "A many-row sum of nonterminating quotients is compared with a high-precision total. Any query that cannot meet it is named in an owner decision; the published formula is not changed.",
+    "The proof runs through DataFusionAdapter.execute_query. The shared SQL gate runs the engine directly, so a green gate does not count as proof here."
   ],
   "context": "At local 9571bef625 with DataFusion 55.0.0, DECIMAL(18,2) a from strings 90071992547409.93 and -90071992547409.92, BIGINT b=c=1. SUM(a/b), SUM(a*b/c) each returned Decimal('0.010000') directly, but 0.0 via DataFusionAdapter.execute_query. SUM(a)/SUM(b)=0.005; SUM(a)=0.01; SUM(a*1.1)=0.011. The TPC-DS and OBT Q66 exception is not a blanket permission. Not the separate audit fallback.",
   "decisions": [
@@ -45,6 +46,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "7591a331eb91476bbbee7d04e19a1fa3",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:56:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3addae62d5b74c58a59ca76dce339b6f",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
