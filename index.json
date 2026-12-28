@@ -38946,7 +38946,12 @@
       "title": "Delete `benchbox/core/runner/dataframe_runner.py` completely"
     },
     "delete-unused-query-plan-code-20261224": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T13:15:00Z",
+        "generation": "8aee37b7a1dc4832a7d3c84b019992ea",
+        "renewals": 0,
+        "worker": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3"
+      },
       "needs": [
         "compare-uses-one-arbitrary-run-per-query-20261224",
         "plan-parsers-drop-or-mislabel-published-plan-content-20261224",
@@ -38954,7 +38959,7 @@
         "plan-compare-and-load-wrong-timings-20261226"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Delete query plan code that nothing uses"
     },
     "delimited-first-line-and-char-values-20261226": {
