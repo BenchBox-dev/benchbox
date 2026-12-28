@@ -348,7 +348,8 @@ def start(dry_run: bool, model: str = "", effort: str = "") -> int:
     if remote_head(REPORT_REF.format(sha=sha)) is not None:
         raise HandoffError(
             f"a report already exists for {sha}; do not start a second session. "
-            f"Read it first with: make cloud-handoff ACTION=wait SHA={sha}"
+            f"Read it first with: make cloud-handoff ACTION=wait SHA={sha}. "
+            "If a pending session has ended without reporting, verify that it stopped and use a new commit."
         )
     push_branch(branch, sha)
     remote = _run(["git", "ls-remote", "origin", f"refs/heads/{branch}"]).split()
@@ -407,21 +408,16 @@ def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
     if not SHA.fullmatch(sha):
         raise HandoffError(f"SHA must be a full 40-character commit hash, not {sha!r}")
     print(f"cloud-handoff: waiting for the report for {sha}", flush=True)
-    deadline = time.monotonic() + timeout_minutes * 60
-    token = _WAIT_DEADLINE.set(deadline if timeout_minutes > 0 else time.monotonic() + 30)
-    try:
-        return _wait_for_report(sha, deadline, timeout_minutes, interval_seconds)
-    finally:
-        _WAIT_DEADLINE.reset(token)
-
-
-def _wait_for_report(sha: str, deadline: float, timeout_minutes: float, interval_seconds: float) -> int:
+    budget = max(0.0, timeout_minutes * 60)
+    deadline = time.monotonic() + budget
+    last_poll = deadline - min(1.0, budget / 10)
     seen = ""
     link = ""
     missing_until = None
     while True:
+        final_poll = time.monotonic() >= last_poll
         try:
-            report = read_report(sha)
+            report = _poll_report(sha, deadline if budget else time.monotonic() + 30)
         except HandoffError as exc:
             print(f"cloud-handoff: report read failed, retrying: {exc}", file=sys.stderr, flush=True)
             missing_until = None
@@ -431,7 +427,7 @@ def _wait_for_report(sha: str, deadline: float, timeout_minutes: float, interval
                 now = time.monotonic()
                 if missing_until is None:
                     missing_until = min(now + MISSING_REPORT_GRACE_SECONDS, deadline)
-                if now >= missing_until:
+                if final_poll or now >= missing_until:
                     print(
                         f"cloud-handoff: stalled: no report for {sha}. Check for a wrong commit or a report "
                         "already consumed by another wait. If the initial push failed, check the session link "
@@ -469,13 +465,22 @@ def _wait_for_report(sha: str, deadline: float, timeout_minutes: float, interval
                     )
                 return code
         now = time.monotonic()
-        if now >= deadline:
+        if final_poll or now >= deadline:
             print(
-                f"cloud-handoff: stalled: no final report for {sha} after {timeout_minutes:g} minutes; "
+                f"cloud-handoff: stalled: no final report for {sha} within {timeout_minutes:g} minutes; "
                 f"open {link or 'the session'}"
             )
             return STALLED_EXIT
-        time.sleep(max(0, min(interval_seconds, (missing_until or deadline) - now)))
+        wake_at = min(last_poll, missing_until) if missing_until is not None else last_poll
+        time.sleep(max(0, min(interval_seconds, wake_at - now)))
+
+
+def _poll_report(sha: str, deadline: float) -> tuple[str, str] | None:
+    token = _WAIT_DEADLINE.set(deadline)
+    try:
+        return read_report(sha)
+    finally:
+        _WAIT_DEADLINE.reset(token)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

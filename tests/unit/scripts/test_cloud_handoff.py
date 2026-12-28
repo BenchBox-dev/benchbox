@@ -252,11 +252,34 @@ def test_wait_bounds_git_and_does_not_guess_the_branch_is_missing(monkeypatch, c
         wait_clock.now += kwargs["timeout"]
         raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
 
-    monkeypatch.setattr(handoff.subprocess, "run", timeout)
+    monkeypatch.setattr(handoff, "subprocess", SimpleNamespace(run=timeout, TimeoutExpired=subprocess.TimeoutExpired))
     assert handoff.wait(SHA, 0.05, 60) == 3
     captured = capsys.readouterr()
     assert "exceeded the wait deadline" in captured.err
     assert "wrong commit" not in captured.out
+
+
+def test_report_in_last_interval_still_gets_pr_validation_and_cleanup(tmp_path, monkeypatch, wait_clock):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    head_branch = _git(repo, "branch", "--show-current")
+    read = handoff.read_report
+    polls = []
+
+    def report(sha):
+        polls.append(wait_clock.now)
+        if len(polls) == 1:
+            return None
+        handoff.push_report(sha, "success: PR #12 opened")
+        result = read(sha)
+        wait_clock.now = 61
+        return result
+
+    monkeypatch.setattr(handoff, "read_report", report)
+    monkeypatch.setattr(handoff, "pr_text", lambda number: ("fix: late result", "", SHA, head_branch))
+    assert handoff.wait(SHA, 1, 60) == 0
+    assert len(polls) == 2 and 0 < polls[-1] < 60
+    assert read(SHA) is None
 
 
 def test_wait_returns_the_final_report_and_removes_its_branch(tmp_path: Path, monkeypatch, capsys) -> None:

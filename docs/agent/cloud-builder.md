@@ -239,7 +239,9 @@ check the model in the final report.
 
 If a report already exists for this commit, a new handoff refuses to start.
 Run the printed `ACTION=wait` command to follow the existing session or
-read its final result. Retry only after the old report is gone.
+read its final result. Retry only after the old report is gone. If the session
+stopped without a final report, confirm it has ended before submitting a new
+commit. A stale pending report is never automatically deleted.
 
 The target prints the session link and the wait command as soon as the session
 exists. If it then exits 2 because the first report could not be pushed, the
