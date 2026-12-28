@@ -8,7 +8,7 @@
     "Workflow pin and incident tests pass and the current head merges on green CI and hosted review."
   ],
   "context": "Merged #5468 as fe5b6ab5a6 after 29 focused checks, green required CI and hosted SHIP. Release driver notified. No manual dispatch requested; check six JUnit files on next qualifying run against the five Spark and three Parquet failures of 51881270999.",
-  "description": "The runner default Java 25 made local Spark unavailable. Restore Temurin 21 on execution shards and correct the admission advice. Retain local optional-engine behaviour. Release driver dispatches canary on merge; do not request a second run or relax tests.",
+  "description": "The runner default Java 25 made local Spark unavailable. Restore Temurin 21 on execution shards and correct the admission advice. Retain local optional-engine behaviour. Release driver dispatches canary on merge; do not request a second run or relax tests.\n\n## Decision gates\n- A failure caused by the product blocks 0.6.1. A failure of the runner or a service is named with its evidence and rerun.\n\n## Verification rubric\nPass: one run on a commit that contains the fixes executes every named case and all pass. Fail: a named case was skipped or did not run.\n\n## Guardrails\n- Repository rules in AGENTS.md apply. Write the failing test first.\n- Never change what a published query calculates, loosen a tolerance, limit or timeout, or skip or xfail a test to pass.\n- No release step from this item.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5468"
   ],
@@ -53,6 +53,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "34b29cb4020b49c7a9d152beca46f344",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T14:00:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2eec3b6bf4ba403fb841b7918e3c23de",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
