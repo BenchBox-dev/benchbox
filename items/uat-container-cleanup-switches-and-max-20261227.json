@@ -11,7 +11,7 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment if users see the change, required CI and hosted review."
   ],
-  "context": "Finding F2 of the external Vector Search review (vector-search-adversarial-review-20261226), checked by the implementing session. Problem 1 was confirmed by reading the make rules. The reviewer recommended removing max; the owner decided otherwise. The code was still the same on develop 07cd1c13fe on 2026-12-27. It is not one of the fixes the owner is holding 0.6.1 for. Related: tests-outside-uat-can-run-real-container-cli-20261225 guards the tests; this item guards the command.\n\nThe question put to the owner on 2026-12-27 described max as removing unused resources only. It also removes ones in use; the owner was told of this after deciding. The required confirmation must say so. Mode images also removes images BenchBox does not own; that is outside this decision.",
+  "context": "Finding F2 of the external Vector Search review (vector-search-adversarial-review-20261226), checked by the implementing session. Problem 1 was confirmed by reading the make rules. The reviewer recommended removing max; the owner decided otherwise. The code was still the same on develop 07cd1c13fe on 2026-12-27. It is not one of the fixes the owner is holding 0.6.1 for. Related: tests-outside-uat-can-run-real-container-cli-20261225 guards the tests; this item guards the command.\n\nThe question put to the owner on 2026-12-27 described max as removing unused resources only. It also removes ones in use; the owner was told of this after deciding. The required confirmation must say so. Mode images also removes images BenchBox does not own; that is outside this decision.\n\n2026-12-28 inventory at 8ad17e63b9: APPLY, DOWN, REMOVE_VOLUMES are destructive; DRY_RUN and NO_CLEANUP control protections. No caller depends on another true value. UAT README, make help, UAT spec, provisioning TSV and release guide use 1 or omit; automation in tests/uat/phases/preflight.py and CI, nightly-v2, release-v2 and trunk-uat workflows supplies no such flags. No script or workflow applies Apple max. Use an explicit Make target rather than an inheritable confirmation variable.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2fa596fbf18b3969b8e05d3e",
@@ -55,6 +55,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "abe0f892251d460bac06ff9369cfc27d",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T00:59:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a678bb357e65423b9f2f4bd6f7f77ca2",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
