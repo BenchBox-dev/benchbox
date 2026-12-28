@@ -4,6 +4,7 @@
     "Exercise unknown text, nested plan_data, engine exceptions, tokens, URLs and paths. Refuse unsafe new publication with a precise sanitized reason while keeping old files readable; test public export, seed validation and legacy local readers.",
     "Record checks, privacy review, PR and merge. Keep hosted-ingest inventory separate from plans-hosted-ingest-privacy-audit-gap-20261108; no hosted access or withdrawal by implication."
   ],
+  "context": "Direct replay of results-data on 8ad17e63b9: 568420f0, d5fc7790, ca2dba80 and 548d2a29 each contain 39 text entries, 31559c61 and 9f15c17c each 22. All 200 reattach as QueryPlanDAG; none has a stored logical_root. Do not strip legacy data in place.",
   "description": "Replayed six retained Polars files at 8ad17e63b9: all 200 entries are text only and all 200 reload as trees. They do not duplicate the tree. anonymize_plans_payload redacts paths but retains fallback plan_text and plan_data. Enforce the approved no-raw public plan contract for new data. Do not delete, rewrite, rehash or withdraw historical companions; any historical change needs separate explicit owner authorization. No invented DAG or loss of private debugging evidence.",
   "links": [
     "plan-fields-missing-for-unpublished-engines-20261224"
@@ -15,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "f71eed46ef4747e6a70cb04aadbd94db",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T01:24:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "04e444205ca145638f09b228dd336abd",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
