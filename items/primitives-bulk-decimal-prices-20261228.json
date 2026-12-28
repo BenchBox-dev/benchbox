@@ -13,6 +13,15 @@
       "op": "create",
       "op_id": "1a13d73776d745b6b40ffbc327b40071",
       "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-bulk-prices",
+      "at": "2026-12-28T18:38:10Z",
+      "client": "omp-coding-agent",
+      "generation": "b95953cd62e243c38a6c63c51a099d4f",
+      "op": "take",
+      "op_id": "b744c515085e456693cefbfcf7f5b394",
+      "session_id": "2bb02cfe561740b888de3fef9e5cda78"
     }
   ]
 }

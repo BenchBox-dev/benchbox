@@ -55390,10 +55390,15 @@
       "title": "Keep the _project/scripts venv exact to its lock so retired packages do not linger"
     },
     "primitives-bulk-decimal-prices-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T18:38:10Z",
+        "generation": "b95953cd62e243c38a6c63c51a099d4f",
+        "renewals": 0,
+        "worker": "native-datagen-bulk-prices"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Keep order prices exact in bulk-load files"
     },
     "primitives-query-count-registry-20261111": {
