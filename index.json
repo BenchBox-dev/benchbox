@@ -53381,7 +53381,9 @@
     },
     "plan-capture-failure-accounting-20261228": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "query-plan-windows-selection-20261228"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Make plan failures and unsupported modes visible without counting warmups"

@@ -98,6 +98,14 @@
       "op": "decide",
       "op_id": "d89e3b0b8dcf41b5b07eaeef3aa640c3",
       "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T13:13:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f8e99037d76a4aeaa9e4597ddb06efae",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
 }
