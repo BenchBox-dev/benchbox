@@ -5,6 +5,7 @@
     "All published entries meet the rubric; counts recorded per benchmark.",
     "Live files and viewer checked; result IDs recorded."
   ],
+  "blocked_reason": "Wait for the v0.6.1 tag and confirm it contains #5435 and #5436. Then check for any active seed job or PR before dispatch.",
   "description": "## Problem\nNo published plan uses fingerprint version 3. The 405 published DuckDB plans are version 2, so they cannot be compared with new captures. Many also carry the parser defects fixed in #5436: cross joins stored as Other, join conditions stored as JSON text.\n\n## Change\nPublish new DuckDB TPC-H and TPC-DS results with plans through the normal seed-corpus workflow, after v0.6.1 is released.\n\n## Decision gates\n- Start only when v0.6.1 is tagged and contains both corrective PRs.\n- No other seed run or seed PR is open when dispatching.\n- If intake or review refuses the PR, stop and fix the cause. No stand-in without the owner.\n- Withdrawing old version 2 plans needs the owner to name the paths.\n\n## Verification rubric\n- Every new plan entry has fingerprint version 3 and no capture failure.\n- TPC-H: 22 queries per captured run, distinct fingerprints. TPC-DS: 99 queries, multi-part queries included.\n- Expected base tables appear in the scans. Two-input cross products are joins. No join condition is JSON text.\n- Live files match the committed files by sha256, and one plan per benchmark opens in the viewer.\n\n## Guardrails\n- Do not rewrite or re-fingerprint old plan files.\n- Do not publish raw EXPLAIN output.\n- Do not add DataFusion or Polars plan capture: its cost is unmeasured.\n- No cloud spend.",
   "sessions": [
     {
@@ -14,6 +15,14 @@
       "op": "create",
       "op_id": "9aa5f3153dda4ae486488b019773313e",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T01:22:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "bd2efe179c5d4a3fb99b1bd22c100e1c",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
 }

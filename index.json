@@ -55535,7 +55535,7 @@
         "plan-compare-and-load-wrong-timings-20261226"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Publish fresh DuckDB query plans in the current plan format"
     },
     "publish-enforce-query-coverage-20261214": {
