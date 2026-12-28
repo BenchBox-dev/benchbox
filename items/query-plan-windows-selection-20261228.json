@@ -4,7 +4,7 @@
     "Correct the narrow cause and exercise its normal and failure paths. Preserve test selection, coverage, worker isolation, all job limits and mandatory checks; do not reroll unchanged failures or skip tests.",
     "Reconcile #5465 and #5504 on the candidate head, run focused tests, and record Windows, core, review and preflight evidence for the full selection. Report both release SHAs; never treat a focused run as equivalent."
   ],
-  "context": "Isolated tests/unit/platforms/dataframe/test_benchmark_mixin.py passed on Windows at c543a0cf52 in run 52315093797. Upstream psutil #2894 documents a deadlock affecting v7.2.2; it remains a hypothesis, not a demonstrated cause here. The merged controller probe will be present on the combined head. If the problem does not recur, document non-reproduction, require the full unmodified selection to pass, and keep any unresolved diagnosis separate rather than claim a cause.",
+  "context": "Isolated tests/unit/platforms/dataframe/test_benchmark_mixin.py passed on Windows at c543a0cf52 in run 52315093797. Upstream psutil #2894 documents a deadlock affecting v7.2.2; it remains a hypothesis, not a demonstrated cause here. The merged controller probe will be present on the combined head. If the problem does not recur, document non-reproduction, require the full unmodified selection to pass, and keep any unresolved diagnosis separate rather than claim a cause.\n\nWindows job 161806892801 on #5500 c54a5b0d6a: 394 files, 9,114 passed and 26 skipped in 720.52s. No still-running report. Compared against previous 383-file selection: 380 shared; 14 new. The one previous fast-only file no longer selected passed independently (11 in run 52322630036). Two medium files have zero fast tests, confirmed both exit 5; 225 medium tests passed locally. No tests filtered from the required lane, deadlines unchanged. Earlier stall has not recurred under instrumentation, cause unknown. Preserve the original diagnosis and correction criteria on windows-xdist-stall-cause-20261228, not as verified here.",
   "description": "Windows terminated with no test name at 95% on c543a0cf52 in run 52241324587 attempts 1 and 2. All 532 isolated query-plan tests passed separately, which does not clear the PR. Use the Windows diagnosis item for a bounded reproducer; keep the actual lane fix scoped to observed evidence.",
   "links": [
     "windows-test-child-process-hang-guard-20261124",
@@ -43,6 +43,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "60a7dff2573b42448612af05cf183a15",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T15:13:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "05fd44472b2d4d649604bcd4864df384",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
