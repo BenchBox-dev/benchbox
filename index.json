@@ -53831,6 +53831,13 @@
       "status": "done",
       "title": "Scrub URI query credential parameters (successor)"
     },
+    "platform-rules-on-every-statement-route-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Apply platform statement rules on every route, not only in execute_query"
+    },
     "platform-setup-numbered-list-selection": {
       "claim": null,
       "needs": [],

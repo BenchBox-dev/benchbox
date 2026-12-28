@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "A table here lists every rule and the routes that skip it, with the measured effect.",
+    "A test runs representative statements on each route on DuckDB and DataFusion and compares values and types; it fails when a rule is bypassed.",
+    "Each demonstrated difference is fixed or recorded with a reason.",
+    "No second statement dispatcher is added, and source lines do not grow without need.",
+    "Pull request merged with required CI, hosted review and a changelog fragment."
+  ],
+  "context": "Owner chose this follow-up on 2026-12-28 (choice dialog, \"One shared way to run statements\"). Not a 0.6.1 gate. The independent review of the same day reduced it from a rewrite to demonstrated differences.",
+  "description": "## Problem\nAdapters have a shared way to run a query, but none to run a statement. Rules such as exact division sit in the query method. Write Primitives, Transaction Primitives and TPC-DI use the raw connection, so whether a rule applies depends on the route. Measured on DataFusion: 6,600 Write Primitives statements went around execute_query.\n\n## Outcome\nA platform rule gives the same result on every route, and a test fails when a new route misses one.\n\n## Change\n- First list, per platform, each rule inside the query method and each route that skips it. Keep only differences that change a result, an error or a type.\n- Fix those at the smallest shared point. Reuse the statement dispatcher in core/tuning/metadata.py.\n\n## Decision gates\n- Move a call site only for a demonstrated difference. No universal rewrite of execution.\n- Transactions, parameters, fetching, timing and TPC-DI publication hooks keep their behaviour.\n- If a benchmark's SQL text changes on a platform, its results start a new series; say so in the changelog. If more than three platforms are affected, ask first.\n\n## Verification rubric\nPass: the same statement gives the same value and type on every route of an engine. Fail: a test only counts calls.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier.\n- Never raise a limit or tolerance, and never skip, xfail or loosen a test to pass. Never bypass the heavy-work lock or a memory or disk floor. No live cloud spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- Arm only when required CI and the hosted review pass on the exact head.",
+  "sessions": [
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:30:06Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "9006f018896fe821a47c28d71cbaba4b",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    }
+  ]
+}
