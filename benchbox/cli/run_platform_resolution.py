@@ -626,8 +626,8 @@ def _apply_file_layout(
             "--file-layout sort= and cluster= apply to the tpcdi source files only; "
             "other benchmarks sort through --presort or a tuning file"
         )
-    if payload is None and not partitions:
-        raise ValueError("--file-layout parts=N needs --presort, a tuning file with file ordering, or partition=")
+    if payload is None and not partitions and (output or {}).get("output_format") not in (None, "parquet"):
+        raise ValueError("--file-layout parts=N alone requires native delimited or plain Parquet output")
     merged = {**_with_layout_output(payload or {}, output or {}), **settings}
     if partitions:
         merged["table_configs"] = _sorts_led_by_partition_hints(payload or {}, partitions)

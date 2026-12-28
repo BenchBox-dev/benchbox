@@ -215,6 +215,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
                 self.output_dir,
                 config=config,
                 all_tables=list(self.native_organization_schemas()),
+                parts=self.native_parts(),
                 organization_dir=organization_dir,
                 organization_identity=self._native_layout(self.native_organization_schemas()),
             )

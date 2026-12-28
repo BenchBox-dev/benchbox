@@ -188,10 +188,8 @@ def datagen(
         except DatagenBackendError as exc:
             console.print(f"[red]❌ {escape(str(exc))}[/red]")
             sys.exit(ExitCode.USAGE)
-    if datagen_part is not None and data_format not in (None, *OPEN_TABLE_FORMATS):
-        raise click.UsageError(
-            "--datagen-part writes the native delimited format; omit --format or use delta or iceberg."
-        )
+    if datagen_part is not None and data_format not in (None, "parquet", *OPEN_TABLE_FORMATS):
+        raise click.UsageError("For native delimited files omit --format; otherwise use parquet, delta or iceberg.")
     if datagen_part is None and data_format in OPEN_TABLE_FORMATS:
         raise click.UsageError(f"--format {data_format} requires --datagen-part.")
     if benchmark.lower() == "tpcdi":

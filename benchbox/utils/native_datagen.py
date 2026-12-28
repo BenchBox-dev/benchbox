@@ -321,8 +321,8 @@ def write_native_tables(
         compression = validate_parquet_codec(compression)
     if selected_parts is not None and layout:
         raise DatagenBackendError("Organized layout cannot be combined with part selection.")
-    if selected_parts is not None and table_format != "tbl":
-        raise DatagenBackendError(f"Part selection requires the delimited format, not {table_format!r}")
+    if selected_parts is not None and table_format not in {"tbl", "parquet"}:
+        raise DatagenBackendError(f"Part selection requires delimited or Parquet files, not {table_format!r}")
     output_dir.mkdir(parents=True, exist_ok=True)
     stats = module.write_tables(
         benchmark_key,
@@ -331,7 +331,7 @@ def write_native_tables(
         format=table_format,
         compression=compression,
         threads=threads,
-        **({"parts": parts} if (table_format == "tbl" or layout) and parts > 1 else {}),
+        **({"parts": parts} if parts > 1 else {}),
         **({"part": list(selected_parts)} if selected_parts is not None else {}),
         digests=True,
         **library_options,
@@ -911,7 +911,6 @@ def write_native_organized_tables(
 ) -> tuple[NativeGeneration, dict[str, Path | list[Path]]]:
     target_tables = list(tables) if tables is not None else list(all_tables)
     library_layout = build_library_layout(config, target_tables) if config is not None else {}
-    plain_parts = 1 if request.table_format == "parquet" else parts
     output_dir = Path(output_dir)
     require_writable_dataset(output_dir)
     previous = _load_previous_manifest(output_dir)
@@ -930,7 +929,7 @@ def write_native_organized_tables(
             refuse_unlisted_files(output_dir, _delimited_files(output_dir, table, extension), owned.get(table, ()))
     if not library_layout:
         return _write_plain_organization(
-            request, output_dir, tables=tables, parts=plain_parts, owned=owned, requested=target_tables
+            request, output_dir, tables=tables, parts=parts, owned=owned, requested=target_tables
         )
 
     assert config is not None
@@ -963,7 +962,7 @@ def write_native_organized_tables(
     if plain_targets:
         owned = owned_table_paths(output_dir, _load_previous_manifest(output_dir))
         owned = retire_tables(output_dir, owned, plain_targets)
-        plain = publish_native_tables(request, output_dir, owned, tables=plain_targets, parts=plain_parts)
+        plain = publish_native_tables(request, output_dir, owned, tables=plain_targets, parts=parts)
         combined_files.update(plain.files)
     _complete_native_tables(request, output_dir, owned, combined_files, target_tables)
     ordered_files = {table: combined_files[table] for table in target_tables if table in combined_files}
@@ -1146,6 +1145,9 @@ class NativeDatagenMixin(DatagenBackendBinding):
         }
 
     def native_parts(self) -> int:
+        config = self.native_organization_config()
+        if config is not None and not getattr(config, "has_sorting", True):
+            return config.parts
         return 1
 
     @staticmethod
@@ -1242,13 +1244,16 @@ class NativeDatagenMixin(DatagenBackendBinding):
         layout = self._native_layout(generation.files, config=config)
         plain_parquet = self.native_table_format() == "parquet"
         if layout is None:
+            count = self.native_parts()
+            parts = {"native_parts": count} if count > 1 else {}
             if not plain_parquet:
-                return ["tbl"], {}
+                return ["tbl"], parts
             writer = next((part.parquet_writer for file in generation.files.values() for part in file.parts), None)
             if writer is None:
                 raise DatagenBackendError("benchbox-datagen did not report the Parquet writer of the generated files.")
             table_layouts = self.native_parquet_table_layouts(generation.files)
             return ["parquet"], {
+                **parts,
                 "parquet_writer": writer,
                 "parquet_row_group_size": PARQUET_ROW_GROUP_ROWS,
                 "parquet_compression": self.native_parquet_codec(),
@@ -1369,7 +1374,9 @@ class NativeDatagenMixin(DatagenBackendBinding):
             codec = self.native_parquet_codec() if self.native_table_format() == "parquet" else None
             if codec is not None:
                 source_metadata = self.native_parquet_table_layouts({table: file}).get(table)
-            for part in file.parts:
+            for index, part in enumerate(file.parts):
+                if index == 1 and source_metadata and source_metadata.get("csv_has_header"):
+                    source_metadata = {**source_metadata, "csv_has_header": False}
                 add_native_file_entry(manifest, table, part, metadata=source_metadata, parquet_codec=codec)
             return
         assert config is not None
@@ -1458,6 +1465,7 @@ def generate_native_benchmark_tables(
                 config=config,
                 all_tables=list(schemas),
                 tables=selected,
+                parts=generator.native_parts(),
                 organization_dir=organization_dir,
                 organization_identity=generator._native_layout(selected or list(schemas), config=config),
             )

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "Generate plain Parquet with --datagen-part, or use --file-layout parts=N to write unsorted native delimited or Parquet files in one run."
+    }
+  ]
+}

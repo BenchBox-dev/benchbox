@@ -272,7 +272,6 @@ def test_run_part_mode_refuses_other_explicit_options(tmp_path: Path, extra: lis
 @pytest.mark.parametrize(
     ("value", "message"),
     [
-        ("parquet", "delta or iceberg"),
         ("iceberg:lz77", "Invalid compression"),
         ("delta,partition:o_orderdate", "cannot partition"),
     ],
@@ -283,6 +282,40 @@ def test_run_part_mode_refuses_table_formats_it_cannot_write(tmp_path: Path, val
     assert result.exit_code == ExitCode.USAGE
     assert message in _flat(result)
     assert not out.exists()
+
+
+def test_plain_parquet_parts_match_one_local_write(tmp_path: Path) -> None:
+    from benchbox.utils.datagen_manifest import file_sha256
+
+    args = ["--benchmark", "tsbs_devops", "--scale", "0.01", "--seed", "23"]
+    local, workers = tmp_path / "local", tmp_path / "workers"
+    result = CliRunner().invoke(
+        cli,
+        [
+            "run",
+            *args,
+            "--phases",
+            "generate",
+            "--table-format",
+            "parquet",
+            "--file-layout",
+            "parts=2",
+            "--output",
+            str(local),
+            "--non-interactive",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    for part in ("1/2", "2/2"):
+        result = _datagen(*args, "--format", "parquet", "--datagen-part", part, "--output", str(workers))
+        assert result.exit_code == 0, result.output
+
+    def files(root: Path) -> dict[Path, str]:
+        return {path.relative_to(root): file_sha256(path) for path in root.rglob("*.parquet*") if path.is_file()}
+
+    expected = files(local)
+    assert any(path.name.endswith(".parquet.2") for path in expected)
+    assert files(workers) == expected
 
 
 def test_table_format_without_parts_is_refused(tmp_path: Path) -> None:

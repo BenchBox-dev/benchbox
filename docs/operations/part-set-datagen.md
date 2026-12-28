@@ -61,7 +61,15 @@ among four workers by assigning `1-8/32`, `9-16/32`, `17-24/32` and `25-32/32`. 
 benchbox datagen --benchmark tpcds --scale 1000 --datagen-part 9-16/32 --output ./data/tpcds_sf1000
 ```
 
-The union of all nodes' output is the single-machine `N`-part run, byte for byte.
+For plain Parquet, add `--format parquet` to each worker command. Run `--verify-parts` on
+the assembled directory as for delimited files. Workers do not sort or partition the data.
+
+To write all parts locally, use `benchbox run --benchmark tpch --scale 100 --phases generate
+--file-layout parts=8 --table-format parquet --output ./data`. Omit `--table-format parquet`
+for native delimited files. Without `--file-layout`, the usual file counts apply.
+
+With the same generator, inputs, codec and part count, both approaches write the same data
+files, byte for byte. The workers also write their individual completion stamps.
 
 ## Delta Lake and Iceberg parts
 
