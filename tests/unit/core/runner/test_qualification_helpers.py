@@ -154,6 +154,46 @@ def test_server_qualification_closes_then_drops_the_scratch_database(monkeypatch
     assert calls == ["open", "close", "drop"]
 
 
+def test_cedardb_qualification_never_divides_sales_before_summing(monkeypatch, tmp_path):
+    from benchbox._vendor.sqlglot import exp, parse_one
+    from benchbox.core.tpcds.qualification import library
+    from benchbox.platforms.cedardb import CedarDBAdapter
+
+    class ScratchCedarDB(SimpleNamespace):
+        tpcds_query_target = CedarDBAdapter.tpcds_query_target
+        get_target_dialect = CedarDBAdapter.get_target_dialect
+
+    scratch = str(tmp_path / "run_qualification.store")
+    adapter = ScratchCedarDB(
+        database_path=scratch,
+        get_database_path=lambda **config: scratch,
+        check_database_exists=lambda **config: False,
+        open_loaded_database=lambda *args, **config: object(),
+        close_connection=lambda conn: None,
+    )
+    monkeypatch.setattr(library, "STATEMENTS", ("4", "66"))
+
+    def render(_benchmark_id, _execute, target, *_args):
+        return library.render_statements(library.qualification_parameters()["values"], target, "native")
+
+    monkeypatch.setattr(qualification, "_qualify", render)
+    statements, originals = qualification.qualify_sql(
+        benchmark_id="tpcds",
+        adapter=adapter,
+        benchmark=SimpleNamespace(output_dir=tmp_path),
+        main_identity=None,
+        connection_config={},
+    )
+
+    def divided_sums(sql):
+        tree = parse_one(sql, read="postgres")
+        return [node for node in tree.find_all(exp.Div) if node.find_ancestor(exp.Sum)]
+
+    for query in ("4", "66"):
+        assert divided_sums(originals[query])
+        assert not divided_sums(statements[query])
+
+
 def test_sql_qualification_refuses_to_delete_an_existing_scratch_file(tmp_path):
     scratch = tmp_path / "run_qualification.store"
     scratch.write_text("existing data", encoding="utf-8")
