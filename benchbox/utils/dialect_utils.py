@@ -1395,6 +1395,26 @@ def contains_division(sql: str, dialect: str) -> bool:
     return sqlglot.parse_one(sql, read=resolved).find(exp.Div) is not None
 
 
+def contains_literal_quotient(sql: str, dialect: str) -> bool:
+    from benchbox._vendor import sqlglot
+    from benchbox._vendor.sqlglot import exp
+    from benchbox._vendor.sqlglot.errors import SqlglotError
+
+    if "/" not in sql or "." not in sql:
+        return False
+    try:
+        statements = sqlglot.parse(sql, read=resolve_sql_dialect(dialect))
+    except SqlglotError:
+        return False
+    return any(
+        not literal.is_string and "." in literal.name
+        for statement in statements
+        if statement is not None
+        for quotient in statement.find_all(exp.Div)
+        for literal in quotient.find_all(exp.Literal)
+    )
+
+
 def _aggregates_outer_select(projection: Any, outer: Any) -> bool:
     from benchbox._vendor.sqlglot import exp
 
