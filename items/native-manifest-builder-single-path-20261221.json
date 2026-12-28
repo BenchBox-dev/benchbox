@@ -4,6 +4,7 @@
     "Reuse the writer digest for freshly staged delimited output rather than reading it again; retain independent final digest verification. Preserve seeded TSBS, skew configuration, dialects, provenance, table snapshots and per-file metadata.",
     "Keep existing verification and protection cases green; merge with required CI and hosted review."
   ],
+  "closing_note": "Merged #5502 at 0a15dcb25432aafcd43fa424c2d79d063842b66d. Native entries, options, seeds and TPC-DS fields share their ordinary and worker paths, and fresh shards use the writer digest while final verification still hashes. 322 existing focused cases and two seeded TSBS tests passed; hosted preflight, review, CI and duration passed.",
   "context": "Source: MultipartRedTeam finding 3 (2026-12-20), not addressed by BenchBox #5167.\n\n2026-12-26: Consolidated into native-shared-open-table-readers-and-resolver-20261226. Close together when that PR merges.\n\nThe 28 December owner decision supersedes blanket byte equality across different layouts. Reader and upload work remains independently tracked; it does not implement the manifest fix or gate this refactor. Compatibility must land first.\n\nHead bdf6b0ca86 reuses the source identity hash, TPC-DS metadata and plain file entries for ordinary and selected outputs. It takes the digest from the native writer; final verification still reads and validates the bytes. Existing focused tests: 322 passing, including the twelve benchmark cases, plus two seeded TSBS identity/reuse cases. Ruff, formatting and comment policy passed. PARQ retains landing.",
   "decisions": [
     {
@@ -108,6 +109,15 @@
       "generation": "5404825712384acc97025b181299472b",
       "op": "take",
       "op_id": "e3e3c460a0514edf96089e7c031a74f7",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T11:57:43Z",
+      "client": "omp-coding-agent",
+      "generation": "5404825712384acc97025b181299472b",
+      "op": "finish",
+      "op_id": "dc29aa607b9f4377828bbb39027d4bb2",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
