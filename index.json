@@ -69517,6 +69517,13 @@
       "status": "done",
       "title": "TPC-DI: support PySpark in DataFrame mode"
     },
+    "tpcdi-datafusion-audit-proof-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Prove the DataFusion SQL audit on populated warehouses and exact earnings boundaries"
+    },
     "tpcdi-dedicated-audit-check-automatic-20261204": {
       "claim": null,
       "needs": [
