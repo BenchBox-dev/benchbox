@@ -73380,12 +73380,17 @@
       "title": "Enforce the schema rules the spec claims; validate platform includes and frozen shards; realign the UAT charter spec with reality"
     },
     "uat-container-cleanup-switches-and-max-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T03:27:43Z",
+        "generation": "9e6b92f557724a6bae74b864ea8f7f1d",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778"
+      },
       "needs": [
         "uat-container-safety-20261228"
       ],
       "priority": "medium-high",
-      "status": "open",
+      "status": "active",
       "title": "Make UAT container cleanup switches mean what they say and confirm the max mode"
     },
     "uat-container-engine-routing": {
