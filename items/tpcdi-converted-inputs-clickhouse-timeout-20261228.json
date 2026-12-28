@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Attribute generation, conversion, loading and audit time on comparable hosted medium runners. Check isolation, xdist overlap and resource contention, not just the line sampled at timeout.",
+    "Preserve CLI coverage of parts=2, parquet zstd and text zstd on ClickHouse Local, per-variant result metadata, 258 eligible checks and source integrity. Keep native generation coverage and verify parallel isolation. No retries, higher timeouts, skips or reduced audit.",
+    "Run the focused file and inspect hosted JUnit for both cases on the affected medium configuration. Verify sufficient headroom below 60s across repeated observations or report a reproducible blocker and obtain an owner decision before changing the test budget."
+  ],
+  "context": "Trunk job 161914517393 timed out on both variants in run_audit:279 (chDB). On 3cf2382580 the same two tests passed, shard 1 JUnit 18073389633 in run 52352592605: parquet 29.974s and text 29.579s. #5532 job 161951977127 timed out in the same location after 61.00s / 61.16s, with two workers. Both issue fresh generate,load,power in separate directories. Investigate reuse of existing immutable staging with separate output and independent generated-input verification. No evidence that trading arithmetic or zstd is causal. Confirm release sequencing before publishing.",
+  "description": "Both zstd variants time out intermittently on trunk and on the trade-recount PR. Diagnose shared setup versus chDB execution in tests/unit/core/tpcdi/test_input_layout.py::test_every_offered_engine_passes_the_audit_on_converted_inputs. Keep independent coverage of both reader paths. This is separate from production conversion changes.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-28T19:32:44Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ddf33c8cb3874585b088152c235a913d",
+      "session_id": "9573e02880b24f07888072e8d0e2c17a"
+    }
+  ]
+}
