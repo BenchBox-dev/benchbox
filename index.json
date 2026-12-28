@@ -64167,7 +64167,12 @@
       "title": "SOUNDNESS_PREFIXES matches exact-file entries by prefix so sibling files are gated"
     },
     "soundness-current-gap-disposition-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T18:04:23Z",
+        "generation": "e7ae2726df66465f95e5866e6373e464",
+        "renewals": 0,
+        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
+      },
       "needs": [
         "theseus-77-pin-fix-and-attest-gap-2807-20261112",
         "github-incident-4764",
@@ -64176,7 +64181,7 @@
         "github-incident-5351"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Verify disposition of #2807, #4764, #5008, #5299 and #5351"
     },
     "soundness-dead-exception-report-20261022": {
