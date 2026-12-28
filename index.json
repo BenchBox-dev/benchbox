@@ -56040,6 +56040,13 @@
       "status": "open",
       "title": "Polars 2.2 study: fresh-run driver, quiet-host gate, stop records and comparison fixes"
     },
+    "pvm22-unrank-historical-ssb": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Withdraw the 37 historical Polars SSB SF10 results from ranking"
+    },
     "pyarrow-open-csv-early-close-audit": {
       "claim": null,
       "needs": [],

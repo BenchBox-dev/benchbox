@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The 37 result IDs are listed in the PR body, matched against #4814, and no other result changes (diff of results-data inventory).",
+    "Explorer build on the PR head shows no Polars SSB SF10 point or leaderboard entry from those IDs; other platforms' SSB rankings listed before and after with every rank change explained.",
+    "A user-facing disclosure states why (different SSB data) and links the evidence; changelog.d fragment present.",
+    "Corpus and compliance checks the corpus workflow defines pass; PR merged and merge SHA recorded here."
+  ],
+  "description": "Owner decision 2026-12-27 (choice dialog): the 37 Polars SSB SF10 results published in #4814 ran on data whose part table had 2,000,000 rows (current formula: 800,000; Q4.3 returned 3,992 rows vs 3,997 now). Publishing new SSB results would pool two datasets in one Explorer point, so the historical ones leave ranking first.\n\n## Decision gates\n- Use an existing mechanism only. Prefer a non-ranking visibility or trust value if the corpus rule supports one; otherwise withdraw the bundles the way #5179 removed stale Polars results. If neither fits without new pipeline features, stop and ask the owner.\n- Lands before any new SSB result is published (pvm-current-22-publish-and-certify).\n\n## Guardrails\n- Only the 37 Polars SSB SF10 results from #4814; no other benchmark, platform or Polars result changes.\n- Bundles and evidence stay reachable in git history and _project/analysis/polars-version-matrix; no evidence is deleted from the repository history.\n- No change to ranking rules, scoring or identity keys.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-28T03:19:13Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4d504e5db7f2470a85825c780bf49cb6",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
