@@ -35,6 +35,16 @@
       "recorded_at": "2026-12-28T15:03:21Z",
       "session": "ea512a5ed2c7495e81c812aeabab39f0",
       "text": "May we enable the normal independent local review for new Codex Cloud PRs after verifying the restricted network grants and dedicated credential readiness, or keep Codex uncredentialed for existing PR updates and use the standard trusted publisher to open new PRs?"
+    },
+    {
+      "actor": "codex-cloud-parity-20261228",
+      "answers": 3,
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T16:08:45Z",
+      "session": "ea512a5ed2c7495e81c812aeabab39f0",
+      "source": "Owner choice dialog, Codex review setup, 2026-12-28",
+      "text": "Enable Codex’s direct new-PR path after those checks (recommended for replacing Claude). I’ll confirm the policy and provision the scoped credentials in the Codex environment; do not run a credentialed probe until I confirm readiness."
     }
   ],
   "description": "On 2026-11-19 the owner removed `tag:oracle-cloud` from the tailnet policy (tagOwners, grant, test) while retiring oracle infrastructure names. That tag was in use by the cloud builder TS_AUTHKEY and its grant was the only path from cloud sessions to the review gateway on tcp:4000, so cloud sessions cannot reach the gateway and the existing key likely no longer authenticates. Current BenchBox docs (docs/agent/cloud-builder.md:26,86-88; docs/internal/review-gateway-host.md:49,406-423) already describe the cloud auth key as tagged `tag:review-ci`, the same tag the hosted review runner uses; no live doc names `tag:oracle-cloud`. The original plan was a separate `tag:review-cloud` (tagOwners, a grant to the gateway host on tcp:4000 only, and a tests block accepting :4000 and denying :22) with a newly minted reusable, ephemeral, pre-approved key. The tag choice, the tailnet policy edit and the key are owner console actions.",
@@ -117,6 +127,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "411e1ead1755ede10c0a2ca7b3fc3e2c",
+      "session_id": "ea512a5ed2c7495e81c812aeabab39f0"
+    },
+    {
+      "actor": "codex-cloud-parity-20261228",
+      "at": "2026-12-28T16:08:45Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ce6a2d9f2d7a3657ee2b106d56a2ef88",
       "session_id": "ea512a5ed2c7495e81c812aeabab39f0"
     }
   ]
