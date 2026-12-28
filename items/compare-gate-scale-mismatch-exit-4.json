@@ -6,6 +6,17 @@
     "Document the changed exit contract and add a breaking-change changelog fragment for the eligible release."
   ],
   "blocked_reason": "Unblock when the next BenchBox release that permits breaking changes is open for development. Do not include in v0.6.1.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:418bf7da96c534305f763ff3",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T18:07:46Z",
+      "session": "14bce1f0ff05484ebd76a7a9451347b5",
+      "source": "Joe Harris, 2026-12-28, follow-up to BenchBox PR #5517: “Yes, track exit 4 for the next release that permits breaking changes.”",
+      "text": "For the next release that permits breaking changes, reject mismatched recorded scale factors with exit 4 (NOT_COMPARABLE) when --fail-on-regression is set. Ordinary comparisons remain warning-only."
+    }
+  ],
   "description": "A regression gate can pass or fail solely because two runs processed different amounts of data. In the next release that permits breaking changes, treat a recorded scale mismatch as not comparable when --fail-on-regression is set. Use the existing scale_compatibility result, not the loader’s default scale. Keep v0.6.1 warning-only.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5517"
@@ -25,6 +36,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c9c6557f5912445f97d92d49826119b9",
+      "session_id": "14bce1f0ff05484ebd76a7a9451347b5"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:418bf7da96c534305f763ff3",
+      "at": "2026-12-28T18:07:46Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d8886bc298a444ba8f74364a02b9429d",
       "session_id": "14bce1f0ff05484ebd76a7a9451347b5"
     }
   ]
