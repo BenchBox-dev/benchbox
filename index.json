@@ -33092,10 +33092,15 @@
       "title": "Make a cloud-handoff local review DO NOT SHIP actionable by showing its findings"
     },
     "cloud-handoff-no-session-id-as-service-20261225": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T05:24:27Z",
+        "generation": "4b027d39bfad45c684fb1dceae4c96c5",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "make cloud-handoff gets no session ID when it runs as a supervised background service"
     },
     "cloud-handoff-operational-readiness-20261214": {
