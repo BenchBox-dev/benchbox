@@ -178,7 +178,7 @@ command_examples:
     - benchbox run --platform pandas --benchmark tpch --mode dataframe --scale 0.1
     - benchbox run --platform datafusion --benchmark tpch --mode dataframe
     - 'benchbox run --platform dask --benchmark tpch --mode dataframe --scale 1  # Distributed'
-    - 'benchbox run --platform cudf --benchmark tpch --mode dataframe  # GPU-accelerated'
+    - 'benchbox run --platform cudf --benchmark ssb --mode dataframe  # GPU-accelerated'
     Quick Validation (CI/CD):
     - benchbox run --platform duckdb --benchmark tpch --scale 0.01 --queries Q1,Q6
     - benchbox run --platform duckdb --benchmark tpch --scale 0.01 \

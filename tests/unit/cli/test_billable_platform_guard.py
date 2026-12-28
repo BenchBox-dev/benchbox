@@ -149,7 +149,16 @@ class TestAcknowledgement:
 
     def _run(self, platform: str, *extra: str):
         return CliRunner().invoke(
-            cli, ["run", "--platform", platform, "--benchmark", "tpch", "--non-interactive", *extra]
+            cli,
+            [
+                "run",
+                "--platform",
+                platform,
+                "--benchmark",
+                "ssb" if platform == "sqlite" else "tpch",
+                "--non-interactive",
+                *extra,
+            ],
         )
 
     def test_flag_lets_the_run_proceed_and_records_its_source(self, direct):

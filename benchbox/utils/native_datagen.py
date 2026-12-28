@@ -222,6 +222,65 @@ class NativeGeneration:
     part_files: dict[str, tuple[tuple[int, NativeTableFile], ...]] = field(default_factory=dict)
 
 
+def native_source_metadata(
+    benchmark: str,
+    scale: float,
+    version: str,
+    output_stamp: dict[str, Any],
+    configuration: dict[str, Any],
+    *,
+    options_in_identity: bool,
+) -> dict[str, Any]:
+    identity = configuration
+    if not options_in_identity and "options" in configuration:
+        identity = {"seed": configuration["seed"]} if "seed" in configuration else {}
+    metadata = {
+        **({"native_options": configuration["options"]} if "options" in configuration else {}),
+        **({"native_seed": configuration["seed"]} if "seed" in configuration else {}),
+        **output_stamp,
+    }
+    if identity:
+        metadata["data_generation_configuration"] = identity
+        metadata["data_generation_identity_hash"] = compute_datagen_identity_hash(
+            benchmark,
+            identity,
+            backend=NATIVE_BACKEND_NAME,
+            backend_version=version,
+            scale_factor=scale,
+            output_stamp=output_stamp or None,
+        )
+    return metadata
+
+
+def add_native_file_entry(
+    manifest: DataGenerationManifest,
+    table: str,
+    file: NativeTableFile,
+    *,
+    metadata: Mapping[str, Any] | None = None,
+    parquet_codec: str | None = None,
+) -> None:
+    if parquet_codec is not None:
+        metadata = {
+            "parquet_writer": file.parquet_writer,
+            "row_group_size": PARQUET_ROW_GROUP_ROWS,
+            "row_groups": file.row_groups,
+            "compression": parquet_codec,
+            **(metadata or {}),
+        }
+    elif metadata is not None and not isinstance(metadata, dict):
+        metadata = dict(metadata)
+    manifest.add_entry(
+        table,
+        file.path,
+        row_count=file.rows,
+        size_bytes=file.size_bytes,
+        format="parquet" if parquet_codec is not None else "tbl",
+        sha256=file.sha256,
+        metadata=metadata,
+    )
+
+
 def load_benchbox_datagen() -> ModuleType:
     try:
         import benchbox_datagen
@@ -1306,35 +1365,12 @@ class NativeDatagenMixin(DatagenBackendBinding):
     ) -> None:
         config = config if config is not None else self.native_organization_config()
         is_organized = config is not None and bool(build_library_layout(config, [table]))
-        if not is_organized and self.native_table_format() == "parquet":
-            layouts = self.native_parquet_table_layouts({table: file})
-            for part in file.parts:
-                manifest.add_entry(
-                    table,
-                    part.path,
-                    row_count=part.rows,
-                    size_bytes=part.size_bytes,
-                    format="parquet",
-                    sha256=part.sha256,
-                    metadata={
-                        "parquet_writer": part.parquet_writer,
-                        "row_group_size": PARQUET_ROW_GROUP_ROWS,
-                        "row_groups": part.row_groups,
-                        "compression": self.native_parquet_codec(),
-                        **layouts.get(table, {}),
-                    },
-                )
-            return
         if not is_organized:
+            codec = self.native_parquet_codec() if self.native_table_format() == "parquet" else None
+            if codec is not None:
+                source_metadata = self.native_parquet_table_layouts({table: file}).get(table)
             for part in file.parts:
-                manifest.add_entry(
-                    table,
-                    part.path,
-                    row_count=part.rows,
-                    size_bytes=part.size_bytes,
-                    sha256=part.sha256,
-                    metadata=dict(source_metadata) if source_metadata else None,
-                )
+                add_native_file_entry(manifest, table, part, metadata=source_metadata, parquet_codec=codec)
             return
         assert config is not None
         if not isinstance(file.layout_hash, str) or not file.layout_hash:
@@ -1435,7 +1471,6 @@ def generate_native_benchmark_tables(
             **({"seed": seed} if seed is not None else {}),
             **({"options": dict(options)} if options else {}),
         }
-        hashed_configuration = identity_configuration if generator.native_options_in_identity else {"seed": seed}
         formats, layout_metadata = generator._native_layout_metadata(
             benchmark, generator.scale_factor, generation, identity_configuration, config=config
         )
@@ -1448,23 +1483,13 @@ def generate_native_benchmark_tables(
                 "row_counts_source": "measured",
                 **dict(getattr(generator, "extra_manifest_metadata", None) or {}),
                 **({"native_table_selection": selected} if selected is not None else {}),
-                **({"native_options": dict(options)} if options else {}),
-                **({"native_seed": seed} if seed is not None else {}),
-                **generation.output_stamp,
-                **(
-                    {
-                        "data_generation_configuration": hashed_configuration,
-                        "data_generation_identity_hash": compute_datagen_identity_hash(
-                            benchmark,
-                            hashed_configuration,
-                            backend=NATIVE_BACKEND_NAME,
-                            backend_version=generation.version,
-                            scale_factor=generator.scale_factor,
-                            output_stamp=generation.output_stamp or None,
-                        ),
-                    }
-                    if seed is not None or (generator.native_options_in_identity and options)
-                    else {}
+                **native_source_metadata(
+                    benchmark,
+                    generator.scale_factor,
+                    generation.version,
+                    generation.output_stamp,
+                    identity_configuration,
+                    options_in_identity=generator.native_options_in_identity,
                 ),
                 **layout_metadata,
             },

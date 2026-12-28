@@ -540,11 +540,9 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     ) -> BenchmarkResults:
         from benchbox.core.run_service import RunRefusedError
 
+        benchmark_config = self._resolve_benchmark_config(benchmark, run_config, benchmark_config)
         phases = phases or DataFramePhases()
         options = DataFrameRunOptions(**options) if isinstance(options, dict) else options or DataFrameRunOptions()
-
-        if benchmark_config is None:
-            benchmark_config = self._extract_benchmark_config(benchmark, run_config)
 
         platform_name = self.platform_name
         scale_factor = getattr(benchmark_config, "scale_factor", 1.0)
@@ -823,13 +821,23 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 "(skip_dataframe_data_loading); load_benchmark_into_context loads data in a "
                 "discrete phase and does not apply - drive such a benchmark through run_benchmark."
             )
-        ctx = self.create_context()
         run_config: dict[str, Any] = {}
         if scale_factor is not None:
             run_config["scale_factor"] = scale_factor
-        config = self._extract_benchmark_config(benchmark, run_config)
+        config = self._resolve_benchmark_config(benchmark, run_config)
+        ctx = self.create_context()
         self._load_data_phase(ctx, config, benchmark, Path(data_dir), options or DataFrameRunOptions())
         return ctx
+
+    def _resolve_benchmark_config(
+        self, benchmark: Any, run_config: dict[str, Any], config: BenchmarkConfig | None = None
+    ) -> BenchmarkConfig:
+        from benchbox.core.run_service import RunRefusedError, decimal_refusal
+
+        reason = decimal_refusal(self.platform_name, benchmark)
+        if reason:
+            raise RunRefusedError(reason)
+        return config if config is not None else self._extract_benchmark_config(benchmark, run_config)
 
     def _extract_benchmark_config(self, benchmark: Any, run_config: dict[str, Any]) -> BenchmarkConfig:
         if hasattr(benchmark, "config") and isinstance(benchmark.config, BenchmarkConfig):
@@ -1674,7 +1682,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     def _report_unsupported_plan_capture(self, row: dict[str, Any], query_id: str) -> None:
         message = f"{self.platform_name} is an eager DataFrame engine with no query plan to capture"
         row["plan_capture_error"] = message
-        self._record_dataframe_plan_capture_failure(query_id, message)
+        self._record_dataframe_plan_capture_failure(query_id, message, reason="unsupported")
         if getattr(self, "strict_plan_capture", False):
             raise PlanCaptureError(
                 reason="unsupported",
@@ -1683,10 +1691,10 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 details=message,
             )
 
-    def _record_dataframe_plan_capture_failure(self, query_id: str, message: str) -> None:
+    def _record_dataframe_plan_capture_failure(self, query_id: str, message: str, *, reason: str) -> None:
         if not hasattr(self, "plan_capture_errors"):
             self.plan_capture_errors: list[dict[str, Any]] = []
-        self.plan_capture_errors.append({"query_id": query_id, "error": message})
+        self.plan_capture_errors.append({"query_id": query_id, "error": message, "reason": reason})
 
         if not getattr(self, "_plan_capture_warning_emitted", False):
             self._plan_capture_warning_emitted = True

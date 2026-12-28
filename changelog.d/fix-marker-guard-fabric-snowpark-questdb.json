@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fabric Warehouse and Snowpark Connect runs no longer replace your own tables that share a name with benchmark tables: without a BenchBox marker the run now stops and names them. Data loaded there by an earlier version has no marker either, and --force datagen is refused on these platforms, so use an empty schema for the next run."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "QuestDB runs no longer drop your own tables that share a name with benchmark tables: without a BenchBox marker the run now stops and names them. A complete load from an earlier version is still reused, but reloading it needs --force datagen once."
+    }
+  ]
+}

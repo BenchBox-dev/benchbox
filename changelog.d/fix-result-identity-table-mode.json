@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "External-table results (`--table-mode external`) are now kept apart from native ones. `benchbox report` ranks them in their own lanes, and trends, regression checks and MCP averages no longer mix the two. Labels name the file format, as in \"DuckDB (external Parquet)\". Comparing external runs that read different file formats now needs `--allow-heterogeneous-comparison`. External results already in your local database count as native until you run `benchbox report import` on their files again."
+    }
+  ]
+}

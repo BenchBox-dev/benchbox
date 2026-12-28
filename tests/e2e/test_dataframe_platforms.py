@@ -151,7 +151,7 @@ class TestCuDFDataFrameE2E:
     @pytest.mark.e2e_dataframe
     @pytest.mark.slow
     @pytest.mark.stress
-    def test_tpch_full_execution(self, tmp_path: Path) -> None:
+    def test_ssb_full_execution(self, tmp_path: Path) -> None:
         if not is_gpu_available():
             pytest.skip("NVIDIA GPU with CUDA not available")
         if not is_dataframe_available("cudf-df"):
@@ -159,7 +159,7 @@ class TestCuDFDataFrameE2E:
 
         config = {
             "platform": "cudf-df",
-            "benchmark": "tpch",
+            "benchmark": "ssb",
             "scale": "0.01",
         }
 
@@ -185,7 +185,7 @@ class TestCuDFDataFrameE2E:
                 "--platform",
                 "cudf-df",
                 "--benchmark",
-                "tpch",
+                "ssb",
                 "--scale",
                 "0.01",
                 "--dry-run",
