@@ -10,7 +10,10 @@
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off.",
     "Close when the PR is merged with a changelog fragment if users see the change, required CI and hosted review."
   ],
-  "context": "Finding F7 of the external Vector Search review (vector-search-adversarial-review-20261226), checked by the implementing session. Confirmed with a probe on develop 0fdb0f5cdc. The code was still the same on develop 07cd1c13fe on 2026-12-27. It is not one of the fixes the owner is holding 0.6.1 for.",
+  "acceptance_met": [
+    "Decision gate: before changing the validator, load every Vector Search result in the repository fixtures, the published corpus and ~/Developer/benchmark_runs/vector-evidence, and list the platform names and Q5 revisions that carry DuckDB evidence. Include platforms that run DuckDB under another name, such as MotherDuck. If a genuine result would be rejected, stop and ask the owner."
+  ],
+  "context": "Finding F7 of the external Vector Search review (vector-search-adversarial-review-20261226), checked by the implementing session. Confirmed with a probe on develop 0fdb0f5cdc. The code was still the same on develop 07cd1c13fe on 2026-12-27. It is not one of the fixes the owner is holding 0.6.1 for.\n\nBefore editing 6a788812d8, examined 202 test JSON files, 1,344 published corpus JSON files (no Vector Search bundles) and all 155 JSON files under vector-evidence (102 loaded). Expanded to the other retained vector study roots to cover genuine legacy exports. Total 133 loadable across 2.13/2.14/2.15/2.16: 1/22/54/56. One malformed 2.15 study file already failed before the fix. All DuckDB HNSW evidence names DuckDB. Q5: absent in 2.13 and in direct API exports; duckdb-hnsw; or same base with -ef_search-5, -ef_search-128, -ef_search-512, -ef_construction-200-m-32 or -ef_construction-200-ef_search-512-m-32. No MotherDuck or DuckLake producer (both excluded by the current Q5 gate). No stored files changed. There is no make result-schema-check target; make/quality.mk invokes python -m benchbox.core.results.bundle_json_schema --check directly.",
   "description": "Problem: the result validator checks PostgreSQL Q5 evidence against platform, method and revision, but checks DuckDB evidence only by operator and by 'not PostgreSQL'. A probe showed that DuckDB evidence is accepted for platform Trino, for the revisions exact-scan and duckdb-hnsw-banana, and for a tuned revision in schema 2.15.\n\nNo BenchBox run was found that writes such a file, so the risk is in imported or edited files.\n\nCode: benchbox/core/results/vector_search_evidence.py, query_workload_policy.py and bundle_json_schema.py.\n\nOutcome: the two engines are checked equally strictly.",
   "sessions": [
     {
@@ -28,6 +31,14 @@
       "generation": "9ad531a147b7431e8a915c5a5a45f09e",
       "op": "take",
       "op_id": "31b1fe261afd49efb9dd0df56830e22b",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T03:32:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a9efcdb02fef4fdca6fdefc9d3ae5e00",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
