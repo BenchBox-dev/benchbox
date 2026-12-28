@@ -246,7 +246,3 @@ class PlanHistory:
         for entry_file in self.storage_path.glob("*.json"):
             entry_file.unlink()
         self._cache.clear()
-
-
-def create_plan_history(storage_path: str | Path) -> PlanHistory:
-    return PlanHistory(Path(storage_path))

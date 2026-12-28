@@ -179,14 +179,9 @@ def test_generic_handlers_route_through_arrow_insert(monkeypatch, tmp_path, hand
         fake.DeltaTable.return_value.to_pyarrow_table.return_value = table
         monkeypatch.setitem(__import__("sys").modules, "deltalake", fake)
     elif patch_target == "iceberg":
-        (path / "metadata").mkdir()
-        (path / "metadata" / "v1.metadata.json").write_text("{}")
-        fake_sql = MagicMock()
-        catalog = fake_sql.SqlCatalog.return_value
-        catalog.load_table.return_value.scan.return_value.to_arrow.return_value = table
-        monkeypatch.setitem(__import__("sys").modules, "pyiceberg", MagicMock())
-        monkeypatch.setitem(__import__("sys").modules, "pyiceberg.catalog", MagicMock())
-        monkeypatch.setitem(__import__("sys").modules, "pyiceberg.catalog.sql", fake_sql)
+        fake_table = MagicMock()
+        fake_table.scan.return_value.to_arrow.return_value = table
+        monkeypatch.setattr(data_loading, "open_iceberg_directory", lambda _: fake_table)
     else:
         (path / "metadata.ducklake").write_text("")
         fake_duck = MagicMock()

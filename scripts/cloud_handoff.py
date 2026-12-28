@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import os
 import re
@@ -12,6 +13,7 @@ import struct
 import subprocess
 import sys
 from collections.abc import Sequence
+from contextlib import suppress
 from contextvars import ContextVar
 from pathlib import Path
 from string import Template
@@ -227,21 +229,29 @@ def create_session(command: Sequence[str], cwd: Path, timeout: float = CREATE_TI
     )
     os.close(slave)
     output = ""
+    received = 0
     answered_trust = False
     deadline = monotonic() + timeout
+    reason = f"timed out after {timeout:g}s"
     try:
         while monotonic() < deadline:
-            ready, _, _ = select.select([master], [], [], 1.0)
+            ready, _, _ = select.select([master], [], [], max(0, min(1.0, deadline - monotonic())))
             if not ready:
                 if proc.poll() is not None:
+                    reason = "client stopped"
                     break
                 continue
             try:
                 chunk = os.read(master, 65536)
-            except OSError:
-                break
+            except OSError as exc:
+                if exc.errno != errno.EIO:
+                    reason = f"terminal read failed (errno {exc.errno})"
+                    break
+                chunk = b""
             if not chunk:
+                reason = "terminal closed"
                 break
+            received += len(chunk)
             output += chunk.decode("utf-8", "replace")
             if not answered_trust and trust_prompt_shown(output):
                 sleep(0.8)
@@ -252,11 +262,18 @@ def create_session(command: Sequence[str], cwd: Path, timeout: float = CREATE_TI
             found = session_id(output)
             if found:
                 return found
+        status = proc.poll()
+        if status is None and reason == "terminal closed":
+            with suppress(subprocess.TimeoutExpired):
+                status = proc.wait(timeout=min(0.1, max(0, deadline - monotonic())))
+        state = "still running" if status is None else f"exited with status {status}"
+        raise HandoffError(
+            f"claude --cloud returned no session ID: {reason}; client {state} before cleanup "
+            f"({received} bytes received). A session may exist. Check https://claude.ai/code before retrying."
+        )
     finally:
         _stop(proc)
         os.close(master)
-    tail = re.sub(r"\s+", " ", ANSI.sub("", output))[-300:]
-    raise HandoffError(f"claude --cloud printed no session id within {timeout:.0f}s; last output: {tail}")
 
 
 def remote_head(ref: str) -> str | None:
