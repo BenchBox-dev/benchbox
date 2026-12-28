@@ -53284,12 +53284,17 @@
       "title": "Document pg_mooncake data type compatibility matrix with automated probing"
     },
     "pgvector-inherited-ef-search-not-recorded-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T15:08:45Z",
+        "generation": "00c377697cfe4edea005525a30e32784",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778"
+      },
       "needs": [
         "vector-search-q5-run-evidence-20261228"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Record or fix the ef_search PostgreSQL really uses when a Vector Search run does not set it"
     },
     "pgvector-refuse-unsupported-width-and-parquet-20261226": {
