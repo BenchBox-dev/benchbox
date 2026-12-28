@@ -403,6 +403,15 @@
       "op": "update",
       "op_id": "6ec0930f902b44bd95845757f27beee3",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-28T12:01:27Z",
+      "client": "omp-coding-agent",
+      "generation": "d002a441e229436e88f09f8372dabccc",
+      "op": "renew",
+      "op_id": "725a949e548f4909af49f11034167481",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
