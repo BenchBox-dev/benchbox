@@ -1,0 +1,5 @@
+{
+  "provenance": "synthetic",
+  "models": "MotherDuck DuckDB-style JSON operator tree",
+  "validated_against_live": false
+}
