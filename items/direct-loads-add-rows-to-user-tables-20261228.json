@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Every adapter with a direct load_data is listed here as protected, refused or not applicable, with its test.",
+    "A user table with rows and an empty user table are both unchanged after the call (tests; fail on develop for Fabric).",
+    "create_schema then load_data by hand still works.",
+    "Pull request merged with required CI, hosted review and a changelog fragment."
+  ],
+  "context": "Owner chose this follow-up on 2026-12-28 (choice dialog, \"Direct loads that add rows to a user's table\"). Not a 0.6.1 gate.",
+  "description": "## Problem\nCalling load_data by hand on Fabric Warehouse adds benchmark rows to a table BenchBox did not make. From the code, other adapters do the same; that is untested.\n\n## Outcome\nA direct load_data call that cannot show who made a table stops and names it, as replacing calls do.\n\n## Decision gates\n- Use the ownership rule of direct-load-calls-replace-user-tables-20261226. No second rule.\n- If one shared call site covers every adapter in that item's pull request, close this item with it.\n- A normal benchmark run and a repeated load of a BenchBox database must keep working.\n\n## Verification rubric\nPass: row counts of a user's table are unchanged on every adapter with a real or fake connection. Fail: an adapter is assumed safe without a test.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier.\n- Never raise a limit or tolerance, and never skip, xfail or loosen a test to pass. Never bypass the heavy-work lock or a memory or disk floor. No live cloud spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- Arm only when required CI and the hosted review pass on the exact head.",
+  "sessions": [
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:30:10Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c3d3242be8ea3150bbf7ef8fe8d3b45f",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    }
+  ]
+}
