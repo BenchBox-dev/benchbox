@@ -101,9 +101,9 @@ from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
 from benchbox.utils.native_datagen import recorded_parquet_output, validate_generation_layout
 from benchbox.utils.organized_publication import (
+    hold_generations,
     owned_table_paths,
     record_replaceable_files,
-    record_superseded_tables,
     refuse_unowned_files,
     remove_replaced_tables,
     remove_superseded_tables,
@@ -1084,6 +1084,8 @@ def _execute_load_only_mode(
             data_dir = _resolve_output_dir_handler(benchmark, None)
         if data_dir is None:
             raise RuntimeError("Benchmark output directory not configured; cannot perform load-only operations")
+        if isinstance(data_dir, Path) and (manifest := read_source_manifest(data_dir)):
+            hold_generations(benchmark, data_dir, manifest)
 
         (
             table_stats,
@@ -2482,6 +2484,8 @@ def _ensure_data_generated(
     )
     populated = bool(getattr(benchmark, "tables", None))
     if decision.valid:
+        if isinstance(output_dir, Path) and decision.manifest:
+            hold_generations(benchmark, output_dir, decision.manifest)
         if not populated and decision.resolved_tables:
             target = getattr(benchmark, "__dict__", {}).get("_impl", benchmark)
             target.tables = decision.resolved_tables
@@ -2499,8 +2503,6 @@ def _ensure_data_generated(
     if before_generate is not None:
         before_generate()
     replaced = _replaceable_tables(output_dir)
-    if isinstance(output_dir, Path):
-        record_superseded_tables(output_dir)
     announce_generation_estimate(DATA_GENERATION, config.name, config.scale_factor)
     emit("Generating benchmark data...")
     _gen_start = time.monotonic()
@@ -2516,8 +2518,8 @@ def _ensure_data_generated(
         benchmark.generate_data()
     if replaced:
         remove_replaced_tables(output_dir, replaced, load_manifest(output_dir / MANIFEST_FILENAME))
-    if isinstance(output_dir, Path):
-        remove_superseded_tables(output_dir)
+    if isinstance(output_dir, Path) and (manifest := read_source_manifest(output_dir)):
+        hold_generations(benchmark, output_dir, manifest)
     if native_backend and config.name == "tpcdi":
         from benchbox.core.tpcdi.phases import check_staging
 
@@ -2603,6 +2605,11 @@ def _populate_tables_from_manifest(
         manifest_data = _load_manifest_data(output_dir, manifest)
         if manifest_data is None:
             return None
+    except Exception:
+        return None
+    if isinstance(output_dir, Path):
+        hold_generations(benchmark, output_dir, manifest_data)
+    try:
         tbl_map: dict[str, Any] = {}
         total_files = 0
         for table in (manifest_data.get("tables") or {}).keys():

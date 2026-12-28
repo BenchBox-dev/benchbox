@@ -442,8 +442,11 @@ class DataGenerationManifest:
             fh.write("\n")
 
         if isinstance(target, Path):
+            from benchbox.utils.organized_publication import remove_superseded_tables
+
             written.replace(target)
             forget_replaced_files(target.parent, manifest)
+            remove_superseded_tables(target.parent)
         return target
 
 

@@ -223,6 +223,7 @@ class TPCHSkewDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compres
         )
         paths = {table: single_or_list(p) for table, p in raw_paths.items()}
         self._write_manifest(paths, native=generation, formats=formats, layout_metadata=layout_metadata)
+        self._generation_leases = generation.leases
         return paths
 
     def _check_existing_data(self) -> bool:

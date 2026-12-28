@@ -17,14 +17,13 @@ from benchbox.core.data_organization.config import parse_file_layout
 from benchbox.core.nyctaxi.downloader import _TripDataDownloader
 from benchbox.core.results.integrity_validator import CheckStatus, ResultIntegrityValidator
 from benchbox.core.results.schema import build_result_payload
-from benchbox.core.runner import runner
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import _attach_datagen_version, _ensure_data_generated
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, SUPERSEDED_TABLES_FILENAME
 from benchbox.utils.datagen_version import resolve_manifest_datagen_hash
-from benchbox.utils.format_converters import ConversionOptions, DeltaConverter
+from benchbox.utils.format_converters import ConversionOptions, DeltaConverter, IcebergConverter
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
 wheel = pytest.importorskip("benchbox_datagen")
@@ -359,7 +358,9 @@ def test_a_run_killed_before_the_removal_leaves_it_to_the_next_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _generate(_config("ssb", "delta"), tmp_path)
-    remove = runner.remove_superseded_tables
+    from benchbox.utils import organized_publication
+
+    remove = organized_publication.remove_superseded_tables
 
     def killed(output_dir: Path) -> None:
         if (output_dir / MANIFEST_FILENAME).is_file() and _manifest(output_dir)["formats"] == ["iceberg"]:
@@ -367,7 +368,7 @@ def test_a_run_killed_before_the_removal_leaves_it_to_the_next_run(
         remove(output_dir)
 
     with monkeypatch.context() as patch:
-        patch.setattr(runner, "remove_superseded_tables", killed)
+        patch.setattr(organized_publication, "remove_superseded_tables", killed)
         with pytest.raises(KeyboardInterrupt):
             _generate(_config("ssb", "iceberg"), tmp_path)
     assert len(_generations(tmp_path)) == 10
@@ -408,7 +409,7 @@ def test_a_legacy_run_over_a_direct_dataset_leaves_the_folder_usable(tmp_path: P
 @pytest.mark.parametrize(
     "record", ["not json", '{"organized/delta/gone/customer": 1}', '{"organized/delta/gone/customer": {}}', "[1]"]
 )
-def test_an_unusable_cleanup_record_is_dropped_without_removing_anything(tmp_path: Path, record: str) -> None:
+def test_an_unusable_cleanup_record_is_kept_without_removing_anything(tmp_path: Path, record: str) -> None:
     _generate(_config("ssb", "delta"), tmp_path)
     tables = _generations(tmp_path)
     path = tmp_path / SUPERSEDED_TABLES_FILENAME
@@ -416,5 +417,137 @@ def test_an_unusable_cleanup_record_is_dropped_without_removing_anything(tmp_pat
 
     assert not _generate(_config("ssb", "delta"), tmp_path)[0]
 
-    assert not path.exists()
+    assert path.read_text(encoding="utf-8") == record
     assert _generations(tmp_path) == tables
+
+
+def test_live_benchmark_keeps_previous_generation_until_it_exits(tmp_path: Path) -> None:
+    config = _config("ssb", "delta")
+    reader = _benchmark(config, tmp_path)
+    _ensure_data_generated(reader, config)
+    old = _current(tmp_path, "delta")
+
+    replacement = _config("ssb", "iceberg")
+    _generate(replacement, tmp_path)
+    assert _generations(tmp_path) == old | _current(tmp_path, "iceberg")
+    assert _read(next(path for path in old if path.name == "customer"), "delta").num_rows == 300
+
+    del reader
+    _generate(replacement, tmp_path)
+    assert _generations(tmp_path) == _current(tmp_path, "iceberg")
+
+
+@pytest.mark.parametrize("damage", ["renamed", "same_size", "link"])
+def test_deletion_needs_exact_unchanged_metadata(tmp_path: Path, damage: str) -> None:
+    _generate(_config("ssb", "delta"), tmp_path)
+    customer = next(path for path in _current(tmp_path, "delta") if path.name == "customer")
+    metadata = next((customer / "_delta_log").glob("*.json"))
+    contents = metadata.read_bytes()
+    if damage == "renamed":
+        metadata = metadata.rename(metadata.with_name("stray.json"))
+    elif damage == "same_size":
+        metadata.write_bytes(b"x" * len(contents))
+    else:
+        outside = tmp_path / "outside"
+        outside.write_bytes(contents)
+        metadata.unlink()
+        metadata.symlink_to(outside)
+
+    _generate(_config("ssb", "iceberg"), tmp_path)
+    assert _generations(tmp_path) == {customer} | _current(tmp_path, "iceberg")
+    assert metadata.read_bytes() == (b"x" * len(contents) if damage == "same_size" else contents)
+
+
+@pytest.mark.parametrize("manifest", [None, "not-json"])
+def test_no_manifest_means_no_cleanup(tmp_path: Path, manifest: str | None) -> None:
+    from benchbox.utils.organized_publication import remove_superseded_tables
+
+    config = _config("ssb", "delta")
+    reader = _benchmark(config, tmp_path)
+    _ensure_data_generated(reader, config)
+    _generate(_config("ssb", "iceberg"), tmp_path)
+    old = _generations(tmp_path)
+    assert len(old) > len(_current(tmp_path, "iceberg"))
+    del reader
+    path = tmp_path / MANIFEST_FILENAME
+    if manifest is None:
+        path.unlink()
+    else:
+        path.write_text(manifest, encoding="utf-8")
+    remove_superseded_tables(tmp_path)
+    assert _generations(tmp_path) == old
+
+
+def test_interrupted_publication_keeps_only_unproven_leftovers(tmp_path: Path) -> None:
+    from benchbox.utils.organized_publication import record_generation, remove_superseded_tables
+
+    _generate(_config("ssb", "delta"), tmp_path)
+    abandoned = tmp_path / "organized" / "delta" / "aborted"
+    for table in ("recorded", "incomplete"):
+        folder = abandoned / table
+        spill = folder / "data-attempt" / ".benchbox-sort" / "runs"
+        spill.parent.mkdir(parents=True)
+        spill.write_bytes(b"spill")
+        record_generation(tmp_path, folder, [spill.relative_to(folder).as_posix()] if table == "recorded" else ())
+
+    remove_superseded_tables(tmp_path)
+
+    assert not (abandoned / "recorded").exists()
+    assert (abandoned / "incomplete" / "data-attempt" / ".benchbox-sort" / "runs").read_bytes() == b"spill"
+
+
+@pytest.mark.parametrize("table_format", ["parquet", "iceberg"])
+def test_repeat_conversion_replaces_without_accumulating_or_rehashing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, table_format: str
+) -> None:
+    from collections import Counter
+
+    from benchbox.utils import organized_publication
+
+    directory = tmp_path / "customer"
+    hashes: Counter[Path] = Counter()
+    digest = organized_publication.file_sha256
+
+    def counted(path: Path) -> str:
+        hashes[path] += 1
+        return digest(path)
+
+    def publish(partition: str, content: bytes) -> None:
+        with organized_publication.converting_table(directory, table_format) as (work, _):
+            path = work / partition / "part.parquet"
+            path.parent.mkdir()
+            path.write_bytes(content)
+            if table_format == "iceberg":
+                metadata = work / "metadata" / "v1.metadata.json"
+                metadata.parent.mkdir()
+                metadata.write_bytes(content)
+
+    publish("key=old", b"before")
+    monkeypatch.setattr(organized_publication, "file_sha256", counted)
+    publish("key=old", b"changed")
+    assert hashes[directory / "key=old" / "part.parquet"] == 1
+    hashes.clear()
+    foreign = directory / "keep"
+    foreign.mkdir()
+    publish("key=new", b"after")
+    assert foreign.is_dir()
+    assert set(directory.rglob("*.parquet")) == {directory / "key=new" / "part.parquet"}
+    assert hashes[directory / "key=old" / "part.parquet"] == 1
+
+
+def test_repeating_iceberg_conversion_discards_previous_snapshot_files(tmp_path: Path) -> None:
+    config = _config("ssb")
+    _generate(config, tmp_path)
+    schema = _benchmark(config, tmp_path).get_schema()["customer"]
+    source = tmp_path / _manifest(tmp_path)["tables"]["customer"]["formats"]["tbl"][0]["path"]
+    converter = IcebergConverter()
+    options = ConversionOptions(compression="snappy")
+    converter.convert([source], "customer", schema, options)
+    table = tmp_path / "customer"
+    old = set(table.rglob("*.parquet"))
+    assert old
+    converter.convert([source], "customer", schema, options)
+    current = set(table.rglob("*.parquet"))
+    assert len(current) == len(old)
+    assert current.isdisjoint(old)
+    assert _read(table, "iceberg").num_rows == 300

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -8,8 +9,9 @@ import shutil
 from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path, PurePosixPath
-from tempfile import TemporaryDirectory
-from typing import Any
+from tempfile import TemporaryDirectory, gettempdir
+from typing import IO, Any
+from uuid import uuid4
 
 from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import (
@@ -19,7 +21,6 @@ from benchbox.utils.datagen_manifest import (
     file_entries,
     file_sha256,
     forget_replaced_files,
-    layout_requested,
     manifest_entry_path,
     recorded_entry_files,
     verify_file_digests,
@@ -29,6 +30,8 @@ from benchbox.utils.part_publication import publication_lock, publish_json
 logger = logging.getLogger(__name__)
 
 STAGING_PREFIX = ".organized-"
+_LEASES = ".benchbox-leases"
+_GENERATION_FORMATS = ("delta", "iceberg")
 _STAGING_OWNER = ".owner"
 _STAGING_MOVES = ".moves.json"
 _CONVERSION_RECORDS = {fmt: f".benchbox-{fmt}.json" for fmt in ("delta", "iceberg", "parquet", "ducklake")}
@@ -172,6 +175,7 @@ def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path,
         work.mkdir()
         with _publication(directory.parent):
             record = directory / _CONVERSION_RECORDS[table_format]
+            stamps = {path.relative_to(directory).as_posix(): _stamp(path) for path in directory.rglob("*")}
             files = _conversion_files(directory, table_format)
             receipt = file_sha256(record) if record.exists() else None
             for path in directory.rglob("*"):
@@ -191,11 +195,25 @@ def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path,
             yield work, written
             if record.is_symlink() or (file_sha256(record) if record.is_file() else None) != receipt:
                 raise _unowned_file_error(record)
-            _publish_conversion(directory, table_format, work, files, written)
+            _publish_conversion(directory, table_format, work, files, stamps, written)
+
+
+def _stamp(path: Path) -> tuple[int, int, int, int, int]:
+    info = path.lstat()
+    return info.st_mode, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _unchanged(path: Path, stamp: tuple[int, int, int, int, int] | None) -> bool:
+    return path.is_file() and not path.is_symlink() and _stamp(path) == stamp
 
 
 def _publish_conversion(
-    directory: Path, table_format: str, work: Path, files: dict[str, str], written: set[str]
+    directory: Path,
+    table_format: str,
+    work: Path,
+    files: dict[str, str],
+    stamps: Mapping[str, tuple[int, int, int, int, int]],
+    written: set[str],
 ) -> None:
     pointer = "metadata.ducklake" if table_format == "ducklake" else "metadata/v1.metadata.json"
     record = directory / _CONVERSION_RECORDS[table_format]
@@ -207,7 +225,7 @@ def _publish_conversion(
         target = directory / name
         if target.is_symlink() or target.resolve() != directory.resolve() / name:
             raise _unowned_file_error(target)
-        if target.exists() and (name not in files or not target.is_file() or file_sha256(target) != files[name]):
+        if target.exists() and (name not in files or not _unchanged(target, stamps.get(name))):
             raise _unowned_file_error(target)
     document = {"table": directory.name, "files": {**files, **incoming}}
     if not directory.exists():
@@ -224,24 +242,45 @@ def _publish_conversion(
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         if name in files:
-            if target.is_symlink() or not target.is_file() or file_sha256(target) != files[name]:
+            if not _unchanged(target, stamps.get(name)):
                 raise _unowned_file_error(target)
+            os.replace(outputs[name], target)
+        elif table_format == "iceberg":
+            with target.open("xb"):
+                pass
             os.replace(outputs[name], target)
         else:
             os.link(outputs[name], target)
-    if table_format in {"parquet", "ducklake"}:
-        for name in files.keys() - incoming.keys():
-            target = directory / name
-            if target.is_symlink() or not target.is_file() or file_sha256(target) != files[name]:
-                raise _unowned_file_error(target)
-            target.unlink()
-        publish_json(record, {"table": directory.name, "files": incoming})
-    else:
+    if table_format == "delta" or (table_format == "iceberg" and _leased(directory.parent, directory.name)):
         if previous:
             publish_json(record, document)
         written.update(files)
+    else:
+        _remove_stale_conversion_files(directory, files.keys() - incoming.keys(), stamps, table_format == "iceberg")
+        publish_json(record, {"table": directory.name, "files": incoming})
     written.update(incoming)
     written.add(record.name)
+
+
+def _remove_stale_conversion_files(
+    directory: Path,
+    stale: Iterable[str],
+    stamps: Mapping[str, tuple[int, int, int, int, int]],
+    remove_empty_folders: bool,
+) -> None:
+    stale_parents = set()
+    for name in stale:
+        target = directory / name
+        if not target.exists() and not target.is_symlink():
+            continue
+        if not _unchanged(target, stamps.get(name)):
+            raise _unowned_file_error(target)
+        target.unlink()
+        if remove_empty_folders:
+            stale_parents.update(directory / parent for parent in PurePosixPath(name).parents if parent.parts)
+    for folder in sorted(stale_parents, reverse=True):
+        if not any(folder.iterdir()):
+            folder.rmdir()
 
 
 def matches_digest(path: Path, size_bytes: int, sha256: str | None) -> bool:
@@ -474,98 +513,208 @@ def publish_staged_tables(
     return {table: tuple(output_dir / name for name in targets) for table, targets in plan.items()}
 
 
-def record_superseded_tables(output_dir: Path) -> None:
-    manifest = _read_json(output_dir / MANIFEST_FILENAME)
-    record_path = output_dir / SUPERSEDED_TABLES_FILENAME
-    try:
-        organization = manifest.get("data_organization") or {}
-        replaced = {}
-        for table, layout in (organization.get("tables") or {}).items():
-            if layout_requested({"tables": {table: layout}}):
-                continue
-            for entry in file_entries(manifest, [table]):
-                files = (entry.get("metadata") or {}).get("files")
-                if files:
-                    replaced[entry["path"]] = {
-                        "table": table,
-                        "bytes": entry["size_bytes"],
-                        "files": [file["path"] for file in files],
-                    }
-        if replaced:
-            with _publication(output_dir):
-                publish_json(record_path, {**_read_json(record_path), **replaced})
-    except (DatagenBackendError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        logger.warning("Not recording the replaced tables of %s: %s", output_dir, exc)
+class GenerationLeases:
+    def __init__(self) -> None:
+        self._files: list[IO[bytes]] = []
 
+    def hold(self, output_dir: Path, folder: Path, *, require_directory: bool = False) -> None:
+        from benchbox.utils.host_lock import try_lock
 
-def remove_superseded_tables(output_dir: Path) -> None:
-    record_path = output_dir / SUPERSEDED_TABLES_FILENAME
-    if not (record_path.is_file() or record_path.is_symlink()):
-        return
-    manifest = _read_json(output_dir / MANIFEST_FILENAME)
-    if not manifest:
-        return
-    try:
+        name = folder.absolute().relative_to(output_dir.absolute()).as_posix()
         with _publication(output_dir):
-            try:
-                if record_path.is_symlink():
-                    raise ValueError("the record is a symlink")
-                _remove_recorded_tables(output_dir, manifest, json.loads(record_path.read_bytes()))
-            except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-                logger.warning("Keeping replaced tables: cannot use %s: %s", record_path, exc)
-            record_path.unlink(missing_ok=True)
-    except (DatagenBackendError, OSError) as exc:
-        logger.warning("Keeping replaced tables of %s: %s", output_dir, exc)
+            if _folder_name(output_dir, folder) != name or (require_directory and not folder.is_dir()):
+                raise DatagenBackendError(f"Table folder changed before it could be locked: {folder}. Retry the run.")
+            _leased(output_dir, name)
+            leases = _lease_folder(output_dir)
+            if leases.is_symlink():
+                raise DatagenBackendError(f"Refusing a symlinked lock folder: {leases}")
+            leases.mkdir(exist_ok=True)
+            lease = (leases / f"{_lease_prefix(name)}.{uuid4().hex}.lock").open("x+b")
+            if not try_lock(lease.fileno()):
+                lease.close()
+                raise DatagenBackendError(f"Cannot lock the table folder in use: {folder}")
+            self._files.append(lease)
 
 
-def _remove_recorded_tables(output_dir: Path, manifest: dict[str, Any], record: Mapping[str, Any]) -> None:
-    listed = {entry["path"] for entry in file_entries(manifest, manifest["tables"])}
-    for name, recorded in record.items():
-        parts = PurePosixPath(name).parts
-        if (
-            name in listed
-            or len(parts) != 4
-            or parts[0] != "organized"
-            or parts[1] not in ("delta", "iceberg")
-            or ".." in parts
-            or parts[3] != recorded["table"]
-        ):
-            continue
-        directory = output_dir / name
-        if _only_library_files(output_dir, directory, recorded):
-            shutil.rmtree(directory)
-            if not any(directory.parent.iterdir()):
-                directory.parent.rmdir()
+def hold_generations(owner: Any, output_dir: Path, manifest: Mapping[str, Any]) -> None:
+    folders = {
+        output_dir / entry["path"]
+        for entry in file_entries(dict(manifest), None)
+        if entry.get("is_directory")
+        and (
+            _is_generation_name(entry["path"])
+            or _CONVERSION_RECORDS["iceberg"] in (entry.get("metadata") or {}).get("directory_files", ())
+        )
+    }
+    if folders:
+        leases = GenerationLeases()
+        for folder in folders:
+            leases.hold(output_dir, folder, require_directory=True)
+        owner._generation_leases = leases
 
 
-def _only_library_files(output_dir: Path, directory: Path, recorded: Mapping[str, Any]) -> bool:
-    if not directory.is_dir() or directory.resolve() != output_dir.resolve() / directory.relative_to(output_dir):
-        return False
-    members = list(directory.rglob("*"))
-    if any(member.is_symlink() for member in members):
-        return False
-    files = [member for member in members if member.is_file()]
-    if sum(file.stat().st_size for file in files) != recorded["bytes"]:
-        return False
-    written = set(recorded["files"])
-    for receipt in directory.glob("data-*/receipt.json"):
-        folder = receipt.parent.name
-        written.update({f"{folder}/receipt.json", f"{folder}/.receipt-sha256"})
-        written.update(f"{folder}/{file['name']}" for file in _read_json(receipt).get("files", []))
-    return all(
-        (name := file.relative_to(directory)).as_posix() in written or _is_table_metadata(name.parts) for file in files
+def _folder_name(output_dir: Path, folder: Path) -> str:
+    return folder.resolve().relative_to(output_dir.resolve()).as_posix()
+
+
+def _lease_folder(output_dir: Path) -> Path:
+    if os.access(output_dir, os.W_OK):
+        return output_dir / _LEASES
+    return Path(gettempdir()) / f"benchbox-{_lease_prefix(str(output_dir.resolve()))}.leases"
+
+
+def _lease_prefix(name: str) -> str:
+    return hashlib.sha256(name.encode()).hexdigest()[:24]
+
+
+def _leased(output_dir: Path, name: str) -> bool:
+    from benchbox.utils.host_lock import try_lock, unlock
+
+    leases = _lease_folder(output_dir)
+    if leases.is_symlink():
+        return True
+    for path in leases.glob(f"{_lease_prefix(name)}.*.lock"):
+        if path.is_symlink() or not path.is_file():
+            return True
+        with path.open("a+b") as lease:
+            if not try_lock(lease.fileno()):
+                return True
+            unlock(lease.fileno())
+        path.unlink(missing_ok=True)
+    return False
+
+
+def _read_generations(output_dir: Path) -> dict[str, Any] | None:
+    path = output_dir / SUPERSEDED_TABLES_FILENAME
+    if not (path.exists() or path.is_symlink()):
+        return {}
+    try:
+        if path.is_symlink():
+            raise ValueError("it is a symlink")
+        document = json.loads(path.read_bytes())
+        if not isinstance(document, dict):
+            raise ValueError("it is not a record of table folders")
+    except (OSError, ValueError) as exc:
+        logger.warning("Keeping replaced tables: cannot use %s: %s. Move it aside once you have checked it.", path, exc)
+        return None
+    return document
+
+
+def _is_generation_name(name: str) -> bool:
+    path = PurePosixPath(name)
+    parts = path.parts
+    return (
+        len(parts) == 4
+        and parts[0] == "organized"
+        and parts[1] in _GENERATION_FORMATS
+        and ".." not in parts
+        and path.as_posix() == name
     )
 
 
-def _is_table_metadata(parts: tuple[str, ...]) -> bool:
-    if parts[0] in (".benchbox-commits", ".benchbox-owner"):
-        return True
-    if len(parts) != 2:
+def record_generation(output_dir: Path, folder: Path, files: Iterable[str] = ()) -> None:
+    name = _folder_name(output_dir, folder)
+    if not _is_generation_name(name):
+        raise ValueError(f"Not an organized table folder: {folder}")
+    members = {}
+    root = folder.resolve()
+    for relative in files:
+        path = folder / relative
+        parts = PurePosixPath(relative)
+        if (
+            not parts.parts
+            or parts.is_absolute()
+            or ".." in parts.parts
+            or path.resolve() != root / relative
+            or path.is_symlink()
+            or not path.is_file()
+        ):
+            raise DatagenBackendError(f"Cannot record ownership of generated file: {path}")
+        members[relative] = _stamp(path)
+    entry = {"files": members} if members else None
+    with _publication(output_dir):
+        record = _read_generations(output_dir)
+        if record is not None:
+            publish_json(output_dir / SUPERSEDED_TABLES_FILENAME, {**record, name: entry})
+
+
+def remove_superseded_tables(output_dir: Path) -> None:
+    candidates = [
+        folder for table_format in _GENERATION_FORMATS for folder in output_dir.glob(f"organized/{table_format}/*/*")
+    ]
+    if not candidates:
+        return
+    try:
+        with _publication(output_dir):
+            manifest = _read_json(output_dir / MANIFEST_FILENAME)
+            if not manifest.get("tables"):
+                logger.warning(
+                    "Keeping organized tables in %s: restore a readable manifest before cleanup.", output_dir
+                )
+                return
+            listed = {entry["path"] for entry in file_entries(manifest, None)}
+            if not listed or any(not isinstance(name, str) or not name for name in listed):
+                raise ValueError("the manifest does not list valid table paths")
+            record = _read_generations(output_dir)
+            for folder in candidates:
+                name = folder.relative_to(output_dir).as_posix()
+                if any(path == name or path.startswith(f"{name}/") or name.startswith(f"{path}/") for path in listed):
+                    continue
+                if _leased(output_dir, name):
+                    continue
+                if _remove_proven(output_dir, folder, (record or {}).get(name)):
+                    if not any(folder.parent.iterdir()):
+                        folder.parent.rmdir()
+                else:
+                    logger.warning(
+                        "Keeping %s: BenchBox cannot prove it wrote every file in it. "
+                        "Delete it yourself once no run is using it.",
+                        folder,
+                    )
+            if record:
+                kept = {
+                    name: entry
+                    for name, entry in record.items()
+                    if not _is_generation_name(name)
+                    or not isinstance(entry, dict)
+                    or not entry.get("files")
+                    or (output_dir / name).exists()
+                    or (output_dir / name).is_symlink()
+                }
+                if kept != record:
+                    publish_json(output_dir / SUPERSEDED_TABLES_FILENAME, kept)
+    except (DatagenBackendError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        logger.warning("Keeping replaced tables of %s: %s", output_dir, exc)
+
+
+def _remove_proven(output_dir: Path, folder: Path, entry: Any) -> bool:
+    if (
+        folder.is_symlink()
+        or folder.resolve() != output_dir.resolve() / folder.relative_to(output_dir)
+        or not folder.is_dir()
+        or not isinstance(entry, dict)
+        or not isinstance(files := entry.get("files"), dict)
+        or not files
+    ):
         return False
-    folder, name = parts
-    if folder == "_delta_log":
-        return name.endswith((".json", ".crc"))
-    return folder == "metadata" and (name.endswith((".avro", ".metadata.json")) or name == "version-hint.text")
+    folders = {parent.as_posix() for name in files for parent in PurePosixPath(name).parents}
+    members = list(folder.rglob("*"))
+    for member in members:
+        name = member.relative_to(folder).as_posix()
+        if member.is_symlink():
+            return False
+        if member.is_dir():
+            if name not in folders:
+                return False
+        elif not member.is_file() or files.get(name) != list(_stamp(member)):
+            return False
+    for member in sorted(members, reverse=True):
+        if member.is_dir():
+            member.rmdir()
+        else:
+            member.unlink()
+    folder.rmdir()
+    return True
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -579,13 +728,15 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 
 __all__ = [
+    "GenerationLeases",
     "converting_table",
+    "hold_generations",
     "matches_digest",
     "owned_table_paths",
     "publish_staged_tables",
     "publishing_files",
     "record_replaceable_files",
-    "record_superseded_tables",
+    "record_generation",
     "refuse_unlisted_files",
     "refuse_unowned_files",
     "remove_replaced_files",

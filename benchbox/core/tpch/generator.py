@@ -711,6 +711,9 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
 
             manifest_paths: dict[str, Path | list[Path]] = {}
             if existing_manifest is not None:
+                from benchbox.utils.organized_publication import hold_generations
+
+                hold_generations(self, target_dir, existing_manifest)
                 self._refresh_reused_manifest(target_dir, existing_manifest)
                 manifest_paths = self._paths_from_manifest(target_dir, existing_manifest)
                 if manifest_paths:
@@ -1195,6 +1198,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             self._add_native_manifest_entry(manifest, table, table_file, formats[0])
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=target_dir)
         manifest.write()
+        self._generation_leases = generation.leases
         self.log_operation_complete("TPC-H data generation (benchbox-datagen)")
         return paths
 

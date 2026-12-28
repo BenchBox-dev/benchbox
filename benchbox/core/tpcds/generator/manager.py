@@ -172,6 +172,9 @@ class TPCDSDataGenerator(
         if not should_regenerate and self.uses_native_datagen:
             manifest = self.validator._read_manifest(target_dir)
             if manifest is not None and self.manifest_matches_datagen_identity(manifest):
+                from benchbox.utils.organized_publication import hold_generations
+
+                hold_generations(self, target_dir, manifest)
                 return {
                     table: [target_dir / entry["path"] for entry in get_table_files(manifest, table)]
                     for table in manifest["tables"]
@@ -330,6 +333,7 @@ class TPCDSDataGenerator(
             self._add_native_manifest_entry(manifest, table, table_file, formats[0], config=resolved_config)
         require_manifest_files(manifest.file_counts()[1], label="TPC-DS", output_dir=target_dir)
         manifest.write()
+        self._generation_leases = generation.leases
         return paths
 
     def _prepare_output_dir(self, output_dir: Path | None) -> Path:

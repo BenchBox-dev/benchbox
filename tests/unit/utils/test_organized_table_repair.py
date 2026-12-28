@@ -39,14 +39,16 @@ def table_format(request: pytest.FixtureRequest) -> str:
     return request.param
 
 
-def _generator(output_dir: Path, table_format: str, **config: Any) -> TPCHDataGenerator:
+def _generator(
+    output_dir: Path, table_format: str, *, sort_columns: tuple[str, ...] = ("o_orderdate", "o_orderkey"), **config: Any
+) -> TPCHDataGenerator:
     generator = TPCHDataGenerator(
         scale_factor=SCALE,
         output_dir=output_dir,
         data_organization=DataOrganizationConfig(
             output_format=table_format,
             parts=3,
-            table_configs={"orders": [SortColumn("o_orderdate"), SortColumn("o_orderkey")]},
+            table_configs={"orders": [SortColumn(column) for column in sort_columns]},
             **config,
         ),
     )
@@ -123,14 +125,11 @@ def test_open_table_reuse_does_not_read_data_files(tmp_path: Path, table_format:
 
 
 @pytest.mark.parametrize("damage", ["missing", "truncated"])
-def test_a_damaged_file_is_replaced_in_a_new_version_and_healthy_files_stay(
-    tmp_path: Path, table_format: str, damage: str
-) -> None:
+def test_a_damaged_table_is_replaced_and_unproven_files_stay(tmp_path: Path, table_format: str, damage: str) -> None:
     root = _generator(tmp_path, table_format).generate()["orders"]
     expected = _keys(_read(root, table_format))
     first, victim, last = _live_files(tmp_path, table_format)
     _assert_globally_sorted([first, victim, last])
-    healthy = {path: path.stat().st_mtime_ns for path in (first, last)}
     if damage == "missing":
         victim.unlink()
     else:
@@ -138,19 +137,13 @@ def test_a_damaged_file_is_replaced_in_a_new_version_and_healthy_files_stay(
     assert not _generator(tmp_path, table_format).manifest_matches_datagen_identity(_manifest(tmp_path))
 
     repaired = _generator(tmp_path, table_format)
-    assert repaired.generate()["orders"] == root
+    replacement = repaired.generate()["orders"]
+    assert replacement != root
     live = _live_files(tmp_path, table_format)
-    assert [live[0], live[2]] == [first, last] and live[1] != victim
     _assert_globally_sorted(live)
-    assert {path: path.stat().st_mtime_ns for path in healthy} == healthy
-    (entry,) = _manifest(tmp_path)["tables"]["orders"]["formats"][table_format]
-    assert entry["metadata"]["table_version"] == 1
-    on_disk = set(root.rglob("*.parquet"))
-    assert on_disk - {victim} == set(live)
-    assert (victim in on_disk) == (damage == "truncated")
-    assert _keys(_read(root, table_format)) == expected
+    assert root.exists() == (damage == "truncated")
+    assert _keys(_read(replacement, table_format)) == expected
     assert repaired.manifest_matches_datagen_identity(_manifest(tmp_path))
-    assert [path.name for path in (tmp_path / "organized" / table_format).iterdir()] == [root.parent.name]
 
 
 def test_an_interrupted_repair_still_keeps_the_healthy_files(
@@ -167,21 +160,29 @@ def test_an_interrupted_repair_still_keeps_the_healthy_files(
         patch.setattr(native_datagen, "_write_open_table", stop)
         with pytest.raises(KeyboardInterrupt):
             _generator(tmp_path, table_format).generate()
-    assert _generator(tmp_path, table_format).generate()["orders"] == root
-    live = _live_files(tmp_path, table_format)
-    assert [live[0], live[2]] == [first, last]
+    assert first.exists() and last.exists()
+    assert _generator(tmp_path, table_format).generate()["orders"] != root
+    assert not root.exists()
 
 
 def test_a_retouched_neighbour_does_not_block_a_repair(tmp_path: Path, table_format: str) -> None:
     root = _generator(tmp_path, table_format).generate()["orders"]
-    first, victim, last = _live_files(tmp_path, table_format)
+    _, victim, last = _live_files(tmp_path, table_format)
     os.utime(last, ns=(1, 1))
     assert _generator(tmp_path, table_format).manifest_matches_datagen_identity(_manifest(tmp_path))
     victim.unlink()
-    assert _generator(tmp_path, table_format).generate()["orders"] == root
-    live = _live_files(tmp_path, table_format)
-    assert live[0] == first and live[1] != victim and live[2] != last
-    assert _keys(_read(root, table_format, version=1)) == _keys(_read(root, table_format))
+    repaired = _generator(tmp_path, table_format).generate()["orders"]
+    assert repaired != root and last.exists()
+    assert _read(repaired, table_format).num_rows == 15000
+
+
+def test_changed_sort_key_replaces_and_cleans_table(tmp_path: Path, table_format: str) -> None:
+    old = _generator(tmp_path, table_format).generate()["orders"]
+    generator = _generator(tmp_path, table_format, sort_columns=("o_orderkey",))
+    replacement = generator.generate()["orders"]
+    assert replacement != old
+    assert not old.exists()
+    assert _read(replacement, table_format).num_rows == 15000
 
 
 def test_changed_table_metadata_or_layout_starts_a_new_table(tmp_path: Path, table_format: str) -> None:
@@ -193,6 +194,13 @@ def test_changed_table_metadata_or_layout_starts_a_new_table(tmp_path: Path, tab
     third = _generator(tmp_path, table_format, compression="snappy").generate()["orders"]
     assert third not in (root, second)
     assert _keys(_read(third, table_format)) == _keys(_read(second, table_format))
+
+
+def test_direct_format_switch_cleans_organized_output(tmp_path: Path) -> None:
+    delta = _generator(tmp_path, "delta").generate()["orders"]
+    iceberg = _generator(tmp_path, "iceberg").generate()["orders"]
+    assert not delta.exists()
+    assert _read(iceberg, "iceberg").num_rows == 15000
 
 
 def test_a_copied_iceberg_dataset_is_not_read_from_its_old_location(tmp_path: Path) -> None:
