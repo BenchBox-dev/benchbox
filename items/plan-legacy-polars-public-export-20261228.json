@@ -4,7 +4,11 @@
     "Exercise unknown text, nested plan_data, engine exceptions, tokens, URLs and paths. Refuse unsafe new publication with a precise sanitized reason while keeping old files readable; test public export, seed validation and legacy local readers.",
     "Record checks, privacy review, PR and merge. Keep hosted-ingest inventory separate from plans-hosted-ingest-privacy-audit-gap-20261108; no hosted access or withdrawal by implication."
   ],
-  "context": "Direct replay of results-data on 8ad17e63b9: 568420f0, d5fc7790, ca2dba80 and 548d2a29 each contain 39 text entries, 31559c61 and 9f15c17c each 22. All 200 reattach as QueryPlanDAG; none has a stored logical_root. Do not strip legacy data in place.\n\nReplayed all 17 retained bundles through load_result_file and compare_query_plans at 528820f0f6: 11 DuckDB v2 files with 405 entries, 6 Polars text files with 200 attached DAGs; self-comparisons succeeded. Repeat after the public-only guard before publication.\n\nInspection of all 200 retained texts across the six Polars files at ed4ed2715d: zero URL-scheme markers for HTTP, PostgreSQL, S3, GS or Azure; zero password, access_token, api_key, client_secret or authorization assignment markers; zero common macOS, Linux or Windows absolute local path markers. This is a narrow screen, not a general proof of absence. No confirmed exposure was found. Keep historical artifacts unchanged.",
+  "acceptance_met": [
+    "Replay all six historical files and verify 200 entries still load. Verify newly parsed outputs contain structural plans, no raw engine text, and preserve comparisons.",
+    "Exercise unknown text, nested plan_data, engine exceptions, tokens, URLs and paths. Refuse unsafe new publication with a precise sanitized reason while keeping old files readable; test public export, seed validation and legacy local readers."
+  ],
+  "context": "Direct replay of results-data on 8ad17e63b9: 568420f0, d5fc7790, ca2dba80 and 548d2a29 each contain 39 text entries, 31559c61 and 9f15c17c each 22. All 200 reattach as QueryPlanDAG; none has a stored logical_root. Do not strip legacy data in place.\n\nReplayed all 17 retained bundles through load_result_file and compare_query_plans at 528820f0f6: 11 DuckDB v2 files with 405 entries, 6 Polars text files with 200 attached DAGs; self-comparisons succeeded. Repeat after the public-only guard before publication.\n\nInspection of all 200 retained texts across the six Polars files at ed4ed2715d: zero URL-scheme markers for HTTP, PostgreSQL, S3, GS or Azure; zero password, access_token, api_key, client_secret or authorization assignment markers; zero common macOS, Linux or Windows absolute local path markers. This is a narrow screen, not a general proof of absence. No confirmed exposure was found. Keep historical artifacts unchanged.\n\n2026-12-28: c88a6ffc3f and b52d7a62ba on fix/plan-capture-integrity. All 17 retained companions pass privacy validation, attach and self-compare: 405 DuckDB v2 and 200 reconstructed Polars plans. All six text companions are refused for new publication. Local Polars LazyFrame explains with changed filters yielded different structural plans and passed public export/reload/intake. Public fallback creates raw_plan_withheld with scope, while private export keeps text. Verified raw strings, malformed nested plan_data, labeled text, credential-bearing errors, public markers, paths and private/public round trips. uv run --no-sync -- python -m pytest -n 0 -m \"\" on the focused export, seed, parser, reader and DataFrame regressions: 397 passed; 77 related exporter/privacy consumer tests passed separately. No historical bytes changed. No hosted-ingest work or live publication. Await final-head checks and merge.",
   "description": "Replayed six retained Polars files at 8ad17e63b9: all 200 entries are text only and all 200 reload as trees. They do not duplicate the tree. anonymize_plans_payload redacts paths but retains fallback plan_text and plan_data. Enforce the approved no-raw public plan contract for new data. Do not delete, rewrite, rehash or withdraw historical companions; any historical change needs separate explicit owner authorization. No invented DAG or loss of private debugging evidence.",
   "links": [
     "plan-fields-missing-for-unpublished-engines-20261224"
@@ -40,6 +44,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1392db400ae7488c911728f8cbf16e78",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T04:14:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "710b619c0755465b8e43b0b87ded6069",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
